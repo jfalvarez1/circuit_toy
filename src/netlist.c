@@ -207,6 +207,20 @@ int netlist_build(Circuit *circuit, const char *text, char *err, size_t err_size
         if (kind == 'M' && model && (strstr(model, "PMOS") || strstr(model, "pmos") || strstr(model, "9540")))
             ty = COMP_PMOS;
 
+        double pulse[7];
+        if (kind == 'I' && model && !_stricmp(model, "PULSE")) {
+            bool valid = nt == 11;
+            for (int k = 0; valid && k < 7; k++)
+                valid = nl_value(tok[4 + k], &pulse[k]) && isfinite(pulse[k]) &&
+                        (k < 2 || pulse[k] >= 0);
+            if (!valid || pulse[6] <= 0) {
+                skipped++;
+                if (!first_bad[0]) snprintf(first_bad, sizeof first_bad, "%s", tok[0]);
+                continue;
+            }
+            ty = COMP_PULSE_CURRENT;
+        }
+
         Component *p = component_create(ty, px, py);
         if (!p) { skipped++; continue; }
         if (circuit_add_component(circuit, p) < 0) { component_free(p); skipped++; continue; }
@@ -303,14 +317,17 @@ int netlist_build(Circuit *circuit, const char *text, char *err, size_t err_size
                     p->props.ac_current.offset = off;
                     p->props.ac_current.amplitude = amp;
                     p->props.ac_current.frequency = f;
-                } else if ((!_stricmp(w, "PULSE") || !_stricmp(w, "PWL")) && nt >= 6) {
-                    /* There is no pulsed or piecewise CURRENT part, so this keeps the value the
-                       waveform holds at t = 0. For an operating point that is not an
-                       approximation at all - it is the right number - but for a transient it
-                       throws the whole load step away. Counted, not assumed: the caller is told
-                       how many sources were flattened, because a load-step circuit answered as
-                       a steady one has answered a different question than the one asked. */
-                    if (nl_value(tok[!_stricmp(w, "PWL") ? 5 : 4], &v))
+                } else if (ty == COMP_PULSE_CURRENT) {
+                    p->props.pulse_source.v_low = pulse[0];
+                    p->props.pulse_source.v_high = pulse[1];
+                    p->props.pulse_source.delay = pulse[2];
+                    p->props.pulse_source.rise_time = pulse[3];
+                    p->props.pulse_source.fall_time = pulse[4];
+                    p->props.pulse_source.pulse_width = pulse[5];
+                    p->props.pulse_source.period = pulse[6];
+                } else if (!_stricmp(w, "PWL") && nt >= 6) {
+                    /* No piecewise current part yet. Report the DC-only approximation. */
+                    if (nl_value(tok[5], &v))
                         p->props.dc_current.current = v;
                     approx++;
                     if (!first_approx[0]) snprintf(first_approx, sizeof first_approx, "%s", tok[0]);

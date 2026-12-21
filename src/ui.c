@@ -289,6 +289,7 @@ void ui_init(UIState *ui) {
     ADD_COMP(COMP_SAWTOOTH_WAVE, "Saw");
     ADD_COMP(COMP_NOISE_SOURCE, "Noise");
     ADD_COMP(COMP_PULSE_SOURCE, "Pulse");
+    ADD_COMP(COMP_PULSE_CURRENT, "Pulse I");
     ADD_COMP(COMP_PWM_SOURCE, "PWM");
 
     // === PASSIVES SECTION (index 17) ===
@@ -3009,11 +3010,13 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                 break;
             }
 
+            case COMP_PULSE_CURRENT:
             case COMP_PULSE_SOURCE: {
+                bool amps = selected->type == COMP_PULSE_CURRENT;
                 // V_low
                 bool edit_pulse_v_low = input && input->editing_property && input->editing_prop_type == PROP_V_LOW;
-                snprintf(buf, sizeof(buf), "%.3g V", selected->props.pulse_source.v_low);
-                draw_property_field(renderer, x + 10, prop_y, prop_w, "V_low:", buf,
+                format_engineering(selected->props.pulse_source.v_low, amps ? "A" : "V", buf, sizeof(buf));
+                draw_property_field(renderer, x + 10, prop_y, prop_w, amps ? "I_low:" : "V_low:", buf,
                                    edit_pulse_v_low, edit_buf, cursor);
                 (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
                 (*ui_prop_slot(ui)).prop_type = PROP_V_LOW;
@@ -3022,8 +3025,8 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                 // V_high
                 prop_y += 18;
                 bool edit_pulse_v_high = input && input->editing_property && input->editing_prop_type == PROP_V_HIGH;
-                snprintf(buf, sizeof(buf), "%.3g V", selected->props.pulse_source.v_high);
-                draw_property_field(renderer, x + 10, prop_y, prop_w, "V_high:", buf,
+                format_engineering(selected->props.pulse_source.v_high, amps ? "A" : "V", buf, sizeof(buf));
+                draw_property_field(renderer, x + 10, prop_y, prop_w, amps ? "I_high:" : "V_high:", buf,
                                    edit_pulse_v_high, edit_buf, cursor);
                 (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
                 (*ui_prop_slot(ui)).prop_type = PROP_V_HIGH;

@@ -407,7 +407,7 @@ bool file_export_json(Circuit *circuit, const char *filename) {
             fprintf(f, "        \"color\": %d\n", comp->props.led_array.color);
             fprintf(f, "      }");
             has_props = true;
-        } else if (comp->type == COMP_PULSE_SOURCE) {
+        } else if (comp->type == COMP_PULSE_SOURCE || comp->type == COMP_PULSE_CURRENT) {
             fprintf(f, ",\n");
             fprintf(f, "      \"properties\": {\n");
             fprintf(f, "        \"v_low\": %.6e,\n", comp->props.pulse_source.v_low);
@@ -1375,6 +1375,9 @@ static void svg_render_component(FILE *f, Component *comp) {
         case COMP_DC_VOLTAGE:
         case COMP_DC_CURRENT:
             svg_render_dc_voltage(f, x, y, rot);
+            break;
+        case COMP_PULSE_CURRENT:
+            svg_render_generic_ic(f, x, y, rot, "Pulse I");
             break;
         case COMP_AC_VOLTAGE:
         case COMP_AC_CURRENT:

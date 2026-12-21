@@ -251,6 +251,7 @@ typedef enum {
        part a DAC's bit switch is, or a 2:1 analog multiplexer - and what `X a b common control
        SPDT_SWITCH` in a netlist means. It shares the DPDT's properties. */
     COMP_SPDT_DRIVEN,       // Logic-driven SPDT changeover: C to NC below threshold, to NO above
+    COMP_PULSE_CURRENT,     // I ... PULSE, positive current flows from + to -
 
     COMP_TYPE_COUNT
 } ComponentType;

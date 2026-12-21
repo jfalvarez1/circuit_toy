@@ -2376,7 +2376,7 @@ bool input_apply_property_edit(InputState *input, Component *comp) {
             if (comp->type == COMP_CLOCK) {
                 comp->props.clock.v_high = value;
                 applied = true;
-            } else if (comp->type == COMP_PULSE_SOURCE) {
+            } else if (comp->type == COMP_PULSE_SOURCE || comp->type == COMP_PULSE_CURRENT) {
                 comp->props.pulse_source.v_high = value;
                 applied = true;
             } else if (component_is_logic_gate(comp->type)) {
@@ -2389,7 +2389,7 @@ bool input_apply_property_edit(InputState *input, Component *comp) {
             if (comp->type == COMP_CLOCK) {
                 comp->props.clock.v_low = value;
                 applied = true;
-            } else if (comp->type == COMP_PULSE_SOURCE) {
+            } else if (comp->type == COMP_PULSE_SOURCE || comp->type == COMP_PULSE_CURRENT) {
                 comp->props.pulse_source.v_low = value;
                 applied = true;
             } else if (component_is_logic_gate(comp->type)) {
@@ -2415,21 +2415,21 @@ bool input_apply_property_edit(InputState *input, Component *comp) {
             break;
 
         case PROP_RISE_TIME:
-            if (comp->type == COMP_PULSE_SOURCE && value >= 0) {
+            if ((comp->type == COMP_PULSE_SOURCE || comp->type == COMP_PULSE_CURRENT) && value >= 0) {
                 comp->props.pulse_source.rise_time = value;
                 applied = true;
             }
             break;
 
         case PROP_FALL_TIME:
-            if (comp->type == COMP_PULSE_SOURCE && value >= 0) {
+            if ((comp->type == COMP_PULSE_SOURCE || comp->type == COMP_PULSE_CURRENT) && value >= 0) {
                 comp->props.pulse_source.fall_time = value;
                 applied = true;
             }
             break;
 
         case PROP_DELAY:
-            if (comp->type == COMP_PULSE_SOURCE && value >= 0) {
+            if ((comp->type == COMP_PULSE_SOURCE || comp->type == COMP_PULSE_CURRENT) && value >= 0) {
                 comp->props.pulse_source.delay = value;
                 applied = true;
             } else if (component_is_logic_gate(comp->type) && value >= 0 && value <= 1.0) {
@@ -2439,14 +2439,14 @@ bool input_apply_property_edit(InputState *input, Component *comp) {
             break;
 
         case PROP_PULSE_WIDTH:
-            if (comp->type == COMP_PULSE_SOURCE && value >= 0) {
+            if ((comp->type == COMP_PULSE_SOURCE || comp->type == COMP_PULSE_CURRENT) && value >= 0) {
                 comp->props.pulse_source.pulse_width = value;
                 applied = true;
             }
             break;
 
         case PROP_PERIOD:
-            if (comp->type == COMP_PULSE_SOURCE && value > 0) {
+            if ((comp->type == COMP_PULSE_SOURCE || comp->type == COMP_PULSE_CURRENT) && value > 0) {
                 comp->props.pulse_source.period = value;
                 applied = true;
             }

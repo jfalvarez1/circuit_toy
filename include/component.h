@@ -376,8 +376,8 @@ typedef union {
 
     // Pulse Source
     struct {
-        double v_low;           // Low voltage (V)
-        double v_high;          // High voltage (V)
+        double v_low;           // Initial level (V for voltage pulses, A for current pulses)
+        double v_high;          // Pulsed level (V or A)
         double delay;           // Initial delay (s)
         double rise_time;       // Rise time (s)
         double fall_time;       // Fall time (s)

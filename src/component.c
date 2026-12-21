@@ -797,6 +797,17 @@ static const ComponentTypeInfo component_info[COMP_TYPE_COUNT] = {
         }}
     },
 
+    [COMP_PULSE_CURRENT] = {
+        "Pulse Current", "IP", 2,
+        {{ 0, -40, "+" }, { 0, 40, "-" }},
+        40, 80,
+        { .pulse_source = {
+            .v_low = 0, .v_high = 1e-3, .delay = 0,
+            .rise_time = 1e-9, .fall_time = 1e-9,
+            .pulse_width = 5e-4, .period = 1e-3, .ideal = true
+        }}
+    },
+
     [COMP_PWM_SOURCE] = {
         "PWM Source", "PWM", 2,
         {{ 0, -40, "+" }, { 0, 40, "-" }},
@@ -2029,6 +2040,7 @@ const char *component_search_keywords(ComponentType type) {
         case COMP_AC_VOLTAGE:      return "ac voltage source sine generator";
         case COMP_ARB_SOURCE:      return "arbitrary waveform table xy plot data";
         case COMP_DC_CURRENT: case COMP_AC_CURRENT: return "current source";
+        case COMP_PULSE_CURRENT: return "current source pulsed load step";
         case COMP_GROUND:          return "ground gnd earth";
         case COMP_TRANSFORMER: case COMP_TRANSFORMER_CT: return "transformer xfmr coil";
         case COMP_TLINE:           return "transmission line power line tline";
@@ -2671,6 +2683,7 @@ static const char *const component_type_keys[COMP_TYPE_COUNT] = {
     [COMP_TOROID] = "toroid", [COMP_TLINE] = "tline", [COMP_DELAY_LINE] = "delay_line",
     [COMP_SOURCE_3PH] = "source_3ph", [COMP_LOAD_HP] = "load_hp", [COMP_ARB_SOURCE] = "arb_source",
     [COMP_MCU] = "mcu", [COMP_SPDT_DRIVEN] = "spdt_driven",
+    [COMP_PULSE_CURRENT] = "pulse_current",
 };
 
 const char *component_type_key(ComponentType type) {
@@ -5165,6 +5178,29 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             break;
         }
 
+        case COMP_PULSE_CURRENT: {
+            /* SPICE PW is the flat interval AFTER the rising edge. Keep the DC
+               operating point at I1 even for zero delay and an ideal edge. */
+            double low = comp->props.pulse_source.v_low;
+            double high = comp->props.pulse_source.v_high;
+            double delay = comp->props.pulse_source.delay;
+            double period = comp->props.pulse_source.period;
+            double tr = comp->props.pulse_source.rise_time;
+            double tf = comp->props.pulse_source.fall_time;
+            double fall = tr + comp->props.pulse_source.pulse_width;
+            double current = low;
+            if (time > delay && period > 0) {
+                double t = fmod(time - delay, period);
+                if (t < tr) current = low + (high - low) * (t / tr);
+                else if (t < fall) current = high;
+                else if (tf > 0 && t < fall + tf)
+                    current = high + (low - high) * ((t - fall) / tf);
+            }
+            if (n[0] > 0) vector_add(b, n[0]-1, -current);
+            if (n[1] > 0) vector_add(b, n[1]-1, current);
+            break;
+        }
+
         case COMP_PULSE_SOURCE: {
             double v_low = comp->props.pulse_source.v_low;
             double v_high = comp->props.pulse_source.v_high;
@@ -6852,6 +6888,9 @@ void component_get_value_string(Component *comp, char *buf, size_t buf_size) {
             break;
         case COMP_DC_CURRENT:
             format_engineering(comp->props.dc_current.current, "A", buf, buf_size);
+            break;
+        case COMP_PULSE_CURRENT:
+            format_engineering(comp->props.pulse_source.v_high, "A", buf, buf_size);
             break;
         case COMP_RESISTOR:
             format_engineering(comp->props.resistor.resistance, "Ohm", buf, buf_size);

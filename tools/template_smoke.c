@@ -7438,6 +7438,41 @@ static int netlist_test(void) {
         if (c) circuit_free(c);
     }
 
+    {
+        /* Check the actual transient and terminal current, including a second
+           period. All sample times are exact binary fractions of a second. */
+        total++;
+        Circuit *c = circuit_create();
+        char err[160] = "";
+        int placed = c ? netlist_build(c,
+            "I1 0 out PULSE(-1m 3m 0.0009765625 0.001953125 0.001953125 0.001953125 0.0078125)\r\n"
+            "R1 out 0 1k\r\nIbad 0 out PULSE(0 1 0 1n 1n 1u 0)\r\n",
+            err, sizeof err) : 0;
+        Simulation *sim = placed == 3 ? simulation_create(c) : NULL;
+        bool ok = sim && strstr(err, "skipped 1 line") && !strstr(err, "flattened") &&
+                  simulation_dc_analysis(sim);
+        Component *src = ok ? c->components[0] : NULL;
+        if (ok) ok = fabs(src->terminal_current[0] + .001) < 1e-10;
+        static const double volts[] = { -1, -1, 1, 3, 3, 3, 1, -1 };
+        if (ok) simulation_set_time_step(sim, 1.0 / 16384);  /* 128 steps per period */
+        for (int step = 0; ok && step < 256; step++) {
+            ok = simulation_step(sim);
+            if (step % 16) continue;
+            int k = step / 16;
+            Node *out = circuit_get_node(c, src->node_ids[1]);
+            ok = ok && out && fabs(out->voltage - volts[k % 8]) < 1e-6 &&
+                 fabs(src->terminal_current[0] * 1000 - volts[k % 8]) < 1e-6;
+            if (!ok) printf("sample %d, time %.9g, out %.9g V, current %.9g A, expected %.9g V\n",
+                            k, sim->time, out ? out->voltage : NAN, src->terminal_current[0], volts[k % 8]);
+        }
+        if (!ok) printf("pulse diagnostics: %s, I1 %.9g A\n", err, src ? src->terminal_current[0] : NAN);
+        printf("%s netlist current pulse: DC, delay, edges, width, repeat and invalid period\n",
+               ok ? " OK " : "FAIL");
+        if (!ok) fails++;
+        if (sim) simulation_free(sim);
+        if (c) circuit_free(c);
+    }
+
     /* An AC current source has a nonzero DC offset. Readback must use t=0 at the
        operating point, then the accepted step's start time during the transient. */
     {

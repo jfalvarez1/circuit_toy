@@ -553,7 +553,8 @@ static bool simulation_detect_open_current_source(Simulation *sim) {
                 if (!comp) continue;
 
                 bool is_current_source = (comp->type == COMP_DC_CURRENT ||
-                                          comp->type == COMP_AC_CURRENT);
+                                          comp->type == COMP_AC_CURRENT ||
+                                          comp->type == COMP_PULSE_CURRENT);
 
                 if (is_current_source && comp->num_terminals >= 2) {
                     // Check if this current source is connected to the high-voltage node
@@ -2267,6 +2268,7 @@ double simulation_accuracy_time_step(Simulation *sim) {
             case COMP_SOURCE_3PH:
                 freq = c->props.source_3ph.frequency;
                 break;
+            case COMP_PULSE_CURRENT:
             case COMP_PULSE_SOURCE: {
                 // repetitive pulses count as a periodic source (start-up kicks with a huge period do not)
                 if (c->props.pulse_source.period > 0 && c->props.pulse_source.period < 10.0) freq = 1.0 / c->props.pulse_source.period;

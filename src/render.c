@@ -1202,6 +1202,7 @@ void render_component(RenderContext *ctx, Component *comp) {
             }
             break;
         case COMP_DC_CURRENT:
+        case COMP_PULSE_CURRENT:
             render_current_source(ctx, comp->x, comp->y, comp->rotation);
             break;
         case COMP_RESISTOR:
