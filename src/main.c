@@ -886,6 +886,18 @@ static int trig_test(void) {
                        n > 1 ? (double)n / ((times[n - 1] - times[0]) / ui->scope_time_div) : 0.0,
                        sim->time_step);
             }
+            // An in-range level alone does not ensure that the selected edge
+            // fits the window. Press Autoset and run the renderer's actual search.
+            ui_scope_autoset(ui, sim);
+            int ch = ui->trigger_channel;
+            int samples = simulation_get_history(sim, ui->scope_channels[ch].probe_idx,
+                                                 times, values, MAX_HISTORY);
+            if (ui_scope_find_trigger(ui, times, values, samples, 10 * ui->scope_time_div,
+                                      ui->trigger_level) < 0) {
+                printf("[FAIL] Autoset %-28s missed CH%d at %.4g V, %.4g s/div (preset %.4g)\n",
+                       ti->name, ch + 1, ui->trigger_level, ui->scope_time_div, time_window / 10);
+                fails++;
+            }
         }
         simulation_free(sim);
         circuit_free(c);

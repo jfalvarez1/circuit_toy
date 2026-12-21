@@ -9081,6 +9081,9 @@ void ui_scope_reset_for_template(UIState *ui) {
     ui->trigger_channel = 0;
     ui->trigger_level = 0.0;
     ui->trigger_position = 0.5;
+    ui->trigger_edge = TRIG_EDGE_RISING;
+    ui->trigger_holdoff = 0;
+    ui->triggered = false;
     ui->scope_capture_valid = false;
 }
 
@@ -9127,63 +9130,111 @@ void ui_scope_volt_step(UIState *ui, int dir) {
 
 /* The most recent edge in the recorded history, or -1. This is what decides whether a trace
    stands still or crawls, so --trig-test runs exactly this rather than its own copy. */
-int ui_scope_find_trigger(const UIState *ui, const double *times, const double *values, int count,
-                          double time_window, double level) {
-    if (!ui || !times || !values || count <= 10) return -1;
-    double span = times[count - 1] - times[0];
-    if (span <= 0) return -1;
-    /* enough samples after the trigger to fill the part of the screen that comes after it */
-    double post_trigger_ratio = 1.0 - ui->trigger_position;
-    int min_post_samples = (int)(time_window / span * count * post_trigger_ratio);
-    if (min_post_samples < 5) min_post_samples = 5;
-    int search_end = count - min_post_samples;
-    int search_start = count / 10;      /* don't search too far back */
-    if (search_start < 1) search_start = 1;
-
-    for (int i = search_end; i >= search_start; i--) {
-        double v_prev = values[i - 1], v_curr = values[i];
-        bool rise = (v_prev < level && v_curr >= level);
-        bool fall = (v_prev > level && v_curr <= level);
-        switch (ui->trigger_edge) {
-            case TRIG_EDGE_RISING:  if (rise) return i; break;
-            case TRIG_EDGE_FALLING: if (fall) return i; break;
-            default:                if (rise || fall) return i; break;
-        }
+static int scope_find_edge(TriggerEdge edge, double position, const double *times,
+                           const double *values, int count, double time_window, double level) {
+    if (!times || !values || count <= 10 || times[count - 1] <= times[0]) return -1;
+    // Recorder spacing can change. Check the actual time available after the crossing.
+    double latest = times[count - 1] - time_window * (1.0 - position);
+    for (int i = count - 1; i >= 1; i--) {
+        if (times[i - 1] > latest) continue;
+        double a = values[i - 1], b = values[i];
+        bool rise = a < level && b >= level && edge != TRIG_EDGE_FALLING;
+        bool fall = a > level && b <= level && edge != TRIG_EDGE_RISING;
+        if (!rise && !fall) continue;
+        double t = times[i - 1] + (level - a) / (b - a) * (times[i] - times[i - 1]);
+        if (t <= latest) return i;
     }
     return -1;
 }
 
-/* Point the trigger at something that actually crosses it. A level of 0 V never fires on a
-   rectified, pulsed or DC-offset output, and the display free-runs and crawls. The channel with
-   the largest swing wins - the current one keeps its job if it still swings a tenth as much -
-   and the level goes at the middle of that channel's range, which every cycle has to cross. */
-void ui_scope_autotrigger(UIState *ui, Simulation *sim) {
-    if (!ui || !sim) return;
-    static double t_buf[MAX_HISTORY], v_buf[MAX_HISTORY];
-    double lo[MAX_PROBES], hi[MAX_PROBES];
-    int nch = ui->scope_num_channels < MAX_PROBES ? ui->scope_num_channels : MAX_PROBES;
-    int best = -1;
-    double best_swing = 0;
-    for (int ch = 0; ch < nch; ch++) {
-        lo[ch] = 1e300; hi[ch] = -1e300;
+int ui_scope_find_trigger(const UIState *ui, const double *times, const double *values, int count,
+                          double time_window, double level) {
+    if (!ui) return -1;
+    return scope_find_edge(ui->trigger_edge, ui->trigger_position, times, values, count, time_window, level);
+}
+
+/* Choose timing and level together. A large switch-on excursion can cross
+   its midpoint once, while a smaller channel is still repeating. Also try
+   the settled half of the record when startup skews the full range. */
+typedef struct {
+    int channel, quality;
+    TriggerEdge edge;
+    double level, period;
+} ScopeTrigger;
+
+static ScopeTrigger scope_pick_trigger(UIState *ui, Simulation *sim, bool include_dc) {
+    static double times[MAX_HISTORY], values[MAX_HISTORY];
+    ScopeTrigger best = { .channel = -1 };
+    double best_score = -1;
+    for (int ch = 0; ch < ui->scope_num_channels && ch < MAX_PROBES; ch++) {
         if (!ui->scope_channels[ch].enabled) continue;
-        int n = simulation_get_history(sim, ui->scope_channels[ch].probe_idx, t_buf, v_buf, MAX_HISTORY);
-        for (int i = 0; i < n; i++) {
-            if (v_buf[i] < lo[ch]) lo[ch] = v_buf[i];
-            if (v_buf[i] > hi[ch]) hi[ch] = v_buf[i];
+        int p = ui->scope_channels[ch].probe_idx;
+        int n = simulation_get_history(sim, p, times, values, MAX_HISTORY);
+        if (n == 0) {
+            if (!sim->circuit || p < 0 || p >= sim->circuit->num_probes) continue;
+            values[0] = simulation_get_probe_voltage(sim, p);
+            times[0] = sim->time;
+            n = 1;
         }
-        if (n < 2 || hi[ch] < lo[ch]) continue;
-        double sw = hi[ch] - lo[ch];
-        if (sw > best_swing) { best_swing = sw; best = ch; }
+        for (int pass = 0; pass < (n > 20 ? 2 : 1); pass++) {
+            int start = pass ? n / 2 : 0;
+            double lo = values[start], hi = values[start];
+            for (int i = start + 1; i < n; i++) {
+                if (values[i] < lo) lo = values[i];
+                if (values[i] > hi) hi = values[i];
+            }
+            double swing = hi - lo, level = (hi + lo) * 0.5;
+            if (!isfinite(swing) || !isfinite(level)) continue;
+            bool moving = swing > 1e-6 * (1.0 + fmax(fabs(lo), fabs(hi)));
+            if (!moving && !include_dc) continue;
+            // Require a return through a dead band before counting another edge.
+            for (int dir = 0; dir < (moving ? 2 : 1); dir++) {
+                double sign = dir ? -1.0 : 1.0;
+                double last = 0, period = 0, previous = 0;
+                bool armed = false;
+                int count = 0;
+                for (int i = start + 1; moving && i < n; i++) {
+                    double a = sign * (values[i - 1] - level);
+                    double b = sign * (values[i] - level);
+                    if (a <= -0.1 * swing) armed = true;
+                    if (!armed || a >= 0 || b < 0) continue;
+                    double crossing = times[i - 1] - a / (b - a) * (times[i] - times[i - 1]);
+                    previous = period;
+                    if (count++) period = crossing - last;
+                    last = crossing;
+                    armed = false;
+                }
+                // A two-sample alternation cannot establish a useful time base.
+                double spacing = n > 1 ? (times[n - 1] - times[0]) / (n - 1) : 0;
+                bool repeat = count >= 2 && period >= 5 * spacing && period > 0 &&
+                              times[n - 1] - last < 1.5 * period;
+                bool stable = repeat && count >= 3 && fabs(previous - period) < 0.1 * period;
+                TriggerEdge edge = dir ? TRIG_EDGE_FALLING : TRIG_EDGE_RISING;
+                int idx = moving ? scope_find_edge(edge, ui->trigger_position, times, values, n,
+                                                    10 * ui->scope_time_div, level) : -1;
+                int quality = (idx >= 0 ? 4 : 0) + (stable ? 3 : repeat ? 2 : count ? 1 : 0);
+                // Within a tier keep the current source if its swing is competitive.
+                double score = swing * (ch == ui->trigger_channel ? 10.0 : 1.0);
+                if (quality > best.quality || (quality == best.quality && score > best_score)) {
+                    best = (ScopeTrigger){ch, quality, edge, level, repeat ? period : 0};
+                    best_score = score;
+                }
+            }
+        }
     }
-    int cur = ui->trigger_channel;
-    if (cur >= 0 && cur < nch && hi[cur] >= lo[cur] && (hi[cur] - lo[cur]) > 0.1 * best_swing)
-        best = cur;
-    if (best >= 0 && (hi[best] - lo[best]) > 1e-6) {
-        ui->trigger_channel = best;
-        ui->trigger_level = 0.5 * (lo[best] + hi[best]);
-        ui->scope_capture_valid = false;
+    if (best.channel >= 0) {
+        ui->trigger_channel = best.channel;
+        ui->trigger_level = best.level;
+        ui->trigger_edge = best.edge;
     }
+    ui->scope_capture_valid = false;
+    ui->triggered = false;
+    return best;
+}
+
+void ui_scope_autotrigger(UIState *ui, Simulation *sim) {
+    if (!ui || !sim || (ui->trigger_mode == TRIG_SINGLE && ui->triggered)) return;
+    scope_pick_trigger(ui, sim, false);
 }
 
 UIActionKind ui_action_kind(int action, int *index) {
@@ -9225,41 +9276,7 @@ void ui_scope_apply_template_preset(UIState *ui, CircuitTemplateType type) {
     ui->scope_auto_vdiv_pending = true;   /* refine V/div from real data once it flows */
 }
 
-/* Put the trigger on a channel, at a level that channel actually reaches.
- *
- * The level used to be the midpoint of every channel taken together while the trigger stayed on
- * CH1, so an amplifier - a 100 mV input and a 9 V output - got a level of about 4.5 V on a
- * channel that never leaves +/-0.1 V. It cannot fire, the trace free-runs and slides, and twenty
- * templates were doing it. That was fixed for circuits where something moves, and left in place
- * for circuits where nothing does: a battery into a load is four flat lines at 4, 8, 11 and 15
- * volts, and their common midpoint of 10.49 V sits on a CH1 that never leaves 4.19.
- *
- * Both paths ask this now, so there is one rule instead of two: the channel with the most swing,
- * and the level from the middle of that channel. When nothing swings at all, that is still a
- * channel and still its own midpoint - TRIG_AUTO is what draws the trace either way, but the
- * level a user reads off the panel has to be one that belongs to the channel it is set on. */
-static void scope_autoset_trigger(UIState *ui, Simulation *sim) {
-    int best = -1;
-    double best_swing = -1.0, best_mid = 0;
-    for (int ch = 0; ch < ui->scope_num_channels; ch++) {
-        if (!ui->scope_channels[ch].enabled) continue;
-        double times[MAX_HISTORY], values[MAX_HISTORY];
-        int n = simulation_get_history(sim, ui->scope_channels[ch].probe_idx, times, values, MAX_HISTORY);
-        if (n < 1) {
-            /* history just restarted (a dt change): the live voltage is still this channel's */
-            int p = ui->scope_channels[ch].probe_idx;
-            if (!sim->circuit || p < 0 || p >= sim->circuit->num_probes) continue;
-            values[0] = simulation_get_probe_voltage(sim, p);
-            if (!isfinite(values[0])) continue;
-            n = 1;
-        }
-        double lo = values[0], hi = values[0];
-        for (int i = 1; i < n; i++) { if (values[i] < lo) lo = values[i]; if (values[i] > hi) hi = values[i]; }
-        if (hi - lo > best_swing) { best_swing = hi - lo; best = ch; best_mid = (lo + hi) / 2.0; }
-    }
-    if (best >= 0) { ui->trigger_channel = best; ui->trigger_level = best_mid; }
-    else            ui->trigger_level = 0;
-}
+/* Automatic setup uses the same channel and edge selection as the preset. */
 
 void ui_scope_autoset(UIState *ui, Simulation *sim) {
     if (!ui || !sim || ui->scope_num_channels == 0) return;
@@ -9275,8 +9292,18 @@ void ui_scope_autoset(UIState *ui, Simulation *sim) {
 
     // Analyze all enabled channels to find signal characteristics
     double global_min = 1e9, global_max = -1e9;
-    double estimated_period = 0;
     int samples_with_signal = 0;
+    // Preserve an already captured one-shot. Rearming here would lose the event.
+    if (ui->trigger_mode == TRIG_SINGLE && ui->triggered && ui->scope_capture_valid) return;
+    ui->trigger_position = 0.5;
+    ui->trigger_holdoff = 0;
+    if (ui->trigger_mode != TRIG_SINGLE) ui->trigger_mode = TRIG_AUTO;
+    ui->scope_auto_vdiv_pending = sim->history_count < 10;
+    for (int ch = 0; ch < ui->scope_num_channels; ch++) {
+        ui->scope_channels[ch].volt_div = 0;
+        ui->scope_channels[ch].offset = 0;
+    }
+    ScopeTrigger pick = scope_pick_trigger(ui, sim, true);
 
     for (int ch = 0; ch < ui->scope_num_channels; ch++) {
         if (!ui->scope_channels[ch].enabled) continue;
@@ -9309,38 +9336,7 @@ void ui_scope_autoset(UIState *ui, Simulation *sim) {
         if (ch_min < global_min) global_min = ch_min;
         if (ch_max > global_max) global_max = ch_max;
 
-        // Estimate period by finding zero crossings (or midpoint crossings)
-        double midpoint = (ch_min + ch_max) / 2.0;
-        double amplitude = ch_max - ch_min;
-
-        // Only estimate period if there's significant signal
-        if (amplitude > 0.01) {
-            samples_with_signal++;
-
-            // Find rising edge crossings
-            int crossing_count = 0;
-            double first_crossing = 0, last_crossing = 0;
-
-            for (int i = 1; i < count; i++) {
-                // Rising edge crossing
-                if (values[i-1] < midpoint && values[i] >= midpoint) {
-                    if (crossing_count == 0) {
-                        first_crossing = times[i];
-                    }
-                    last_crossing = times[i];
-                    crossing_count++;
-                }
-            }
-
-            // Estimate period from crossings
-            if (crossing_count >= 2) {
-                double total_time = last_crossing - first_crossing;
-                double period = total_time / (crossing_count - 1);
-                if (period > 0 && (estimated_period == 0 || period < estimated_period)) {
-                    estimated_period = period;  // Use shortest period found
-                }
-            }
-        }
+        if (ch_max - ch_min > 1e-6) samples_with_signal++;
     }
 
     // If no signal found, check if we have DC (amplitude ~0 but signal present)
@@ -9369,20 +9365,9 @@ void ui_scope_autoset(UIState *ui, Simulation *sim) {
             } else {
                 ui->scope_volt_div = 1.0;
             }
-            ui->scope_time_div = 0.001;  // 1ms/div
-            scope_autoset_trigger(ui, sim);
-            /* Rising edge and free-running, the same as the path below: there is no edge on a
-               flat trace, and AUTO is what keeps it drawn. */
-            ui->trigger_edge = TRIG_EDGE_RISING;
-            ui->trigger_mode = TRIG_AUTO;
             return;
         }
-        // No data at all - use defaults
-        ui->scope_volt_div = 1.0;
-        ui->scope_time_div = 0.001;  // 1ms/div
-        ui->trigger_level = 0;
-        ui->trigger_edge = TRIG_EDGE_RISING;
-        ui->trigger_mode = TRIG_AUTO;
+        // A newly loaded circuit may still be waiting for its first sample.
         return;
     }
 
@@ -9408,28 +9393,24 @@ void ui_scope_autoset(UIState *ui, Simulation *sim) {
     }
     ui->scope_volt_div = volt_divs[volt_idx];
 
-    // Calculate appropriate time/div
-    if (estimated_period > 0) {
-        // Show about 2-3 complete cycles (10 divisions total)
-        double target_time = estimated_period * 2.5;
-        double ideal_time_div = target_time / 10.0;
-
-        // Find nearest standard value
-        int time_idx = 0;
-        for (int i = 0; i < num_time_divs; i++) {
-            if (time_divs[i] >= ideal_time_div) {
-                time_idx = i;
+    // Keep the preset for DC, single events, sweeps and short records. For
+    // repeating signals fit roughly two cycles, using the trigger source itself.
+    // Back off one 1-2-5 step at a time until a complete capture fits the record.
+    if (pick.period > 0 && !ui->scope_track_sweep) {
+        static double t[MAX_HISTORY], v[MAX_HISTORY];
+        int p = ui->scope_channels[pick.channel].probe_idx;
+        int n = simulation_get_history(sim, p, t, v, MAX_HISTORY);
+        for (int i = num_time_divs - 1; i >= 0 && n > 10; i--) {
+            double window = 10.0 * time_divs[i];
+            if (window > 2.55 * pick.period || window > t[n - 1] - t[0]) continue;
+            if (window < 0.75 * pick.period) break;
+            int idx = ui_scope_find_trigger(ui, t, v, n, window, pick.level);
+            if (idx > 0 && t[idx] - t[0] >= ui->trigger_position * window) {
+                ui->scope_time_div = time_divs[i];
                 break;
             }
-            time_idx = i;
         }
-        ui->scope_time_div = time_divs[time_idx];
-    } else {
-        // DC or very low frequency - use a reasonable default
-        ui->scope_time_div = 0.01;  // 10ms/div
     }
-
-    scope_autoset_trigger(ui, sim);
 
     /* Where each trace sits.
        This used to push every channel down by the midpoint of all of them together. In the
@@ -9442,10 +9423,10 @@ void ui_scope_autoset(UIState *ui, Simulation *sim) {
        In the per-channel view the bands do their own centring, so the right offset is none. In
        the plain view each channel is centred on its own mean, which is what puts a trace on the
        screen whatever DC it rides on. */
-    bool per_channel = ui->scope_stacked && ui->scope_stack_fit;
+    bool auto_centered = ui->scope_ac_coupling || ui->scope_stacked;
     for (int ch = 0; ch < ui->scope_num_channels; ch++) {
         if (!ui->scope_channels[ch].enabled) continue;
-        if (per_channel) { ui->scope_channels[ch].offset = 0.0; continue; }
+        if (auto_centered) continue;
         double times[MAX_HISTORY], values[MAX_HISTORY];
         int n = simulation_get_history(sim, ui->scope_channels[ch].probe_idx, times, values, MAX_HISTORY);
         if (n < 10) { ui->scope_channels[ch].offset = 0.0; continue; }
@@ -9454,9 +9435,6 @@ void ui_scope_autoset(UIState *ui, Simulation *sim) {
         ui->scope_channels[ch].offset = -(lo + hi) / 2.0;
     }
 
-    // Set trigger to rising edge and auto mode for good display
-    ui->trigger_edge = TRIG_EDGE_RISING;
-    ui->trigger_mode = TRIG_AUTO;
 }
 
 // Handle palette scroll (mouse wheel)
