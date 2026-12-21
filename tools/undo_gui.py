@@ -24,20 +24,18 @@ if not os.path.exists(exe):
     sys.exit(1)
 
 W, H = 1200, 800
-CANVAS = (200, 60, 980, 700)          # the drawing area, away from panels and the status bar
 TEMPLATE = "RC Low Pass"
 fails = 0
 
 
 def run(out, *extra):
-    # --tab parts so the Tools box is on screen whatever the saved preference is, and a last
-    # click on empty canvas so the pointer is not left hovering a part: the app draws a readout
-    # under the cursor, and that is a difference in the picture that is nothing to do with undo
+    # Ask for the real canvas. At 1200 px the old crop included part of the
+    # scope and the final "empty space" click actually stepped the time base.
     cmd = [exe, "--template", TEMPLATE, "--tab", "parts", "--size", "%dx%d" % (W, H),
-           "--frame", "70", "--shot", out, "--exit", "--no-update-check",
-           "--click", "900,650,60"] + list(extra)
+           "--frame", "70", "--shot", out, "--shot-region", "canvas", "--exit",
+           "--no-update-check", "--hover", "700,650,60"] + list(extra)
     subprocess.run(cmd, capture_output=True, text=True)
-    return Image.open(out).crop(CANVAS).convert("RGB") if os.path.exists(out) else None
+    return Image.open(out).convert("RGB") if os.path.exists(out) else None
 
 
 def differs(a, b):
