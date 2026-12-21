@@ -135,7 +135,7 @@ void render_capacitor(RenderContext *ctx, float x, float y, int rotation);
 void render_inductor(RenderContext *ctx, float x, float y, int rotation);
 void render_diode(RenderContext *ctx, float x, float y, int rotation);
 void render_bjt(RenderContext *ctx, float x, float y, int rotation, bool is_pnp, const char *label);
-void render_mosfet(RenderContext *ctx, float x, float y, int rotation, bool is_pmos, const char *label);
+void render_mosfet(RenderContext *ctx, float x, float y, int rotation, bool is_pmos, bool source_on_top, const char *label);
 void render_opamp(RenderContext *ctx, float x, float y, int rotation);
 void render_opamp_flipped(RenderContext *ctx, float x, float y, int rotation);
 void render_square_wave(RenderContext *ctx, float x, float y, int rotation);

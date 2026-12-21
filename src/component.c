@@ -3168,6 +3168,9 @@ void component_get_terminal_pos(Component *comp, int terminal_idx, float *x, flo
         dy = info->terminals[terminal_idx].dy;
     }
 
+    if ((comp->type == COMP_PMOS || comp->type == COMP_NMOS) && comp->props.mosfet.source_on_top)
+        dy = -dy;
+
     // Apply rotation using integer math for 90-degree increments
     // This avoids floating-point precision issues with cos/sin
     float rx, ry;

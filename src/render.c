@@ -1334,10 +1334,10 @@ void render_component(RenderContext *ctx, Component *comp) {
             render_bjt(ctx, comp->x, comp->y, comp->rotation, true, comp->part[0] ? comp->part : "PNP");
             break;
         case COMP_NMOS:
-            render_mosfet(ctx, comp->x, comp->y, comp->rotation, false, comp->part[0] ? comp->part : "NMOS");
+            render_mosfet(ctx, comp->x, comp->y, comp->rotation, false, comp->props.mosfet.source_on_top, comp->part[0] ? comp->part : "NMOS");
             break;
         case COMP_PMOS:
-            render_mosfet(ctx, comp->x, comp->y, comp->rotation, true, comp->part[0] ? comp->part : "PMOS");
+            render_mosfet(ctx, comp->x, comp->y, comp->rotation, true, comp->props.mosfet.source_on_top, comp->part[0] ? comp->part : "PMOS");
             break;
         case COMP_OPAMP:
             render_opamp(ctx, comp->x, comp->y, comp->rotation);
@@ -2740,8 +2740,8 @@ void render_bjt(RenderContext *ctx, float x, float y, int rotation, bool is_pnp,
     }
 }
 
-void render_mosfet(RenderContext *ctx, float x, float y, int rotation, bool is_pmos, const char *label) {
-    // Terminals: G at (-20, 0), D at (20, -20), S at (20, 20)
+void render_mosfet(RenderContext *ctx, float x, float y, int rotation, bool is_pmos, bool source_on_top, const char *label) {
+    // The leads are symmetric. Only the body tie changes with source orientation.
     render_draw_line_rotated(ctx, x, y, -20, 0, -8, 0, rotation);
     render_draw_line_rotated(ctx, x, y, -8, -10, -8, 10, rotation);
     render_draw_line_rotated(ctx, x, y, -3, -12, -3, -4, rotation);
@@ -2756,7 +2756,7 @@ void render_mosfet(RenderContext *ctx, float x, float y, int rotation, bool is_p
 
     // Body connection line
     render_draw_line_rotated(ctx, x, y, -3, 0, 12, 0, rotation);
-    render_draw_line_rotated(ctx, x, y, 12, 0, 12, 8, rotation);
+    render_draw_line_rotated(ctx, x, y, 12, 0, 12, source_on_top ? -8 : 8, rotation);
 
     // Arrow on body to distinguish NMOS/PMOS
     if (is_pmos) {

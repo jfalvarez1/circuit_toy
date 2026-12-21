@@ -1785,7 +1785,7 @@ static int place_multistage_amp(Circuit *circuit, float x, float y) {
 static int place_differential_pair(Circuit *circuit, float x, float y) {
     // Clean differential pair layout with orthogonal wiring only
     // Layout: VCC at top, RC resistors below, Q1/Q2 transistors, RE tail resistor, ground at bottom
-    // Input sources on far left/right (DC-biased), base resistors feed into bases
+    // Input sources beside each base (DC-biased), base resistors feed into bases
 
     // Label at top
     Component *label = add_comp(circuit, COMP_TEXT, x - 160, y - 220, 0);
@@ -1823,11 +1823,10 @@ static int place_differential_pair(Circuit *circuit, float x, float y) {
     // sources carry a 6 V DC offset that biases both bases (single-supply, tail to GND),
     // so Ve ~ 5.3 V, Itail ~ 0.53 mA and each collector sits near 10.8 V.
     // (A capacitor-coupled input would leave the bases with no DC path and both BJTs off.)
-    // Both inputs enter from the left now that both transistors face the same way: Q1's on the
-    // base row, Q2's on a clear row above the collector resistors, dropping in between them.
+    // Keep the second source and its return between the collectors.
     Component *cin1 = add_comp(circuit, COMP_RESISTOR, x - 60, y + 40, 0);
     cin1->props.resistor.resistance = 1000.0;
-    Component *cin2 = add_comp(circuit, COMP_RESISTOR, x - 60, y - 110, 0);
+    Component *cin2 = add_comp(circuit, COMP_RESISTOR, x + 140, y + 40, 0);
     cin2->props.resistor.resistance = 1000.0;
 
     // AC input sources - DC-biased at 6 V, anti-phase
@@ -1835,7 +1834,7 @@ static int place_differential_pair(Circuit *circuit, float x, float y) {
     vin1->props.ac_voltage.amplitude = 0.01;   // 10 mV each, antiphase: 20 mV differential keeps the pair linear (tanh saturates past ~4 V_T)
     vin1->props.ac_voltage.frequency = 1000.0;
     vin1->props.ac_voltage.offset = 6.0;
-    Component *vin2 = add_comp(circuit, COMP_AC_VOLTAGE, x - 260, y - 70, 0);
+    Component *vin2 = add_comp(circuit, COMP_AC_VOLTAGE, x + 140, y - 60, 0);
     vin2->props.ac_voltage.amplitude = 0.01;
     vin2->props.ac_voltage.frequency = 1000.0;
     vin2->props.ac_voltage.phase = 180.0;
@@ -1871,16 +1870,10 @@ static int place_differential_pair(Circuit *circuit, float x, float y) {
     float cin1_in_x, cin1_in_y, cin1_out_x, cin1_out_y;
     component_get_terminal_pos(cin1, 0, &cin1_in_x, &cin1_in_y);
     component_get_terminal_pos(cin1, 1, &cin1_out_x, &cin1_out_y);
-    float cin2_in_x, cin2_in_y, cin2_out_x, cin2_out_y;
-    component_get_terminal_pos(cin2, 0, &cin2_in_x, &cin2_in_y);
-    component_get_terminal_pos(cin2, 1, &cin2_out_x, &cin2_out_y);
 
     float vin1_pos_x, vin1_pos_y, vin1_neg_x, vin1_neg_y;
     component_get_terminal_pos(vin1, 0, &vin1_pos_x, &vin1_pos_y);
     component_get_terminal_pos(vin1, 1, &vin1_neg_x, &vin1_neg_y);
-    float vin2_pos_x, vin2_pos_y, vin2_neg_x, vin2_neg_y;
-    component_get_terminal_pos(vin2, 0, &vin2_pos_x, &vin2_pos_y);
-    component_get_terminal_pos(vin2, 1, &vin2_neg_x, &vin2_neg_y);
 
     // Create ground node
     int gnd_node = circuit_find_or_create_node(circuit, gnd_x, gnd_y, 5.0f);
@@ -1972,17 +1965,7 @@ static int place_differential_pair(Circuit *circuit, float x, float y) {
     cin1->node_ids[1] = base1_node;
     q1->node_ids[0] = base1_node;
 
-    // Cin2 output to Q2 base - across above the collector resistors, then down the clear
-    // column between the two transistors and in on the base row.
-    int base2_node = circuit_find_or_create_node(circuit, base2_x, base2_y, 5.0f);
-    float drop_x = base1_x + 80.0f;   // between Q1's body and Q2's
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, cin2_out_x, cin2_out_y, 5.0f),
-                     circuit_find_or_create_node(circuit, drop_x, cin2_out_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, drop_x, cin2_out_y, 5.0f),
-                     circuit_find_or_create_node(circuit, drop_x, base2_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, drop_x, base2_y, 5.0f), base2_node);
-    cin2->node_ids[1] = base2_node;
-    q2->node_ids[0] = base2_node;
+    connect_terminals(circuit, cin2, 1, q2, 0);
 
     // === VIN1 TO CIN1 CONNECTION ===
     // Each source sits on its base resistor's own row, so the feed is a single wire
@@ -1997,20 +1980,10 @@ static int place_differential_pair(Circuit *circuit, float x, float y) {
     circuit_add_wire(circuit, circuit_find_or_create_node(circuit, vin1_neg_x, gnd_rail_y, 5.0f), gnd_node);
     vin1->node_ids[1] = gnd_node;
 
-    // === VIN2 TO CIN2 CONNECTION ===
-    int vin2_node = circuit_find_or_create_node(circuit, vin2_pos_x, vin2_pos_y, 5.0f);
-    vin2->node_ids[0] = vin2_node;
-    circuit_add_wire(circuit, vin2_node, circuit_find_or_create_node(circuit, cin2_in_x, cin2_in_y, 5.0f));
-    cin2->node_ids[0] = vin2_node;
-
-    // Vin2- down the outside and along the rail as far as Vin1's column
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, vin2_neg_x, vin2_neg_y, 5.0f),
-                     circuit_find_or_create_node(circuit, vin2_neg_x, gnd_rail_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, vin2_neg_x, gnd_rail_y, 5.0f),
-                     circuit_find_or_create_node(circuit, vin1_neg_x, gnd_rail_y, 5.0f));
-    vin2->node_ids[1] = gnd_node;
-
-    return 11;
+    Component *gnd2 = add_comp(circuit, COMP_GROUND, x + 140, y, 0);
+    connect_terminals(circuit, vin2, 0, cin2, 0);
+    connect_terminals(circuit, vin2, 1, gnd2, 0);
+    return 12;
 }
 
 // === CURRENT MIRROR ===
@@ -2019,12 +1992,7 @@ static int place_current_mirror(Circuit *circuit, float x, float y) {
     if (!vcc) return 0;
     vcc->props.dc_voltage.voltage = 12.0;
 
-    /* Single ground at bottom centre, and it has to sit BELOW the base bus.
-       The bus that ties the two bases together is routed under the transistors at
-       emit1_y + 40, and the ground pin was landing on exactly that line - so the base net and
-       the ground net were drawn down the same row, and a reader saw the bases shorted to
-       ground. Same shape as the Digital Clock's columns: two nets, one line, and nothing wrong
-       with the netlist. 60 px lower clears the bus with room to spare. */
+    // Both emitters return directly to the bottom rail.
     Component *gnd = add_comp(circuit, COMP_GROUND, x + 100, y + 140, 0);
 
     Component *rref = add_comp(circuit, COMP_RESISTOR, x + 60, y - 60, 90);
@@ -2085,33 +2053,12 @@ static int place_current_mirror(Circuit *circuit, float x, float y) {
     circuit_add_wire(circuit, circuit_find_or_create_node(circuit, vcc_neg_x, gnd_y, 5.0f), gnd_node);
     vcc->node_ids[1] = gnd_node;
 
-    // Diode-connect Q1 - all wires use Manhattan routing (no diagonals)
-    int base_node = circuit_find_or_create_node(circuit, base1_x, base1_y, 5.0f);
-
-    // Rref bottom to collector: go RIGHT first, then DOWN to collector level
-    // rref_bot is above and left of coll1, so: right to coll1_x, then down to coll1_y
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, rref_bot_x, rref_bot_y, 5.0f),
-                     circuit_find_or_create_node(circuit, coll1_x, rref_bot_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, coll1_x, rref_bot_y, 5.0f),
-                     circuit_find_or_create_node(circuit, coll1_x, coll1_y, 5.0f));
-
-    // Collector to base: go LEFT to base1_x (above transistor), then DOWN to base
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, coll1_x, coll1_y, 5.0f),
-                     circuit_find_or_create_node(circuit, base1_x, coll1_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, base1_x, coll1_y, 5.0f), base_node);
-    rref->node_ids[1] = base_node;
-    q1->node_ids[0] = base_node;
-    q1->node_ids[1] = base_node;
-
-    // Q2 base to Q1 base - route BELOW transistors to avoid crossing bodies
-    // Go down from base1, across below emitters, then up to base2
-    float base_bus_y = emit1_y + 40;  // Route well below emitter level
-    circuit_add_wire(circuit, base_node, circuit_find_or_create_node(circuit, base1_x, base_bus_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, base1_x, base_bus_y, 5.0f),
-                     circuit_find_or_create_node(circuit, base2_x, base_bus_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, base2_x, base_bus_y, 5.0f),
-                     circuit_find_or_create_node(circuit, base2_x, base2_y, 5.0f));
-    q2->node_ids[0] = base_node;
+    // Tap Q2's base from the diode-connected collector, above both emitters.
+    connect_terminals(circuit, rref, 1, q1, 0);
+    connect_terminals(circuit, rref, 1, q1, 1);
+    int turn = circuit_find_or_create_node(circuit, x + 120, coll1_y, 5.0f);
+    circuit_add_wire(circuit, q1->node_ids[1], turn);
+    wire_ortho(circuit, create_node_at(circuit, q2, 0), turn);
 
     // Q1 emitter to ground
     circuit_add_wire(circuit, circuit_find_or_create_node(circuit, emit1_x, emit1_y, 5.0f),
@@ -2145,7 +2092,7 @@ static int place_push_pull(Circuit *circuit, float x, float y) {
     //         |                   |            Q2's emitter terminal and shorted the
     //         +--------- Q2.B     +-- Q2.E     output node to Vee.
     //                        Q2.C --- Vee-
-    Component *vcc = add_comp(circuit, COMP_DC_VOLTAGE, x - 60, y - 80, 0);
+    Component *vcc = add_comp(circuit, COMP_DC_VOLTAGE, x - 60, y - 100, 0);
     if (!vcc) return 0;
     vcc->props.dc_voltage.voltage = 12.0;
     // Negative rail: its + terminal feeds the PNP collector node, so -12 V puts that
@@ -2173,7 +2120,7 @@ static int place_push_pull(Circuit *circuit, float x, float y) {
     rload->props.resistor.resistance = 100.0;
     Component *gnd_load = add_comp(circuit, COMP_GROUND, x + 240, y + 100, 0);
 
-    Component *label = add_comp(circuit, COMP_TEXT, x + 20, y - 160, 0);
+    Component *label = add_comp(circuit, COMP_TEXT, x + 20, y - 200, 0);
     strncpy(label->props.text.text, "Push-Pull Output", sizeof(label->props.text.text)-1);
     label->props.text.font_size = 2;
 
@@ -2202,7 +2149,7 @@ static int place_push_pull(Circuit *circuit, float x, float y) {
 
     int gnd_node = circuit_find_or_create_node(circuit, gnd_x, gnd_y, 5.0f);
     gnd->node_ids[0] = gnd_node;
-    float gnd_bus_x = vcc_neg_x - 40;  // vertical return bus left of the sources
+    float gnd_bus_x = vin_neg_x - 60;  // vertical return bus left of the sources
 
     // --- Vcc+ -> Q1 collector (right along the top, then down) ---
     int vcc_node = circuit_find_or_create_node(circuit, vcc_pos_x, vcc_pos_y, 5.0f);
@@ -2218,7 +2165,6 @@ static int place_push_pull(Circuit *circuit, float x, float y) {
     int bus_top = circuit_find_or_create_node(circuit, gnd_bus_x, vcc_neg_y, 5.0f);
     int bus_bot = circuit_find_or_create_node(circuit, gnd_bus_x, gnd_y, 5.0f);
     circuit_add_wire(circuit, vcc_neg_node, bus_top);
-    circuit_add_wire(circuit, bus_top, bus_bot);
     circuit_add_wire(circuit, bus_bot, gnd_node);
     vcc->node_ids[1] = gnd_node;
 
@@ -2260,6 +2206,7 @@ static int place_push_pull(Circuit *circuit, float x, float y) {
     // --- Vin- -> ground bus ---
     int vin_neg_node = circuit_find_or_create_node(circuit, vin_neg_x, vin_neg_y, 5.0f);
     int bus_vin = circuit_find_or_create_node(circuit, gnd_bus_x, vin_neg_y, 5.0f);
+    circuit_add_wire(circuit, bus_top, bus_vin);
     circuit_add_wire(circuit, vin_neg_node, bus_vin);
     circuit_add_wire(circuit, bus_vin, bus_bot);
     vin->node_ids[1] = gnd_node;
@@ -2284,117 +2231,50 @@ static int place_push_pull(Circuit *circuit, float x, float y) {
 
 // === CMOS INVERTER ===
 static int place_cmos_inverter(Circuit *circuit, float x, float y) {
-    /* 20 px higher than it used to sit. The gate line runs from vin across to both gates along
-       y - 20, and Vdd's NEGATIVE pin was landing on exactly that line at (x-40, y-20) - so the
-       input net was drawn straight through the supply return, and a reader saw the gate shorted
-       to ground. Nothing electrical: the node_ids put every terminal on the right net, which is
-       why it solved and why only a suite reading the geometry could see it.
-       20 and not 40: at 40 the positive rail rises to y-140 and runs under the title, which
-       --geom-test calls a hard violation. This clears the gate line by 20 px and the text by 18. */
-    Component *vdd = add_comp(circuit, COMP_DC_VOLTAGE, x - 40, y - 80, 0);
+    Component *vdd = add_comp(circuit, COMP_DC_VOLTAGE, x - 160, y - 100, 0);
     if (!vdd) return 0;
     vdd->props.dc_voltage.voltage = 5.0;
 
-    Component *vin = add_comp(circuit, COMP_SQUARE_WAVE, x - 120, y + 20, 0);
+    Component *vin = add_comp(circuit, COMP_SQUARE_WAVE, x - 80, y + 40, 0);
     vin->props.square_wave.amplitude = 2.5;
     vin->props.square_wave.offset = 2.5;
     vin->props.square_wave.frequency = 1000.0;
 
-    // Single ground at bottom
-    Component *gnd = add_comp(circuit, COMP_GROUND, x + 60, y + 120, 0);
+    // Input and load return
+    Component *gnd = add_comp(circuit, COMP_GROUND, x + 80, y + 220, 0);
 
-    Component *q1 = add_comp(circuit, COMP_PMOS, x + 60, y - 20, 0);
+    Component *q1 = add_comp(circuit, COMP_PMOS, x + 60, y - 80, 0);
+    q1->props.mosfet.source_on_top = true;
     q1->props.mosfet.vth = -1.0;
     q1->props.mosfet.kp = 50e-6;
 
-    Component *q2 = add_comp(circuit, COMP_NMOS, x + 60, y + 40, 0);
+    Component *q2 = add_comp(circuit, COMP_NMOS, x + 60, y + 100, 0);
     q2->props.mosfet.vth = 1.0;
     q2->props.mosfet.kp = 110e-6;
 
-    Component *cload = add_comp(circuit, COMP_CAPACITOR, x + 140, y + 20, 90);
+    Component *cload = add_comp(circuit, COMP_CAPACITOR, x + 240, y + 140, 90);
     cload->props.capacitor.capacitance = 100e-12;
 
-    Component *label = add_comp(circuit, COMP_TEXT, x + 20, y - 160, 0);
+    Component *label = add_comp(circuit, COMP_TEXT, x + 20, y - 200, 0);
     strncpy(label->props.text.text, "CMOS Inverter", sizeof(label->props.text.text)-1);
     label->props.text.font_size = 2;
 
-    // Get positions
-    float vdd_pos_x, vdd_pos_y, vdd_neg_x, vdd_neg_y;
-    component_get_terminal_pos(vdd, 0, &vdd_pos_x, &vdd_pos_y);
-    component_get_terminal_pos(vdd, 1, &vdd_neg_x, &vdd_neg_y);
-    float vin_pos_x, vin_pos_y, vin_neg_x, vin_neg_y;
-    component_get_terminal_pos(vin, 0, &vin_pos_x, &vin_pos_y);
-    component_get_terminal_pos(vin, 1, &vin_neg_x, &vin_neg_y);
-    float gnd_x, gnd_y;
-    component_get_terminal_pos(gnd, 0, &gnd_x, &gnd_y);
-    float gate1_x, gate1_y, drain1_x, drain1_y, source1_x, source1_y;
-    component_get_terminal_pos(q1, 0, &gate1_x, &gate1_y);
-    component_get_terminal_pos(q1, 1, &drain1_x, &drain1_y);
-    component_get_terminal_pos(q1, 2, &source1_x, &source1_y);
-    float gate2_x, gate2_y, drain2_x, drain2_y, source2_x, source2_y;
-    component_get_terminal_pos(q2, 0, &gate2_x, &gate2_y);
-    component_get_terminal_pos(q2, 1, &drain2_x, &drain2_y);
-    component_get_terminal_pos(q2, 2, &source2_x, &source2_y);
-    float cload_top_x, cload_top_y, cload_bot_x, cload_bot_y;
-    component_get_terminal_pos(cload, 0, &cload_top_x, &cload_top_y);
-    component_get_terminal_pos(cload, 1, &cload_bot_x, &cload_bot_y);
-
-    int gnd_node = circuit_find_or_create_node(circuit, gnd_x, gnd_y, 5.0f);
-
-    // Vdd to PMOS source
-    int vdd_node = circuit_find_or_create_node(circuit, vdd_pos_x, vdd_pos_y, 5.0f);
-    vdd->node_ids[0] = vdd_node;
-    circuit_add_wire(circuit, vdd_node, circuit_find_or_create_node(circuit, source1_x, vdd_pos_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, source1_x, vdd_pos_y, 5.0f),
-                     circuit_find_or_create_node(circuit, source1_x, source1_y, 5.0f));
-    q1->node_ids[2] = vdd_node;
-
-    // Vdd- to ground
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, vdd_neg_x, vdd_neg_y, 5.0f),
-                     circuit_find_or_create_node(circuit, vdd_neg_x, gnd_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, vdd_neg_x, gnd_y, 5.0f), gnd_node);
-    vdd->node_ids[1] = gnd_node;
-
-    // Vin to gates
-    int gate_node = circuit_find_or_create_node(circuit, vin_pos_x, vin_pos_y, 5.0f);
-    vin->node_ids[0] = gate_node;
-    circuit_add_wire(circuit, gate_node, circuit_find_or_create_node(circuit, gate1_x, vin_pos_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, gate1_x, vin_pos_y, 5.0f),
-                     circuit_find_or_create_node(circuit, gate1_x, gate1_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, gate1_x, vin_pos_y, 5.0f),
-                     circuit_find_or_create_node(circuit, gate2_x, gate2_y, 5.0f));
-    q1->node_ids[0] = gate_node;
-    q2->node_ids[0] = gate_node;
-
-    // Vin- to ground
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, vin_neg_x, vin_neg_y, 5.0f),
-                     circuit_find_or_create_node(circuit, vin_neg_x, gnd_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, vin_neg_x, gnd_y, 5.0f), gnd_node);
-    vin->node_ids[1] = gnd_node;
-
-    // Output node (drains)
-    int out_node = circuit_find_or_create_node(circuit, drain1_x, drain1_y, 5.0f);
-    circuit_add_wire(circuit, out_node, circuit_find_or_create_node(circuit, drain2_x, drain2_y, 5.0f));
-    circuit_add_wire(circuit, out_node, circuit_find_or_create_node(circuit, cload_top_x, drain1_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, cload_top_x, drain1_y, 5.0f),
-                     circuit_find_or_create_node(circuit, cload_top_x, cload_top_y, 5.0f));
-    q1->node_ids[1] = out_node;
-    q2->node_ids[1] = out_node;
-    cload->node_ids[0] = out_node;
-
-    // NMOS source to ground
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, source2_x, source2_y, 5.0f),
-                     circuit_find_or_create_node(circuit, source2_x, gnd_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, source2_x, gnd_y, 5.0f), gnd_node);
-    q2->node_ids[2] = gnd_node;
-
-    // Load cap to ground
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, cload_bot_x, cload_bot_y, 5.0f),
-                     circuit_find_or_create_node(circuit, cload_bot_x, gnd_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, cload_bot_x, gnd_y, 5.0f), gnd_node);
-    cload->node_ids[1] = gnd_node;
-
-    return 8;
+    connect_terminals(circuit, vdd, 0, q1, 2);
+    int gates = circuit_find_or_create_node(circuit, x + 40, y, 5.0f);
+    circuit_add_wire(circuit, create_node_at(circuit, vin, 0), gates);
+    circuit_add_wire(circuit, gates, create_node_at(circuit, q1, 0));
+    circuit_add_wire(circuit, gates, create_node_at(circuit, q2, 0));
+    int output = circuit_find_or_create_node(circuit, x + 80, y, 5.0f);
+    circuit_add_wire(circuit, create_node_at(circuit, q1, 1), output);
+    circuit_add_wire(circuit, create_node_at(circuit, q2, 1), output);
+    wire_ortho(circuit, output, create_node_at(circuit, cload, 0));
+    connect_terminals(circuit, q2, 2, gnd, 0);
+    connect_terminals(circuit, gnd, 0, cload, 1);
+    int ret = circuit_find_or_create_node(circuit, x - 80, y + 200, 5.0f);
+    circuit_add_wire(circuit, gnd->node_ids[0], ret);
+    circuit_add_wire(circuit, ret, create_node_at(circuit, vin, 1));
+    wire_ortho(circuit, ret, create_node_at(circuit, vdd, 1));
+    return 7;
 }
 
 // === INTEGRATOR ===
@@ -2568,20 +2448,19 @@ static int place_differentiator(Circuit *circuit, float x, float y) {
 // === SUMMING AMP ===
 // Redesigned with horizontal layout to avoid wire overlaps
 static int place_summing_amp(Circuit *circuit, float x, float y) {
-    // Three voltage sources - shifted LEFT by 20 so V+ terminals align with resistor centers
-    // This creates straight vertical V+ to R connections with no diagonal wires
-    Component *v1 = add_comp(circuit, COMP_DC_VOLTAGE, x - 100, y - 60, 0);
+    // Positive pins face their input resistors. Returns share the top rail.
+    Component *v1 = add_comp(circuit, COMP_DC_VOLTAGE, x - 80, y - 80, 180);
     if (!v1) return 0;
     v1->props.dc_voltage.voltage = 1.0;
 
-    Component *v2 = add_comp(circuit, COMP_DC_VOLTAGE, x - 20, y - 60, 0);
+    Component *v2 = add_comp(circuit, COMP_DC_VOLTAGE, x, y - 80, 180);
     v2->props.dc_voltage.voltage = 2.0;
 
-    Component *v3 = add_comp(circuit, COMP_DC_VOLTAGE, x + 60, y - 60, 0);
+    Component *v3 = add_comp(circuit, COMP_DC_VOLTAGE, x + 80, y - 80, 180);
     v3->props.dc_voltage.voltage = 3.0;
 
     // Ground on left side - cleaner routing for V- terminals
-    Component *gnd = add_comp(circuit, COMP_GROUND, x - 140, y + 100, 0);
+    Component *gnd = add_comp(circuit, COMP_GROUND, x - 140, y + 120, 0);
 
     // Input resistors (vertical) - aligned with V+ terminals
     Component *r1 = add_comp(circuit, COMP_RESISTOR, x - 80, y + 20, 90);
@@ -2602,133 +2481,20 @@ static int place_summing_amp(Circuit *circuit, float x, float y) {
     strncpy(label->props.text.text, "Summing Amp (Vout = -(V1+V2+V3))", sizeof(label->props.text.text)-1);
     label->props.text.font_size = 2;
 
-    // Get positions
-    float v1_pos_x, v1_pos_y, v1_neg_x, v1_neg_y;
-    component_get_terminal_pos(v1, 0, &v1_pos_x, &v1_pos_y);
-    component_get_terminal_pos(v1, 1, &v1_neg_x, &v1_neg_y);
-    float v2_pos_x, v2_pos_y, v2_neg_x, v2_neg_y;
-    component_get_terminal_pos(v2, 0, &v2_pos_x, &v2_pos_y);
-    component_get_terminal_pos(v2, 1, &v2_neg_x, &v2_neg_y);
-    float v3_pos_x, v3_pos_y, v3_neg_x, v3_neg_y;
-    component_get_terminal_pos(v3, 0, &v3_pos_x, &v3_pos_y);
-    component_get_terminal_pos(v3, 1, &v3_neg_x, &v3_neg_y);
-    float gnd_x, gnd_y;
-    component_get_terminal_pos(gnd, 0, &gnd_x, &gnd_y);
-    float r1_top_x, r1_top_y, r1_bot_x, r1_bot_y;
-    component_get_terminal_pos(r1, 0, &r1_top_x, &r1_top_y);
-    component_get_terminal_pos(r1, 1, &r1_bot_x, &r1_bot_y);
-    float r2_top_x, r2_top_y, r2_bot_x, r2_bot_y;
-    component_get_terminal_pos(r2, 0, &r2_top_x, &r2_top_y);
-    component_get_terminal_pos(r2, 1, &r2_bot_x, &r2_bot_y);
-    float r3_top_x, r3_top_y, r3_bot_x, r3_bot_y;
-    component_get_terminal_pos(r3, 0, &r3_top_x, &r3_top_y);
-    component_get_terminal_pos(r3, 1, &r3_bot_x, &r3_bot_y);
-    float inv_x, inv_y, noninv_x, noninv_y, out_x, out_y;
-    component_get_terminal_pos(opamp, 0, &inv_x, &inv_y);
-    component_get_terminal_pos(opamp, 1, &noninv_x, &noninv_y);
-    component_get_terminal_pos(opamp, 2, &out_x, &out_y);
-    float rf_in_x, rf_in_y, rf_out_x, rf_out_y;
-    component_get_terminal_pos(rf, 0, &rf_in_x, &rf_in_y);
-    component_get_terminal_pos(rf, 1, &rf_out_x, &rf_out_y);
+    connect_terminals(circuit, v1, 0, r1, 0);
+    connect_terminals(circuit, v2, 0, r2, 0);
+    connect_terminals(circuit, v3, 0, r3, 0);
+    connect_terminals(circuit, v3, 1, v2, 1);
+    connect_terminals(circuit, v2, 1, v1, 1);
+    connect_terminals(circuit, v1, 1, gnd, 0);
+    connect_terminals(circuit, gnd, 0, opamp, 1);
 
-    int gnd_node = circuit_find_or_create_node(circuit, gnd_x, gnd_y, 5.0f);
-
-    // V+ routing: Go RIGHT first to exit voltage source column, then DOWN to resistor
-    // This avoids the vertical wire passing through the voltage source body
-    // V- routing: Go DOWN first to ground bus level (below resistors), then LEFT to ground
-    // This avoids horizontal wires crossing through resistor columns
-
-    // V1+ to R1: RIGHT to exit voltage source, DOWN to R1 top
-    int v1_node = circuit_find_or_create_node(circuit, v1_pos_x, v1_pos_y, 5.0f);
-    v1->node_ids[0] = v1_node;
-    r1->node_ids[0] = v1_node;
-    // Go RIGHT first to r1_top_x (which aligns with resistor), then DOWN
-    circuit_add_wire(circuit, v1_node, circuit_find_or_create_node(circuit, r1_top_x, v1_pos_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, r1_top_x, v1_pos_y, 5.0f),
-                     circuit_find_or_create_node(circuit, r1_top_x, r1_top_y, 5.0f));
-
-    // V1- to ground: DOWN to ground bus level, then LEFT to gnd
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, v1_neg_x, v1_neg_y, 5.0f),
-                     circuit_find_or_create_node(circuit, v1_neg_x, gnd_y, 5.0f));
-    circuit_add_wire(circuit, gnd_node, circuit_find_or_create_node(circuit, v1_neg_x, gnd_y, 5.0f));
-    v1->node_ids[1] = gnd_node;
-
-    // V2+ to R2: RIGHT to exit voltage source, DOWN to R2 top
-    int v2_node = circuit_find_or_create_node(circuit, v2_pos_x, v2_pos_y, 5.0f);
-    v2->node_ids[0] = v2_node;
-    r2->node_ids[0] = v2_node;
-    circuit_add_wire(circuit, v2_node, circuit_find_or_create_node(circuit, r2_top_x, v2_pos_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, r2_top_x, v2_pos_y, 5.0f),
-                     circuit_find_or_create_node(circuit, r2_top_x, r2_top_y, 5.0f));
-
-    // V2- to ground: DOWN to ground bus level, then LEFT to gnd
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, v2_neg_x, v2_neg_y, 5.0f),
-                     circuit_find_or_create_node(circuit, v2_neg_x, gnd_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, v1_neg_x, gnd_y, 5.0f),
-                     circuit_find_or_create_node(circuit, v2_neg_x, gnd_y, 5.0f));
-    v2->node_ids[1] = gnd_node;
-
-    // V3+ to R3: RIGHT to exit voltage source, DOWN to R3 top
-    int v3_node = circuit_find_or_create_node(circuit, v3_pos_x, v3_pos_y, 5.0f);
-    v3->node_ids[0] = v3_node;
-    r3->node_ids[0] = v3_node;
-    circuit_add_wire(circuit, v3_node, circuit_find_or_create_node(circuit, r3_top_x, v3_pos_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, r3_top_x, v3_pos_y, 5.0f),
-                     circuit_find_or_create_node(circuit, r3_top_x, r3_top_y, 5.0f));
-
-    // V3- to ground: DOWN to ground bus level, then LEFT to gnd
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, v3_neg_x, v3_neg_y, 5.0f),
-                     circuit_find_or_create_node(circuit, v3_neg_x, gnd_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, v2_neg_x, gnd_y, 5.0f),
-                     circuit_find_or_create_node(circuit, v3_neg_x, gnd_y, 5.0f));
-    v3->node_ids[1] = gnd_node;
-
-    // Op-amp + to ground
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, noninv_x, noninv_y, 5.0f),
-                     circuit_find_or_create_node(circuit, noninv_x, gnd_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, v3_neg_x, gnd_y, 5.0f),
-                     circuit_find_or_create_node(circuit, noninv_x, gnd_y, 5.0f));
-    opamp->node_ids[1] = gnd_node;
-
-    // All input resistors to - input via horizontal bus
-    int inv_node = circuit_find_or_create_node(circuit, inv_x, inv_y, 5.0f);
-    opamp->node_ids[0] = inv_node;
-    float bus_y = r1_bot_y;
-    // R1 to bus
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, r1_bot_x, r1_bot_y, 5.0f),
-                     circuit_find_or_create_node(circuit, r1_bot_x, bus_y, 5.0f));
-    r1->node_ids[1] = inv_node;
-    // R2 to bus
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, r2_bot_x, r2_bot_y, 5.0f),
-                     circuit_find_or_create_node(circuit, r2_bot_x, bus_y, 5.0f));
-    r2->node_ids[1] = inv_node;
-    // R3 to bus
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, r3_bot_x, r3_bot_y, 5.0f),
-                     circuit_find_or_create_node(circuit, r3_bot_x, bus_y, 5.0f));
-    r3->node_ids[1] = inv_node;
-    // Connect bus segments
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, r1_bot_x, bus_y, 5.0f),
-                     circuit_find_or_create_node(circuit, r2_bot_x, bus_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, r2_bot_x, bus_y, 5.0f),
-                     circuit_find_or_create_node(circuit, r3_bot_x, bus_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, r3_bot_x, bus_y, 5.0f),
-                     circuit_find_or_create_node(circuit, inv_x, bus_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, inv_x, bus_y, 5.0f), inv_node);
-
-    // Feedback resistor
-    circuit_add_wire(circuit, inv_node, circuit_find_or_create_node(circuit, inv_x, rf_in_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, inv_x, rf_in_y, 5.0f),
-                     circuit_find_or_create_node(circuit, rf_in_x, rf_in_y, 5.0f));
-    rf->node_ids[0] = inv_node;
-
-    int out_node = circuit_find_or_create_node(circuit, out_x, out_y, 5.0f);
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, rf_out_x, rf_out_y, 5.0f),
-                     circuit_find_or_create_node(circuit, out_x, rf_out_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, out_x, rf_out_y, 5.0f), out_node);
-    rf->node_ids[1] = out_node;
-    opamp->node_ids[2] = out_node;
-
-    return 11;
+    connect_terminals(circuit, r1, 1, r2, 1);
+    connect_terminals(circuit, r2, 1, r3, 1);
+    connect_terminals(circuit, r3, 1, opamp, 0);
+    connect_terminals(circuit, rf, 0, opamp, 0);
+    connect_terminals(circuit, rf, 1, opamp, 2);
+    return 10;
 }
 
 // === COMPARATOR ===
@@ -2737,127 +2503,43 @@ static int place_comparator(Circuit *circuit, float x, float y) {
     if (!vcc) return 0;
     vcc->props.dc_voltage.voltage = 10.0;
 
-    Component *vin = add_comp(circuit, COMP_AC_VOLTAGE, x - 140, y + 80, 0);
+    Component *vin = add_comp(circuit, COMP_AC_VOLTAGE, x + 80, y - 20, 0);
     vin->props.ac_voltage.amplitude = 6.0;
     vin->props.ac_voltage.offset = 5.0;
     vin->props.ac_voltage.frequency = 100.0;
 
-    // Single ground at bottom
-    Component *gnd = add_comp(circuit, COMP_GROUND, x + 40, y + 160, 0);
+    // Divider return
+    Component *gnd = add_comp(circuit, COMP_GROUND, x, y + 180, 0);
 
     // Voltage divider for reference
-    Component *r1 = add_comp(circuit, COMP_RESISTOR, x, y - 40, 90);
+    Component *r1 = add_comp(circuit, COMP_RESISTOR, x, y + 20, 90);
     r1->props.resistor.resistance = 10000.0;
-    Component *r2 = add_comp(circuit, COMP_RESISTOR, x, y + 40, 90);
+    Component *r2 = add_comp(circuit, COMP_RESISTOR, x, y + 100, 90);
     r2->props.resistor.resistance = 10000.0;
 
-    Component *opamp = add_comp(circuit, COMP_OPAMP, x + 100, y + 40, 0);
+    Component *opamp = add_comp(circuit, COMP_OPAMP, x + 200, y + 40, 0);
 
-    Component *rpu = add_comp(circuit, COMP_RESISTOR, x + 180, y - 20, 90);
+    Component *rpu = add_comp(circuit, COMP_RESISTOR, x + 280, y - 20, 90);
     rpu->props.resistor.resistance = 10000.0;
 
     Component *label = add_comp(circuit, COMP_TEXT, x + 20, y - 160, 0);
     strncpy(label->props.text.text, "Voltage Comparator", sizeof(label->props.text.text)-1);
     label->props.text.font_size = 2;
 
-    // Get positions
-    float vcc_pos_x, vcc_pos_y, vcc_neg_x, vcc_neg_y;
-    component_get_terminal_pos(vcc, 0, &vcc_pos_x, &vcc_pos_y);
-    component_get_terminal_pos(vcc, 1, &vcc_neg_x, &vcc_neg_y);
-    float vin_pos_x, vin_pos_y, vin_neg_x, vin_neg_y;
-    component_get_terminal_pos(vin, 0, &vin_pos_x, &vin_pos_y);
-    component_get_terminal_pos(vin, 1, &vin_neg_x, &vin_neg_y);
-    float gnd_x, gnd_y;
-    component_get_terminal_pos(gnd, 0, &gnd_x, &gnd_y);
-    float r1_top_x, r1_top_y, r1_bot_x, r1_bot_y;
-    component_get_terminal_pos(r1, 0, &r1_top_x, &r1_top_y);
-    component_get_terminal_pos(r1, 1, &r1_bot_x, &r1_bot_y);
-    float r2_top_x, r2_top_y, r2_bot_x, r2_bot_y;
-    component_get_terminal_pos(r2, 0, &r2_top_x, &r2_top_y);
-    component_get_terminal_pos(r2, 1, &r2_bot_x, &r2_bot_y);
-    float inv_x, inv_y, noninv_x, noninv_y, out_x, out_y;
-    component_get_terminal_pos(opamp, 0, &inv_x, &inv_y);
-    component_get_terminal_pos(opamp, 1, &noninv_x, &noninv_y);
-    component_get_terminal_pos(opamp, 2, &out_x, &out_y);
-    float rpu_top_x, rpu_top_y, rpu_bot_x, rpu_bot_y;
-    component_get_terminal_pos(rpu, 0, &rpu_top_x, &rpu_top_y);
-    component_get_terminal_pos(rpu, 1, &rpu_bot_x, &rpu_bot_y);
+    Component *vin_gnd = add_comp(circuit, COMP_GROUND, x + 80, y + 40, 0);
+    int rail = circuit_find_or_create_node(circuit, x, y - 100, 5.0f);
+    circuit_add_wire(circuit, create_node_at(circuit, vcc, 0), rail);
+    circuit_add_wire(circuit, rail, create_node_at(circuit, r1, 0));
+    wire_ortho(circuit, rail, create_node_at(circuit, rpu, 0));
 
-    int gnd_node = circuit_find_or_create_node(circuit, gnd_x, gnd_y, 5.0f);
-
-    // Vcc routing
-    int vcc_node = circuit_find_or_create_node(circuit, vcc_pos_x, vcc_pos_y, 5.0f);
-    vcc->node_ids[0] = vcc_node;
-    circuit_add_wire(circuit, vcc_node, circuit_find_or_create_node(circuit, r1_top_x, vcc_pos_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, r1_top_x, vcc_pos_y, 5.0f),
-                     circuit_find_or_create_node(circuit, r1_top_x, r1_top_y, 5.0f));
-    r1->node_ids[0] = vcc_node;
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, r1_top_x, vcc_pos_y, 5.0f),
-                     circuit_find_or_create_node(circuit, rpu_top_x, vcc_pos_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, rpu_top_x, vcc_pos_y, 5.0f),
-                     circuit_find_or_create_node(circuit, rpu_top_x, rpu_top_y, 5.0f));
-    rpu->node_ids[0] = vcc_node;
-
-    // Vcc- to ground. The three returns (Vcc-, R2, Vin-) hand off along the rail from left to
-    // right instead of each drawing its own full-width wire to the ground symbol - otherwise
-    // three wires lie on top of one another and a single crossing gets reported three times.
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, vcc_neg_x, vcc_neg_y, 5.0f),
-                     circuit_find_or_create_node(circuit, vcc_neg_x, gnd_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, vcc_neg_x, gnd_y, 5.0f),
-                     circuit_find_or_create_node(circuit, r2_bot_x, gnd_y, 5.0f));
-    vcc->node_ids[1] = gnd_node;
-
-    // R1/R2 junction to + input
-    int ref_node = circuit_find_or_create_node(circuit, r1_bot_x, r1_bot_y, 5.0f);
-    circuit_add_wire(circuit, ref_node, circuit_find_or_create_node(circuit, r2_top_x, r2_top_y, 5.0f));
-    r1->node_ids[1] = ref_node;
-    r2->node_ids[0] = ref_node;
-    circuit_add_wire(circuit, ref_node, circuit_find_or_create_node(circuit, noninv_x, r1_bot_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, noninv_x, r1_bot_y, 5.0f),
-                     circuit_find_or_create_node(circuit, noninv_x, noninv_y, 5.0f));
-    opamp->node_ids[1] = ref_node;
-
-    // R2 to ground
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, r2_bot_x, r2_bot_y, 5.0f),
-                     circuit_find_or_create_node(circuit, r2_bot_x, gnd_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, r2_bot_x, gnd_y, 5.0f), gnd_node);
-    r2->node_ids[1] = gnd_node;
-
-    // Vin to - input. The straight shot along vin_pos_y is the divider's own row: it ran
-    // clean through R2's body. Go out to the left of the source, under the divider, and up
-    // into the inverting pin between the divider and the op-amp.
-    float in_left   = vin_pos_x - 60.0f;
-    float in_bus_y  = gnd_y + 40.0f;      // under the ground rail, which nothing else reaches
-    float in_up_x   = r2_bot_x + 20.0f;   // between the divider column and the ground symbol
-    int vin_node = circuit_find_or_create_node(circuit, vin_pos_x, vin_pos_y, 5.0f);
-    vin->node_ids[0] = vin_node;
-    circuit_add_wire(circuit, vin_node, circuit_find_or_create_node(circuit, in_left, vin_pos_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, in_left, vin_pos_y, 5.0f),
-                     circuit_find_or_create_node(circuit, in_left, in_bus_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, in_left, in_bus_y, 5.0f),
-                     circuit_find_or_create_node(circuit, in_up_x, in_bus_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, in_up_x, in_bus_y, 5.0f),
-                     circuit_find_or_create_node(circuit, in_up_x, inv_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, in_up_x, inv_y, 5.0f),
-                     circuit_find_or_create_node(circuit, inv_x, inv_y, 5.0f));
-    opamp->node_ids[0] = vin_node;
-
-    // Vin- to ground - joins the rail at Vcc-'s column, not all the way across
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, vin_neg_x, vin_neg_y, 5.0f),
-                     circuit_find_or_create_node(circuit, vin_neg_x, gnd_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, vin_neg_x, gnd_y, 5.0f),
-                     circuit_find_or_create_node(circuit, vcc_neg_x, gnd_y, 5.0f));
-    vin->node_ids[1] = gnd_node;
-
-    // Output with pull-up
-    int out_node = circuit_find_or_create_node(circuit, out_x, out_y, 5.0f);
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, rpu_bot_x, rpu_bot_y, 5.0f),
-                     circuit_find_or_create_node(circuit, out_x, rpu_bot_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, out_x, rpu_bot_y, 5.0f), out_node);
-    rpu->node_ids[1] = out_node;
-    opamp->node_ids[2] = out_node;
-
-    return 10;
+    connect_terminals(circuit, gnd, 0, vcc, 1);
+    connect_terminals(circuit, gnd, 0, r2, 1);
+    connect_terminals(circuit, r1, 1, r2, 0);
+    connect_terminals(circuit, r1, 1, opamp, 1);
+    connect_terminals(circuit, vin, 0, opamp, 0);
+    connect_terminals(circuit, vin, 1, vin_gnd, 0);
+    connect_terminals(circuit, rpu, 1, opamp, 2);
+    return 9;
 }
 
 // Full-Wave Bridge Rectifier:
@@ -2868,22 +2550,7 @@ static int place_comparator(Circuit *circuit, float x, float y) {
 //      +--[D2]--+--[D4]--+       |       |
 //                                GND    GND
 static int place_fullwave_bridge(Circuit *circuit, float x, float y) {
-    // Full-wave bridge rectifier with clean horizontal layout
-    // All diodes pointing right in a 2x2 grid pattern
-    // Layout:
-    //                DC+ Rail
-    //                   |
-    //   D1 [>|]----+----+----[C]----[R]
-    //       |      |              |     |
-    //       +------+              |     |
-    //       |   (junction)        |     |
-    //       +------+              |     |
-    //       |      |              |     |
-    //   D2 [|<]----+----+----+----+-----+
-    //                   |    |    |     |
-    //                  GND  DC-  GND   GND
-    //
-    // D3 and D4 on right side form the other half
+    // Both lower anodes return to DC- locally. The AC source floats between the columns.
 
     // AC voltage source (60Hz, 12Vpp)
     Component *vsrc = add_comp(circuit, COMP_AC_VOLTAGE, x, y + 50, 0);
@@ -2981,17 +2648,10 @@ static int place_fullwave_bridge(Circuit *circuit, float x, float y) {
     circuit_add_wire(circuit, circuit_find_or_create_node(circuit, d3_k_x, y - 20, 5.0f),
                      circuit_find_or_create_node(circuit, d1_k_x, y - 20, 5.0f));
 
-    // DC- rail at bottom (connects D2/D4 anodes to ground)
-    int dc_minus = circuit_find_or_create_node(circuit, x + 280, y + 120, 5.0f);
-
-    // D2 anode to DC- rail (use existing terminal node)
-    circuit_add_wire(circuit, d2->node_ids[0], circuit_find_or_create_node(circuit, d2_a_x, y + 120, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, d2_a_x, y + 120, 5.0f), dc_minus);
-
-    // D4 anode to DC- rail (use existing terminal node)
-    circuit_add_wire(circuit, d4->node_ids[0], circuit_find_or_create_node(circuit, d4_a_x, y + 120, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, d4_a_x, y + 120, 5.0f),
-                     circuit_find_or_create_node(circuit, d2_a_x, y + 120, 5.0f));
+    Component *left_gnd = add_comp(circuit, COMP_GROUND, x + 140, y + 140, 0);
+    Component *right_gnd = add_comp(circuit, COMP_GROUND, x + 260, y + 140, 0);
+    connect_terminals(circuit, left_gnd, 0, d2, 0);
+    connect_terminals(circuit, right_gnd, 0, d4, 0);
 
     // Connect DC+ to capacitor and load (use existing terminal nodes)
     circuit_add_wire(circuit, dc_plus, circuit_find_or_create_node(circuit, cap->x, y - 20, 5.0f));
@@ -3005,20 +2665,13 @@ static int place_fullwave_bridge(Circuit *circuit, float x, float y) {
     connect_terminals(circuit, cap, 1, gnd2, 0);
     connect_terminals(circuit, rload, 1, gnd3, 0);
 
-    /* DC- is the ground reference, with a ground symbol of its own right under the rail - the
-       old wire toward the capacitor's ground ended 10 px short of the pin, in the symbol. */
-    Component *gnd_dc = add_comp(circuit, COMP_GROUND, x + 280, y + 140, 0);   // pin (x+280, y+120)
-    gnd_dc->node_ids[0] = dc_minus;
-
-    /* The source's negative pin goes to the RIGHT AC junction: down, across under the bridge,
-       and up into D4's cathode, which is that junction. It crosses the DC- rail on the way, as a
-       plain crossing - there is no node where they meet. */
+    // Route the other AC lead below the local returns to D4's cathode.
     {
         float vneg_x, vneg_y;
         component_get_terminal_pos(vsrc, 1, &vneg_x, &vneg_y);
         int vneg = circuit_find_or_create_node(circuit, vneg_x, vneg_y, 5.0f);
-        int under = circuit_find_or_create_node(circuit, vneg_x, y + 160, 5.0f);
-        int across = circuit_find_or_create_node(circuit, d4_k_x, y + 160, 5.0f);
+        int under = circuit_find_or_create_node(circuit, vneg_x, y + 180, 5.0f);
+        int across = circuit_find_or_create_node(circuit, d4_k_x, y + 180, 5.0f);
         int d4k = circuit_find_or_create_node(circuit, d4_k_x, d4_k_y, 5.0f);
         circuit_add_wire(circuit, vneg, under);
         circuit_add_wire(circuit, under, across);
@@ -3298,10 +2951,10 @@ static int place_ac_dc_supply(Circuit *circuit, float x, float y) {
     circuit_add_wire(circuit, circuit_find_or_create_node(circuit, s2_x, s2_y, 5.0f),
                      circuit_find_or_create_node(circuit, x + 190, s2_y, 5.0f));
     circuit_add_wire(circuit, circuit_find_or_create_node(circuit, x + 190, s2_y, 5.0f),
-                     circuit_find_or_create_node(circuit, x + 190, y + 140, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, x + 190, y + 140, 5.0f),
-                     circuit_find_or_create_node(circuit, d3_a_x, y + 140, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, d3_a_x, y + 140, 5.0f), right_junc);
+                     circuit_find_or_create_node(circuit, x + 190, y + 180, 5.0f));
+    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, x + 190, y + 180, 5.0f),
+                     circuit_find_or_create_node(circuit, d3_a_x, y + 180, 5.0f));
+    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, d3_a_x, y + 180, 5.0f), right_junc);
     trans->node_ids[3] = right_junc;
 
     // D3 anode to right junction (direct vertical connection)
@@ -3322,13 +2975,11 @@ static int place_ac_dc_supply(Circuit *circuit, float x, float y) {
     circuit_add_wire(circuit, d3->node_ids[1], circuit_find_or_create_node(circuit, d3_k_x, y - 20, 5.0f));
     circuit_add_wire(circuit, circuit_find_or_create_node(circuit, d3_k_x, y - 20, 5.0f), dc_plus);
 
-    // DC- rail (connects D2/D4 anodes to ground)
+    // Local return for D2 keeps the secondary clear of DC-.
+    Component *rect_gnd = add_comp(circuit, COMP_GROUND, x + 280, y + 140, 0);
+    connect_terminals(circuit, rect_gnd, 0, d2, 0);
+
     int dc_minus = circuit_find_or_create_node(circuit, x + 430, y + 120, 5.0f);
-
-    // D2 anode to DC- rail
-    circuit_add_wire(circuit, d2->node_ids[0], circuit_find_or_create_node(circuit, d2_a_x, y + 120, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, d2_a_x, y + 120, 5.0f), dc_minus);
-
     // D4 anode to DC- rail
     circuit_add_wire(circuit, d4->node_ids[0], circuit_find_or_create_node(circuit, d4_a_x, y + 120, 5.0f));
     circuit_add_wire(circuit, circuit_find_or_create_node(circuit, d4_a_x, y + 120, 5.0f), dc_minus);
@@ -3348,7 +2999,7 @@ static int place_ac_dc_supply(Circuit *circuit, float x, float y) {
     // DC- to ground rail
     circuit_add_wire(circuit, dc_minus, circuit_find_or_create_node(circuit, x + 500, y + 120, 5.0f));
 
-    return 11;
+    return 12;
 }
 
 // American 120V/60Hz to 12V DC Power Supply (horizontal 2x2 bridge)
@@ -3466,10 +3117,10 @@ static int place_ac_dc_american(Circuit *circuit, float x, float y) {
     circuit_add_wire(circuit, circuit_find_or_create_node(circuit, s2_x, s2_y, 5.0f),
                      circuit_find_or_create_node(circuit, x + 190, s2_y, 5.0f));
     circuit_add_wire(circuit, circuit_find_or_create_node(circuit, x + 190, s2_y, 5.0f),
-                     circuit_find_or_create_node(circuit, x + 190, y + 140, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, x + 190, y + 140, 5.0f),
-                     circuit_find_or_create_node(circuit, d3_a_x, y + 140, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, d3_a_x, y + 140, 5.0f), right_junc);
+                     circuit_find_or_create_node(circuit, x + 190, y + 180, 5.0f));
+    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, x + 190, y + 180, 5.0f),
+                     circuit_find_or_create_node(circuit, d3_a_x, y + 180, 5.0f));
+    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, d3_a_x, y + 180, 5.0f), right_junc);
     trans->node_ids[3] = right_junc;
 
     // D3 anode to right junction (direct vertical connection)
@@ -3490,13 +3141,11 @@ static int place_ac_dc_american(Circuit *circuit, float x, float y) {
     circuit_add_wire(circuit, d3->node_ids[1], circuit_find_or_create_node(circuit, d3_k_x, y - 20, 5.0f));
     circuit_add_wire(circuit, circuit_find_or_create_node(circuit, d3_k_x, y - 20, 5.0f), dc_plus);
 
-    // DC- rail (connects D2/D4 anodes to ground)
+    // Local return for D2 keeps the secondary clear of DC-.
+    Component *rect_gnd = add_comp(circuit, COMP_GROUND, x + 280, y + 140, 0);
+    connect_terminals(circuit, rect_gnd, 0, d2, 0);
+
     int dc_minus = circuit_find_or_create_node(circuit, x + 430, y + 120, 5.0f);
-
-    // D2 anode to DC- rail
-    circuit_add_wire(circuit, d2->node_ids[0], circuit_find_or_create_node(circuit, d2_a_x, y + 120, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, d2_a_x, y + 120, 5.0f), dc_minus);
-
     // D4 anode to DC- rail
     circuit_add_wire(circuit, d4->node_ids[0], circuit_find_or_create_node(circuit, d4_a_x, y + 120, 5.0f));
     circuit_add_wire(circuit, circuit_find_or_create_node(circuit, d4_a_x, y + 120, 5.0f), dc_minus);
@@ -3516,7 +3165,7 @@ static int place_ac_dc_american(Circuit *circuit, float x, float y) {
     // DC- to ground rail
     circuit_add_wire(circuit, dc_minus, circuit_find_or_create_node(circuit, x + 500, y + 120, 5.0f));
 
-    return 11;
+    return 12;
 }
 
 // =============================================================================
@@ -3850,57 +3499,57 @@ static int place_transimpedance(Circuit *circuit, float x, float y) {
 // High CMRR differential amplifier
 static int place_instr_amp(Circuit *circuit, float x, float y) {
     // Three op-amp instrumentation amplifier
-    // First stage: two unity gain buffers for high input impedance
+    // First stage: two coupled amplifiers for high input impedance
     // Second stage: difference amplifier
 
     // Input sources
-    Component *v1 = add_comp(circuit, COMP_AC_VOLTAGE, x, y - 20, 0);
+    Component *v1 = add_comp(circuit, COMP_AC_VOLTAGE, x + 140, y - 40, 0);
     if (!v1) return 0;
     v1->props.ac_voltage.amplitude = 0.1;
     v1->props.ac_voltage.frequency = 1000.0;
 
-    Component *gnd1 = add_comp(circuit, COMP_GROUND, x, y + 40, 0);
+    Component *gnd1 = add_comp(circuit, COMP_GROUND, x + 140, y + 20, 0);
 
-    Component *v2 = add_comp(circuit, COMP_DC_VOLTAGE, x, y + 160, 0);
+    Component *v2 = add_comp(circuit, COMP_DC_VOLTAGE, x + 140, y + 200, 0);
     v2->props.dc_voltage.voltage = 0.05;
 
-    Component *gnd2 = add_comp(circuit, COMP_GROUND, x, y + 220, 0);
+    Component *gnd2 = add_comp(circuit, COMP_GROUND, x + 140, y + 260, 0);
 
     // First stage op-amps (buffers with gain set by Rg)
-    Component *op1 = add_comp(circuit, COMP_OPAMP, x + 160, y - 40, 0);
+    Component *op1 = add_comp(circuit, COMP_OPAMP, x + 240, y - 100, 0);
     op1->props.opamp.ideal = true;
 
-    Component *op2 = add_comp(circuit, COMP_OPAMP, x + 160, y + 120, 0);
+    Component *op2 = add_comp(circuit, COMP_OPAMP, x + 240, y + 140, 0);
     op2->props.opamp.ideal = true;
 
     // Gain resistor Rg between the two first-stage outputs
-    Component *rg = add_comp(circuit, COMP_RESISTOR, x + 240, y + 40, 90);
+    Component *rg = add_comp(circuit, COMP_RESISTOR, x + 60, y + 20, 90);
     rg->props.resistor.resistance = 1000.0; // Gain = 1 + 2*R/Rg
 
     // Feedback resistors for first stage
-    Component *r1a = add_comp(circuit, COMP_RESISTOR, x + 240, y - 100, 90);   // bottom terminal lands on the inv junction at y-60
+    Component *r1a = add_comp(circuit, COMP_RESISTOR, x + 240, y - 180, 180);
     r1a->props.resistor.resistance = 10000.0;
 
-    Component *r1b = add_comp(circuit, COMP_RESISTOR, x + 240, y + 160, 90);
+    Component *r1b = add_comp(circuit, COMP_RESISTOR, x + 240, y + 60, 0);
     r1b->props.resistor.resistance = 10000.0;
 
     // Second stage (difference amplifier)
-    Component *op3 = add_comp(circuit, COMP_OPAMP, x + 400, y + 40, 0);
+    Component *op3 = add_comp(circuit, COMP_OPAMP, x + 480, y + 40, 0);
     op3->props.opamp.ideal = true;
 
-    Component *r2a = add_comp(circuit, COMP_RESISTOR, x + 320, y - 20, 0);
+    Component *r2a = add_comp(circuit, COMP_RESISTOR, x + 400, y - 20, 0);
     r2a->props.resistor.resistance = 10000.0;
 
-    Component *r2b = add_comp(circuit, COMP_RESISTOR, x + 320, y + 100, 0);
+    Component *r2b = add_comp(circuit, COMP_RESISTOR, x + 400, y + 100, 0);
     r2b->props.resistor.resistance = 10000.0;
 
-    Component *rf = add_comp(circuit, COMP_RESISTOR, x + 400, y - 20, 0);
+    Component *rf = add_comp(circuit, COMP_RESISTOR, x + 480, y - 20, 0);
     rf->props.resistor.resistance = 10000.0;
 
-    Component *r3 = add_comp(circuit, COMP_RESISTOR, x + 360, y + 140, 90);
+    Component *r3 = add_comp(circuit, COMP_RESISTOR, x + 440, y + 140, 90);
     r3->props.resistor.resistance = 10000.0;
 
-    Component *gnd3 = add_comp(circuit, COMP_GROUND, x + 360, y + 200, 0);
+    Component *gnd3 = add_comp(circuit, COMP_GROUND, x + 440, y + 200, 0);
 
     // Connect input sources to ground
     connect_terminals(circuit, v1, 1, gnd1, 0);
@@ -3909,117 +3558,24 @@ static int place_instr_amp(Circuit *circuit, float x, float y) {
     // Connect R3 to ground
     connect_terminals(circuit, r3, 1, gnd3, 0);
 
-    // V1 to op1 non-inverting
-    float v1_pos_x, v1_pos_y;
-    component_get_terminal_pos(v1, 0, &v1_pos_x, &v1_pos_y);
-    float op1_noninv_x, op1_noninv_y;
-    component_get_terminal_pos(op1, 1, &op1_noninv_x, &op1_noninv_y);
+    // Rg links the two feedback taps on the input side of the amplifiers.
+    connect_terminals(circuit, v1, 0, op1, 1);
+    connect_terminals(circuit, v2, 0, op2, 1);
+    connect_terminals(circuit, op1, 0, rg, 0);
+    connect_terminals(circuit, op2, 0, rg, 1);
+    connect_terminals(circuit, r1a, 1, op1, 0);
+    connect_terminals(circuit, r1b, 0, op2, 0);
+    connect_terminals(circuit, r1a, 0, op1, 2);
+    connect_terminals(circuit, r1b, 1, op2, 2);
 
-    // V1 -> op1 non-inverting input via a corner at x+60 (the old horizontal-first route ran
-    // straight through op1's inverting terminal and shorted the two inputs together)
-    {
-        int n_v1 = circuit_find_or_create_node(circuit, v1_pos_x, v1_pos_y, 5.0f);
-        int k1 = circuit_find_or_create_node(circuit, x + 60, v1_pos_y, 5.0f);
-        int k2 = circuit_find_or_create_node(circuit, x + 60, op1_noninv_y, 5.0f);
-        int n_ni = circuit_find_or_create_node(circuit, op1_noninv_x, op1_noninv_y, 5.0f);
-        circuit_add_wire(circuit, n_v1, k1);
-        circuit_add_wire(circuit, k1, k2);
-        circuit_add_wire(circuit, k2, n_ni);
-    }
-
-    // V2 to op2 non-inverting
-    float v2_pos_x, v2_pos_y;
-    component_get_terminal_pos(v2, 0, &v2_pos_x, &v2_pos_y);
-    float op2_noninv_x, op2_noninv_y;
-    component_get_terminal_pos(op2, 1, &op2_noninv_x, &op2_noninv_y);
-
-    wire_L_shape(circuit, v2_pos_x, v2_pos_y, op2_noninv_x, op2_noninv_y, true);
-
-    // Op1 inverting to R1a and Rg
-    float op1_inv_x, op1_inv_y;
-    component_get_terminal_pos(op1, 0, &op1_inv_x, &op1_inv_y);
-    float r1a_bot_x, r1a_bot_y;
-    component_get_terminal_pos(r1a, 1, &r1a_bot_x, &r1a_bot_y);
-    float rg_top_x, rg_top_y;
-    component_get_terminal_pos(rg, 0, &rg_top_x, &rg_top_y);
-
-    int op1_inv_node = circuit_find_or_create_node(circuit, op1_inv_x, op1_inv_y, 5.0f);
-    int junc1 = circuit_find_or_create_node(circuit, r1a_bot_x, op1_inv_y, 5.0f);
-    circuit_add_wire(circuit, op1_inv_node, junc1);
-    wire_L_shape(circuit, r1a_bot_x, op1_inv_y, r1a_bot_x, r1a_bot_y, false);
-    wire_L_shape(circuit, r1a_bot_x, op1_inv_y, rg_top_x, rg_top_y, false);
-
-    // Op2 inverting to R1b and Rg
-    float op2_inv_x, op2_inv_y;
-    component_get_terminal_pos(op2, 0, &op2_inv_x, &op2_inv_y);
-    float r1b_top_x, r1b_top_y;
-    component_get_terminal_pos(r1b, 0, &r1b_top_x, &r1b_top_y);
-    float rg_bot_x, rg_bot_y;
-    component_get_terminal_pos(rg, 1, &rg_bot_x, &rg_bot_y);
-
-    int op2_inv_node = circuit_find_or_create_node(circuit, op2_inv_x, op2_inv_y, 5.0f);
-    int junc2 = circuit_find_or_create_node(circuit, r1b_top_x, op2_inv_y, 5.0f);
-    circuit_add_wire(circuit, op2_inv_node, junc2);
-    wire_L_shape(circuit, r1b_top_x, op2_inv_y, r1b_top_x, r1b_top_y, false);
-    wire_L_shape(circuit, r1b_top_x, op2_inv_y, rg_bot_x, rg_bot_y, false);
-
-    // Op1 output to R1a top and R2a left
-    float op1_out_x, op1_out_y;
-    component_get_terminal_pos(op1, 2, &op1_out_x, &op1_out_y);
-    float r1a_top_x, r1a_top_y;
-    component_get_terminal_pos(r1a, 0, &r1a_top_x, &r1a_top_y);
-    float r2a_left_x, r2a_left_y;
-    component_get_terminal_pos(r2a, 0, &r2a_left_x, &r2a_left_y);
-
-    int op1_out_node = circuit_find_or_create_node(circuit, op1_out_x, op1_out_y, 5.0f);
-    wire_L_shape(circuit, op1_out_x, op1_out_y, r1a_top_x, r1a_top_y, false);
-    wire_L_shape(circuit, op1_out_x, op1_out_y, r2a_left_x, r2a_left_y, true);
-
-    // Op2 output to R1b bottom and R2b left
-    float op2_out_x, op2_out_y;
-    component_get_terminal_pos(op2, 2, &op2_out_x, &op2_out_y);
-    float r1b_bot_x, r1b_bot_y;
-    component_get_terminal_pos(r1b, 1, &r1b_bot_x, &r1b_bot_y);
-    float r2b_left_x, r2b_left_y;
-    component_get_terminal_pos(r2b, 0, &r2b_left_x, &r2b_left_y);
-
-    int op2_out_node = circuit_find_or_create_node(circuit, op2_out_x, op2_out_y, 5.0f);
-    wire_L_shape(circuit, op2_out_x, op2_out_y, r1b_bot_x, r1b_bot_y, false);
-    wire_L_shape(circuit, op2_out_x, op2_out_y, r2b_left_x, r2b_left_y, true);
-
-    // R2a right to op3 inverting and Rf left
-    float r2a_right_x, r2a_right_y;
-    component_get_terminal_pos(r2a, 1, &r2a_right_x, &r2a_right_y);
-    float op3_inv_x, op3_inv_y;
-    component_get_terminal_pos(op3, 0, &op3_inv_x, &op3_inv_y);
-    float rf_left_x, rf_left_y;
-    component_get_terminal_pos(rf, 0, &rf_left_x, &rf_left_y);
-
-    int junc3 = circuit_find_or_create_node(circuit, r2a_right_x, r2a_right_y, 5.0f);
-    wire_L_shape(circuit, r2a_right_x, r2a_right_y, op3_inv_x, op3_inv_y, false);
-    wire_L_shape(circuit, r2a_right_x, r2a_right_y, rf_left_x, rf_left_y, false);
-
-    // R2b right to op3 non-inverting and R3 top
-    float r2b_right_x, r2b_right_y;
-    component_get_terminal_pos(r2b, 1, &r2b_right_x, &r2b_right_y);
-    float op3_noninv_x, op3_noninv_y;
-    component_get_terminal_pos(op3, 1, &op3_noninv_x, &op3_noninv_y);
-    float r3_top_x, r3_top_y;
-    component_get_terminal_pos(r3, 0, &r3_top_x, &r3_top_y);
-
-    int junc4 = circuit_find_or_create_node(circuit, r2b_right_x, r2b_right_y, 5.0f);
-    wire_L_shape(circuit, r2b_right_x, r2b_right_y, op3_noninv_x, op3_noninv_y, false);
-    wire_L_shape(circuit, r2b_right_x, r2b_right_y, r3_top_x, r3_top_y, false);
-
-    // Rf right to op3 output
-    float rf_right_x, rf_right_y;
-    component_get_terminal_pos(rf, 1, &rf_right_x, &rf_right_y);
-    float op3_out_x, op3_out_y;
-    component_get_terminal_pos(op3, 2, &op3_out_x, &op3_out_y);
-
-    wire_L_shape(circuit, rf_right_x, rf_right_y, op3_out_x, op3_out_y, false);
-
-    return 17;
+    connect_terminals(circuit, op1, 2, r2a, 0);
+    connect_terminals(circuit, op2, 2, r2b, 0);
+    connect_terminals(circuit, r2a, 1, op3, 0);
+    connect_terminals(circuit, r2a, 1, rf, 0);
+    connect_terminals(circuit, r2b, 1, op3, 1);
+    connect_terminals(circuit, r2b, 1, r3, 0);
+    connect_terminals(circuit, rf, 1, op3, 2);
+    return 15;
 }
 
 // Sallen-Key Low Pass Filter (2nd Order):
@@ -4807,11 +4363,11 @@ static int place_window_comp(Circuit *circuit, float x, float y) {
     // Output goes low if input is outside window
 
     // Input voltage (to be monitored)
-    Component *vin = add_comp(circuit, COMP_DC_VOLTAGE, x, y + 40, 0);
+    Component *vin = add_comp(circuit, COMP_DC_VOLTAGE, x + 240, y - 20, 0);
     if (!vin) return 0;
     vin->props.dc_voltage.voltage = 2.5; // Mid-range
 
-    Component *gnd1 = add_comp(circuit, COMP_GROUND, x, y + 100, 0);
+    Component *gnd1 = add_comp(circuit, COMP_GROUND, x + 240, y + 40, 0);
 
     // Reference voltage supply
     Component *vref = add_comp(circuit, COMP_DC_VOLTAGE, x + 80, y - 100, 0);
@@ -4838,28 +4394,28 @@ static int place_window_comp(Circuit *circuit, float x, float y) {
     Component *gnd3 = add_comp(circuit, COMP_GROUND, x + 160, y + 80, 0);
 
     // High comparator (input > high threshold -> output low)
-    Component *comp_hi = add_comp(circuit, COMP_OPAMP, x + 280, y - 100, 0);
+    Component *comp_hi = add_comp(circuit, COMP_OPAMP_FLIPPED, x + 340, y - 100, 0);
     comp_hi->props.opamp.ideal = true;
 
     // Low comparator (input < low threshold -> output low)
-    Component *comp_lo = add_comp(circuit, COMP_OPAMP, x + 280, y + 60, 0);
+    Component *comp_lo = add_comp(circuit, COMP_OPAMP_FLIPPED, x + 340, y + 60, 0);
     comp_lo->props.opamp.ideal = true;
     // Output summing resistors: each comparator drives the LED node through 10k, so the
     // LED only lights when BOTH outputs are high (inside the window). Tying two push-pull
     // op-amp outputs directly together would make them fight.
-    Component *r_hi = add_comp(circuit, COMP_RESISTOR, x + 360, y - 60, 90);
+    Component *r_hi = add_comp(circuit, COMP_RESISTOR, x + 420, y - 60, 90);
     r_hi->props.resistor.resistance = 10000.0;
-    Component *r_lo = add_comp(circuit, COMP_RESISTOR, x + 360, y + 20, 90);
+    Component *r_lo = add_comp(circuit, COMP_RESISTOR, x + 420, y + 20, 90);
     r_lo->props.resistor.resistance = 10000.0;
 
     // Pull-up resistor for output
-    Component *rpu = add_comp(circuit, COMP_RESISTOR, x + 400, y - 60, 90);
+    Component *rpu = add_comp(circuit, COMP_RESISTOR, x + 460, y - 60, 90);
     rpu->props.resistor.resistance = 10000.0;
 
     // LED indicator
-    Component *led = add_comp(circuit, COMP_LED, x + 400, y + 20, 90);
+    Component *led = add_comp(circuit, COMP_LED, x + 460, y + 20, 90);
 
-    Component *gnd4 = add_comp(circuit, COMP_GROUND, x + 400, y + 80, 0);
+    Component *gnd4 = add_comp(circuit, COMP_GROUND, x + 460, y + 80, 0);
 
     // Ground connections
     connect_terminals(circuit, vin, 1, gnd1, 0);
@@ -4898,54 +4454,19 @@ static int place_window_comp(Circuit *circuit, float x, float y) {
     circuit_add_wire(circuit, corner_r1, r1_top_node);
     r1->node_ids[0] = r1_top_node;
 
-    // Divider chain
+    // The mirrored symbols put Vin on the two inner pins. The outer pins
+    // take the high and low references without cutting across Vin.
     connect_terminals(circuit, r1, 1, r2, 0);
     connect_terminals(circuit, r2, 1, r3, 0);
+    connect_terminals(circuit, r1, 1, comp_hi, 0);
+    int low_turn = circuit_find_or_create_node(circuit, x + 200, y + 80, 5.0f);
+    wire_ortho(circuit, r2->node_ids[1], low_turn);
+    circuit_add_wire(circuit, low_turn, create_node_at(circuit, comp_lo, 1));
 
-    // High threshold (R1-R2 junction) to comp_hi non-inverting
-    float r1_bot_x, r1_bot_y;
-    component_get_terminal_pos(r1, 1, &r1_bot_x, &r1_bot_y);
-    float comp_hi_noninv_x, comp_hi_noninv_y;
-    component_get_terminal_pos(comp_hi, 1, &comp_hi_noninv_x, &comp_hi_noninv_y);
-
-    wire_L_shape(circuit, r1_bot_x, r1_bot_y, comp_hi_noninv_x, comp_hi_noninv_y, true);
-
-    // Low threshold (R2-R3 junction) to comp_lo inverting
-    float r2_bot_x, r2_bot_y;
-    component_get_terminal_pos(r2, 1, &r2_bot_x, &r2_bot_y);
-    float comp_lo_inv_x, comp_lo_inv_y;
-    component_get_terminal_pos(comp_lo, 0, &comp_lo_inv_x, &comp_lo_inv_y);
-
-    wire_L_shape(circuit, r2_bot_x, r2_bot_y, comp_lo_inv_x, comp_lo_inv_y, true);
-
-    // Input to both comparators
-    float vin_pos_x, vin_pos_y;
-    component_get_terminal_pos(vin, 0, &vin_pos_x, &vin_pos_y);
-    float comp_hi_inv_x, comp_hi_inv_y;
-    component_get_terminal_pos(comp_hi, 0, &comp_hi_inv_x, &comp_hi_inv_y);
-    float comp_lo_noninv_x, comp_lo_noninv_y;
-    component_get_terminal_pos(comp_lo, 1, &comp_lo_noninv_x, &comp_lo_noninv_y);
-
-    int vin_node = circuit_find_or_create_node(circuit, vin_pos_x, vin_pos_y, 5.0f);
-    int input_junc = circuit_find_or_create_node(circuit, x + 60, y, 5.0f);
-    int corner1 = circuit_find_or_create_node(circuit, vin_pos_x, y, 5.0f);
-    circuit_add_wire(circuit, vin_node, corner1);
-    circuit_add_wire(circuit, corner1, input_junc);
-    vin->node_ids[0] = vin_node;
-
-    /* Down and around to both comparator inputs. Going straight across meant crossing the
-       reference divider at the height of its own resistors, and the reference supply with it -
-       the monitored input ran through both of them. */
-    int in_down  = circuit_find_or_create_node(circuit, x + 60, y + 140, 5.0f);
-    int in_right = circuit_find_or_create_node(circuit, x + 220, y + 140, 5.0f);
-    int in_lo    = circuit_find_or_create_node(circuit, x + 220, comp_lo_noninv_y, 5.0f);
-    int in_hi    = circuit_find_or_create_node(circuit, x + 220, comp_hi_inv_y, 5.0f);
-    circuit_add_wire(circuit, input_junc, in_down);
-    circuit_add_wire(circuit, in_down, in_right);
-    circuit_add_wire(circuit, in_right, in_lo);
-    circuit_add_wire(circuit, in_lo, circuit_find_or_create_node(circuit, comp_lo_noninv_x, comp_lo_noninv_y, 5.0f));
-    circuit_add_wire(circuit, in_lo, in_hi);
-    circuit_add_wire(circuit, in_hi, circuit_find_or_create_node(circuit, comp_hi_inv_x, comp_hi_inv_y, 5.0f));
+    int input = circuit_find_or_create_node(circuit, x + 280, y - 60, 5.0f);
+    circuit_add_wire(circuit, create_node_at(circuit, vin, 0), input);
+    wire_ortho(circuit, create_node_at(circuit, comp_hi, 1), input);
+    wire_ortho(circuit, create_node_at(circuit, comp_lo, 0), input);
 
     // Outputs summed through R_hi / R_lo into the LED node (wired-AND behaviour):
     // both high -> ~2.9 mA into the LED; either low -> net current negative, LED off.
@@ -5001,7 +4522,7 @@ static int place_window_comp(Circuit *circuit, float x, float y) {
     circuit_add_wire(circuit, rpu_rail, corner_r1);
     rpu->node_ids[0] = rpu_top_node;
 
-    return 18;  // incl. c_dec, gnd_dec, r_hi, r_lo
+    return 17;
 }
 
 // Schmitt Trigger (Comparator with Hysteresis)
@@ -5058,16 +4579,11 @@ static int place_hysteresis_comp(Circuit *circuit, float x, float y) {
     Component *opamp = add_comp(circuit, COMP_OPAMP, x + 280, y + 20, 0);
     opamp->props.opamp.ideal = true;
 
-    // Positive feedback resistor (above op-amp, sets hysteresis)
-    Component *rf = add_comp(circuit, COMP_RESISTOR, x + 280, y - 40, 0);
+    // Positive feedback resistor (below op-amp, sets hysteresis)
+    Component *rf = add_comp(circuit, COMP_RESISTOR, x + 280, y + 100, 0);
     rf->props.resistor.resistance = 100000.0;  // 100kΩ for hysteresis
 
-    /* === REFERENCE DIVIDER, out on the left ===
-       It used to stand at x+180, which is between the input resistor and the op-amp - the one
-       lane both the input wire and the feedback wire have to use to reach the pins. Both ran
-       straight through its two resistors. Out here the only thing it meets is a single crossing
-       with the non-inverting column, which is what a reference wire crossing a signal looks
-       like on paper too. */
+    // The reference reaches the upper input above the feedback loop.
     Component *r1 = add_comp(circuit, COMP_RESISTOR, x - 80, y - 40, 90);  // Top resistor
     r1->props.resistor.resistance = 10000.0;
 
@@ -6097,8 +5613,8 @@ static int place_peak_detector(Circuit *circuit, float x, float y) {
     int node_diode_c = circuit_find_or_create_node(circuit, diode_c_x, diode_c_y, 5.0f);
     diode->node_ids[1] = node_diode_c;
 
-    // L-shape feedback: from diode cathode down, then left, then up to inv input
-    float feedback_y = y + 80;  // Below the op-amp
+    // Bring feedback in from above, clear of the non-inverting input.
+    float feedback_y = y - 60;
     int corner_fb1 = circuit_find_or_create_node(circuit, diode_c_x, feedback_y, 5.0f);
     circuit_add_wire(circuit, node_diode_c, corner_fb1);
     int corner_fb2 = circuit_find_or_create_node(circuit, opamp_inv_x, feedback_y, 5.0f);
@@ -10248,18 +9764,19 @@ static int place_io_push_pull(Circuit *circuit, float x, float y) {
     Component *vdd = dc_rail(circuit, x, y - 140, 3.3); if (!vdd) return 0;               // +(0,-140)
     Component *in = logic_pulse(circuit, x, y + 40, 3.3, 1e6, 0.5, 0);                     // +(0,40)
     Component *rin = hres(circuit, x + 100, y + 40, 100.0);                                // (60,40)-(140,40)
-    Component *mp = add_comp(circuit, COMP_PMOS, x + 240, y - 40, 0); mp->props.mosfet.w = 200e-6;   // G(220,-40) D(260,-60) S(260,-20)
+    Component *mp = add_comp(circuit, COMP_PMOS, x + 240, y - 40, 0); mp->props.mosfet.w = 200e-6;
+    mp->props.mosfet.source_on_top = true;
     Component *mn = io_nmos(circuit, x + 240, y + 120, 100e-6);                             // G(220,120) D(260,100) S(260,140)
     Component *rl = vres(circuit, x + 420, y + 60, 10e3);                                  // (420,20)-(420,100)
     gnd_below(circuit, rl, 1, x + 420, y + 120);
     Component *cl = vcap(circuit, x + 500, y + 60, 20e-12);                                // (500,20)-(500,100)
     gnd_below(circuit, cl, 1, x + 500, y + 120);
     add_label(circuit, x - 40, y - 200, "Push-pull (CMOS) output: PMOS sources, NMOS sinks - drives both ways, never leave two of them fighting on one wire");
-    int rail0 = TN(x, y - 140), rail1 = TN(x + 300, y - 140), ps = TN(x + 260, y - 20), psj = TN(x + 300, y - 20);
-    TW(rail0, rail1); TW(rail1, psj); TW(psj, ps);
+    int rail0 = TN(x, y - 140), rail1 = TN(x + 260, y - 140), ps = TN(x + 260, y - 60);
+    TW(rail0, rail1); TW(rail1, ps);
     int sp = TN(x, y + 40), rl_ = TN(x + 60, y + 40), rr = TN(x + 140, y + 40), gb = TN(x + 180, y + 40), gp = TN(x + 180, y - 40), gn = TN(x + 180, y + 120), gpt = TN(x + 220, y - 40), gnt = TN(x + 220, y + 120);
     TW(sp, rl_); TW(rr, gb); TW(gb, gp); TW(gb, gn); TW(gp, gpt); TW(gn, gnt);
-    int pd = TN(x + 260, y - 60), ob0 = TN(x + 340, y - 60), ob1 = TN(x + 340, y + 100), nd = TN(x + 260, y + 100), out = TN(x + 340, y + 20), lt = TN(x + 420, y + 20), ct = TN(x + 500, y + 20);
+    int pd = TN(x + 260, y - 20), ob0 = TN(x + 340, y - 20), ob1 = TN(x + 340, y + 100), nd = TN(x + 260, y + 100), out = TN(x + 340, y + 20), lt = TN(x + 420, y + 20), ct = TN(x + 500, y + 20);
     TW(pd, ob0); TW(ob0, out); TW(out, ob1); TW(ob1, nd); TW(out, lt); TW(lt, ct);
     vdd->node_ids[0] = rail0; in->node_ids[0] = sp; rin->node_ids[0] = rl_; rin->node_ids[1] = rr;
     mp->node_ids[0] = gpt; mp->node_ids[1] = pd; mp->node_ids[2] = ps; mn->node_ids[0] = gnt; mn->node_ids[1] = nd;
@@ -10410,16 +9927,17 @@ static int place_io_high_side(Circuit *circuit, float x, float y) {
     Component *q = add_comp(circuit, COMP_NPN_BJT, x + 180, y + 100, 0);                  // B(160,100) C(200,80) E(200,120)
     gnd_below(circuit, q, 2, x + 200, y + 140);
     Component *rgate = vres(circuit, x + 200, y - 40, 10e3);                               // (200,-80)-(200,0)
-    Component *mp = add_comp(circuit, COMP_PMOS, x + 300, y - 20, 0); mp->props.mosfet.w = 1e-3;   // G(280,-20) D(320,-40) S(320,0)
+    Component *mp = add_comp(circuit, COMP_PMOS, x + 300, y - 20, 0); mp->props.mosfet.w = 1e-3;
+    mp->props.mosfet.source_on_top = true;
     Component *rload = vres(circuit, x + 420, y + 40, 100.0); rload->props.resistor.power_rating = 3.0;    // (420,0)-(420,80); 1.44 W at 12 V
     gnd_below(circuit, rload, 1, x + 420, y + 100);
     add_label(circuit, x - 40, y - 200, "High-side switch: logic HIGH turns the NPN on, pulls the PMOS gate to 0 V (Vgs = -12), the load gets the full 12 V rail");
-    int rail0 = TN(x, y - 140), rail1 = TN(x + 200, y - 140), rail2 = TN(x + 360, y - 140), rgt = TN(x + 200, y - 80), sj = TN(x + 360, y), s = TN(x + 320, y);
-    TW(rail0, rail1); TW(rail1, rail2); TW(rail1, rgt); TW(rail2, sj); TW(sj, s);
+    int rail0 = TN(x, y - 140), rail1 = TN(x + 200, y - 140), rail2 = TN(x + 320, y - 140), rgt = TN(x + 200, y - 80), s = TN(x + 320, y - 40);
+    TW(rail0, rail1); TW(rail1, rail2); TW(rail1, rgt); TW(rail2, s);
     int sp = TN(x, y + 100), rbl = TN(x + 60, y + 100), rbr = TN(x + 140, y + 100), b = TN(x + 160, y + 100); TW(sp, rbl); TW(rbr, b);
     int rgb = TN(x + 200, y), c = TN(x + 200, y + 80), gj = TN(x + 240, y + 80), gj2 = TN(x + 240, y - 20), g = TN(x + 280, y - 20);
     TW(rgb, c); TW(c, gj); TW(gj, gj2); TW(gj2, g);
-    int d = TN(x + 320, y - 40), dj = TN(x + 420, y - 40), lt = TN(x + 420, y); TW(d, dj); TW(dj, lt);
+    int d = TN(x + 320, y), lt = TN(x + 420, y); TW(d, lt);
     v12->node_ids[0] = rail0; in->node_ids[0] = sp; rb->node_ids[0] = rbl; rb->node_ids[1] = rbr; q->node_ids[0] = b; q->node_ids[1] = c;
     rgate->node_ids[0] = rgt; rgate->node_ids[1] = rgb; mp->node_ids[0] = g; mp->node_ids[1] = d; mp->node_ids[2] = s; rload->node_ids[0] = lt;
     return 10;
@@ -10491,7 +10009,9 @@ static int place_io_rs485(Circuit *circuit, float x, float y) {
     na->props.ac_voltage.amplitude = 1.0; na->props.ac_voltage.frequency = 100e3;
     Component *nb = add_comp(circuit, COMP_AC_VOLTAGE, x + 340, y + 160, 0);              // +(340,120) -(340,200): same noise into B
     nb->props.ac_voltage.amplitude = 1.0; nb->props.ac_voltage.frequency = 100e3;
-    Component *rx = sat_opamp(circuit, x + 520, y + 80);                                  // -(480,60) +(480,100) OUT(560,80)
+    // A feeds +, B feeds -. Use the same finite-gain rail limits as sat_opamp.
+    Component *rx = add_comp(circuit, COMP_OPAMP_FLIPPED, x + 520, y + 80, 0);
+    rx->props.opamp.ideal = true; rx->props.opamp.gain = 1e5;
     rx->props.opamp.slew_rate = 1000.0; rx->props.opamp.gbw = 1e9; rx->props.opamp.vmax = 5.0; rx->props.opamp.vmin = 0.0;
     Component *rl = vres(circuit, x + 600, y + 120, 10e3);                                 // (600,80)-(600,160)
     gnd_below(circuit, rl, 1, x + 600, y + 180);
@@ -10503,12 +10023,12 @@ static int place_io_rs485(Circuit *circuit, float x, float y) {
     TW(rar, nam); TW(nap, aj); TW(aj, aj2); TW(aj2, ta);
     int rbr = TN(x + 280, y + 120), bj = TN(x + 300, y + 120), bj2 = TN(x + 300, y + 200), nbm = TN(x + 340, y + 200), nbp = TN(x + 340, y + 120), tb = TN(x + 420, y + 120);
     TW(rbr, bj); TW(bj, bj2); TW(bj2, nbm); TW(nbp, tb);
-    int ap = TN(x + 460, y + 40), ap2 = TN(x + 460, y + 100), rxp = TN(x + 480, y + 100), bm = TN(x + 440, y + 120), bm2 = TN(x + 440, y + 60), rxm = TN(x + 480, y + 60), out = TN(x + 560, y + 80), lt = TN(x + 600, y + 80);
-    TW(ta, ap); TW(ap, ap2); TW(ap2, rxp); TW(tb, bm); TW(bm, bm2); TW(bm2, rxm); TW(out, lt);
+    int rxp = TN(x + 480, y + 60), rxm = TN(x + 480, y + 100), out = TN(x + 560, y + 80), lt = TN(x + 600, y + 80);
+    wire_ortho(circuit, ta, rxp); wire_ortho(circuit, tb, rxm); TW(out, lt);
     data->node_ids[0] = sp; invb->node_ids[0] = gi; invb->node_ids[1] = go; rla->node_ids[0] = ral; rla->node_ids[1] = rar; rlb->node_ids[0] = rbl; rlb->node_ids[1] = rbr;
     rt0->node_ids[0] = t0a; rt0->node_ids[1] = t0b; rt->node_ids[0] = ta; rt->node_ids[1] = tb;
     na->node_ids[0] = nap; na->node_ids[1] = nam; nb->node_ids[0] = nbp; nb->node_ids[1] = nbm;
-    rx->node_ids[0] = rxm; rx->node_ids[1] = rxp; rx->node_ids[2] = out; rl->node_ids[0] = lt;
+    rx->node_ids[0] = rxp; rx->node_ids[1] = rxm; rx->node_ids[2] = out; rl->node_ids[0] = lt;
     return 12;
 }
 #undef TN
@@ -11435,17 +10955,17 @@ static int place_mos_cg(Circuit *circuit, float x, float y) {
 static int place_mos_cascode(Circuit *circuit, float x, float y) {
     Component *vdd = dc_rail(circuit, x - 320, y - 320, 12.0); if (!vdd) return 0;
     int rail = TN(x - 320, y - 320), rail2 = TN(x + 40, y - 320); TW(rail, rail2);
-    Component *vin = add_comp(circuit, COMP_AC_VOLTAGE, x - 260, y + 60, 0);
+    Component *vin = add_comp(circuit, COMP_AC_VOLTAGE, x - 340, y + 60, 0);
     vin->props.ac_voltage.amplitude = 0.01; vin->props.ac_voltage.frequency = 10e3;
-    Component *gi = add_comp(circuit, COMP_GROUND, x - 260, y + 140, 0);
+    Component *gi = add_comp(circuit, COMP_GROUND, x - 340, y + 140, 0);
     connect_terminals(circuit, vin, 1, gi, 0);
-    int sp = TN(x - 260, y + 20), s2 = TN(x - 200, y + 20); TW(sp, s2); TW(s2, TN(x - 200, y));
+    int sp = TN(x - 340, y + 20), s2 = TN(x - 280, y + 20); TW(sp, s2); TW(s2, TN(x - 280, y));
     vin->node_ids[0] = sp;
-    Component *cin = add_comp(circuit, COMP_CAPACITOR, x - 160, y, 0);
+    Component *cin = add_comp(circuit, COMP_CAPACITOR, x - 240, y, 0);
     cin->props.capacitor.capacitance = 10e-6;
-    int cl = TN(x - 200, y), cr = TN(x - 120, y);
+    int cl = TN(x - 280, y), cr = TN(x - 200, y);
     cin->node_ids[0] = cl; cin->node_ids[1] = cr;
-    int gate1 = mos_gate_bias(circuit, x - 60, y, y - 320, rail, 1e6, 330e3);
+    int gate1 = mos_gate_bias(circuit, x - 140, y, y - 320, rail, 1e6, 330e3);
     TW(cr, gate1);
     Component *m1 = mos_dev(circuit, x, y, 1.5, 0.01); if (!m1) return 0;           // common source
     m1->props.mosfet.ideal = true;
@@ -11456,7 +10976,7 @@ static int place_mos_cascode(Circuit *circuit, float x, float y) {
     if (m2) m2->props.mosfet.ideal = true;
     int d2 = TN(x + 20, y - 180), s2n = TN(x + 20, y - 140);
     TW(d1, TN(x + 40, y - 20)); TW(TN(x + 40, y - 20), TN(x + 40, y - 140)); TW(TN(x + 40, y - 140), s2n);
-    int gate2 = mos_gate_bias(circuit, x - 160, y - 160, y - 320, rail, 470e3, 1e6);
+    int gate2 = mos_gate_bias(circuit, x - 60, y - 160, y - 320, rail, 470e3, 1e6);
     TW(gate2, TN(x - 20, y - 160));
     m2->node_ids[0] = gate2; m2->node_ids[1] = d2; m2->node_ids[2] = s2n;
     Component *rd = add_comp(circuit, COMP_RESISTOR, x + 40, y - 260, 90);          // (40,-300)-(40,-220)
@@ -11590,13 +11110,14 @@ static int place_cmos_inv(Circuit *circuit, float x, float y) {
 // 7. CMOS NAND: two PMOS in parallel above, two NMOS in series below
 static int place_cmos_nand(Circuit *circuit, float x, float y) {
     Component *vdd = dc_rail(circuit, x - 260, y - 200, 5.0); if (!vdd) return 0;
-    int rail = TN(x - 260, y - 200), railA = TN(x + 60, y - 200); TW(rail, railA);
+    int rail = TN(x - 260, y - 200), railA = TN(x + 20, y - 200); TW(rail, railA);
     Component *pa = logic_pulse(circuit, x - 260, y + 60, 5.0, 1e3, 0.5, 0);        // A
     Component *pb = logic_pulse(circuit, x - 260, y + 260, 5.0, 500.0, 0.5, 0);     // B, half the rate
     int an = TN(x - 260, y + 60), bn = TN(x - 260, y + 260);
     pa->node_ids[0] = an; pb->node_ids[0] = bn;
     Component *mp1 = add_comp(circuit, COMP_PMOS, x, y - 120, 0);                   // G(-20,-120) D(20,-140) S(20,-100)
-    Component *mp2 = add_comp(circuit, COMP_PMOS, x + 120, y - 120, 0);
+    Component *mp2 = add_comp(circuit, COMP_PMOS, x + 160, y - 120, 180);
+    mp1->props.mosfet.source_on_top = true;
     Component *mn1 = add_comp(circuit, COMP_NMOS, x, y + 40, 0);                    // G(-20,40) D(20,20) S(20,60)
     Component *mn2 = add_comp(circuit, COMP_NMOS, x, y + 160, 0);
     mp1->props.mosfet.vth = -1.0; mp2->props.mosfet.vth = -1.0;
@@ -11604,24 +11125,26 @@ static int place_cmos_nand(Circuit *circuit, float x, float y) {
     mn1->props.mosfet.kp = 0.01; mn2->props.mosfet.kp = 0.01;
     mp1->props.mosfet.ideal = mp2->props.mosfet.ideal = mn1->props.mosfet.ideal = mn2->props.mosfet.ideal = true;   // logic demo: the plain square-law model converges cleanly
     int out = TN(x + 20, y - 40);
-    int p1d = TN(x + 20, y - 140), p1s = TN(x + 20, y - 100), p2d = TN(x + 140, y - 140), p2s = TN(x + 140, y - 100);
-    TW(p1s, TN(x + 60, y - 100)); TW(TN(x + 60, y - 100), railA); TW(p2s, TN(x + 140, y - 200)); TW(TN(x + 140, y - 200), railA);
+    // The gates face outwards. Sources share the upper rail and drains share OUT.
+    int p1d = TN(x + 20, y - 100), p1s = TN(x + 20, y - 140), p2d = TN(x + 140, y - 100), p2s = TN(x + 140, y - 140);
+    TW(p1s, railA); TW(railA, TN(x + 140, y - 200)); TW(TN(x + 140, y - 200), p2s);
     TW(p1d, out); TW(p2d, TN(x + 140, y - 40)); TW(TN(x + 140, y - 40), out);
     int n1d = TN(x + 20, y + 20), n1s = TN(x + 20, y + 60), n2d = TN(x + 20, y + 140), n2s = TN(x + 20, y + 180);
     TW(out, n1d); TW(n1s, n2d);
     Component *gnd = add_comp(circuit, COMP_GROUND, x + 20, y + 220, 0);
-    gnd->node_ids[0] = n2s;
+    connect_terminals(circuit, mn2, 2, gnd, 0);
     Component *rbl = add_comp(circuit, COMP_RESISTOR, x + 100, y + 100, 90);        // (100,60)-(100,140): keeps the
     rbl->props.resistor.resistance = 1e6;                                           // series-stack mid node defined
     Component *gbl = add_comp(circuit, COMP_GROUND, x + 100, y + 180, 0);
     int bt = TN(x + 100, y + 60), bb = TN(x + 100, y + 140), bg = TN(x + 100, y + 160);
     TW(n1s, bt); TW(bb, bg);
     rbl->node_ids[0] = bt; rbl->node_ids[1] = bb; gbl->node_ids[0] = bg;
-    int ga1 = TN(x - 20, y - 120), ga2 = TN(x - 20, y + 40), gb1 = TN(x - 20, y + 160), gb2 = TN(x + 100, y - 120);
-    TW(an, TN(x - 160, y + 60)); TW(TN(x - 160, y + 60), TN(x - 160, y - 120)); TW(TN(x - 160, y - 120), ga1);
-    TW(TN(x - 160, y + 60), TN(x - 160, y + 40)); TW(TN(x - 160, y + 40), ga2);
-    TW(bn, TN(x - 200, y + 260)); TW(TN(x - 200, y + 260), TN(x - 200, y + 160)); TW(TN(x - 200, y + 160), gb1);
-    TW(TN(x - 200, y + 260), TN(x - 200, y - 260)); TW(TN(x - 200, y - 260), TN(x + 100, y - 260)); TW(TN(x + 100, y - 260), gb2);
+    int ga1 = TN(x - 20, y - 120), ga2 = TN(x - 20, y + 40), gb1 = TN(x - 20, y + 160), gb2 = TN(x + 180, y - 120);
+    int a_tap = TN(x - 160, y + 40), b_tap = TN(x - 100, y + 260);
+    wire_ortho(circuit, an, a_tap); TW(a_tap, ga2); wire_ortho(circuit, ga1, a_tap);
+    TW(bn, b_tap); wire_ortho(circuit, gb1, b_tap);
+    int far = TN(x + 400, y + 260);
+    TW(b_tap, far); wire_ortho(circuit, gb2, far);
     mp1->node_ids[0] = ga1; mp1->node_ids[1] = p1d; mp1->node_ids[2] = p1s;
     mp2->node_ids[0] = gb2; mp2->node_ids[1] = p2d; mp2->node_ids[2] = p2s;
     mn1->node_ids[0] = ga2; mn1->node_ids[1] = n1d; mn1->node_ids[2] = n1s;
@@ -11643,13 +11166,13 @@ static int place_cmos_nand(Circuit *circuit, float x, float y) {
     TW(lt, ct2); TW(cb2, cg2);
     cld->node_ids[0] = ct2; cld->node_ids[1] = cb2; gcl->node_ids[0] = cg2;
     add_label(circuit, x - 260, y - 300, "CMOS NAND: the PMOS pair is in PARALLEL (either input low pulls the output up), the NMOS pair in SERIES (both must be high to pull it down)");
-    return 20;
+    return 18;
 }
 
 // 8. Transmission gate against a lone NMOS pass transistor
 static int place_cmos_tgate(Circuit *circuit, float x, float y) {
-    Component *vdd = dc_rail(circuit, x - 300, y - 200, 5.0); if (!vdd) return 0;
-    int rail = TN(x - 300, y - 200);
+    Component *vdd = dc_rail(circuit, x + 320, y - 200, 5.0); if (!vdd) return 0;
+    int rail = TN(x + 320, y - 200);
     Component *vin = add_comp(circuit, COMP_TRIANGLE_WAVE, x - 300, y + 60, 0);
     vin->props.triangle_wave.amplitude = 2.5; vin->props.triangle_wave.offset = 2.5;
     vin->props.triangle_wave.frequency = 1000.0;
@@ -11667,9 +11190,10 @@ static int place_cmos_tgate(Circuit *circuit, float x, float y) {
     TW(sig, TN(x - 60, y + 20)); TW(TN(x - 60, y + 20), ns);
     TW(TN(x - 60, y + 20), TN(x - 60, y + 140)); TW(TN(x - 60, y + 140), ps);
     int tout = TN(x + 80, y + 20); TW(nd, tout); TW(pd, TN(x + 80, y + 140)); TW(TN(x + 80, y + 140), tout);
-    TW(ng, TN(x, y - 200)); TW(TN(x, y - 200), rail);                                // NMOS gate to Vdd
-    Component *gpg = add_comp(circuit, COMP_GROUND, x, y + 180, 0);
-    gpg->node_ids[0] = pg;                                                           // PMOS gate to ground
+    int supply = TN(x + 420, y - 200);
+    TW(ng, TN(x, y - 200)); TW(TN(x, y - 200), rail); TW(rail, supply);
+    Component *gpg = add_comp(circuit, COMP_GROUND, x, y + 60, 180);
+    connect_terminals(circuit, mp, 0, gpg, 0);
     mn->node_ids[0] = ng; mn->node_ids[1] = nd; mn->node_ids[2] = ns;
     mp->node_ids[0] = pg; mp->node_ids[1] = pd; mp->node_ids[2] = ps;
     Component *rl1 = add_comp(circuit, COMP_RESISTOR, x + 140, y + 60, 90);
@@ -11688,7 +11212,7 @@ static int place_cmos_tgate(Circuit *circuit, float x, float y) {
     mn2->props.mosfet.kp = 0.01; mn2->props.mosfet.ideal = true;
     int n2s = TN(x - 20, y + 340), n2d = TN(x + 20, y + 340), n2g = TN(x, y + 300);
     TW(TN(x - 60, y + 140), TN(x - 60, y + 340)); TW(TN(x - 60, y + 340), n2s);
-    TW(n2g, TN(x - 120, y + 300)); TW(TN(x - 120, y + 300), TN(x - 120, y - 200)); TW(TN(x - 120, y - 200), rail);
+    wire_ortho(circuit, n2g, supply);
     mn2->node_ids[0] = n2g; mn2->node_ids[1] = n2d; mn2->node_ids[2] = n2s;
     Component *rl2 = add_comp(circuit, COMP_RESISTOR, x + 140, y + 380, 90);
     rl2->props.resistor.resistance = 100e3;
@@ -13295,13 +12819,12 @@ static int place_iv_shunt_sense(Circuit *circuit, float x, float y) {
     int s2l = TN(hx + 60, y + 100), s2r = TN(hx + 140, y + 100);
     TW(rail2, TN(hx + 60, y)); TW(TN(hx + 60, y), s2l);
     sh2->node_ids[0] = s2l; sh2->node_ids[1] = s2r;
-    Component *rl2 = vres(circuit, hx + 200, y + 220, 11.9);
+    // Put the load above the shunt, leaving both sense leads below it.
+    Component *rl2 = hres(circuit, hx + 200, y, 11.9);
     rl2->props.resistor.power_rating = 15.0;
-    int l2t = TN(hx + 200, y + 180), l2b = TN(hx + 200, y + 260);
-    TW(s2r, TN(hx + 200, y + 100)); TW(TN(hx + 200, y + 100), l2t);
-    rl2->node_ids[0] = l2t; rl2->node_ids[1] = l2b;
-    Component *g2 = add_comp(circuit, COMP_GROUND, hx + 200, y + 320, 0);
-    g2->node_ids[0] = TN(hx + 200, y + 300); TW(l2b, TN(hx + 200, y + 300));
+    Component *g2 = add_comp(circuit, COMP_GROUND, hx + 240, y + 60, 0);
+    wire_ortho(circuit, s2r, create_node_at(circuit, rl2, 0));
+    connect_terminals(circuit, rl2, 1, g2, 0);
 
     /* difference amp, gain 20: 100 mV of difference on a 12 V common mode -> 2 V out */
     Component *u = add_comp(circuit, COMP_OPAMP, hx + 500, y + 140, 0);   // -(460,120) +(460,160) out(540,140)
@@ -13870,7 +13393,7 @@ static int place_iv_esd_clamp(Circuit *circuit, float x, float y) {
         "220 k series: the same 6 V outside, 6.7 uA in. Under every data sheet's injection limit, and the"
     };
     for (int k = 0; k < 2; k++) {
-        float py = y + k * 360;
+        float py = y + k * 460;
         Component *rail = dc_rail(circuit, x, py, 3.3); if (!rail) return 0;
         int vdd = TN(x, py);
         Component *ext = add_comp(circuit, COMP_DC_VOLTAGE, x + 160, py + 220, 0);   // +(160,180) -(160,260)
@@ -13907,12 +13430,12 @@ static int place_iv_esd_clamp(Circuit *circuit, float x, float y) {
     add_label(circuit, x - 40, y - 200, "ESD CLAMPS: 6 V applied to a 3.3 V input, through 1 k and through 220 k");
     add_label(circuit, x + 660, y + 150, "10 uA to 20 mA a data sheet allows, and it is being sourced INTO the rail:");
     add_label(circuit, x + 660, y + 180, "on a lightly loaded board that alone can pull the whole 3.3 V supply up.");
-    add_label(circuit, x + 660, y + 510, "pin still reads a solid high. The resistor costs bandwidth, and nothing else.");
-    add_label(circuit, x - 40, y + 760, "Every CMOS input has a diode to each rail. They exist to survive an ESD strike, not to be a voltage");
-    add_label(circuit, x - 40, y + 790, "clamp you design around: hold one on and you are pushing current into the supply, which is why a signal");
-    add_label(circuit, x - 40, y + 820, "that is live while a board is off can back-power the whole thing through one input pin. INTERVIEW: 'what");
-    add_label(circuit, x - 40, y + 850, "happens if you drive 5 V into a 3.3 V input?' - and the follow-up, 'so how do you make that safe?'");
-    add_label(circuit, x - 40, y + 880, "ALSO SEE: UART 5 V <-> 3.3 V and I2C Level Shifter for the ways you are supposed to do it.");
+    add_label(circuit, x + 660, y + 610, "pin still reads a solid high. The resistor costs bandwidth, and nothing else.");
+    add_label(circuit, x - 40, y + 860, "Every CMOS input has a diode to each rail. They exist to survive an ESD strike, not to be a voltage");
+    add_label(circuit, x - 40, y + 890, "clamp you design around: hold one on and you are pushing current into the supply, which is why a signal");
+    add_label(circuit, x - 40, y + 920, "that is live while a board is off can back-power the whole thing through one input pin. INTERVIEW: 'what");
+    add_label(circuit, x - 40, y + 950, "happens if you drive 5 V into a 3.3 V input?' - and the follow-up, 'so how do you make that safe?'");
+    add_label(circuit, x - 40, y + 980, "ALSO SEE: UART 5 V <-> 3.3 V and I2C Level Shifter for the ways you are supposed to do it.");
     return 20;
 }
 
@@ -13995,8 +13518,8 @@ static int place_iv_miller(Circuit *circuit, float x, float y) {
     };
     for (int k = 0; k < 2; k++) {
         float py = y + k * 400;
-        Component *vdd = dc_rail(circuit, x + 300, py - 160, 12.0); if (!vdd) return 0;
-        int rail = TN(x + 300, py - 160);
+        Component *vdd = dc_rail(circuit, x + 120, py - 160, 12.0); if (!vdd) return 0;
+        int rail = TN(x + 120, py - 160);
         Component *vin = add_comp(circuit, COMP_AC_VOLTAGE, x, py + 60, 0);   // +(x,py+20) -(x,py+100)
         vin->props.ac_voltage.amplitude = 0.05; vin->props.ac_voltage.frequency = 1e6;
         Component *gi = add_comp(circuit, COMP_GROUND, x, py + 160, 0);
@@ -14037,19 +13560,18 @@ static int place_iv_miller(Circuit *circuit, float x, float y) {
         gs->node_ids[0] = TN(x + 340, py + 80); TW(ms, TN(x + 340, py + 80));
         Component *rd = vres(circuit, x + 340, py - 80, 2200.0);             // (340,-120)-(340,-40)
         int rdt = TN(x + 340, py - 120), rdb = TN(x + 340, py - 40);
-        TW(rail, TN(x + 340, py - 160)); TW(TN(x + 340, py - 160), rdt);
-        TW(rdb, md);
+        TW(TN(x + 220, py - 160), TN(x + 340, py - 160)); TW(TN(x + 340, py - 160), rdt);
         rd->node_ids[0] = rdt; rd->node_ids[1] = rdb;
 
         if (cgd[k] > 0) {
-            Component *cm = add_comp(circuit, COMP_CAPACITOR, x + 300, py - 200, 0);   // (260,-200)-(340,-200)
+            // A short gate-drain link below the load resistor.
+            Component *cm = add_comp(circuit, COMP_CAPACITOR, x + 300, py - 20, 0);
             cm->props.capacitor.capacitance = cgd[k];
-            int cml = TN(x + 260, py - 200), cmr = TN(x + 340, py - 200);
-            /* tap the gate one column right of the bias resistors: running up x + 220 would
-               take this wire straight over the 1M, which is where the bias divider lives */
-            TW(gtap, TN(x + 260, py - 200)); TW(TN(x + 260, py - 200), cml);
-            TW(md, TN(x + 400, py)); TW(TN(x + 400, py), TN(x + 400, py - 200)); TW(TN(x + 400, py - 200), cmr);
-            cm->node_ids[0] = cml; cm->node_ids[1] = cmr;
+            int tap = create_node_at(circuit, cm, 1);
+            TW(gtap, create_node_at(circuit, cm, 0));
+            TW(rdb, tap); TW(tap, md);
+        } else {
+            TW(rdb, md);
         }
         add_label(circuit, x + 480, py + 20, tag[k]);
     }
@@ -15161,21 +14683,12 @@ static int place_ee_strain_bridge(Circuit *circuit, float x, float y) {
     TW(TN(x + 120, y + 100), TN(x + 120, y + 160));
     TW(TN(x + 120, y + 160), botm);
 
-    /* 5 V excitation, out to the left. Its two rails join the bridge's rails end-on, so nothing
-       doubles back along a segment that is already there. */
-    /* Rotation 0, because a DC source is ALREADY vertical - its pins are (0,-40) and (0,+40).
-       At 90 it lies down, its pins move to (-40,0) and (+40,0), and the two wires below run to
-       where the pins would have been. The node_ids override kept it electrically right, so it
-       solved perfectly while drawing two wires that end beside the symbol in open space. */
-    Component *vex = add_comp(circuit, COMP_DC_VOLTAGE, x - 340, y - 60, 0);
+    // Excite the bridge down its centre, leaving both sense leads outside.
+    Component *vex = add_comp(circuit, COMP_DC_VOLTAGE, x, y, 0);
     if (!vex) return 0;
     vex->props.dc_voltage.voltage = 5.0;
-    vex->node_ids[0] = TN(x - 340, y - 100);
-    vex->node_ids[1] = TN(x - 340, y - 20);
-    TW(TN(x - 340, y - 100), TN(x - 340, y - 160));
-    TW(TN(x - 340, y - 160), TN(x - 120, y - 160));
-    TW(TN(x - 340, y - 20), TN(x - 340, y + 160));
-    TW(TN(x - 340, y + 160), TN(x - 120, y + 160));
+    TW(create_node_at(circuit, vex, 0), top);
+    TW(create_node_at(circuit, vex, 1), botm);
 
     /* A ground's PIN is at (0,-20) from its origin, so a wire run to the origin passes straight
        through the pin and carries on 20 px past it: a false junction at the pin and a loose end
@@ -15219,7 +14732,7 @@ static int place_ee_strain_bridge(Circuit *circuit, float x, float y) {
 
     /* Clear of every symbol and every wire: the geometry audit fails a template whose text sits
        on top of either, because a label over a part is a label about nothing. */
-    add_label(circuit, x - 460, y - 200, "5 V excitation");
+    add_label(circuit, x - 100, y - 200, "5 V excitation");
     add_label(circuit, x - 460, y + 220, "R3 353.5: strained");
     add_label(circuit, x + 300, y - 120, "x100");
 
@@ -16673,7 +16186,7 @@ static const TemplateProbeSpec template_output[CIRCUIT_TYPE_COUNT] = {
     [CIRCUIT_IO_HIGH_SIDE]     = { COMP_RESISTOR, 2, 0 },
     [CIRCUIT_IO_SPI]           = { COMP_CAPACITOR, 0, 0 },
     [CIRCUIT_IO_UART]          = { COMP_RESISTOR, 1, 0 },
-    [CIRCUIT_IO_RS485]         = { COMP_OPAMP, 0, 2 },
+    [CIRCUIT_IO_RS485]         = { COMP_OPAMP_FLIPPED, 0, 2 },
     [CIRCUIT_IO_SPMI]          = { COMP_CAPACITOR, 1, 0 },
     [CIRCUIT_TX_69KV]          = { COMP_RESISTOR, 0, 0 },
     [CIRCUIT_TX_LADDER]        = { COMP_RESISTOR, 5, 0 },

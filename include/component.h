@@ -234,6 +234,7 @@ typedef union {
 
         // Mode
         bool ideal;        // Use ideal (simplified) model, default: true
+        bool source_on_top; // Mirror the symbol vertically before rotation, preserving D/S pin IDs
     } mosfet;
     /* Quartz crystal: the motional arm (Ls, Cs, Rs in series - the mechanical resonance seen
        electrically) in parallel with Cp, the capacitance of the plates and the holder. The
