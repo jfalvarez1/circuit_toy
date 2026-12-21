@@ -480,6 +480,21 @@ def c_netlist():
         return "no state written"
     if not got.get("components", 0) >= 3:
         return "a written-down circuit of three parts placed %s" % got.get("components")
+    if got.get("probes") or got.get("sim_running"):
+        return "a plain parts list started a capture"
+    # Exercise the actual paused trace, including the labelled probe and
+    # initial charge. At one time constant a 1 V initial condition has
+    # decayed to e^-1 volts.
+    f = write("preview.cir", "R1 rail 0 1k\nC1 rail 0 1u IC=1\n.scope 1m rail\n.end\n")
+    shot_file = os.path.join(TMP, "preview.bmp")
+    got = state_of(["--netlist", f, "--shot", shot_file], "preview.json", frame=3)
+    if not got or got.get("sim_running") or got.get("probes") != 1:
+        return "missing paused netlist preview"
+    traces = got.get("scope", {}).get("traces", [])
+    if len(traces) != 1 or traces[0]["visible"] < 10:
+        return "missing preview trace"
+    if not (.36 < traces[0]["min"] < .38 and .99 < traces[0]["max"] <= 1.001):
+        return "unexpected 1 ms RC discharge " + str(traces[0])
     return None
 
 

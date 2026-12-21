@@ -62,6 +62,28 @@ variant solves at DC without omitted parts, flattened sources, floating nodes or
 Rejected decks give the runner a nonzero exit status. Check transient and frequency behavior
 separately. Lessons without build tables are outside this count.
 
+For the [32 additional lab experiments](docs/EE_LABS.md), opt into functional block models,
+documented circuit changes and finite scope captures. The course checkout stays unchanged.
+
+```powershell
+node tools/ee_review.js ../EE_Review out/ee-review-labs --labs
+python tools/spice_run.py out/ee-review-labs --exe build/tools/template_smoke.exe --output out/ee-review-labs-report.json
+./build/circuit-playground.exe --netlist out/ee-review-labs/m14l10.cir
+```
+
+On Windows with LTspice and NumPy installed, compare one specified measurement per lab
+and verify each preview. Choose a fresh output directory. Use `--ltspice PATH` to specify
+the executable if it is installed outside the standard per-user directory.
+
+```powershell
+python tools/ltspice_review.py out/ee-review-labs --output out/ltspice-labs --exe build/tools/template_smoke.exe --app build/circuit-playground.exe
+```
+
+To check the built-in library on its own, run
+`python tools/gallery_outputs.py build/circuit-playground.exe --output out/gallery.json`.
+The test loads each preset in a fresh app, renders the scope, and checks samples inside the
+displayed window. The three Tesla examples must capture both polarities of the discharge.
+
 [Four small video examples](examples/ee-review) cover source loading, a jumper and phase lag.
 Open any of them with the same `--netlist` option.
 
