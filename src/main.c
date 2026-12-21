@@ -908,6 +908,91 @@ static int trig_test(void) {
     return fails;
 }
 
+/* Exercise the actual Step / Run / Reset paths and the numeric readings used
+   by component tooltips, including changing the entire circuit while paused. */
+static int component_reading_test(int *checks) {
+    App *app = calloc(1, sizeof *app);
+    if (!app) return 1;
+    Circuit *c = app->circuit = circuit_create();
+    Simulation *sim = app->simulation = simulation_create(c);
+    ui_init(&app->ui);
+    int fails = 0;
+    const struct {
+        CircuitTemplateType preset;
+        ComponentType part;
+        const char *label;
+    } cases[] = {
+        {CIRCUIT_VOLTAGE_DIVIDER, COMP_DC_VOLTAGE, "I"},
+        {CIRCUIT_RC_STEP, COMP_CAPACITOR, "I"},
+        {CIRCUIT_RL_STEP, COMP_INDUCTOR, "I"},
+        {CIRCUIT_COMMON_EMITTER, COMP_NPN_BJT, "Ic"},
+        {CIRCUIT_COMMON_SOURCE, COMP_NMOS, "Id"},
+    };
+    for (int j = 0; j < (int)(sizeof cases / sizeof cases[0]); ++j) {
+        circuit_clear(c);
+        CircuitTemplateType type = cases[j].preset;
+        circuit_place_template(c, type, 0, 0);
+        Component *part = NULL, *resistor = NULL;
+        for (int i = 0; i < c->num_components; ++i) {
+            Component *p = c->components[i];
+            if (p->type == cases[j].part) part = p;
+            if (p->type == COMP_RESISTOR) resistor = p;
+        }
+        app->ui.scope_time_div = circuit_template_scope_time_div(type);
+        app_step_simulation(app);
+        int ok = sim->state == SIM_PAUSED && !sim->has_error && !c->topology_dirty &&
+                 sim->time > 0 && sim->time == sim->last_step_dt;
+        ComponentReading reading = {0};
+        if (type == CIRCUIT_RC_STEP || type == CIRCUIT_RL_STEP) {
+            // One time constant into the rising edge, check the branch against
+            // both the series resistor and its independent first-order solution.
+            double tau = type == CIRCUIT_RC_STEP ? 1e-3 : 1e-4;
+            app_reset_simulation(app);
+            app_run_simulation(app);
+            simulation_set_time_step(sim, tau / 500);
+            for (int k = 0; k < 500 && ok; ++k) app_step_simulation(app);
+            double want = (type == CIRCUIT_RC_STEP ? exp(-1.0) : 1.0 - exp(-1.0)) *
+                          5.0 / resistor->props.resistor.resistance;
+            ComponentReading series = {0};
+            ok = ok && circuit_component_reading(c, resistor, &series) &&
+                 circuit_component_reading(c, part, &reading) &&
+                 fabs(reading.current - series.voltage / resistor->props.resistor.resistance) < 1e-8 &&
+                 fabs(reading.current - want) < 0.01 * want && fabs(sim->time - tau) < 1e-10;
+        } else {
+            ok = ok && circuit_component_reading(c, part, &reading);
+            if (type == CIRCUIT_VOLTAGE_DIVIDER)
+                ok = ok && fabs(reading.voltage - 10) < 1e-6 && fabs(reading.current + 0.0005) < 1e-8;
+            else
+                ok = ok && reading.current > 1e-6 && reading.voltage > 0 &&
+                     fabs(reading.voltage - (simulation_get_node_voltage(sim, part->node_ids[1]) -
+                                             simulation_get_node_voltage(sim, part->node_ids[2]))) < 1e-9;
+        }
+        double before = sim->time;
+        app_run_simulation(app);
+        ok = ok && before > 0 && sim->time == before && sim->state == SIM_RUNNING &&
+             !strcmp(reading.current_label, cases[j].label);
+        app_pause_simulation(app);
+        (*checks)++;
+        if (!ok) fails++;
+        printf("[%s] Step %-28s %s %.9g V %s %.9g A t %.9g\n", ok ? " OK " : "FAIL",
+               circuit_template_get_info(type)->name, reading.voltage_label, reading.voltage,
+               reading.current_label, reading.current, before);
+    }
+    app->analysis.measurements[0].valid = app->ui.scope_capture_valid = true;
+    app->ui.scope_last_trigger_time = 1;
+    app_reset_simulation(app);
+    (*checks)++;
+    if (app->analysis.measurements[0].valid || app->ui.scope_capture_valid || app->ui.scope_last_trigger_time ||
+        sim->time || sim->history_count || sim->solution) {
+        puts("[FAIL] Reset left stale measurements, capture or simulation state");
+        fails++;
+    }
+    simulation_free(sim);
+    circuit_free(c);
+    free(app);
+    return fails;
+}
+
 /* --place-test: picking a circuit from the palette must place it, on its own, for every one of
    them. Two things have to hold and both broke in the same way. The click's action code has to
    be recognised as a circuit - the range only held a hundred templates while there are 187, so
@@ -1181,6 +1266,7 @@ static int place_test(void) {
         circuit_free(c);
     }
 
+    fails += component_reading_test(&checks);
     printf("\nplace-test: %d checks, %d failed\n", checks, fails);
     return fails;
 }
@@ -2015,7 +2101,8 @@ static int scope_pointer_test(void) {
                     ctx->zoom = level ? MAX_ZOOM : MIN_ZOOM;
                     SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
                     SDL_RenderClear(ren);
-                    if (component) render_component_tooltip(ctx, 378, 51, -0.004, 0.00001);
+                    ComponentReading reading = {-0.004, 0.00001, "Vce", "Ic"};
+                    if (component) render_component_tooltip(ctx, 378, 51, &reading);
                     else render_node_voltage_tooltip(ctx, 378, 51, 0.00012);
                     SDL_RenderPresent(ren);
                     int lit = 0, spill = 0;
@@ -2567,6 +2654,7 @@ static void preview_netlist(App *app, double span) {
         }
     }
     simulation_pause(sim);
+    simulation_update_flow_display(sim);
     app->synced_time_div = ui->scope_time_div;
     for (int ch = 0; ch < ui->scope_num_channels; ch++) {
         static double t[MAX_HISTORY], v[MAX_HISTORY];

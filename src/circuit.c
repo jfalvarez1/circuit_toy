@@ -818,6 +818,58 @@ static long double get_mapped_voltage_extended(Circuit *circuit, int node_id) {
     return 0.0L;
 }
 
+bool circuit_component_reading(Circuit *circuit, const Component *comp, ComponentReading *reading) {
+    if (!circuit || !comp || !reading || comp->num_terminals < 2) return false;
+    int a = 0, b = 1;
+    *reading = (ComponentReading){0, 0, "V", "I"};
+    switch (comp->type) {
+        case COMP_NPN_BJT: case COMP_PNP_BJT:
+        case COMP_NPN_DARLINGTON: case COMP_PNP_DARLINGTON:
+            a = 1; b = 2;
+            *reading = (ComponentReading){0, 0, "Vce", "Ic"};
+            break;
+        case COMP_NMOS: case COMP_PMOS: case COMP_NJFET: case COMP_PJFET:
+            a = 1; b = 2;
+            *reading = (ComponentReading){0, 0, "Vds", "Id"};
+            break;
+        case COMP_OPAMP: case COMP_OPAMP_FLIPPED: case COMP_OPAMP_REAL:
+            a = 2; b = -1;
+            *reading = (ComponentReading){0, 0, "Vout", "I(OUT)"};
+            break;
+        case COMP_LED_ARRAY:
+            b = 8;
+            if (comp->num_terminals <= b) return false;
+            for (int k = 0; k < b; ++k) {
+                if (comp->props.led_array.currents[k] > 1e-9) { a = k; break; }
+            }
+            *reading = (ComponentReading){0, 0, "", "I(sum)"};
+            snprintf(reading->voltage_label, sizeof reading->voltage_label, "V%d", a + 1);
+            break;
+        default:
+            if (comp->num_terminals > 2) {
+                const ComponentTypeInfo *info = component_get_info(comp->type);
+                const char *p = info && info->terminals[0].name[0] ? info->terminals[0].name : "1";
+                const char *q = info && info->terminals[1].name[0] ? info->terminals[1].name : "2";
+                snprintf(reading->voltage_label, sizeof reading->voltage_label, "V(%s,%s)", p, q);
+                snprintf(reading->current_label, sizeof reading->current_label, "I(%s)", p);
+            }
+            break;
+    }
+    if (a >= comp->num_terminals || b >= comp->num_terminals) return false;
+    Node *pos = circuit_get_node(circuit, comp->node_ids[a]);
+    Node *neg = b < 0 ? NULL : circuit_get_node(circuit, comp->node_ids[b]);
+    if (!pos || (b >= 0 && !neg)) return false;
+    reading->voltage = pos->voltage - (neg ? neg->voltage : 0.0);
+    // Use the same solved branch currents as the wire animation, including
+    // switching, leakage, and the history terms of capacitors and inductors.
+    reading->current = comp->terminal_current[a];
+    if (comp->type == COMP_LED_ARRAY) {
+        reading->current = 0;
+        for (int k = 0; k < 8; ++k) reading->current += comp->props.led_array.currents[k];
+    }
+    return isfinite(reading->voltage) && isfinite(reading->current);
+}
+
 void circuit_update_meter_readings(Circuit *circuit) {
     if (!circuit) return;
 

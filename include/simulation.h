@@ -57,7 +57,8 @@ typedef struct Simulation {
     // Adaptive time-stepping
     bool adaptive_enabled;          // Enable adaptive stepping
     double dt_target;               // Target/nominal time step
-    double dt_actual;               // Actual time step used this iteration
+    double dt_actual;               // Step proposed for the next solve
+    double last_step_dt;            // Accepted step that produced the displayed solution
     double error_estimate;          // Estimated local truncation error
     int step_rejections;            // Number of rejected steps (for UI)
     int total_step_rejections;      // Total rejections since start

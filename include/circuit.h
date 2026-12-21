@@ -227,6 +227,13 @@ void circuit_observe_flow(Circuit *circuit, double dt);
 // Update voltmeter and ammeter readings from current node voltages
 void circuit_update_meter_readings(Circuit *circuit);
 
+// Signed current enters the first named terminal, or the positive terminal of a source.
+typedef struct {
+    double voltage, current;
+    char voltage_label[20], current_label[12];
+} ComponentReading;
+bool circuit_component_reading(Circuit *circuit, const Component *comp, ComponentReading *reading);
+
 // Update component terminals after movement
 void circuit_update_component_nodes(Circuit *circuit, Component *comp);
 /* Find or make nodes at a component's terminal positions - what adding one does, and what

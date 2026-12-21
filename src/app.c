@@ -396,7 +396,7 @@ void app_handle_events(App *app) {
                     target->props.mcu.compiled = true;
                     target->props.mcu.status[0] = 0;
                     SDL_free(clip);
-                    simulation_reset(app->simulation);
+                    app_reset_simulation(app);
                     char done[160];
                     snprintf(done, sizeof done, "Sketch loaded into %s. Press Run.", target->label);
                     ui_set_status(&app->ui, done);
@@ -407,7 +407,7 @@ void app_handle_events(App *app) {
                 int n = netlist_build(app->circuit, clip, msg, sizeof msg);
                 SDL_free(clip);
                 if (n > 0) {
-                    simulation_reset(app->simulation);
+                    app_reset_simulation(app);
                     app_zoom_to_fit(app);
                     ui_set_status(&app->ui, msg[0] ? msg : "Circuit built from the clipboard");
                 } else {
@@ -1173,7 +1173,7 @@ void app_handle_events(App *app) {
                     int circuit_type = sel_idx;
                     const CircuitTemplateInfo *info = circuit_template_get_info(circuit_type);
                     char msg[160];
-                    simulation_reset(app->simulation);
+                    app_reset_simulation(app);
                     /* Picking a circuit from the palette replaces what was on the canvas, and
                        somebody who did not mean to should get it back. The whole circuit is
                        recorded before it goes - piece by piece would mean rebuilding a netlist
@@ -2247,7 +2247,8 @@ void app_update(App *app) {
     app->ui.show_node_tooltip = false;
     app->ui.hovered_node_id = -1;
     Node *hovered = circuit_find_node_at(app->circuit, app->ui.world_x, app->ui.world_y, 15);
-    if (hovered) {
+    bool solved = app->simulation->solution && !app->circuit->topology_dirty && !app->simulation->has_error;
+    if (solved && hovered) {
         app->ui.hovered_node_id = hovered->id;
         app->ui.hovered_node_voltage = hovered->voltage;
         app->ui.show_node_tooltip = true;
@@ -2256,133 +2257,10 @@ void app_update(App *app) {
     // Update component hover tooltip (only if not hovering over a node)
     app->ui.show_comp_tooltip = false;
     app->ui.hovered_comp_id = -1;
-    if (!app->ui.show_node_tooltip) {
-        Component *hovered_comp = circuit_find_component_at(app->circuit, app->ui.world_x, app->ui.world_y);
-        if (hovered_comp && hovered_comp->num_terminals >= 2) {
-            app->ui.hovered_comp_id = hovered_comp->id;
-
-            // Get node voltages at component terminals
-            double v0 = 0, v1 = 0;
-            if (hovered_comp->node_ids[0] > 0) {
-                Node *n0 = circuit_get_node(app->circuit, hovered_comp->node_ids[0]);
-                if (n0) v0 = n0->voltage;
-            }
-            if (hovered_comp->node_ids[1] > 0) {
-                Node *n1 = circuit_get_node(app->circuit, hovered_comp->node_ids[1]);
-                if (n1) v1 = n1->voltage;
-            }
-
-            // Voltage drop across component (terminal 0 is positive reference)
-            // Special handling for LED_ARRAY: use active anode - cathode (terminal 8)
-            if (hovered_comp->type == COMP_LED_ARRAY && hovered_comp->num_terminals >= 9) {
-                // Find first conducting segment for voltage display
-                double anode_voltage = 0;
-                bool found_active = false;
-                for (int seg = 0; seg < 8; seg++) {
-                    if (hovered_comp->props.led_array.currents[seg] > 1e-9) {
-                        if (hovered_comp->node_ids[seg] > 0) {
-                            Node *anode = circuit_get_node(app->circuit, hovered_comp->node_ids[seg]);
-                            if (anode) {
-                                anode_voltage = anode->voltage;
-                                found_active = true;
-                                break;
-                            }
-                        }
-                    }
-                }
-                double cathode_voltage = 0;
-                if (hovered_comp->node_ids[8] > 0) {
-                    Node *cathode = circuit_get_node(app->circuit, hovered_comp->node_ids[8]);
-                    if (cathode) cathode_voltage = cathode->voltage;
-                }
-                app->ui.hovered_comp_voltage = found_active ? (anode_voltage - cathode_voltage) : 0;
-            } else {
-                app->ui.hovered_comp_voltage = v0 - v1;
-            }
-
-            // Calculate current through component based on type
-            double current = 0;
-            switch (hovered_comp->type) {
-                case COMP_RESISTOR: {
-                    double R = hovered_comp->props.resistor.resistance;
-                    if (R > 0.001) current = (v0 - v1) / R;
-                    break;
-                }
-                case COMP_CAPACITOR:
-                case COMP_CAPACITOR_ELEC: {
-                    // For capacitors, current is C * dV/dt, approximate from voltage
-                    double C = (hovered_comp->type == COMP_CAPACITOR) ?
-                               hovered_comp->props.capacitor.capacitance :
-                               hovered_comp->props.capacitor_elec.capacitance;
-                    // Estimate current from stored charge - this is approximate
-                    current = (v0 - v1) * C * 1000;  // Rough estimate
-                    break;
-                }
-                case COMP_INDUCTOR: {
-                    double L = hovered_comp->props.inductor.inductance;
-                    // Inductor current - use stored state if available
-                    current = (v0 - v1) / (L > 0.001 ? L : 0.001);  // Rough estimate
-                    break;
-                }
-                case COMP_DIODE:
-                case COMP_LED:
-                case COMP_LED_ARRAY:
-                case COMP_ZENER:
-                case COMP_SCHOTTKY: {
-                    // Use stored LED current from simulation for LEDs and LED arrays
-                    // This matches render.c and gives accurate values
-                    if (hovered_comp->type == COMP_LED) {
-                        current = hovered_comp->props.led.current;
-                    } else if (hovered_comp->type == COMP_LED_ARRAY) {
-                        // Sum currents from all LED segments
-                        current = 0;
-                        for (int seg = 0; seg < 8; seg++) {
-                            current += hovered_comp->props.led_array.currents[seg];
-                        }
-                    } else {
-                        // For other diodes, use simplified linear model
-                        double Vd = v0 - v1;
-                        double vf = 0.7;  // Default diode Vf
-                        if (hovered_comp->type == COMP_SCHOTTKY) {
-                            vf = hovered_comp->props.schottky.vf;
-                        }
-                        if (Vd > vf) {
-                            current = (Vd - vf) / 50.0;  // ~50 ohm dynamic resistance
-                        } else if (Vd < -5.0 && hovered_comp->type == COMP_ZENER) {
-                            current = fabs(Vd + hovered_comp->props.zener.vz) / hovered_comp->props.zener.rz;
-                        }
-                    }
-                    break;
-                }
-                case COMP_DC_VOLTAGE:
-                case COMP_AC_VOLTAGE:
-                case COMP_SQUARE_WAVE:
-                case COMP_TRIANGLE_WAVE:
-                case COMP_SAWTOOTH_WAVE:
-                case COMP_NOISE_SOURCE: {
-                    // Get current directly from MNA solution vector
-                    // In MNA, voltage sources have an associated current variable
-                    // stored at index: num_matrix_nodes + voltage_var_idx
-                    if (app->simulation->solution && hovered_comp->needs_voltage_var) {
-                        int num_nodes = app->circuit->num_matrix_nodes;
-                        int curr_idx = num_nodes + hovered_comp->voltage_var_idx;
-                        if (curr_idx < app->simulation->solution_size) {
-                            current = fabs(vector_get(app->simulation->solution, curr_idx));
-                        }
-                    }
-                    break;
-                }
-                case COMP_DC_CURRENT: {
-                    // Current source supplies its set current
-                    current = hovered_comp->props.dc_current.current;
-                    break;
-                }
-                default:
-                    // For other components (transistors, opamps, etc.), show 0
-                    current = 0;
-                    break;
-            }
-            app->ui.hovered_comp_current = current;
+    if (solved && !app->ui.show_node_tooltip) {
+        Component *comp = circuit_find_component_at(app->circuit, app->ui.world_x, app->ui.world_y);
+        if (circuit_component_reading(app->circuit, comp, &app->ui.hovered_reading)) {
+            app->ui.hovered_comp_id = comp->id;
             app->ui.show_comp_tooltip = true;
         }
     }
@@ -2978,7 +2856,7 @@ void app_render(App *app) {
     // Render component tooltip when hovering over a component
     if (app->ui.show_comp_tooltip) {
         render_component_tooltip(app->render, app->ui.cursor_x, app->ui.cursor_y,
-                                 app->ui.hovered_comp_voltage, app->ui.hovered_comp_current);
+                                 &app->ui.hovered_reading);
     }
 
     // Render ghost component if placing
@@ -3199,7 +3077,7 @@ void app_write_state(App *app, const char *path) {
 }
 
 void app_new_circuit(App *app) {
-    simulation_reset(app->simulation);
+    app_reset_simulation(app);
     /* recorded whole, so a mis-clicked New is one Ctrl+Z away from the circuit that was there */
     circuit_push_snapshot_undo(app->circuit);
     circuit_clear_after_snapshot(app->circuit);
@@ -3254,7 +3132,7 @@ void app_load_circuit(App *app) {
     if (file_import_json(app->circuit, filename)) {
         strncpy(app->current_file, filename, sizeof(app->current_file) - 1);
         app->has_file = true;
-        simulation_reset(app->simulation);
+        app_reset_simulation(app);
         /* Frame it. A template fits itself as it is placed, and a file did not: a circuit drawn
            on a big canvas, or saved from a window a different size to this one, opened somewhere
            off the edge of the view and looked like nothing had loaded at all. */
@@ -3268,15 +3146,15 @@ void app_load_circuit(App *app) {
 void app_run_simulation(App *app) {
     // If paused and the structure is unchanged, just resume - a new component value does not
     // need the run restarted from zero
-    if (app->simulation->state == SIM_PAUSED && !app->circuit->topology_dirty) {
+    if (app->simulation->state == SIM_PAUSED && app->simulation->solution &&
+        !app->simulation->has_error && !app->circuit->topology_dirty) {
         simulation_start(app->simulation);
         ui_set_status(&app->ui, "Simulation resumed");
         return;
     }
 
     // Structure changed or stopped - need full re-evaluation
-    simulation_reset(app->simulation);
-    app->ui.triggered = app->ui.scope_capture_valid = false;
+    app_reset_simulation(app);
     app->synced_time_div = 0;
     app->circuit->topology_dirty = false;   // `modified` stays: it means unsaved, and it is
 
@@ -3299,22 +3177,30 @@ void app_pause_simulation(App *app) {
 }
 
 void app_step_simulation(App *app) {
-    if (app->simulation->solution == NULL) {
-        if (!simulation_dc_analysis(app->simulation)) {
-            ui_set_status(&app->ui, simulation_get_error(app->simulation));
-            return;
-        }
+    if (app->freq_sweep_thread_running) return;
+    Simulation *sim = app->simulation;
+    // Rebuild the node map after editing a paused circuit. A step must never
+    // run against a solution with the old connections or matrix dimensions.
+    if (!sim->solution || app->circuit->topology_dirty || sim->has_error) {
+        app_run_simulation(app);
+        if (sim->state != SIM_RUNNING) return;
+        app_sync_time_step_to_scope(app);
     }
-
-    if (simulation_step(app->simulation)) {
+    simulation_pause(sim);
+    if (simulation_step(sim)) {
+        simulation_update_flow_display(sim);
         ui_set_status(&app->ui, "Step completed");
     } else {
-        ui_set_status(&app->ui, simulation_get_error(app->simulation));
+        ui_set_status(&app->ui, simulation_get_error(sim));
     }
 }
 
 void app_reset_simulation(App *app) {
     simulation_reset(app->simulation);
+    app->ui.triggered = app->ui.scope_capture_valid = app->ui.scope_view_valid = false;
+    app->ui.scope_capture_count = app->ui.scope_trigger_sample_idx = 0;
+    app->ui.scope_capture_time = app->ui.scope_last_trigger_time = 0.0;
+    memset(app->analysis.measurements, 0, sizeof app->analysis.measurements);
     ui_set_status(&app->ui, "Simulation reset");
 }
 

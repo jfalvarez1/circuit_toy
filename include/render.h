@@ -169,6 +169,6 @@ Color temperature_to_color(double temp, double min_temp, double max_temp);
 void render_node_voltage_tooltip(RenderContext *ctx, int screen_x, int screen_y, double voltage);
 
 // Component tooltip (renders voltage drop and current when hovering over a component)
-void render_component_tooltip(RenderContext *ctx, int screen_x, int screen_y, double voltage, double current);
+void render_component_tooltip(RenderContext *ctx, int screen_x, int screen_y, const ComponentReading *reading);
 
 #endif // RENDER_H

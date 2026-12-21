@@ -378,7 +378,10 @@ void simulation_reset(Simulation *sim) {
     sim->has_error = false;
     sim->error_msg[0] = '\0';
 
+    sim->has_short_circuit = sim->has_open_circuit = false;
+    sim->short_circuit_count = sim->open_circuit_count = 0;
     // Reset adaptive time-stepping state
+    sim->last_step_dt = 0;
     sim->dt_actual = sim->time_step;
     sim->dt_target = sim->time_step;
     sim->error_estimate = 0.0;
@@ -411,6 +414,11 @@ void simulation_reset(Simulation *sim) {
             // after DC lets the previous run choose the new initial conditions.
             memset(comp->terminal_current, 0, sizeof comp->terminal_current);
             comp->flow = (FlowState){0};
+            comp->thermal.temperature = comp->thermal.ambient_temperature;
+            comp->thermal.power_dissipated = comp->thermal.damage = 0.0;
+            comp->thermal.failure_time = -1.0;
+            comp->thermal.failed = comp->thermal.smoke_active = false;
+            comp->thermal.num_smoke = 0;
             comp->sweep_phase = 0.0;
             comp->trap_i_prev = comp->trap_i_solve = 0.0;
             comp->cap_vc = comp->cap_vc_solve = 0.0;
@@ -418,6 +426,18 @@ void simulation_reset(Simulation *sim) {
             comp->sat_last_rail = comp->sat_flips = comp->slew_latch = 0;
             comp->mos_vds_lin = comp->bjt_vbe_lin = comp->bjt_vbc_lin = 0.0;
             switch (comp->type) {
+                case COMP_LED:
+                    comp->props.led.current = 0.0;
+                    break;
+                case COMP_RESISTOR:
+                    comp->props.resistor.power_dissipated = 0.0;
+                    break;
+                case COMP_AMMETER:
+                    comp->props.ammeter.reading = 0.0;
+                    break;
+                case COMP_VOLTMETER: case COMP_WATTMETER:
+                    comp->props.voltmeter.reading = 0.0;
+                    break;
                 case COMP_SUBCIRCUIT:
                     subcircuit_release_instance(comp);
                     break;
@@ -1610,7 +1630,7 @@ void simulation_compute_terminal_currents(Simulation *sim) {
        row, on top of whatever voltage source or inductor owned it. */
     g_subcircuit_internal_node_offset = num_nodes + num_volt_vars + 1;
 
-    double dt = (sim->dt_actual > 0) ? sim->dt_actual : sim->time_step;
+    double dt = (sim->last_step_dt > 0) ? sim->last_step_dt : sim->time_step;
     /* DC's large pseudo-step opens storage elements; it is not elapsed time. Reading
        a sine current at time - 1e9 introduced microamps of argument-reduction error. */
     double stamp_time = sim->prev_step_solution ? sim->time - dt : 0.0;
@@ -2128,7 +2148,9 @@ bool simulation_step(Simulation *sim) {
     if (sim->prev_solution) vector_free(sim->prev_solution);
     sim->prev_solution = vector_clone(sim->solution);
 
-    // Update adaptive state
+    // The display re-stamps the accepted step, even after adaptive stepping
+    // or the timebase controls have chosen a different dt for the next one.
+    sim->last_step_dt = dt;
     sim->dt_actual = dt;
     if (sim->adaptive_enabled) {
         sim->dt_actual = dt_new;  // Use new dt for next step

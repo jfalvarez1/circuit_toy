@@ -5374,9 +5374,10 @@ void render_heatmap_overlay(RenderContext *ctx, Component *comp) {
 static void render_meter_tooltip(RenderContext *ctx, int sx, int sy, const char *volts, const char *amps) {
     const Rect canvas = ctx->canvas_rect;
     if (sx < canvas.x || sx >= canvas.x + canvas.w || sy < canvas.y || sy >= canvas.y + canvas.h) return;
-    const int pad = 6, pitch = 16, px = 10;
+    const int pad = 6, pitch = 16;
     int cols = (int)strlen(volts);
     if (amps) cols = MAX(cols, (int)strlen(amps));
+    int px = CLAMP((canvas.w - 2 * pad) / MAX(1, cols), 7, 10);
     int w = cols * px + 2 * pad, h = px + (amps ? pitch : 0) + 2 * pad;
     if (w > canvas.w || h > canvas.h) return;
     int x = sx + 15, y = sy - h - 5;
@@ -5424,37 +5425,12 @@ void render_node_voltage_tooltip(RenderContext *ctx, int screen_x, int screen_y,
 }
 
 // Render component tooltip showing voltage drop and current
-void render_component_tooltip(RenderContext *ctx, int screen_x, int screen_y, double voltage, double current) {
-    if (!ctx) return;
-
-    // Format voltage string
-    char voltage_str[32];
-    if (fabs(voltage) >= 1000.0) {
-        snprintf(voltage_str, sizeof(voltage_str), "V: %.2f kV", voltage / 1000.0);
-    } else if (fabs(voltage) >= 1.0) {
-        snprintf(voltage_str, sizeof(voltage_str), "V: %.3f V", voltage);
-    } else if (fabs(voltage) >= 0.001) {
-        snprintf(voltage_str, sizeof(voltage_str), "V: %.2f mV", voltage * 1000.0);
-    } else if (fabs(voltage) >= 0.000001) {
-        snprintf(voltage_str, sizeof(voltage_str), "V: %.2f uV", voltage * 1000000.0);
-    } else {
-        snprintf(voltage_str, sizeof(voltage_str), "V: %.3f V", voltage);
-    }
-
-    // Format current string
-    char current_str[32];
-    double abs_current = fabs(current);
-    if (abs_current >= 1.0) {
-        snprintf(current_str, sizeof(current_str), "I: %.3f A", current);
-    } else if (abs_current >= 0.001) {
-        snprintf(current_str, sizeof(current_str), "I: %.2f mA", current * 1000.0);
-    } else if (abs_current >= 0.000001) {
-        snprintf(current_str, sizeof(current_str), "I: %.2f uA", current * 1000000.0);
-    } else if (abs_current >= 0.000000001) {
-        snprintf(current_str, sizeof(current_str), "I: %.2f nA", current * 1000000000.0);
-    } else {
-        snprintf(current_str, sizeof(current_str), "I: %.3f A", current);
-    }
-
+void render_component_tooltip(RenderContext *ctx, int screen_x, int screen_y, const ComponentReading *reading) {
+    if (!ctx || !reading) return;
+    char v[24], i[24], voltage_str[48], current_str[48];
+    format_engineering(reading->voltage, "V", v, sizeof v);
+    format_engineering(reading->current, "A", i, sizeof i);
+    snprintf(voltage_str, sizeof voltage_str, "%s: %s", reading->voltage_label, v);
+    snprintf(current_str, sizeof current_str, "%s: %s", reading->current_label, i);
     render_meter_tooltip(ctx, screen_x, screen_y, voltage_str, current_str);
 }

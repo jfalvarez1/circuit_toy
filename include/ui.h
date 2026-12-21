@@ -529,8 +529,7 @@ typedef struct {
 
     // Component hover tooltip
     int hovered_comp_id;            // ID of component currently being hovered (-1 if none)
-    double hovered_comp_voltage;    // Voltage drop across component (V+ - V-)
-    double hovered_comp_current;    // Current through component (A)
+    ComponentReading hovered_reading;
     bool show_comp_tooltip;         // Whether to show the component tooltip
 
     // Subcircuit editor dialog (Ctrl+G to create from selection)
