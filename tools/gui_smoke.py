@@ -19,6 +19,7 @@ Exit status is the number of failures.
 """
 
 import argparse
+import json
 import os
 import re
 import shutil
@@ -190,13 +191,30 @@ def interaction_checks(outdir, keep):
     """Press the things a user presses, and check the picture changed the way it should."""
     fails, lines = 0, []
     base_out = os.path.join(outdir, "_base.bmp")
-    base, err = run_app(["--template", "RC Low Pass"], base_out)
+    # Trace animation changes the lit pixel count even when the camera stays still.
+    # Compare the actual screen positions of parts for zoom, Fit and Pan.
+    def rc_view(args, out):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = os.path.join(tmp, "view.json")
+            s, error = run_app(["--template", "RC Low Pass", "--state-out", state] + args, out)
+            if error:
+                return None, error
+            try:
+                with open(state, encoding="utf-8") as fp:
+                    s.positions = [(p["x"], p["y"]) for p in json.load(fp)["parts"]]
+                xs = [x for x, _ in s.positions]
+                s.span = max(xs) - min(xs)
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                return None, "missing part positions: %s" % exc
+            return s, None
+
+    base, err = rc_view([], base_out)
     if err:
         return 1, ["interaction                        FAIL  base shot: %s" % err]
 
     def shot_with(args, tag):
         o = os.path.join(outdir, "_%s.bmp" % tag)
-        s, e = run_app(["--template", "RC Low Pass"] + args, o)
+        s, e = rc_view(args, o)
         return s, e, o
 
     # Where the toolbar buttons actually are, asked of the app rather than typed in here.
@@ -212,22 +230,24 @@ def interaction_checks(outdir, keep):
     if not layout:
         return 1, ["interaction                        FAIL  --dump-layout returned nothing"]
 
-    def centre(name):
+    def centre(name, frame=40):
         x, y, w, h = layout[name]
-        return "%d,%d,40" % (x + w // 2, y + h // 2)
+        return "%d,%d,%d" % (x + w // 2, y + h // 2, frame)
 
     checks = [
         ("zoom-in",  ["--click", centre("zoom_in")],  "clicking + changes the canvas"),
         ("zoom-out", ["--click", centre("zoom_out")], "clicking - changes the canvas"),
-        ("fit",      ["--click", centre("zoom_fit")], "clicking Fit changes the canvas"),
+        ("fit",      ["--click", centre("zoom_in", 20), "--click", centre("zoom_fit")],
+         "Fit restores the RC view after zooming"),
     ]
     for tag, args, what in checks:
         s, e, path = shot_with(args, tag)
         if e:
             fails += 1; lines.append("%-34s FAIL  %s" % (tag, e)); continue
-        same = s.lit(CANVAS) == base.lit(CANVAS)
-        if same:
-            fails += 1; lines.append("%-34s FAIL  %s: nothing moved" % (tag, what))
+        ok = {"zoom-in": s.span > base.span, "zoom-out": s.span < base.span,
+              "fit": s.positions == base.positions}[tag]
+        if not ok:
+            fails += 1; lines.append("%-34s FAIL  %s: unexpected part positions" % (tag, what))
         else:
             lines.append("%-34s  ok   %s" % (tag, what))
         if not keep:
@@ -249,7 +269,7 @@ def interaction_checks(outdir, keep):
     if e:
         fails += 1; lines.append("%-34s FAIL  %s" % ("pan-tool", e))
     else:
-        if s.lit(CANVAS) == base.lit(CANVAS):
+        if s.positions == base.positions:
             fails += 1; lines.append("%-34s FAIL  Pan tool: the canvas did not move" % "pan-tool")
         else:
             lines.append("%-34s  ok   Pan tool drags the canvas" % "pan-tool")
