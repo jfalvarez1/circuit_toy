@@ -37,8 +37,6 @@ SHOT_FRAME = 90
 
 # The window is laid out as: left palette | canvas | properties over the scope on the right.
 PALETTE_W = 160
-SCOPE_X0, SCOPE_Y0 = 1190, 270          # graticule, inside the right-hand column
-SCOPE_X1, SCOPE_Y1 = 1590, 600
 CANVAS = (PALETTE_W + 10, 60, 1180, 900)
 
 # Trace colours are PROBE_COLORS in include/ui.h; the graticule is dark green, the background
@@ -95,20 +93,25 @@ class Shot:
                     n += 1
         return n
 
-    def trace_pixels(self, box, step=2):
-        """Pixels that look like a scope trace: saturated, and not the green graticule."""
-        x0, y0, x1, y1 = box
-        x1 = min(x1, self.w); y1 = min(y1, self.h)
-        n = 0
-        for y in range(max(0, y0), max(0, y1), step):
-            for x in range(max(0, x0), max(0, x1), step):
-                r, g, b = self.at(x, y)
-                if max(r, g, b) < 150:
-                    continue
-                if g > 120 and r < 90 and b < 90:      # graticule / grid green
-                    continue
-                n += 1
-        return n
+    def trace_columns(self, scope, scale):
+        """Count columns with trace ink inside the actual graticule."""
+        if not any(t["visible"] for t in scope["traces"]):
+            return 0
+        x, y, w, h = scope["rect"]
+        # Keep short startup traces at the left, excluding the ground marker.
+        # Check every row. A steady DC level can be one pixel high.
+        x0, x1 = round((x + 10) * scale), round((x + w - 3) * scale)
+        y0, y1 = round((y + 2) * scale), round((y + h - 2) * scale)
+        columns = 0
+        for sx in range(max(0, x0), min(self.w, x1)):
+            for sy in range(max(0, y0), min(self.h, y1)):
+                # The first three probes are yellow, cyan and magenta.
+                # Exclude the orange trigger line, green grid and axis text.
+                low, mid, high = sorted(self.at(sx, sy))
+                if high >= 100 and mid >= high * 0.8 and low < high * 0.4:
+                    columns += 1
+                    break
+        return columns
 
     def is_flat(self):
         first = self.at(0, 0)
@@ -132,6 +135,14 @@ def run_app(args, out, timeout=90):
     return Shot(out), None
 
 
+def dump_layout(extra=None):
+    cmd = [APP, "--size", "%dx%d" % (WIN_W, WIN_H), "--dump-layout", "--no-update-check"]
+    env = dict(os.environ, CIRCUIT_TOY_NO_UPDATE="1")
+    p = subprocess.run(cmd + (extra or []), capture_output=True, text=True,
+                       timeout=90, check=True, env=env)
+    return p.stdout
+
+
 def button_layout(extra=None, kind="button"):
     """Where the controls actually are, in the device pixels a click is delivered in.
 
@@ -139,15 +150,8 @@ def button_layout(extra=None, kind="button"):
     numbers are whatever the layout actually produced - including the scaling the app applies on
     a tall display, which is the part that is easiest to get wrong by hand. `kind` selects the
     toolbar buttons or the palette items."""
-    cmd = [APP, "--size", "%dx%d" % (WIN_W, WIN_H), "--dump-layout", "--no-update-check"]
-    cmd += extra or []
-    env = dict(os.environ, CIRCUIT_TOY_NO_UPDATE="1")
-    try:
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=90, env=env)
-    except subprocess.TimeoutExpired:
-        return {}
     out = {}
-    for line in (p.stdout or "").splitlines():
+    for line in dump_layout(extra).splitlines():
         m = re.match(kind + r"\s+(\S+)\s+(-?\d+)\s+(-?\d+)\s+(\d+)\s+(\d+)", line)
         if m:
             out[m.group(1)] = tuple(int(v) for v in m.groups()[1:])
@@ -164,19 +168,23 @@ def template_names():
     return names
 
 
-def check_template(name, outdir, keep):
+def check_template(name, outdir, keep, scale):
     out = os.path.join(outdir, re.sub(r"[^A-Za-z0-9]+", "_", name)[:40] + ".bmp")
-    shot, err = run_app(["--template", name], out)
-    if err:
-        return 1, "%-34s FAIL  %s" % (name, err)
+    with tempfile.TemporaryDirectory() as tmp:
+        state = os.path.join(tmp, "view.json")
+        shot, err = run_app(["--template", name, "--state-out", state], out)
+        if err:
+            return 1, "%-34s FAIL  %s" % (name, err)
+        with open(state, encoding="utf-8") as fp:
+            scope = json.load(fp)["scope"]
     problems = []
     if shot.is_flat():
         problems.append("the whole window is one colour")
     if shot.lit(CANVAS) < 200:
         problems.append("canvas looks empty")
-    tr = shot.trace_pixels((SCOPE_X0, SCOPE_Y0, SCOPE_X1, SCOPE_Y1))
+    tr = shot.trace_columns(scope, scale)
     if tr < 20:
-        problems.append("no trace on the scope (%d lit)" % tr)
+        problems.append("no trace on the scope (%d lit columns)" % tr)
     if not keep:
         try:
             os.remove(out)
@@ -331,9 +339,10 @@ def main():
     elif a.quick:
         names = names[:: max(1, len(names) // 12)][:12]
 
+    scale = float(re.search(r"^ui_scale\s+([\d.]+)", dump_layout(), re.M).group(1))
     fails = 0
     for n in names:
-        f, line = check_template(n, outdir, a.keep)
+        f, line = check_template(n, outdir, a.keep, scale)
         fails += f
         print(line)
 
