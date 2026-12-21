@@ -816,26 +816,7 @@ static int place_inverting_amp(Circuit *circuit, float x, float y) {
 //
 // Clean orthogonal layout with no diagonal wires
 static int place_noninverting_amp(Circuit *circuit, float x, float y) {
-    // Non-inverting amplifier using flipped op-amp (+ on top, - on bottom)
-    // All wires are Manhattan routed (horizontal and vertical only)
-    //
-    // COMP_OPAMP_FLIPPED terminal offsets: + at (-40,-20), - at (-40,+20), out at (40,0)
-    // AC Voltage source terminal offsets: + at (0,-40), - at (0,+40)
-    //
-    // Layout (wide spacing to avoid overlaps):
-    //
-    //  vsrc (x-60)       Rf (x+140, y-20)
-    //    |              /              \
-    //   gnd          opamp-  ----  opamp out
-    //  (x-60)           |              |
-    //                  Ri              |
-    //                   |              |
-    //                 gnd2 (x+60)      |
-    //                                  |
-    //            vsrc+ ---- opamp+ ----+
-    //
-
-    // AC voltage source - moved further left for spacing
+    // On the flipped symbol the non-inverting pin is above the feedback pin.
     Component *vsrc = add_comp(circuit, COMP_AC_VOLTAGE, x - 60, y + 40, 0);
     if (!vsrc) return 0;
     vsrc->props.ac_voltage.amplitude = 0.5;
@@ -850,79 +831,19 @@ static int place_noninverting_amp(Circuit *circuit, float x, float y) {
     // opamp center at (x+140, y+20) gives: + at (x+100, y+0), - at (x+100, y+40), out at (x+180, y+20)
     Component *opamp = add_comp(circuit, COMP_OPAMP_FLIPPED, x + 140, y + 20, 0);
 
-    // Ri vertical resistor - below the - input, connect to ground
-    // Place at x+100 (same X as opamp-) with rotation 90 for vertical
-    Component *ri = add_comp(circuit, COMP_RESISTOR, x + 100, y + 80, 90);
+    // Take the divider down from the inverting pin, clear of the input.
+    Component *ri = add_comp(circuit, COMP_RESISTOR, x + 20, y + 140, 90);
     ri->props.resistor.resistance = 1000.0;
-    // Ri top at (x+100, y+40), Ri bottom at (x+100, y+120)
-
-    // Ground for Ri - below the resistor (well separated from gnd at x-60)
-    Component *gnd2 = add_comp(circuit, COMP_GROUND, x + 100, y + 160, 0);
-    // gnd2 terminal at (x+100, y+140)
-
-    // Rf horizontal feedback resistor - connect to - input and output
-    // Place above the opamp for feedback routing
-    Component *rf = add_comp(circuit, COMP_RESISTOR, x + 140, y - 20, 0);
+    Component *gnd2 = add_comp(circuit, COMP_GROUND, x + 20, y + 220, 0);
+    Component *rf = add_comp(circuit, COMP_RESISTOR, x + 140, y + 100, 0);
     rf->props.resistor.resistance = 10000.0;
-    // Rf left at (x+100, y-20), Rf right at (x+180, y-20)
 
-    // Get terminal positions
-    float vsrc_pos_x, vsrc_pos_y, vsrc_neg_x, vsrc_neg_y;
-    component_get_terminal_pos(vsrc, 0, &vsrc_pos_x, &vsrc_pos_y);
-    component_get_terminal_pos(vsrc, 1, &vsrc_neg_x, &vsrc_neg_y);
-    float noninv_x, noninv_y;
-    component_get_terminal_pos(opamp, 0, &noninv_x, &noninv_y);
-    float inv_x, inv_y;
-    component_get_terminal_pos(opamp, 1, &inv_x, &inv_y);
-    float ri_top_x, ri_top_y, ri_bot_x, ri_bot_y;
-    component_get_terminal_pos(ri, 0, &ri_top_x, &ri_top_y);
-    component_get_terminal_pos(ri, 1, &ri_bot_x, &ri_bot_y);
-    float rf_left_x, rf_left_y, rf_right_x, rf_right_y;
-    component_get_terminal_pos(rf, 0, &rf_left_x, &rf_left_y);
-    component_get_terminal_pos(rf, 1, &rf_right_x, &rf_right_y);
-    float out_x, out_y;
-    component_get_terminal_pos(opamp, 2, &out_x, &out_y);
-    float gnd_x, gnd_y, gnd2_x, gnd2_y;
-    component_get_terminal_pos(gnd, 0, &gnd_x, &gnd_y);
-    component_get_terminal_pos(gnd2, 0, &gnd2_x, &gnd2_y);
-
-    // Connect source negative to ground (direct vertical wire)
-    int gnd_node = circuit_find_or_create_node(circuit, gnd_x, gnd_y, 5.0f);
-    vsrc->node_ids[1] = gnd_node;
-    gnd->node_ids[0] = gnd_node;
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, vsrc_neg_x, vsrc_neg_y, 5.0f), gnd_node);
-
-    // Connect vsrc+ to opamp+ (horizontal wire, both at same Y=y+0)
-    int noninv_node = circuit_find_or_create_node(circuit, noninv_x, noninv_y, 5.0f);
-    vsrc->node_ids[0] = noninv_node;
-    opamp->node_ids[0] = noninv_node;
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, vsrc_pos_x, vsrc_pos_y, 5.0f), noninv_node);
-
-    // Create - input node (Ri top connects to opamp-)
-    int inv_node = circuit_find_or_create_node(circuit, inv_x, inv_y, 5.0f);
-    opamp->node_ids[1] = inv_node;
-    ri->node_ids[0] = inv_node;
-    // Direct vertical wire from ri_top to opamp- (same X)
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, ri_top_x, ri_top_y, 5.0f), inv_node);
-
-    // Connect Ri bottom to ground2
-    int gnd2_node = circuit_find_or_create_node(circuit, gnd2_x, gnd2_y, 5.0f);
-    gnd2->node_ids[0] = gnd2_node;
-    ri->node_ids[1] = gnd2_node;
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, ri_bot_x, ri_bot_y, 5.0f), gnd2_node);
-
-    // Connect Rf left to - input: vertical wire UP from inv to rf_left
-    // rf_left at (x+100, y-20), inv at (x+100, y+40) - same X
-    rf->node_ids[0] = inv_node;
-    circuit_add_wire(circuit, inv_node, circuit_find_or_create_node(circuit, rf_left_x, rf_left_y, 5.0f));
-
-    // Connect Rf right to output: vertical wire DOWN from rf_right to out
-    // rf_right at (x+180, y-20), out at (x+180, y+20) - same X
-    int out_node = circuit_find_or_create_node(circuit, out_x, out_y, 5.0f);
-    opamp->node_ids[2] = out_node;
-    rf->node_ids[1] = out_node;
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, rf_right_x, rf_right_y, 5.0f), out_node);
-
+    connect_terminals(circuit, vsrc, 1, gnd, 0);
+    connect_terminals(circuit, vsrc, 0, opamp, 0);
+    connect_terminals(circuit, opamp, 1, rf, 0);
+    connect_terminals(circuit, rf, 0, ri, 0);
+    connect_terminals(circuit, ri, 1, gnd2, 0);
+    connect_terminals(circuit, rf, 1, opamp, 2);
     return 6;
 }
 
@@ -2684,15 +2605,7 @@ static int place_fullwave_bridge(Circuit *circuit, float x, float y) {
 
 // Center-Tap Transformer Rectifier with proper spacing
 static int place_centertap_rectifier(Circuit *circuit, float x, float y) {
-    // Center-tap uses 2 horizontal diodes side by side, both pointing right
-    // Layout:
-    //  AC ----[TRANS-CT]---- S1 --[>|]D1--+--[C]--[R]--
-    //    |         |                     |      |    |
-    //   GND       CT--------------------GND    GND  GND
-    //              |                     |
-    //             S2 --[>|]D2------------+
-
-    // AC voltage source (60Hz)
+    // The two ends of the secondary drive the diodes on alternate half cycles.
     Component *vsrc = add_comp(circuit, COMP_AC_VOLTAGE, x, y + 50, 0);
     if (!vsrc) return 0;
     vsrc->props.ac_voltage.amplitude = 120.0;
@@ -2705,125 +2618,30 @@ static int place_centertap_rectifier(Circuit *circuit, float x, float y) {
     Component *trans = add_comp(circuit, COMP_TRANSFORMER_CT, x + 160, y + 50, 0);
     trans->props.transformer.turns_ratio = 0.1;
 
-    // Two horizontal diodes (both pointing right, cathodes to DC+)
-    Component *d1 = add_comp(circuit, COMP_DIODE, x + 280, y + 20, 0);   // Top diode
-    Component *d2 = add_comp(circuit, COMP_DIODE, x + 280, y + 80, 0);   // Bottom diode
-
-    // Filter capacitor
-    Component *cap = add_comp(circuit, COMP_CAPACITOR_ELEC, x + 420, y + 50, 90);
+    Component *d1 = add_comp(circuit, COMP_DIODE, x + 360, y + 20, 0);
+    Component *d2 = add_comp(circuit, COMP_DIODE, x + 360, y + 80, 0);
+    Component *cap = add_comp(circuit, COMP_CAPACITOR_ELEC, x + 480, y + 60, 90);
     cap->props.capacitor_elec.capacitance = 470e-6;
-
-    // Load resistor
-    Component *rload = add_comp(circuit, COMP_RESISTOR, x + 490, y + 50, 90);
+    Component *rload = add_comp(circuit, COMP_RESISTOR, x + 580, y + 60, 90);
     rload->props.resistor.resistance = 1000.0;
+    Component *gnd2 = add_comp(circuit, COMP_GROUND, x + 480, y + 160, 0);
+    Component *gnd3 = add_comp(circuit, COMP_GROUND, x + 580, y + 160, 0);
+    Component *ct_gnd = add_comp(circuit, COMP_GROUND, x + 270, y + 70, 0);
 
-    // Grounds
-    Component *gnd2 = add_comp(circuit, COMP_GROUND, x + 420, y + 140, 0);
-    Component *gnd3 = add_comp(circuit, COMP_GROUND, x + 490, y + 140, 0);
-
-    // Connect source to ground
     connect_terminals(circuit, vsrc, 1, gnd1, 0);
+    connect_terminals(circuit, vsrc, 0, trans, 0);
+    connect_terminals(circuit, gnd1, 0, trans, 1);
 
-    // Get terminal positions
-    float vsrc_pos_x, vsrc_pos_y;
-    component_get_terminal_pos(vsrc, 0, &vsrc_pos_x, &vsrc_pos_y);
-
-    float p1_x, p1_y, p2_x, p2_y;
-    component_get_terminal_pos(trans, 0, &p1_x, &p1_y);
-    component_get_terminal_pos(trans, 1, &p2_x, &p2_y);
-
-    float s1_x, s1_y, ct_x, ct_y, s2_x, s2_y;
-    component_get_terminal_pos(trans, 2, &s1_x, &s1_y);
-    component_get_terminal_pos(trans, 3, &ct_x, &ct_y);
-    component_get_terminal_pos(trans, 4, &s2_x, &s2_y);
-
-    float d1_a_x, d1_a_y, d1_k_x, d1_k_y;
-    component_get_terminal_pos(d1, 0, &d1_a_x, &d1_a_y);
-    component_get_terminal_pos(d1, 1, &d1_k_x, &d1_k_y);
-
-    float d2_a_x, d2_a_y, d2_k_x, d2_k_y;
-    component_get_terminal_pos(d2, 0, &d2_a_x, &d2_a_y);
-    component_get_terminal_pos(d2, 1, &d2_k_x, &d2_k_y);
-
-    // AC source to P1 (route above transformer)
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, vsrc_pos_x, vsrc_pos_y, 5.0f),
-                     circuit_find_or_create_node(circuit, vsrc_pos_x, y - 10, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, vsrc_pos_x, y - 10, 5.0f),
-                     circuit_find_or_create_node(circuit, p1_x, y - 10, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, p1_x, y - 10, 5.0f),
-                     circuit_find_or_create_node(circuit, p1_x, p1_y, 5.0f));
-    int prim_top = circuit_find_or_create_node(circuit, p1_x, p1_y, 5.0f);
-    vsrc->node_ids[0] = prim_top;
-    trans->node_ids[0] = prim_top;
-
-    // Ground to P2 (route below transformer)
-    float gnd1_x, gnd1_y;
-    component_get_terminal_pos(gnd1, 0, &gnd1_x, &gnd1_y);
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, gnd1_x, gnd1_y, 5.0f),
-                     circuit_find_or_create_node(circuit, gnd1_x, y + 120, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, gnd1_x, y + 120, 5.0f),
-                     circuit_find_or_create_node(circuit, p2_x, y + 120, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, p2_x, y + 120, 5.0f),
-                     circuit_find_or_create_node(circuit, p2_x, p2_y, 5.0f));
-    int prim_bot = circuit_find_or_create_node(circuit, p2_x, p2_y, 5.0f);
-    trans->node_ids[1] = prim_bot;
-
-    // S1 to D1 anode (horizontal wire at d1 height)
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, s1_x, s1_y, 5.0f),
-                     circuit_find_or_create_node(circuit, x + 230, s1_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, x + 230, s1_y, 5.0f),
-                     circuit_find_or_create_node(circuit, x + 230, d1_a_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, x + 230, d1_a_y, 5.0f),
-                     circuit_find_or_create_node(circuit, d1_a_x, d1_a_y, 5.0f));
-    int s1_node = circuit_find_or_create_node(circuit, d1_a_x, d1_a_y, 5.0f);
-    trans->node_ids[2] = s1_node;
-    d1->node_ids[0] = s1_node;
-
-    // S2 to D2 anode (horizontal wire at d2 height)
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, s2_x, s2_y, 5.0f),
-                     circuit_find_or_create_node(circuit, x + 230, s2_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, x + 230, s2_y, 5.0f),
-                     circuit_find_or_create_node(circuit, x + 230, d2_a_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, x + 230, d2_a_y, 5.0f),
-                     circuit_find_or_create_node(circuit, d2_a_x, d2_a_y, 5.0f));
-    int s2_node = circuit_find_or_create_node(circuit, d2_a_x, d2_a_y, 5.0f);
-    trans->node_ids[4] = s2_node;
-    d2->node_ids[0] = s2_node;
-
-    // DC+ rail (connects both diode cathodes to cap/load)
-    int dc_plus = circuit_find_or_create_node(circuit, x + 370, y + 50, 5.0f);
-
-    // D1 cathode to DC+ junction (use existing terminal node)
-    circuit_add_wire(circuit, d1->node_ids[1], circuit_find_or_create_node(circuit, x + 370, d1_k_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, x + 370, d1_k_y, 5.0f), dc_plus);
-
-    // D2 cathode to DC+ junction (use existing terminal node)
-    circuit_add_wire(circuit, d2->node_ids[1], circuit_find_or_create_node(circuit, x + 370, d2_k_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, x + 370, d2_k_y, 5.0f), dc_plus);
-
-    // DC+ to capacitor and load (use existing terminal nodes)
-    circuit_add_wire(circuit, dc_plus, circuit_find_or_create_node(circuit, x + 370, y - 10, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, x + 370, y - 10, 5.0f),
-                     circuit_find_or_create_node(circuit, cap->x, y - 10, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, cap->x, y - 10, 5.0f), cap->node_ids[0]);
-
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, cap->x, y - 10, 5.0f),
-                     circuit_find_or_create_node(circuit, rload->x, y - 10, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, rload->x, y - 10, 5.0f), rload->node_ids[0]);
-
-    // CT to ground rail (route below components)
-    int ct_node = circuit_find_or_create_node(circuit, ct_x, ct_y, 5.0f);
-    trans->node_ids[3] = ct_node;
-    circuit_add_wire(circuit, ct_node, circuit_find_or_create_node(circuit, x + 210, ct_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, x + 210, ct_y, 5.0f),
-                     circuit_find_or_create_node(circuit, x + 210, y + 130, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, x + 210, y + 130, 5.0f),
-                     circuit_find_or_create_node(circuit, x + 420, y + 130, 5.0f));
-
-    // Ground connections
+    // Give the tap its own ground between the two secondary leads. It must
+    // neither pass through S2 nor rely on proximity to the capacitor return.
+    connect_terminals(circuit, trans, 2, d1, 0);
+    connect_terminals(circuit, trans, 3, ct_gnd, 0);
+    connect_terminals(circuit, trans, 4, d2, 0);
+    connect_terminals(circuit, d2, 1, d1, 1);
+    connect_terminals(circuit, d1, 1, cap, 0);
+    connect_terminals(circuit, cap, 0, rload, 0);
     connect_terminals(circuit, cap, 1, gnd2, 0);
     connect_terminals(circuit, rload, 1, gnd3, 0);
-
     return 10;
 }
 
@@ -8757,8 +8575,10 @@ static int place_pc_distance(Circuit *circuit, float x, float y) {
     u->props.opamp.ideal = true; u->props.opamp.gain = 1e5;   /* algebraic model, finite gain: see sat_opamp */
     int plus = TN(x + 600, y - 20), i1 = TN(x + 560, y + 20), i2 = TN(x + 560, y - 20);
     TW(vi, i1); TW(i1, i2); TW(i2, plus);
-    int minus = TN(x + 600, y - 60), m1 = TN(x + 240, y + 460), m2 = TN(x - 60, y + 460), m3 = TN(x - 60, y - 60);
-    TW(vv, m1); TW(m1, m2); TW(m2, m3); TW(m3, minus);
+    int minus = TN(x + 600, y - 60), m1 = TN(x + 340, y + 460), m2 = TN(x - 60, y + 460), m3 = TN(x - 60, y - 60);
+    // Leave the peak detector sideways, clear of its discharge resistor.
+    wire_ortho(circuit, vv, m1);
+    TW(m1, m2); TW(m2, m3); TW(m3, minus);
     int uout = TN(x + 680, y - 40), ult = TN(x + 720, y - 40);
     TW(uout, ult);
     Component *url = add_comp(circuit, COMP_RESISTOR, x + 720, y, 90);           // (720,-40)-(720,40)
@@ -9533,18 +9353,18 @@ static int place_single_tuned_amp(Circuit *circuit, float x, float y) {
     Component *rl = vres(circuit, x + 560, y + 20, 100e3);                                 // (560,-20)-(560,60)
     gnd_below(circuit, rl, 1, x + 560, y + 80);
     add_label(circuit, x - 80, y - 160, "Single-tuned amplifier: gain g_m (Rq || RL) only near f0 = 1/(2 pi sqrt(LC)) = 100 kHz; sweep 20-500 kHz");
-    int rail0 = TN(x, y - 100), rail1 = TN(x + 100, y - 100), rail2 = TN(x + 300, y - 100), rail3 = TN(x + 360, y - 100), rail4 = TN(x + 420, y - 100);
+    int rail0 = TN(x, y - 100), rail1 = TN(x + 100, y - 100), rail2 = TN(x + 300, y - 100), rail3 = TN(x + 360, y - 100), rail4 = create_node_at(circuit, rq, 0);
     TW(rail0, rail1); TW(rail1, rail2); TW(rail2, rail3); TW(rail3, rail4);
     int r1b = TN(x + 100, y - 20), bn = TN(x + 100, y), r2t = TN(x + 100, y + 20), base = TN(x + 180, y);
     TW(r1b, bn); TW(bn, r2t); TW(bn, base);
     int sp = TN(x - 100, y + 40), ccl = TN(x - 40, y + 40), ccr = TN(x + 40, y + 40), j1 = TN(x + 60, y + 40), j2 = TN(x + 60, y);
     TW(sp, ccl); TW(ccr, j1); TW(j1, j2); TW(j2, bn);
-    int col = TN(x + 220, y - 20), lb = TN(x + 300, y - 20), ctb = TN(x + 360, y - 20), rqb = TN(x + 420, y - 20), col2 = TN(x + 440, y - 20);
-    TW(col, lb); TW(lb, ctb); TW(ctb, rqb); TW(rqb, col2);
+    int col = TN(x + 220, y - 20), lb = TN(x + 300, y - 20), ctb = TN(x + 360, y - 20), rqb = create_node_at(circuit, rq, 1);
+    TW(col, lb); TW(lb, ctb); TW(ctb, rqb);
     int e = TN(x + 220, y + 20), cet = TN(x + 280, y + 20), ret = TN(x + 220, y + 40); TW(e, cet); TW(e, ret);
     { int vt = TN(x - 180, y - 100); TW(vt, rail0); vcc->node_ids[0] = vt; } r1->node_ids[0] = rail1; r1->node_ids[1] = r1b; r2->node_ids[0] = r2t; q->node_ids[0] = base; q->node_ids[1] = col; q->node_ids[2] = e;
-    re->node_ids[0] = ret; ce->node_ids[0] = cet; l->node_ids[0] = rail2; l->node_ids[1] = lb; ct->node_ids[0] = rail3; ct->node_ids[1] = ctb; rq->node_ids[0] = rail4; rq->node_ids[1] = rqb;
-    co->node_ids[0] = col2; co->node_ids[1] = TN(x + 520, y - 20);
+    re->node_ids[0] = ret; ce->node_ids[0] = cet; l->node_ids[0] = rail2; l->node_ids[1] = lb; ct->node_ids[0] = rail3; ct->node_ids[1] = ctb;
+    connect_terminals(circuit, rq, 1, co, 0);
     { int rlt = TN(x + 560, y - 20); TW(co->node_ids[1], rlt); rl->node_ids[0] = rlt; } vin->node_ids[0] = sp; cc->node_ids[0] = ccl; cc->node_ids[1] = ccr;
     return 16;
 }
@@ -10194,10 +10014,15 @@ static int place_res_service(Circuit *circuit, float x, float y) {
     Component *tb = add_comp(circuit, COMP_TRANSFORMER, x + 200, y + 200, 0);  // P1(150,180) P2(150,220) S1(250,180) S2(250,220)
     ta->props.transformer.turns_ratio = 0.0166667; tb->props.transformer.turns_ratio = 0.0166667;
     int p1a = TN(x + 150, y + 20), p2a = TN(x + 150, y + 60), p1b = TN(x + 150, y + 180), p2b = TN(x + 150, y + 220);
-    TW(pri, p1a); TW(p1a, p1b);
-    Component *gp = add_comp(circuit, COMP_GROUND, x + 110, y + 120, 0);     // primary neutral, terminal (110,100)
-    int pn = TN(x + 110, y + 100); TW(p2a, TN(x + 110, y + 60)); TW(TN(x + 110, y + 60), pn); TW(pn, TN(x + 110, y + 220)); TW(TN(x + 110, y + 220), p2b);
-    gp->node_ids[0] = pn;
+    // Branch upstream of both primary windings. Each P2 has its own
+    // neutral symbol so the P1 feed never runs through a return pin.
+    int feed = TN(x + 60, y + 20);
+    TW(pri, feed); TW(feed, p1a);
+    wire_ortho(circuit, p1b, feed);
+    Component *ga = add_comp(circuit, COMP_GROUND, x + 110, y + 120, 0);
+    Component *gb = add_comp(circuit, COMP_GROUND, x + 110, y + 280, 0);
+    connect_terminals(circuit, ta, 1, ga, 0);
+    connect_terminals(circuit, tb, 1, gb, 0);
     int s1a = TN(x + 250, y + 20), s2a = TN(x + 250, y + 60), s1b = TN(x + 250, y + 180), s2b = TN(x + 250, y + 220);
     ta->node_ids[0] = p1a; ta->node_ids[1] = p2a; ta->node_ids[2] = s1a; ta->node_ids[3] = s2a;
     tb->node_ids[0] = p1b; tb->node_ids[1] = p2b; tb->node_ids[2] = s1b; tb->node_ids[3] = s2b;
@@ -10228,7 +10053,7 @@ static int place_res_service(Circuit *circuit, float x, float y) {
     r3->node_ids[0] = r3t; r3->node_ids[1] = r3b;
     add_label(circuit, x - 40, y - 60, "240/120 V RESIDENTIAL SERVICE: centre-tapped pole transformer, 1.2 kW on L1, 600 W on L2, 4.8 kW range across 240 V");
     add_label(circuit, x + 360, y + 300, "Raise the neutral conductor to 5 ohm (a corroded connection): L1 collapses and L2 rises past 126 V - the open-neutral failure");
-    return 18;
+    return 19;
 }
 
 // 6. 120 V branch circuits: 100 ft of #14 and 100 ft of #10 feeding the same 12 A load (NEC 210.19(A))
@@ -10278,9 +10103,8 @@ static int place_res_solar(Circuit *circuit, float x, float y) {
     Component *inv = add_comp(circuit, COMP_AC_CURRENT, x + 400, y + 100, 180);   // rotated: -(400,60) +(400,140) injects up
     inv->props.ac_current.amplitude = 44.8; inv->props.ac_current.frequency = 60.0;   // 7.6 kW at unity pf
     Component *gi = add_comp(circuit, COMP_GROUND, x + 400, y + 160, 0);
-    int it = TN(x + 400, y + 60), ib = TN(x + 400, y + 140), ig = TN(x + 400, y + 160);
-    TW(pcc, TN(x + 400, y + 20)); TW(TN(x + 400, y + 20), it); TW(ib, ig);
-    inv->node_ids[0] = ib; inv->node_ids[1] = it; gi->node_ids[0] = ig;
+    wire_ortho(circuit, pcc, create_node_at(circuit, inv, 1));
+    connect_terminals(circuit, inv, 0, gi, 0);
     add_label(circuit, x - 40, y - 60, "ROOFTOP SOLAR BACKFEED (IEEE 1547 / ERCOT DG): a 7.6 kW inverter exports 31.7 A through a 0.25 ohm service");
     add_label(circuit, x + 60, y + 260, "Export raises the PCC by I x Z = 7.9 V (124 V per leg): inside ANSI C84.1 Range A, but only just.");
     add_label(circuit, x + 60, y + 290, "Double the inverter current (or the service resistance) and the PCC passes 126 V - where 1547 volt-var / volt-watt takes over.");
@@ -10332,11 +10156,9 @@ static int place_com_208y(Circuit *circuit, float x, float y) {
     }
     Component *rn = add_comp(circuit, COMP_RESISTOR, x + 600, y + 180, 0);   // shared neutral back to the transformer
     rn->props.resistor.resistance = 0.05;
-    int nl = TN(x + 560, y + 180), nr = TN(x + 640, y + 180); TW(neutral, nl);
-    rn->node_ids[0] = nl; rn->node_ids[1] = nr;
-    Component *gn = add_comp(circuit, COMP_GROUND, x + 680, y + 200, 0);
-    int ng = TN(x + 680, y + 180), ng2 = TN(x + 680, y + 200); TW(nr, ng); TW(ng, ng2);
-    gn->node_ids[0] = ng2;
+    TW(neutral, create_node_at(circuit, rn, 0));
+    Component *gn = add_comp(circuit, COMP_GROUND, x + 680, y + 220, 0);
+    connect_terminals(circuit, rn, 1, gn, 0);
     add_label(circuit, x - 40, y - 60, "208Y/120 V PANEL: 20 / 12 / 6 A on A / B / C. The neutral carries the unbalance (~12.2 A), not the sum (NEC 220.61)");
     add_label(circuit, x + 200, y + 480, "Raise the neutral conductor and the panel neutral shifts: the lightly loaded phase rises, the heavy one sags.");
     return 22;
@@ -10419,7 +10241,7 @@ static int place_gs_n1(Circuit *circuit, float x, float y) {
     int swl = TN(x + 260, y + 180), swr = TN(x + 340, y + 180); TW(b, swl);
     sw->node_ids[0] = swl; sw->node_ids[1] = swr;
     int bus = TN(x + 400, y + 20), bj = TN(x + 400, y + 180); TW(a, bus); TW(swr, bj); TW(bj, bus);
-    rl_load(circuit, x + 400, y + 20, bus, 350.0, 0);                                // 340 MW three-phase
+    rl_load(circuit, x + 520, y + 20, bus, 350.0, 0);                                // 340 MW three-phase
     add_label(circuit, x - 40, y - 60, "NERC TPL-001-5.1: two 200 mi 345 kV circuits into one load bus. Open the breaker to run the P1 (N-1) case.");
     add_label(circuit, x + 60, y + 320, "Both in service (P0): 0.972 pu - inside 0.95-1.05. One out (P1): 0.925 pu - below the P0 floor but");
     add_label(circuit, x + 60, y + 350, "inside the 0.92-1.05 post-contingency envelope. The 4.8 % deviation is under the 8 % review threshold.");
@@ -10450,9 +10272,8 @@ static int place_gs_ibr(Circuit *circuit, float x, float y) {
     Component *inv = add_comp(circuit, COMP_AC_CURRENT, x + 720, y + 100, 180);      // -(720,60) +(720,140)
     inv->props.ac_current.amplitude = 400.0; inv->props.ac_current.frequency = 60.0;
     Component *gi = add_comp(circuit, COMP_GROUND, x + 720, y + 160, 0);
-    int it = TN(x + 720, y + 60), ib = TN(x + 720, y + 140), ig = TN(x + 720, y + 160);
-    TW(tr, TN(x + 720, y + 20)); TW(TN(x + 720, y + 20), it); TW(ib, ig);
-    inv->node_ids[0] = ib; inv->node_ids[1] = it; gi->node_ids[0] = ig;
+    wire_ortho(circuit, tr, create_node_at(circuit, inv, 1));
+    connect_terminals(circuit, inv, 0, gi, 0);
     add_label(circuit, x - 40, y - 60, "IBR RIDE-THROUGH (NERC PRC-029-1 / ERCOT NOGRR-245 / IEEE 2800): a 150 ms fault at 100 ms drags the POI to ~0.3 pu");
     add_label(circuit, x + 60, y + 300, "0.90-1.10 pu is the continuous envelope; below 0.90 the inverter must ride through and inject current,");
     add_label(circuit, x + 60, y + 330, "and must be back to its pre-disturbance real power within 1.0 s. Open the inverter breaker for the non-compliant case.");
