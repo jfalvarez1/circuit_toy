@@ -291,28 +291,10 @@ static int scope_test(void) {
  * puts them on the same matrix row, which is what wires, shared node ids and the 10 px
  * position merge all reduce to. Ground is row 0, and a pin tied to it counts as connected.
  *
- * What is a fault and what is not:
- *   FAIL  a component with no connected pin at all - it is not in the circuit
- *   FAIL  an IC (subcircuit, 555, gate, flip-flop, op-amp, converter, counter, display) with
- *         any dangling pin: a chip with a floating input is a bug, not a style
- *   note  a dangling pin on a two-terminal part or a marker (test point, antenna, label)
+ * A loose terminal on any circuit component fails. Blink alone has spare I/O:
+ * count a spare only when the sketch leaves that pin as an input and its own
+ * node has no peer. A missing node, driven output or ground is never a spare.
  * ------------------------------------------------------------------------------------- */
-static int is_ic_like(ComponentType t) {
-    switch (t) {
-        case COMP_SUBCIRCUIT: case COMP_555_TIMER: case COMP_7805: case COMP_LM317: case COMP_TL431:
-        case COMP_OPAMP: case COMP_OPAMP_REAL: case COMP_OPAMP_FLIPPED: case COMP_OTA:
-        case COMP_NOT_GATE: case COMP_AND_GATE: case COMP_OR_GATE: case COMP_NAND_GATE:
-        case COMP_NOR_GATE: case COMP_XOR_GATE: case COMP_XNOR_GATE: case COMP_BUFFER:
-        case COMP_SCHMITT_INV: case COMP_SCHMITT_BUF: case COMP_TRISTATE_BUF:
-        case COMP_D_FLIPFLOP: case COMP_JK_FLIPFLOP: case COMP_T_FLIPFLOP: case COMP_SR_LATCH:
-        case COMP_COUNTER: case COMP_SHIFT_REG: case COMP_MUX_2TO1: case COMP_DEMUX_1TO2:
-        case COMP_DECODER: case COMP_BCD_DECODER: case COMP_HALF_ADDER: case COMP_FULL_ADDER:
-        case COMP_ADC: case COMP_DAC: case COMP_PLL: case COMP_VCO: case COMP_MONOSTABLE:
-        case COMP_7SEG_DISPLAY: case COMP_OPTOCOUPLER: case COMP_ANALOG_SWITCH:
-            return 1;
-        default: return 0;
-    }
-}
 
 /* markers and one-ended parts: a loose pin on these is how they are drawn, not a fault */
 static int is_marker(ComponentType t) {
@@ -1070,12 +1052,9 @@ static int netlist_solve(const char *path) {
  * A ratchet rather than a pass/fail, pinned at the number standing when it was written. Closing
  * one of these is free; adding one fails the battery.
  */
-/* Pinned at what was standing when the check was written. It is a ceiling, not a defect count:
-   a good number of the 68 are pins that are MEANT to be unconnected - a programmable block's
-   unused GPIO is 13 of them by itself, and a MOSFET's bulk is another handful. Sorting the
-   deliberate from the forgotten one template at a time is worth doing and is not what this is
-   for. What it does is stop the number growing, which is all that was needed to catch the 555. */
-#define PIN_GAP_BASELINE 68
+/* Keep counting the raw drawing gaps, including Blink's 13 unused inputs.
+   --conn-test checks which pins are electrically unconnected. */
+#define PIN_GAP_BASELINE 33
 static int pin_test(void) {
     int total = 0, gaps = 0, worst_seen = 0;
     char worst_name[128] = "";
@@ -2757,82 +2736,82 @@ static int file_test(const char *filter) {
     return fails;
 }
 
+enum { BLINK_D13_PIN = 11 };  /* GPIO terminals start at D2. */
+
+/* A follower can tie two of its own pins together, so skip only the pin
+   being checked. Probes alone are not terminals. */
+static bool pin_has_peer(Circuit *c, Component *part, int pin, int net) {
+    for (int i = 0; i < c->num_components; i++) {
+        Component *other = c->components[i];
+        for (int k = 0; k < other->num_terminals; k++) {
+            if (other == part && k == pin) continue;
+            int id = other->node_ids[k];
+            if (id > 0 && circuit_node_net(c, id) == net) return true;
+        }
+    }
+    return false;
+}
+
 static int conn_test(void) {
-    int fails = 0, total = 0, dangling = 0, isolated = 0;
+    int fails = 0, total = 0, dangling = 0, isolated = 0, spare = 0;
     for (int t = CIRCUIT_NONE + 1; t < CIRCUIT_TYPE_COUNT; t++) {
         if (shard_skip(t)) continue;
         const CircuitTemplateInfo *ti = circuit_template_get_info((CircuitTemplateType)t);
         const char *name = ti ? ti->name : "?";
         Circuit *c = circuit_create();
-        if (circuit_place_template(c, (CircuitTemplateType)t, 0, 0) <= 0) { circuit_free(c); continue; }
+        if (!c || circuit_place_template(c, (CircuitTemplateType)t, 0, 0) <= 0) {
+            printf("[FAIL] conn  %-28s could not place template\n", name);
+            if (c) circuit_free(c);
+            return 1;
+        }
         total++;
         Simulation *sim = simulation_create(c);
-        int ok = simulation_dc_analysis(sim);          /* builds the node map */
-        char why[240] = ""; size_t wl = 0;
-        int t_dangling = 0, t_isolated = 0, bad_here = 0;
-        char loose_list[200] = ""; size_t nl = 0;
-
+        bool ok = sim && simulation_dc_analysis(sim);  /* node map and initial pin modes */
+        int loose = 0, unused = 0;
         if (!ok) {
-            snprintf(why, sizeof why, "DC failed, cannot map nodes");
-            bad_here = 1;
+            printf("[FAIL] conn  %-28s DC failed, cannot map nodes\n", name);
         } else {
             for (int i = 0; i < c->num_components; i++) {
                 Component *comp = c->components[i];
                 if (is_marker(comp->type)) continue;
-                int live = 0, loose = 0; char loose_pins[64] = ""; size_t ll = 0;
+                bool blink = t == CIRCUIT_MCU_BLINK && comp->type == COMP_MCU;
+                int live = 0;
                 for (int k = 0; k < comp->num_terminals; k++) {
                     int id = comp->node_ids[k];
-                    int m = (id >= 0 && id < MAX_NODES) ? c->node_map[id] : -1;
-                    if (id <= 0 || m < 0) {
-                        loose++;
-                        if (ll < sizeof loose_pins - 4) ll += (size_t)snprintf(loose_pins + ll, sizeof loose_pins - ll, "%s%d", ll ? "," : "", k);
+                    int net = id > 0 && circuit_get_node(c, id) ? circuit_node_net(c, id) : -1;
+                    if (net == 0 || (net > 0 && pin_has_peer(c, comp, k, net))) {
+                        live++;
                         continue;
                     }
-                    if (m == 0) { live++; continue; }         /* tied to ground */
-                    /* Any OTHER terminal on the same net counts, including another pin of
-                       this same part: a voltage follower ties its output to its own inverting
-                       input, and that is a connection, not a loose end. */
-                    int others = 0;
-                    for (int j = 0; j < c->num_components && !others; j++) {
-                        Component *o = c->components[j];
-                        for (int q = 0; q < o->num_terminals; q++) {
-                            if (j == i && q == k) continue;
-                            int oid = o->node_ids[q];
-                            if (oid <= 0 || oid >= MAX_NODES) continue;
-                            if (c->node_map[oid] == m) { others = 1; break; }
-                        }
+                    /* D13 (terminal 11) drives the LED. D2-D12, A0 and A1
+                       must stay individually available for a new sketch. */
+                    if (blink && k < MCU_GND_PIN && k != BLINK_D13_PIN && net > 0 &&
+                        comp->props.mcu.compiled && comp->props.mcu.pin_drive[k] == 0) {
+                        unused++;
+                        continue;
                     }
-                    if (others) live++;
-                    else {
-                        loose++;
-                        if (ll < sizeof loose_pins - 4) ll += (size_t)snprintf(loose_pins + ll, sizeof loose_pins - ll, "%s%d", ll ? "," : "", k);
-                    }
+                    printf("[FAIL] conn  %-28s %s pin %d is loose\n", name, comp->label, k);
+                    loose++;
                 }
-                if (loose == 0) continue;
-                t_dangling += loose;
-                if (nl < sizeof loose_list - 24)
-                    nl += (size_t)snprintf(loose_list + nl, sizeof loose_list - nl, "%s%s pin%s",
-                                           nl ? " " : "", comp->label, loose_pins);
-                int fault = (live == 0) || (is_ic_like(comp->type) && loose > 0);
-                if (live == 0) t_isolated++;
-                if (fault) {
-                    bad_here = 1;
-                    if (wl < sizeof why - 40)
-                        wl += (size_t)snprintf(why + wl, sizeof why - wl, "%s%s pin%s%s", wl ? "; " : "",
-                                               comp->label, loose_pins, live == 0 ? " (isolated)" : "");
-                }
+                if (live == 0 && comp->num_terminals > 0) isolated++;
+            }
+            if (t == CIRCUIT_MCU_BLINK && unused != MCU_GND_PIN - 1) {
+                printf("[FAIL] conn  %-28s expected D2-D12, A0 and A1 to be spare inputs\n", name);
+                ok = false;
             }
         }
-        dangling += t_dangling; isolated += t_isolated;
-        if (bad_here) fails++;
-        printf("[%s] conn  %-28s parts=%-3d loose=%-2d %s\n",
-               bad_here ? "FAIL" : (t_dangling ? "NOTE" : " OK "),
-               name, c->num_components, t_dangling, why[0] ? why : loose_list);
+        if (!ok || loose) fails++;
+        dangling += loose;
+        spare += unused;
+        printf("[%s] conn  %-28s parts=%-3d loose=%d", ok && !loose ? " OK " : "FAIL",
+               name, c->num_components, loose);
+        if (unused) printf("  spare inputs=%d", unused);
+        printf("\n");
         if (sim) simulation_free(sim);
         circuit_free(c);
     }
-    printf("\nconn-test: %d templates, %d with a floating IC pin or an isolated part, %d loose pins, %d parts in nothing\n",
-           total, fails, dangling, isolated);
+    printf("\nconn-test: %d templates, %d failed, %d loose pins, %d isolated parts, %d spare inputs\n",
+           total, fails, dangling, isolated, spare);
     return fails ? 1 : 0;
 }
 
@@ -3722,9 +3701,59 @@ static Circuit *mcu_rig(const char *src, double rload, int pin_terminal) {
     return c;
 }
 
+static Component *find_comp(Circuit *c, ComponentType t, int ord);
+
+/* Exercise the shipped sketch and its LED, including any pin mode changes in loop(). */
+static bool blink_template_test(void) {
+    Circuit *c = circuit_create();
+    if (!c) return false;
+    bool placed = circuit_place_template(c, CIRCUIT_MCU_BLINK, 0, 0) > 0;
+    Component *mcu = find_comp(c, COMP_MCU, 0);
+    Component *led = find_comp(c, COMP_LED, 0);
+    Simulation *sim = placed && mcu && led ? simulation_create(c) : NULL;
+    bool ok = sim && simulation_dc_analysis(sim) && mcu->props.mcu.compiled &&
+              circuit_node_net(c, mcu->node_ids[MCU_GND_PIN]) == 0;
+    if (ok) {
+        sim->adaptive_enabled = false;
+        sim->time_step = 1e-4;
+        simulation_start(sim);
+        for (int step = 1; step <= 400 && ok; step++) {
+            if (!simulation_step(sim)) { ok = false; break; }
+            for (int k = 0; k < MCU_GND_PIN; k++) {
+                if (mcu->props.mcu.pin_drive[k] != (k == BLINK_D13_PIN)) {
+                    printf("[FAIL] Blink pin %d mode at t=%.6g\n", k, sim->time);
+                    ok = false;
+                    break;
+                }
+            }
+            /* Sample midway through each 5 ms half-cycle, clear of the edges. */
+            if (step % 50 != 25) continue;
+            bool high = step % 100 < 50;
+            double drive = node_v(c, mcu->node_ids[BLINK_D13_PIN]);
+            double anode = node_v(c, led->node_ids[0]);
+            if (!(fabs(drive - (high ? 4.69 : 0.0)) < 0.05 &&
+                  fabs(anode - (high ? 1.95 : 0.0)) < 0.05)) {
+                printf("[FAIL] Blink t=%.6g D13=%.4g V LED=%.4g V\n", sim->time, drive, anode);
+                ok = false;
+            }
+        }
+    }
+    if (sim) simulation_free(sim);
+    circuit_free(c);
+    return ok;
+}
+
 static int mcu_test(void) {
     printf("mcu-test: the programmable block driving a load, read off the node\n\n");
     int fails = 0, total = 0;
+
+    total++;
+    if (!blink_template_test()) {
+        printf("[FAIL] mcu   Blink template, D13 and the LED over four cycles\n");
+        fails++;
+    } else {
+        printf(" OK  mcu   Blink template, four cycles on D13 with 13 spare inputs\n");
+    }
 
     struct {
         const char *name;
@@ -4688,7 +4717,6 @@ static int flow_test(void) {
 /* Oscillator check: run the oscillator templates for a while and count how often the
  * op-amp output crosses its own mean in the last quarter of the run. A latched or dead
  * loop gives ~0 crossings; a healthy oscillator gives 2 per period. */
-static Component *find_comp(Circuit *c, ComponentType t, int ord);
 /* Set by --osc-dt only. Zero means "whatever the app would use", which is the default and
    the whole point: see the comment where it is read. */
 static double g_osc_dt_forced = 0.0;

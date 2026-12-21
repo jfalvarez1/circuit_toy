@@ -7737,15 +7737,14 @@ static const char *const template_notes[CIRCUIT_TYPE_COUNT][TEMPLATE_NOTE_LINES]
                             "the 100C holds 12.29 V. R_cell = k / (C * Ah), so the C rating and",
                             "the internal resistance are one number twice. PROBE: both packs'",
                             "terminals. The gap between them IS the C rating."},
-    [CIRCUIT_MCU_BLINK] = {"BLINK: the code is part of the circuit. The block runs its sketch",
-                           "against SIMULATED time, so delay(5) is five milliseconds of the",
-                           "circuit's own clock however fast the simulation is running. D13",
-                           "drives 220 ohm and an LED through 25 ohm of port resistance, which",
-                           "is why the pin sits at 4.69 V and not 5. Double the delays and the",
-                           "trace halves in frequency; put 500 there for the blink you would",
-                           "watch on a real LED, and wind the time base out to see it. PROBE:",
-                           "auto-placed on the driven pin. Select the block and paste your own",
-                           "sketch into it."},
+    [CIRCUIT_MCU_BLINK] = {"BLINK. D13 drives the LED through a 220 ohm resistor. The",
+                           "pin has 25 ohm of output resistance, so OUT reaches 4.69 V.",
+                           "The LED probe shows the voltage at the anode.",
+                           "The sketch holds D13 high for 5 ms and low for 5 ms. That",
+                           "makes a 10 ms period, or 100 Hz, in simulated time. Double",
+                           "both delays to halve the frequency. Try 500 ms for a slow",
+                           "blink and increase the time per division to see a full cycle.",
+                           "D2 through D12, A0 and A1 are spare inputs for your sketch."},
     [CIRCUIT_BMI_RAIL] = {"THE SWITCHING RAIL: the instrument's 3.3 V comes from an MC34063,",
                           "and the thing worth taking from it is that NOTHING here sets a duty",
                           "cycle. A comparator watches a divider against an internal 1.25 V and",
@@ -14454,6 +14453,16 @@ static int place_batt_lead_stages(Circuit *circuit, float x, float y) {
     return n;
 }
 
+/* A high-impedance measurement point keeps the probe clear of the amplifier
+   and leaves the lesson's output unloaded. Terminal 2 is the positive output. */
+static Component *vcvs_output_point(Circuit *circuit, Component *amp) {
+    float x, y;
+    component_get_terminal_pos(amp, 2, &x, &y);
+    Component *point = add_comp(circuit, COMP_TEST_POINT, x + 100, y, 0);
+    if (point) connect_terminals(circuit, amp, 2, point, 0);
+    return point;
+}
+
 /* EE_Review module 18, lesson 07: "Strain Gauge Bridges".
  *
  * A Wheatstone bridge of 350 ohm gauges across 5 V, with one arm strained. The course states
@@ -14470,6 +14479,7 @@ static int place_batt_lead_stages(Circuit *circuit, float x, float y) {
  * and why the bridge is arranged so both halves drift together with temperature.
  */
 static int place_ee_strain_bridge(Circuit *circuit, float x, float y) {
+    int first = circuit->num_components;
     /* The two legs. Left is the strained one, right is the reference. */
     Component *r1 = vres(circuit, x - 120, y - 60, 350.0);      /* top left  */
     Component *r3 = vres(circuit, x - 120, y + 60, 353.5);      /* the active gauge */
@@ -14516,21 +14526,19 @@ static int place_ee_strain_bridge(Circuit *circuit, float x, float y) {
     Component *e = add_comp(circuit, COMP_VCVS, x + 400, y, 0);
     if (!e) return 0;
     e->props.controlled_source.gain = 100.0;
-    e->node_ids[0] = vplus;
-    e->node_ids[1] = vminus;
-    int out = TN(x + 440, y - 20);
-    e->node_ids[2] = out;
+    Component *point = vcvs_output_point(circuit, e);
+    if (!point) return 0;
 
     /* The sense pair leaves each mid-point sideways before turning, so neither runs back along
        the leg it came from - two wires on one line read as one wire and hide a connection. */
     TW(vplus, TN(x - 180, y));
     TW(TN(x - 180, y), TN(x - 180, y - 240));
     TW(TN(x - 180, y - 240), TN(x + 360, y - 240));
-    TW(TN(x + 360, y - 240), TN(x + 360, y - 20));
+    TW(TN(x + 360, y - 240), create_node_at(circuit, e, 0));
     TW(vminus, TN(x + 180, y));
     TW(TN(x + 180, y), TN(x + 180, y + 240));
     TW(TN(x + 180, y + 240), TN(x + 360, y + 240));
-    TW(TN(x + 360, y + 240), TN(x + 360, y + 20));
+    TW(TN(x + 360, y + 240), create_node_at(circuit, e, 1));
 
     /* The amplifier's own return, to its own ground symbol rather than a long diagonal back to
        the bridge's bottom rail. */
@@ -14554,8 +14562,8 @@ static int place_ee_strain_bridge(Circuit *circuit, float x, float y) {
        as CH1..CH3 - the scope legend is what the reader matches against the lesson's text. */
     probe_named(circuit, r1, 1, "vplus");
     probe_named(circuit, r2, 1, "vminus");
-    probe_named(circuit, e, 2, "out");
-    return 6;
+    probe_named(circuit, point, 0, "out");
+    return circuit->num_components - first;
 }
 
 /* EE_Review module 17 lesson 01: the R-2R ladder.
@@ -14912,7 +14920,6 @@ static int place_ee_tc_cjc(Circuit *circuit, float x, float y) {
         e->props.controlled_source.gain = 100.0;
         e->node_ids[0] = TN(x + 160, ly - 20);
         e->node_ids[1] = TN(x + 160, ly + 20);
-        e->node_ids[2] = TN(x + 240, ly - 20);
         e->node_ids[3] = TN(x + 240, ly + 20);
 
         Component *gi = add_comp(circuit, COMP_GROUND, x + 100, ly + 120, 0);
@@ -14927,9 +14934,8 @@ static int place_ee_tc_cjc(Circuit *circuit, float x, float y) {
         TW(TN(x + 240, ly + 20), TN(x + 340, ly + 20));
         TW(TN(x + 340, ly + 20), TN(x + 340, ly + 100));
 
-        point[leg] = add_comp(circuit, COMP_TEST_POINT, x + 340, ly - 20, 0);
+        point[leg] = vcvs_output_point(circuit, e);
         if (!point[leg]) return 0;
-        connect_terminals(circuit, e, 2, point[leg], 0);
     }
 
     add_label(circuit, x - 460, y - 460, "no compensation: reads 275 C");
@@ -14945,6 +14951,7 @@ static int place_ee_tc_cjc(Circuit *circuit, float x, float y) {
 }
 
 static int place_ee_dac_r2r(Circuit *circuit, float x, float y) {
+    int first = circuit->num_components;
     /* The chain: n0 .. n3 left to right along one rail, 10k between neighbours. */
     Component *ra = hres(circuit, x - 200, y, 10e3);
     Component *rb = hres(circuit, x,       y, 10e3);
@@ -15015,11 +15022,9 @@ static int place_ee_dac_r2r(Circuit *circuit, float x, float y) {
     TW(TN(x + 440, y - 80), TN(x + 520, y - 80));
     e->node_ids[0] = TN(x + 520, y - 80);
     e->node_ids[1] = TN(x + 520, y - 40);
-    e->node_ids[2] = TN(x + 600, y - 80);
     e->node_ids[3] = TN(x + 600, y - 40);
-    /* No output stub. A lead drawn off the buffer's output to (x+700, y-80) reaches nothing,
-       and `vout` is probed on the VCVS pin itself - so it was a wire whose only job was to look
-       like a connection. */
+    Component *point = vcvs_output_point(circuit, e);
+    if (!point) return 0;
 
     Component *g2 = add_comp(circuit, COMP_GROUND, x + 560, y + 140, 0);
     if (g2) {
@@ -15039,8 +15044,8 @@ static int place_ee_dac_r2r(Circuit *circuit, float x, float y) {
     probe_named(circuit, r1, 0, "n1");
     probe_named(circuit, r2, 0, "n2");
     probe_named(circuit, r3, 0, "n3");
-    probe_named(circuit, e,  2, "vout");
-    return 13;
+    probe_named(circuit, point, 0, "vout");
+    return circuit->num_components - first;
 }
 
 /* EE_Review module 17 lesson 16: DNL, INL and missing codes, on a resistor-string DAC.
@@ -15052,6 +15057,7 @@ static int place_ee_dac_r2r(Circuit *circuit, float x, float y) {
  *
  * Worth keeping straight when reading this: R3 being 1.5k is not a mistake to fix. */
 static int place_ee_dac_string(Circuit *circuit, float x, float y) {
+    int first = circuit->num_components;
     Component *r1 = vres(circuit, x, y - 180, 1000.0);
     Component *r2 = vres(circuit, x, y -  60, 1000.0);
     Component *r3 = vres(circuit, x, y +  60, 1500.0);    /* the wide one - the lesson */
@@ -15088,10 +15094,9 @@ static int place_ee_dac_string(Circuit *circuit, float x, float y) {
     TW(TN(x, y - 20), TN(x + 260, y - 20));
     e->node_ids[0] = TN(x + 260, y - 20);
     e->node_ids[1] = TN(x + 260, y + 20);
-    e->node_ids[2] = TN(x + 340, y - 20);
     e->node_ids[3] = TN(x + 340, y + 20);
-    /* No output stub: a lead to (x+440,y-20) reaches nothing, and `vout` is probed on the VCVS
-       pin itself, so its only job was to look like a connection. */
+    Component *point = vcvs_output_point(circuit, e);
+    if (!point) return 0;
 
     Component *g2 = add_comp(circuit, COMP_GROUND, x + 300, y + 220, 0);
     if (g2) {
@@ -15110,8 +15115,8 @@ static int place_ee_dac_string(Circuit *circuit, float x, float y) {
     probe_named(circuit, r1, 1, "t3");
     probe_named(circuit, r2, 1, "t2");
     probe_named(circuit, r3, 1, "t1");
-    probe_named(circuit, e,  2, "buf");
-    return 8;
+    probe_named(circuit, point, 0, "buf");
+    return circuit->num_components - first;
 }
 
 static int place_batt_chemistries(Circuit *circuit, float x, float y) {
@@ -15183,8 +15188,8 @@ static int place_mcu_blink(Circuit *circuit, float x, float y) {
        solved with everything else, its pin has a real 25 ohm of output resistance, and the
        scope trace is the node, not an animation of what the code intended.
 
-       Two hundred and fifty milliseconds rather than the traditional five hundred, so a couple
-       of seconds of scope holds four whole cycles. Edit the delays and the trace follows. */
+       The 5 ms delays give two cycles across the default 20 ms window. Only
+       D13 and GND are wired. Keep the spare inputs available for editing. */
     Component *mcu = add_comp(circuit, COMP_MCU, x + 140, y + 180, 0);
     if (!mcu) return 0;
     snprintf(mcu->props.mcu.source, MCU_SRC_MAX,
@@ -15930,12 +15935,12 @@ static const TemplateProbeSpec template_output[CIRCUIT_TYPE_COUNT] = {
     [CIRCUIT_BATT_CHARGING]    = { COMP_RESISTOR, 0, 1 },    /* below the Li-ion series resistor: the pack terminal */
     [CIRCUIT_BATT_LEAD_STAGES] = { COMP_RESISTOR, 0, 1 },    /* the bulk pack's terminal */
     [CIRCUIT_BATT_CHEMISTRIES] = { COMP_RESISTOR, 0, 0 },    /* the alkaline column */
-    [CIRCUIT_EE_STRAIN_BRIDGE] = { COMP_RESISTOR, 1, 0 },    /* R3, the active gauge */
+    [CIRCUIT_EE_STRAIN_BRIDGE] = { COMP_TEST_POINT, 0, 0 },  /* amplified difference, already named out */
     [CIRCUIT_EE_EMITTER_FOLLOWER] = { COMP_RESISTOR, 3, 0 },  /* RL top: the load the follower drives */
     [CIRCUIT_EE_MOS_CASCODE]   = { COMP_NMOS, 5, 1 },        /* M4C drain: the cascode output */
     [CIRCUIT_EE_TC_CJC]        = { COMP_TEST_POINT, 1, 0 },        /* the COMPENSATED chain's output */
-    [CIRCUIT_EE_DAC_R2R]       = { COMP_VCVS, 0, 2 },        /* the follower's output */
-    [CIRCUIT_EE_DAC_STRING]    = { COMP_VCVS, 0, 2 },        /* the follower on t2 */
+    [CIRCUIT_EE_DAC_R2R]       = { COMP_TEST_POINT, 0, 0 },  /* the follower's output */
+    [CIRCUIT_EE_DAC_STRING]    = { COMP_TEST_POINT, 0, 0 },  /* the follower on t2 */
     [CIRCUIT_MCU_BLINK]        = { COMP_RESISTOR, 0, 0 },    /* the driven pin: a square wave the code made */
     [CIRCUIT_BMI_RAIL]         = { COMP_RESISTOR, 0, 0 },     /* the rail the divider is holding up */
     [CIRCUIT_IV_BUCK_NODES]    = { COMP_RESISTOR, 2, 0 },     /* the output, after L and C */

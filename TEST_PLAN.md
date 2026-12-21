@@ -563,6 +563,10 @@ Three checks were tightened after the Hartley/Colpitts report and a ground-under
 | 3.19.1b | `[x]` `--wire-test` | All 211 templates must have zero false junctions and zero loose wire ends. Each finding fails the check. |
 | 3.19.1b.1 | `[x]` `--label-test` and `--probe-audit` on Discrete Buck, Node by Node | GATE measures the PMOS gate net and swings from about 0.04 V to 12 V. OUT averages about 5.91 V. |
 | 3.19.1c | `[x]` `--state-test` | Check all ten BCD segment patterns and the carry-driven decimal point. Check each clock digit before and after 09:59:59, 19:59:59 and 23:59:59, including the tick following rollover. |
+| 3.19.1d | `[x]` `--conn-test` | All 211 templates have zero unexpected loose pins and zero isolated parts. Blink has 13 independent spare inputs on D2 through D12, A0 and A1. |
+| 3.19.1e | `[x]` `--mcu-test` | Over four 100 Hz cycles Blink drives only D13. The pin and LED anode alternate between 0 V and about 4.69 V and 1.95 V respectively. |
+| 3.19.1f | `[x]` `--ee-test` and `--probe-audit` | The strain bridge and two DACs have high-impedance output test points. Expect 1.2438 V at `out`, 3.125 V at `vout` and 1.3889 V at `buf`. The bridge has one trace for each of `vplus`, `vminus`, `out` and `IN`. |
+| 3.19.1g | `[x]` Run `--conn-test` on modified copies | Removing the D13 wire, removing the ground wire, driving D2 or joining two spare pins each fails the check. The templates from `850dd2b` fail on three output pins. |
 | 3.19.2 | `[ ]` **Automated:** `--osc-test` frequency tolerance | Was ±25 %, which let a Hartley running 10 % fast pass. Now **±5 %**, and it immediately caught the Phase Shift oscillator (−8 % from loading) and the Hartley (+6 %); both expectations are now the measured values with the physical reason documented on the canvas. |
 | 3.19.3 | `[ ]` **Automated:** `--osc-test` waveform shape | New: AC rms ÷ peak-to-peak over the **settled quarter** of the run — 0.354 sine, 0.5 square, 0.289 triangle, ±12 %. Nothing previously checked shape, so a clipped or notched "sine" passed as long as it crossed its mean. Colpitts 0.355, Clapp 0.339, Hartley 0.370, Ring 0.471, Tri/Square 0.299. |
 | 3.19.4 | `[ ]` LC oscillators on screen | Colpitts / Hartley / Clapp swing about a 12 V rail and were being clipped by the top of the graticule; all three now preset **AC coupling** so the tank waveform is centred and complete. |
@@ -1147,25 +1151,18 @@ series chain while looking perfectly wired, because the four dots sat on the lin
 
 | # | Check | Expected |
 |---|-------|----------|
-| 3.53.1 | `[x]` `--wire-test` | 211 templates, 3,415 wires, zero false junctions and zero loose ends |
+| 3.53.1 | `[x]` `--wire-test` | 211 templates, 3,418 wires, zero false junctions and zero loose ends |
 | 3.53.2 | `[ ]` A node on a wire that IS on the same net | not reported. The drawing is telling the truth |
 | 3.53.3 | `[ ]` A net-name join with no wire drawn | not a loose end. That is what a net name is for |
 | 3.53.4 | `[x]` Put the cascode clamp back on a mid-wire point in a test copy | The check fails with one false junction and one loose end. |
-| 3.53.5 | `[x]` Run the same modified copy through four other checks | `--ee-test`, `--geom-test`, `--conn-test` and `--pin-test` still pass. |
+| 3.53.5 | `[x]` Run the same modified copy through four other checks | `--conn-test` detects the loose diode pin. `--ee-test`, `--geom-test` and `--pin-test` still pass. |
 | 3.53.6 | `[x]` Run the stricter check against the templates from `f2ab61f` | The check rejects all nine false junctions and ten loose wire ends. |
 | 3.53.7 | `[ ]` **Automated:** the battery | `bash tools/run_audits.sh` - 77 suites, 0 failed |
 
-**Row 3.53.5 is the whole argument for the suite.** The mutation moves a clamp diode's cathode
-onto a point part-way along the supply rail. The clamp is reverse-biased at the operating point,
-so it carries nothing either way and every electrical check is unmoved - all four oracle voltages
-identical to the digit. The geometry is legal, the pin has a wire on it, nothing is isolated. The
-only thing wrong is that the picture claims a join the netlist does not have, and one suite in
-seventy-seven can see it.
-
-**Pinned as a ratchet at 66 / 47, not a target.** Both are ceilings: some loose ends are
-deliberate - a transmission line drawn with an open far end stops in space on purpose - and
-sorting the intended from the forgotten is a job per template rather than a number. Stopping the
-count growing is what was needed.
+Moving the cascode clamp's cathode to the middle of an unbroken supply wire leaves
+the diode disconnected. The diode is reverse-biased at the operating point, so the course
+voltages still pass. The wire check catches the apparent junction and loose wire end.
+The connectivity check independently catches the unconnected cathode. Either fails the run.
 
 **Found while writing it, which is the honest part.** The cascode clamp's first version put its
 cathode at x+280 on a rail drawn as one segment from x+100 to x+440. That is the R-2R bug, in the
@@ -1316,7 +1313,7 @@ not built. The cold junction had no analogue anywhere in the set, and now does.
 | 3.49.4 | `[ ]` Read `IN` | 11.00 mV = 40 uV x (300 - 25) |
 | 3.49.5 | `[ ]` **Mutation:** negate the compensation source | comp reads 1.000 V - 250 C. The error *doubles*, and `--ee-test` fails on two rows |
 | 3.49.6 | `[ ]` `--ee-test` | 16 values over four templates, 0 off |
-| 3.49.7 | `[ ]` `--pin-test` | still 68. A new template must add none |
+| 3.49.7 | `[x]` `--pin-test` | At most 33 terminals without a drawn connection, including Blink's 13 spare inputs. |
 | 3.49.8 | `[ ]` **Automated:** the battery | `bash tools/run_audits.sh` - 76 suites, 0 failed |
 
 **Rotation 90 does not stand a source upright - it lays it down.** A DC source is already
@@ -1419,13 +1416,10 @@ network they connect to, where no orthogonal route reaches them without crossing
 pinout a 555 is drawn with, and the three left pins are ordered by the HEIGHT of what they
 connect to so their wires do not cross each other.
 
-**`--pin-test` is the new gate**, a ratchet pinned at 68. A terminal must have a wire on it or
-another terminal against it; a node at the terminal is not enough on its own, because creating
-one is a single call and it draws as a lone dot. Mutation-checked: removing one of the six wires
-takes it to 69 and fails. The pinned number is a ceiling and not a defect count - a programmable
-block's unused GPIO is 13 of it, and a MOSFET's bulk is more. Note that `--conn-test` does not
-cover this: it asks whether a pin is electrically isolated, and these pins were on the right
-nets. Wrong drawing, right netlist.
+`--pin-test` checks for a wire end or another terminal at the visible pin. A lone node
+appears as a dot and counts as a drawing gap. The original ceiling of 68 has fallen to
+33, including 13 intentionally unused inputs on Blink. `--conn-test` separately checks
+the electrical connections. A terminal can share a net while lacking a visible wire.
 
 **The LM317 computed `Vout = Vadj + 1.25` from the previous iterate and stamped all of it into
 `b`.** With no Jacobian entry for the ADJ dependence, Newton has no derivative for the feedback
