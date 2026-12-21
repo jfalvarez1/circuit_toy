@@ -142,6 +142,7 @@ int netlist_build(Circuit *circuit, const char *text, char *err, size_t err_size
         ComponentType ty = COMP_NONE;
         int nnodes = 0;
         bool open_drain = false, power_switch = false;
+        double param = 0, gain = 0;
         switch (kind) {
             case 'R': ty = COMP_RESISTOR;  nnodes = 2; break;
             case 'C': ty = COMP_CAPACITOR; nnodes = 2; break;
@@ -170,6 +171,20 @@ int netlist_build(Circuit *circuit, const char *text, char *err, size_t err_size
                course writes them in and the order the commented E fallback beside each X line
                confirms. Rails come from the part: +/-15 V, because the netlist does not say. */
             case 'X':
+                if (nt == 5 && !_stricmp(tok[4], "SR_LATCH")) { ty = COMP_SR_LATCH; nnodes = 3; break; }
+                if (nt == 7 && !_stricmp(tok[5], "SHIFT2") &&
+                    nl_value(tok[6], &param) && isfinite(param) && param > 0) {
+                    ty = COMP_SHIFT_REG; nnodes = 4; break;
+                }
+                if (nt == 7 && !_stricmp(tok[5], "TRANSFORMER") &&
+                    nl_value(tok[6], &param) && isfinite(param) && param > 0) {
+                    ty = COMP_TRANSFORMER; nnodes = 4; break;
+                }
+                if (nt == 7 && !_stricmp(tok[4], "VCO") &&
+                    nl_value(tok[5], &param) && isfinite(param) && param > 0 &&
+                    nl_value(tok[6], &gain) && isfinite(gain)) {
+                    ty = COMP_VCO; nnodes = 3; break;
+                }
                 if (nt == 5 && !_stricmp(tok[4], "OPAMP")) { ty = COMP_OPAMP; nnodes = 3; break; }
                 if (nt == 4 && !_stricmp(tok[3], "CRYSTAL")) { ty = COMP_CRYSTAL; nnodes = 2; break; }
                 if (nt == 4 && !_stricmp(tok[3], "NOT_GATE")) { ty = COMP_NOT_GATE; nnodes = 2; break; }
@@ -259,11 +274,29 @@ int netlist_build(Circuit *circuit, const char *text, char *err, size_t err_size
             ty = COMP_PULSE_CURRENT;
         }
 
+        if (kind == 'C' && nt > 4 && !_stricmp(tok[4], "IC") &&
+            (nt != 6 || !nl_value(tok[5], &param) || !isfinite(param))) {
+            skipped++;
+            if (!first_bad[0]) snprintf(first_bad, sizeof first_bad, "%s", tok[0]);
+            continue;
+        }
         Component *p = component_create(ty, px, py);
         if (!p) { skipped++; continue; }
         if (circuit_add_component(circuit, p) < 0) { component_free(p); skipped++; continue; }
         snprintf(p->label, sizeof p->label, "%s", tok[0]);
 
+        if (ty == COMP_TRANSFORMER) {
+            p->props.transformer.ideal = true;
+            p->props.transformer.turns_ratio = param;
+        } else if (ty == COMP_SHIFT_REG) {
+            p->props.logic_gate.v_high = param;
+            p->props.logic_gate.v_threshold = param / 2;
+        } else if (ty == COMP_VCO) {
+            p->props.ac_voltage.frequency = param;
+            p->props.ac_voltage.hz_per_volt = gain;
+        } else if (ty == COMP_CAPACITOR) {
+            p->props.capacitor.voltage = param;
+        }
         if (open_drain || power_switch) {
             p->props.analog_switch.r_on = open_drain ? 10.0 : 1e-3;
             if (power_switch) needs_ground = 1;
@@ -422,11 +455,16 @@ int netlist_build(Circuit *circuit, const char *text, char *err, size_t err_size
                     bool is_w   = (a[0] == 'W' || a[0] == 'w') && !a[1];   /* single letter, so */
                     bool is_l   = (a[0] == 'L' || a[0] == 'l') && !a[1];   /* L is not LAMBDA */
                     bool is_lam = !_stricmp(a, "LAMBDA");
-                    if (!is_w && !is_l && !is_lam) continue;
+                    bool is_kp = !_stricmp(a, "KP");
+                    bool is_vto = !_stricmp(a, "VTO");
+                    if (!is_w && !is_l && !is_lam && !is_kp && !is_vto) continue;
                     double g = 0;
-                    if (t + 1 >= nt || !nl_value(tok[t + 1], &g) || !(g > 0)) { bad_geom = true; break; }
+                    if (t + 1 >= nt || !nl_value(tok[t + 1], &g) || !isfinite(g) ||
+                        (!is_vto && !(g > 0))) { bad_geom = true; break; }
                     if (is_w)      p->props.mosfet.w = g;
                     else if (is_l) p->props.mosfet.l = g;
+                    else if (is_kp) p->props.mosfet.kp = g;
+                    else if (is_vto) p->props.mosfet.vth = ty == COMP_PMOS ? -fabs(g) : g;
                     else {
                         /* Channel-length modulation, and it has to take the device out of ideal
                            mode to mean anything: the stamp reads lambda only when !ideal, and

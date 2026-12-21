@@ -47,6 +47,7 @@ typedef union {
         bool ideal;             // Ideal mode (zero internal resistance)
         SweepConfig amplitude_sweep;   // Amplitude sweep
         SweepConfig frequency_sweep;   // Frequency sweep
+        double hz_per_volt;     // VCO tuning slope
     } ac_voltage;
 
     // DC Current Source

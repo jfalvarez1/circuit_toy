@@ -694,6 +694,17 @@ static int netlist_trace(const char *path, double t_stop, int npoints) {
     int steps = npoints * 40;
     if (steps < 2000) steps = 2000;
     if (steps > 400000) steps = 400000;
+    // For short captures respect the same dt floor as the solver. Otherwise
+    // a requested 10 ns trace silently runs for 160 ns at the 10 ps floor.
+    if (t_stop < steps * MIN_TIME_STEP) {
+        int per_point = (int)floor(t_stop / (npoints * MIN_TIME_STEP));
+        if (per_point < 1) {
+            printf("netlist-trace: requested sample spacing is below the solver time step\n");
+            circuit_free(c);
+            return 2;
+        }
+        steps = npoints * per_point;
+    }
     double dt = t_stop / (double)steps;
 
     Simulation *sim = simulation_create(c);
@@ -713,8 +724,9 @@ static int netlist_trace(const char *path, double t_stop, int npoints) {
     /* One column per NET, not per node record. A netlist joins by name, so a net that several
        parts land on has several Node entries carrying that name - reporting them all printed
        every column twice over. */
-    int col[16], ncol = 0;
-    for (int i = 0; i < c->num_nodes && ncol < 16; i++) {
+    enum { TRACE_COLUMNS = 64 };
+    int col[TRACE_COLUMNS], ncol = 0;
+    for (int i = 0; i < c->num_nodes && ncol < TRACE_COLUMNS; i++) {
         const char *nm = c->nodes[i].name;
         if (!nm[0] || strcmp(nm, "0") == 0) continue;
         bool seen = false;
@@ -731,7 +743,8 @@ static int netlist_trace(const char *path, double t_stop, int npoints) {
         return 1;
     }
 
-    double vmin[16], vmax[16], vfinal[16], tpeak[16], vstart[16];
+    double vmin[TRACE_COLUMNS], vmax[TRACE_COLUMNS], vfinal[TRACE_COLUMNS],
+           tpeak[TRACE_COLUMNS], vstart[TRACE_COLUMNS];
     for (int k = 0; k < ncol; k++) {
         Node *n = circuit_get_node(c, col[k]);
         vstart[k] = n ? n->voltage : 0.0;

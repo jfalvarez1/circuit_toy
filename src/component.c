@@ -1644,6 +1644,7 @@ static const ComponentTypeInfo component_info[COMP_TYPE_COUNT] = {
         {{ -40, 0, "VIN" }, { 40, 0, "OUT" }, { 0, 30, "GND" }},
         80, 60,
         { .ac_voltage = {
+            .hz_per_volt = 1000,
             .amplitude = 5.0,
             .frequency = 1000.0,
             .ideal = true
@@ -6107,7 +6108,10 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             }
             if (n[out2] > 0) {
                 matrix_add(A, n[out2]-1, n[out2]-1, G);
-                vector_add(b, n[out2]-1, G * (v_high - V_out + v_low));  // Complement
+                double other = comp->type == COMP_SHIFT_REG
+                    ? (comp->logic_state.outputs[1] == LOGIC_HIGH ? v_high : v_low)
+                    : v_high - V_out + v_low;
+                vector_add(b, n[out2]-1, G * other);
             }
             break;
         }
@@ -6235,8 +6239,16 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
         }
 
         case COMP_DAC:
+        case COMP_VCO: {
+            // Square wave relative to the reference pin. Phase advances on accepted steps only.
+            double level = comp->sweep_phase < M_PI ? 0 : comp->props.ac_voltage.amplitude;
+            STAMP_CONDUCTANCE(n[0], n[2], 1e-12);
+            STAMP_CONDUCTANCE(n[1], n[2], 1.0);
+            if (n[1] > 0) vector_add(b, n[1]-1, level);
+            if (n[2] > 0) vector_add(b, n[2]-1, -level);
+            break;
+        }
         case COMP_ADC:
-        case COMP_VCO:
         case COMP_PLL:
         case COMP_MONOSTABLE: {
             // Simplified: output based on input

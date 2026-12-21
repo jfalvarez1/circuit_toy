@@ -740,8 +740,10 @@ bool simulation_dc_analysis(Simulation *sim) {
     }
 
     bool converged = false;
+    double start_leak = 0;
+    int dc_limit = MAX_ITERATIONS;
 
-    for (int iter = 0; iter < MAX_ITERATIONS; iter++) {
+    for (int iter = 0; iter < dc_limit; iter++) {
         Matrix *A = matrix_create(matrix_size, matrix_size);
         Vector *b = vector_create(matrix_size);
 
@@ -777,7 +779,7 @@ bool simulation_dc_analysis(Simulation *sim) {
         // Add GMIN (minimum conductance) from each node to ground
         // This stabilizes floating nodes and prevents singular matrices
         for (int i = 0; i < num_nodes; i++) {
-            matrix_add(A, i, i, GMIN);
+            matrix_add(A, i, i, GMIN + start_leak);
         }
 
         // Solve
@@ -816,9 +818,30 @@ bool simulation_dc_analysis(Simulation *sim) {
                     iter, max_diff, max_row, v);
         }
 
+        // A current-fed MOS mirror looks open in the first linearization. Avoid
+        // using a megavolt gate bias as the next linearization point. Repeat
+        // with a temporary shunt, then remove it *before* checking convergence.
+        if (iter == 0 && max_row < num_nodes && max_diff > 1e6) {
+            vector_free(new_solution);
+            start_leak = 1e-3;
+            dc_limit += 150;
+            continue;
+        }
+        if (start_leak > 0 && max_diff > 0.2) {
+            for (int j = 0; j < num_nodes; j++) {
+                double before = vector_get(solution, j);
+                double change = vector_get(new_solution, j) - before;
+                vector_set(new_solution, j, before + CLAMP(change, -0.2, 0.2));
+            }
+        }
         vector_free(solution);
         solution = new_solution;
 
+        if (start_leak > 0) {
+            if (max_diff < 1e-4 || iter % 25 == 0)
+                start_leak = start_leak > 1e-7 ? start_leak * 0.1 : 0;
+            continue;
+        }
         if (max_diff < CONVERGENCE_TOL) {
             converged = true;
             break;
@@ -974,6 +997,10 @@ bool simulation_dc_analysis(Simulation *sim) {
         circuit->components[i]->tline_ic_prev[0] = circuit->components[i]->tline_ic_prev[1] = 0.0;
         subcircuit_seed_state(circuit->components[i], solution);   /* nested blocks included */
         if (circuit->components[i]->type == COMP_SPARK_GAP) circuit->components[i]->props.spark_gap.conducting = false;
+        if (cc_->type == COMP_SR_LATCH || cc_->type == COMP_SHIFT_REG) {
+            cc_->props.logic_gate.state = false;
+            cc_->logic_state.outputs[1] = cc_->logic_state.prev_inputs[1] = LOGIC_LOW;
+        }
         circuit->components[i]->sweep_phase = 0.0;
     }
 
@@ -1850,9 +1877,32 @@ bool simulation_step(Simulation *sim) {
                 comp->props.relay.energized = false;
         }
 
-        // Swept sources: advance the accumulated phase by the instantaneous frequency
+        // Advance state once per accepted step. All shift stages read the same solved
+        // voltages, so an edge moves a bit one position regardless of component order.
         for (int i = 0; i < circuit->num_components; i++) {
             Component *comp = circuit->components[i];
+            if (comp->type == COMP_SHIFT_REG || comp->type == COMP_SR_LATCH || comp->type == COMP_VCO) {
+                int a = circuit->node_map[comp->node_ids[0]];
+                int b2 = circuit->node_map[comp->node_ids[comp->type == COMP_VCO ? 2 : 1]];
+                double va = a > 0 ? vector_get(sim->solution, a - 1) : 0;
+                double vb = b2 > 0 ? vector_get(sim->solution, b2 - 1) : 0;
+                if (comp->type == COMP_VCO) {
+                    double f = comp->props.ac_voltage.frequency + (va - vb) * comp->props.ac_voltage.hz_per_volt;
+                    comp->sweep_phase = fmod(comp->sweep_phase + 2 * M_PI * fmax(0, f) * dt, 2 * M_PI);
+                } else {
+                    bool data = va >= comp->props.logic_gate.v_threshold;
+                    bool high = vb >= comp->props.logic_gate.v_threshold;
+                    if (comp->type == COMP_SR_LATCH) {
+                        if (high || data) comp->props.logic_gate.state = !high;
+                    } else {
+                        if (high && comp->logic_state.prev_inputs[1] == LOGIC_LOW) {
+                            comp->logic_state.outputs[1] = comp->props.logic_gate.state ? LOGIC_HIGH : LOGIC_LOW;
+                            comp->props.logic_gate.state = data;
+                        }
+                        comp->logic_state.prev_inputs[1] = high ? LOGIC_HIGH : LOGIC_LOW;
+                    }
+                }
+            }
             if (comp->type == COMP_AC_VOLTAGE && comp->props.ac_voltage.frequency_sweep.enabled) {
                 double f = sweep_get_value(&comp->props.ac_voltage.frequency_sweep,
                                            comp->props.ac_voltage.frequency, sim->time);
