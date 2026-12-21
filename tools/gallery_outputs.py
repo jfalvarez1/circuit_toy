@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import argparse
 import json
+import os
 import subprocess
 import tempfile
 
@@ -16,11 +17,20 @@ def inspect(exe, name, frame):
         subprocess.run([exe, "--template", name, "--size", "1400x900", "--frame", str(frame),
                         "--shot", str(state.with_suffix(".bmp")), "--state-out", state,
                         "--exit", "--no-update-check"], cwd=tmp, capture_output=True,
-                       check=True, timeout=120)
+                       env=dict(os.environ, SDL_VIDEODRIVER="dummy"), check=True, timeout=120)
         data = json.loads(state.read_text())
     scope = data["scope"]
     traces = scope["traces"]
-    ok = any(t["visible"] >= 2 and max(abs(t["max"]), abs(t["min"])) > 1e-6 for t in traces)
+    # CH1 is the input when there is one. A moving input alone must not pass.
+    outputs = traces[1:] if len(traces) > 1 else traces
+    ok = any(t["visible"] >= 2 and max(abs(t["max"]), abs(t["min"])) > 1e-6 for t in outputs)
+    if name == "Op-Amp Error Sources":
+        # Nulling one stage is the point of the comparison.
+        ok = (len(traces) == 2 and all(t["visible"] >= 2 for t in traces) and
+              abs(traces[0]["min"]) > .1 and abs(traces[1]["max"]) < .001)
+    if name == "BMI: Full Instrument":
+        ok = ok and len(traces) == 2 and 2.8 < traces[1]["min"] < 3.2
+    ok = ok and all(t["visible"] >= 2 for t in traces)
     if name.startswith(("Governor Droop", "50BF Breaker Failure", "Active Bandpass",
                         "Parallel RLC", "CT + 50/51 Overcurrent", "AC-DC Supply")):
         ok = ok and len(traces) >= 2 and traces[1]["pixels"] >= 6 and traces[1]["visible"] > 1
@@ -46,8 +56,8 @@ if __name__ == "__main__":
     catalog = subprocess.run([exe, "--template", "\x01no-such-template\x01"],
                              capture_output=True, text=True)
     names = [s[11:].strip() for s in catalog.stderr.splitlines() if s.startswith("  ") and len(s) > 11]
-    if not names:
-        raise SystemExit("The app returned no template names")
+    if not names or len(set(names)) != len(names):
+        raise SystemExit("Expected a list of distinct template names from the app")
     with ThreadPoolExecutor(args.jobs) as pool:
         rows = list(pool.map(lambda name: inspect(exe, name, args.frame), names))
     args.output.write_text(json.dumps(rows, indent=2, allow_nan=False) + "\n")

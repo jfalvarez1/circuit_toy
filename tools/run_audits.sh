@@ -86,7 +86,7 @@ py_orphans=""
 for f in tools/*.py; do
     [ -f "$f" ] || continue
     case "$f" in
-        tools/spice_run.py) continue ;;   # external corpus runner; classifier checked by cli-smoke
+        tools/spice_run.py|tools/ltspice_review.py) continue ;;   # external corpus and optional LTspice
         tools/copy_file.py|tools/make_media.py) continue ;;   # a file copier and the media script
     esac
     grep -q "$f" "$0" || py_orphans="$py_orphans $f"
@@ -178,7 +178,7 @@ for m in $APP_MODES;   do mine && SEL_APP="$SEL_APP $m"; done
 # the same sequence and the partition is the same one shard_check verifies.
 # edge-gui appears as four units, not one: it launches the app per template and was 2031 s of a
 # 2031 s CI leg on its own. The heaviest unit sets the floor for the whole battery, so it divides.
-PY_GATES="prop-wiring click-wiring key-wiring style-wiring thermal-wiring stamp-wiring stability undo-gui cli-smoke gui-smoke edge-gui.0 edge-gui.1 edge-gui.2 edge-gui.3 svg-audit keys-gui"
+PY_GATES="prop-wiring click-wiring key-wiring style-wiring thermal-wiring stamp-wiring stability undo-gui cli-smoke gui-smoke edge-gui.0 edge-gui.1 edge-gui.2 edge-gui.3 svg-audit keys-gui gallery-outputs"
 SEL_PY=""
 for g in $PY_GATES; do mine && SEL_PY="$SEL_PY $g"; done
 py_sel() { case " $SEL_PY " in *" $1 "*) return 0 ;; esac; return 1; }
@@ -401,6 +401,15 @@ fi
 
 # and one that drives the app itself: delete a part with the tool, press Ctrl+Z, look at the
 # canvas. Everything else about undo is checked by calling the circuit functions directly.
+if py_sel gallery-outputs && command -v python >/dev/null 2>&1; then
+    if python tools/gallery_outputs.py "$APP" --output "$out/gallery.json" > "$out/gallery.log" 2>&1; then
+        printf '[ OK ] gallery-outputs %s\n' "$(tail -n 1 "$out/gallery.log")"
+    else
+        printf '[FAIL] gallery-outputs\n'
+        tail -n 10 "$out/gallery.log"
+        fails=$((fails + 1))
+    fi
+fi
 if py_sel undo-gui && command -v python >/dev/null 2>&1; then
     if python tools/undo_gui.py "$APP" > "$out/undogui.log" 2>&1; then
         printf '[ OK ] %-14s %s

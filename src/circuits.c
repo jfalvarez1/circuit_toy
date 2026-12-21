@@ -14712,7 +14712,9 @@ static int place_bmi_instrument(Circuit *circuit, float x, float y) {
 
     /* the cell, and the sense line that every comparator watches */
     Component *bat = add_comp(circuit, COMP_BATTERY, x + 1180, y + 120, 0);  // +(1180,80) -(1180,160)
-    bat->props.battery.nominal_voltage = 3.0;      /* inside the window, so it starts enabled */
+    /* The comparators see the actual cell voltage. A full cell with a
+       nominal 3 V rating can already be above the 3.20 V cutoff. */
+    component_battery_set_open_circuit(bat, 3.0);
     bat->props.battery.ideal = true;
     int bp = TN(x + 1180, y + 80), bn = TN(x + 1180, y + 160);
     bat->node_ids[0] = bp; bat->node_ids[1] = bn;
@@ -17031,7 +17033,7 @@ static const double template_volt_div[CIRCUIT_TYPE_COUNT] = {
     [CIRCUIT_IV_GROUND_BOUNCE] = 0.5, [CIRCUIT_IV_CROSSTALK] = 0.5, [CIRCUIT_IV_ESD_CLAMP] = 1.0,
     [CIRCUIT_IV_CAP_ENERGY] = 2.0, [CIRCUIT_IV_MILLER] = 0.5,
     [CIRCUIT_IV_SWITCH_CHOICE] = 2.0, [CIRCUIT_IV_INRUSH] = 5, [CIRCUIT_TLINE_REAL] = 0.5,
-    [CIRCUIT_SEVENSEG_TEST] = 1.0, [CIRCUIT_WIRELESS_LINK] = 0.5, [CIRCUIT_BCD_COUNTER] = 1.0, [CIRCUIT_DIGITAL_CLOCK] = 1.0,
+    [CIRCUIT_SEVENSEG_TEST] = 1.0, [CIRCUIT_WIRELESS_LINK] = 0.5, [CIRCUIT_BCD_COUNTER] = 2.0, [CIRCUIT_DIGITAL_CLOCK] = 2.0,
 };
 
 // Demonstration contract per template (see DemoKind in circuits.h)
@@ -17184,7 +17186,7 @@ static const TemplateDemo template_demo[CIRCUIT_TYPE_COUNT] = {
     [CIRCUIT_HW_CUK]           = { DEMO_WAVEFORM, 100e3 },   // settles to the right mean but still ripples: see ROADMAP
     [CIRCUIT_HW_INTERLEAVED]   = { DEMO_DC, 0 },
     [CIRCUIT_HW_PDN]           = { DEMO_DC, 0 },
-    [CIRCUIT_HW_CAPS]          = { DEMO_DC, 0 },
+    [CIRCUIT_HW_CAPS]          = { DEMO_WAVEFORM, 5000 },
     [CIRCUIT_HW_MATCH]         = { DEMO_WAVEFORM, 1e6 },
     [CIRCUIT_HW_REFLECT]       = { DEMO_WAVEFORM, 250e3 },
     [CIRCUIT_HW_LOOP]          = { DEMO_WAVEFORM, 2e3 },
