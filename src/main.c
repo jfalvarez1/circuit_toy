@@ -1976,7 +1976,11 @@ static int scope_pointer_test(void) {
                           range > MAX_PROBES * 36, "wrapped measurement rows count toward scrolling");
             POINTER_CHECK(chip.w >= 66 && ui_handle_click(ui, chip.x+5, chip.y+5, true) == UI_ACTION_SCOPE_CH_SEL+1,
                           "long channel names fit their clickable buttons");
+            ui_handle_motion(ui, chip.x+5, chip.y+5, false);
+            POINTER_CHECK(ui->hover_text[0] && ui->btn_scope_ch[0].hovered, "channel chip has hover feedback");
             ui_scope_controls_scroll(ui, -3);
+            ui_handle_motion(ui, chip.x+5, chip.y-55, false);
+            POINTER_CHECK(!ui->hover_text[0] && !ui->btn_scope_ch[0].hovered, "scrolled controls cannot cover the trace with a tooltip");
             POINTER_CHECK(ui_handle_click(ui, chip.x+5, chip.y-55, true) != UI_ACTION_SCOPE_CH_SEL+1,
                           "offscreen channel buttons cannot intercept the plot");
             ui_scope_controls_scroll(ui, -1000);

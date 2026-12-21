@@ -15,6 +15,7 @@ static PropertyField *ui_prop_slot(UIState *ui);
 #include "input.h"
 #include "circuits.h"
 #include "analysis.h"
+#include "label.h"
 #include "version.h"   /* the version shown under the title */
 /* Last, because it redefines the two SDL colour calls everything draws through. */
 #include "style.h"
@@ -8520,28 +8521,12 @@ int ui_handle_motion(UIState *ui, int x, int y, bool popup_mode) {
         ui->btn_update.hovered = ui->btn_update.bounds.w > 0 && point_in_rect(x, y, &ui->btn_update.bounds);
     }
 
-    // Update oscilloscope button hover states
-    ui->btn_scope_volt_up.hovered = point_in_rect(x, y, &ui->btn_scope_volt_up.bounds);
-    ui->btn_scope_volt_down.hovered = point_in_rect(x, y, &ui->btn_scope_volt_down.bounds);
-    ui->btn_scope_time_up.hovered = point_in_rect(x, y, &ui->btn_scope_time_up.bounds);
-    ui->btn_scope_time_down.hovered = point_in_rect(x, y, &ui->btn_scope_time_down.bounds);
-    ui->btn_scope_trig_mode.hovered = point_in_rect(x, y, &ui->btn_scope_trig_mode.bounds);
-    ui->btn_scope_trig_edge.hovered = point_in_rect(x, y, &ui->btn_scope_trig_edge.bounds);
-    ui->btn_scope_trig_ch.hovered = point_in_rect(x, y, &ui->btn_scope_trig_ch.bounds);
-    ui->btn_scope_trig_up.hovered = point_in_rect(x, y, &ui->btn_scope_trig_up.bounds);
-    ui->btn_scope_trig_down.hovered = point_in_rect(x, y, &ui->btn_scope_trig_down.bounds);
-    ui->btn_scope_mode.hovered = point_in_rect(x, y, &ui->btn_scope_mode.bounds);
-    ui->btn_scope_screenshot.hovered = point_in_rect(x, y, &ui->btn_scope_screenshot.bounds);
-    ui->btn_scope_cursor.hovered = point_in_rect(x, y, &ui->btn_scope_cursor.bounds);
-    ui->btn_scope_fft.hovered = point_in_rect(x, y, &ui->btn_scope_fft.bounds);
-    ui->btn_scope_stack.hovered = point_in_rect(x, y, &ui->btn_scope_stack.bounds);
-    ui->btn_scope_ac.hovered = point_in_rect(x, y, &ui->btn_scope_ac.bounds);
-    ui->btn_scope_fit.hovered = point_in_rect(x, y, &ui->btn_scope_fit.bounds);
-    ui->btn_scope_track.hovered = point_in_rect(x, y, &ui->btn_scope_track.bounds);
-    ui->btn_scope_autoset.hovered = point_in_rect(x, y, &ui->btn_scope_autoset.bounds);
-    ui->btn_bode.hovered = point_in_rect(x, y, &ui->btn_bode.bounds);
-    ui->btn_mc.hovered = point_in_rect(x, y, &ui->btn_mc.bounds);
-    ui->btn_scope_popup.hovered = point_in_rect(x, y, &ui->btn_scope_popup.bounds);
+    // Hit testing, highlights and tooltips must all use the visible part of the controls.
+    bool in_controls = ui->scope_panel_active || (!ui->scope_popped_out && ui_point_in_scope_controls(ui, x, y));
+    Button *sb[SCOPE_BTN_N];
+    scope_button_list(ui, sb);
+    for (int i = 0; i < SCOPE_BTN_N; ++i)
+        sb[i]->hovered = in_controls && sb[i]->bounds.w > 0 && point_in_rect(x, y, &sb[i]->bounds);
     ui->btn_bode_recalc.hovered = ui->show_bode_plot && point_in_rect(x, y, &ui->btn_bode_recalc.bounds);
 
     // Hover tooltip: whichever button or palette item is under the mouse
@@ -8552,9 +8537,8 @@ int ui_handle_motion(UIState *ui, int x, int y, bool popup_mode) {
                          &ui->btn_export_svg, &ui->btn_screenshot, &ui->btn_style, &ui->btn_shot_region, &ui->btn_zoom_out, &ui->btn_zoom_in, &ui->btn_zoom_fit, &ui->btn_import_spice, &ui->btn_paste_netlist, &ui->btn_timestep_up, &ui->btn_timestep_down, &ui->btn_timestep_auto, &ui->btn_update };
         for (unsigned i = 0; i < sizeof tb / sizeof tb[0] && !tip; i++)
             if (!popup_mode && tb[i]->bounds.w > 0 && point_in_rect(x, y, &tb[i]->bounds)) tip = tb[i]->tooltip;
-        Button *sb[SCOPE_BTN_N]; scope_button_list(ui, sb);
         for (int i = 0; i < SCOPE_BTN_N && !tip; i++)
-            if (sb[i]->bounds.w > 0 && point_in_rect(x, y, &sb[i]->bounds)) tip = sb[i]->tooltip;
+            if (sb[i]->hovered) tip = sb[i]->tooltip;
         if (!tip && !popup_mode && x < PALETTE_WIDTH && y >= TOOLBAR_HEIGHT + PALETTE_TOP_H) {
             int ay = y + ui->palette_scroll_offset;
             for (int i = 0; i < ui->num_palette_items && !tip && ui->left_tab == LTAB_PARTS; i++) {
@@ -8708,8 +8692,12 @@ void ui_scope_buttons(UIState *ui, Button *out[]) { scope_button_list(ui, out); 
 
 void ui_render_tooltip(UIState *ui, SDL_Renderer *renderer) {
     if (!ui->hover_text[0] || SDL_GetTicks() - ui->hover_since < 450) return;
-    int len = (int)strlen(ui->hover_text);
-    int w = len * 6 + 12, h = 18;
+    int starts[8], lengths[8];
+    int cols = MIN(64, (ui->window_width - 20) / 8);
+    int rows = label_wrap(ui->hover_text, cols, starts, lengths, 8);
+    int widest = 0;
+    for (int i = 0; i < rows; ++i) widest = MAX(widest, lengths[i]);
+    int w = widest * 8 + 12, h = 18 + (rows - 1) * 12;
     int tx = ui->hover_x + 14, ty = ui->hover_y + 18;
     if (tx + w > ui->window_width - 4) tx = ui->window_width - 4 - w;
     if (ty + h > ui->window_height - 4) ty = ui->hover_y - h - 6;
@@ -8720,7 +8708,11 @@ void ui_render_tooltip(UIState *ui, SDL_Renderer *renderer) {
     SDL_SetRenderDrawColor(renderer, SYNTH_CYAN, 0xff);
     SDL_RenderDrawRect(renderer, &box);
     SDL_SetRenderDrawColor(renderer, SYNTH_TEXT, 0xff);
-    ui_draw_text(renderer, ui->hover_text, tx + 6, ty + 5);
+    for (int i = 0; i < rows; ++i) {
+        char line[65];
+        snprintf(line, sizeof line, "%.*s", lengths[i], ui->hover_text + starts[i]);
+        ui_draw_text(renderer, line, tx + 6, ty + 5 + i * 12);
+    }
 }
 
 // Voltage readout with kV/mV scaling (scope channel and measurement rows)
@@ -9434,6 +9426,8 @@ void ui_scope_controls_scroll(UIState *ui, int direction) {
     int max_scroll = ui->scope_controls_content_height - ui->scope_controls_visible_height;
     if (max_scroll < 0) max_scroll = 0;
 
+    if (direction && ui_point_in_scope_controls(ui, ui->hover_x, ui->hover_y))
+        ui->hover_text[0] = 0;
     ui->scope_controls_scroll -= direction * 20;  // 20px per scroll tick
 
     if (ui->scope_controls_scroll < 0) ui->scope_controls_scroll = 0;
