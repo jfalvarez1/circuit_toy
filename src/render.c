@@ -5369,6 +5369,39 @@ void render_heatmap_overlay(RenderContext *ctx, Component *comp) {
     render_draw_text_small(ctx, temp_str, sx - 15, sy, text_color);
 }
 
+/* Tooltip text belongs to the screen. Anchor the box inside the visible canvas,
+   even when the scope divider has moved or the circuit is at overview zoom. */
+static void render_meter_tooltip(RenderContext *ctx, int sx, int sy, const char *volts, const char *amps) {
+    const Rect canvas = ctx->canvas_rect;
+    if (sx < canvas.x || sx >= canvas.x + canvas.w || sy < canvas.y || sy >= canvas.y + canvas.h) return;
+    const int pad = 6, pitch = 16, px = 10;
+    int cols = (int)strlen(volts);
+    if (amps) cols = MAX(cols, (int)strlen(amps));
+    int w = cols * px + 2 * pad, h = px + (amps ? pitch : 0) + 2 * pad;
+    if (w > canvas.w || h > canvas.h) return;
+    int x = sx + 15, y = sy - h - 5;
+    if (x + w > canvas.x + canvas.w) x = sx - w - 5;
+    if (y < canvas.y) y = sy + 20;
+    x = CLAMP(x, canvas.x, canvas.x + canvas.w - w);
+    y = CLAMP(y, canvas.y, canvas.y + canvas.h - h);
+
+    SDL_BlendMode mode;
+    SDL_GetRenderDrawBlendMode(ctx->renderer, &mode);
+    SDL_SetRenderDrawBlendMode(ctx->renderer, SDL_BLENDMODE_BLEND);
+    SDL_Rect box = {x, y, w, h};
+    SDL_SetRenderDrawColor(ctx->renderer, 30, 30, 40, 240);
+    SDL_RenderFillRect(ctx->renderer, &box);
+    SDL_SetRenderDrawColor(ctx->renderer, 0, 200, 255, 255);
+    SDL_RenderDrawRect(ctx->renderer, &box);
+    SDL_SetRenderDrawBlendMode(ctx->renderer, mode);
+    const Color colors[] = {{0, 255, 200, 255}, {255, 200, 0, 255}};
+    for (int line = 0; line < (amps ? 2 : 1); line++) {
+        int cx = x + pad;
+        for (const char *p = line ? amps : volts; *p; ++p)
+            cx += font_draw_char(ctx, *p, cx, y + pad + line * pitch, px, colors[line]);
+    }
+}
+
 // Render node voltage tooltip near cursor
 void render_node_voltage_tooltip(RenderContext *ctx, int screen_x, int screen_y, double voltage) {
     if (!ctx) return;
@@ -5382,41 +5415,12 @@ void render_node_voltage_tooltip(RenderContext *ctx, int screen_x, int screen_y,
     } else if (fabs(voltage) >= 0.001) {
         snprintf(voltage_str, sizeof(voltage_str), "%.2f mV", voltage * 1000.0);
     } else if (fabs(voltage) >= 0.000001) {
-        snprintf(voltage_str, sizeof(voltage_str), "%.2f µV", voltage * 1000000.0);
+        snprintf(voltage_str, sizeof(voltage_str), "%.2f uV", voltage * 1000000.0);
     } else {
         snprintf(voltage_str, sizeof(voltage_str), "%.3f V", voltage);
     }
 
-    // Calculate tooltip dimensions
-    int text_width = strlen(voltage_str) * 7;  // Approximate character width
-    int text_height = 14;
-    int padding = 6;
-    int tooltip_w = text_width + padding * 2;
-    int tooltip_h = text_height + padding * 2;
-
-    // Position tooltip above and to the right of cursor
-    int tooltip_x = screen_x + 15;
-    int tooltip_y = screen_y - tooltip_h - 5;
-
-    // Keep tooltip on screen
-    if (tooltip_x + tooltip_w > 1920) tooltip_x = screen_x - tooltip_w - 5;
-    if (tooltip_y < 0) tooltip_y = screen_y + 20;
-
-    // Draw tooltip background with semi-transparent dark fill
-    SDL_SetRenderDrawBlendMode(ctx->renderer, SDL_BLENDMODE_BLEND);
-
-    // Dark background
-    SDL_SetRenderDrawColor(ctx->renderer, 30, 30, 40, 230);
-    SDL_Rect bg_rect = {tooltip_x, tooltip_y, tooltip_w, tooltip_h};
-    SDL_RenderFillRect(ctx->renderer, &bg_rect);
-
-    // Cyan border (matches circuit theme)
-    SDL_SetRenderDrawColor(ctx->renderer, 0, 200, 255, 255);
-    SDL_RenderDrawRect(ctx->renderer, &bg_rect);
-
-    // Draw voltage text
-    Color text_color = {0, 255, 200, 255};  // Cyan-green for visibility
-    render_draw_text_small(ctx, voltage_str, tooltip_x + padding, tooltip_y + padding, text_color);
+    render_meter_tooltip(ctx, screen_x, screen_y, voltage_str, NULL);
 }
 
 // Render component tooltip showing voltage drop and current
@@ -5452,40 +5456,5 @@ void render_component_tooltip(RenderContext *ctx, int screen_x, int screen_y, do
         snprintf(current_str, sizeof(current_str), "I: %.3f A", current);
     }
 
-    // Calculate tooltip dimensions (two lines)
-    int text_width1 = strlen(voltage_str) * 7;
-    int text_width2 = strlen(current_str) * 7;
-    int text_width = (text_width1 > text_width2) ? text_width1 : text_width2;
-    int line_height = 14;
-    int padding = 6;
-    int tooltip_w = text_width + padding * 2;
-    int tooltip_h = line_height * 2 + padding * 2 + 2;  // 2 lines + spacing
-
-    // Position tooltip above and to the right of cursor
-    int tooltip_x = screen_x + 15;
-    int tooltip_y = screen_y - tooltip_h - 5;
-
-    // Keep tooltip on screen
-    if (tooltip_x + tooltip_w > 1920) tooltip_x = screen_x - tooltip_w - 5;
-    if (tooltip_y < 0) tooltip_y = screen_y + 20;
-
-    // Draw tooltip background with semi-transparent dark fill
-    SDL_SetRenderDrawBlendMode(ctx->renderer, SDL_BLENDMODE_BLEND);
-
-    // Dark background
-    SDL_SetRenderDrawColor(ctx->renderer, 30, 30, 40, 230);
-    SDL_Rect bg_rect = {tooltip_x, tooltip_y, tooltip_w, tooltip_h};
-    SDL_RenderFillRect(ctx->renderer, &bg_rect);
-
-    // Cyan border (matches circuit theme)
-    SDL_SetRenderDrawColor(ctx->renderer, 0, 200, 255, 255);
-    SDL_RenderDrawRect(ctx->renderer, &bg_rect);
-
-    // Draw voltage text (first line)
-    Color voltage_color = {0, 255, 200, 255};  // Cyan-green for voltage
-    render_draw_text_small(ctx, voltage_str, tooltip_x + padding, tooltip_y + padding, voltage_color);
-
-    // Draw current text (second line)
-    Color current_color = {255, 200, 0, 255};  // Yellow-orange for current
-    render_draw_text_small(ctx, current_str, tooltip_x + padding, tooltip_y + padding + line_height + 2, current_color);
+    render_meter_tooltip(ctx, screen_x, screen_y, voltage_str, current_str);
 }

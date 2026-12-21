@@ -1998,6 +1998,37 @@ static int scope_pointer_test(void) {
                           "scrolling back restores the original button positions");
             free(analysis);
         }
+
+        /* The canvas may end well before the edge of the window. Exercise both
+           tooltip types against the upper right corner without a clip to hide spills. */
+        RenderContext *ctx = render_create(ren);
+        POINTER_CHECK(ctx, "tooltip renderer");
+        if (ctx) {
+            ctx->canvas_rect = (Rect){184, 50, 196, 360};
+            for (int component = 0; component < 2; ++component) {
+                int reference = 0;
+                for (int level = 0; level < 2; ++level) {
+                    ctx->zoom = level ? MAX_ZOOM : MIN_ZOOM;
+                    SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
+                    SDL_RenderClear(ren);
+                    if (component) render_component_tooltip(ctx, 378, 51, -0.004, 0.00001);
+                    else render_node_voltage_tooltip(ctx, 378, 51, 0.00012);
+                    SDL_RenderPresent(ren);
+                    int lit = 0, spill = 0;
+                    for (int y = 0; y < surface->h; y++) for (int x = 0; x < surface->w; x++) {
+                        Uint32 pixel; Uint8 red, green, blue;
+                        memcpy(&pixel, (Uint8 *)surface->pixels + y * surface->pitch + x * 4, 4);
+                        SDL_GetRGB(pixel, surface->format, &red, &green, &blue);
+                        if ((red || green || blue) && (x < 184 || x >= 380 || y < 50 || y >= 410)) spill++;
+                        if (green > 210 || red > 180) lit++;
+                    }
+                    if (!level) reference = lit;
+                    POINTER_CHECK(!spill && lit > 10 && lit == reference,
+                                  "voltage and current text stays inside the canvas at either zoom limit");
+                }
+            }
+            render_free(ctx);
+        }
     }
     free(sim);
     destroy_test_renderer(ren);
