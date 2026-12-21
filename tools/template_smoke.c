@@ -7489,6 +7489,29 @@ static int netlist_test(void) {
         if (c) circuit_free(c);
     }
 
+    {
+        total++;
+        Circuit *c = circuit_create();
+        char err[160] = "";
+        int placed = c ? netlist_build(c,
+            "V1 a 0 DC 2.5 SIN(2.5 1.5 100) AC 1.5\nV2 b 0 TRI(0 1 1k)\n"
+            "V3 c 0 DC 1 SIN(2 1 1k)\n", err, sizeof err) : 0;
+        Simulation *sim = placed == 3 ? simulation_create(c) : NULL;
+        bool ok = sim && strstr(err, "skipped 1 line") && simulation_dc_analysis(sim);
+        if (ok) {
+            simulation_set_time_step(sim, 1e-6);
+            for (int step = 0; ok && step <= 500; step++) ok = simulation_step(sim);
+            Node *a = circuit_get_node(c, c->components[0]->node_ids[0]);
+            Node *b = circuit_get_node(c, c->components[1]->node_ids[0]);
+            ok = ok && a && b && fabs(a->voltage - (2.5 + 1.5 * sin(M_PI / 10))) < 1e-6 &&
+                 fabs(b->voltage - 1) < 1e-6;
+        }
+        printf("%s netlist DC plus SIN and triangle at 500 us\n", ok ? " OK " : "FAIL");
+        if (!ok) fails++;
+        if (sim) simulation_free(sim);
+        if (c) circuit_free(c);
+    }
+
     /* An AC current source has a nonzero DC offset. Readback must use t=0 at the
        operating point, then the accepted step's start time during the transient. */
     {

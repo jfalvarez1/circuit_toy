@@ -227,6 +227,24 @@ int netlist_build(Circuit *circuit, const char *text, char *err, size_t err_size
             }
         }
 
+        /* The course exports DC x SIN(x amplitude frequency) AC amplitude.
+           One offset represents both analyses only when the offsets agree. */
+        int wave = kind == 'V' && nt >= 6 && !_stricmp(tok[3], "DC") ? 5 : 3;
+        double offset = 0, amplitude = 0, frequency = 1000;
+        if (kind == 'V' && nt > wave && (!_stricmp(tok[wave], "SIN") || !_stricmp(tok[wave], "TRI"))) {
+            bool tri = !_stricmp(tok[wave], "TRI");
+            double dc = 0;
+            if (nt <= wave + 2 || !nl_value(tok[wave + 1], &offset) ||
+                !nl_value(tok[wave + 2], &amplitude) ||
+                (nt > wave + 3 && !nl_value(tok[wave + 3], &frequency)) ||
+                !isfinite(offset) || !isfinite(amplitude) || !isfinite(frequency) || frequency <= 0 ||
+                (wave == 5 && (!nl_value(tok[4], &dc) || dc != (tri ? offset - amplitude : offset)))) {
+                skipped++;
+                if (!first_bad[0]) snprintf(first_bad, sizeof first_bad, "%s", tok[0]);
+                continue;
+            }
+            ty = tri ? COMP_TRIANGLE_WAVE : COMP_AC_VOLTAGE;
+        }
         double pulse[7];
         if (kind == 'I' && model && !_stricmp(model, "PULSE")) {
             bool valid = nt == 11;
@@ -431,20 +449,15 @@ int netlist_build(Circuit *circuit, const char *text, char *err, size_t err_size
                 break;
             }
             case 'V': {
-                /* DC 5 | 5 | SIN(off amp freq) | PULSE(v1 v2 td tr tf pw per) | AC 1 */
                 const char *w = model ? model : "0";
-                if (!_stricmp(w, "SIN") && nt >= 6) {
-                    circuit_delete_component(circuit, p->id);
-                    p = component_create(COMP_AC_VOLTAGE, px, py);
-                    if (!p || circuit_add_component(circuit, p) < 0) { if (p) component_free(p); skipped++; continue; }
-                    snprintf(p->label, sizeof p->label, "%s", tok[0]);
-                    nl_set_net(circuit, p, 0, tok[1]); nl_set_net(circuit, p, 1, tok[2]);
-                    double off = 0, amp = 0, f = 1000;
-                    nl_value(tok[4], &off); nl_value(tok[5], &amp);
-                    if (nt >= 7) nl_value(tok[6], &f);
-                    p->props.ac_voltage.offset = off;
-                    p->props.ac_voltage.amplitude = amp;
-                    p->props.ac_voltage.frequency = f;
+                if (ty == COMP_AC_VOLTAGE) {
+                    p->props.ac_voltage.offset = offset;
+                    p->props.ac_voltage.amplitude = amplitude;
+                    p->props.ac_voltage.frequency = frequency;
+                } else if (ty == COMP_TRIANGLE_WAVE) {
+                    p->props.triangle_wave.offset = offset;
+                    p->props.triangle_wave.amplitude = amplitude;
+                    p->props.triangle_wave.frequency = frequency;
                 } else if (!_stricmp(w, "PULSE") && nt >= 6) {
                     circuit_delete_component(circuit, p->id);
                     p = component_create(COMP_PULSE_SOURCE, px, py);
