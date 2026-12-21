@@ -93,9 +93,11 @@ with tempfile.TemporaryDirectory() as tmp:
         ("an edit leaves something to undo", "~d", [PAUSE, A_PART],
          lambda s: s["undo_depth"] > 0),
         ("Ctrl+A then Delete empties the canvas", "~a#", [PAUSE],
-         lambda s: s["components"] == 0),
+         lambda s: all(s[k] == 0 for k in ("components", "wires", "nodes", "probes", "selected_count"))),
         ("...and one Ctrl+Z brings all of it back", "~a#~z", [PAUSE],
-         lambda s: s["components"] == base["components"]),
+         lambda s: all(s[k] == base[k] for k in ("components", "wires", "nodes", "probes"))),
+        ("Ctrl+Y clears the entire selection again", "~a#~z~y", [PAUSE],
+         lambda s: all(s[k] == 0 for k in ("components", "wires", "nodes", "probes"))),
     ]
 
     for label, keys, clicks, ok in checks:

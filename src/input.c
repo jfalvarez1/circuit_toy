@@ -21,6 +21,12 @@ void input_init(InputState *input) {
     input->multi_selected_count = 0;
 }
 
+// The highlighted items and the input pointers are a single selection.
+static void clear_selection(InputState *input, Circuit *circuit) {
+    circuit_deselect_all(circuit);
+    input_forget_circuit(input);
+}
+
 // Helper to find wire near a point
 static int find_wire_at(Circuit *circuit, float wx, float wy, float threshold) {
     if (!circuit) return -1;
@@ -405,20 +411,7 @@ bool input_handle_event(InputState *input, SDL_Event *event,
 
                             // Check if click is within 15 units of the probe body
                             if (dist_sq < 15 * 15) {
-                                // Clear previous selections
-                                if (input->selected_component) {
-                                    input->selected_component->selected = false;
-                                    input->selected_component = NULL;
-                                }
-                                if (input->selected_wire_idx >= 0 && input->selected_wire_idx < circuit->num_wires) {
-                                    circuit->wires[input->selected_wire_idx].selected = false;
-                                }
-                                input->selected_wire_idx = -1;
-                                // Clear previous probe selection
-                                if (input->selected_probe_idx >= 0 && input->selected_probe_idx < circuit->num_probes) {
-                                    circuit->probes[input->selected_probe_idx].selected = false;
-                                }
-                                input->multi_selected_count = 0;
+                                clear_selection(input, circuit);
                                 // Clear any property editing mode
                                 input->editing_property = false;
 
@@ -461,21 +454,7 @@ bool input_handle_event(InputState *input, SDL_Event *event,
                                     ui_open_subcircuit_view(ui, comp->props.subcircuit.def_id);
                                     break;
                                 }
-                                // Clear previous selections
-                                if (input->selected_component && input->selected_component != comp) {
-                                    input->selected_component->selected = false;
-                                }
-                                // Clear wire selection
-                                if (input->selected_wire_idx >= 0 && input->selected_wire_idx < circuit->num_wires) {
-                                    circuit->wires[input->selected_wire_idx].selected = false;
-                                }
-                                input->selected_wire_idx = -1;
-                                // Clear probe selection
-                                if (input->selected_probe_idx >= 0 && input->selected_probe_idx < circuit->num_probes) {
-                                    circuit->probes[input->selected_probe_idx].selected = false;
-                                }
-                                input->selected_probe_idx = -1;
-                                input->multi_selected_count = 0;
+                                clear_selection(input, circuit);
 
                                 // Check if this is a switch component and simulation is running
                                 // If so, toggle the switch state instead of starting a drag
@@ -581,50 +560,13 @@ bool input_handle_event(InputState *input, SDL_Event *event,
                                         break;
                                     }
 
-                                    // Single-click: select wire
-                                    // Clear previous selections
-                                    if (input->selected_component) {
-                                        input->selected_component->selected = false;
-                                        input->selected_component = NULL;
-                                    }
-                                    // Clear previous wire selection
-                                    if (input->selected_wire_idx >= 0 && input->selected_wire_idx < circuit->num_wires) {
-                                        circuit->wires[input->selected_wire_idx].selected = false;
-                                    }
-                                    // Clear probe selection
-                                    if (input->selected_probe_idx >= 0 && input->selected_probe_idx < circuit->num_probes) {
-                                        circuit->probes[input->selected_probe_idx].selected = false;
-                                    }
-                                    input->selected_probe_idx = -1;
-                                    input->multi_selected_count = 0;
+                                    clear_selection(input, circuit);
 
                                     input->selected_wire_idx = wire_idx;
                                     circuit->wires[wire_idx].selected = true;
                                     ui_set_status(ui, "Wire selected - Delete to remove, double-click to split");
                                 } else {
-                                    // Empty space - start box selection or deselect
-                                    if (input->selected_component) {
-                                        input->selected_component->selected = false;
-                                        input->selected_component = NULL;
-                                    }
-                                    // Clear wire selection
-                                    if (input->selected_wire_idx >= 0 && input->selected_wire_idx < circuit->num_wires) {
-                                        circuit->wires[input->selected_wire_idx].selected = false;
-                                    }
-                                    input->selected_wire_idx = -1;
-                                    // Clear probe selection
-                                    if (input->selected_probe_idx >= 0 && input->selected_probe_idx < circuit->num_probes) {
-                                        circuit->probes[input->selected_probe_idx].selected = false;
-                                    }
-                                    input->selected_probe_idx = -1;
-
-                                    // Clear multi-selection
-                                    for (int i = 0; i < input->multi_selected_count; i++) {
-                                        if (input->multi_selected[i]) {
-                                            input->multi_selected[i]->selected = false;
-                                        }
-                                    }
-                                    input->multi_selected_count = 0;
+                                    clear_selection(input, circuit);
 
                                     // Start box selection
                                     input->box_selecting = true;
@@ -704,13 +646,8 @@ bool input_handle_event(InputState *input, SDL_Event *event,
                             if (end_node_id != input->wire_start_node) {
                                 int wire_id = circuit_add_wire(circuit, input->wire_start_node, end_node_id);
                                 if (wire_id >= 0) {
-                                    // Push undo action for wire placement
-                                    UndoAction *action = &circuit->undo_stack[circuit->undo_count++];
-                                    action->type = UNDO_ADD_WIRE;
-                                    action->id = wire_id;
-                                    action->wire_start = input->wire_start_node;
-                                    action->wire_end = end_node_id;
-                                    action->component_backup = NULL;
+                                    circuit_push_undo(circuit, UNDO_ADD_WIRE, wire_id, NULL,
+                                                      input->wire_start_node, end_node_id);
                                 }
                                 ui_set_status(ui, "Wire connected (Ctrl+Z to undo)");
                             }
@@ -728,9 +665,7 @@ bool input_handle_event(InputState *input, SDL_Event *event,
                         // Delete component
                         Component *comp = circuit_find_component_at(circuit, wx, wy);
                         if (comp) {
-                            if (input->selected_component == comp) {
-                                input->selected_component = NULL;
-                            }
+                            clear_selection(input, circuit);
                             circuit_delete_component(circuit, comp->id);
                             ui_set_status(ui, "Component deleted (Ctrl+Z to undo)");
                             break;
@@ -739,6 +674,7 @@ bool input_handle_event(InputState *input, SDL_Event *event,
                         // Delete wire
                         Wire *wire = circuit_find_wire_at(circuit, wx, wy, 5);
                         if (wire) {
+                            clear_selection(input, circuit);
                             circuit_delete_wire(circuit, wire->id);
                             ui_set_status(ui, "Wire deleted (Ctrl+Z to undo)");
                         }
@@ -751,8 +687,7 @@ bool input_handle_event(InputState *input, SDL_Event *event,
                         {
                             int hit = probe_hit_index(circuit, wx, wy);
                             if (hit >= 0) {
-                                if (input->selected_probe_idx == hit) input->selected_probe_idx = -1;
-                                input->dragging_probe_idx = -1;
+                                clear_selection(input, circuit);
                                 circuit_delete_probe(circuit, circuit->probes[hit].id);
                                 ui_set_status(ui, "Probe removed (probe tool toggles; Select tool + Delete also works)");
                                 break;
@@ -901,7 +836,7 @@ bool input_handle_event(InputState *input, SDL_Event *event,
                         int wire_selected_count = 0;
 
                         // Find components within box
-                        for (int i = 0; i < circuit->num_components && input->multi_selected_count < 64; i++) {
+                        for (int i = 0; i < circuit->num_components; i++) {
                             Component *comp = circuit->components[i];
                             // Check if component center is within box
                             if (comp->x >= min_x && comp->x <= max_x &&
@@ -928,16 +863,18 @@ bool input_handle_event(InputState *input, SDL_Event *event,
                             }
                         }
 
-                        if (input->multi_selected_count > 0 || wire_selected_count > 0) {
+                        // Select by contact point. The handle can extend beyond the box.
+                        int probes = 0;
+                        for (int i = 0; i < circuit->num_probes; i++) {
+                            Probe *p = &circuit->probes[i];
+                            p->selected = p->x >= min_x && p->x <= max_x &&
+                                          p->y >= min_y && p->y <= max_y;
+                            if (p->selected) probes++;
+                        }
+                        if (input->multi_selected_count || wire_selected_count || probes) {
                             char msg[128];
-                            if (input->multi_selected_count > 0 && wire_selected_count > 0) {
-                                snprintf(msg, sizeof(msg), "Selected %d components, %d wires - Delete to remove",
-                                         input->multi_selected_count, wire_selected_count);
-                            } else if (input->multi_selected_count > 0) {
-                                snprintf(msg, sizeof(msg), "Selected %d components - Delete to remove", input->multi_selected_count);
-                            } else {
-                                snprintf(msg, sizeof(msg), "Selected %d wires - Delete to remove", wire_selected_count);
-                            }
+                            snprintf(msg, sizeof msg, "Selected %d parts, %d wires, %d probes",
+                                     input->multi_selected_count, wire_selected_count, probes);
                             ui_set_status(ui, msg);
                         }
                     }
@@ -1502,7 +1439,7 @@ void input_handle_key(InputState *input, SDL_Keycode key,
             break;
 
         case SDLK_ESCAPE:
-            input_cancel_action(input);
+            clear_selection(input, circuit);
             input_set_tool(input, TOOL_SELECT);
             break;
 
@@ -1649,38 +1586,22 @@ void input_handle_key(InputState *input, SDL_Keycode key,
             break;
 
         case SDLK_a:
-            if (ctrl) {
-                /* Select All marked every part as selected and nothing acted on it: deleting and
-                   dragging work from the input layer's own list, which a box selection fills and
-                   this did not touch. Ctrl+A then Delete removed nothing at all. Wires are part
-                   of "all" too, and they were never in it. */
+            if (ctrl && circuit) {
+                clear_selection(input, circuit);
                 circuit_select_all(circuit);
-                input->multi_selected_count = 0;
-                int room = (int)(sizeof input->multi_selected / sizeof input->multi_selected[0]);
-                for (int i = 0; i < circuit->num_components && input->multi_selected_count < room; i++)
+                for (int i = 0; i < circuit->num_components; i++)
                     input->multi_selected[input->multi_selected_count++] = circuit->components[i];
-                for (int i = 0; i < circuit->num_wires; i++) circuit->wires[i].selected = true;
-                input->selected_component = NULL;
             }
             break;
 
         case SDLK_z:
-            if (ctrl && shift) {
-                // Ctrl+Shift+Z = Redo
-                circuit_redo(circuit);
-                input->selected_component = NULL;
-            } else if (ctrl) {
-                // Ctrl+Z = Undo
-                circuit_undo(circuit);
-                input->selected_component = NULL;
-            }
-            break;
-
         case SDLK_y:
             if (ctrl) {
-                // Ctrl+Y = Redo
-                circuit_redo(circuit);
-                input->selected_component = NULL;
+                // Undo can replace every object referenced by the current selection.
+                clear_selection(input, circuit);
+                if (key == SDLK_y || shift) circuit_redo(circuit);
+                else circuit_undo(circuit);
+                circuit_deselect_all(circuit);
             }
             break;
 
@@ -1891,6 +1812,8 @@ void input_cancel_action(InputState *input) {
 
     input->drawing_wire = false;
     input->is_dragging = false;
+    input->is_multi_dragging = false;
+    input->dragging_probe_idx = -1;
     input->dragging_component = NULL;
     input->box_selecting = false;
 }
@@ -1910,7 +1833,8 @@ void input_forget_circuit(InputState *input) {
     if (!input) return;
     input_cancel_action(input);
     input->selected_component = NULL;
-    for (int i = 0; i < 64; i++) input->multi_selected[i] = NULL;
+    input->selected_wire_idx = -1;
+    memset(input->multi_selected, 0, sizeof input->multi_selected);
     input->multi_selected_count = 0;
     input->selected_probe_idx = -1;
     input->editing_property = false;
@@ -1919,63 +1843,48 @@ void input_forget_circuit(InputState *input) {
 
 void input_delete_selected(InputState *input, Circuit *circuit) {
     if (!input || !circuit) return;
-
-    // Check if there are any wires selected (from box selection)
-    int wires_to_delete = 0;
+    int parts = input->multi_selected_count;
+    if (!parts && input->selected_component) input->multi_selected[parts++] = input->selected_component;
+    int wires = 0, probes = 0;
     for (int i = 0; i < circuit->num_wires; i++) {
-        if (circuit->wires[i].selected) wires_to_delete++;
+        if (i == input->selected_wire_idx) circuit->wires[i].selected = true;
+        if (circuit->wires[i].selected) wires++;
+    }
+    for (int i = 0; i < circuit->num_probes; i++) {
+        if (i == input->selected_probe_idx) circuit->probes[i].selected = true;
+        if (circuit->probes[i].selected) probes++;
+    }
+    if (!parts && !wires && !probes) return;
+
+    // Deleting an entire template should undo exactly like Clear, including
+    // named nets and probe connections that cannot be inferred from geometry.
+    if (probes && parts == circuit->num_components && wires == circuit->num_wires &&
+        probes == circuit->num_probes && circuit_push_snapshot_undo(circuit)) {
+        input_forget_circuit(input);
+        circuit_clear_after_snapshot(circuit);
+        return;
     }
 
-    // Delete multi-selected components and wires (from box selection)
-    if (input->multi_selected_count > 0 || wires_to_delete > 0) {
-        /* Deleting a selection is one thing the user did, so it is one thing to undo. Each
-           part and wire still records itself; the batch is what makes a single Ctrl+Z bring
-           the whole selection back instead of one piece per press. */
-        circuit_undo_batch_begin(circuit);
-
-        // Delete multi-selected components
-        for (int i = 0; i < input->multi_selected_count; i++) {
-            if (input->multi_selected[i]) {
-                circuit_delete_component(circuit, input->multi_selected[i]->id);
-            }
+    // Record probes first so undo restores their terminals before the probes.
+    // Removing in reverse order also keeps the unprocessed channel ids stable.
+    circuit_undo_batch_begin(circuit);
+    for (int i = circuit->num_probes - 1; i >= 0; i--) {
+        Probe *p = &circuit->probes[i];
+        if (p->selected) {
+            p->selected = false;
+            circuit_delete_probe(circuit, p->id);
         }
-        input->multi_selected_count = 0;
-        input->selected_component = NULL;
-
-        // Delete all selected wires (iterate backwards to avoid index shifting)
-        for (int i = circuit->num_wires - 1; i >= 0; i--) {
-            if (circuit->wires[i].selected) {
-                circuit_delete_wire(circuit, circuit->wires[i].id);
-            }
-        }
-        input->selected_wire_idx = -1;
-        circuit_undo_batch_end(circuit);
-        return;
     }
-
-    // Delete single selected component
-    if (input->selected_component) {
-        circuit_delete_component(circuit, input->selected_component->id);
-        input->selected_component = NULL;
-        return;
+    for (int i = 0; i < parts; i++) {
+        Component *c = input->multi_selected[i];
+        if (!c) continue;
+        c->selected = false;
+        circuit_delete_component(circuit, c->id);
     }
-
-    // Delete single selected wire (by index)
-    if (input->selected_wire_idx >= 0 && input->selected_wire_idx < circuit->num_wires) {
-        circuit->wires[input->selected_wire_idx].selected = false;
-        int wire_id = circuit->wires[input->selected_wire_idx].id;
-        circuit_delete_wire(circuit, wire_id);
-        input->selected_wire_idx = -1;
-        return;
-    }
-
-    // Delete selected probe
-    if (input->selected_probe_idx >= 0 && input->selected_probe_idx < circuit->num_probes) {
-        circuit->probes[input->selected_probe_idx].selected = false;
-        int probe_id = circuit->probes[input->selected_probe_idx].id;
-        circuit_delete_probe(circuit, probe_id);
-        input->selected_probe_idx = -1;
-    }
+    for (int i = circuit->num_wires - 1; i >= 0; i--)
+        if (circuit->wires[i].selected) circuit_delete_wire(circuit, circuit->wires[i].id);
+    circuit_undo_batch_end(circuit);
+    input_forget_circuit(input);
 }
 
 void input_copy(InputState *input, Circuit *circuit) {
@@ -1988,7 +1897,7 @@ void input_cut(InputState *input, Circuit *circuit) {
     if (!input || !circuit || !input->selected_component) return;
 
     circuit_cut_component(circuit, input->selected_component);
-    input->selected_component = NULL;
+    clear_selection(input, circuit);
 }
 
 void input_paste(InputState *input, Circuit *circuit, RenderContext *render) {
@@ -2012,10 +1921,7 @@ void input_paste(InputState *input, Circuit *circuit, RenderContext *render) {
     Component *pasted = circuit_paste_component(circuit, snapped_x, snapped_y);
     if (pasted) {
         circuit_push_undo(circuit, UNDO_ADD_COMPONENT, pasted->id, NULL, 0, 0);
-        // Deselect previous and select pasted
-        if (input->selected_component) {
-            input->selected_component->selected = false;
-        }
+        clear_selection(input, circuit);
         pasted->selected = true;
         input->selected_component = pasted;
     }
@@ -2027,7 +1933,7 @@ void input_duplicate(InputState *input, Circuit *circuit) {
     Component *dup = circuit_duplicate_component(circuit, input->selected_component);
     if (dup) {
         circuit_push_undo(circuit, UNDO_ADD_COMPONENT, dup->id, NULL, 0, 0);
-        input->selected_component->selected = false;
+        clear_selection(input, circuit);
         dup->selected = true;
         input->selected_component = dup;
     }

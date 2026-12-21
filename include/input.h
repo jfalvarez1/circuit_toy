@@ -275,8 +275,8 @@ typedef struct InputState {
 
     // Multi-selection drag state
     bool is_multi_dragging;                   // Currently dragging multiple components
-    float multi_drag_start_x[64];             // Initial X positions for undo
-    float multi_drag_start_y[64];             // Initial Y positions for undo
+    float multi_drag_start_x[MAX_COMPONENTS];             // Initial X positions for undo
+    float multi_drag_start_y[MAX_COMPONENTS];             // Initial Y positions for undo
     float multi_drag_ref_x, multi_drag_ref_y; // Reference point (initial mouse position)
 
     // Wire drawing
@@ -292,7 +292,7 @@ typedef struct InputState {
     bool box_selecting;             // Currently doing box selection
     float box_start_x, box_start_y; // Box selection start in world coords
     float box_end_x, box_end_y;     // Box selection end in world coords
-    Component *multi_selected[64];  // Array of multi-selected components
+    Component *multi_selected[MAX_COMPONENTS];  // Array of multi-selected components
     int multi_selected_count;       // Number of multi-selected components
 
     // Probe selection and dragging

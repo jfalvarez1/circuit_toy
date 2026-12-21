@@ -8701,10 +8701,13 @@ void ui_update_measurements(UIState *ui, Simulation *sim, Circuit *circuit) {
 void ui_update_scope_channels(UIState *ui, Circuit *circuit) {
     if (!ui || !circuit) return;
 
-    // Update oscilloscope channels based on probes in circuit
+    int names_changed = ui->scope_num_channels != circuit->num_probes;
     ui->scope_num_channels = circuit->num_probes;
-
-    int names_changed = 0;
+    if (ui->trigger_channel >= ui->scope_num_channels) ui->trigger_channel = 0;
+    if (ui->scope_selected_channel >= ui->scope_num_channels) {
+        ui->scope_selected_channel = 0;
+        ui->scope_scale_all = true;
+    }
     for (int i = 0; i < circuit->num_probes && i < MAX_PROBES; i++) {
         ui->scope_channels[i].enabled = true;
         ui->scope_channels[i].probe_idx = i;
@@ -8721,9 +8724,10 @@ void ui_update_scope_channels(UIState *ui, Circuit *circuit) {
         snprintf(ui->scope_channels[i].name, sizeof ui->scope_channels[i].name, "%s", circuit->probes[i].label);
     }
 
-    // Disable unused channels
+    // Disable unused channels and drop labels left over from deleted probes.
     for (int i = circuit->num_probes; i < MAX_PROBES; i++) {
         ui->scope_channels[i].enabled = false;
+        ui->scope_channels[i].name[0] = 0;
     }
 
     /* The channel chips are sized from these names, but they are laid out in ui_update_layout,

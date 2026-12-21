@@ -248,6 +248,9 @@ void app_shutdown(App *app) {
 
 void app_handle_events(App *app) {
     SDL_Event event;
+    int old_count = app->circuit->num_probes;
+    int old_nodes[MAX_PROBES];
+    for (int i = 0; i < old_count; i++) old_nodes[i] = app->circuit->probes[i].node_id;
 
     while (SDL_PollEvent(&event)) {
         /* SDL reports the pointer in device pixels; every hit test in this program is written
@@ -1910,7 +1913,17 @@ void app_handle_events(App *app) {
         app->input.pending_ui_action = UI_ACTION_NONE;
     }
 
-    // Update oscilloscope channels from probes
+    // Recorded samples are indexed by channel. After a removal, CH2 may
+    // now be the former CH3. Never show its predecessor's trace under its name.
+    bool changed = old_count != app->circuit->num_probes;
+    for (int i = 0; !changed && i < old_count; i++)
+        changed = old_nodes[i] != app->circuit->probes[i].node_id;
+    if (changed) {
+        app->simulation->history_count = app->simulation->history_start = 0;
+        app->ui.scope_view_valid = false;
+        ui_scope_reset_for_template(&app->ui);
+        app->ui.scope_auto_vdiv_pending = app->circuit->num_probes > 0;
+    }
     ui_update_scope_channels(&app->ui, app->circuit);
 }
 

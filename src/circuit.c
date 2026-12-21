@@ -458,9 +458,7 @@ void circuit_cleanup_orphaned_nodes(Circuit *circuit) {
     }
 }
 
-int circuit_add_probe(Circuit *circuit, int node_id, float x, float y) {
-    if (!circuit || circuit->num_probes >= MAX_PROBES) return -1;
-
+Color circuit_probe_color(int channel) {
     static const Color probe_colors[] = {
         {0xff, 0xff, 0x00, 0xff},  // Yellow (CH1)
         {0x00, 0xff, 0xff, 0xff},  // Cyan (CH2)
@@ -471,6 +469,11 @@ int circuit_add_probe(Circuit *circuit, int node_id, float x, float y) {
         {0xff, 0x80, 0x80, 0xff},  // Pink (CH7)
         {0x80, 0xff, 0x80, 0xff},  // Light Green (CH8)
     };
+    return probe_colors[(unsigned)channel % 8];
+}
+
+int circuit_add_probe(Circuit *circuit, int node_id, float x, float y) {
+    if (!circuit || circuit->num_probes >= MAX_PROBES) return -1;
 
     int idx = circuit->num_probes;
     Probe *probe = &circuit->probes[idx];
@@ -478,12 +481,14 @@ int circuit_add_probe(Circuit *circuit, int node_id, float x, float y) {
     probe->node_id = node_id;
     probe->x = x;
     probe->y = y;
-    probe->color = probe_colors[idx % 8];
+    probe->color = circuit_probe_color(idx);
+    probe->selected = false;
     probe->voltage = 0;
     probe->channel_num = idx;
     snprintf(probe->label, sizeof(probe->label), "CH%d", idx + 1);   /* renameable: see probe_label_is_default */
 
     circuit->num_probes++;
+    circuit->modified = true;
     return probe->id;
 }
 
@@ -496,6 +501,8 @@ void circuit_remove_probe(Circuit *circuit, int probe_id) {
                 circuit->probes[j] = circuit->probes[j + 1];
             }
             circuit->num_probes--;
+            circuit->modified = true;
+            memset(&circuit->probes[circuit->num_probes], 0, sizeof(Probe));
             /* Renumber. circuit_add_probe assigns id = num_probes + 1, so ids are index + 1 - an
                invariant the rest of the code relies on and this function used to break. Remove the
                middle of three and the array holds ids 1 and 3; add another and it is given id 3
@@ -1148,6 +1155,8 @@ void circuit_select_all(Circuit *circuit) {
     for (int i = 0; i < circuit->num_components; i++) {
         circuit->components[i]->selected = true;
     }
+    for (int i = 0; i < circuit->num_wires; i++) circuit->wires[i].selected = true;
+    for (int i = 0; i < circuit->num_probes; i++) circuit->probes[i].selected = true;
 }
 
 void circuit_deselect_all(Circuit *circuit) {
@@ -1156,6 +1165,8 @@ void circuit_deselect_all(Circuit *circuit) {
     for (int i = 0; i < circuit->num_components; i++) {
         circuit->components[i]->selected = false;
     }
+    for (int i = 0; i < circuit->num_wires; i++) circuit->wires[i].selected = false;
+    for (int i = 0; i < circuit->num_probes; i++) circuit->probes[i].selected = false;
 }
 
 void circuit_delete_selected(Circuit *circuit) {
@@ -1341,23 +1352,24 @@ static int probe_like(Circuit *circuit, const Probe *p) {
 }
 
 /* Put a recorded probe back on the circuit, name and channel and all. */
-static void circuit_restore_probe(Circuit *circuit, const Probe *p) {
+static void circuit_restore_probe(Circuit *circuit, Probe *p) {
     if (!circuit || !p || circuit->num_probes >= MAX_PROBES) return;
-    /* Only if the node it was watching is still there.
-     *
-     * This put the probe back on its recorded node id whatever had happened to that node since,
-     * so undoing a probe deletion after the node had gone left a probe attached to nothing - a
-     * scope channel reading a net that does not exist. A node carrying a probe cannot be removed
-     * while the probe is on it (see the in-use check above), so the only way to get here is
-     * exactly this one: the probe went first, the node went after it, and then the probe came
-     * back. --session-test found it while unwinding three hundred operations. */
-    if (!circuit_get_node(circuit, p->node_id)) return;
-    int id = circuit_add_probe(circuit, p->node_id, p->x, p->y);
-    if (id <= 0) return;
-    Probe *back = &circuit->probes[circuit->num_probes - 1];
-    int keep_id = back->id;
-    *back = *p;
-    back->id = keep_id;
+    // A wire or terminal restored earlier in this batch can have a fresh id.
+    // Only accept an actual node at the probe tip, never an unrelated nearby net.
+    if (!circuit_get_node(circuit, p->node_id)) {
+        int node = node_nearest(circuit, p->x, p->y, 0.5f);
+        if (node <= 0) return;
+        p->node_id = node;
+    }
+    // Put a removed middle channel back in its original place. Renumbered
+    // neighbours keep their names, colours and position in the scope.
+    int index = p->id - 1;
+    if (index < 0 || index > circuit->num_probes) index = circuit->num_probes;
+    for (int i = circuit->num_probes; i > index; i--) circuit->probes[i] = circuit->probes[i - 1];
+    circuit->probes[index] = *p;
+    circuit->probes[index].selected = false;
+    circuit->num_probes++;
+    for (int i = index; i < circuit->num_probes; i++) circuit->probes[i].id = i + 1;
 }
 
 void circuit_push_edit_undo(Circuit *circuit, Component *comp) {

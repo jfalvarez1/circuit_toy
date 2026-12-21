@@ -252,25 +252,29 @@ bool file_load_circuit(Circuit *circuit, const char *filename) {
         wire->id = circuit->next_wire_id++;
     }
 
-    // Read probe count (if available in file)
+    // Older files may end at the wire table. A full set of eight probes is valid.
     int num_probes = 0;
-    if (fread(&num_probes, sizeof(int), 1, f) == 1 && num_probes > 0 && num_probes < MAX_PROBES) {
-        // Read probes
+    if (fread(&num_probes, sizeof(int), 1, f) == 1) {
+        if (num_probes < 0 || num_probes > MAX_PROBES) {
+            set_error("Invalid probe count");
+            fclose(f);
+            return false;
+        }
         for (int i = 0; i < num_probes; i++) {
-            Probe *probe = &circuit->probes[circuit->num_probes];
-            fread(&probe->id, sizeof(int), 1, f);
-            fread(&probe->node_id, sizeof(int), 1, f);
-            fread(&probe->x, sizeof(float), 1, f);
-            fread(&probe->y, sizeof(float), 1, f);
-            fread(&probe->channel_num, sizeof(int), 1, f);
-            fread(probe->label, 8, 1, f);
-
-            // Set probe color based on channel
-            if (probe->channel_num == 0) probe->color = (Color){0xff, 0xff, 0x00, 0xff};  // Yellow
-            else if (probe->channel_num == 1) probe->color = (Color){0x00, 0xff, 0xff, 0xff};  // Cyan
-            else if (probe->channel_num == 2) probe->color = (Color){0xff, 0x00, 0xff, 0xff};  // Magenta
-            else probe->color = (Color){0xff, 0xff, 0xff, 0xff};  // White
-
+            Probe *probe = &circuit->probes[i];
+            if (fread(&probe->id, sizeof(int), 1, f) != 1 ||
+                fread(&probe->node_id, sizeof(int), 1, f) != 1 ||
+                fread(&probe->x, sizeof(float), 1, f) != 1 ||
+                fread(&probe->y, sizeof(float), 1, f) != 1 ||
+                fread(&probe->channel_num, sizeof(int), 1, f) != 1 ||
+                fread(probe->label, sizeof probe->label, 1, f) != 1) {
+                set_error("Incomplete probe table");
+                fclose(f);
+                return false;
+            }
+            probe->label[sizeof probe->label - 1] = 0;
+            probe->id = i + 1;
+            probe->color = circuit_probe_color(probe->channel_num);
             probe->selected = false;
             circuit->num_probes++;
         }
@@ -960,6 +964,7 @@ bool file_import_json(Circuit *circuit, const char *filename) {
                                     probe->x = x;
                                     probe->y = y;
                                     probe->channel_num = channel;
+                                    probe->color = circuit_probe_color(channel);
                                     strncpy(probe->label, label, 7);
                                     probe->label[7] = '\0';
                                     probe->selected = false;

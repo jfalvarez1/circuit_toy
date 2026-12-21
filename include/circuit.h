@@ -208,6 +208,7 @@ int circuit_split_wire_at(Circuit *circuit, Wire *wire, float x, float y);
 void circuit_cleanup_orphaned_nodes(Circuit *circuit);
 
 // Probe operations
+Color circuit_probe_color(int channel);
 int circuit_add_probe(Circuit *circuit, int node_id, float x, float y);
 void circuit_remove_probe(Circuit *circuit, int probe_id);
 

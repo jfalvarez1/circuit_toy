@@ -1097,6 +1097,90 @@ static int place_test(void) {
         circuit_free(c);
     }
 
+    // Select All must include the last part beyond the old 64-item limit and
+    // every probe, including channel eight. A single undo restores the netlist.
+    {
+        Circuit *c = circuit_create();
+        InputState in;
+        input_init(&in);
+        for (int i = 0; i < 70; i++) {
+            Component *r = component_create(COMP_RESISTOR, 160.0f * i, 0);
+            circuit_add_component(c, r);
+            if (i) circuit_add_wire(c, c->components[i - 1]->node_ids[1], r->node_ids[0]);
+            if (i < MAX_PROBES) circuit_add_probe(c, r->node_ids[0], r->x - 40, 0);
+        }
+        snprintf(c->probes[7].label, sizeof c->probes[7].label, "SENSE");
+        in.ctrl_down = true;
+        input_handle_key(&in, SDLK_a, c, NULL);
+        bool ok = in.multi_selected_count == 70;
+        for (int i = 0; i < MAX_PROBES; i++) ok = ok && c->probes[i].selected;
+        in.ctrl_down = false;
+        input_handle_key(&in, SDLK_BACKSPACE, c, NULL);
+        in.ctrl_down = true;
+        for (int pass = 0; pass < 2 && ok; pass++) {
+            ok = !c->num_probes && !c->num_components && !c->num_wires && !c->num_nodes;
+            input_handle_key(&in, SDLK_z, c, NULL);
+            ok = ok && c->num_probes == MAX_PROBES && c->num_components == 70 &&
+                 c->num_wires == 69 && !strcmp(c->probes[7].label, "SENSE");
+            for (int i = 0; i < MAX_PROBES && ok; i++) {
+                Probe *p = &c->probes[i];
+                Color color = circuit_probe_color(i);
+                ok = !p->selected && p->node_id == c->components[i]->node_ids[0] &&
+                     !memcmp(&p->color, &color, sizeof color);
+            }
+            input_handle_key(&in, SDLK_y, c, NULL);
+        }
+        checks++;
+        if (!ok || c->num_probes || c->num_nodes) {
+            printf("[FAIL] Select All, Backspace and undo with 70 parts and 8 probes\n");
+            fails++;
+        }
+        circuit_free(c);
+    }
+
+    // Drag right-to-left around the middle probe, with and without its part.
+    // The other probes must keep their channels and their nodes.
+    for (int with_part = 0; with_part < 2; with_part++) {
+        Circuit *c = circuit_create();
+        UIState *ui = calloc(1, sizeof *ui);
+        ui_init(ui);
+        InputState in;
+        input_init(&in);
+        for (int i = 0; i < 3; i++) {
+            Component *r = component_create(COMP_RESISTOR, i * 160.0f, 0);
+            circuit_add_component(c, r);
+            circuit_add_probe(c, r->node_ids[0], r->x - 40, 0);
+        }
+        in.box_selecting = true;
+        in.box_start_x = with_part ? 210 : 130;
+        in.box_start_y = 10;
+        in.box_end_x = 110;
+        in.box_end_y = -10;
+        SDL_Event up = {0};
+        up.type = SDL_MOUSEBUTTONUP;
+        up.button.button = SDL_BUTTON_LEFT;
+        input_handle_event(&in, &up, c, NULL, ui);
+        bool ok = !c->probes[0].selected && c->probes[1].selected && !c->probes[2].selected;
+        input_handle_key(&in, with_part ? SDLK_BACKSPACE : SDLK_DELETE, c, NULL);
+        for (int pass = 0; pass < 2 && ok; pass++) {
+            ok = c->num_probes == 2 && !strcmp(c->probes[1].label, "CH3") &&
+                 c->num_components == 3 - with_part && circuit_undo(c) && c->num_probes == 3 &&
+                 !strcmp(c->probes[1].label, "CH2");
+            for (int i = 0; i < c->num_probes && ok; i++) {
+                Node *node = circuit_get_node(c, c->probes[i].node_id);
+                ok = node && node->x == i * 160 - 40 && !c->probes[i].selected;
+            }
+            if (ok) ok = circuit_redo(c);
+        }
+        checks++;
+        if (!ok) {
+            printf("[FAIL] box select and remove a middle probe (with part = %d)\n", with_part);
+            fails++;
+        }
+        free(ui);
+        circuit_free(c);
+    }
+
     printf("\nplace-test: %d checks, %d failed\n", checks, fails);
     return fails;
 }
