@@ -2,7 +2,7 @@
 
 The default export reads the EE Review HTML build tables without writing to the course checkout. It preserves the listed components, connections, source timing and values. Circuit Toy supplies device models, initial conditions and scope settings. The [optional lab variants](EE_LABS.md) are separate and sometimes change the experiment.
 
-On the Windows v3.34.0 candidate, course revision `00d1056` produces **178 tables and 180 decks**. Two tables have alternative AC and pulse sources. **176 of 178 tables** pass the initialization checks for every variant, up from 148. No parts were skipped. The two exceptions are the amplifier and surge clamp below. Starting a circuit successfully does not verify its intended lesson.
+With Circuit Playground v3.34.0 for Windows, course revision `00d1056` produces **178 tables and 180 decks**. Two tables have alternative AC and pulse sources. **176 of 178 tables** pass the initialization checks for every variant, up from 148. No parts were skipped. The two exceptions are the amplifier and surge clamp below. Starting a circuit successfully does not verify its intended lesson.
 
 ## Run the checks
 

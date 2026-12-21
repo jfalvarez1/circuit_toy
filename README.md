@@ -9,9 +9,9 @@
      alongside the versioned one, so the link never needs editing and never goes stale. The
      versioned copy stays because the updater asks for it by name. -->
 
-**Latest Release: [v3.33.0](https://github.com/jfalvarez1/circuit_toy/releases/tag/v3.33.0)** (auto-updating from v3.4.0 on) · [all releases](https://github.com/jfalvarez1/circuit_toy/releases)
+[Latest release and notes](https://github.com/jfalvarez1/circuit_toy/releases/latest) · [All releases](https://github.com/jfalvarez1/circuit_toy/releases) · Automatic updates available since v3.4.0
 
-The **v3.34.0 release candidate** on `main` adds [direct EE Review circuit import](docs/EE_DIRECT.md). The download above follows the latest published release.
+**Circuit Playground v3.34.0** adds [direct EE Review circuit import](docs/EE_DIRECT.md), improves oscilloscope triggering and keeps the first Tesla coil discharge in view.
 
 Explore RC filters, op-amps, digital logic, switching power supplies, Tesla coils and power grids. Use triggering, FFT and THD measurements to study signals. The native C and SDL2 app uses modified nodal analysis (MNA) and includes 77 simulator test suites.
 

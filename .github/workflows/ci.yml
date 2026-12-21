@@ -149,7 +149,8 @@ jobs:
         run: |
           tag="${GITHUB_REF#refs/tags/}"
           mkdir -p dist/circuit-playground
-          cp build/circuit-playground.exe README.md guide.html dist/circuit-playground/
+          cp build/circuit-playground.exe README.md guide.html LICENSE dist/circuit-playground/
+          cp subprojects/SDL2-*/LICENSE.txt dist/circuit-playground/SDL2-LICENSE.txt
           mkdir -p dist/circuit-playground/docs dist/circuit-playground/examples
           cp docs/EE_LABS.md docs/EE_DIRECT.md dist/circuit-playground/docs/
           cp -r examples/ee-review dist/circuit-playground/examples/
@@ -169,7 +170,11 @@ jobs:
           # 'circuit-playground-windows-' + tag + '.zip' by name (see updater.c) and must keep
           # finding it.
           cp "dist/circuit-playground-windows-$tag.zip" dist/circuit-playground-windows.zip
-          gh release upload "$tag" dist/circuit-playground-windows.zip --clobber
+          # Keep the stable download byte-identical to the checked versioned
+          # ZIP when a maintainer has uploaded both assets before tag CI finishes.
+          if ! gh release view "$tag" --json assets -q '.assets[].name' | grep -Fxq "circuit-playground-windows.zip"; then
+            gh release upload "$tag" dist/circuit-playground-windows.zip
+          fi
           # Publish only now. A release is what the updater calls "latest": while it exists
           # without its zip, every app that checks for updates quits itself to download a file
           # that is not there. The draft is invisible to the API until this line runs.
