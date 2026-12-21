@@ -1386,13 +1386,9 @@ void circuit_delete_component(Circuit *circuit, int comp_id) {
         if (circuit->components[i]->id == comp_id) { victim = circuit->components[i]; break; }
     if (!victim) return;
     circuit_push_undo(circuit, UNDO_REMOVE_COMPONENT, comp_id, component_clone(victim), 0, 0);
-    /* Keep the nodes it was on, for the same reason a recorded wire delete does: a wire deleted
-       in the same act remembers which nodes it joined by id, and sweeping them up here is what
-       leaves that wire with nowhere to go - its two ends resolve to one node and it cannot come
-       back at all. An empty node is inert. */
-    circuit->undo_preserving = true;
+    /* Undo reattaches terminals by position. Any wire or probe still on a
+       terminal keeps that node alive until it too is removed. */
     circuit_remove_component(circuit, comp_id);
-    circuit->undo_preserving = false;
 }
 
 void circuit_delete_wire(Circuit *circuit, int wire_id) {
@@ -1650,22 +1646,12 @@ static bool circuit_redo_one(Circuit *circuit) {
                     break;
                 }
             }
-            // Remove the component (don't use circuit_remove_component to avoid pushing to undo)
-            for (int i = 0; i < circuit->num_components; i++) {
-                if (circuit->components[i]->id == action->id) {
-                    component_free(circuit->components[i]);
-                    // Shift remaining components
-                    for (int j = i; j < circuit->num_components - 1; j++) {
-                        circuit->components[j] = circuit->components[j + 1];
-                    }
-                    circuit->num_components--;
-                    break;
-                }
-            }
-            // Push to undo stack directly (undo will re-add it)
+            circuit_remove_component(circuit, action->id);
+            // Record the deletion for another undo without clearing the redo stack.
             if (circuit->undo_count < MAX_UNDO) {
                 UndoAction *undo = &circuit->undo_stack[circuit->undo_count++];
-                undo->type = UNDO_ADD_COMPONENT;
+                *undo = (UndoAction){0};
+                undo->type = UNDO_REMOVE_COMPONENT;
                 undo->id = action->id;
                 undo->component_backup = backup;
                 undo->old_x = 0;
@@ -1685,7 +1671,8 @@ static bool circuit_redo_one(Circuit *circuit) {
                 // Push to undo stack (undo will remove it)
                 if (circuit->undo_count < MAX_UNDO) {
                     UndoAction *undo = &circuit->undo_stack[circuit->undo_count++];
-                    undo->type = UNDO_REMOVE_COMPONENT;
+                    *undo = (UndoAction){0};
+                    undo->type = UNDO_ADD_COMPONENT;
                     undo->id = action->id;
                     undo->component_backup = NULL;
                     undo->old_x = 0;
@@ -1800,21 +1787,20 @@ static bool circuit_redo_one(Circuit *circuit) {
             break;
 
         case UNDO_ADD_WIRE: {
-            // Remove the wire
-            int wire_start = (int)action->old_x;
-            int wire_end = (int)action->old_y;
-            circuit_remove_wire(circuit, action->id);
-            // Push to undo stack (undo will re-add it)
+            // Save both positions again before removing the last use of either node.
+            int sn = (int)action->old_x, en = (int)action->old_y;
+            Node *a = circuit_get_node(circuit, sn), *b = circuit_get_node(circuit, en);
             if (circuit->undo_count < MAX_UNDO) {
                 UndoAction *undo = &circuit->undo_stack[circuit->undo_count++];
-                undo->type = UNDO_ADD_WIRE;
+                *undo = (UndoAction){0};
+                undo->type = UNDO_REMOVE_WIRE;
                 undo->id = action->id;
-                undo->component_backup = NULL;
-                undo->old_x = (float)wire_start;
-                undo->old_y = (float)wire_end;
-                undo->wire_start = wire_start;
-                undo->wire_end = wire_end;
+                undo->wire_start = sn;
+                undo->wire_end = en;
+                if (a) { undo->wire_x0 = a->x; undo->wire_y0 = a->y; }
+                if (b) { undo->wire_x1 = b->x; undo->wire_y1 = b->y; }
             }
+            circuit_remove_wire(circuit, action->id);
             break;
         }
 
@@ -1833,7 +1819,8 @@ static bool circuit_redo_one(Circuit *circuit) {
             // Push to undo stack (undo will remove it)
             if (circuit->undo_count < MAX_UNDO) {
                 UndoAction *undo = &circuit->undo_stack[circuit->undo_count++];
-                undo->type = UNDO_REMOVE_WIRE;
+                *undo = (UndoAction){0};
+                undo->type = UNDO_ADD_WIRE;
                 undo->id = wire_id;
                 undo->component_backup = NULL;
                 undo->old_x = (float)action->wire_start;
@@ -1884,9 +1871,6 @@ void circuit_clear_undo(Circuit *circuit) {
        that where a redo of the old one still makes sense. */
     for (int i = 0; i < circuit->redo_count; i++) undo_action_release(&circuit->redo_stack[i]);
     circuit->redo_count = 0;
-    /* Deleting a part or a wire leaves the nodes it was on in place, because an undo may want to
-       reconnect to exactly those. Once no undo can, they are litter: this is the moment to sweep
-       them up, and the only moment where it is certainly safe. */
     circuit_cleanup_orphaned_nodes(circuit);
 }
 

@@ -1026,6 +1026,45 @@ static int place_test(void) {
         }
     }
 
+    /* Exercise the same selection and key path as dragging a box over TX and RX.
+       No dots or snap targets may remain. Check a second undo after redo, too. */
+    for (int wired = 0; wired < 2; wired++) {
+        Circuit *c = circuit_create();
+        InputState in;
+        input_init(&in);
+        Component *tx = component_create(COMP_ANTENNA_TX, 0, 0);
+        Component *rx = component_create(COMP_ANTENNA_RX, 160, 0);
+        circuit_add_component(c, tx);
+        circuit_add_component(c, rx);
+        if (wired) {
+            circuit_add_wire(c, tx->node_ids[1], rx->node_ids[0]);
+            c->wires[0].selected = true;
+        }
+        in.multi_selected[0] = tx;
+        in.multi_selected[1] = rx;
+        in.multi_selected_count = 2;
+        input_handle_key(&in, SDLK_BACKSPACE, c, NULL);
+        bool ok = !c->num_components && !c->num_wires && !c->num_nodes &&
+                  !circuit_find_node_at(c, -40, 0, 10);
+        for (int pass = 0; pass < 2 && ok; pass++) {
+            ok = circuit_undo(c) && c->num_components == 2 && c->num_nodes == 4 &&
+                 c->num_wires == wired;
+            if (ok && wired) {
+                Node *a = circuit_get_node(c, c->wires[0].start_node_id);
+                Node *b = circuit_get_node(c, c->wires[0].end_node_id);
+                ok = a && b && a->x == 40 && b->x == 120;
+            }
+            if (ok) ok = circuit_redo(c) && !c->num_components && !c->num_wires && !c->num_nodes;
+        }
+        checks++;
+        if (!ok) {
+            printf("[FAIL] wireless Backspace/undo/redo (%d wires) left %d parts, %d wires, %d nodes\n",
+                   wired, c->num_components, c->num_wires, c->num_nodes);
+            fails++;
+        }
+        circuit_free(c);
+    }
+
     printf("\nplace-test: %d checks, %d failed\n", checks, fails);
     return fails;
 }
