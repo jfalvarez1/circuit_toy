@@ -1163,81 +1163,8 @@ static int pin_test(void) {
  * A node inside a wire that IS on the same net is not reported: the drawing is then telling the
  * truth, whatever the redundancy. What is being checked is agreement, not tidiness.
  */
-/* Ratchets, pinned at what was standing when this was written, not targets. Both are ceilings:
-   some of the 47 loose ends are deliberate - a transmission line drawn with an open far end
-   ends in space on purpose - and sorting the intended from the forgotten is a job per template
-   rather than a number. What a ratchet does is stop the count growing, which is all that was
-   needed to catch the R-2R rail.
-   Mutation-checked at the value below: putting the cascode template's clamp back onto a
-   mid-wire point takes these to 67 and 48 and fails the battery - while --ee-test, --geom-test,
-   --conn-test and --pin-test all still pass it, because the clamp is inert at the operating
-   point and the drawing is the only thing that is wrong.
-
-   Tightened 66 -> 34 on 2026-09-06 by fixing Digital Clock, which held 32 of the 66 on its own.
-   All of them were one shape - two nets drawn down the same column - and all four causes came
-   from the 760 px digit pitch making distant offsets collide: segment g returns at dx+380 while
-   the DP tie-off turned at dpx+40, the RST risers sat at cx-180 which is the PREVIOUS digit's
-   dx+380, the same for the 24-hour reset line, and consecutive carries shared one bus row and
-   overlapped by the 100 px between their risers. Nothing electrical changed; no node_ids moved.
-
-   Tightened 34 -> 24 and 47 -> 27 on 2026-09-07, and again the findings were idioms rather than
-   incidents - three of them, each repeated across templates:
-
-     A WIRE RUN TO A GROUND'S ORIGIN. A ground's pin is at (0,-20) from where it is placed, so a
-     wire drawn to the placement point passes straight THROUGH the pin and hangs 20 px past it:
-     a false junction at the pin and a loose end beyond, from one line. Four templates.
-
-     A DC SOURCE AT ROTATION 90. The part is already vertical - its pins are (0,-40) and (0,+40)
-     - so 90 lays it on its side and its pins move to (-40,0) and (+40,0) while the wires below
-     still run to where a vertical source's pins would be. The node_ids override kept every one
-     of these electrically correct, so they solved perfectly while drawing leads that end in
-     open space beside the symbol. Strain Gauge Bridge, R-2R (four sources), String DAC.
-
-     A NODE MADE AND NEVER USED. series_series_shunt declared all six of its nodes up front and
-     used four; TN() creates a node whether or not anything wires to it, so the two spare ones
-     sat in the middle of the single wire that spans them. Two templates, four findings, and
-     nothing wrong with either picture except the two nodes nobody had asked for.
-
-   211/211 demo checks still pass and the residual gate is unchanged, which is what says none of
-   this moved a net.
-
-   Then 24 -> 20, and these two were worse than a stray node - they were two nets drawn on one
-   line, the Digital Clock's fault in a different template:
-
-     CURRENT MIRROR routed the base bus at emit1_y + 40, and the ground pin landed on exactly
-     that row. The base net and the ground net ran down the same line, so the drawing said the
-     bases were shorted to ground. The ground symbol is 60 px lower now.
-
-     CMOS INVERTER ran its gate line from vin across to both gates along y - 20, and Vdd's
-     NEGATIVE pin sat on that line. The input net was drawn through the supply return.
-
-   The CMOS repair is also a note on why the whole battery gets run rather than the one suite
-   being worked on: moving Vdd up by 40 cleared the wire finding and put the positive rail under
-   the title, which --geom-test calls a hard violation and --wire-test cannot see at all. 20 px
-   clears the gate line and the text both.
-
-   Then loose ends 27 -> 15 (2026-10-18), twelve of them in two places:
-
-     3-PHASE 345 kV LINE placed each phase's load at x+280 while the wires were built for one at
-     x+240 - the line's wire stopped 40 px short of any pin and the bus wire started inside the
-     resistor body, at both ends of all three phases.
-
-     THE CURVE TRACERS (transfer and output curves share curve_device) ran the sense resistor's
-     wire to the ground's ORIGIN, 20 px past its pin - the first idiom above, once per device.
-
-   208/208 probe oracles unchanged; node_ids were explicit in both, so no net moved.
-
-   Then 15 -> 14, and that one was hiding an ELECTRICAL fault. BRIDGE RECTIFIER's DC- wire ended
-   10 px short of a ground pin, and following it showed the bridge was not a bridge: the source
-   was grounded as well as DC-, so D2 sat across it on every negative half-cycle (6 kA) and D3/D4
-   never conducted - half-wave, under a description that says full-wave and 120 Hz ripple. The
-   source floats across the AC junctions now and DC- has its own ground.
-
-   Then 14 -> 12: AC-DC SUPPLY and US 120V-12V (one layout, two builders) put the left AC
-   junction 10 px right of the diode column, so the secondary's wire overshot it and doubled back.
-   Both bridges were checked for the fault above and conduct on all four diodes. */
-#define WIRE_FALSE_JUNCTION_BASELINE 9
-#define WIRE_LOOSE_END_BASELINE      10
+/* Any false junction or unanchored wire end is a failure. Use a test point
+   for an exposed measurement node, and split wires at intended branches. */
 
 static int wf_find(int *p, int i) { while (p[i] != i) { p[i] = p[p[i]]; i = p[i]; } return i; }
 static void wf_union(int *p, int a, int b) { a = wf_find(p, a); b = wf_find(p, b); if (a != b) p[a] = b; }
@@ -1259,9 +1186,7 @@ static int wire_idx_of(const Circuit *c, int id) {
 
 static int wire_test(void) {
     int total = 0, wires = 0, false_junctions = 0, loose_ends = 0;
-    /* Twelve by default so the battery output stays readable; WIRE_NOTES=200 to read the lot.
-       Whoever works this list down needs to see all of it, and editing the source to do that is
-       the sort of friction that leaves a ratchet permanently untightened. */
+    /* WIRE_NOTES controls how many examples of each failure to print. */
     int note_cap = 12;
     {
         const char *e = getenv("WIRE_NOTES");
@@ -1271,7 +1196,11 @@ static int wire_test(void) {
         const CircuitTemplateInfo *ti = circuit_template_get_info((CircuitTemplateType)t);
         Circuit *c = circuit_create();
         if (!c) return 1;
-        if (circuit_place_template(c, (CircuitTemplateType)t, 0, 0) <= 0) { circuit_free(c); continue; }
+        if (circuit_place_template(c, (CircuitTemplateType)t, 0, 0) <= 0) {
+            printf("[FAIL] wire-test: could not place template %d\n", t);
+            circuit_free(c);
+            return 1;
+        }
         total++;
         wires += c->num_wires;
 
@@ -1352,10 +1281,8 @@ static int wire_test(void) {
     }
     printf("wire-test: %d templates, %d wires, %d false junctions, %d loose ends\n",
            total, wires, false_junctions, loose_ends);
-    if (false_junctions > WIRE_FALSE_JUNCTION_BASELINE || loose_ends > WIRE_LOOSE_END_BASELINE) {
-        printf("[FAIL] wire-test: a wire that runs through a node it is not joined to is drawn as a\n"
-               "       connection and solved as two nets - that is how the R-2R ladder shipped as a\n"
-               "       series chain with every suite passing it.\n");
+    if (false_junctions || loose_ends) {
+        printf("[FAIL] wire-test: clear all false junctions and loose wire ends\n");
         return 1;
     }
     return 0;
@@ -5108,7 +5035,7 @@ static const ProbeCase probe_cases[] = {
     { CIRCUIT_IV_CROSSTALK,     COMP_CAPACITOR, 2, 0, "amp", 0.542,  0.15, 4e-7, "weak victim: 2 pF against 5 pF divides the aggressor's edge. An instantaneous edge would put 6.6 pC into 7 pF and nearly a volt on the victim; over the 1 ns edge the template specifies, the aggressor's own 25 ohm and 5 pF soften it to about half that" },
     { CIRCUIT_IV_CROSSTALK,     COMP_CAPACITOR, 5, 0, "amp", 0.0764, 0.25, 4e-7, "strong victim: the same charge, swallowed" },
     { CIRCUIT_IV_ESD_CLAMP,     COMP_DIODE,     0, 0, "dc",  3.852,  0.03, 1e-3, "1 k series: the pin clamps a diode above the 3.3 V rail" },
-    { CIRCUIT_IV_ESD_CLAMP,     COMP_DIODE,     2, 0, "dc",  3.704,  0.03, 1e-3, "220 k series: 12 uA is not enough to hold the clamp as hard" },
+    { CIRCUIT_IV_ESD_CLAMP,     COMP_DIODE,     2, 0, "dc",  3.704,  0.03, 1e-3, "The 220 k branch has less diode current and a lower forward drop" },
     /* Interview prep - fundamentals. */
     { CIRCUIT_IV_CAP_ENERGY,    COMP_CAPACITOR, 1, 0, "dc",  5.0,    0.04, 60e-3, "1 ohm transfer: charge is conserved, so both caps end at half" },
     { CIRCUIT_IV_CAP_ENERGY,    COMP_CAPACITOR, 3, 0, "dc",  5.0,    0.04, 60e-3, "100 ohm: a hundred times slower, and exactly the same answer" },
@@ -5174,6 +5101,17 @@ static int label_test(void) {
                     snprintf(why, sizeof why, "probes %d and %d are both called %s", j + 1, i + 1, l);
                     break;
                 }
+        }
+        if (t == CIRCUIT_IV_BUCK_NODES && !why[0]) {
+            /* The NPN base and the PMOS gate both switch, but at different levels. */
+            Component *pmos = find_comp(c, COMP_PMOS, 0);
+            circuit_build_node_map(c);
+            int gate = pmos ? circuit_node_net(c, pmos->node_ids[0]) : -1;
+            bool found = false;
+            for (int i = 0; i < c->num_probes; i++)
+                if (!strcmp(c->probes[i].label, "GATE") && gate > 0 &&
+                    circuit_node_net(c, c->probes[i].node_id) == gate) found = true;
+            if (!found) snprintf(why, sizeof why, "GATE must measure the PMOS gate");
         }
         probes_seen += c->num_probes;
         if (why[0]) { printf("[FAIL] labels %-28s %s\n", ti->name, why); fails++; }
@@ -8719,7 +8657,7 @@ static const IvCase iv_cases[] = {
    "2 pF into a high-impedance victim: 3.3 x 2/7, a logic level from nothing" },
  { CIRCUIT_IV_ESD_CLAMP,     IV_LEVEL, 160,  60,  0,0,   3.852, 0.02, 2e-3,  5e-5,
    "6 V through 1 k: the pin clamps one diode drop above the 3.3 V rail" },
- { CIRCUIT_IV_ESD_CLAMP,     IV_LEVEL, 160, 420,  0,0,   3.704, 0.02, 2e-3,  5e-5,
+ { CIRCUIT_IV_ESD_CLAMP,     IV_LEVEL, 160, 520,  0,0,   3.704, 0.02, 2e-3,  5e-5,
    "the same 6 V through 220 k: less current, so less forward drop" },
 
  /* ---- analog fundamentals ------------------------------------------------------------------ */

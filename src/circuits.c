@@ -2626,7 +2626,7 @@ static int place_centertap_rectifier(Circuit *circuit, float x, float y) {
     rload->props.resistor.resistance = 1000.0;
     Component *gnd2 = add_comp(circuit, COMP_GROUND, x + 480, y + 160, 0);
     Component *gnd3 = add_comp(circuit, COMP_GROUND, x + 580, y + 160, 0);
-    Component *ct_gnd = add_comp(circuit, COMP_GROUND, x + 270, y + 70, 0);
+    Component *ct_gnd = add_comp(circuit, COMP_GROUND, x + 270, y + 50, 270);
 
     connect_terminals(circuit, vsrc, 1, gnd1, 0);
     connect_terminals(circuit, vsrc, 0, trans, 0);
@@ -7472,15 +7472,13 @@ static const char *const template_notes[CIRCUIT_TYPE_COUNT][TEMPLATE_NOTE_LINES]
                               "'avoid coupling': it is that coupling becomes a fault only when the",
                               "victim's impedance lets it. Drive your quiet nets, and never leave",
                               "an input floating."},
-    [CIRCUIT_IV_ESD_CLAMP] = {"ESD CLAMPS: every CMOS input has a diode to each rail, and they",
-                              "exist to survive a strike - not to be a voltage clamp you design",
-                              "around. Drive 6 V into a 3.3 V pin through 1 k and the pin sits at",
-                              "3.85 V - a diode above the rail - with 2.1 mA flowing INTO the 3.3 V",
-                              "rail: more than the 10 uA to 20 mA of injection a data sheet allows,",
-                              "and on a lightly loaded board that current alone can pull the whole",
-                              "supply up. This is how a live signal back-powers a board that is",
-                              "off, through one input pin. Through 220 k the same 6 V injects 6.7",
-                              "uA and the pin still reads a solid high, for a little bandwidth."},
+    [CIRCUIT_IV_ESD_CLAMP] = {"ESD CLAMPS. In this model a diode connects the input pin to",
+                              "each rail. With 6 V applied through 1 k, the upper diode",
+                              "conducts about 2.1 mA into the 3.3 V rail. The pin reaches",
+                              "3.85 V. Through 220 k the pin reaches 3.70 V. About 10.4 uA",
+                              "flows through the series resistor, split between the 1 M input",
+                              "(3.7 uA) and the diode (6.7 uA). Compare OUT with 220k.",
+                              "The ideal supply holds the rail at 3.3 V in both cases."},
     [CIRCUIT_IV_BUCK_NODES] = {"DISCRETE BUCK, NODE BY NODE. A 12 V supply and a 50 kHz drive",
                                "at 50% duty give about 5.9 V out. Compare GATE with SW NODE.",
                                "The NPN pulls the gate near 0 V, so Vgs is about -12 V. The",
@@ -8406,16 +8404,16 @@ static Component *fault_switch(Circuit *circuit, float x, float y, double delay,
     connect_terminals(circuit, pl, 1, g, 0);
     return sw;
 }
-// diode -> hold capacitor (10 uF) + bleed (100 k): peak detector from node at (x0,y) to node at (x0+160,y)
+// Peak detector. Space the bleed resistor clear of the capacitor value.
 static int peak_hold(Circuit *circuit, float x0, float y, double C, double R) {
     Component *d = add_comp(circuit, COMP_DIODE, x0 + 60, y, 0);                // (x0+20,y)-(x0+100,y)
     Component *c = add_comp(circuit, COMP_CAPACITOR, x0 + 100, y + 40, 90);     // (x0+100,y)-(x0+100,y+80)
     c->props.capacitor.capacitance = C;
     Component *gc = add_comp(circuit, COMP_GROUND, x0 + 100, y + 100, 0);
-    Component *r = add_comp(circuit, COMP_RESISTOR, x0 + 160, y + 40, 90);      // (x0+160,y)-(x0+160,y+80)
+    Component *r = add_comp(circuit, COMP_RESISTOR, x0 + 200, y + 40, 90);
     r->props.resistor.resistance = R;
-    Component *gr = add_comp(circuit, COMP_GROUND, x0 + 160, y + 100, 0);
-    int a = TN(x0, y), da = TN(x0 + 20, y), k = TN(x0 + 100, y), rt = TN(x0 + 160, y);
+    Component *gr = add_comp(circuit, COMP_GROUND, x0 + 200, y + 100, 0);
+    int a = TN(x0, y), da = TN(x0 + 20, y), k = TN(x0 + 100, y), rt = TN(x0 + 200, y);
     TW(a, da); TW(k, rt);
     d->node_ids[0] = da; d->node_ids[1] = k; c->node_ids[0] = k; r->node_ids[0] = rt;
     connect_terminals(circuit, c, 1, gc, 0);
@@ -8462,7 +8460,7 @@ static int place_pc_overcurrent(Circuit *circuit, float x, float y) {
     rf->props.resistor.resistance = 13.0;                                        // 13 || 13.3 = 6.6 ohm -> 1200 A rms
     Component *sw = fault_switch(circuit, x + 340, y + 220, 0.040, 0.060, 0.200); // IN (300,220) OUT (380,220)
     Component *gsw = add_comp(circuit, COMP_GROUND, x + 380, y + 240, 0);
-    int hold = peak_hold(circuit, x + 260, y + 20, 10e-6, 10e3);                 // tau 100 ms -> (420,20)
+    int hold = peak_hold(circuit, x + 260, y + 20, 10e-6, 10e3);                 // tau 100 ms -> (460,20)
     int plus = TN(x + 560, y + 60), c1 = TN(x + 480, y + 20), c2 = TN(x + 480, y + 60);
     TW(hold, c1); TW(c1, c2); TW(c2, plus);
     Component *u = comparator_with_ref(circuit, x + 600, y + 40, 8.0, plus);     // -(560,20) +(560,60) out(640,40)
@@ -8509,15 +8507,15 @@ static int place_pc_differential(Circuit *circuit, float x, float y) {
     Component *rd = add_comp(circuit, COMP_RESISTOR, x + 620, y + 60, 90);       // differential burden (620,20)-(620,100)
     rd->props.resistor.resistance = 1.0;
     Component *gd = add_comp(circuit, COMP_GROUND, x + 620, y + 120, 0);
-    int hold = peak_hold(circuit, x + 620, y + 20, 2.2e-6, 10e3);                // tau 22 ms -> (780,20)
-    int plus = TN(x + 860, y + 60), c1 = TN(x + 800, y + 20), c2 = TN(x + 800, y + 60);
+    int hold = peak_hold(circuit, x + 620, y + 20, 2.2e-6, 10e3);                // tau 22 ms -> (820,20)
+    int plus = TN(x + 940, y + 60), c1 = TN(x + 880, y + 20), c2 = TN(x + 880, y + 60);
     TW(hold, c1); TW(c1, c2); TW(c2, plus);
-    comparator_with_ref(circuit, x + 900, y + 40, 1.0, plus);                   // -(860,20) +(860,60) out(940,40)
+    comparator_with_ref(circuit, x + 980, y + 40, 1.0, plus);
     /* Two labels, not one 92-char line: this caption spans the whole schematic and used to be
        broken up by CANVAS_TEXT_WRAP, which is not its to depend on. */
     add_label(circuit, x + 20, y - 110, "87 line differential: internal fault (100-160 ms) trips,");
     add_label(circuit, x + 20, y - 92,  "through fault (240-300 ms) does not");
-    add_label(circuit, x + 1000, y + 30, "TRIP");
+    add_label(circuit, x + 1080, y + 30, "TRIP");
     // primary path
     connect_terminals(circuit, v, 0, rs, 0);
     int p1 = TN(x + 100, y + 20), p2 = TN(x + 100, y + 60), z0 = TN(x + 100, y + 140), zf = TN(x + 250, y + 140), z1 = TN(x + 420, y + 140);
@@ -8548,33 +8546,35 @@ static int place_pc_distance(Circuit *circuit, float x, float y) {
     ls->props.inductor.inductance = 26.5e-3;
     Component *ct = add_comp(circuit, COMP_TRANSFORMER, x + 150, y + 40, 0);     // P1(100,20) P2(100,60) S1(200,20) S2(200,60)
     ct->props.transformer.turns_ratio = 400.0;
-    Component *gs2 = add_comp(circuit, COMP_GROUND, x + 200, y + 80, 0);
+    Component *gs2 = add_comp(circuit, COMP_GROUND, x + 220, y + 60, 270);
     Component *rrep = add_comp(circuit, COMP_RESISTOR, x + 260, y + 60, 90);     // replica (260,20)-(260,100)
     rrep->props.resistor.resistance = 3.35;
-    Component *grep_ = add_comp(circuit, COMP_GROUND, x + 260, y + 120, 0);     // clear of the line at y+140
-    int vi = peak_hold(circuit, x + 320, y + 20, 2.2e-6, 10e3);                  // tau 22 ms -> (480,20)
-    Component *vt = add_comp(circuit, COMP_TRANSFORMER, x + 150, y + 220, 180);  // rotated: P1(200,240) P2(200,200) S1(100,240) S2(100,200)
+    Component *grep_ = add_comp(circuit, COMP_GROUND, x + 260, y + 120, 0);
+    int vi = peak_hold(circuit, x + 340, y + 20, 2.2e-6, 10e3);                  // tau 22 ms -> (540,20)
+    // Leave clearance above the line for the peak detector grounds and line labels.
+    const float line_y = y + 200;
+    Component *vt = add_comp(circuit, COMP_TRANSFORMER, x + 150, line_y + 80, 180);
     vt->props.transformer.turns_ratio = 1.0 / 2875.0;
-    Component *gvt = add_comp(circuit, COMP_GROUND, x + 200, y + 260, 0);        // P1 (200,240)
-    Component *gvs = add_comp(circuit, COMP_GROUND, x + 100, y + 220, 0);        // S2 (100,200)
-    Component *seg1 = add_tline(circuit, x + 340, y + 140, 0, 20.0, 0.06, 0.60, 0.0, 1);   // (300,140)-(380,140)
-    Component *seg2 = add_tline(circuit, x + 520, y + 140, 0, 30.0, 0.06, 0.60, 0.0, 1);   // (480,140)-(560,140)
-    Component *sw1 = fault_switch(circuit, x + 440, y + 200, 0.100, 0.060, 0.400); // IN (400,200) OUT (480,200)
-    Component *g1 = add_comp(circuit, COMP_GROUND, x + 480, y + 220, 0);
-    Component *sw2 = fault_switch(circuit, x + 640, y + 200, 0.240, 0.060, 0.400); // IN (600,200) OUT (680,200)
-    Component *g2 = add_comp(circuit, COMP_GROUND, x + 680, y + 220, 0);
-    Component *ld = add_comp(circuit, COMP_RESISTOR, x + 760, y + 180, 90);      // (760,140)-(760,220)
+    Component *gvt = add_comp(circuit, COMP_GROUND, x + 220, line_y + 100, 270);
+    Component *gvs = add_comp(circuit, COMP_GROUND, x + 80, line_y + 60, 90);
+    Component *seg1 = add_tline(circuit, x + 340, line_y, 0, 20.0, 0.06, 0.60, 0.0, 1);
+    Component *seg2 = add_tline(circuit, x + 520, line_y, 0, 30.0, 0.06, 0.60, 0.0, 1);
+    Component *sw1 = fault_switch(circuit, x + 440, line_y + 60, 0.100, 0.060, 0.400);
+    Component *g1 = add_comp(circuit, COMP_GROUND, x + 480, line_y + 80, 0);
+    Component *sw2 = fault_switch(circuit, x + 640, line_y + 60, 0.240, 0.060, 0.400);
+    Component *g2 = add_comp(circuit, COMP_GROUND, x + 680, line_y + 80, 0);
+    Component *ld = add_comp(circuit, COMP_RESISTOR, x + 760, line_y + 40, 90);
     ld->props.resistor.resistance = 500.0;
-    Component *gl = add_comp(circuit, COMP_GROUND, x + 760, y + 240, 0);
+    Component *gl = add_comp(circuit, COMP_GROUND, x + 760, line_y + 100, 0);
     // VT secondary peak detector, routed below-left, then a long loop to the comparator's - input at the top
-    int vv = peak_hold(circuit, x + 80, y + 320, 2.2e-6, 10e3);                  // (80,320) -> (240,320)
-    int vsec = TN(x + 100, y + 240), vs1 = TN(x + 40, y + 240), vs2 = TN(x + 40, y + 320), vs3 = TN(x + 80, y + 320);
+    int vv = peak_hold(circuit, x + 80, line_y + 260, 2.2e-6, 10e3);
+    int vsec = TN(x + 100, line_y + 100), vs1 = TN(x + 40, line_y + 100), vs2 = TN(x + 40, line_y + 260), vs3 = TN(x + 80, line_y + 260);
     TW(vsec, vs1); TW(vs1, vs2); TW(vs2, vs3);
     Component *u = add_comp(circuit, COMP_OPAMP, x + 640, y - 40, 0);            // -(600,-60) +(600,-20) out(680,-40)
     u->props.opamp.ideal = true; u->props.opamp.gain = 1e5;   /* algebraic model, finite gain: see sat_opamp */
     int plus = TN(x + 600, y - 20), i1 = TN(x + 560, y + 20), i2 = TN(x + 560, y - 20);
     TW(vi, i1); TW(i1, i2); TW(i2, plus);
-    int minus = TN(x + 600, y - 60), m1 = TN(x + 340, y + 460), m2 = TN(x - 60, y + 460), m3 = TN(x - 60, y - 60);
+    int minus = TN(x + 600, y - 60), m1 = TN(x + 500, line_y + 400), m2 = TN(x - 60, line_y + 400), m3 = TN(x - 60, y - 60);
     // Leave the peak detector sideways, clear of its discharge resistor.
     wire_ortho(circuit, vv, m1);
     TW(m1, m2); TW(m2, m3); TW(m3, minus);
@@ -8589,27 +8589,27 @@ static int place_pc_distance(Circuit *circuit, float x, float y) {
     add_label(circuit, x + 20, y - 120, "21 distance, zone 1 (80 % reach): fault at 40 % trips, fault at 100 % does not");
     add_label(circuit, x + 740, y - 60, "TRIP");
     add_label(circuit, x + 330, y - 20, "|I| x Z_set");
-    add_label(circuit, x + 90, y + 290, "|V| (VT)");
+    add_label(circuit, x + 90, line_y + 230, "|V| (VT)");
     // wiring
     connect_terminals(circuit, v, 0, ls, 0);
-    int p1 = TN(x + 100, y + 20), p2 = TN(x + 100, y + 60), r0 = TN(x + 100, y + 140), r1 = TN(x + 200, y + 140), r2 = TN(x + 300, y + 140);
+    int p1 = TN(x + 100, y + 20), p2 = TN(x + 100, y + 60), r0 = TN(x + 100, line_y), r1 = TN(x + 200, line_y), r2 = TN(x + 300, line_y);
     TW(p2, r0); TW(r0, r1); TW(r1, r2);
-    int vtp2 = TN(x + 200, y + 200); TW(r1, vtp2);
-    int vtp1 = TN(x + 200, y + 240), vts2 = TN(x + 100, y + 200);
+    int vtp2 = TN(x + 200, line_y + 60); TW(r1, vtp2);
+    int vtp1 = TN(x + 200, line_y + 100), vts2 = TN(x + 100, line_y + 60);
     ls->node_ids[1] = p1; ct->node_ids[0] = p1; ct->node_ids[1] = p2;
     vt->node_ids[0] = vtp1; vt->node_ids[1] = vtp2; vt->node_ids[2] = vsec; vt->node_ids[3] = vts2;
     gvt->node_ids[0] = vtp1; gvs->node_ids[0] = vts2;
-    int s1 = TN(x + 200, y + 20), s2 = TN(x + 200, y + 60), rt = TN(x + 260, y + 20), rj = TN(x + 320, y + 20);
+    int s1 = TN(x + 200, y + 20), s2 = TN(x + 200, y + 60), rt = TN(x + 260, y + 20), rj = TN(x + 340, y + 20);
     TW(s1, rt); TW(rt, rj);   // the replica resistor moved left, clear of the line below
     ct->node_ids[2] = s1; ct->node_ids[3] = s2; gs2->node_ids[0] = s2; rrep->node_ids[0] = rt;
     connect_terminals(circuit, rrep, 1, grep_, 0);
-    int e1 = TN(x + 380, y + 140), mid = TN(x + 400, y + 140), e2 = TN(x + 480, y + 140), f1 = TN(x + 400, y + 200);
+    int e1 = TN(x + 380, line_y), mid = TN(x + 400, line_y), e2 = TN(x + 480, line_y), f1 = TN(x + 400, line_y + 60);
     TW(e1, mid); TW(mid, e2); TW(mid, f1);
     seg1->node_ids[0] = r2; seg1->node_ids[1] = e1; seg2->node_ids[0] = e2;
-    int e3 = TN(x + 560, y + 140), end = TN(x + 600, y + 140), f2 = TN(x + 600, y + 200), lt = TN(x + 760, y + 140);
+    int e3 = TN(x + 560, line_y), end = TN(x + 600, line_y), f2 = TN(x + 600, line_y + 60), lt = TN(x + 760, line_y);
     TW(e3, end); TW(end, f2); TW(end, lt);
     seg2->node_ids[1] = e3; ld->node_ids[0] = lt;
-    int o1 = TN(x + 480, y + 200), o2 = TN(x + 680, y + 200);
+    int o1 = TN(x + 480, line_y + 60), o2 = TN(x + 680, line_y + 60);
     sw1->node_ids[0] = f1; sw1->node_ids[1] = o1; g1->node_ids[0] = o1;
     sw2->node_ids[0] = f2; sw2->node_ids[1] = o2; g2->node_ids[0] = o2;
     connect_terminals(circuit, ld, 1, gl, 0);
@@ -9347,10 +9347,10 @@ static int place_single_tuned_amp(Circuit *circuit, float x, float y) {
     gnd_below(circuit, ce, 1, x + 280, y + 120);
     Component *l = add_comp(circuit, COMP_INDUCTOR, x + 300, y - 60, 90); l->props.inductor.inductance = 1e-3;   // (300,-100)-(300,-20)
     Component *ct = vcap(circuit, x + 360, y - 60, 2.53e-9);                               // (360,-100)-(360,-20)
-    Component *rq = vres(circuit, x + 440, y - 60, 10e3);                                  // (440,-100)-(440,-20)
-    Component *co = hcap(circuit, x + 480, y - 20, 10e-9);                                 // (440,-20)-(520,-20)
-    Component *rl = vres(circuit, x + 560, y + 20, 100e3);                                 // (560,-20)-(560,60)
-    gnd_below(circuit, rl, 1, x + 560, y + 80);
+    Component *rq = vres(circuit, x + 480, y - 60, 10e3);
+    Component *co = hcap(circuit, x + 520, y - 20, 10e-9);
+    Component *rl = vres(circuit, x + 640, y + 20, 100e3);
+    gnd_below(circuit, rl, 1, x + 640, y + 80);
     add_label(circuit, x - 80, y - 160, "Single-tuned amplifier: gain g_m (Rq || RL) only near f0 = 1/(2 pi sqrt(LC)) = 100 kHz; sweep 20-500 kHz");
     int rail0 = TN(x, y - 100), rail1 = TN(x + 100, y - 100), rail2 = TN(x + 300, y - 100), rail3 = TN(x + 360, y - 100), rail4 = create_node_at(circuit, rq, 0);
     TW(rail0, rail1); TW(rail1, rail2); TW(rail2, rail3); TW(rail3, rail4);
@@ -9364,7 +9364,8 @@ static int place_single_tuned_amp(Circuit *circuit, float x, float y) {
     { int vt = TN(x - 180, y - 100); TW(vt, rail0); vcc->node_ids[0] = vt; } r1->node_ids[0] = rail1; r1->node_ids[1] = r1b; r2->node_ids[0] = r2t; q->node_ids[0] = base; q->node_ids[1] = col; q->node_ids[2] = e;
     re->node_ids[0] = ret; ce->node_ids[0] = cet; l->node_ids[0] = rail2; l->node_ids[1] = lb; ct->node_ids[0] = rail3; ct->node_ids[1] = ctb;
     connect_terminals(circuit, rq, 1, co, 0);
-    { int rlt = TN(x + 560, y - 20); TW(co->node_ids[1], rlt); rl->node_ids[0] = rlt; } vin->node_ids[0] = sp; cc->node_ids[0] = ccl; cc->node_ids[1] = ccr;
+    connect_terminals(circuit, co, 1, rl, 0);
+    vin->node_ids[0] = sp; cc->node_ids[0] = ccl; cc->node_ids[1] = ccr;
     return 16;
 }
 
@@ -13211,8 +13212,8 @@ static int place_iv_esd_clamp(Circuit *circuit, float x, float y) {
     /* an input pin with rail clamps, overdriven two ways */
     static const double rlim[2] = { 1e3, 220e3 };
     static const char *tag[2] = {
-        "1 k series: the pin clamps at 3.85 V and 2.1 mA flows into the 3.3 V rail. That is more than the",
-        "220 k series: the same 6 V outside, 6.7 uA in. Under every data sheet's injection limit, and the"
+        "1 k in series. The pin reaches 3.85 V. About 2.1 mA flows through the upper diode.",
+        "220 k in series. The pin reaches 3.70 V. About 6.7 uA flows through the upper diode."
     };
     for (int k = 0; k < 2; k++) {
         float py = y + k * 460;
@@ -13228,19 +13229,14 @@ static int place_iv_esd_clamp(Circuit *circuit, float x, float y) {
         TW(ep, rlb); rl->node_ids[0] = rlt; rl->node_ids[1] = rlb;
         int pin = TN(x + 300, py + 60); TW(rlt, pin);
 
-        /* the two clamp diodes every CMOS input has: pin to VDD, ground to pin */
-        Component *d1 = add_comp(circuit, COMP_DIODE, x + 300, py - 40, 90);   // A(300,-80) K(300,0) -> anode down
-        int d1a = TN(x + 300, py - 80), d1k = TN(x + 300, py);
-        d1->node_ids[0] = d1k; d1->node_ids[1] = d1a;                    /* anode at the pin, cathode at VDD */
-        TW(pin, TN(x + 300, py + 20)); TW(TN(x + 300, py + 20), d1k);
-        /* py - 120 lands inside the copy above: run the rail just above this copy instead */
-        TW(d1a, TN(x, py - 80)); TW(TN(x, py - 80), vdd);
-        Component *d2 = add_comp(circuit, COMP_DIODE, x + 420, py + 120, 90);  // A(420,80) K(420,160)
-        int d2a = TN(x + 420, py + 80), d2k = TN(x + 420, py + 160);
-        d2->node_ids[0] = d2k; d2->node_ids[1] = d2a;                    /* anode at ground, cathode at the pin */
-        TW(pin, TN(x + 420, py + 60)); TW(TN(x + 420, py + 60), d2a);
+        /* Both diode cathodes face up. The upper diode feeds VDD, the lower one feeds the pin. */
+        Component *d1 = add_comp(circuit, COMP_DIODE, x + 300, py - 40, 270);
+        TW(pin, create_node_at(circuit, d1, 0));
+        wire_ortho(circuit, create_node_at(circuit, d1, 1), vdd);
+        Component *d2 = add_comp(circuit, COMP_DIODE, x + 420, py + 120, 270);
+        wire_ortho(circuit, pin, create_node_at(circuit, d2, 1));
         Component *gd2 = add_comp(circuit, COMP_GROUND, x + 420, py + 220, 0);
-        gd2->node_ids[0] = TN(x + 420, py + 200); TW(d2k, TN(x + 420, py + 200));
+        connect_terminals(circuit, d2, 0, gd2, 0);
         Component *rin = vres(circuit, x + 560, py + 120, 1e6);          /* the gate the pin drives */
         int rit = TN(x + 560, py + 80), rib = TN(x + 560, py + 160);
         TW(pin, TN(x + 560, py + 60)); TW(TN(x + 560, py + 60), rit);
@@ -13250,14 +13246,11 @@ static int place_iv_esd_clamp(Circuit *circuit, float x, float y) {
         add_label(circuit, x + 660, py + 120, tag[k]);
     }
     add_label(circuit, x - 40, y - 200, "ESD CLAMPS: 6 V applied to a 3.3 V input, through 1 k and through 220 k");
-    add_label(circuit, x + 660, y + 150, "10 uA to 20 mA a data sheet allows, and it is being sourced INTO the rail:");
-    add_label(circuit, x + 660, y + 180, "on a lightly loaded board that alone can pull the whole 3.3 V supply up.");
-    add_label(circuit, x + 660, y + 610, "pin still reads a solid high. The resistor costs bandwidth, and nothing else.");
-    add_label(circuit, x - 40, y + 860, "Every CMOS input has a diode to each rail. They exist to survive an ESD strike, not to be a voltage");
-    add_label(circuit, x - 40, y + 890, "clamp you design around: hold one on and you are pushing current into the supply, which is why a signal");
-    add_label(circuit, x - 40, y + 920, "that is live while a board is off can back-power the whole thing through one input pin. INTERVIEW: 'what");
-    add_label(circuit, x - 40, y + 950, "happens if you drive 5 V into a 3.3 V input?' - and the follow-up, 'so how do you make that safe?'");
-    add_label(circuit, x - 40, y + 980, "ALSO SEE: UART 5 V <-> 3.3 V and I2C Level Shifter for the ways you are supposed to do it.");
+    add_label(circuit, x + 660, y + 150, "The ideal 3.3 V supply absorbs the injected current.");
+    add_label(circuit, x + 660, y + 610, "The 1 M input draws the remaining 3.7 uA from the series resistor.");
+    add_label(circuit, x - 40, y + 860, "Compare the two pin voltages. Why does the forward voltage decrease as current drops?");
+    add_label(circuit, x - 40, y + 890, "Try varying the series resistance and watch the current through each upper diode.");
+    add_label(circuit, x - 40, y + 920, "See UART 5 V <-> 3.3 V and I2C Level Shifter for examples of logic level translation.");
     return 20;
 }
 

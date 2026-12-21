@@ -560,7 +560,8 @@ Three checks were tightened after the Hartley/Colpitts report and a ground-under
 | # | Check | Expected |
 |---|-------|----------|
 | 3.19.1 | `[x]` `--geom-test` | All 211 templates have zero diagonal wires, symbol collisions, wire crossings and shared wire segments. |
-| 3.19.1b | `[x]` `--wire-test` | Check for unrelated nodes sitting on wires and for loose ends separately. The remaining ceilings are 9 false junctions and 10 loose ends, all outside the 25 rerouted templates. |
+| 3.19.1b | `[x]` `--wire-test` | All 211 templates must have zero false junctions and zero loose wire ends. Each finding fails the check. |
+| 3.19.1b.1 | `[x]` `--label-test` and `--probe-audit` on Discrete Buck, Node by Node | GATE measures the PMOS gate net and swings from about 0.04 V to 12 V. OUT averages about 5.91 V. |
 | 3.19.1c | `[x]` `--state-test` | Check all ten BCD segment patterns and the carry-driven decimal point. Check each clock digit before and after 09:59:59, 19:59:59 and 23:59:59, including the tick following rollover. |
 | 3.19.2 | `[ ]` **Automated:** `--osc-test` frequency tolerance | Was ±25 %, which let a Hartley running 10 % fast pass. Now **±5 %**, and it immediately caught the Phase Shift oscillator (−8 % from loading) and the Hartley (+6 %); both expectations are now the measured values with the physical reason documented on the canvas. |
 | 3.19.3 | `[ ]` **Automated:** `--osc-test` waveform shape | New: AC rms ÷ peak-to-peak over the **settled quarter** of the run — 0.354 sine, 0.5 square, 0.289 triangle, ±12 %. Nothing previously checked shape, so a clipped or notched "sine" passed as long as it crossed its mean. Colpitts 0.355, Clapp 0.339, Hartley 0.370, Ring 0.471, Tri/Square 0.299. |
@@ -1146,12 +1147,12 @@ series chain while looking perfectly wired, because the four dots sat on the lin
 
 | # | Check | Expected |
 |---|-------|----------|
-| 3.53.1 | `[ ]` `--wire-test` | 210 templates, 3617 wires, 66 false junctions, 47 loose ends |
+| 3.53.1 | `[x]` `--wire-test` | 211 templates, 3,415 wires, zero false junctions and zero loose ends |
 | 3.53.2 | `[ ]` A node on a wire that IS on the same net | not reported. The drawing is telling the truth |
 | 3.53.3 | `[ ]` A net-name join with no wire drawn | not a loose end. That is what a net name is for |
-| 3.53.4 | `[ ]` **Mutation:** put the cascode clamp back on a mid-wire point | 67 and 48, and the battery fails |
-| 3.53.5 | `[ ]` The same mutation against every other suite | `--ee-test`, `--geom-test`, `--conn-test`, `--pin-test` **all still pass** |
-| 3.53.6 | `[ ]` Today's templates | none reported: R-2R clean since its fix, and the new ones built to it |
+| 3.53.4 | `[x]` Put the cascode clamp back on a mid-wire point in a test copy | The check fails with one false junction and one loose end. |
+| 3.53.5 | `[x]` Run the same modified copy through four other checks | `--ee-test`, `--geom-test`, `--conn-test` and `--pin-test` still pass. |
+| 3.53.6 | `[x]` Run the stricter check against the templates from `f2ab61f` | The check rejects all nine false junctions and ten loose wire ends. |
 | 3.53.7 | `[ ]` **Automated:** the battery | `bash tools/run_audits.sh` - 77 suites, 0 failed |
 
 **Row 3.53.5 is the whole argument for the suite.** The mutation moves a clamp diode's cathode
