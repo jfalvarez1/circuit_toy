@@ -495,6 +495,13 @@ def c_netlist():
         return "missing preview trace"
     if not (.36 < traces[0]["min"] < .38 and .99 < traces[0]["max"] <= 1.001):
         return "unexpected 1 ms RC discharge " + str(traces[0])
+    # A crossing at 10% of a one-screen experiment used to crop the ramp
+    # at 6.25 V when AUTO positioned that edge at the middle of the screen.
+    f = write("ramp.cir", "V1 a 0 PWL(0 -1 0.1m 0 1m 9)\n.scope 1m a\n.end\n")
+    got = state_of(["--netlist", f, "--shot", shot_file], "ramp.json", frame=3)
+    traces = (got or {}).get("scope", {}).get("traces", [])
+    if len(traces) != 1 or not (-1.01 < traces[0]["min"] < -.95 and 8.95 < traces[0]["max"] <= 9.01):
+        return "paused preview cropped the ramp " + str(traces)
     return None
 
 

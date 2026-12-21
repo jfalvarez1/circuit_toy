@@ -4773,7 +4773,14 @@ void ui_render_oscilloscope(UIState *ui, SDL_Renderer *renderer, Simulation *sim
 
             // Search for trigger point in the data
             int trigger_idx = -1;
-            bool need_new_trigger = true;
+            // A paused record that fits in one screen has no spare time on
+            // either side. Centering an early crossing crops the last part
+            // of a finite .scope experiment. Keep the full time window
+            // until the user zooms in or resumes live acquisition.
+            bool whole_record = sim->state == SIM_PAUSED && !ui->triggered &&
+                                ui->trigger_mode == TRIG_AUTO &&
+                                sim->time <= time_window * (1.0 + 1e-9);
+            bool need_new_trigger = !whole_record;
 
             // For SINGLE mode, don't look for new trigger if already triggered
             if (ui->trigger_mode == TRIG_SINGLE && ui->triggered && ui->scope_capture_valid) {
