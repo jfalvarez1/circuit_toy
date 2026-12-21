@@ -1077,6 +1077,26 @@ static int place_test(void) {
         circuit_free(c);
     }
 
+    // An unselected wire and a probe own their nodes independently of the part.
+    {
+        Circuit *c = circuit_create();
+        Component *tx = component_create(COMP_ANTENNA_TX, 0, 0);
+        circuit_add_component(c, tx);
+        int left = tx->node_ids[0], right = tx->node_ids[1];
+        int end = circuit_create_node(c, 100, 0);
+        circuit_add_wire(c, right, end);
+        circuit_add_probe(c, left, -40, 0);
+        circuit_delete_component(c, tx->id);
+        checks++;
+        if (c->num_nodes != 3 || !circuit_get_node(c, left) || !circuit_get_node(c, right) ||
+            !circuit_undo(c) || c->components[0]->node_ids[0] != left ||
+            c->components[0]->node_ids[1] != right) {
+            printf("[FAIL] deleting an antenna disturbed its wire or probe\n");
+            fails++;
+        }
+        circuit_free(c);
+    }
+
     printf("\nplace-test: %d checks, %d failed\n", checks, fails);
     return fails;
 }
@@ -1204,6 +1224,53 @@ static int autoset_test(void) {
         simulation_free(sim);
         circuit_free(c);
     }
+    // CH1 has a large startup pulse, CH2 a 4 mV signal on a 2 V rail,
+    // CH3 a faster signal that the user hid. Only CH2 should set the time base.
+    {
+        Circuit *c = circuit_create();
+        for (int i = 0; i < 3; i++)
+            circuit_add_probe(c, circuit_create_node(c, i * 80.0f, 0), i * 80.0f, 0);
+        Simulation *sim = simulation_create(c);
+        ui_scope_apply_template_preset(ui, CIRCUIT_WIRELESS_LINK);
+        ui->scope_num_channels = 3;
+        for (int i = 0; i < 3; i++) {
+            ui->scope_channels[i].probe_idx = i;
+            ui->scope_channels[i].enabled = i != 2;
+        }
+        sim->history_count = 601;
+        for (int i = 0; i < sim->history_count; i++) {
+            sim->history[i].time = i * 1e-5;
+            sim->history[i].values[0] = i < 30 ? 12.0 : 0;
+            sim->history[i].values[1] = i % 100 < 10 ? 2.002 : 1.998;
+            sim->history[i].values[2] = i % 10 < 5 ? 100.0 : 0.0;
+        }
+        ui->scope_time_div = 5e-5;
+        ui->scope_channels[1].volt_div = 1e-3;
+        ui->triggered = ui->scope_capture_valid = true;
+        ui_scope_autoset(ui, sim);
+        if (ui->trigger_channel != 1 || fabs(ui->trigger_level - 2.0) > 1e-9 ||
+            fabs(ui->scope_time_div - 2e-4) > 1e-12 || ui->scope_channels[1].volt_div != 0 ||
+            ui->triggered || ui->scope_capture_valid) {
+            printf("[FAIL] Autoset lost a small periodic signal to startup or a hidden channel\n");
+            fails++;
+        }
+        ui->scope_channels[1].enabled = false;
+        ui_scope_autoset(ui, sim);
+        if (ui->trigger_channel != 0 || ui->trigger_edge != TRIG_EDGE_FALLING) {
+            printf("[FAIL] Autoset missed a falling-only edge\n");
+            fails++;
+        }
+        ui_scope_apply_template_preset(ui, CIRCUIT_IV_CAP_ENERGY);
+        ui->triggered = ui->scope_capture_valid = true;
+        ui_scope_autoset(ui, sim);
+        if (!ui->triggered || !ui->scope_capture_valid || ui->trigger_mode != TRIG_SINGLE) {
+            printf("[FAIL] Autoset discarded a held single shot\n");
+            fails++;
+        }
+        simulation_free(sim);
+        circuit_free(c);
+    }
+
     /* Autoset straight after dt is turned down. The recorder starts over on a finer spacing, so
        for the next few frames a DC rail has fewer than ten samples - and Autoset used to skip the
        channel, fall back to 1 V/div, and leave the divider's 10 V input above the screen. */
