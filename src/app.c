@@ -1921,8 +1921,10 @@ void app_handle_events(App *app) {
     if (changed) {
         app->simulation->history_count = app->simulation->history_start = 0;
         app->ui.scope_view_valid = false;
-        ui_scope_reset_for_template(&app->ui);
-        app->ui.scope_auto_vdiv_pending = app->circuit->num_probes > 0;
+        if (!app->input.should_autostart_sim) {
+            ui_scope_reset_for_template(&app->ui);
+            app->ui.scope_auto_vdiv_pending = app->circuit->num_probes > 0;
+        }
     }
     ui_update_scope_channels(&app->ui, app->circuit);
 }
@@ -2165,6 +2167,18 @@ void app_update(App *app) {
                 break;
             }
             done++;
+            // A whole burst can enter and leave the recorder between two draws.
+            // Yield as soon as the renderer can capture the first complete sweep.
+            if (app->ui.trigger_mode == TRIG_SINGLE && !app->ui.triggered &&
+                (done & 127) == 0 && app->ui.scope_num_channels > 0) {
+                static double t[MAX_HISTORY], v[MAX_HISTORY];
+                int ch = app->ui.trigger_channel;
+                if (ch < 0 || ch >= app->ui.scope_num_channels) ch = 0;
+                int n = simulation_get_history(app->simulation, app->ui.scope_channels[ch].probe_idx,
+                                               t, v, MAX_HISTORY);
+                if (ui_scope_find_trigger(&app->ui, t, v, n, 10 * app->ui.scope_time_div,
+                                          app->ui.trigger_level) >= 0) break;
+            }
             /* Interactive runs give up when the frame's time is gone. Scripted ones cannot: a
                wall-clock budget makes the result depend on how busy the machine is, and a
                screenshot nobody can reproduce cannot be compared with anything. They take a
@@ -2189,6 +2203,12 @@ void app_update(App *app) {
     if (app->analysis.auto_measure && app->simulation->state == SIM_RUNNING) {
         for (int i = 0; i < app->circuit->num_probes && i < MAX_PROBES; i++) {
             double times[MAX_HISTORY], values[MAX_HISTORY];
+            if (app->ui.trigger_mode == TRIG_SINGLE && app->ui.scope_capture_valid &&
+                app->ui.triggered && app->ui.scope_capture_count > 10) {
+                analysis_measure_waveform(&app->analysis.measurements[i], app->ui.scope_capture_times,
+                                          app->ui.scope_capture_values[i], app->ui.scope_capture_count);
+                continue;
+            }
             int count = simulation_get_history(app->simulation, i, times, values, MAX_HISTORY);
             if (count > 10) {
                 analysis_measure_waveform(&app->analysis.measurements[i],
@@ -3178,6 +3198,26 @@ void app_write_state(App *app, const char *path) {
                     m.channel, m.near_trace ? "true" : "false", m.has_sample ? "true" : "false",
                     m.time, m.pointer_volts, m.has_sample ? m.trace_volts : 0.0, m.time_div, m.volt_div);
         else fprintf(f, "null");
+        fprintf(f, ", \"triggered\": %s, \"traces\": [", u->triggered ? "true" : "false");
+        for (int ch = 0; ch < u->scope_num_channels; ch++) {
+            int samples = 0, visible = 0;
+            double lo = 0, hi = 0;
+            for (int i = 0; u->scope_view_valid && i < u->scope_capture_count; i++) {
+                double t = u->scope_capture_times[i];
+                if (t < u->scope_view_t0 || t > u->scope_view_t0 + u->scope_view_span) continue;
+                double v = u->scope_capture_values[ch][i];
+                double y = u->scope_ch_center[ch] -
+                    (v + u->scope_channels[ch].offset + u->scope_ch_shift[ch]) * u->scope_ch_scale[ch];
+                int top = u->scope_ch_top[ch];
+                if (y >= top && y < top + u->scope_ch_height[ch]) visible++;
+                if (!samples || v < lo) lo = v;
+                if (!samples || v > hi) hi = v;
+                samples++;
+            }
+            fprintf(f, "%s{\"samples\":%d,\"visible\":%d,\"min\":%.9g,\"max\":%.9g,\"pixels\":%.6g}",
+                    ch ? "," : "", samples, visible, lo, hi, (hi - lo) * u->scope_ch_scale[ch]);
+        }
+        fprintf(f, "]");
         fprintf(f, ", \"stack_button\": [%d,%d], \"cursor_button\": [%d,%d]}",
                 u->btn_scope_stack.bounds.x + u->btn_scope_stack.bounds.w / 2,
                 u->btn_scope_stack.bounds.y + u->btn_scope_stack.bounds.h / 2,
@@ -3267,6 +3307,8 @@ void app_run_simulation(App *app) {
 
     // Structure changed or stopped - need full re-evaluation
     simulation_reset(app->simulation);
+    app->ui.triggered = app->ui.scope_capture_valid = false;
+    app->synced_time_div = 0;
     app->circuit->topology_dirty = false;   // `modified` stays: it means unsaved, and it is
 
     // Auto-adjust timestep based on highest frequency signal in circuit

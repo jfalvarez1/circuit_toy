@@ -1228,7 +1228,8 @@ static int autoset_test(void) {
                          "circuit before this one", ch + 1,
                          ui->scope_channels[ch].offset, ui->scope_channels[ch].volt_div);
         }
-        if (!why[0] && (ui->trigger_level != 0.0 || ui->trigger_channel != 0))
+        double preset_level = ui->scope_burst ? 10e3 : 0;
+        if (!why[0] && (ui->trigger_level != preset_level || ui->trigger_channel != 0))
             snprintf(why, sizeof why,
                      "the trigger is still on CH%d at %.4g V from the circuit before this one",
                      ui->trigger_channel + 1, ui->trigger_level);
@@ -1242,10 +1243,19 @@ static int autoset_test(void) {
                sets the history decimation; without it a fast template keeps almost nothing */
             simulation_set_history_span(sim, 10.0 * ui->scope_time_div);
             simulation_start(sim);
-            /* ten screens' worth, so a slow signal has shown its peak before Autoset looks */
-            double run_to = 10.0 * ui->scope_time_div;
+            double run_to = ui->scope_burst ? 0.010 : 10.0 * ui->scope_time_div;
             int guard = 0;
-            while (sim->time < run_to && guard++ < 200000) if (!simulation_step(sim)) break;
+            double first = -1, peak = 0;
+            while (sim->time < run_to && guard++ < 200000) {
+                if (!simulation_step(sim)) break;
+                if (!ui->scope_burst) continue;
+                double v = simulation_get_probe_voltage(sim, 0);
+                if (v > ui->trigger_level && first < 0) first = sim->time;
+                if (fabs(v) > peak) peak = fabs(v);
+                if (first >= 0 && sim->time > first + 9 * ui->scope_time_div) break;
+            }
+            if (ui->scope_burst && (first < 0 || peak < 50000 || peak > 4 * ui->scope_volt_div))
+                snprintf(why, sizeof why, "discharge missed or clipped (peak %.3g V)", peak);
 
             ui_scope_autoset(ui, sim);
 

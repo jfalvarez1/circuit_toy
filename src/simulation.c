@@ -2397,6 +2397,9 @@ double simulation_accuracy_time_step(Simulation *sim) {
        put a motor on a DC supply with nothing else and the step went to the 10 ms ceiling. */
     for (int i = 0; sim && sim->circuit && i < sim->circuit->num_components; i++) {
         Component *m = sim->circuit->components[i];
+        // A spark-excited resonator has no RF source to set the solver rate.
+        // Use the same resolution as the measured Tesla discharge tests.
+        if (m && m->type == COMP_TOROID && dt > 1e-7) dt = 1e-7;
         if (!m || m->type != COMP_DC_MOTOR) continue;
         double Jm = m->props.dc_motor.j_rotor;
         double Rm = m->props.dc_motor.r_armature;

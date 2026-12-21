@@ -9087,6 +9087,7 @@ void ui_scope_reset_for_template(UIState *ui) {
     ui->trigger_position = 0.5;
     ui->trigger_edge = TRIG_EDGE_RISING;
     ui->trigger_holdoff = 0;
+    ui->scope_burst = false;
     ui->triggered = false;
     ui->scope_capture_valid = false;
 }
@@ -9237,7 +9238,7 @@ static ScopeTrigger scope_pick_trigger(UIState *ui, Simulation *sim, bool includ
 }
 
 void ui_scope_autotrigger(UIState *ui, Simulation *sim) {
-    if (!ui || !sim || (ui->trigger_mode == TRIG_SINGLE && ui->triggered)) return;
+    if (!ui || !sim || (ui->trigger_mode == TRIG_SINGLE && (ui->triggered || ui->scope_burst))) return;
     scope_pick_trigger(ui, sim, false);
 }
 
@@ -9277,7 +9278,13 @@ void ui_scope_apply_template_preset(UIState *ui, CircuitTemplateType type) {
     ui->trigger_mode = (fl & SCOPE_FLAG_SINGLE) ? TRIG_SINGLE : TRIG_AUTO;
     ui->scope_stacked     = (fl & SCOPE_FLAG_STACK) != 0;
     ui->scope_stack_fit   = (fl & SCOPE_FLAG_FIT) != 0;
-    ui->scope_auto_vdiv_pending = true;   /* refine V/div from real data once it flows */
+    ui->scope_burst = (fl & SCOPE_FLAG_BURST) != 0;
+    ui->scope_auto_vdiv_pending = !ui->scope_burst;
+    if (ui->scope_burst) {
+        // Ignore startup leakage. Keep most of the sweep for the ringing.
+        ui->trigger_level = 10e3;
+        ui->trigger_position = 0.15;
+    }
 }
 
 /* Automatic setup uses the same channel and edge selection as the preset. */
@@ -9299,6 +9306,7 @@ void ui_scope_autoset(UIState *ui, Simulation *sim) {
     int samples_with_signal = 0;
     // Preserve an already captured one-shot. Rearming here would lose the event.
     if (ui->trigger_mode == TRIG_SINGLE && ui->triggered && ui->scope_capture_valid) return;
+    if (ui->scope_burst && ui->trigger_mode == TRIG_SINGLE) return;
     ui->trigger_position = 0.5;
     ui->trigger_holdoff = 0;
     if (ui->trigger_mode != TRIG_SINGLE) ui->trigger_mode = TRIG_AUTO;

@@ -333,6 +333,7 @@ double circuit_template_scope_volt_div(CircuitTemplateType type);
    event and holds it, which is exactly what the mode is for and what a person would reach for on a
    bench. */
 #define SCOPE_FLAG_SINGLE 8
+#define SCOPE_FLAG_BURST 16
 int circuit_template_scope_flags(CircuitTemplateType type);
 
 // HARD RULE: every template declares how it demonstrates itself, and template_smoke
