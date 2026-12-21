@@ -2410,7 +2410,9 @@ static void app_update_poll(App *app) {
             app->update_announced = true;
             snprintf(app->update_tag, sizeof app->update_tag, "%s", tag);
             app->update_due_ms = SDL_GetTicks() + UPDATE_GRACE_MS;
-            app->ui.btn_update.bounds = (Rect){app->ui.window_width - 70, 10, 60, 24};
+            app->ui.btn_update.bounds.w = 60;
+            ui_layout_toolbar_left(&app->ui);
+            ui_layout_toolbar_right(&app->ui);
         } else {
             int failed = 0;
             if (updater_checked(&app->updater, &failed)) app->update_announced = true;   // up to date or offline: stay quiet

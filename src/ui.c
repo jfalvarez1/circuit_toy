@@ -870,9 +870,10 @@ void ui_render_toolbar(UIState *ui, SDL_Renderer *renderer) {
     // Title - hot pink, with the version dim underneath it. The window title carries it too,
     // which is what the taskbar shows; this is for when the window is already in front of you.
     SDL_SetRenderDrawColor(renderer, SYNTH_PINK, 0xff);
-    ui_draw_text(renderer, "Circuit Playground", 10, 20);
+    bool compact = ui->btn_run.bounds.y < 10;
+    ui_draw_text(renderer, "Circuit Playground", 10, compact ? 33 : 15);
     SDL_SetRenderDrawColor(renderer, SYNTH_TEXT_DIM, 0xff);
-    ui_draw_text(renderer, "v" APP_VERSION, 10, 32);
+    ui_draw_text(renderer, "v" APP_VERSION, compact ? 162 : 10, compact ? 33 : 28);
 
     // Buttons
     draw_button(renderer, &ui->btn_run);
@@ -902,7 +903,7 @@ void ui_render_toolbar(UIState *ui, SDL_Renderer *renderer) {
     // Speed slider label - dropped on a narrow window so the controls right of it still fit
     if (ui->speed_label_w > 0) {
         SDL_SetRenderDrawColor(renderer, SYNTH_TEXT, 0xff);
-        ui_draw_text(renderer, "Speed:", ui->speed_slider.x, ui->speed_slider.y - 2);
+        ui_draw_text(renderer, "Speed:", ui->speed_slider.x, ui->speed_slider.y + 6);
     }
 
     // Speed slider background
@@ -947,12 +948,12 @@ void ui_render_toolbar(UIState *ui, SDL_Renderer *renderer) {
      * simulation is not running, so a pause does not leave the toolbar amber. */
     if (ui->sim_realtime_ratio < 0.95) SDL_SetRenderDrawColor(renderer, 0xff, 0xa0, 0x30, 0xff);
     else                               SDL_SetRenderDrawColor(renderer, SYNTH_GREEN, 0xff);
-    ui_draw_text(renderer, speed_text, slider_x + ui->speed_slider.w + 5, ui->speed_slider.y - 2);
+    ui_draw_text(renderer, speed_text, slider_x + ui->speed_slider.w + 5, ui->speed_slider.y + 6);
 
 
     // Time step label and value
     SDL_SetRenderDrawColor(renderer, SYNTH_TEXT, 0xff);
-    ui_draw_text(renderer, "dt:", ui->timestep_display_x, 17);
+    ui_draw_text(renderer, "dt:", ui->timestep_display_x, ui->speed_slider.y + 6);
 
     // Format time step with appropriate units
     char dt_text[24];
@@ -968,7 +969,7 @@ void ui_render_toolbar(UIState *ui, SDL_Renderer *renderer) {
         snprintf(dt_text, sizeof(dt_text), "%.0fps", dt * 1e12);
     }
     SDL_SetRenderDrawColor(renderer, SYNTH_CYAN, 0xff);
-    ui_draw_text(renderer, dt_text, ui->timestep_display_x + 24, 17);
+    ui_draw_text(renderer, dt_text, ui->timestep_display_x + 24, ui->speed_slider.y + 6);
 
     // Time step buttons
     draw_button(renderer, &ui->btn_timestep_down);
@@ -8875,10 +8876,9 @@ void ui_sync_subcircuit_items(UIState *ui) {
  *
  * Now it is fitted. The gaps go first, because they are air; only when the gaps are gone do the
  * buttons narrow, and never below what their own labels need - a button narrower than its label
- * is not a control, it is a smudge. Below about 1280 px there is genuinely not room for the strip
- * AND the speed and time-step group at the other end, and the older decision there stands: they
- * are allowed to overlap, because being on the screen at all matters more. What this guarantees
- * is that every button is inside the window at every size. --layout-test measures both. */
+ * is not a control, it is a smudge. If both groups no longer fit in one row, use
+ * two rows inside the same 50 px toolbar. Drawing and input share these bounds. */
+enum { TOOLBAR_SLIDER_MIN = 56, TOOLBAR_SPEED_FIXED = 5 + 40 + 8 + 24 + 64 + 5 + 84 };
 void ui_layout_toolbar_left(UIState *ui) {
     if (!ui) return;
     struct Item { Button *b; int w; int gap; };
@@ -8901,9 +8901,8 @@ void ui_layout_toolbar_left(UIState *ui) {
         { &ui->btn_shot_region,   56,  0 },
     };
     const int N = (int)(sizeof it / sizeof it[0]);
-    const int START = 160, TOP = 10, H = 30;
-    /* The narrowest the group on the right can be made: see ui_layout_toolbar_right. */
-    const int RIGHT_MIN = 56 + 213 + 10 + 12;
+    int right_min = TOOLBAR_SLIDER_MIN + TOOLBAR_SPEED_FIXED + 22;
+    if (ui->btn_update.bounds.w > 0) right_min += 66;
 
     int base = 0, slack_gap = 0, slack_w = 0;
     int need[32], gmin[32];
@@ -8922,7 +8921,9 @@ void ui_layout_toolbar_left(UIState *ui) {
         slack_gap += it[i].gap - gmin[i];
     }
 
-    int budget = ui->window_width - START - RIGHT_MIN;
+    bool compact = ui->window_width < 160 + base + right_min;
+    int start = compact ? 8 : 160;
+    int budget = ui->window_width - start - (compact ? 8 : right_min);
     int room = budget - base;
     double gs = 1.0, ws = 1.0;
     if (room < slack_gap + slack_w) {
@@ -8932,64 +8933,37 @@ void ui_layout_toolbar_left(UIState *ui) {
     if (gs < 0) gs = 0; if (gs > 1) gs = 1;
     if (ws < 0) ws = 0; if (ws > 1) ws = 1;
 
-    int x = START;
+    int x = start;
     for (int i = 0; i < N; i++) {
         int w = need[i] + (int)(ws * (it[i].w - need[i]) + 0.5);
-        it[i].b->bounds = (Rect){ x, TOP, w, H };
+        it[i].b->bounds = (Rect){x, compact ? 2 : 10, w, compact ? 21 : 30};
         x += w + gmin[i] + (int)(gs * (it[i].gap - gmin[i]) + 0.5);
     }
 }
 
 void ui_layout_toolbar_right(UIState *ui) {
     if (!ui) return;
-    const int SLIDER_MAX = 100, SLIDER_MIN = 56, LABEL_W = 52;
-    /* everything in the group except the label and the slider: the gap and the speed number, the
-       gap before "dt:", the label and its value, then the three buttons with their gaps */
-    const int FIXED = 5 + 34 + 8 + 24 + 52 + 5 + (20 + 2 + 20 + 3 + 40);
-
+    bool compact = ui->btn_run.bounds.y < 10;
+    int y = compact ? 27 : 15;
     int right = ui->window_width - 10;
-    /* From the rightmost toolbar button, whichever that currently is - reading it off a
-       particular button by name is how adding one to the end put the speed slider underneath
-       it. */
-    int last_btn = ui->btn_import_spice.bounds.x + ui->btn_import_spice.bounds.w;
-    if (ui->btn_paste_netlist.bounds.x + ui->btn_paste_netlist.bounds.w > last_btn)
-        last_btn = ui->btn_paste_netlist.bounds.x + ui->btn_paste_netlist.bounds.w;
-    if (ui->btn_style.bounds.x + ui->btn_style.bounds.w > last_btn)
-        last_btn = ui->btn_style.bounds.x + ui->btn_style.bounds.w;
-    if (ui->btn_shot_region.bounds.x + ui->btn_shot_region.bounds.w > last_btn)
-        last_btn = ui->btn_shot_region.bounds.x + ui->btn_shot_region.bounds.w;
-    int left_limit = last_btn + 12;
-    int avail = right - left_limit;
-
-    int label_w = LABEL_W, slider_w = SLIDER_MAX;
-    if (label_w + slider_w + FIXED > avail) slider_w = avail - label_w - FIXED;
-    if (slider_w < SLIDER_MIN) { slider_w = SLIDER_MIN; label_w = 0; }
-    if (slider_w > SLIDER_MAX) slider_w = SLIDER_MAX;
-    if (label_w + slider_w + FIXED > avail) {   /* narrower than anything sensible: stop shrinking
-                                                   and let it sit left of where it would clip */
-        label_w = 0;
-        slider_w = SLIDER_MIN;
+    if (ui->btn_update.bounds.w > 0) {
+        ui->btn_update.bounds = (Rect){right - 60, y, 60, 20};
+        right -= 66;
     }
 
-    int gx = right - (label_w + slider_w + FIXED);
-    /* Clamped to the window, NOT to the end of the button strip. Below about 1200 px there is no
-       room for both, and the strip is at fixed offsets from the left; pushing the group right to
-       clear it is what put these controls off the edge in the first place. Overlapping a button
-       is ugly, and a control past the window edge cannot be clicked at all - so the group stays on
-       screen and sits over the strip if it must. At 1280 and up the two do not meet. */
-    (void)left_limit;
-    if (gx < 4) gx = 4;
-
+    Rect last = ui->btn_shot_region.bounds;
+    // The lower row begins with the title and version.
+    int available = right - (compact ? 230 : last.x + last.w + 8) - TOOLBAR_SPEED_FIXED;
+    int label_w = available >= TOOLBAR_SLIDER_MIN + 52 ? 52 : 0;
+    int width = CLAMP(available - label_w, TOOLBAR_SLIDER_MIN, 100);
+    int gx = right - label_w - width - TOOLBAR_SPEED_FIXED;
     ui->speed_label_w = label_w;
-    ui->speed_slider.x = gx;
-    ui->speed_slider.w = slider_w;
-
-    int ts_x = gx + label_w + slider_w + 5 + 34 + 8;
-    ui->timestep_display_x = ts_x;
-    int bx = ts_x + 24 + 52 + 5;
-    ui->btn_timestep_down.bounds = (Rect){bx, 12, 20, 20};
-    ui->btn_timestep_up.bounds   = (Rect){bx + 22, 12, 20, 20};
-    ui->btn_timestep_auto.bounds = (Rect){bx + 44, 10, 40, 24};
+    ui->speed_slider = (Rect){gx, y, width, 20};
+    ui->timestep_display_x = gx + label_w + width + 5 + 40 + 8;
+    int bx = ui->timestep_display_x + 24 + 64 + 5;
+    ui->btn_timestep_down.bounds = (Rect){bx, y, 20, 20};
+    ui->btn_timestep_up.bounds   = (Rect){bx + 22, y, 20, 20};
+    ui->btn_timestep_auto.bounds = (Rect){bx + 44, y, 40, 20};
 }
 
 void ui_update_layout(UIState *ui) {

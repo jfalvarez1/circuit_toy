@@ -1967,7 +1967,10 @@ static int layout_test(void) {
        given more UI pixels, so everything from 1080p up lands on about 1600x900 and the small
        end is what needs the checking - 1024x600 is a netbook panel and 1366x768 is still the
        commonest laptop screen there is. */
-    static const int sizes[][2] = { {1024, 600}, {1280, 720}, {1366, 768}, {1600, 900} };
+    static const int sizes[][2] = {
+        {640, 600}, {800, 600}, {960, 600}, {1024, 600}, {1100, 720},
+        {1280, 720}, {1366, 768}, {1600, 900}
+    };
     {
         /* and the mapping that produces them: a device height, the UI height it should give */
         static const struct { int dev_h; int want_lo, want_hi; } scal[] = {
@@ -1990,6 +1993,8 @@ static int layout_test(void) {
     }
     for (unsigned k = 0; k < sizeof sizes / sizeof sizes[0]; k++) {
         ui->window_width = sizes[k][0]; ui->window_height = sizes[k][1];
+        // Exercise the update button on alternating layouts, including compact ones.
+        ui->btn_update.bounds.w = k % 2 ? 60 : 0;
         for (int tab = 0; tab < 3; tab++) {
             ui->scope_ctl_tab = tab;
             ui_update_layout(ui);
@@ -2016,8 +2021,7 @@ static int layout_test(void) {
            was cut off mid-character and [-] [+] [Auto] sat entirely past the right edge, so at the
            DEFAULT window size three controls could not be seen or clicked, and no resize moved
            them. What is asserted is reachability - every control fully inside the window - at every
-           size. Not overlapping the button strip is asserted only from 1280 up, because below that
-           there is genuinely no room for both and staying on screen is the more important half. */
+           size, with distinct hit targets even when an update is available. */
         /* ---- the toolbar's button strip -------------------------------------------------------
            It was laid out once at start-up from fixed offsets and never looked at the window
            again, so it ran to wherever it ran to. Adding the schematic-view and screenshot-region
@@ -2062,12 +2066,14 @@ static int layout_test(void) {
             struct { const char *name; Rect b; } tb[] = {
                 { "speed slider", (Rect){ui->speed_slider.x, ui->speed_slider.y,
                                          ui->speed_label_w + ui->speed_slider.w, ui->speed_slider.h} },
-                { "dt readout",   (Rect){ui->timestep_display_x, 12, 24 + 52, 20} },
+                { "dt readout",   (Rect){ui->timestep_display_x, ui->speed_slider.y, 24 + 64, 20} },
                 { "dt -",         ui->btn_timestep_down.bounds },
                 { "dt +",         ui->btn_timestep_up.bounds },
                 { "dt Auto",      ui->btn_timestep_auto.bounds },
+                { "Update",       ui->btn_update.bounds },
             };
             int n = (int)(sizeof tb / sizeof tb[0]);
+            if (!ui->btn_update.bounds.w) n--;
             for (int i = 0; i < n; i++) {
                 if (tb[i].b.x < 0 || tb[i].b.x + tb[i].b.w > ui->window_width) {
                     printf("[FAIL] layout %dx%d: toolbar '%s' at x %d..%d is outside a %d px window\n",
