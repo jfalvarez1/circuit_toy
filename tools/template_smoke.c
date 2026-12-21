@@ -10082,6 +10082,45 @@ static int restart_test(void) {
     return fails;
 }
 
+/* A charger must increase stored coulombs by the current entering the positive
+   terminal times the accepted step, up to capacity. Check all six actual branches. */
+static int charger_test(void) {
+    int fails = 0;
+    const CircuitTemplateType types[] = {CIRCUIT_BATT_CHARGING, CIRCUIT_BATT_LEAD_STAGES};
+    const double starts[] = {0.5, 0.5, 0.5, 0.2, 0.9, 1.0};
+    for (int t = 0; t < 2; ++t) {
+        Circuit *c = circuit_create();
+        circuit_place_template(c, types[t], 0, 0);
+        Simulation *sim = simulation_create(c);
+        simulation_reset(sim);
+        simulation_set_time_step(sim, 1e-3);
+        int ok = simulation_dc_analysis(sim);
+        simulation_start(sim);
+        if (ok) ok = simulation_step(sim);
+        if (ok) simulation_update_flow_display(sim);
+        int n = 0;
+        for (int j = 0; ok && j < c->num_components; ++j) {
+            Component *b = c->components[j];
+            if (b->type != COMP_BATTERY || n >= 3) continue;
+            int k = 3*t + n++;
+            double capacity = b->props.battery.capacity_mah * 3.6;
+            double current = b->terminal_current[0];
+            double voltage = simulation_get_node_voltage(sim, b->node_ids[0]);
+            double change = b->props.battery.charge_coulombs - starts[k]*capacity;
+            double want = fmin(current*sim->time, (1 - starts[k])*capacity);
+            int bad = !(current > 0 && voltage > 0 && sim->time > 0 &&
+                        fabs(change - want) < 1e-9 && fabs(current + b->props.battery.current_draw) < 1e-7);
+            printf("[%s] charger %d %.9g V %.9g A change %.9g C expected %.9g C\n",
+                   bad ? "FAIL" : " OK ", k, voltage, current, change, want);
+            fails += bad;
+        }
+        if (!ok || n != 3) { printf("[FAIL] charger preset %d missing branches or solve failed\n", t); ++fails; }
+        simulation_free(sim);
+        circuit_free(c);
+    }
+    return fails;
+}
+
 static int state_test(void) {
     int fails = 0;
 
@@ -10108,9 +10147,10 @@ static int state_test(void) {
         simulation_start(sim);
         for (int i = 0; i < 100 && ok; i++) if (!simulation_step(sim)) ok = 0;
         double soc_run = b->props.battery.charge_state;
-        double v = simulation_get_node_voltage(sim, c->nodes[0].id);
+        double v = simulation_get_node_voltage(sim, top);
 
-        int bad = !ok || soc_after < 0.999 || soc_run < 0.999 || b->props.battery.discharged;
+        int bad = !ok || soc_after != soc_before || !(soc_run < soc_after && soc_run > 0.999) ||
+                  !(v > 1.5 && v < 1.61) || b->props.battery.discharged;
         if (bad) fails++;
         printf("%s state  battery      SoC %.4f -> %.4f after the operating point, %.4f after 1 ms "
                "(terminal %.3f V)\n", bad ? "[FAIL]" : "[ OK ]", soc_before, soc_after, soc_run, v);
@@ -10155,9 +10195,9 @@ static int state_test(void) {
         circuit_free(c);
     }
 
-    printf("\nstate-test: 2 checks that state advances once per step and is read as it was "
-           "stamped, %d failed\n", fails);
+    fails += charger_test();
     fails += restart_test();
+    printf("\nstate-test: battery, charger, capacitor and restart checks, %d failed\n", fails);
     return fails ? 1 : 0;
 }
 

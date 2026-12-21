@@ -5200,9 +5200,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                default AA across 100 ohm therefore lost 0.015 A x 1e9 s of charge before the first
                transient step: every Run began with a flat battery reading 0.72 V instead of 1.5 V.
                It is advanced once per accepted step in simulation.c now, with the rest of the
-               companions. Only the display current is recorded here, and not while reading. */
-            if (!ideal && !discharged && prev_solution && !g_stamp_read_only && dt > 0 && dt < 1e6)
-                comp->props.battery.current_draw = fabs(vector_get(prev_solution, volt_idx));
+               companions. The displayed draw also comes from that accepted solution. */
             break;
         }
 

@@ -1912,17 +1912,22 @@ bool simulation_step(Simulation *sim) {
         for (int i = 0; i < circuit->num_components; i++) {
             Component *comp = circuit->components[i];
             if (!comp || comp->type != COMP_BATTERY) continue;
-            if (comp->props.battery.ideal || comp->props.battery.discharged) continue;
+            if (comp->props.battery.ideal) continue;
             double cap_mah = comp->props.battery.capacity_mah;
             if (!(cap_mah > 0) || !(dt > 0)) continue;
             int vi = circuit->num_matrix_nodes + comp->voltage_var_idx;
             if (vi < 0 || vi >= sim->solution_size) continue;
-            double I = fabs(vector_get(sim->solution, vi));
-            comp->props.battery.current_draw = I;
-            comp->props.battery.charge_coulombs -= I * dt;
-            if (comp->props.battery.charge_coulombs < 0) comp->props.battery.charge_coulombs = 0;
-            comp->props.battery.charge_state = comp->props.battery.charge_coulombs / (cap_mah * 3.6);
-            if (comp->props.battery.charge_state < 0.01) comp->props.battery.discharged = true;
+            // The auxiliary current enters the positive terminal. A charging
+            // rail supplies positive current, a load draws negative current.
+            double into_pack = vector_get(sim->solution, vi);
+            comp->props.battery.current_draw = -into_pack;
+            if (into_pack > 0 && !(component_battery_charge_voltage(comp->props.battery.chemistry) > 0)) continue;
+            if (into_pack <= 0 && comp->props.battery.discharged) continue;
+            double capacity = cap_mah * 3.6;
+            double charge = comp->props.battery.charge_coulombs + into_pack * dt;
+            comp->props.battery.charge_coulombs = CLAMP(charge, 0.0, capacity);
+            comp->props.battery.charge_state = comp->props.battery.charge_coulombs / capacity;
+            comp->props.battery.discharged = comp->props.battery.charge_state < 0.01;
         }
 
         /* A relay's coil current, and the pull-in/drop-out decision made from it - once per

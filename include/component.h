@@ -666,7 +666,7 @@ typedef union {
         double internal_r;       // Internal resistance (Ohm), default: 0.1
         double charge_state;     // State of charge (0.0=empty, 1.0=full)
         double charge_coulombs;  // Remaining charge in coulombs (C = mAh * 3.6)
-        double current_draw;     // Tracked current draw (A), for discharge calculation
+        double current_draw;     // A delivered to the load, negative when charging
         double v_cutoff;         // Cutoff voltage (V), default: 0.9
         bool discharged;         // Battery is depleted
         bool ideal;              // Ideal mode (no internal resistance, no discharge)
