@@ -51,7 +51,7 @@
 // Grid settings
 #define GRID_SIZE 10
 #define MAX_ZOOM 4.0f
-#define MIN_ZOOM 0.25f
+#define MIN_ZOOM 0.03f
 
 // Limits
 #define MAX_COMPONENTS 1024

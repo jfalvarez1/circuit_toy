@@ -707,6 +707,8 @@ int render_text_px(RenderContext *ctx, int font_size) {
 
 void render_draw_text(RenderContext *ctx, const char *text, int x, int y, Color color) {
     if (!text || !*text) return;  // Safety check for NULL or empty string
+    // The 3 px minimum glyph would cover adjacent parts at overview scale.
+    if (ctx->zoom * CANVAS_TEXT_PX < 2.5f) return;
     int px = render_text_px(ctx, 1);
     int cx = x;
     while (*text) {
@@ -728,6 +730,7 @@ void render_draw_text_styled(RenderContext *ctx, const char *text, int x, int y,
 
     // Scale based on font_size: 1=small(1x), 2=normal(2x), 3=large(3x)
     int scale = (font_size < 1) ? 1 : (font_size > 3) ? 3 : font_size;
+    if (ctx->zoom * CANVAS_TEXT_PX * scale < 2.5f) return;
     int char_height = render_text_px(ctx, scale);       /* scales with the canvas */
     int char_width = char_height + (bold ? scale : 0);  // Extra width for bold
 
@@ -1040,19 +1043,22 @@ void render_grid(RenderContext *ctx) {
     render_screen_to_world(ctx, 0, 0, &left, &top);
     render_screen_to_world(ctx, ctx->canvas_rect.w, ctx->canvas_rect.h, &right, &bottom);
 
+    // Thin the grid at overview zooms. Keep the snap spacing unchanged.
+    int step = GRID_SIZE;
+    while (step * ctx->zoom < 3.0f && step < GRID_SIZE * 16) step *= 2;
     // Use floor() to handle negative coordinates correctly
-    int start_x = ((int)floor(left / GRID_SIZE) - 1) * GRID_SIZE;
-    int start_y = ((int)floor(top / GRID_SIZE) - 1) * GRID_SIZE;
-    int end_x = ((int)ceil(right / GRID_SIZE) + 1) * GRID_SIZE;
-    int end_y = ((int)ceil(bottom / GRID_SIZE) + 1) * GRID_SIZE;
+    int start_x = ((int)floor(left / step) - 1) * step;
+    int start_y = ((int)floor(top / step) - 1) * step;
+    int end_x = ((int)ceil(right / step) + 1) * step;
+    int end_y = ((int)ceil(bottom / step) + 1) * step;
 
     // Vertical lines
-    for (int x = start_x; x <= end_x; x += GRID_SIZE) {
+    for (int x = start_x; x <= end_x; x += step) {
         render_draw_line(ctx, x, start_y, x, end_y);
     }
 
     // Horizontal lines
-    for (int y = start_y; y <= end_y; y += GRID_SIZE) {
+    for (int y = start_y; y <= end_y; y += step) {
         render_draw_line(ctx, start_x, y, end_x, y);
     }
 

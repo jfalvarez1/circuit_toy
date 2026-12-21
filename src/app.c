@@ -2492,11 +2492,11 @@ void app_update_window_metrics(App *app) {
     ui_update_layout(&app->ui);
 }
 
-void app_zoom_to_fit(App *app) {
-    if (!app || !app->circuit || app->circuit->num_components == 0) return;
+/* Frame just the new parts on placement, or the whole drawing on Fit. */
+static void fit_components(App *app, int first, float max_zoom) {
     RenderContext *render = app->render;
     float minx = 1e9f, miny = 1e9f, maxx = -1e9f, maxy = -1e9f;
-    for (int i = 0; i < app->circuit->num_components; i++) {
+    for (int i = first; i < app->circuit->num_components; i++) {
         Component *c = app->circuit->components[i];
         /* A label's box the way it is actually drawn: wrapped, at CANVAS_TEXT_PX a character.
            The old 6 px guess was less than half of it, so the fit framed a template as if its
@@ -2518,14 +2518,20 @@ void app_zoom_to_fit(App *app) {
         if (x0 + w > maxx) maxx = x0 + w; if (y0 + h > maxy) maxy = y0 + h;
     }
     if (!(maxx > minx && maxy > miny)) return;
-    float bw = maxx - minx + 80.0f, bh = maxy - miny + 80.0f;
+    /* Allow 160 units on each side for value labels like the Facility Rating load's
+       power readout. Keep the same zoom limit as the wheel, even on wide templates. */
+    float bw = maxx - minx + 320.0f, bh = maxy - miny + 100.0f;
     float z = fminf(render->canvas_rect.w / bw, render->canvas_rect.h / bh);
-    if (z > 2.0f) z = 2.0f;
-    if (z < 0.1f) z = 0.1f;
+    z = CLAMP(z, MIN_ZOOM, max_zoom);
     render->zoom = z;
     render->offset_x = render->canvas_rect.w * 0.5f - (minx + maxx) * 0.5f * z;
     render->offset_y = render->canvas_rect.h * 0.5f - (miny + maxy) * 0.5f * z;
-    char msg[64]; snprintf(msg, sizeof msg, "Zoom to fit: %.0f %%", z * 100.0f);
+}
+
+void app_zoom_to_fit(App *app) {
+    if (!app || !app->circuit || app->circuit->num_components == 0) return;
+    fit_components(app, 0, 2.0f);
+    char msg[64]; snprintf(msg, sizeof msg, "Zoom to fit: %.0f %%", app->render->zoom * 100.0f);
     ui_set_status(&app->ui, msg);
 }
 
@@ -2564,46 +2570,7 @@ bool app_place_template_centered(App *app, CircuitTemplateType type) {
     int first = app->circuit->num_components;
     int count = circuit_place_template(app->circuit, type, wx, wy);
     if (count <= 0) return false;
-    // Fit the placed circuit (and its note) into the canvas: wide templates zoom out
-    float minx = 1e9f, miny = 1e9f, maxx = -1e9f, maxy = -1e9f;
-    for (int i = first; i < app->circuit->num_components; i++) {
-        Component *c = app->circuit->components[i];
-        /* A label's box the way it is actually drawn: wrapped, at CANVAS_TEXT_PX a character.
-           The old 6 px guess was less than half of it, so the fit framed a template as if its
-           notes were half their width and the right-hand ones ended up under the scope panel. */
-        float w = 60.0f, h = 60.0f;
-        if (c->type == COMP_TEXT) {
-            int fs = c->props.text.font_size; if (fs < 1) fs = 1; if (fs > 3) fs = 3;
-            int st[CANVAS_TEXT_MAX_LINES], ln[CANVAS_TEXT_MAX_LINES];
-            int nl = label_wrap(c->props.text.text, CANVAS_TEXT_WRAP, st, ln, CANVAS_TEXT_MAX_LINES);
-            int widest = 0;
-            for (int q = 0; q < nl; q++) if (ln[q] > widest) widest = ln[q];
-            if (nl <= 0) { nl = 1; widest = (int)strlen(c->props.text.text); }
-            w = (float)widest * CANVAS_TEXT_PX * fs;
-            h = (float)nl * (CANVAS_TEXT_PX * fs + 2);
-        }
-        float x0 = (c->type == COMP_TEXT) ? c->x : c->x - w / 2, y0 = (c->type == COMP_TEXT) ? c->y : c->y - h / 2;
-        if (x0 < minx) minx = x0; if (y0 < miny) miny = y0;
-        if (x0 + w > maxx) maxx = x0 + w; if (y0 + h > maxy) maxy = y0 + h;
-    }
-    if (maxx > minx && maxy > miny) {
-        /* Margin for the value labels, which the boxes above do not include: a source's "1000Hz"
-           is drawn beside its symbol and reaches about 60 px past it, and with only 40 px a side
-           the Common Emitter's source frequency and the Pierce's rightmost "4.7nF" were clipped
-           at the canvas edge. */
-        /* 160 px a side: enough for a 17-character label drawn entirely to one side of its
-           symbol. 100 px a side clipped the Common Emitter's "100mV 1000Hz", and 140 still
-           clipped the Facility Rating's rightmost load, whose power label carries an exponent
-           ("799  5.64e-20 W"). tools/edge_gui.py renders all 187 templates and checks the
-           canvas border for cut-off content, so the next label to outgrow this is caught. */
-        float bw = maxx - minx + 320.0f, bh = maxy - miny + 100.0f;
-        float z = fminf(render->canvas_rect.w / bw, render->canvas_rect.h / bh);
-        if (z > 1.0f) z = 1.0f;
-        if (z < 0.3f) z = 0.3f;
-        render->zoom = z;
-        render->offset_x = render->canvas_rect.w * 0.5f - (minx + maxx) * 0.5f * z;
-        render->offset_y = render->canvas_rect.h * 0.5f - (miny + maxy) * 0.5f * z;
-    }
+    fit_components(app, first, 1.0f);
     app->circuit->modified = true;
     app->circuit->topology_dirty = true;
     /* The scope's whole setup for this template: everything Autoset or a hand on the knobs left

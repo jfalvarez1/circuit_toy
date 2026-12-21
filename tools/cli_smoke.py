@@ -271,6 +271,13 @@ def c_template():
         return "RC Low Pass placed %s parts" % full.get("components")
     if not full.get("wires", 0) > 0:
         return "RC Low Pass placed no wires"
+    # This used to lose both ends of the clock under the side panels at the zoom floor.
+    clock = state_of(["--template", "Digital Clock"], "tpl_clock.json")
+    if not clock or not clock.get("parts"):
+        return "no Digital Clock parts to check"
+    for p in clock["parts"]:
+        if not (184 < p["x"] < 800 - 420 and 50 < p["y"] < 600 - 24):
+            return "Digital Clock part outside the 800x600 canvas: %s" % p
     return None
 
 

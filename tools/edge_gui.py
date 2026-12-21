@@ -3,12 +3,8 @@
 Renders every template the way a user first sees it and checks the border of the canvas for lit
 pixels. This is the generalisation of a fault found by looking at two screenshots: the Common
 Emitter's source label ("100mV 1000Hz") ran off the left edge and the Pierce's "4.7nF" off the
-right, because fit-on-place framed the symbols but not their value labels. A human caught two of
-187; this asks all of them.
-
-A template whose content legitimately cannot fit - the Digital Clock at the 0.3x zoom floor - is
-reported as a NOTE rather than failed, keyed off the zoom floor itself: if the fit already gave up,
-clipping is the floor's documented trade, not a layout fault.
+right, because fit-on-place framed the symbols but missed their value labels. Check both edges
+even on wide layouts like Digital Clock.
 
     python tools/edge_gui.py build/circuit-playground.exe
 """
@@ -32,7 +28,7 @@ if not os.path.exists(exe):
 W, H = 1400, 900
 # the canvas between the palette and the scope panel, inside the toolbar and status bar,
 # inset by 2 px so the canvas border line itself is not read as content
-CANVAS = (185, 48, 977, 872)
+CANVAS = (184 + 2, 50 + 2, W - 420 - 2, H - 24 - 2)
 # the background is the dark grid; anything brighter than this on the border is drawn content
 LIT = 90
 
@@ -102,19 +98,12 @@ def check(args):
         pass
     if not hit:
         return "OK", None
-    # If the template is so large that the fit hit its zoom floor, clipping is the floor's
-    # documented trade. The floor is 0.3; detect it from the drawn grid pitch instead of
-    # trusting state (which does not carry zoom): a floored template is one whose content
-    # still touches BOTH horizontal edges - it cannot fit by construction.
-    if sides["left"] > 2 and sides["right"] > 2:
-        return "NOTE", ("[NOTE] edge  %-32s wider than the canvas at the zoom floor (%s)" %
-                        (name, ", ".join("%s:%d" % kv for kv in hit.items())))
+
     return "FAIL", ("[FAIL] edge  %-32s content cut off at the canvas edge (%s)" %
                     (name, ", ".join("%s:%d" % kv for kv in hit.items())))
 
 
 fails = 0
-notes = 0
 # Twice the cores, capped at eight. Each task is an app launch that spends its life waiting on
 # the GPU-less renderer and the disk, so the cores are not the limit; on the four-core CI runner
 # this is the difference between forty minutes and ten. EDGE_JOBS overrides it.
@@ -128,9 +117,6 @@ with tempfile.TemporaryDirectory() as root:
                 print(msg)
             if kind == "FAIL":
                 fails += 1
-            elif kind == "NOTE":
-                notes += 1
 
-print("edge-gui: %d templates, %d clipped at an edge, %d too large to fit at the zoom floor (%d at a time)"
-      % (len(names), fails, notes, workers))
+print("edge-gui: %d templates, %d clipped at an edge (%d at a time)" % (len(names), fails, workers))
 sys.exit(1 if fails else 0)
