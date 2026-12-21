@@ -1,0 +1,123 @@
+* Functional references for ltspice_review.py --direct.
+* Switch and device definitions come from the comparison driver.
+.subckt LM311 inv noninv c e
+Ecmp ctl 0 inv noninv 10k
+Sout c e ctl 0 sink
+.ends
+
+.subckt DPDT_SWITCH a b p n sel
+Sp p a sel 0 sp
+Sq p b 0 sel sn
+Sn n b sel 0 sp
+Sm n a 0 sel sn
+.ends
+
+.subckt 4_1_MULTIPLEXER out c0 c1 c2 c3 a b vdd vss
+S0 lo c0 0 a sn
+S1 lo c1 a 0 sp
+S2 hi c2 0 a sn
+S3 hi c3 a 0 sp
+Sl out lo 0 b sn
+Sh out hi b 0 sp
+.ends
+
+.subckt OP_AMP_PSRR_MODELLED inp inn out rail
+Bamp out 0 V=1e5*(V(inp,inn)+1e-4*(V(rail)-5))
+.ends
+
+.subckt INA128 p n out ref rg1 rg2 vcc vee
+R1 p ref 10MEG
+R2 n ref 10MEG
+E1 a 0 p rg1 1MEG
+E2 b 0 n rg2 1MEG
+Rf1 a rg1 25k
+Rf2 b rg2 25k
+E3 out ref a b 1
+.ends
+
+.subckt LDO_REGULATOR in out g
+Bldo reg g V=limit(V(in,g)-0.2,0,3.3)
+Rout reg out 100m
+.ends
+
+.subckt PWM_POWER_SWITCH a b plus minus
+S1 a b plus minus power
+Coss a b 100p
+.ends
+
+.subckt LDO_WITH_CURRENT_LIMIT in out set
+Vsense set 0 1
+Fpass in out Vsense -10000
+Dlim out in diode
+.ends
+
+.subckt REGULATOR in en out good
+Sen out in en 0 sp
+Soff out 0 0 en sn
+Eok good 0 out 0 1
+.ends
+
+.subckt PROTECTION_IC cell g d c cs
+Buv d g V=if(V(cell,g)<2.5,V(cell,g),0)
+Bov c g V=if(V(cell,g)>4.25,V(cell,g),0)
+.ends
+
+.subckt AUDIO_OP_AMP p n out vcc vee
+Eamp out 0 p n 1e5
+.ends
+
+.subckt LINE_DRIVER in out vcc g
+Edrv buf g in g 1
+Rdrv buf out 25
+.ends
+
+.subckt RS_485_DRIVER in de a b g vcc
+Einv inv g vcc in 1
+Sena in pa de 0 power
+Senb inv pb de 0 power
+Ra pa a 30
+Rb pb b 30
+.ends
+
+.subckt RS_485_RECEIVER a b en out g vcc
+Brx out g V=if((V(a,b)>0.0025)&(V(en)<2.5),V(vcc,g),0)
+.ends
+
+.subckt CAN_TRANSCEIVER tx rx h l vcc g
+Ehi hi g vcc g 0.7
+Elo lo g vcc g 0.3
+Emid mid g vcc g 0.5
+Sh hi h vcc tx power
+Sl lo l vcc tx power
+Rh mid h 30k
+Rl mid l 30k
+Brcv rx g V=if(V(h,l)>0.8333333,0,V(vcc,g))
+.ends
+
+.subckt SHIFT_REGISTER d q clk cs vcc g
+Sh gated g cs 0 sp
+Sl gated clk 0 cs sn
+A1 d 0 gated 0 0 0 q1 0 DFLOP Vhigh=3.3 Ref=1.65 Td=0.1n
+A2 q1 0 gated 0 0 0 q2 0 DFLOP Vhigh=3.3 Ref=1.65 Td=0.1n
+A3 q2 0 gated 0 0 0 q3 0 DFLOP Vhigh=3.3 Ref=1.65 Td=0.1n
+A4 q3 0 gated 0 0 0 q4 0 DFLOP Vhigh=3.3 Ref=1.65 Td=0.1n
+A5 q4 0 gated 0 0 0 q5 0 DFLOP Vhigh=3.3 Ref=1.65 Td=0.1n
+A6 q5 0 gated 0 0 0 q6 0 DFLOP Vhigh=3.3 Ref=1.65 Td=0.1n
+A7 q6 0 gated 0 0 0 q7 0 DFLOP Vhigh=3.3 Ref=1.65 Td=0.1n
+A8 q7 0 gated 0 0 0 q 0 DFLOP Vhigh=3.3 Ref=1.65 Td=0.1n
+.ends
+
+.subckt LVDS_DRIVER d p n vcc g
+Vbias cm g 1.2
+Bdrv n p I=if(V(d,g)>1.65,3.5m,-3.5m)
+Rp cm p 100k
+Rn cm n 100k
+.ends
+
+.subckt LVDS_RECEIVER p n out vcc g
+Brcv out g V=if(V(p,n)>0.025,V(vcc,g),0)
+.ends
+
+.subckt INSTRUMENTATION_AMPLIFIER p n ref out
+E1 out ref p n 1
+.ends

@@ -2122,6 +2122,22 @@ The rebuilt 3.33.0 executable passed all 77 local suites in 458 seconds.
 
 ---
 
+## 12. v3.34.0 release checks
+
+- Build both Windows configurations. Compare the executable version with `include/version.h`.
+- Run all 77 C suites and the Python audits, including `python tools/spice_run.py --check-cli`.
+  Check coupled windings in either order, rejected duplicate use, private model nets,
+  DC plus AC sources, initial capacitor charge and an impossible amplifier bias.
+- Sweep the 211 built-in circuits with the gallery output check. Manually inspect all
+  three Tesla coil captures, confirm a sensible time base and exercise Autoset.
+- Box-select a wireless transmitter and receiver with their probes, press Backspace,
+  then repeat with Ctrl+A. Check for orphaned terminals and probes and verify undo.
+- Run the [unmodified course checks](docs/EE_DIRECT.md) and [alternate labs](docs/EE_LABS.md).
+  Confirm the surge warning and the rejected differential amplifier remain visible.
+- Extract the portable ZIP outside the checkout. Verify version, layout, a rendered
+  Tesla Coil capture and a netlist preview. Require green CI on the final main commit
+  before tagging. Repeat the launch check on the published asset after tagging.
+
 ## Execution order (suggested)
 
 1. §0 pre-flight — especially decide on the debug prints (0.3), they affect everything.

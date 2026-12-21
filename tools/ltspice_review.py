@@ -57,7 +57,9 @@ def toy(exe, path, duration):
     result = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=90)
     text = result.stdout + result.stderr
     if result.returncode or re.search("skipped |flattened |KCL VIOLATED|FLOATING|IMPLAUSIBLE|NOT A SOLUTION|STEP FAILED", text):
-        raise ValueError(text[:250] + text[-150:])
+        # Preserve the reason for rejecting an impossible operating point.
+        reason = next((line for line in text.splitlines() if "IMPLAUSIBLE" in line), "")
+        raise ValueError(reason or (text[:250] + text[-150:]))
     if not duration:
         return {n.lower(): np.array([float(v)]) for n, v in
                 re.findall(r"^\s*(\S+)\s+(\S+) V\s*$", text, re.M)}
@@ -143,6 +145,61 @@ MODELS = """
 """
 
 
+# One case per table that was still flagged before direct model support.
+DIRECT = {k: v for k, v in CASES.items() if k not in ("m06l09", "m13l01-2")}
+DIRECT.update({
+    "m05l11-5": ("out", 0, "dc", 0, 0),  # both engines must flag an impossible bias
+    "m12l14": ("out", 1/30, "span", 2e-5, .01),
+    "m17l02": ("hold", .001, "span", .02, .03),
+    "m22l05": ("N3,N2", 1/30, "span", .01, .04),
+})
+
+
+def direct_reference(path, nodes, duration):
+    """Use the same device lines as the app, with independent LTspice subcircuits."""
+    lines = path.read_text(encoding="utf8").splitlines()
+    library = Path(__file__).with_name("ee_models.lib").read_text(encoding="ascii")
+    blocks = set(re.findall(r"^\.subckt (\S+)", library, re.M))
+    body = ["* " + path.stem]
+    for line in lines:
+        if not line or line.startswith(("*", ".")):
+            continue
+        ref, *p = line.split()
+        kind = ref[0].upper()
+        if kind == "X" and p[-1] in blocks:
+            body.append(line)
+        elif kind == "X" and p[-2] == "XOR_GATE":
+            a, b, out, _, high = p
+            mid = float(high) / 2
+            body.append(f"B{ref} {out} 0 V=if((V({a})>{mid})^(V({b})>{mid}),{high},0)")
+        elif kind == "M" and len(p) == 4:
+            d, g, s, model = p
+            params = {"POWER_NMOS": "NMOS W=10m L=1u LAMBDA=0.04 VTO=0.7 KP=110u",
+                      "POWER_PMOS": "PMOS W=1 L=1u LAMBDA=0.04 VTO=0.7 KP=110u",
+                      "IRLZ44N": "NMOS W=1u L=1u LAMBDA=0.005 VTO=1.5 KP=13"}
+            body.extend(translate(f"{ref} {d} {g} {s} {params[model]}"))
+            if model == "POWER_NMOS":
+                body.append(f"C{ref}oss {d} {s} 100p")
+        elif kind == "V" and p[-2] == "AC" and len(p) in (4, 6):
+            offset = p[3] if len(p) == 6 else "0"
+            body.append(f"{ref} {p[0]} {p[1]} SIN({offset} {p[-1]} 60) AC {p[-1]}")
+        elif ref.upper() == "K":
+            body.append("Kpair " + " ".join(p))
+        else:
+            body.extend(translate(line))
+    body.extend([MODELS, library])
+    save = ".save " + " ".join(f"V({n})" for n in nodes)
+    if path.stem == "m05l11-5":
+        save += " I(VEE)"
+    body.append(save)
+    uic = any(s in lines for s in (".option cold_start", ".option neutral_plates"))
+    if duration:
+        body.append(f".tran 0 {duration} 0 {duration / 16000}" + (" uic" if uic else ""))
+    else:
+        body.append(".op")
+    return "\n".join(body + [".end", ""])
+
+
 def reference(path, nodes, duration):
     lines = path.read_text(encoding="utf8").splitlines()
     body = ["* " + path.stem] + [s for s in lines if s.startswith("* LAB:")]
@@ -219,7 +276,8 @@ def check_preview(app, src):
 
 
 def compare(name, args):
-    signal, duration, metric, absolute, relative = CASES[name]
+    signal, duration, metric, absolute, relative = (DIRECT if args.direct else CASES)[name]
+    bias_check = args.direct and name == "m05l11-5"
     nodes = signal.lower().split(",")
     src = args.decks / (name + ".cir")
     deck = args.output / (name + ".cir")
@@ -227,8 +285,11 @@ def compare(name, args):
     for engine in ("toy", "lt"):
         try:
             if engine == "lt":
-                deck.write_text(reference(src, nodes, duration), encoding="ascii")
+                generate = direct_reference if args.direct else reference
+                deck.write_text(generate(src, nodes, duration), encoding="ascii")
                 data = ltspice(args.ltspice, deck, duration)
+                if bias_check:
+                    row["lt_supply_amps"] = float(data["i(vee)"][-1])
             else:
                 data = toy(args.exe, src, duration)
             row[engine] = observe(data, nodes, metric, duration)
@@ -238,7 +299,11 @@ def compare(name, args):
         row["delta"] = abs(row["toy"] - row["lt"])
         row["limit"] = absolute + relative * abs(row["lt"])
         row["ok"] = row["delta"] <= row["limit"] and abs(row["lt"]) > 1e-9
-    if args.app:
+    if bias_check:
+        row["expected_rejection"] = True
+        row["ok"] = ("IMPLAUSIBLE" in row.get("toy_error", "") and
+                     abs(row.get("lt_supply_amps", 0)) > 1000)
+    if args.app and not bias_check:
         try:
             row["preview"] = check_preview(args.app, src)
         except Exception as exc:
@@ -251,7 +316,8 @@ def compare(name, args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("decks", type=Path, help="Output from ee_review.js with --labs")
+    parser.add_argument("decks", type=Path, help="Output from ee_review.js")
+    parser.add_argument("--direct", action="store_true", help="Use direct export instead of --labs")
     parser.add_argument("--exe", type=Path, required=True)
     parser.add_argument("--app", type=Path, help="Also render and check each .scope preview")
     parser.add_argument("--ltspice", type=Path, default=Path(os.environ.get("LOCALAPPDATA", "")) /
@@ -260,10 +326,17 @@ if __name__ == "__main__":
     parser.add_argument("--jobs", type=int, default=3)
     parser.add_argument("--only", nargs="+", choices=CASES)
     args = parser.parse_args()
+    cases = DIRECT if args.direct else CASES
+    if args.only and set(args.only) - cases.keys():
+        parser.error("Case unavailable for the selected mode")
     args.output = args.output.resolve()
     args.output.mkdir(parents=True, exist_ok=False)
     with ThreadPoolExecutor(args.jobs) as pool:
-        rows = list(pool.map(lambda name: compare(name, args), args.only or CASES))
+        rows = list(pool.map(lambda name: compare(name, args), args.only or cases))
     (args.output / "comparison.json").write_text(json.dumps(rows, indent=2, allow_nan=False) + "\n")
-    print(sum(r["ok"] for r in rows), "of", len(rows), "within tolerance")
+    checks = [r for r in rows if not r.get("expected_rejection")]
+    print(sum(r["ok"] for r in checks), "of", len(checks), "within tolerance")
+    for row in rows:
+        if row.get("expected_rejection"):
+            print(row["id"], "bias rejection", "confirmed" if row["ok"] else "CHECK")
     raise SystemExit(any(not r["ok"] for r in rows))

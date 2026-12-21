@@ -150,6 +150,9 @@ jobs:
           tag="${GITHUB_REF#refs/tags/}"
           mkdir -p dist/circuit-playground
           cp build/circuit-playground.exe README.md guide.html dist/circuit-playground/
+          mkdir -p dist/circuit-playground/docs dist/circuit-playground/examples
+          cp docs/EE_LABS.md docs/EE_DIRECT.md dist/circuit-playground/docs/
+          cp -r examples/ee-review dist/circuit-playground/examples/
           (cd dist && 7z a -tzip "circuit-playground-windows-$tag.zip" circuit-playground >/dev/null)
           gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --draft --title "$tag" --generate-notes
           # A release cut by hand carries a binary somebody built, started and looked at. Do not

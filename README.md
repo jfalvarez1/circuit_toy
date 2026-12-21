@@ -1,8 +1,8 @@
-# Circuit Playground Simulator
+# Circuit Toy — analog and digital circuit simulator for Windows
 
-# ⬇️ [DOWNLOAD THE LATEST RELEASE HERE](https://github.com/jfalvarez1/circuit_toy/releases/latest/download/circuit-playground-windows.zip)
+**Circuit Playground** is a free, open-source electronics simulator for Windows. Draw a schematic, connect voltage probes and watch the signal on a real-time oscilloscope. Start with one of 211 guided circuits or import a SPICE netlist.
 
-### Windows · unzip and run `circuit-playground.exe` · no installer, no dependencies
+**[Download the portable Windows app](https://github.com/jfalvarez1/circuit_toy/releases/latest/download/circuit-playground-windows.zip)** · Unzip and run `circuit-playground.exe`. No installer required.
 
 <!-- That link has no version in it on purpose. GitHub resolves /releases/latest/download/<name>
      to whichever release is newest, and CI uploads the zip a second time under this fixed name
@@ -11,10 +11,9 @@
 
 **Latest Release: [v3.33.0](https://github.com/jfalvarez1/circuit_toy/releases/tag/v3.33.0)** (auto-updating from v3.4.0 on) · [all releases](https://github.com/jfalvarez1/circuit_toy/releases)
 
-A fully featured native desktop circuit simulator written in C with SDL2: an MNA analog +
-digital solver, a real-time bench oscilloscope with FFT and THD, 211 guided circuits from RC
-filters to power grids, SPICE import, and a 77-suite self-audit battery. Build, simulate and
-analyse circuits with a drag-and-drop schematic.
+The **v3.34.0 release candidate** on `main` adds [direct EE Review circuit import](docs/EE_DIRECT.md). The download above follows the latest published release.
+
+Explore RC filters, op-amps, digital logic, switching power supplies, Tesla coils and power grids. Use triggering, FFT and THD measurements to study signals. The native C and SDL2 app uses modified nodal analysis (MNA) and includes 77 simulator test suites.
 
 The look is deliberately **synthwave** - magenta and cyan on deep violet, a CRT-style graticule
 in a recessed bezel, and knobs that look like the front of an instrument from about 1984. It is
@@ -32,7 +31,7 @@ In the spirit of [Paul Falstad's circuit.js](https://www.falstad.com/circuit/), 
 feel of [The Powder Toy](https://github.com/The-Powder-Toy/The-Powder-Toy) - a shelf of parts, a
 blank sheet, and no wrong way to start.
 
-![Circuit Playground Screenshot](screenshot.png)
+![Circuit Playground schematic editor and real-time oscilloscope for analog and digital circuits](screenshot.png)
 
 ![Circuit Example](gifs/circuit_example.gif)
 
@@ -62,8 +61,9 @@ variant solves at DC without omitted parts, flattened sources, floating nodes or
 Rejected decks give the runner a nonzero exit status. Check transient and frequency behavior
 separately. Lessons without build tables are outside this count.
 
-For the [32 additional lab experiments](docs/EE_LABS.md), opt into functional block models,
-documented circuit changes and finite scope captures. The course checkout stays unchanged.
+See [direct circuit coverage and LTspice measurements](docs/EE_DIRECT.md) for the 30 previously flagged tables, startup settings and model limits. The original course files stay unchanged.
+
+The optional [32 lab experiments](docs/EE_LABS.md) include alternative wiring, extra parts or different stimuli where needed. Run them separately with `--labs`.
 
 ```powershell
 node tools/ee_review.js ../EE_Review out/ee-review-labs --labs

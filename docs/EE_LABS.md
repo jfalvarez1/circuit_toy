@@ -2,6 +2,8 @@
 
 Open a prepared circuit from the repository root with `./build/circuit-playground.exe --netlist out/ee-review-labs/m14l10.cir`. The display pauses on the first 40 ms. Measure from the first rail to the last, then change a delay resistor and run the experiment again. The [README](../README.md#run-the-ee-review-labs) has the export and test commands.
 
+The [direct import checks](EE_DIRECT.md) cover the current simulator with the original table connections and stimuli. The measurements below describe the separate `--labs` experiments.
+
 ## What was checked
 
 The course snapshot `cd891be` has 178 build tables in 149 of 423 lessons. Two tables use alternative drives, giving 180 files. On Windows, the direct export passed 148 tables at DC, up from 146. The MOS mirror and discrete regulator now work directly. The optional `--labs` export passes the DC initialization checks for all 180 files. That includes 30 tables with model, wiring or stimulus changes. Only use the expanded files to draw conclusions about the stated experiment.

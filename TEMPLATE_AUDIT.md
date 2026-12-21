@@ -1,5 +1,13 @@
 # Prebuilt Circuit Template Audit (211 templates, 22 palette groups)
 
+## v3.34.0 scope checks
+
+Load each of the 211 presets on an empty canvas. The gallery output test checks
+the captured probe values and visible samples. DC examples can show a steady trace.
+The three Tesla coil circuits need the first burst in view. Check the paused capture
+before resuming the run, then try Autoset. A single discharge can disappear when
+the display advances past it. Reload the preset to repeat its startup.
+
 ## Added since the blocks below were written
 
 The per-template blocks in this file were extracted on 2026-08-24, when there were 96. The
