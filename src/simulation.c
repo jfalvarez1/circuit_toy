@@ -386,8 +386,15 @@ void simulation_reset(Simulation *sim) {
     sim->total_step_rejections = 0;
     sim->adaptive_factor = 1.0;
 
+    // Rewind the compiled sketches as well as the pins they drive.
+    for (int i = 0; i < sim->mcu_count; i++) sketch_reset((Sketch *)sim->mcu[i].sketch);
+
     // Reset node voltages and component state
     if (sim->circuit) {
+        for (int i = 0; i < sim->circuit->num_wires; i++) {
+            sim->circuit->wires[i].current = 0.0;
+            sim->circuit->wires[i].flow = (FlowState){0};
+        }
         for (int i = 0; i < sim->circuit->num_nodes; i++) {
             sim->circuit->nodes[i].voltage = 0;
         }
@@ -400,28 +407,49 @@ void simulation_reset(Simulation *sim) {
             Component *comp = sim->circuit->components[i];
             if (!comp) continue;
 
+            // Clear memory before the next operating point reads it. Clearing it
+            // after DC lets the previous run choose the new initial conditions.
+            memset(comp->terminal_current, 0, sizeof comp->terminal_current);
+            comp->flow = (FlowState){0};
+            comp->sweep_phase = 0.0;
+            comp->trap_i_prev = comp->trap_i_solve = 0.0;
+            comp->cap_vc = comp->cap_vc_solve = 0.0;
+            comp->tline_ic_prev[0] = comp->tline_ic_prev[1] = 0.0;
+            comp->sat_last_rail = comp->sat_flips = comp->slew_latch = 0;
+            comp->mos_vds_lin = comp->bjt_vbe_lin = comp->bjt_vbc_lin = 0.0;
             switch (comp->type) {
+                case COMP_SUBCIRCUIT:
+                    subcircuit_release_instance(comp);
+                    break;
+                case COMP_MCU:
+                    memset(comp->props.mcu.pin_drive, 0, sizeof comp->props.mcu.pin_drive);
+                    memset(comp->props.mcu.pin_level, 0, sizeof comp->props.mcu.pin_level);
+                    break;
+                case COMP_DELAY_LINE:
+                    comp->props.delay_line.head = comp->props.delay_line.count = 0;
+                    break;
+                case COMP_COUNTER:
+                    comp->props.counter.count = 0;
+                    comp->props.counter.wrapped = false;
+                    logic_init_component(comp);
+                    break;
+                case COMP_SR_LATCH:
+                case COMP_SHIFT_REG:
+                    comp->props.logic_gate.state = false;
+                    comp->logic_state.outputs[1] = comp->logic_state.prev_inputs[1] = LOGIC_LOW;
+                    break;
+                case COMP_555_TIMER:
+                    comp->props.timer_555.output = false;
+                    break;
+                case COMP_SPARK_GAP:
+                    comp->props.spark_gap.conducting = false;
+                    break;
                 case COMP_FUSE:
                     // Reset fuse to intact state
                     comp->props.fuse.blown = false;
                     comp->props.fuse.i2t_accumulated = 0.0;
                     comp->props.fuse.current = 0.0;
                     comp->props.fuse.blow_time = -1.0;
-                    break;
-
-                case COMP_CAPACITOR:
-                case COMP_CAPACITOR_ELEC:
-                /* The crystal too. Its motional arm is an L-C-R branch and it keeps its state in
-                   the same two fields - cap_vc for the motional capacitor's voltage and
-                   trap_i_prev for the branch current - which this switch cleared only for the two
-                   capacitor types. So Reset left a crystal ringing: a Pierce oscillator pressed
-                   Reset came straight back at full amplitude instead of starting from nothing and
-                   building up, which is the thing the template exists to show. */
-                case COMP_CRYSTAL:
-                    /* The stored state is cap_vc; props.capacitor.voltage is the initial
-                       condition the circuit was built with, so a reset must not erase it. */
-                    comp->cap_vc = 0.0;
-                    comp->trap_i_prev = 0.0;
                     break;
 
                 case COMP_INDUCTOR:
@@ -447,9 +475,11 @@ void simulation_reset(Simulation *sim) {
                     break;
 
                 case COMP_BATTERY:
-                    // Reset battery charge to full
-                    comp->props.battery.charge_state = 1.0;  // Full charge
-                    comp->props.battery.charge_coulombs = comp->props.battery.capacity_mah * 3.6;
+                    // A charging demo may intentionally start with a partly depleted pack.
+                    comp->props.battery.charge_state = 1.0 - CLAMP(comp->props.battery.initial_depth, 0.0, 1.0);
+                    comp->props.battery.charge_coulombs = comp->props.battery.capacity_mah * 3.6 *
+                                                         comp->props.battery.charge_state;
+                    comp->props.battery.current_draw = 0.0;
                     comp->props.battery.discharged = false;
                     break;
 

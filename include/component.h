@@ -684,6 +684,7 @@ typedef union {
            internal resistance is derived from it rather than typed in separately. */
         double c_rating;
         double cell_capacity_mah; // per cell; capacity_mah is this times P
+        double initial_depth;     // Initial fraction discharged. Zero also means full in older files.
     } battery;
 
     // Speaker/Buzzer (audio output)

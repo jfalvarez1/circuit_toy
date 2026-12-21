@@ -10028,6 +10028,60 @@ static int dcm_test(void) {
  * Both are checked directly here: run the operating point and demand the battery still be full,
  * and read a charged capacitor's block current back and demand it agree with what feeds it.
  */
+/* Replay actual presets on the same objects, just like Reset followed by Run.
+   Comparing internal nodes catches a stale counter or inductor even when the
+   preset probes happen to be watching a source. */
+static int restart_test(void) {
+    enum { STEPS = 384 };
+    int total = 0, fails = 0;
+    for (int t = CIRCUIT_NONE + 1; t < CIRCUIT_TYPE_COUNT; ++t) {
+        const CircuitTemplateInfo *ti = circuit_template_get_info((CircuitTemplateType)t);
+        if (shard_skip(t) || !ti) continue;
+        total++;
+        Circuit *c = circuit_create();
+        if (!c || circuit_place_template(c, (CircuitTemplateType)t, 0, 0) <= 0) {
+            printf("[FAIL] restart %s placement\n", ti->name);
+            if (c) circuit_free(c);
+            ++fails;
+            continue;
+        }
+        Simulation *sim = simulation_create(c);
+        double *trace = calloc((STEPS + 1) * c->num_nodes, sizeof *trace);
+        int ok = sim && trace;
+        for (int pass = 0; pass < 2 && ok; ++pass) {
+            if (pass) simulation_reset(sim);
+            simulation_auto_time_step(sim);
+            if (!simulation_dc_analysis(sim)) { ok = 0; break; }
+            double td = circuit_template_scope_time_div((CircuitTemplateType)t);
+            if (td > 0) simulation_set_time_step(sim, simulation_scope_time_step(sim, td));
+            simulation_start(sim);
+            for (int k = 0; k <= STEPS && ok; ++k) {
+                if (k && !simulation_step(sim)) { ok = 0; break; }
+                for (int n = 0; n < c->num_nodes; ++n) {
+                    double v = c->nodes[n].voltage;
+                    double *first = &trace[k * c->num_nodes + n];
+                    if (!pass) *first = v;
+                    if (!isfinite(v) || fabs(*first - v) > 1e-8 * (1.0 + fabs(*first))) {
+                        printf("[FAIL] restart %-26s step %d node %d: %.9g V then %.9g V\n",
+                               ti->name, k, c->nodes[n].id, *first, v);
+                        ok = 0;
+                        break;
+                    }
+                }
+            }
+        }
+        if (!ok) {
+            if (!sim || !trace || sim->has_error) printf("[FAIL] restart %s setup or solve\n", ti->name);
+            ++fails;
+        }
+        free(trace);
+        simulation_free(sim);
+        circuit_free(c);
+    }
+    printf("restart: %d presets, DC and %d steps before and after Reset, %d failed\n", total, STEPS, fails);
+    return fails;
+}
+
 static int state_test(void) {
     int fails = 0;
 
@@ -10103,6 +10157,7 @@ static int state_test(void) {
 
     printf("\nstate-test: 2 checks that state advances once per step and is read as it was "
            "stamped, %d failed\n", fails);
+    fails += restart_test();
     return fails ? 1 : 0;
 }
 

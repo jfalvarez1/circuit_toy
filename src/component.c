@@ -2264,6 +2264,7 @@ static void batt_set(Component *c, int chem, int S, int P, double mah, double cr
     c->props.battery.cells_parallel = P;
     c->props.battery.cell_capacity_mah = mah;
     c->props.battery.c_rating = crate;
+    c->props.battery.initial_depth = 0.0;
     c->props.battery.charge_state = 1.0;
     c->props.battery.discharged = false;
     c->props.battery.ideal = false;

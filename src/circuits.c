@@ -15045,6 +15045,7 @@ static int place_batt_charge_column(Circuit *circuit, float x, float y,
     b->props.battery.chemistry = chem;
     /* Half charged, so it is actually taking current: a full pack sits at the charge voltage and
        the whole circuit reads zero, which teaches nothing. */
+    b->props.battery.initial_depth = 0.5;
     b->props.battery.charge_state = 0.5;
     b->props.battery.charge_coulombs = b->props.battery.capacity_mah * 3.6 * 0.5;
     b->props.battery.discharged = false;
@@ -15081,6 +15082,7 @@ static int place_batt_stage(Circuit *circuit, float x, float y, double v_rail,
 
     Component *b = add_comp(circuit, COMP_BATTERY, x + 140, y + 180, 0);
     component_apply_part(b, preset);
+    b->props.battery.initial_depth = 1.0 - soc;
     b->props.battery.charge_state = soc;
     b->props.battery.charge_coulombs = b->props.battery.capacity_mah * 3.6 * soc;
     b->props.battery.discharged = false;
