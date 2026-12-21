@@ -7512,6 +7512,24 @@ static int netlist_test(void) {
         if (c) circuit_free(c);
     }
 
+    {
+        total++;
+        Circuit *c = circuit_create();
+        int placed = c ? netlist_build(c, "I1 0 floating PULSE(0 10m 0 1n 1n 1m 2m)\n", NULL, 0) : 0;
+        Simulation *sim = placed == 2 ? simulation_create(c) : NULL;
+        bool ok = sim && simulation_dc_analysis(sim);
+        if (ok) {
+            simulation_set_time_step(sim, 1e-6);
+            ok = simulation_step(sim) && !simulation_step(sim) && sim->has_open_circuit &&
+                 sim->open_circuit_count == 1 && sim->time == 1e-6;
+        }
+        printf("%s netlist open pulse: reject the first unloaded current before advancing time\n",
+               ok ? " OK " : "FAIL");
+        if (!ok) fails++;
+        if (sim) simulation_free(sim);
+        if (c) circuit_free(c);
+    }
+
     /* An AC current source has a nonzero DC offset. Readback must use t=0 at the
        operating point, then the accepted step's start time during the transient. */
     {

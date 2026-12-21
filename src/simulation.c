@@ -533,7 +533,7 @@ static bool simulation_detect_short_circuit(Simulation *sim) {
 
 // Detect open circuit current sources by checking for excessive node voltages
 // An open current source has no path for current, causing voltage to go to infinity
-static bool simulation_detect_open_current_source(Simulation *sim) {
+static bool simulation_detect_open_current_source(Simulation *sim, Vector *solution) {
     if (!sim || !sim->circuit) return false;
 
     Circuit *circuit = sim->circuit;
@@ -544,9 +544,11 @@ static bool simulation_detect_open_current_source(Simulation *sim) {
     // Check all nodes for excessive voltage
     for (int i = 0; i < circuit->num_nodes; i++) {
         Node *node = &circuit->nodes[i];
-        if (node->id <= 0) continue;  // Skip invalid/unused nodes
+        if (node->id <= 0 || node->id >= MAX_NODES) continue;
 
-        if (fabs(node->voltage) > OPEN_VOLTAGE_THRESHOLD) {
+        int row = circuit->node_map[node->id] - 1;
+        if (row < 0 || row >= (int)solution->size) continue;
+        if (fabs(vector_get(solution, row)) > OPEN_VOLTAGE_THRESHOLD) {
             // Excessive voltage - find current sources connected to this node
             for (int j = 0; j < circuit->num_components; j++) {
                 Component *comp = circuit->components[j];
@@ -1019,7 +1021,7 @@ bool simulation_dc_analysis(Simulation *sim) {
     }
 
     // Check for open circuit current sources (excessive voltage)
-    if (simulation_detect_open_current_source(sim)) {
+    if (simulation_detect_open_current_source(sim, sim->solution)) {
         simulation_set_error(sim, "Open circuit: current source has no load path!");
         return false;
     }
@@ -1720,6 +1722,14 @@ bool simulation_step(Simulation *sim) {
             dt_new = fmin(dt_new, MAX_TIME_STEP);
             // Don't exceed the target/nominal time step by too much
             dt_new = fmin(dt_new, sim->dt_target * ADAPTIVE_MAX_FACTOR * 2.0);
+        }
+
+        /* An unloaded pulse can start at zero and pass the DC check. Test
+           the candidate before it can enter the scope or charge a capacitor. */
+        if (simulation_detect_open_current_source(sim, trial_solution)) {
+            vector_free(trial_solution);
+            simulation_set_error(sim, "Excessive voltage at current source: check the load path");
+            return false;
         }
 
         // Accept the step; keep the old solution as the previous-step state
