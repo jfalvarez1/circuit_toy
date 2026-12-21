@@ -2131,6 +2131,32 @@ static int scope_pointer_test(void) {
     free(sim);
     destroy_test_renderer(ren);
     if (surface) SDL_FreeSurface(surface);
+    /* A fitted converter ripple rides on a 5.44 V rail. The panel and
+       controls should use the same 10 mV/div as the displayed band. */
+    ui_init(ui);
+    ui->scope_num_channels = 2;
+    ui->scope_selected_channel = ui->trigger_channel = 1;
+    ui->scope_channels[0].enabled = ui->scope_channels[1].enabled = true;
+    ui->scope_stacked = ui->scope_stack_fit = ui->scope_scale_all = true;
+    ui->scope_volt_div = 5.0;
+    ui->scope_band_vdiv[0] = 1.0;
+    ui->scope_band_vdiv[1] = 0.01;
+    ui->scope_ch_center[1] = 300;
+    ui->scope_ch_scale[1] = 2000;
+    ui->scope_ch_shift[1] = -5.44;
+    ui->trigger_level = 5.44;
+    POINTER_CHECK(ui_channel_volt_div(ui, 1) == 0.01, "panel follows the fitted band");
+    ui_scope_knob_drag(ui, KNOB_TRIGGER, -30);
+    POINTER_CHECK(fabs(ui->trigger_level - 5.45) < 1e-9, "trigger knob preserves the DC level");
+    ui->dragging_trigger_level = true;
+    ui_handle_motion(ui, 350, 320, false);
+    ui->dragging_trigger_level = false;
+    POINTER_CHECK(fabs(ui->trigger_level - 5.43) < 1e-9, "trigger drag preserves the DC level");
+    ui_scope_knob_drag(ui, KNOB_VOLTS, -14);
+    POINTER_CHECK(ui_channel_volt_div(ui, 1) == 0.02 && ui_channel_volt_div(ui, 0) == 1.0 &&
+                  ui->scope_volt_div == 5.0, "knob steps from 10 to 20 mV/div on one channel");
+    ui_scope_reset_for_template(ui);
+    POINTER_CHECK(ui_channel_volt_div(ui, 1) == 5.0, "a new template clears the previous fit");
     printf("scope pointer: coordinate, availability and input checks, %d failures\n", fails);
     free(in); free(ui);
 #undef POINTER_CHECK

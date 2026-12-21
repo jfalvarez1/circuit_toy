@@ -4337,12 +4337,17 @@ static bool scope_gated_stats(UIState *ui, int ch, double ta, double tb,
     return true;
 }
 
-/* The volts/div this channel is drawn at. Channels start at 0, meaning "follow the main
-   knob", so a scope nobody has touched behaves exactly as it always did. */
+/* The controls must start from the scale printed on the band. */
+static bool scope_fitted_channel(const UIState *ui, int ch) {
+    return ui->scope_stacked && ui->scope_stack_fit && ch >= 0 && ch < MAX_PROBES &&
+           ui->scope_channels[ch].volt_div <= 0 && ui->scope_band_vdiv[ch] > 0;
+}
+
 double ui_channel_volt_div(const UIState *ui, int ch) {
     if (!ui) return 1.0;
     if (ch >= 0 && ch < MAX_PROBES && ui->scope_channels[ch].volt_div > 0)
         return ui->scope_channels[ch].volt_div;
+    if (scope_fitted_channel(ui, ch)) return ui->scope_band_vdiv[ch];
     return ui->scope_volt_div;
 }
 
@@ -5106,7 +5111,7 @@ void ui_render_oscilloscope(UIState *ui, SDL_Renderer *renderer, Simulation *sim
                 bool fit = stacked && ui->scope_stack_fit;
                 int band_index = 0;
                 int n_off_above = 0, n_off_below = 0;   /* off-screen markers placed so far */
-                for (int ch = 0; ch < MAX_PROBES; ch++) { ui->scope_ch_shift[ch] = 0; ui->scope_ch_scale[ch] = scale; ui->scope_band_vdiv[ch] = ui->scope_volt_div; }
+                for (int ch = 0; ch < MAX_PROBES; ch++) { ui->scope_ch_shift[ch] = 0; ui->scope_ch_scale[ch] = scale; ui->scope_band_vdiv[ch] = 0; }
 
                 for (int ch = 0; ch < ui->scope_num_channels && ch < MAX_PROBES; ch++) {
                     if (!ui->scope_channels[ch].enabled) continue;
@@ -5198,7 +5203,7 @@ void ui_render_oscilloscope(UIState *ui, SDL_Renderer *renderer, Simulation *sim
                     if (dbg)
                         fprintf(stderr, "ch%d band_y=%d band_h=%d centre=%d scale=%.4g vd=%.5g "
                                 "avg=%.5g lo=%.5g hi=%.5g off=%.5g n=%d\n", ch, band_y, band_h,
-                                ch_center, ch_scale, ui->scope_band_vdiv[ch], v_avg, v_min, v_max,
+                                ch_center, ch_scale, ui_channel_volt_div(ui, ch), v_avg, v_min, v_max,
                                 offset, ui->scope_capture_count);
 
                     // Draw every captured signal, including sub-10 mV ripple. The old
@@ -8413,7 +8418,8 @@ int ui_handle_motion(UIState *ui, int x, int y, bool popup_mode) {
     if (ui->dragging_trigger_level && ui->scope_num_channels > 0) {
         Rect *sr = &ui->scope_rect;
         int trig_ch = ui->trigger_channel;
-        if (trig_ch < ui->scope_num_channels && ui->scope_channels[trig_ch].enabled) {
+        if (trig_ch >= 0 && trig_ch < MAX_PROBES && trig_ch < ui->scope_num_channels &&
+            ui->scope_channels[trig_ch].enabled) {
             // Calculate scale and center_y (the same three the renderer used - see the hit-test)
             double scale = (sr->h / 8.0) / ui->scope_volt_div;
             int center_y = sr->y + sr->h / 2;
@@ -8431,9 +8437,9 @@ int ui_handle_motion(UIState *ui, int x, int y, bool popup_mode) {
             // So: trigger_level = (center_y - y) / scale - trig_offset
             double new_level = (double)(center_y - y) / scale - trig_offset;
 
-            // Clamp to reasonable voltage range based on volt_div (4 divisions = 4 * volt_div)
+            // A fitted ripple band can be centred several volts above zero.
             double max_level = 4.0 * vdiv;
-            ui->trigger_level = CLAMP(new_level, -max_level, max_level);
+            ui->trigger_level = CLAMP(new_level, -trig_offset - max_level, -trig_offset + max_level);
         }
         return UI_ACTION_NONE;
     }
@@ -8975,6 +8981,8 @@ void ui_scope_reset_for_template(UIState *ui) {
     for (int ch = 0; ch < MAX_PROBES; ch++) {
         ui->scope_channels[ch].offset = 0.0;
         ui->scope_channels[ch].volt_div = 0.0;      /* follow the main setting again */
+        ui->scope_band_vdiv[ch] = 0.0;
+        ui->scope_ch_shift[ch] = 0.0;
     }
     ui->trigger_channel = 0;
     ui->trigger_level = 0.0;
@@ -8990,24 +8998,15 @@ void ui_scope_reset_for_template(UIState *ui) {
    selected it moves the shared scale and drops the per-channel overrides, so everything follows
    it again; with a channel selected only that channel moves, which is how a 5 V rail and a 50 mV
    ripple end up legible on the same screen. */
-void ui_scope_volt_step(UIState *ui, int dir) {
+static void scope_volt_step_for(UIState *ui, int dir, int ch) {
     static const double steps[] = {
         0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0,
         100.0, 200.0, 500.0, 1e3, 2e3, 5e3, 10e3, 20e3, 50e3, 100e3, 200e3, 500e3
     };
     const int n = (int)(sizeof steps / sizeof steps[0]);
     if (!ui || dir == 0) return;
-    int ch = ui->scope_scale_all ? -1 : ui->scope_selected_channel;
     if (ch >= MAX_PROBES) ch = -1;
-    /* Start from what the channel is actually showing. In a fitted band that is the scale the
-       fit chose, not the shared one - stepping from the shared scale jumped a 10 mV ripple
-       straight to volts per division. */
-    double cur;
-    if (ch < 0) cur = ui->scope_volt_div;
-    else if (ui->scope_channels[ch].volt_div > 0) cur = ui->scope_channels[ch].volt_div;
-    else if (ui->scope_stacked && ui->scope_stack_fit && ui->scope_band_vdiv[ch] > 0)
-        cur = ui->scope_band_vdiv[ch];
-    else cur = ui_channel_volt_div(ui, ch);
+    double cur = ui_channel_volt_div(ui, ch);
     double next = cur;
     if (dir > 0) {
         for (int i = 0; i < n - 1; i++) if (cur <= steps[i] * 1.01) { next = steps[i + 1]; break; }
@@ -9025,6 +9024,10 @@ void ui_scope_volt_step(UIState *ui, int dir) {
        used in place of the fitted one. */
     ui->scope_auto_vdiv_pending = false;
     ui->scope_capture_valid = false;
+}
+
+void ui_scope_volt_step(UIState *ui, int dir) {
+    if (ui) scope_volt_step_for(ui, dir, ui->scope_scale_all ? -1 : ui->scope_selected_channel);
 }
 
 /* The most recent edge in the recorded history, or -1. This is what decides whether a trace
@@ -9207,6 +9210,7 @@ void ui_scope_autoset(UIState *ui, Simulation *sim) {
     ui->scope_auto_vdiv_pending = sim->history_count < 10;
     for (int ch = 0; ch < ui->scope_num_channels; ch++) {
         ui->scope_channels[ch].volt_div = 0;
+        ui->scope_band_vdiv[ch] = 0;
         ui->scope_channels[ch].offset = 0;
     }
     ScopeTrigger pick = scope_pick_trigger(ui, sim, true);
@@ -9457,6 +9461,12 @@ static const char *knob_label(const UIState *ui, int k) {
     }
 }
 
+static double scope_trigger_centre(const UIState *ui) {
+    int ch = ui->trigger_channel;
+    if (ch < 0 || ch >= MAX_PROBES) return 0;
+    return -ui->scope_channels[ch].offset - ui->scope_ch_shift[ch];
+}
+
 /* 0..1 along the knob's travel, for the pointer angle */
 static double knob_fraction(UIState *ui, int k) {
     switch (k) {
@@ -9475,15 +9485,15 @@ static double knob_fraction(UIState *ui, int k) {
         case KNOB_POSITION: {
             int ch = ui->scope_selected_channel;
             if (ch < 0 || ch >= MAX_PROBES) return 0.5;
-            double span = ui->scope_volt_div * 4.0;
+            double span = ui_channel_volt_div(ui, ch) * 4.0;
             if (span <= 0) return 0.5;
             double f = 0.5 + ui->scope_channels[ch].offset / (2.0 * span);
             return f < 0 ? 0 : (f > 1 ? 1 : f);
         }
         case KNOB_TRIGGER: {
-            double span = ui->scope_volt_div * 4.0;
+            double span = ui_channel_volt_div(ui, ui->trigger_channel) * 4.0;
             if (span <= 0) return 0.5;
-            double f = 0.5 + ui->trigger_level / (2.0 * span);
+            double f = 0.5 + (ui->trigger_level - scope_trigger_centre(ui)) / (2.0 * span);
             return f < 0 ? 0 : (f > 1 ? 1 : f);
         }
         case KNOB_INTENSITY:
@@ -9622,7 +9632,8 @@ void ui_render_scope_panel(UIState *ui, SDL_Renderer *renderer) {
                 else if (vd >= 1)  snprintf(vs, sizeof vs, "%.4g V", vd);
                 else               snprintf(vs, sizeof vs, "%.4g mV", vd * 1000.0);
                 snprintf(line, sizeof line, "%-6s %8s%s", ui_channel_name(ui, ch), vs,
-                         ui->scope_channels[ch].volt_div > 0 ? "" : "  (main)");
+                         ui->scope_channels[ch].volt_div > 0 ? "" :
+                         scope_fitted_channel(ui, ch) ? "  (Fit)" : "  (main)");
                 Color pc = PROBE_COLORS[ch];
                 SDL_SetRenderDrawColor(renderer, pc.r, pc.g, pc.b, 0xff);
             } else {
@@ -9803,19 +9814,7 @@ int ui_scope_knob_drag_xy(UIState *ui, int knob, int dx, int dy) {
             int dir = (k->detent >= STEP) ? 1 : (k->detent <= -STEP) ? -1 : 0;
             if (!dir) return 0;
             k->detent = 0;
-            static const double steps[] = { 1e-3, 2e-3, 5e-3, 1e-2, 2e-2, 5e-2, 0.1, 0.2, 0.5,
-                                            1, 2, 5, 10, 20, 50, 100, 200, 500, 1e3, 2e3, 5e3,
-                                            1e4, 2e4, 5e4, 1e5, 2e5, 5e5 };
-            const int n = (int)(sizeof steps / sizeof steps[0]);
-            int ch = ui->scope_selected_channel;
-            double cur = ui_channel_volt_div(ui, ch);
-            int i = 0;
-            while (i < n - 1 && steps[i] < cur * 0.99) i++;
-            i += (dir > 0) ? 1 : -1;
-            if (i < 0) i = 0;
-            if (i > n - 1) i = n - 1;
-            if (ch >= 0 && ch < MAX_PROBES) ui->scope_channels[ch].volt_div = steps[i];
-            else                            ui->scope_volt_div = steps[i];
+            scope_volt_step_for(ui, dir, ui->scope_selected_channel);
             return 0;
         }
         case KNOB_TIME:
@@ -9844,10 +9843,9 @@ int ui_scope_knob_drag_xy(UIState *ui, int knob, int dx, int dy) {
         }
         case KNOB_TRIGGER: {
             double span = ui_channel_volt_div(ui, ui->trigger_channel) * 4.0;
+            double centre = scope_trigger_centre(ui);
             double v = ui->trigger_level + up * span / 120.0;
-            if (v >  2 * span) v =  2 * span;
-            if (v < -2 * span) v = -2 * span;
-            ui->trigger_level = v;
+            ui->trigger_level = CLAMP(v, centre - 2 * span, centre + 2 * span);
             return 0;
         }
         default:

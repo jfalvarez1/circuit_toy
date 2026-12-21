@@ -573,7 +573,7 @@ void ui_render_palette(UIState *ui, SDL_Renderer *renderer);
 void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *selected, struct InputState *input);
 bool probe_label_is_default(const char *label);   // "CH2" or empty: safe to renumber
 const char *ui_channel_name(const UIState *ui, int ch);   // the probe's name, or CHn
-double ui_channel_volt_div(const UIState *ui, int ch);    // that channel's own V/div, or the main one
+double ui_channel_volt_div(const UIState *ui, int ch);    // manual, fitted or main V/div
 bool ui_scope_readout_at(const UIState *ui, int x, int y, ScopeReadout *out);
 void ui_render_measurements(UIState *ui, SDL_Renderer *renderer, Simulation *sim);
 void ui_render_oscilloscope(UIState *ui, SDL_Renderer *renderer, Simulation *sim, void *analysis);
