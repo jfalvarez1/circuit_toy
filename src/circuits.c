@@ -6386,10 +6386,10 @@ static const char *const template_notes[CIRCUIT_TYPE_COUNT][TEMPLATE_NOTE_LINES]
                                 "amplified (x1). Try: mismatch one resistor to 11k and see",
                                 "common-mode leak through. PROBE: OUT. Expect the 1 Vpk sine shifted",
                                 "by the 0.5 V DC input."},
-    [CIRCUIT_TRANSIMPEDANCE] = {"TRANSIMPEDANCE AMPLIFIER: converts a current into a voltage. The",
-                                "input current cannot enter the op-amp, so it all flows through Rf:",
-                                "Vout = -I * Rf = 1 mA * 10k = 10 V. Used with photodiodes. PROBE:",
-                                "OUT. Expect a flat 10 V (1 mA x 10k). Change the current source."},
+    [CIRCUIT_TRANSIMPEDANCE] = {"TRANSIMPEDANCE AMPLIFIER. The source draws 1 mA from the",
+                                "inverting input to ground. The op-amp supplies that current",
+                                "through the 10k feedback resistor to hold the input near 0 V.",
+                                "Expect 1 mA x 10k = +10 V at OUT. Try changing the current."},
     [CIRCUIT_INSTR_AMP] = {"INSTRUMENTATION AMPLIFIER: two input buffers share gain resistor Rg",
                            "(gain 1 + 2R/Rg = 21), then a difference amp subtracts. Very high",
                            "input impedance on both inputs and excellent common-mode rejection.",
@@ -7481,15 +7481,14 @@ static const char *const template_notes[CIRCUIT_TYPE_COUNT][TEMPLATE_NOTE_LINES]
                               "supply up. This is how a live signal back-powers a board that is",
                               "off, through one input pin. Through 220 k the same 6 V injects 6.7",
                               "uA and the pin still reads a solid high, for a little bandwidth."},
-    [CIRCUIT_IV_BUCK_NODES] = {"DISCRETE BUCK, NODE BY NODE: 12 V, 50 % duty at 50 kHz, 6.0 V out,",
-                               "built from real parts instead of an ideal switch: an IRF9540N, an",
-                               "NPN to drive it and a Schottky to catch the current. GATE sits at 12",
-                               "V and the NPN pulls it to 0.2 V, so Vgs = -11.8 V and the PMOS turns",
-                               "on. The 1 k gate resistor is why the edges are not instant, and it",
-                               "burns 12 mA whenever the NPN is on. SWITCH NODE is an 11.3 V square",
-                               "that drops to -0.4 V when the Schottky freewheels - the one",
-                               "hard-switching node here. L turns that square into a 270 mA",
-                               "triangle; C turns the triangle into 7 mV of ripple."},
+    [CIRCUIT_IV_BUCK_NODES] = {"DISCRETE BUCK, NODE BY NODE. A 12 V supply and a 50 kHz drive",
+                               "at 50% duty give about 5.9 V out. Compare GATE with SW NODE.",
+                               "The NPN pulls the gate near 0 V, so Vgs is about -12 V. The",
+                               "IRF9540N conducts and SW NODE rises to about 11.9 V. The 1k",
+                               "pull-up carries about 12 mA while the NPN is on.",
+                               "When the NPN turns off, the pull-up returns GATE to 12 V.",
+                               "The PMOS turns off and inductor current flows through the",
+                               "Schottky diode, holding SW NODE near -0.5 V."},
     [CIRCUIT_IV_LDO_VS_BUCK] = {"LDO vs SWITCHER. Both circuits feed a 5 ohm load from 12 V.",
                                 "Each ammeter averages the input current over 1 ms, or 100",
                                 "switching cycles. Let both outputs settle before comparing.",
@@ -7542,8 +7541,8 @@ static const char *const template_notes[CIRCUIT_TYPE_COUNT][TEMPLATE_NOTE_LINES]
                                   "INTERVIEW: 'the generator reads double' - and 'when may you NOT use",
                                   "50 ohms?'"},
     [CIRCUIT_IV_AC_COUPLING] = {"AC COUPLING: 200 mVpp of ripple on a 12 V rail. DC-coupled you must",
-                                "fit 12 V on screen, so at 5 V/div the ripple is a twentieth of a",
-                                "division and simply is not there. AC coupling puts the scope's own",
+                                "fit 12 V on screen. At 5 V/div the ripple spans only 0.04 of",
+                                "a division. AC coupling puts the scope's own",
                                 "0.1 uF in series with its 1 M input - a high-pass at 1.6 Hz - which",
                                 "throws the DC away so the gain can go to 50 mV/div and 200 mVpp",
                                 "becomes four divisions. The cost is that the DC level is gone and",
@@ -10753,11 +10752,10 @@ static int place_mos_cg(Circuit *circuit, float x, float y) {
     vin->props.ac_voltage.amplitude = 0.02; vin->props.ac_voltage.frequency = 10e3;
     Component *gvi = add_comp(circuit, COMP_GROUND, x + 200, y + 300, 0);
     connect_terminals(circuit, vin, 1, gvi, 0);
-    Component *ci = add_comp(circuit, COMP_CAPACITOR, x + 120, y + 180, 0);         // (80,180)-(160,180)
+    Component *ci = add_comp(circuit, COMP_CAPACITOR, x + 140, y + 60, 0);
     ci->props.capacitor.capacitance = 10e-6;
-    int il = TN(x + 80, y + 180), ir = TN(x + 160, y + 180), vp = TN(x + 200, y + 180);
-    TW(ir, vp); TW(il, TN(x + 40, y + 180)); TW(TN(x + 40, y + 180), TN(x + 40, y + 60));
-    ci->node_ids[0] = il; ci->node_ids[1] = ir; vin->node_ids[0] = vp;
+    TW(TN(x + 40, y + 60), create_node_at(circuit, ci, 0));
+    connect_terminals(circuit, ci, 1, vin, 0);
     Component *co = add_comp(circuit, COMP_CAPACITOR, x + 160, y - 60, 0);          // (120,-60)-(200,-60)
     co->props.capacitor.capacitance = 10e-6;
     int ol = TN(x + 120, y - 60), orr = TN(x + 200, y - 60);
@@ -10904,20 +10902,19 @@ static int place_cmos_inv(Circuit *circuit, float x, float y) {
     int ij = TN(x - 200, y), gp = TN(x - 20, y - 80), gn = TN(x - 20, y + 80);
     TW(inn, ij); TW(ij, TN(x - 100, y)); TW(TN(x - 100, y), TN(x - 100, y - 80)); TW(TN(x - 100, y - 80), gp);
     TW(TN(x - 100, y), TN(x - 100, y + 80)); TW(TN(x - 100, y + 80), gn);
-    Component *mp = add_comp(circuit, COMP_PMOS, x, y - 80, 0);                     // G(-20,-80) D(20,-100) S(20,-60)
+    Component *mp = add_comp(circuit, COMP_PMOS, x, y - 80, 0);
+    mp->props.mosfet.source_on_top = true;
     mp->props.mosfet.vth = -1.0; mp->props.mosfet.kp = 0.005; mp->props.mosfet.ideal = true;
     Component *mn = add_comp(circuit, COMP_NMOS, x, y + 80, 0);                     // G(-20,80) D(20,60) S(20,100)
     mn->props.mosfet.vth = 1.0; mn->props.mosfet.kp = 0.01; mn->props.mosfet.ideal = true;
-    int pd = TN(x + 20, y - 100), ps = TN(x + 20, y - 60), nd = TN(x + 20, y + 60), ns = TN(x + 20, y + 100);
-    TW(ps, TN(x + 60, y - 60)); TW(TN(x + 60, y - 60), TN(x + 60, y - 180)); TW(TN(x + 60, y - 180), railA);
+    TW(railA, create_node_at(circuit, mp, 2));
     int out = TN(x + 20, y);
-    /* A stub from the drain out to (-20,-120) used to hang here. It connected to nothing and it
-       was drawn straight back through the PMOS it came from. */
-    TW(pd, out); TW(out, nd);
+    TW(create_node_at(circuit, mp, 1), out);
+    TW(out, create_node_at(circuit, mn, 1));
     Component *gnd = add_comp(circuit, COMP_GROUND, x + 20, y + 140, 0);
-    gnd->node_ids[0] = ns;
-    mp->node_ids[0] = gp; mp->node_ids[1] = pd; mp->node_ids[2] = ps;
-    mn->node_ids[0] = gn; mn->node_ids[1] = nd; mn->node_ids[2] = ns;
+    connect_terminals(circuit, mn, 2, gnd, 0);
+    mp->node_ids[0] = gp;
+    mn->node_ids[0] = gn;
     Component *cl = add_comp(circuit, COMP_CAPACITOR, x + 140, y + 40, 90);         // (140,0)-(140,80)
     cl->props.capacitor.capacitance = 20e-12;
     Component *gc = add_comp(circuit, COMP_GROUND, x + 140, y + 140, 0);
@@ -12568,18 +12565,20 @@ static int place_iv_scope_input_z(Circuit *circuit, float x, float y) {
 }
 
 static int place_iv_ac_coupling(Circuit *circuit, float x, float y) {
-    /* 12 V rail with 40 mVpp of 100 kHz ripple on it, read DC-coupled and AC-coupled */
-    Component *rail = add_comp(circuit, COMP_DC_VOLTAGE, x, y + 60, 0);     // +(x,y+20) -(x,y+100)
+    /* 12 V rail with 200 mVpp of 100 kHz ripple on it, read DC-coupled and AC-coupled */
+    Component *rail = add_comp(circuit, COMP_DC_VOLTAGE, x - 140, y + 60, 0);
     if (!rail) return 0;
     rail->props.dc_voltage.voltage = 12.0;
-    Component *gr = add_comp(circuit, COMP_GROUND, x, y + 160, 0);
+    Component *gr = add_comp(circuit, COMP_GROUND, x - 140, y + 160, 0);
     connect_terminals(circuit, rail, 1, gr, 0);
-    int rp = TN(x, y + 20); rail->node_ids[0] = rp;
-    Component *ripple = add_comp(circuit, COMP_AC_VOLTAGE, x + 100, y + 20, 0);   // (60,20)-(140,20), in series
+    Component *ripple = add_comp(circuit, COMP_AC_VOLTAGE, x + 60, y + 60, 0);
     ripple->props.ac_voltage.amplitude = 0.1; ripple->props.ac_voltage.frequency = 100e3;
-    int a = TN(x + 60, y + 20), b = TN(x + 140, y + 20);
-    TW(rp, a); ripple->node_ids[0] = a; ripple->node_ids[1] = b;
-    int node = TN(x + 220, y + 20); TW(b, node);
+    connect_terminals(circuit, rail, 0, ripple, 0);
+    int b = create_node_at(circuit, ripple, 1);
+    int node = TN(x + 220, y + 20);
+    int corner = TN(x + 160, y + 20);
+    wire_ortho(circuit, b, corner);
+    TW(corner, node);
     Component *rload = vres(circuit, x + 220, y + 100, 1000.0);
     int lt = TN(x + 220, y + 60), lb = TN(x + 220, y + 140);
     TW(node, lt); rload->node_ids[0] = lt; rload->node_ids[1] = lb;
@@ -12605,8 +12604,8 @@ static int place_iv_ac_coupling(Circuit *circuit, float x, float y) {
     Component *ga = add_comp(circuit, COMP_GROUND, x + 640, y + 200, 0);
     ga->node_ids[0] = TN(x + 640, y + 180); TW(ab, TN(x + 640, y + 180));
 
-    add_label(circuit, x - 40, y - 60, "AC COUPLING: 200 mVpp of ripple sitting on a 12 V rail - one node, two channels");
-    add_label(circuit, x + 300, y + 260, "DC-coupled: 12.00 V. At 5 V/div the ripple is a twentieth of a division");
+    add_label(circuit, x - 140, y - 80, "AC COUPLING: 200 mVpp of ripple sitting on a 12 V rail - one node, two channels");
+    add_label(circuit, x + 300, y + 260, "DC-coupled: 12.00 V. At 5 V/div the ripple spans 0.04 division");
     add_label(circuit, x + 300, y + 290, "AC-coupled: 0 V mean. Now 50 mV/div fits, and 200 mVpp is four divisions");
     add_label(circuit, x - 40, y + 340, "TRY IT: on the DC-coupled trace, work out what V/div you would need to see 200 mV on 12 V. You cannot - the rail");
     add_label(circuit, x - 40, y + 370, "would be 60 divisions off screen before the ripple is one. AC coupling is a 0.1 uF cap into the 1 M input, a");
@@ -12688,13 +12687,12 @@ static int place_iv_shunt_sense(Circuit *circuit, float x, float y) {
 
 static int place_iv_kelvin(Circuit *circuit, float x, float y) {
     /* 1 A forced through a 10 mohm shunt that has 50 mohm of lead each side */
-    Component *isrc = add_comp(circuit, COMP_DC_CURRENT, x, y + 100, 0);   // (x,y+60)-(x,y+140)
+    Component *isrc = add_comp(circuit, COMP_DC_CURRENT, x, y + 100, 180);   /* source pushes 1 A up through the chain */
     if (!isrc) return 0;
     isrc->props.dc_current.current = 1.0;
-    int itop = TN(x, y + 60), ibot = TN(x, y + 140);
-    isrc->node_ids[0] = ibot; isrc->node_ids[1] = itop;   /* source pushes 1 A up through the chain */
+    int itop = create_node_at(circuit, isrc, 1);
     Component *gi = add_comp(circuit, COMP_GROUND, x, y + 200, 0);
-    gi->node_ids[0] = TN(x, y + 180); TW(ibot, TN(x, y + 180));
+    connect_terminals(circuit, isrc, 0, gi, 0);
 
     Component *lead1 = hres(circuit, x + 140, y + 60, 0.05);      // (100,60)-(180,60)
     Component *rsh = hres(circuit, x + 300, y + 60, 0.010);       // (260,60)-(340,60): the part under test
@@ -12704,8 +12702,8 @@ static int place_iv_kelvin(Circuit *circuit, float x, float y) {
     lead1->node_ids[0] = a; lead1->node_ids[1] = b;
     rsh->node_ids[0] = c; rsh->node_ids[1] = d;
     lead2->node_ids[0] = e; lead2->node_ids[1] = f;
-    Component *gf = add_comp(circuit, COMP_GROUND, x + 560, y + 60, 0);
-    gf->node_ids[0] = TN(x + 540, y + 60); TW(f, TN(x + 540, y + 60));
+    Component *gf = add_comp(circuit, COMP_GROUND, x + 560, y + 120, 0);
+    connect_terminals(circuit, lead2, 1, gf, 0);
 
     /* 2-wire: measure at the connector, outside both leads */
     Component *m2 = vres(circuit, x + 100, y + 220, 10e6);
@@ -12777,27 +12775,32 @@ static int place_iv_buck_nodes(Circuit *circuit, float x, float y) {
 
     /* high-side PMOS: source on the rail, gate held off by Rg, pulled down by an NPN.
        This is the discrete version of what a controller IC does inside. */
-    Component *m = add_comp(circuit, COMP_PMOS, x + 300, y + 40, 0);        // G(280,40) D(320,20) S(320,60)
+    Component *m = add_comp(circuit, COMP_PMOS, x + 300, y, 0);
     component_apply_part(m, "IRF9540N");   /* a real power P-channel. The generic PMOS default is a
                                              small-signal device - R_DS(on) near 180 ohm - and it
                                              cannot switch an amp, which is the whole template. */
+    m->props.mosfet.source_on_top = true;
     m->props.mosfet.cgso = m->props.mosfet.cgdo = m->props.mosfet.cgbo = 0.0;
     /* Gate charge off: the displacement current through C_gs and C_gd is not reported as a
        terminal current, so leaving it on makes the gate net fail a KCL audit by the very
        current the audit cannot see. The gate-charge story is in the notes; the waveforms this
        template is about - switch node, inductor, output - do not depend on it. */
-    int gate = TN(x + 280, y + 40), drain = TN(x + 320, y + 20), source = TN(x + 320, y + 60);
-    TW(in, TN(x + 320, y)); TW(TN(x + 320, y), source);
-    Component *rg = vres(circuit, x + 240, y - 40, 1000.0);                 // (240,-80)-(240,0)
-    int rgt = TN(x + 240, y - 80), rgb = TN(x + 240, y);
-    TW(in, TN(x, y - 120)); TW(TN(x, y - 120), TN(x + 240, y - 120)); TW(TN(x + 240, y - 120), rgt);
-    TW(rgb, TN(x + 240, y + 40)); TW(TN(x + 240, y + 40), gate);
-    rg->node_ids[0] = rgt; rg->node_ids[1] = rgb;
+    int gate = create_node_at(circuit, m, 0);
+    int drain = create_node_at(circuit, m, 1);
+    int source = create_node_at(circuit, m, 2);
+    TW(in, TN(x, y - 120));
+    TW(TN(x, y - 120), TN(x + 320, y - 120));
+    TW(TN(x + 320, y - 120), source);
+    Component *rg = hres(circuit, x + 100, y, 1000.0);
+    int drive = TN(x + 220, y);
+    TW(in, create_node_at(circuit, rg, 0));
+    TW(create_node_at(circuit, rg, 1), drive);
+    TW(drive, gate);
     rg->props.resistor.power_rating = 0.5;      /* 12 V across 1 k every time the NPN pulls it down */
 
     Component *q = add_comp(circuit, COMP_NPN_BJT, x + 200, y + 160, 0);    // B(180,160) C(220,140) E(220,180)
     int qb = TN(x + 180, y + 160), qc = TN(x + 220, y + 140), qe = TN(x + 220, y + 180);
-    TW(gate, TN(x + 280, y + 140)); TW(TN(x + 280, y + 140), qc);
+    TW(drive, qc);
     Component *gq = add_comp(circuit, COMP_GROUND, x + 220, y + 240, 0);
     gq->node_ids[0] = TN(x + 220, y + 220); TW(qe, TN(x + 220, y + 220));
     Component *rb = hres(circuit, x + 120, y + 160, 1000.0);                // (80,160)-(160,160)
@@ -12812,16 +12815,13 @@ static int place_iv_buck_nodes(Circuit *circuit, float x, float y) {
     TW(pp, TN(x, y + 160)); TW(TN(x, y + 160), rbl);
     Component *gp = add_comp(circuit, COMP_GROUND, x, y + 320, 0);
     connect_terminals(circuit, pwm, 1, gp, 0);
-    m->node_ids[0] = gate; m->node_ids[1] = drain; m->node_ids[2] = source;
 
     /* switching node, catch diode, and the L-C that averages it */
     int sw = TN(x + 400, y + 20); TW(drain, sw);
-    Component *d = add_comp(circuit, COMP_SCHOTTKY, x + 400, y + 100, 90);  // A(400,60) K(400,140)
-    int da = TN(x + 400, y + 60), dk = TN(x + 400, y + 140);
-    TW(sw, da);
-    d->node_ids[0] = dk; d->node_ids[1] = da;                               // cathode up to SW, anode to ground
+    Component *d = add_comp(circuit, COMP_SCHOTTKY, x + 400, y + 100, 270);
     Component *gd = add_comp(circuit, COMP_GROUND, x + 400, y + 200, 0);
-    gd->node_ids[0] = TN(x + 400, y + 180); TW(dk, TN(x + 400, y + 180));
+    TW(sw, create_node_at(circuit, d, 1));   /* cathode to SW */
+    connect_terminals(circuit, d, 0, gd, 0);
     Component *l = hind(circuit, x + 520, y + 20, 220e-6);                  // (480,20)-(560,20)
     l->props.inductor.current = 0.9;   /* start at the current it will settle at: a cold start is a
                                           10 A L-C inrush that has nothing to do with the lesson */
@@ -12831,12 +12831,12 @@ static int place_iv_buck_nodes(Circuit *circuit, float x, float y) {
     Component *ldb = out_stage(circuit, x + 640, y + 20, out, 100e-6, 6.0, 0.0);
     ldb->props.resistor.power_rating = 30.0;    /* 5 W steady - and it rings to 12 V before the L-C settles */
 
-    add_label(circuit, x - 40, y - 200, "DISCRETE BUCK, NODE BY NODE: 12 V in, 50 % duty at 50 kHz, 5.5 V out - and every node has its own answer");
-    add_label(circuit, x + 60, y + 380, "GATE: sits at 12 V (off). The NPN pulls it to 0.2 V to turn the PMOS on - Vgs = -11.8 V.");
-    add_label(circuit, x + 60, y + 410, "SWITCH NODE: an 11.3 V square when the PMOS conducts, and -0.4 V when the Schottky freewheels.");
-    add_label(circuit, x + 60, y + 440, "It is the only truly hard-switching node in the circuit, and the only one worth an EMI argument.");
-    add_label(circuit, x + 60, y + 470, "INDUCTOR: the square, integrated. Current ramps up at (Vin-Vout)/L and down at Vout/L: a triangle.");
-    add_label(circuit, x + 60, y + 500, "OUTPUT: the triangle, integrated again. dI = (Vin-Vout) D/(L f) = 270 mA; dV = dI/(8 C f) = 7 mV.");
+    add_label(circuit, x - 40, y - 200, "DISCRETE BUCK, NODE BY NODE. With 12 V in and 50% duty at 50 kHz, expect about 5.9 V out.");
+    add_label(circuit, x + 60, y + 380, "GATE sits at 12 V when off. The NPN pulls it down near 0 V, turning the PMOS on.");
+    add_label(circuit, x + 60, y + 410, "SW NODE reaches about 11.9 V when the PMOS conducts and -0.5 V when the Schottky conducts.");
+    add_label(circuit, x + 60, y + 440, "The fast voltage changes at SW NODE can cause electromagnetic interference.");
+    add_label(circuit, x + 60, y + 470, "Inductor current ramps up and down. Its slope is (Vsw - Vout)/L.");
+    add_label(circuit, x + 60, y + 500, "For an ideal switch, dI = (Vin-Vout) D/(L f) is about 270 mA and dV = dI/(8 C f) is about 7 mV.");
     add_label(circuit, x + 60, y + 530, "ALSO SEE: Buck Converter for the ideal-switch version, and Input vs Output Capacitance.");
     return 20;
 }
@@ -14721,9 +14721,8 @@ static int place_ee_mos_cascode(Circuit *circuit, float x, float y) {
     Component *i1 = add_comp(circuit, COMP_DC_CURRENT, x - 500, y - 160, 0);
     if (!i1) return 0;
     i1->props.dc_current.current = 200e-6;
-    i1->node_ids[0] = TN(x - 500, rail_y);          /* + on the rail, so it feeds the node below */
-    i1->node_ids[1] = TN(x - 500, y - 120);
-    TW(TN(x - 500, y - 200), TN(x - 500, rail_y));
+    TW(TN(x - 500, rail_y), create_node_at(circuit, i1, 0));
+    create_node_at(circuit, i1, 1);
     TW(TN(x - 500, y - 120), d1);
 
     /* diode connection, taken off ABOVE the device so no wire crosses its body */
@@ -14875,7 +14874,8 @@ static int place_ee_tc_cjc(Circuit *circuit, float x, float y) {
     const double v_tc = seebeck * (t_hot - t_cold);        /* 11.00 mV: a DIFFERENCE */
     const double v_cj = seebeck * t_cold;                  /*  1.00 mV: what it is blind to */
 
-    Component *amp[2] = { NULL, NULL };
+    int first = circuit->num_components;
+    Component *point[2];
     for (int leg = 0; leg < 2; leg++) {
         const float ly = y + (leg == 0 ? -200.0f : 200.0f);
         const float rail = ly - 220.0f;
@@ -14921,7 +14921,6 @@ static int place_ee_tc_cjc(Circuit *circuit, float x, float y) {
         e->node_ids[1] = TN(x + 160, ly + 20);
         e->node_ids[2] = TN(x + 240, ly - 20);
         e->node_ids[3] = TN(x + 240, ly + 20);
-        amp[leg] = e;
 
         Component *gi = add_comp(circuit, COMP_GROUND, x + 100, ly + 120, 0);
         if (!gi) return 0;
@@ -14935,8 +14934,9 @@ static int place_ee_tc_cjc(Circuit *circuit, float x, float y) {
         TW(TN(x + 240, ly + 20), TN(x + 340, ly + 20));
         TW(TN(x + 340, ly + 20), TN(x + 340, ly + 100));
 
-        /* A stub to probe, so the output is somewhere a probe can sit clear of the symbol. */
-        TW(TN(x + 240, ly - 20), TN(x + 340, ly - 20));
+        point[leg] = add_comp(circuit, COMP_TEST_POINT, x + 340, ly - 20, 0);
+        if (!point[leg]) return 0;
+        connect_terminals(circuit, e, 2, point[leg], 0);
     }
 
     add_label(circuit, x - 460, y - 460, "no compensation: reads 275 C");
@@ -14946,9 +14946,9 @@ static int place_ee_tc_cjc(Circuit *circuit, float x, float y) {
 
     /* Both outputs, named as the note names them. The whole lesson is the gap between the two
        numbers, so a sheet showing only the compensated one would be telling half of it. */
-    if (amp[0]) probe_named(circuit, amp[0], 2, "raw");
-    if (amp[1]) probe_named(circuit, amp[1], 2, "comp");
-    return 9;
+    probe_named(circuit, point[0], 0, "raw");
+    probe_named(circuit, point[1], 0, "comp");
+    return circuit->num_components - first;
 }
 
 static int place_ee_dac_r2r(Circuit *circuit, float x, float y) {
@@ -15940,7 +15940,7 @@ static const TemplateProbeSpec template_output[CIRCUIT_TYPE_COUNT] = {
     [CIRCUIT_EE_STRAIN_BRIDGE] = { COMP_RESISTOR, 1, 0 },    /* R3, the active gauge */
     [CIRCUIT_EE_EMITTER_FOLLOWER] = { COMP_RESISTOR, 3, 0 },  /* RL top: the load the follower drives */
     [CIRCUIT_EE_MOS_CASCODE]   = { COMP_NMOS, 5, 1 },        /* M4C drain: the cascode output */
-    [CIRCUIT_EE_TC_CJC]        = { COMP_VCVS, 1, 2 },        /* the COMPENSATED chain's output */
+    [CIRCUIT_EE_TC_CJC]        = { COMP_TEST_POINT, 1, 0 },        /* the COMPENSATED chain's output */
     [CIRCUIT_EE_DAC_R2R]       = { COMP_VCVS, 0, 2 },        /* the follower's output */
     [CIRCUIT_EE_DAC_STRING]    = { COMP_VCVS, 0, 2 },        /* the follower on t2 */
     [CIRCUIT_MCU_BLINK]        = { COMP_RESISTOR, 0, 0 },    /* the driven pin: a square wave the code made */
@@ -16031,7 +16031,7 @@ static const TemplateProbeSpec template_extra_probes[CIRCUIT_TYPE_COUNT][3] = {
     [CIRCUIT_IV_SCOPE_INPUT_Z] = { { COMP_RESISTOR,  3, 0, "50 OHM" } },
     [CIRCUIT_IV_SHUNT_SENSE]   = { { COMP_RESISTOR,  0, 1, "LO SIDE" } },
     [CIRCUIT_IV_BUCK_NODES]    = { { COMP_INDUCTOR,  0, 0, "SW NODE" },
-                                   { COMP_RESISTOR,  1, 1, "GATE" } },
+                                   { COMP_RESISTOR,  0, 1, "GATE" } },  /* gate end of the pull-up, clear of the PMOS */
     [CIRCUIT_IV_BOOTSTRAP]     = { { COMP_CAPACITOR, 1, 0, "STUCK" } },
     [CIRCUIT_IV_TERMINATION]   = { { COMP_CAPACITOR, 1, 0, "SERIES" },
                                    { COMP_CAPACITOR, 2, 0, "SHUNT" } },

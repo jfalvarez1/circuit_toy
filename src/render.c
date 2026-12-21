@@ -2564,10 +2564,10 @@ void render_current_source(RenderContext *ctx, float x, float y, int rotation) {
     render_draw_circle(ctx, x, y, 18);
     render_draw_line_rotated(ctx, x, y, 0, -18, 0, -40, rotation);
     render_draw_line_rotated(ctx, x, y, 0, 18, 0, 40, rotation);
-    // Arrow
-    render_draw_line_rotated(ctx, x, y, 0, 10, 0, -10, rotation);
-    render_draw_line_rotated(ctx, x, y, -5, -5, 0, -10, rotation);
-    render_draw_line_rotated(ctx, x, y, 5, -5, 0, -10, rotation);
+    // Both DC and pulse sources stamp positive current from terminal 0 to 1.
+    render_draw_line_rotated(ctx, x, y, 0, -10, 0, 10, rotation);
+    render_draw_line_rotated(ctx, x, y, -5, 5, 0, 10, rotation);
+    render_draw_line_rotated(ctx, x, y, 5, 5, 0, 10, rotation);
 }
 
 // High-power load: IEC box symbol with a bold outline (no thermal colouring)
