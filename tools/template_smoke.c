@@ -7289,9 +7289,29 @@ static int netlist_test(void) {
           "R2 q 0 1k\n"
           "XU9 q 0 clk SHIFT_REGISTER\n",
           "q", 0.5, 0.01,
-          "only OPAMP, ANALOG_SWITCH and SPDT_SWITCH are honoured. An unknown subcircuit is dropped, not"
+          "an unknown subcircuit is dropped, not"
           " guessed at - guessing a short here would tie q to ground and guessing an open would"
           " be luck, not a model" },
+
+        { "Windows op-amp follower",
+          "* CRLF and blank lines\r\n\r\nV1 in 0 2\r\nXu in out out OPAMP\r\nR1 out 0 10k\r\n",
+          "out", 2.0, 0.001, "a trailing carriage return must not change the model name" },
+
+        { "open drain asserted",
+          "V1 vcc 0 3.3\nR1 vcc bus 2.2k\nX1 vcc bus 0 OPEN_DRAIN_DRIVER\n",
+          "bus", 3.3 * 10 / 2210, 0.001, "a high gate sinks the bus through 10 ohms" },
+
+        { "open drain released",
+          "V1 vcc 0 3.3\nR1 vcc bus 2.2k\nX1 0 bus GND open_drain_driver\n",
+          "bus", 3.3, 0.0001, "the external pull-up sets the released level" },
+
+        { "ground-referenced PWM switch",
+          "V1 supply 0 5\nR1 supply sw 5\nX1 sw 0 supply ground PWM_DRIVEN_SWITCH\n",
+          "sw", 5 * 0.001 / 5.001, 0.001, "a high PWM level closes a 1 milliohm contact" },
+
+        { "logic subcircuits",
+          "V1 a 0 0\nX1 a b NOT_GATE\nX2 a b y XOR_GATE\nR1 y 0 900\n",
+          "y", 4.5, 0.001, "5 V logic drives the load through 100 ohms" },
 
         { "PWL holds its first value at t = 0",
           "V1 in 0 PWL(0 2 1m 5)\n"
@@ -7316,6 +7336,26 @@ static int netlist_test(void) {
 
     total += 2;
     fails += bjt_early_jacobian_test();
+
+    {
+        /* An oversized line must not resume parsing at its 512th byte. */
+        char deck[800], err[160] = "";
+        memset(deck, 'R', 512);
+        strcpy(deck + 512, "Rphantom bus 0 1k\r\n\r\n"
+               "X1 a b CRYSTAL\r\nX2 a 0 ctl floating IDEAL_SWITCH\r\n"
+               "X3 a 0 ctl 0 IDEAL_SWITCH\r\n");
+        Circuit *c = circuit_create();
+        int placed = c ? netlist_build(c, deck, err, sizeof err) : 0;
+        bool ok = placed == 3 && strstr(err, "skipped 2 lines") &&
+                  c->components[0]->type == COMP_CRYSTAL &&
+                  c->components[1]->type == COMP_ANALOG_SWITCH &&
+                  c->components[1]->props.analog_switch.r_on == 0.001;
+        printf("%s netlist line boundaries, quartz and switch control reference: %s\n",
+               ok ? " OK " : "FAIL", err);
+        if (!ok) fails++;
+        total++;
+        if (c) circuit_free(c);
+    }
 
     /* EE_Review m05l11-4: an unloaded differential pair with a PNP mirror. The
        missing Early derivative left the output cycling between +654 kV and -28.6 V.

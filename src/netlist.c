@@ -70,7 +70,7 @@ static bool nl_is_ground(const char *net) {
    SIN(0 10m 1k) and PULSE(0 12 0 1n 1n 400n 833n) fall apart into their numbers. */
 static int nl_split(char *line, char *tok[NL_MAX_TOK]) {
     for (char *p = line; *p; p++)
-        if (*p == '(' || *p == ')' || *p == ',' || *p == '=' || *p == '\t') *p = ' ';
+        if (*p == '(' || *p == ')' || *p == ',' || *p == '=' || isspace((unsigned char)*p)) *p = ' ';
     char *semi = strchr(line, ';');  if (semi) *semi = 0;
     int n = 0;
     char *p = line;
@@ -111,10 +111,18 @@ int netlist_build(Circuit *circuit, const char *text, char *err, size_t err_size
     while (*cur) {
         const char *nlp = strchr(cur, '\n');
         size_t len = nlp ? (size_t)(nlp - cur) : strlen(cur);
-        if (len >= sizeof line) len = sizeof line - 1;
-        memcpy(line, cur, len);
-        line[len] = 0;
+        const char *start = cur;
         cur += len + (nlp ? 1 : 0);
+        while (len && isspace((unsigned char)*start)) { start++; len--; }
+        if (!len || *start == '*' || *start == '#' || *start == '.' || *start == ';') continue;
+        if (len >= sizeof line) {
+            /* Never build a truncated device or parse its tail as a second device. */
+            skipped++;
+            if (!first_bad[0]) snprintf(first_bad, sizeof first_bad, "overlong line");
+            continue;
+        }
+        memcpy(line, start, len);
+        line[len] = 0;
 
         char *tok[NL_MAX_TOK];
         int nt = nl_split(line, tok);
@@ -133,6 +141,7 @@ int netlist_build(Circuit *circuit, const char *text, char *err, size_t err_size
 
         ComponentType ty = COMP_NONE;
         int nnodes = 0;
+        bool open_drain = false, power_switch = false;
         switch (kind) {
             case 'R': ty = COMP_RESISTOR;  nnodes = 2; break;
             case 'C': ty = COMP_CAPACITOR; nnodes = 2; break;
@@ -151,7 +160,7 @@ int netlist_build(Circuit *circuit, const char *text, char *err, size_t err_size
                and 2T timing all along. */
             case 'T': ty = COMP_DELAY_LINE; nnodes = 2; break;
             /* A subcircuit call is only worth as much as the model standing behind the name,
-               so exactly one name is honoured and every other X line is still refused. OPAMP
+               so require a known name and the matching number of terminals. OPAMP
                is worth honouring because the part behind it is BETTER than the two-line
                equivalent a netlist would otherwise have to write: a bare VCVS of gain 100k
                has no rails, so a stage whose feedback is broken reports -165 kV instead of
@@ -162,15 +171,15 @@ int netlist_build(Circuit *circuit, const char *text, char *err, size_t err_size
                confirms. Rails come from the part: +/-15 V, because the netlist does not say. */
             case 'X':
                 if (nt == 5 && !_stricmp(tok[4], "OPAMP")) { ty = COMP_OPAMP; nnodes = 3; break; }
-                /* ANALOG_SWITCH is the other name worth honouring, and for the same reason: the
-                   part behind it already IS the model - a controlled resistance, r_on when the
-                   control pin is above v_on and r_off below v_off - so nothing is being guessed
-                   at. Three nodes, written (in, out, ctl), which is the order this part stores
-                   them in, so unlike the op-amp there is nothing to swap.
-                   The rest of the switch family is NOT here: a 4-terminal SPDT with its own
-                   control pin had no part behind it, and synthesising one in the reader out of
-                   two analog switches would be the reader inventing topology, which is the one
-                   thing it must not do. */
+                if (nt == 4 && !_stricmp(tok[3], "CRYSTAL")) { ty = COMP_CRYSTAL; nnodes = 2; break; }
+                if (nt == 4 && !_stricmp(tok[3], "NOT_GATE")) { ty = COMP_NOT_GATE; nnodes = 2; break; }
+                if (nt == 5 && !_stricmp(tok[4], "XOR_GATE")) { ty = COMP_XOR_GATE; nnodes = 3; break; }
+                /* An active-high open drain sinks to ground. A power switch is written
+                   (a,b,ctl+,ctl-). Our control is single-ended, so reject floating returns. */
+                open_drain = nt == 5 && !_stricmp(tok[4], "OPEN_DRAIN_DRIVER") && nl_is_ground(tok[3]);
+                power_switch = nt == 6 && (!_stricmp(tok[5], "IDEAL_SWITCH") ||
+                                           !_stricmp(tok[5], "PWM_DRIVEN_SWITCH")) && nl_is_ground(tok[4]);
+                if (open_drain || power_switch) { ty = COMP_ANALOG_SWITCH; nnodes = 3; break; }
                 if (nt == 5 && !_stricmp(tok[4], "ANALOG_SWITCH")) { ty = COMP_ANALOG_SWITCH; nnodes = 3; break; }
                 /* SPDT_SWITCH now has one: COMP_SPDT_DRIVEN, the driven changeover. Written
                    (A, B, common, control), where A is the contact a high control selects - the
@@ -203,6 +212,11 @@ int netlist_build(Circuit *circuit, const char *text, char *err, size_t err_size
         if (circuit_add_component(circuit, p) < 0) { component_free(p); skipped++; continue; }
         snprintf(p->label, sizeof p->label, "%s", tok[0]);
 
+        if (open_drain || power_switch) {
+            p->props.analog_switch.r_on = open_drain ? 10.0 : 1e-3;
+            if (power_switch) needs_ground = 1;
+        }
+
         /* E and G are written output-first - "E1 out 0 in vm gain" - and this VCVS lists its
            control pair first. Swapping here rather than asking the reader to write it backwards
            is the whole job of a reader: an amplifier entered in the form every book prints it
@@ -225,6 +239,7 @@ int netlist_build(Circuit *circuit, const char *text, char *err, size_t err_size
            inverting amplifier out of a non-inverting one and still solve. */
         static const int oa_order[3]  = { 1, 0, 2 };    /* + - OUT written -> - + OUT stored */
         static const int spdt_order[4] = { 2, 1, 0, 3 }; /* A B C CTL written -> C NC NO CTL stored */
+        static const int drain_order[3] = { 2, 0, 1 }; /* gate, bus, ground -> bus, ground, gate */
         bool ctl = (kind == 'E' || kind == 'G');
         bool three = (kind == 'Q' || kind == 'M');
         for (int t = 0; t < nnodes && t < p->num_terminals; t++) {
@@ -234,6 +249,7 @@ int netlist_build(Circuit *circuit, const char *text, char *err, size_t err_size
                         order a netlist writes them, so remapping it would swap IN with OUT */
                      : (kind == 'X' && ty == COMP_OPAMP) ? oa_order[t]
                      : (kind == 'X' && ty == COMP_SPDT_DRIVEN) ? spdt_order[t]
+                     : open_drain ? drain_order[t]
                      : t;
             nl_set_net(circuit, p, slot, tok[1 + t]);
             if (nl_is_ground(tok[1 + t])) needs_ground = 1;
