@@ -1949,6 +1949,55 @@ static int scope_pointer_test(void) {
             POINTER_CHECK(red == 0x30 && green == 0x50 && blue == 0x30,
                           "stacked graticule shows eight voltage divisions per band");
         }
+
+        /* The last measurement must be reachable even with a full set of named probes.
+           Keep logical height smaller than the actual surface, as on a scaled display. */
+        AnalysisState *analysis = calloc(1, sizeof *analysis);
+        POINTER_CHECK(analysis, "measurement state for scroll regression");
+        if (analysis) {
+            ui_init(ui);
+            ui->window_width = 640;
+            ui->window_height = 450;
+            ui->scope_rect = (Rect){224, 60, 400, 180};
+            ui->scope_num_channels = MAX_PROBES;
+            for (int ch = 0; ch < MAX_PROBES; ch++) {
+                ui->scope_channels[ch].enabled = true;
+                ui->scope_channels[ch].probe_idx = ch;
+                snprintf(ui->scope_channels[ch].name, sizeof ui->scope_channels[ch].name, "TEST%03d", ch);
+                analysis->measurements[ch].valid = true;
+                analysis->measurements[ch].v_pp = 0.0004;
+                analysis->measurements[ch].frequency = 1e6;
+                analysis->measurements[ch].period = 1e-6;
+            }
+            ui_render_oscilloscope(ui, ren, sim, analysis);
+            Rect chip = ui->btn_scope_ch[0].bounds;
+            int range = ui->scope_controls_content_height - ui->scope_controls_visible_height;
+            POINTER_CHECK(ui->scope_controls_visible_height == 450 - STATUSBAR_HEIGHT - 245 &&
+                          range > MAX_PROBES * 36, "wrapped measurement rows count toward scrolling");
+            POINTER_CHECK(chip.w >= 66 && ui_handle_click(ui, chip.x+5, chip.y+5, true) == UI_ACTION_SCOPE_CH_SEL+1,
+                          "long channel names fit their clickable buttons");
+            ui_scope_controls_scroll(ui, -3);
+            POINTER_CHECK(ui_handle_click(ui, chip.x+5, chip.y-55, true) != UI_ACTION_SCOPE_CH_SEL+1,
+                          "offscreen channel buttons cannot intercept the plot");
+            ui_scope_controls_scroll(ui, -1000);
+            ui_render_oscilloscope(ui, ren, sim, analysis);
+            POINTER_CHECK(ui->scope_controls_scroll == range && ui->btn_scope_ch[0].bounds.y == chip.y-range,
+                          "the scroll range is stable at the last measurement");
+            int lit = 0;
+            for (int y = 450 - STATUSBAR_HEIGHT - 16; y < 450 - STATUSBAR_HEIGHT; y++) {
+                for (int x = 224; x < 624; x++) {
+                    Uint32 pixel; Uint8 red, green, blue;
+                    memcpy(&pixel, (Uint8 *)surface->pixels + y * surface->pitch + x * 4, 4);
+                    SDL_GetRGB(pixel, surface->format, &red, &green, &blue);
+                    if (red == 0xaa && green == 0xa7 && blue == 0xbb) lit++;
+                }
+            }
+            POINTER_CHECK(lit > 10, "last measurement is rendered above the status bar");
+            ui_scope_controls_scroll(ui, 1000);
+            POINTER_CHECK(ui->scope_controls_scroll == 0 && ui->btn_scope_ch[0].bounds.y == chip.y,
+                          "scrolling back restores the original button positions");
+            free(analysis);
+        }
     }
     free(sim);
     destroy_test_renderer(ren);

@@ -755,7 +755,7 @@ void ui_scope_controls_scroll(UIState *ui, int direction);
 
 // Popup scope coordinate handling for input events
 // Stores saved coordinates for scope rect and buttons
-#define SCOPE_BTN_N 24
+#define SCOPE_BTN_N (25 + MAX_PROBES)
 typedef struct {
     Rect scope_rect;
     Rect b[SCOPE_BTN_N];

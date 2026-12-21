@@ -4164,21 +4164,11 @@ void ui_render_measurements(UIState *ui, SDL_Renderer *renderer, Simulation *sim
 
 // Helper to format scope values with proper units
 static void format_time_value(char *buf, size_t size, double val) {
-    if (val >= 1.0) {
-        snprintf(buf, size, "%.0fs", val);
-    } else if (val >= 0.1) {
-        snprintf(buf, size, "%.0fms", val * 1000);
-    } else if (val >= 0.001) {
-        snprintf(buf, size, "%.0fms", val * 1000);
-    } else if (val >= 0.0001) {
-        snprintf(buf, size, "%.0fus", val * 1000000);
-    } else if (val >= 1e-6) {
-        snprintf(buf, size, "%.1fus", val * 1000000);
-    } else if (val >= 1e-7) {
-        snprintf(buf, size, "%.0fns", val * 1e9);
-    } else {
-        snprintf(buf, size, "%.0fns", val * 1e9);
-    }
+    if (val >= 1) snprintf(buf, size, "%.3gs", val);
+    else if (val >= 1e-3) snprintf(buf, size, "%.3gms", val * 1e3);
+    else if (val >= 1e-6) snprintf(buf, size, "%.3gus", val * 1e6);
+    else if (val >= 1e-9) snprintf(buf, size, "%.3gns", val * 1e9);
+    else snprintf(buf, size, "%.3gps", val * 1e12);
 }
 
 // Engineering-style readouts for the cursor box (3 significant digits, signed)
@@ -4191,7 +4181,9 @@ static void fmt_time_eng(char *buf, size_t size, double t) {
 }
 static void fmt_volt_eng(char *buf, size_t size, double v) {
     double a = fabs(v);
-    if (a >= 1.0)        snprintf(buf, size, "%.3gV", v);
+    if (a >= 1e6)        snprintf(buf, size, "%.3gMV", v / 1e6);
+    else if (a >= 1e3)   snprintf(buf, size, "%.3gkV", v / 1e3);
+    else if (a >= 1.0)   snprintf(buf, size, "%.3gV", v);
     else if (a >= 1e-3)  snprintf(buf, size, "%.3gmV", v * 1e3);
     else if (a >= 1e-6)  snprintf(buf, size, "%.3guV", v * 1e6);
     else if (a > 0)      snprintf(buf, size, "%.3gnV", v * 1e9);
@@ -4376,17 +4368,7 @@ static void scope_channel_frame(UIState *ui, Rect *r, int ch, int *top, int *h, 
 }
 
 static void format_volt_value(char *buf, size_t size, double val) {
-    if (val >= 1e6) {
-        snprintf(buf, size, "%.3gMV", val / 1e6);
-    } else if (val >= 1e3) {
-        snprintf(buf, size, "%.3gkV", val / 1e3);
-    } else if (val >= 1.0) {
-        snprintf(buf, size, "%.0fV", val);
-    } else if (val >= 0.1) {
-        snprintf(buf, size, "%.0fmV", val * 1000);
-    } else {
-        snprintf(buf, size, "%.1fmV", val * 1000);
-    }
+    fmt_volt_eng(buf, size, val);
 }
 
 // Cardinal spline interpolation with tension for smooth waveform rendering
@@ -4490,6 +4472,105 @@ double ui_scope_dc_level(const double *v, int n) {
     for (int i = 1; i < n; i++) { if (v[i] < lo) lo = v[i]; if (v[i] > hi) hi = v[i]; }
     return 0.5 * (lo + hi);
 }
+static void scope_row(SDL_Renderer *renderer, const SDL_Rect *clip, const char *text,
+                      int x, int y, Color color) {
+    if (y < clip->y || y + 8 > clip->y + clip->h) return;
+    render_text_at(renderer, text, x, y, 8, color);
+}
+
+// Return the next free line even if a row is offscreen. The scrollbar must
+// include the entire record, including wrapped channel names and readings.
+static int scope_readouts(UIState *ui, SDL_Renderer *renderer, Simulation *sim, AnalysisState *analysis,
+                          const SDL_Rect *clip) {
+    const Rect *r = &ui->scope_rect;
+    const Color dim = {0xaa, 0xa7, 0xbb, 255};
+    const Color green = {0, 255, 0, 255};
+    const Color orange = {255, 144, 0, 255};
+    const int right = r->x + r->w;
+    int x = r->x, y = ui->scope_buttons_bottom + 8;
+    char tm[24], vd[32], trig[48], level[20];
+    format_time_value(tm, sizeof tm, ui->scope_time_div);
+    format_volt_value(vd, sizeof vd, ui->scope_volt_div);
+    if (ui->scope_stacked && ui->scope_stack_fit) snprintf(vd, sizeof vd, "per-ch");
+    else if (ui->scope_ac_coupling) {
+        size_t n = strlen(vd);
+        snprintf(vd+n, sizeof vd-n, " AC");
+    }
+    fmt_volt_eng(level, sizeof level, ui->trigger_level);
+    const char *modes[] = {"AUTO", "NORM", "SNGL"};
+    const char *edges[] = {"/", "\\", "X"};
+    snprintf(trig, sizeof trig, "%s %s %s %s", ui_channel_name(ui, ui->trigger_channel),
+             level, edges[ui->trigger_edge % 3], modes[ui->trigger_mode % 3]);
+    const char *keys[] = {"TIME", "VOLTS", "TRIG"};
+    const char *values[] = {tm, vd, trig};
+    for (int i = 0; i < 3; i++) {
+        int label_w = (int)strlen(keys[i]) * 8 + 8;
+        int value_w = (int)strlen(values[i]) * 8;
+        if (x > r->x && x + label_w + value_w > right) { x = r->x; y += 14; }
+        scope_row(renderer, clip, keys[i], x, y, dim);
+        x += label_w;
+        if (x + value_w > right) { x = r->x; y += 14; }
+        scope_row(renderer, clip, values[i], x, y, i == 2 ? orange : green);
+        x += value_w + 16;
+    }
+    y += 15;
+    x = r->x;
+    for (int ch = 0; ch < ui->scope_num_channels && ch < MAX_PROBES; ch++) {
+        if (!ui->scope_channels[ch].enabled) continue;
+        int probe = ui->scope_channels[ch].probe_idx;
+        double v = sim && sim->circuit && probe >= 0 && probe < sim->circuit->num_probes
+                 ? sim->circuit->probes[probe].voltage : 0;
+        char vs[24], text[40];
+        ui_volt_readout(vs, sizeof vs, v);
+        snprintf(text, sizeof text, "%s:%s", ui_channel_name(ui, ch), vs);
+        int width = (int)strlen(text) * 8;
+        if (x > r->x && x + width > right) { x = r->x; y += 13; }
+        scope_row(renderer, clip, text, x, y, ui->scope_channels[ch].color);
+        x += width + 12;
+    }
+    if (!ui->scope_num_channels) return y;
+    y += 18;
+    bool heading = false;
+    for (int ch = 0; analysis && ch < ui->scope_num_channels && ch < MAX_PROBES; ch++) {
+        const WaveformMeasurements *m = &analysis->measurements[ch];
+        if (!ui->scope_channels[ch].enabled || !m->valid) continue;
+        if (!heading) {
+            scope_row(renderer, clip, "MEASUREMENTS", r->x, y, (Color){0, 217, 255, 255});
+            y += 14;
+            heading = true;
+        }
+        char name[16], value[6][24];
+        snprintf(name, sizeof name, "%s:", ui_channel_name(ui, ch));
+        ui_volt_readout(value[0], sizeof value[0], m->v_pp);
+        ui_volt_readout(value[1], sizeof value[1], m->v_rms);
+        ui_volt_readout(value[2], sizeof value[2], m->v_avg);
+        int count = m->frequency > 0 ? 6 : 3;
+        if (count == 6) {
+            fmt_freq_eng(value[3], sizeof value[3], m->frequency);
+            fmt_time_eng(value[4], sizeof value[4], m->period);
+            snprintf(value[5], sizeof value[5], "%.0f%%", m->duty_cycle);
+        }
+        const char *labels[] = {"Vpp", "Vrms", "Vavg", "f", "T", "D"};
+        int cols[2] = {0};
+        char row[6][36];
+        for (int i = 0; i < count; i++) {
+            snprintf(row[i], sizeof row[i], "%s:%s", labels[i], value[i]);
+            cols[i/3] = MAX(cols[i/3], (int)strlen(row[i])*8);
+        }
+        scope_row(renderer, clip, name, r->x, y, ui->scope_channels[ch].color);
+        int left = r->x + MAX(40, (int)strlen(name)*8 + 8);
+        int required = cols[0] + (count == 6 ? 16 + cols[1] : 0);
+        if (left + required > right) { left = r->x; y += 12; }
+        bool stack = required > r->w;
+        int second = stack ? left : MAX(left + cols[0] + 16, r->x + r->w/2);
+        if (second + cols[1] > right) second = right - cols[1];
+        for (int i = 0; i < count; i++)
+            scope_row(renderer, clip, row[i], i < 3 ? left : second, y + (stack ? i : i%3)*12, dim);
+        y += (stack ? count : 3)*12 + 4;
+    }
+    return y;
+}
+
 void ui_render_oscilloscope(UIState *ui, SDL_Renderer *renderer, Simulation *sim, void *analysis_ptr) {
     AnalysisState *analysis = (AnalysisState *)analysis_ptr;
     Rect *r = &ui->scope_rect;
@@ -4538,7 +4619,7 @@ void ui_render_oscilloscope(UIState *ui, SDL_Renderer *renderer, Simulation *sim
         SDL_SetRenderDrawColor(renderer, 0x80, 0x80, 0x80, 0xff);
         format_time_value(buf, sizeof(buf), ui->scope_time_div);
         ui_draw_text(renderer, buf, r->x + 55, r->y - 18);
-        ui_draw_text(renderer, "/div", r->x + 100, r->y - 18);
+        ui_draw_text(renderer, "/div", r->x + 55 + (int)strlen(buf)*8, r->y - 18);
     } else {
         SDL_SetRenderDrawColor(renderer, 0x80, 0x80, 0x80, 0xff);
         ui_draw_text(renderer, "X-Y Mode", r->x + 55, r->y - 18);
@@ -4633,27 +4714,11 @@ void ui_render_oscilloscope(UIState *ui, SDL_Renderer *renderer, Simulation *sim
         // Calculate voltage value: top is +4*V/div, center is 0, bottom is -4*V/div
         double voltage = (4 - i) * ui->scope_volt_div;
 
-        // Format voltage label
-        char vlabel[16];
-        if (fabs(voltage) < 0.001) {
-            snprintf(vlabel, sizeof(vlabel), "0V");
-        } else if (fabs(ui->scope_volt_div) >= 1e3) {
-            snprintf(vlabel, sizeof(vlabel), "%+.3gkV", voltage / 1e3);
-        } else if (fabs(ui->scope_volt_div) >= 1.0) {
-            snprintf(vlabel, sizeof(vlabel), "%+.0fV", voltage);
-        } else if (fabs(ui->scope_volt_div) >= 0.1) {
-            snprintf(vlabel, sizeof(vlabel), "%+.1fV", voltage);
-        } else if (fabs(ui->scope_volt_div) >= 0.01) {
-            snprintf(vlabel, sizeof(vlabel), "%+.0fmV", voltage * 1000);
-        } else {
-            snprintf(vlabel, sizeof(vlabel), "%+.1fmV", voltage * 1000);
-        }
-
-        // Draw tick mark on left edge
+        char vlabel[20];
+        fmt_volt_eng(vlabel, sizeof vlabel, voltage);
         SDL_RenderDrawLine(renderer, r->x, y, r->x + 5, y);
-
-        // Draw label to the right of tick (inside scope area)
-        ui_draw_text(renderer, vlabel, r->x + 7, y - 5);
+        int ty = CLAMP(y - 4, r->y + 2, r->y + r->h - 10);
+        ui_draw_text(renderer, vlabel, r->x + (i == 0 ? 15 : 7), ty);
     }
 
     // Draw traces for all active channels (based on probes)
@@ -5493,6 +5558,30 @@ void ui_render_oscilloscope(UIState *ui, SDL_Renderer *renderer, Simulation *sim
 
     g_style_in_canvas = scope_was_in_canvas;   /* the screen ends here; the knobs are the program */
 
+    if (ui->scope_num_channels == 0) {
+        SDL_SetRenderDrawColor(renderer, 0x70, 0x98, 0x70, 0xff);
+        ui_draw_text(renderer, "Place probes to", r->x + (r->w - 120)/2, r->y + r->h/2 - 12);
+        ui_draw_text(renderer, "see waveforms", r->x + (r->w - 104)/2, r->y + r->h/2 + 4);
+    }
+
+    // The main UI is in logical pixels. Using the physical renderer height
+    // here let rows spill under the status bar on scaled displays.
+    int top = r->y + r->h + 5;
+    int bottom = ui->window_height - STATUSBAR_HEIGHT;
+    if (ui->scope_panel_active) SDL_GetRendererOutputSize(renderer, NULL, &bottom);
+    int scroll = ui->scope_panel_active ? 0 : ui->scope_controls_scroll;
+    ui_layout_scope_buttons(ui, r->x, top - scroll, r->x + r->w);
+    SDL_Rect clip = {r->x, top, r->w, MAX(0, bottom - top)};
+    SDL_Rect previous;
+    SDL_bool clipped = SDL_RenderIsClipEnabled(renderer);
+    SDL_RenderGetClipRect(renderer, &previous);
+    if (clipped) {
+        SDL_Rect visible;
+        SDL_IntersectRect(&clip, &previous, &visible);
+        clip = visible;
+    }
+    SDL_RenderSetClipRect(renderer, &clip);
+
     // Draw control buttons (first row: V+, V-, T+, T-)
     draw_button(renderer, &ui->btn_scope_volt_up);
     draw_button(renderer, &ui->btn_scope_volt_down);
@@ -5554,174 +5643,23 @@ void ui_render_oscilloscope(UIState *ui, SDL_Renderer *renderer, Simulation *sim
     ui->btn_scope_popup.toggled = ui->scope_popped_out;
     draw_button(renderer, &ui->btn_scope_popup);
 
-    // Display settings panel below buttons (TIME/VOLTS info, channel readings, measurements)
-    // Buttons are positioned BEFORE this section (scope -> buttons -> info -> measurements)
-    int info_y = ui->scope_buttons_bottom + 8;   // just below the last button row (already scrolled)
-
-    /* A row is drawn only if it fits whole. These readouts are laid out downwards from the button
-       block and the block scrolls, so the last one used to be sliced through the middle by the
-       status bar - the top half of "TIME 200us  VOLTS per-ch  TRIG ..." above the bar and nothing
-       below it. Clipping alone does not fix that, it just decides where the cut lands. A row that
-       does not fit is left out, the panel scrolls to reach it, and the edge stays clean.
-       From the renderer, not ui->window_height: the popped-out scope renders through here into a
-       window of its own, and that one has no status bar. */
-    int out_w = 0, out_h = 0;
-    SDL_GetRendererOutputSize(renderer, &out_w, &out_h);
-    const int panel_bottom = out_h - (ui->scope_popped_out ? 0 : STATUSBAR_HEIGHT);
-    const int ROW_H = 12;
-
-    if (info_y + ROW_H <= panel_bottom) {
-    // Time/div with label
-    SDL_SetRenderDrawColor(renderer, 0x80, 0x80, 0x80, 0xff);
-    ui_draw_text(renderer, "TIME", r->x, info_y);
-    SDL_SetRenderDrawColor(renderer, 0x00, 0xff, 0x00, 0xff);
-    format_time_value(buf, sizeof(buf), ui->scope_time_div);
-    ui_draw_text(renderer, buf, r->x + 40, info_y);
-
-    // Volts/div with label
-    SDL_SetRenderDrawColor(renderer, 0x80, 0x80, 0x80, 0xff);
-    ui_draw_text(renderer, "VOLTS", r->x + 110, info_y);
-    SDL_SetRenderDrawColor(renderer, 0x00, 0xff, 0x00, 0xff);
-    format_volt_value(buf, sizeof(buf), ui->scope_volt_div);
-    if (ui->scope_stacked && ui->scope_stack_fit) snprintf(buf, sizeof buf, "per-ch");
-    else if (ui->scope_ac_coupling) { size_t n = strlen(buf); snprintf(buf + n, sizeof buf - n, " AC"); }
-    ui_draw_text(renderer, buf, r->x + 160, info_y);
-
-    // Trigger readout: channel, level, edge, mode
-    {
-        static const char *modes[] = { "AUTO", "NORM", "SNGL" };
-        static const char *edges[] = { "/", "\\", "X" };
-        char lv[24];
-        if (fabs(ui->trigger_level) >= 1000) snprintf(lv, sizeof lv, "%.3gkV", ui->trigger_level / 1e3);
-        else if (fabs(ui->trigger_level) < 0.1 && ui->trigger_level != 0) snprintf(lv, sizeof lv, "%.0fmV", ui->trigger_level * 1e3);
-        else snprintf(lv, sizeof lv, "%.2fV", ui->trigger_level);
-        SDL_SetRenderDrawColor(renderer, 0x80, 0x80, 0x80, 0xff);
-        ui_draw_text(renderer, "TRIG", r->x + 230, info_y);
-        SDL_SetRenderDrawColor(renderer, 0xff, 0x80, 0x00, 0xff);
-        snprintf(buf, sizeof(buf), "%s %s %s %s", ui_channel_name(ui, ui->trigger_channel), lv, edges[ui->trigger_edge % 3], modes[ui->trigger_mode % 3]);
-        ui_draw_text(renderer, buf, r->x + 270, info_y);
-    }
-    }   /* if the TIME / VOLTS / TRIG row fits */
-
-    // Channel info with voltage readings
-    info_y += 15;
-    /* Advance by what was actually drawn, not by a fixed 80 px pitch. A fixed pitch worked for
-       "IN:" and "OUT:" and ran channels into each other the day one was named "SW OUT" or there
-       were four of them - the MOSFET curve tracer's row read "OUT:0.18VDEV2:17.6mDEV3:80.5mV".
-       Wraps to a second line when the row is full; everything below already positions itself
-       relative to info_y, so the measurements move down with it. */
-    {
-        int rx = r->x;
-        for (int ch = 0; ch < ui->scope_num_channels && ch < MAX_PROBES; ch++) {
-            if (!ui->scope_channels[ch].enabled) continue;
-
-            double voltage = 0;
-            if (sim && sim->circuit && ch < sim->circuit->num_probes) {
-                voltage = sim->circuit->probes[ch].voltage;
-            }
-            { char vs[32]; ui_volt_readout(vs, sizeof vs, voltage); snprintf(buf, sizeof(buf), "%s:%s", ui_channel_name(ui, ch), vs); }
-
-            int w = (int)strlen(buf) * 8;
-            if (rx > r->x && rx + w > r->x + r->w) { rx = r->x; info_y += 13; }
-            if (info_y + ROW_H > panel_bottom) break;
-            SDL_SetRenderDrawColor(renderer,
-                ui->scope_channels[ch].color.r,
-                ui->scope_channels[ch].color.g,
-                ui->scope_channels[ch].color.b, 0xff);
-            ui_draw_text(renderer, buf, rx, info_y);
-            rx += w + 10;
-        }
-    }
-
-    // Show "No probes" message if no channels active
-    if (ui->scope_num_channels == 0) {
-        SDL_SetRenderDrawColor(renderer, 0x40, 0x60, 0x40, 0xff);
-        ui_draw_text(renderer, "Place probes to", r->x + 70, r->y + r->h/2 - 12);
-        ui_draw_text(renderer, "see waveforms", r->x + 75, r->y + r->h/2 + 4);
-    }
-
-    // Display waveform measurements panel (below channel readings, relative to scope_rect)
-    if (analysis && ui->scope_num_channels > 0 && info_y + 18 + ROW_H <= panel_bottom) {
-        // Start measurements below the channel readings (info_y + 15 for spacing)
-        int meas_y = info_y + 18;
-        int meas_x = r->x;
-        int col_width = r->w / 2;  // Split into 2 columns if we have room
-
-        // Measurements header
-        SDL_SetRenderDrawColor(renderer, 0x00, 0xd9, 0xff, 0xff);
-        ui_draw_text(renderer, "MEASUREMENTS", meas_x, meas_y);
-        meas_y += 14;
-
-        for (int ch = 0; ch < ui->scope_num_channels && ch < MAX_PROBES; ch++) {
-            if (!ui->scope_channels[ch].enabled) continue;
-            if (!analysis->measurements[ch].valid) continue;
-
-            WaveformMeasurements *m = &analysis->measurements[ch];
-
-            // Channel header with color
-            SDL_SetRenderDrawColor(renderer,
-                ui->scope_channels[ch].color.r,
-                ui->scope_channels[ch].color.g,
-                ui->scope_channels[ch].color.b, 0xff);
-            snprintf(buf, sizeof(buf), "%s:", ui_channel_name(ui, ch));
-            ui_draw_text(renderer, buf, meas_x, meas_y);
-
-            // Measurements in gray, laid out in two columns
-            SDL_SetRenderDrawColor(renderer, 0x90, 0x90, 0x90, 0xff);
-            int col1_x = meas_x + 35;
-            int col2_x = meas_x + col_width;
-            int line_y = meas_y;
-
-            // Column 1: Vpp, Vrms, Vavg
-            if (m->v_pp < 1.0) {
-                snprintf(buf, sizeof(buf), "Vpp:%.0fmV", m->v_pp * 1000);
-            } else {
-                { char vs[32]; ui_volt_readout(vs, sizeof vs, m->v_pp); snprintf(buf, sizeof(buf), "Vpp:%s", vs); }
-            }
-            ui_draw_text(renderer, buf, col1_x, line_y);
-            line_y += 11;
-
-            if (m->v_rms < 1.0) {
-                snprintf(buf, sizeof(buf), "Vrms:%.0fmV", m->v_rms * 1000);
-            } else {
-                { char vs[32]; ui_volt_readout(vs, sizeof vs, m->v_rms); snprintf(buf, sizeof(buf), "Vrms:%s", vs); }
-            }
-            ui_draw_text(renderer, buf, col1_x, line_y);
-            line_y += 11;
-
-            if (fabs(m->v_avg) < 1.0) {
-                snprintf(buf, sizeof(buf), "Vavg:%.0fmV", m->v_avg * 1000);
-            } else {
-                { char vs[32]; ui_volt_readout(vs, sizeof vs, m->v_avg); snprintf(buf, sizeof(buf), "Vavg:%s", vs); }
-            }
-            ui_draw_text(renderer, buf, col1_x, line_y);
-
-            // Column 2: Freq, Period, Duty
-            line_y = meas_y;
-            if (m->frequency > 0) {
-                if (m->frequency >= 1000) {
-                    snprintf(buf, sizeof(buf), "f:%.1fkHz", m->frequency / 1000);
-                } else {
-                    snprintf(buf, sizeof(buf), "f:%.1fHz", m->frequency);
-                }
-                ui_draw_text(renderer, buf, col2_x, line_y);
-                line_y += 11;
-
-                if (m->period < 0.001) {
-                    snprintf(buf, sizeof(buf), "T:%.1fus", m->period * 1e6);
-                } else if (m->period < 1.0) {
-                    snprintf(buf, sizeof(buf), "T:%.2fms", m->period * 1000);
-                } else {
-                    snprintf(buf, sizeof(buf), "T:%.2fs", m->period);
-                }
-                ui_draw_text(renderer, buf, col2_x, line_y);
-                line_y += 11;
-
-                snprintf(buf, sizeof(buf), "D:%.0f%%", m->duty_cycle);
-                ui_draw_text(renderer, buf, col2_x, line_y);
-            }
-
-            meas_y += 38;  // Space for each channel's measurements (3 rows + padding)
+    int end = scope_readouts(ui, renderer, sim, analysis, &clip);
+    SDL_RenderSetClipRect(renderer, clipped ? &previous : NULL);
+    if (!ui->scope_panel_active) {
+        ui->scope_controls_content_height = end + scroll - top;
+        ui->scope_controls_visible_height = MAX(0, bottom - top);
+        int range = MAX(0, ui->scope_controls_content_height - ui->scope_controls_visible_height);
+        if (scroll > range) ui_scope_controls_scroll(ui, 0);
+        if (range > 0 && clip.h > 12) {
+            int thumb = MAX(12, clip.h * clip.h / ui->scope_controls_content_height);
+            int pos = (clip.h - thumb) * ui->scope_controls_scroll / range;
+            SDL_Rect track = {r->x + r->w + 2, top, 4, clip.h};
+            SDL_SetRenderDrawColor(renderer, 0x38, 0x20, 0x46, 255);
+            SDL_RenderFillRect(renderer, &track);
+            track.y += pos;
+            track.h = thumb;
+            SDL_SetRenderDrawColor(renderer, 0xa6, 0x60, 0xce, 255);
+            SDL_RenderFillRect(renderer, &track);
         }
     }
 }
@@ -7996,75 +7934,78 @@ int ui_handle_click(UIState *ui, int x, int y, bool is_down) {
             return UI_ACTION_NONE;
         }
 
-        // Check oscilloscope control buttons
-        for (int t = 0; t < 3; t++) {
-            if (point_in_rect(x, y, &ui->btn_scope_tab[t].bounds)) { ui->scope_ctl_tab = t; return UI_ACTION_NONE; }
-        }
-        if (point_in_rect(x, y, &ui->btn_scope_volt_up.bounds) && ui->btn_scope_volt_up.enabled) {
-            return UI_ACTION_SCOPE_VOLT_UP;
-        }
-        if (point_in_rect(x, y, &ui->btn_scope_volt_down.bounds) && ui->btn_scope_volt_down.enabled) {
-            return UI_ACTION_SCOPE_VOLT_DOWN;
-        }
-        /* which channel the vertical controls move: the ALL chip, or a channel by name */
-        if (ui->btn_scope_ch_all.bounds.w > 0 && point_in_rect(x, y, &ui->btn_scope_ch_all.bounds))
-            return UI_ACTION_SCOPE_CH_SEL;
-        for (int ch = 0; ch < MAX_PROBES && ch < ui->scope_num_channels; ch++)
-            if (ui->scope_channels[ch].enabled && ui->btn_scope_ch[ch].bounds.w > 0 &&
-                point_in_rect(x, y, &ui->btn_scope_ch[ch].bounds))
-                return UI_ACTION_SCOPE_CH_SEL + 1 + ch;
-        if (point_in_rect(x, y, &ui->btn_scope_time_up.bounds) && ui->btn_scope_time_up.enabled) {
-            return UI_ACTION_SCOPE_TIME_UP;
-        }
-        if (point_in_rect(x, y, &ui->btn_scope_time_down.bounds) && ui->btn_scope_time_down.enabled) {
-            return UI_ACTION_SCOPE_TIME_DOWN;
-        }
-        if (point_in_rect(x, y, &ui->btn_scope_trig_mode.bounds) && ui->btn_scope_trig_mode.enabled) {
-            return UI_ACTION_SCOPE_TRIG_MODE;
-        }
-        if (point_in_rect(x, y, &ui->btn_scope_trig_edge.bounds) && ui->btn_scope_trig_edge.enabled) {
-            return UI_ACTION_SCOPE_TRIG_EDGE;
-        }
-        if (point_in_rect(x, y, &ui->btn_scope_trig_ch.bounds) && ui->btn_scope_trig_ch.enabled) {
-            return UI_ACTION_SCOPE_TRIG_CH;
-        }
-        if (point_in_rect(x, y, &ui->btn_scope_trig_up.bounds) && ui->btn_scope_trig_up.enabled) {
-            return UI_ACTION_SCOPE_TRIG_UP;
-        }
-        if (point_in_rect(x, y, &ui->btn_scope_trig_down.bounds) && ui->btn_scope_trig_down.enabled) {
-            return UI_ACTION_SCOPE_TRIG_DOWN;
-        }
-        if (point_in_rect(x, y, &ui->btn_scope_mode.bounds) && ui->btn_scope_mode.enabled) {
-            return UI_ACTION_SCOPE_MODE;
-        }
-        if (point_in_rect(x, y, &ui->btn_scope_screenshot.bounds) && ui->btn_scope_screenshot.enabled) {
-            return UI_ACTION_SCOPE_SCREENSHOT;
-        }
-        if (point_in_rect(x, y, &ui->btn_scope_cursor.bounds) && ui->btn_scope_cursor.enabled) {
-            return UI_ACTION_CURSOR_TOGGLE;
-        }
-        if (point_in_rect(x, y, &ui->btn_scope_fft.bounds) && ui->btn_scope_fft.enabled) {
-            return UI_ACTION_FFT_TOGGLE;
-        }
-        if (point_in_rect(x, y, &ui->btn_scope_stack.bounds) && ui->btn_scope_stack.enabled) {
-            return UI_ACTION_SCOPE_STACK;
-        }
-        if (point_in_rect(x, y, &ui->btn_scope_ac.bounds) && ui->btn_scope_ac.enabled) return UI_ACTION_SCOPE_AC;
-        if (point_in_rect(x, y, &ui->btn_scope_fit.bounds) && ui->btn_scope_fit.enabled) return UI_ACTION_SCOPE_FIT;
-        if (point_in_rect(x, y, &ui->btn_scope_track.bounds) && ui->btn_scope_track.enabled) {
-            return UI_ACTION_SCOPE_TRACK;
-        }
-        if (point_in_rect(x, y, &ui->btn_scope_autoset.bounds) && ui->btn_scope_autoset.enabled) {
-            return UI_ACTION_SCOPE_AUTOSET;
-        }
-        if (point_in_rect(x, y, &ui->btn_bode.bounds) && ui->btn_bode.enabled) {
-            return UI_ACTION_BODE_PLOT;
-        }
-        if (point_in_rect(x, y, &ui->btn_mc.bounds) && ui->btn_mc.enabled) {
-            return UI_ACTION_MONTE_CARLO;
-        }
-        if (point_in_rect(x, y, &ui->btn_scope_popup.bounds) && ui->btn_scope_popup.enabled) {
-            return UI_ACTION_SCOPE_POPUP;
+        // Scrolled-off buttons must never intercept input over the plot.
+        if (ui->scope_panel_active || (!ui->scope_popped_out && ui_point_in_scope_controls(ui, x, y))) {
+            // Check oscilloscope control buttons
+            for (int t = 0; t < 3; t++) {
+                if (point_in_rect(x, y, &ui->btn_scope_tab[t].bounds)) { ui->scope_ctl_tab = t; return UI_ACTION_NONE; }
+            }
+            if (point_in_rect(x, y, &ui->btn_scope_volt_up.bounds) && ui->btn_scope_volt_up.enabled) {
+                return UI_ACTION_SCOPE_VOLT_UP;
+            }
+            if (point_in_rect(x, y, &ui->btn_scope_volt_down.bounds) && ui->btn_scope_volt_down.enabled) {
+                return UI_ACTION_SCOPE_VOLT_DOWN;
+            }
+            /* which channel the vertical controls move: the ALL chip, or a channel by name */
+            if (ui->btn_scope_ch_all.bounds.w > 0 && point_in_rect(x, y, &ui->btn_scope_ch_all.bounds))
+                return UI_ACTION_SCOPE_CH_SEL;
+            for (int ch = 0; ch < MAX_PROBES && ch < ui->scope_num_channels; ch++)
+                if (ui->scope_channels[ch].enabled && ui->btn_scope_ch[ch].bounds.w > 0 &&
+                    point_in_rect(x, y, &ui->btn_scope_ch[ch].bounds))
+                    return UI_ACTION_SCOPE_CH_SEL + 1 + ch;
+            if (point_in_rect(x, y, &ui->btn_scope_time_up.bounds) && ui->btn_scope_time_up.enabled) {
+                return UI_ACTION_SCOPE_TIME_UP;
+            }
+            if (point_in_rect(x, y, &ui->btn_scope_time_down.bounds) && ui->btn_scope_time_down.enabled) {
+                return UI_ACTION_SCOPE_TIME_DOWN;
+            }
+            if (point_in_rect(x, y, &ui->btn_scope_trig_mode.bounds) && ui->btn_scope_trig_mode.enabled) {
+                return UI_ACTION_SCOPE_TRIG_MODE;
+            }
+            if (point_in_rect(x, y, &ui->btn_scope_trig_edge.bounds) && ui->btn_scope_trig_edge.enabled) {
+                return UI_ACTION_SCOPE_TRIG_EDGE;
+            }
+            if (point_in_rect(x, y, &ui->btn_scope_trig_ch.bounds) && ui->btn_scope_trig_ch.enabled) {
+                return UI_ACTION_SCOPE_TRIG_CH;
+            }
+            if (point_in_rect(x, y, &ui->btn_scope_trig_up.bounds) && ui->btn_scope_trig_up.enabled) {
+                return UI_ACTION_SCOPE_TRIG_UP;
+            }
+            if (point_in_rect(x, y, &ui->btn_scope_trig_down.bounds) && ui->btn_scope_trig_down.enabled) {
+                return UI_ACTION_SCOPE_TRIG_DOWN;
+            }
+            if (point_in_rect(x, y, &ui->btn_scope_mode.bounds) && ui->btn_scope_mode.enabled) {
+                return UI_ACTION_SCOPE_MODE;
+            }
+            if (point_in_rect(x, y, &ui->btn_scope_screenshot.bounds) && ui->btn_scope_screenshot.enabled) {
+                return UI_ACTION_SCOPE_SCREENSHOT;
+            }
+            if (point_in_rect(x, y, &ui->btn_scope_cursor.bounds) && ui->btn_scope_cursor.enabled) {
+                return UI_ACTION_CURSOR_TOGGLE;
+            }
+            if (point_in_rect(x, y, &ui->btn_scope_fft.bounds) && ui->btn_scope_fft.enabled) {
+                return UI_ACTION_FFT_TOGGLE;
+            }
+            if (point_in_rect(x, y, &ui->btn_scope_stack.bounds) && ui->btn_scope_stack.enabled) {
+                return UI_ACTION_SCOPE_STACK;
+            }
+            if (point_in_rect(x, y, &ui->btn_scope_ac.bounds) && ui->btn_scope_ac.enabled) return UI_ACTION_SCOPE_AC;
+            if (point_in_rect(x, y, &ui->btn_scope_fit.bounds) && ui->btn_scope_fit.enabled) return UI_ACTION_SCOPE_FIT;
+            if (point_in_rect(x, y, &ui->btn_scope_track.bounds) && ui->btn_scope_track.enabled) {
+                return UI_ACTION_SCOPE_TRACK;
+            }
+            if (point_in_rect(x, y, &ui->btn_scope_autoset.bounds) && ui->btn_scope_autoset.enabled) {
+                return UI_ACTION_SCOPE_AUTOSET;
+            }
+            if (point_in_rect(x, y, &ui->btn_bode.bounds) && ui->btn_bode.enabled) {
+                return UI_ACTION_BODE_PLOT;
+            }
+            if (point_in_rect(x, y, &ui->btn_mc.bounds) && ui->btn_mc.enabled) {
+                return UI_ACTION_MONTE_CARLO;
+            }
+            if (point_in_rect(x, y, &ui->btn_scope_popup.bounds) && ui->btn_scope_popup.enabled) {
+                return UI_ACTION_SCOPE_POPUP;
+            }
         }
 
         // Properties header: click to collapse / expand
@@ -8758,6 +8699,8 @@ static void scope_button_list(UIState *ui, Button *out[SCOPE_BTN_N]) {
         &ui->btn_scope_trig_mode, &ui->btn_scope_trig_edge, &ui->btn_scope_trig_ch, &ui->btn_scope_trig_up, &ui->btn_scope_trig_down,
         &ui->btn_scope_fft, &ui->btn_bode, &ui->btn_mc, &ui->btn_scope_ac, &ui->btn_scope_fit,
     };
+    l[24] = &ui->btn_scope_ch_all;
+    for (int i = 0; i < MAX_PROBES; i++) l[25+i] = &ui->btn_scope_ch[i];
     memcpy(out, l, sizeof l);
 }
 
@@ -8782,8 +8725,9 @@ void ui_render_tooltip(UIState *ui, SDL_Renderer *renderer) {
 
 // Voltage readout with kV/mV scaling (scope channel and measurement rows)
 static void ui_volt_readout(char *out, size_t n, double v) {
+    if (fabs(v) < 1e-12) v = 0;
     if (fabs(v) >= 1000.0) snprintf(out, n, "%.4gkV", v / 1e3);
-    else if (fabs(v) < 0.1 && v != 0.0) snprintf(out, n, "%.1fmV", v * 1e3);
+    else if (fabs(v) < 1.0) fmt_volt_eng(out, n, v);
     else snprintf(out, n, "%.2fV", v);
 }
 
@@ -8802,11 +8746,12 @@ void ui_layout_scope_buttons(UIState *ui, int x0, int y0, int max_x) {
     /* Which channel the vertical controls move. Named after the probe, so the row reads
        ALL IN OUT rather than ALL CH1 CH2. */
     y += row; x = x0;
-    /* Laid out for every channel the scope can have, because this runs when the window is sized
-       and not per frame - at that point the circuit's channel count is not known yet. Drawing
-       and hit-testing skip the chips of channels that do not exist. */
     PUT(&ui->btn_scope_ch_all, 34);
     for (int ch = 0; ch < MAX_PROBES; ch++) {
+        if (ch >= ui->scope_num_channels || !ui->scope_channels[ch].enabled) {
+            HIDE(&ui->btn_scope_ch[ch]);
+            continue;
+        }
         const char *nm = ui_channel_name(ui, ch);
         int w = (int)strlen(nm) * 8 + 10;
         if (w < 30) w = 30;
@@ -8824,7 +8769,7 @@ void ui_layout_scope_buttons(UIState *ui, int x0, int y0, int max_x) {
     HIDE(&ui->btn_scope_fft); HIDE(&ui->btn_bode); HIDE(&ui->btn_mc);
     switch (ui->scope_ctl_tab) {
         case 0: PUT(&ui->btn_scope_mode, 40); PUT(&ui->btn_scope_ac, 30); PUT(&ui->btn_scope_fit, 34); PUT(&ui->btn_scope_screenshot, 40); break;
-        case 1: PUT(&ui->btn_scope_trig_mode, 45); PUT(&ui->btn_scope_trig_edge, 28); PUT(&ui->btn_scope_trig_ch, 35); PUT(&ui->btn_scope_trig_up, 24); PUT(&ui->btn_scope_trig_down, 24); break;
+        case 1: PUT(&ui->btn_scope_trig_mode, 45); PUT(&ui->btn_scope_trig_edge, 38); PUT(&ui->btn_scope_trig_ch, 66); PUT(&ui->btn_scope_trig_up, 24); PUT(&ui->btn_scope_trig_down, 24); break;
         default: PUT(&ui->btn_scope_fft, 35); PUT(&ui->btn_bode, 40); PUT(&ui->btn_mc, 25); break;
     }
     #undef PUT
@@ -9023,33 +8968,11 @@ void ui_update_layout(UIState *ui) {
         ui->scope_rect.h = h;
     }
 
-    // Scope control buttons (one shared layout for the main and the pop-out window)
-    ui_layout_scope_buttons(ui, ui->scope_rect.x, ui->scope_rect.y + ui->scope_rect.h + 5 - ui->scope_controls_scroll,
-                            ui->scope_rect.x + ui->scope_rect.w);
-    int scope_btn_h = 22;
-    int scope_btn_y = ui->scope_buttons_bottom - scope_btn_h;
-
-    // Calculate scope controls content and visible heights for scrolling
-    // Content: buttons (3 rows) + info section + measurements
-    // The final scope_btn_y is at the last row, add button height to get bottom of buttons
-    int buttons_end_y = scope_btn_y + scope_btn_h;
-    int buttons_height = buttons_end_y - (ui->scope_rect.y + ui->scope_rect.h + 5);
-
-    // Info section: +100 offset, then +15 for channel readings, +18 for measurements, +14 header + 38*channels
-    int info_height = 8 + 15 + 18 + 14 + (ui->scope_num_channels * 38);
-
-    // Total content height (from bottom of scope)
-    ui->scope_controls_content_height = buttons_height + info_height;
-
-    // Visible height: from bottom of scope to status bar
-    ui->scope_controls_visible_height = ui->window_height - STATUSBAR_HEIGHT - (ui->scope_rect.y + ui->scope_rect.h + 5);
-    if (ui->scope_controls_visible_height < 50) ui->scope_controls_visible_height = 50;
-
-    // Clamp scroll offset
-    int scope_max_scroll = ui->scope_controls_content_height - ui->scope_controls_visible_height;
-    if (scope_max_scroll < 0) scope_max_scroll = 0;
-    if (ui->scope_controls_scroll > scope_max_scroll) ui->scope_controls_scroll = scope_max_scroll;
-    if (ui->scope_controls_scroll < 0) ui->scope_controls_scroll = 0;
+    // The render pass measures wrapped rows in logical pixels. Keep the
+    // current unscrolled height until the next render after a resize.
+    int top = ui->scope_rect.y + ui->scope_rect.h + 5;
+    ui->scope_controls_visible_height = MAX(0, ui->window_height - STATUSBAR_HEIGHT - top);
+    ui_scope_controls_scroll(ui, 0);
 }
 
 // Oscilloscope autoset - automatically configure scope based on signal analysis
@@ -9059,6 +8982,7 @@ void ui_update_layout(UIState *ui) {
    level of 9 V from an amplifier sits above everything a logic template ever reaches, so it never
    fires and the trace never appears. */
 void ui_scope_reset_for_template(UIState *ui) {
+    ui->scope_controls_scroll = 0;
     for (int ch = 0; ch < MAX_PROBES; ch++) {
         ui->scope_channels[ch].offset = 0.0;
         ui->scope_channels[ch].volt_div = 0.0;      /* follow the main setting again */
@@ -9514,6 +9438,10 @@ void ui_scope_controls_scroll(UIState *ui, int direction) {
 
     if (ui->scope_controls_scroll < 0) ui->scope_controls_scroll = 0;
     if (ui->scope_controls_scroll > max_scroll) ui->scope_controls_scroll = max_scroll;
+    if (!ui->scope_panel_active) {
+        Rect r = ui->scope_rect;
+        ui_layout_scope_buttons(ui, r.x, r.y + r.h + 5 - ui->scope_controls_scroll, r.x + r.w);
+    }
 }
 
 // Pop-out scope: swap in the popup window's rect and button layout, returning the main
