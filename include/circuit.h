@@ -226,6 +226,7 @@ void circuit_observe_flow(Circuit *circuit, double dt);
 
 // Update voltmeter and ammeter readings from current node voltages
 void circuit_update_meter_readings(Circuit *circuit);
+double circuit_ammeter_display(const Component *meter);
 
 // Signed current enters the first named terminal, or the positive terminal of a source.
 typedef struct {

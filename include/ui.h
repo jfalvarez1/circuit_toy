@@ -444,9 +444,6 @@ typedef struct {
     int xy_channel_x;                // X channel for X-Y mode (0-based)
     int xy_channel_y;                // Y channel for X-Y mode (0-based)
 
-    // Measurements display
-    double voltmeter_value;
-    double ammeter_value;
 
     // Status bar
     char status_message[256];

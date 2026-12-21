@@ -435,6 +435,8 @@ void simulation_reset(Simulation *sim) {
                     break;
                 case COMP_AMMETER:
                     comp->props.ammeter.reading = 0.0;
+                    comp->props.ammeter.integral = comp->props.ammeter.elapsed = comp->props.ammeter.mean = 0.0;
+                    comp->props.ammeter.has_mean = false;
                     break;
                 case COMP_VOLTMETER: case COMP_WATTMETER:
                     comp->props.voltmeter.reading = 0.0;

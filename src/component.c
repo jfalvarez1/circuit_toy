@@ -3668,6 +3668,25 @@ static double junction_cj(double cj0, double vj, double v) {
     return cj0 * (f + dfdv * (v - FC * vj));
 }
 
+/* A series regulator takes the delivered current from IN. Its OUT row
+   is G * (Vout - Vtarget), and the IN row gets the opposite current.
+   Keep Vtarget = Vtrack + offset linear in both rows, including dropout. */
+static void stamp_series_regulator(Matrix *A, Vector *b, int in, int out, int track,
+                                   double offset, double target, double g) {
+    bool follows = track > 0 && track != out;
+    double constant = follows || track == 0 ? offset : target;
+    if (out > 0) {
+        matrix_add(A, out-1, out-1, g);
+        if (follows) matrix_add(A, out-1, track-1, -g);
+        vector_add(b, out-1, g * constant);
+    }
+    if (in > 0) {
+        if (out > 0) matrix_add(A, in-1, out-1, -g);
+        if (follows) matrix_add(A, in-1, track-1, g);
+        vector_add(b, in-1, -g * constant);
+    }
+}
+
 void component_stamp(Component *comp, Matrix *A, Vector *b,
                      int *node_map, int num_nodes,
                      double time, Vector *prev_solution, double dt) {
@@ -6346,18 +6365,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                The error grows with the set voltage: 0.7 ppm at 5 V, 1.4% at 15 V, 8% at 25 V, and
                the template's own help text invites raising R2. V_out is linear in v(track), so one
                matrix entry makes this the exact Newton step and it converges in ~3 iterations. */
-            if (n[1] > 0) {
-                matrix_add(A, n[1]-1, n[1]-1, G_out);
-                if (track > 0 && track != n[1]) {
-                    matrix_add(A, n[1]-1, track-1, -G_out);
-                    vector_add(b, n[1]-1, G_out * offset);
-                } else {
-                    /* tracked node is ground (v = 0, nothing to stamp), the output itself (a
-                       degenerate wiring with no solution - leave it to the residual to expose),
-                       or the hard zero clamp, which is not linear in anything. */
-                    vector_add(b, n[1]-1, G_out * (track == 0 ? offset : V_out));
-                }
-            }
+            stamp_series_regulator(A, b, n[0], n[1], track, offset, V_out, G_out);
             break;
         }
 
@@ -6412,16 +6420,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             // GND pin - connection point
             if (n[2] > 0) matrix_add(A, n[2]-1, n[2]-1, 1e-12);
 
-            // Output - voltage source behavior, tracked term in A (see the LM317 note above)
-            if (n[1] > 0) {
-                matrix_add(A, n[1]-1, n[1]-1, G_out);
-                if (track > 0 && track != n[1]) {
-                    matrix_add(A, n[1]-1, track-1, -G_out);
-                    vector_add(b, n[1]-1, G_out * offset);
-                } else {
-                    vector_add(b, n[1]-1, G_out * (track == 0 ? offset : V_out));
-                }
-            }
+            stamp_series_regulator(A, b, n[0], n[1], track, offset, V_out, G_out);
             break;
         }
 

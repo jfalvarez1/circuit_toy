@@ -1584,16 +1584,12 @@ void render_component(RenderContext *ctx, Component *comp) {
             int sx, sy;
             render_world_to_screen(ctx, comp->x, comp->y, &sx, &sy);
             char reading_str[32];
-            double i = comp->props.ammeter.reading;
-            if (fabs(i) >= 1.0)
-                snprintf(reading_str, sizeof(reading_str), "%.2fA", i);
-            else if (fabs(i) >= 0.001)
-                snprintf(reading_str, sizeof(reading_str), "%.2fmA", i * 1000.0);
-            else if (fabs(i) >= 1e-6)
-                snprintf(reading_str, sizeof(reading_str), "%.2fuA", i * 1e6);
-            else
-                snprintf(reading_str, sizeof(reading_str), "%.2fnA", i * 1e9);
-            render_draw_text_small(ctx, reading_str, sx - 20, sy - 30, COLOR_ACCENT);
+            char value[24];
+            format_engineering(circuit_ammeter_display(comp), "A", value, sizeof value);
+            snprintf(reading_str, sizeof reading_str, "%s%s", comp->props.ammeter.average_period > 0 ? "avg " : "", value);
+            int px = render_text_px(ctx, 1);
+            render_draw_text_small(ctx, reading_str, sx - (int)strlen(reading_str)*px/2,
+                                   sy - (int)(22*ctx->zoom) - px - 3, COLOR_ACCENT);
             break;
         }
         case COMP_WATTMETER:

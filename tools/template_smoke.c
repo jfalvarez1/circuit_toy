@@ -10121,6 +10121,58 @@ static int charger_test(void) {
     return fails;
 }
 
+/* The comparison asks for input current. An output-only check cannot tell
+   whether the regulator takes that load current from its input or from ground. */
+static int regulator_current_test(void) {
+    const CircuitTemplateType presets[] = {CIRCUIT_7805_REG, CIRCUIT_LM317_REG, CIRCUIT_IV_LDO_VS_BUCK};
+    int fails = 0;
+    for (int p = 0; p < 3; ++p) {
+        Circuit *c = circuit_create();
+        circuit_place_template(c, presets[p], 0, 0);
+        Component *reg = NULL, *meters[2] = {NULL, NULL};
+        int nm = 0;
+        for (int j = 0; j < c->num_components; ++j) {
+            Component *k = c->components[j];
+            if (k->type == COMP_7805 || k->type == COMP_LM317) reg = k;
+            if (k->type == COMP_AMMETER && nm < 2) meters[nm++] = k;
+        }
+        Simulation *sim = simulation_create(c);
+        int ok = reg && simulation_dc_analysis(sim);
+        double in = ok ? reg->terminal_current[0] : 0;
+        double out = ok ? -reg->terminal_current[1] : 0;
+        int balanced = ok && out > 1e-4 && fabs(in - out) < 1e-6;
+        printf("[%s] regulator %-22s input %.9g A, output %.9g A\n", balanced ? " OK " : "FAIL",
+               circuit_template_get_info(presets[p])->name, in, out);
+        if (!balanced) ++fails;
+        if (p == 2) {
+            // Average the last 100 switching periods after 4 ms of settling.
+            simulation_set_time_step(sim, 1e-7);
+            simulation_start(sim);
+            double sum[2] = {0};
+            int samples = 0;
+            ok = ok && nm == 2;
+            while (ok && sim->time < 5e-3 - 1e-12) {
+                ok = simulation_step(sim);
+                if (sim->time <= 4e-3 + 1e-12) continue;
+                for (int m = 0; m < 2; ++m) sum[m] += meters[m]->props.ammeter.reading;
+                samples++;
+            }
+            if (samples) for (int m = 0; m < 2; ++m) sum[m] /= samples;
+            ok = ok && samples > 0 && fabs(sum[0] - 5.0/5.1) < 0.001 && fabs(sum[1] - 0.44) < 0.05;
+            for (int m = 0; ok && m < 2; ++m) {
+                ComponentReading r = {0};
+                ok = meters[m]->props.ammeter.has_mean && circuit_component_reading(c, meters[m], &r) &&
+                     !strcmp(r.current_label, "Iavg") && fabs(r.current - sum[m]) < 1e-6;
+            }
+            printf("[%s] linear and switching input meters: %.9g A, %.9g A\n", ok ? " OK " : "FAIL", sum[0], sum[1]);
+            if (!ok) ++fails;
+        }
+        simulation_free(sim);
+        circuit_free(c);
+    }
+    return fails;
+}
+
 static int state_test(void) {
     int fails = 0;
 
@@ -10196,8 +10248,9 @@ static int state_test(void) {
     }
 
     fails += charger_test();
+    fails += regulator_current_test();
     fails += restart_test();
-    printf("\nstate-test: battery, charger, capacitor and restart checks, %d failed\n", fails);
+    printf("\nstate-test: battery, charger, regulator, capacitor and restart checks, %d failed\n", fails);
     return fails ? 1 : 0;
 }
 

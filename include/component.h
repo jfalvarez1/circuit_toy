@@ -540,6 +540,9 @@ typedef union {
         double r_shunt;         // Shunt resistance (Ohm), default: 0.01
         double reading;         // Current reading (A)
         bool ideal;             // Ideal mode (zero resistance)
+        double average_period;  // Display interval in seconds. Zero shows instantaneous current.
+        double integral, elapsed, mean;
+        bool has_mean;
     } ammeter;
 
     // Lamp (incandescent)

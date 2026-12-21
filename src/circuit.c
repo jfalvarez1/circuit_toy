@@ -818,6 +818,34 @@ static long double get_mapped_voltage_extended(Circuit *circuit, int node_id) {
     return 0.0L;
 }
 
+// Keep the instantaneous shunt current available to protection and flow checks.
+// The comparison preset asks for the mean input draw of a switching converter.
+static void accumulate_meter(Component *c, double dt) {
+    double period = c->props.ammeter.average_period;
+    if (!(period > 0) || !isfinite(period) || !(dt > 0)) return;
+    double current = c->props.ammeter.reading;
+    double left = period - c->props.ammeter.elapsed;
+    if (dt < left - period * 1e-10) {
+        c->props.ammeter.integral += current * dt;
+        c->props.ammeter.elapsed += dt;
+        return;
+    }
+    c->props.ammeter.mean = (c->props.ammeter.integral + current * left) / period;
+    c->props.ammeter.has_mean = true;
+    double extra = fmax(0, dt - left);
+    if (extra >= period) c->props.ammeter.mean = current;
+    c->props.ammeter.elapsed = fmod(extra, period);
+    c->props.ammeter.integral = current * c->props.ammeter.elapsed;
+}
+
+double circuit_ammeter_display(const Component *meter) {
+    if (meter->props.ammeter.average_period > 0) {
+        if (meter->props.ammeter.has_mean) return meter->props.ammeter.mean;
+        if (meter->props.ammeter.elapsed > 0) return meter->props.ammeter.integral / meter->props.ammeter.elapsed;
+    }
+    return meter->props.ammeter.reading;
+}
+
 bool circuit_component_reading(Circuit *circuit, const Component *comp, ComponentReading *reading) {
     if (!circuit || !comp || !reading || comp->num_terminals < 2) return false;
     int a = 0, b = 1;
@@ -863,7 +891,10 @@ bool circuit_component_reading(Circuit *circuit, const Component *comp, Componen
     // Use the same solved branch currents as the wire animation, including
     // switching, leakage, and the history terms of capacitors and inductors.
     reading->current = comp->terminal_current[a];
-    if (comp->type == COMP_LED_ARRAY) {
+    if (comp->type == COMP_AMMETER) {
+        reading->current = circuit_ammeter_display(comp);
+        if (comp->props.ammeter.average_period > 0) strcpy(reading->current_label, "Iavg");
+    } else if (comp->type == COMP_LED_ARRAY) {
         reading->current = 0;
         for (int k = 0; k < 8; ++k) reading->current += comp->props.led_array.currents[k];
     }
@@ -1016,6 +1047,7 @@ void circuit_observe_flow(Circuit *circuit, double dt) {
     for (int i = 0; i < circuit->num_components; i++) {
         Component *c = circuit->components[i];
         if (!c || c->num_terminals < 2) continue;
+        if (c->type == COMP_AMMETER) accumulate_meter(c, dt);
         /* The voltage across it, which is what its current follows. */
         Node *na = circuit_get_node(circuit, c->node_ids[0]);
         Node *nb = circuit_get_node(circuit, c->node_ids[1]);

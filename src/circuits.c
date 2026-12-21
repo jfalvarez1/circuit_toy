@@ -8156,15 +8156,14 @@ static const char *const template_notes[CIRCUIT_TYPE_COUNT][TEMPLATE_NOTE_LINES]
                                "that drops to -0.4 V when the Schottky freewheels - the one",
                                "hard-switching node here. L turns that square into a 270 mA",
                                "triangle; C turns the triangle into 7 mV of ripple."},
-    [CIRCUIT_IV_LDO_VS_BUCK] = {"LDO vs SWITCHER: the same job - 12 V in, 5 V out, 1 A - done both",
-                                "ways, with an ammeter in each input so you can read what each one",
-                                "takes from the rail. The linear regulator draws the same 1 A it",
-                                "delivers and turns the other 7 V into 7 W of heat: efficiency is",
-                                "just Vout/Vin = 42 %. The switcher moves power, not voltage, so 5 W",
-                                "out of 12 V is about 440 mA in - around 90 %, no heatsink, at the",
-                                "cost of an inductor and 100 kHz of ripple. INTERVIEW: 'when would",
-                                "you still use an LDO?' Small drop, small current, or a load that",
-                                "hates ripple - and often a buck then an LDO."},
+    [CIRCUIT_IV_LDO_VS_BUCK] = {"LDO vs SWITCHER. Both circuits feed a 5 ohm load from 12 V.",
+                                "Each ammeter averages the input current over 1 ms, or 100",
+                                "switching cycles. Let both outputs settle before comparing.",
+                                "The linear regulator delivers about 4.9 V and draws 980 mA.",
+                                "It loses about 7 W as heat. The switcher supplies about 4.8 V",
+                                "and draws roughly 420 mA. Its efficiency is about 90 percent.",
+                                "When would you choose a linear regulator? Consider voltage",
+                                "drop, load current, and how much ripple the load can tolerate."},
     [CIRCUIT_IV_BOOTSTRAP] = {"BOOTSTRAP HIGH-SIDE DRIVE: an N-channel on the high side needs its",
                               "gate ABOVE the rail, because its source is the switch node. C_boot",
                               "floats on that node: while SW is low the diode charges it to 11.5 V",
@@ -13525,11 +13524,11 @@ static int place_iv_ldo_vs_buck(Circuit *circuit, float x, float y) {
     Component *v2 = dc_rail(circuit, x, by, 12.0);
     int in2 = TN(x, by);
     Component *sh2 = add_comp(circuit, COMP_AMMETER, x + 100, by, 0);
+    // Display mean input currents over 100 PWM periods, independent of frame timing.
+    sh1->props.ammeter.average_period = sh2->props.ammeter.average_period = 1e-3;
     int s2l = TN(x + 60, by), s2r = TN(x + 140, by);
     TW(in2, s2l); sh2->node_ids[0] = s2l; sh2->node_ids[1] = s2r;
-    /* the switcher's input capacitor. Without it the 100 mohm sense resistor carries the full
-       triangular switch current instead of the average, which is exactly the mistake the
-       Input vs Output Capacitance template is about. */
+    // The input capacitor is on the converter side of the current shunt.
     Component *cin2 = vcap(circuit, x + 170, by + 80, 10e-6);
     int ci2t = TN(x + 170, by + 40), ci2b = TN(x + 170, by + 120);
     TW(s2r, TN(x + 170, by)); TW(TN(x + 170, by), ci2t);
@@ -13553,9 +13552,9 @@ static int place_iv_ldo_vs_buck(Circuit *circuit, float x, float y) {
     Component *ld2 = out_stage(circuit, x + 560, by, o2, 220e-6, 5.0, 5.0);
     ld2->props.resistor.power_rating = 15.0;   /* 4.8 W steady, and it rings a little on the way there */
 
-    add_label(circuit, x - 40, y - 80, "LDO vs SWITCHER: 12 V in, 5 V out, 1 A out. Read the two input ammeters and compare them");
-    add_label(circuit, x + 560, y + 60, "LINEAR: 1 A in for 1 A out. The other 7 V leaves as 7 W of heat - 42 %");
-    add_label(circuit, x + 760, by + 60, "SWITCHING: 440 mA in for the same 1 A out - about 90 %, and no heatsink");
+    add_label(circuit, x - 40, y - 120, "LDO vs SWITCHER. Input current averaged over 1 ms");
+    add_label(circuit, x + 560, y + 60, "LINEAR draws about 980 mA at 4.9 V out and loses about 7 W as heat.");
+    add_label(circuit, x + 760, by + 60, "SWITCHING draws about 420 mA at 4.8 V out, about 90% efficient.");
     add_label(circuit, x - 40, by + 320, "ALSO SEE: 7805 Regulator, LM317 Adj Reg, Buck Converter, Input vs Output Capacitance.");
     return 30;
 }

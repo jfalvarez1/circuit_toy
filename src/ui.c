@@ -683,18 +683,6 @@ void ui_update(UIState *ui, Circuit *circuit, Simulation *sim) {
     if (circuit) {
         ui->node_count = circuit->num_nodes;
         ui->component_count = circuit->num_components;
-
-        // A meter removed from this circuit must not leave a value in the status bar.
-        ui->voltmeter_value = ui->ammeter_value = NAN;
-        for (int i = 0; i < circuit->num_components; i++) {
-            Component *comp = circuit->components[i];
-            if (!comp) continue;
-            if (comp->type == COMP_VOLTMETER) {
-                ui->voltmeter_value = comp->props.voltmeter.reading;
-            } else if (comp->type == COMP_AMMETER) {
-                ui->ammeter_value = comp->props.ammeter.reading;
-            }
-        }
     }
 }
 
@@ -4147,18 +4135,26 @@ void ui_render_measurements(UIState *ui, SDL_Renderer *renderer, Simulation *sim
        checks one large size, so nothing else was going to see it. */
     if (x + 180 > ui->window_width - 370) return;
 
-    double values[] = {ui->voltmeter_value, ui->ammeter_value};
-    for (int i = 0; i < 2; ++i) {
-        if (!isfinite(values[i])) continue;
-        char value[32];
-        format_engineering(values[i], i ? "A" : "V", value, sizeof value);
-        int width = 28 + (int)strlen(value) * 8;
+    if (!sim || !sim->circuit) return;
+    int amps = 0, volts = 0;
+    for (int i = 0; i < sim->circuit->num_components; ++i) {
+        Component *meter = sim->circuit->components[i];
+        bool am = meter->type == COMP_AMMETER;
+        if (!am && meter->type != COMP_VOLTMETER) continue;
+        double v = am ? circuit_ammeter_display(meter) : meter->props.voltmeter.reading;
+        if (!isfinite(v)) continue;
+        char value[32], label[24];
+        format_engineering(v, am ? "A" : "V", value, sizeof value);
+        snprintf(label, sizeof label, "%c%d%s", am ? 'A' : 'V', am ? ++amps : ++volts,
+                 am && meter->props.ammeter.average_period > 0 ? " avg" : "");
+        int offset = (int)strlen(label) * 8 + 6;
+        int width = offset + (int)strlen(value) * 8;
         if (x + width > ui->window_width - 360) break;
         SDL_SetRenderDrawColor(renderer, SYNTH_TEXT_DIM, 0xff);
-        ui_draw_text(renderer, i ? "AM:" : "VM:", x, y + 8);
-        if (i) SDL_SetRenderDrawColor(renderer, SYNTH_ORANGE, 0xff);
+        ui_draw_text(renderer, label, x, y + 8);
+        if (am) SDL_SetRenderDrawColor(renderer, SYNTH_ORANGE, 0xff);
         else SDL_SetRenderDrawColor(renderer, SYNTH_GREEN, 0xff);
-        ui_draw_text(renderer, value, x + 28, y + 8);
+        ui_draw_text(renderer, value, x + offset, y + 8);
         x += width + 12;
     }
 }
