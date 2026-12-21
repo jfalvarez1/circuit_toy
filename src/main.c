@@ -950,7 +950,14 @@ static int component_reading_test(int *checks) {
             app_reset_simulation(app);
             app_run_simulation(app);
             simulation_set_time_step(sim, tau / 500);
-            for (int k = 0; k < 500 && ok; ++k) app_step_simulation(app);
+            simulation_set_history_span(sim, tau * 2);
+            app->analysis.auto_measure = true;
+            for (int k = 0; k < 500 && ok; ++k) {
+                app->ui.scope_fft_mode = k == 499;
+                app_step_simulation(app);
+            }
+            ok = ok && app->analysis.measurements[1].valid && app->analysis.fft_results[1].num_bins > 1;
+            app->ui.scope_fft_mode = false;
             double want = (type == CIRCUIT_RC_STEP ? exp(-1.0) : 1.0 - exp(-1.0)) *
                           5.0 / resistor->props.resistor.resistance;
             ComponentReading series = {0};
@@ -979,11 +986,12 @@ static int component_reading_test(int *checks) {
                reading.current_label, reading.current, before);
     }
     app->analysis.measurements[0].valid = app->ui.scope_capture_valid = true;
+    app->analysis.fft_results[0].num_bins = 100;
     app->ui.scope_last_trigger_time = 1;
     app_reset_simulation(app);
     (*checks)++;
     if (app->analysis.measurements[0].valid || app->ui.scope_capture_valid || app->ui.scope_last_trigger_time ||
-        sim->time || sim->history_count || sim->solution) {
+        app->analysis.fft_results[0].num_bins || sim->time || sim->history_count || sim->solution) {
         puts("[FAIL] Reset left stale measurements, capture or simulation state");
         fails++;
     }

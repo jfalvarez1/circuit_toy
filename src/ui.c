@@ -684,7 +684,8 @@ void ui_update(UIState *ui, Circuit *circuit, Simulation *sim) {
         ui->node_count = circuit->num_nodes;
         ui->component_count = circuit->num_components;
 
-        // Extract voltmeter and ammeter readings from circuit components
+        // A meter removed from this circuit must not leave a value in the status bar.
+        ui->voltmeter_value = ui->ammeter_value = NAN;
         for (int i = 0; i < circuit->num_components; i++) {
             Component *comp = circuit->components[i];
             if (!comp) continue;
@@ -4146,21 +4147,20 @@ void ui_render_measurements(UIState *ui, SDL_Renderer *renderer, Simulation *sim
        checks one large size, so nothing else was going to see it. */
     if (x + 180 > ui->window_width - 370) return;
 
-    // Voltmeter
-    SDL_SetRenderDrawColor(renderer, SYNTH_TEXT_DIM, 0xff);
-    ui_draw_text(renderer, "VM:", x, y + 8);
-    char volt_str[32];
-    snprintf(volt_str, sizeof(volt_str), "%.3fV", ui->voltmeter_value);
-    SDL_SetRenderDrawColor(renderer, SYNTH_GREEN, 0xff);
-    ui_draw_text(renderer, volt_str, x + 28, y + 8);
-
-    // Ammeter
-    SDL_SetRenderDrawColor(renderer, SYNTH_TEXT_DIM, 0xff);
-    ui_draw_text(renderer, "AM:", x + 90, y + 8);
-    char amp_str[32];
-    snprintf(amp_str, sizeof(amp_str), "%.3fmA", ui->ammeter_value * 1000.0);
-    SDL_SetRenderDrawColor(renderer, SYNTH_ORANGE, 0xff);
-    ui_draw_text(renderer, amp_str, x + 118, y + 8);
+    double values[] = {ui->voltmeter_value, ui->ammeter_value};
+    for (int i = 0; i < 2; ++i) {
+        if (!isfinite(values[i])) continue;
+        char value[32];
+        format_engineering(values[i], i ? "A" : "V", value, sizeof value);
+        int width = 28 + (int)strlen(value) * 8;
+        if (x + width > ui->window_width - 360) break;
+        SDL_SetRenderDrawColor(renderer, SYNTH_TEXT_DIM, 0xff);
+        ui_draw_text(renderer, i ? "AM:" : "VM:", x, y + 8);
+        if (i) SDL_SetRenderDrawColor(renderer, SYNTH_ORANGE, 0xff);
+        else SDL_SetRenderDrawColor(renderer, SYNTH_GREEN, 0xff);
+        ui_draw_text(renderer, value, x + 28, y + 8);
+        x += width + 12;
+    }
 }
 
 // Helper to format scope values with proper units

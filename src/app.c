@@ -246,6 +246,15 @@ void app_shutdown(App *app) {
     }
 }
 
+// Measurements, FFT bins and the capture all refer to the same probe ordering.
+static void clear_scope_record(App *app) {
+    app->ui.triggered = app->ui.scope_capture_valid = app->ui.scope_view_valid = false;
+    app->ui.scope_capture_count = app->ui.scope_trigger_sample_idx = 0;
+    app->ui.scope_capture_time = app->ui.scope_last_trigger_time = 0.0;
+    memset(app->analysis.measurements, 0, sizeof app->analysis.measurements);
+    memset(app->analysis.fft_results, 0, sizeof app->analysis.fft_results);
+}
+
 void app_handle_events(App *app) {
     SDL_Event event;
     int old_count = app->circuit->num_probes;
@@ -1920,7 +1929,7 @@ void app_handle_events(App *app) {
         changed = old_nodes[i] != app->circuit->probes[i].node_id;
     if (changed) {
         app->simulation->history_count = app->simulation->history_start = 0;
-        app->ui.scope_view_valid = false;
+        clear_scope_record(app);
         if (!app->input.should_autostart_sim) {
             ui_scope_reset_for_template(&app->ui);
             app->ui.scope_auto_vdiv_pending = app->circuit->num_probes > 0;
@@ -1945,6 +1954,31 @@ static void app_sync_time_step_to_scope(App *app) {
     char msg[96];
     snprintf(msg, sizeof(msg), "Time step matched to scope: dt = %.3g s", dt);
     ui_set_status(&app->ui, msg);
+}
+
+static void update_scope_analysis(App *app) {
+    if (!app->analysis.auto_measure && !app->ui.scope_fft_mode) return;
+    for (int i = 0; i < app->circuit->num_probes && i < MAX_PROBES; ++i) {
+        double times[MAX_HISTORY], values[MAX_HISTORY];
+        int count = simulation_get_history(app->simulation, i, times, values, MAX_HISTORY);
+        if (app->analysis.auto_measure) {
+            WaveformMeasurements *m = &app->analysis.measurements[i];
+            if (app->ui.trigger_mode == TRIG_SINGLE && app->ui.scope_capture_valid &&
+                app->ui.triggered && app->ui.scope_capture_count > 10) {
+                analysis_measure_waveform(m, app->ui.scope_capture_times, app->ui.scope_capture_values[i],
+                                          app->ui.scope_capture_count);
+            } else if (count > 10) {
+                analysis_measure_waveform(m, times, values, count);
+            } else m->valid = false;
+        }
+        if (app->ui.scope_fft_mode) {
+            if (count < 64) { app->analysis.fft_results[i].num_bins = 0; continue; }
+            // Use the newest samples, including after the history wraps.
+            int n = MIN(count, FFT_SIZE);
+            double span = times[count-1] - times[count-n];
+            if (span > 0) analysis_fft_compute(&app->analysis, values + count - n, n, (n-1) / span, i);
+        }
+    }
 }
 
 void app_update(App *app) {
@@ -2199,41 +2233,8 @@ void app_update(App *app) {
     // Update UI state
     ui_update(&app->ui, app->circuit, app->simulation);
 
-    // Update waveform measurements if enabled
-    if (app->analysis.auto_measure && app->simulation->state == SIM_RUNNING) {
-        for (int i = 0; i < app->circuit->num_probes && i < MAX_PROBES; i++) {
-            double times[MAX_HISTORY], values[MAX_HISTORY];
-            if (app->ui.trigger_mode == TRIG_SINGLE && app->ui.scope_capture_valid &&
-                app->ui.triggered && app->ui.scope_capture_count > 10) {
-                analysis_measure_waveform(&app->analysis.measurements[i], app->ui.scope_capture_times,
-                                          app->ui.scope_capture_values[i], app->ui.scope_capture_count);
-                continue;
-            }
-            int count = simulation_get_history(app->simulation, i, times, values, MAX_HISTORY);
-            if (count > 10) {
-                analysis_measure_waveform(&app->analysis.measurements[i],
-                                          times, values, count);
-            }
-        }
-    }
-
-    // Update FFT if enabled
-    if (app->ui.scope_fft_mode && app->simulation->state == SIM_RUNNING) {
-        for (int i = 0; i < app->circuit->num_probes && i < MAX_PROBES; i++) {
-            double times[MAX_HISTORY], values[MAX_HISTORY];
-            int count = simulation_get_history(app->simulation, i, times, values, MAX_HISTORY);
-            if (count >= 64) {
-                double sample_rate = count > 1 ? 1.0 / (times[1] - times[0]) : 1000.0;
-                /* The NEWEST samples. simulation_get_history returns the record in
-                   chronological order, so values[0] is the oldest of up to 10000 - passing
-                   `values` transformed the oldest tenth of the history and the spectrum on
-                   screen belonged to a second ago, not to the trace beside it. */
-                int fft_samples = count < FFT_SIZE ? count : FFT_SIZE;
-                analysis_fft_compute(&app->analysis, values + (count - fft_samples),
-                                     fft_samples, sample_rate, i);
-            }
-        }
-    }
+    if (app->simulation->state == SIM_RUNNING && !app->freq_sweep_thread_running)
+        update_scope_analysis(app);
 
     // Update cursor position display
     app->ui.cursor_x = app->input.mouse_x;
@@ -3189,6 +3190,7 @@ void app_step_simulation(App *app) {
     simulation_pause(sim);
     if (simulation_step(sim)) {
         simulation_update_flow_display(sim);
+        update_scope_analysis(app);
         ui_set_status(&app->ui, "Step completed");
     } else {
         ui_set_status(&app->ui, simulation_get_error(sim));
@@ -3197,10 +3199,7 @@ void app_step_simulation(App *app) {
 
 void app_reset_simulation(App *app) {
     simulation_reset(app->simulation);
-    app->ui.triggered = app->ui.scope_capture_valid = app->ui.scope_view_valid = false;
-    app->ui.scope_capture_count = app->ui.scope_trigger_sample_idx = 0;
-    app->ui.scope_capture_time = app->ui.scope_last_trigger_time = 0.0;
-    memset(app->analysis.measurements, 0, sizeof app->analysis.measurements);
+    clear_scope_record(app);
     ui_set_status(&app->ui, "Simulation reset");
 }
 

@@ -400,6 +400,7 @@ void simulation_reset(Simulation *sim) {
         }
         for (int i = 0; i < sim->circuit->num_nodes; i++) {
             sim->circuit->nodes[i].voltage = 0;
+            sim->circuit->nodes[i].flow = (FlowState){0};
         }
         for (int i = 0; i < sim->circuit->num_probes; i++) {
             sim->circuit->probes[i].voltage = 0;
