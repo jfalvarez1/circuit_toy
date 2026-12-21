@@ -125,6 +125,7 @@ typedef union {
         double rz;              // Zener impedance (Ohm), default: 5
         double iz_test;         // Test current for Vz (A), default: 5e-3
         bool ideal;             // Ideal mode (perfect clamping at Vz)
+        bool series_breakdown;  // Netlist BV and RZ describe a junction plus series resistance
     } zener;
 
     // Schottky Diode

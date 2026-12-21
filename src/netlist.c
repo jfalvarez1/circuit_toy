@@ -207,6 +207,26 @@ int netlist_build(Circuit *circuit, const char *text, char *err, size_t err_size
         if (kind == 'M' && model && (strstr(model, "PMOS") || strstr(model, "pmos") || strstr(model, "9540")))
             ty = COMP_PMOS;
 
+        double bv = 5.1, rz = 7.0;
+        if (kind == 'D' && model) {
+            if (!_stricmp(model, "SCHOTTKY") || !_stricmp(model, "MBR1060")) ty = COMP_SCHOTTKY;
+            if (!_stricmp(model, "1N4733A")) ty = COMP_ZENER;
+            if (!_stricmp(model, "ZENER")) {
+                ty = COMP_ZENER;
+                bool valid = true;
+                for (int k = 4; valid && k < nt; k += 2) {
+                    double *param = !_stricmp(tok[k], "BV") ? &bv : !_stricmp(tok[k], "RZ") ? &rz : NULL;
+                    valid = param && k + 1 < nt && nl_value(tok[k + 1], param) &&
+                            isfinite(*param) && *param > 0;
+                }
+                if (!valid) {
+                    skipped++;
+                    if (!first_bad[0]) snprintf(first_bad, sizeof first_bad, "%s", tok[0]);
+                    continue;
+                }
+            }
+        }
+
         double pulse[7];
         if (kind == 'I' && model && !_stricmp(model, "PULSE")) {
             bool valid = nt == 11;
@@ -343,6 +363,24 @@ int netlist_build(Circuit *circuit, const char *text, char *err, size_t err_size
             }
             case 'E': case 'G':
                 if (nt > 5 && nl_value(tok[5], &v)) p->props.controlled_source.gain = v;
+                break;
+            case 'D':
+                if (!model) break;
+                if (ty == COMP_SCHOTTKY) {
+                    p->props.schottky.is = 3.17e-5;
+                    p->props.schottky.n = 1.37;
+                    p->props.schottky.ideal = false;
+                } else if (!_stricmp(model, "ZENER")) {
+                    p->props.zener.is = 1e-14;
+                    p->props.zener.vz = bv;
+                    p->props.zener.rz = rz;
+                    p->props.zener.ideal = false;
+                    p->props.zener.series_breakdown = true;
+                } else if (!_stricmp(model, "DIODE")) {
+                    p->props.diode.is = 1e-14;
+                } else {
+                    component_apply_part(p, !_stricmp(model, "D1N4148") ? "1N4148" : model);
+                }
                 break;
             case 'Q': case 'M': {
                 if (model) component_apply_part(p, model);   /* silently keeps the default if unknown */

@@ -3967,6 +3967,32 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 Vd = v1 - v2;
             }
 
+            if (comp->props.zener.series_breakdown && !comp->props.zener.ideal) {
+                /* EE_Review defines BV at 1 mA junction current, with RZ in series
+                   with the reverse branch. Solve for u = log(Irev / 1 mA).
+                   The equation is monotone. Starting from its upper bound avoids
+                   exponentiating the full terminal voltage during a surge. */
+                double rz = fmax(comp->props.zener.rz, 1e-12);
+                double over = -Vd - Vz;
+                double u = over / nVt;
+                if (over > 0) u = fmin(u, fmax(0, log(over / (1e-3 * rz))));
+                for (int k = 0; k < 16; k++) {
+                    double drop = rz * 1e-3 * exp(u);
+                    double step = (u * nVt + drop - over) / (nVt + drop);
+                    u -= step;
+                    if (fabs(step) < 1e-12) break;
+                }
+                double rev = 1e-3 * exp(u);
+                double vf = fmin(Vd, 40.0 * nVt);
+                double fwd = Is * exp(vf / nVt);
+                double gd = fwd / nVt + rev / (nVt + rz * rev);
+                double ieq = fwd - Is - rev - gd * vf;
+                STAMP_CONDUCTANCE(n[0], n[1], gd);
+                if (n[0] > 0) vector_add(b, n[0]-1, -ieq);
+                if (n[1] > 0) vector_add(b, n[1]-1, ieq);
+                break;
+            }
+
             // Smooth model: forward Shockley diode plus an exponential reverse-breakdown
             // branch centred on -Vz. Both branches are continuous, so Newton-Raphson
             // converges instead of chattering between "off" and a 1 S short.

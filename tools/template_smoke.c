@@ -7293,6 +7293,22 @@ static int netlist_test(void) {
           " guessed at - guessing a short here would tie q to ground and guessing an open would"
           " be luck, not a model" },
 
+        { "Schottky forward drop",
+          "I1 0 out 10m\nD1 out 0 SCHOTTKY\n",
+          "out", 0.2027, 0.01, "Is = 31.7 uA and n = 1.37 at room temperature" },
+
+        { "1N4148 forward drop",
+          "I1 0 out 5m\nD1 out 0 1N4148\n",
+          "out", 0.653, 0.01, "5 mA through the named part" },
+
+        { "8.2 V clamp at 10 mA",
+          "I1 0 out 10m\nD1 0 out ZENER BV=8.2 RZ=7\n",
+          "out", 8.329, 0.0002, "8.2 V + Vt ln(10) + 70 mV" },
+
+        { "TVS clamp at 10 A",
+          "I1 0 out 10\nD1 0 out ZENER rz=310m bv=16.7\n",
+          "out", 20.037, 0.0001, "16.7 V + Vt ln(10000) + 3.1 V" },
+
         { "Windows op-amp follower",
           "* CRLF and blank lines\r\n\r\nV1 in 0 2\r\nXu in out out OPAMP\r\nR1 out 0 10k\r\n",
           "out", 2.0, 0.001, "a trailing carriage return must not change the model name" },
