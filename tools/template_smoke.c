@@ -1117,7 +1117,7 @@ static int pin_test(void) {
                 }
                 if (!drawn) {
                     here++;
-                    if (here == 1 && gaps < 12)
+                    if (here == 1)
                         printf("[NOTE] pin   %-34s %s pin %d has nothing drawn at it\n",
                                ti ? ti->name : "?", p->label[0] ? p->label : "?", i);
                 }
@@ -1236,8 +1236,8 @@ static int pin_test(void) {
    Then 14 -> 12: AC-DC SUPPLY and US 120V-12V (one layout, two builders) put the left AC
    junction 10 px right of the diode column, so the secondary's wire overshot it and doubled back.
    Both bridges were checked for the fault above and conduct on all four diodes. */
-#define WIRE_FALSE_JUNCTION_BASELINE 20
-#define WIRE_LOOSE_END_BASELINE      12
+#define WIRE_FALSE_JUNCTION_BASELINE 9
+#define WIRE_LOOSE_END_BASELINE      10
 
 static int wf_find(int *p, int i) { while (p[i] != i) { p[i] = p[p[i]]; i = p[i]; } return i; }
 static void wf_union(int *p, int a, int b) { a = wf_find(p, a); b = wf_find(p, b); if (a != b) p[a] = b; }
@@ -5383,7 +5383,7 @@ static int geom_text_on_symbol(Circuit *c, char *why, size_t whyn) {
             if (b->type == COMP_TEXT || b->type == COMP_LABEL) continue;
             /* a part's own value label sits against its body on purpose */
             if (b == t) continue;
-            const ComponentTypeInfo *ib = component_get_info(b->type);
+            const ComponentTypeInfo *ib = component_symbol_info(b);
             if (!ib) continue;
             int rot = ((b->rotation % 360) + 360) % 360;
             double bw = (rot == 90 || rot == 270) ? ib->height : ib->width;
@@ -5414,7 +5414,7 @@ static int geom_overlap(Circuit *c, char *why, size_t whyn) {
     for (int i = 0; i < c->num_components; i++) {
         Component *a = c->components[i];
         if (a->type == COMP_TEXT || a->type == COMP_LABEL) continue;
-        const ComponentTypeInfo *ia = component_get_info(a->type);
+        const ComponentTypeInfo *ia = component_symbol_info(a);
         if (!ia) continue;
         int arot = ((a->rotation % 360) + 360) % 360;
         double aw = (arot == 90 || arot == 270) ? ia->height : ia->width;
@@ -5422,7 +5422,7 @@ static int geom_overlap(Circuit *c, char *why, size_t whyn) {
         for (int j = i + 1; j < c->num_components; j++) {
             Component *b = c->components[j];
             if (b->type == COMP_TEXT || b->type == COMP_LABEL) continue;
-            const ComponentTypeInfo *ib = component_get_info(b->type);
+            const ComponentTypeInfo *ib = component_symbol_info(b);
             if (!ib) continue;
             int brot = ((b->rotation % 360) + 360) % 360;
             double bw = (brot == 90 || brot == 270) ? ib->height : ib->width;
@@ -5546,7 +5546,7 @@ static int geom_test(void) {
                         (fabs(tx - b->x) < 6 && fabs(ty - b->y) < 6)) owns = 1;
                 }
                 if (owns) continue;
-                const ComponentTypeInfo *info = component_get_info(comp->type);
+                const ComponentTypeInfo *info = component_symbol_info(comp);
                 float hw = (info ? info->width : 40) / 2.0f - 6, hh = (info ? info->height : 40) / 2.0f - 6;
                 if (comp->rotation % 180 != 0) { float tmp = hw; hw = hh; hh = tmp; }
                 if (hw < 4) hw = 4; if (hh < 4) hh = 4;
@@ -5581,18 +5581,9 @@ static int geom_test(void) {
         int texton = geom_text_on_symbol(c, tdetail, sizeof tdetail);
         int textpair = geom_text_on_text(c, tdetail, sizeof tdetail);
         int textwire = geom_text_on_wire(c, tdetail, sizeof tdetail);
-        /* Two of these are hard rules and the rest are cosmetic. No two symbols may overlap and
-           no wire may run at an angle - those are design rules, and a template that breaks one
-           is wrong. A drawn crossing, a wire passing over an unrelated node, or two terminals
-           landing within 12 px are worth reporting and worth tidying, but they are legitimate in
-           some topologies (TEST_PLAN 3.19.1b tracks them). Only the hard rules set the exit
-           status, so this can gate CI without failing on the tracked cosmetic list. */
-        /* Text on a symbol, on a wire, or on other text is a hard rule too. Unlike a drawn
-           crossing there is no topology in which any of them is the right answer: the label
-           cannot be read, and a schematic whose title cannot be read is not finished. */
-        /* colin is reported but not fatal yet: it found 40 templates the day it was written,
-           which is a backlog to work through, not something to fail the suite on today. */
-        int hard = diag + overlap + texton + textpair + textwire;
+        // A branch must be an explicit junction. Crossings and coincident
+        // segments in a teaching template are ambiguous even if it simulates.
+        int hard = diag + cross + colin + overlap + texton + textpair + textwire;
         int ok = (diag + cross + through + touch + overlap + texton + textpair + textwire + colin) == 0;
         printf("[%s] geom  %-28s diag=%d cross=%d through=%d touch=%d overlap=%d texton=%d textpair=%d textwire=%d onwire=%d%s%s\n",
                ok ? " OK " : (hard ? "FAIL" : "WARN"), ti ? ti->name : "?",
@@ -5601,8 +5592,8 @@ static int geom_test(void) {
         if (hard) hard_failures++;
         circuit_free(c);
     }
-    printf("\n%d/%d templates geometrically clean; %d with a hard violation (overlapping symbols, "
-           "a diagonal wire, or text printed over a symbol, over a wire, or over other text)\n",
+    printf("\n%d/%d templates geometrically clean; %d with a hard violation (diagonal, crossing or "
+           "shared wires, overlapping symbols or obstructed text)\n",
            total - bad_templates, total, hard_failures);
     return hard_failures;
 }
@@ -10173,6 +10164,57 @@ static int regulator_current_test(void) {
     return fails;
 }
 
+// Exercise actual carry edges and segment currents. Starting just before a
+// rollover keeps this fast without bypassing the counter or decoder stamps.
+static int digit_test(CircuitTemplateType type, int seed, int expected) {
+    Circuit *c = circuit_create();
+    if (!c || circuit_place_template(c, type, 0, 0) <= 0) {
+        if (c) circuit_free(c);
+        return 1;
+    }
+    Component *cnt[6], *disp[6];
+    int nc = 0, nd = 0, digits = type == CIRCUIT_DIGITAL_CLOCK ? 6 : 1;
+    for (int i = 0; i < c->num_components; i++) {
+        Component *p = c->components[i];
+        if (p->type == COMP_COUNTER && nc < 6) cnt[nc++] = p;
+        if (p->type == COMP_7SEG_DISPLAY && nd < 6) disp[nd++] = p;
+    }
+    Simulation *sim = simulation_create(c);
+    int ok = nc == digits && nd == digits && sim && simulation_dc_analysis(sim);
+    double period = digits == 6 ? 1.0 : 0.5;
+    if (ok) {
+        simulation_set_time_step(sim, period / 100);
+        simulation_start(sim);
+        while (ok && sim->time < 0.65 * period) ok = simulation_step(sim);
+    }
+    int value = seed;
+    for (int i = digits - 1; ok && i >= 0; i--) {
+        cnt[i]->props.counter.count = value % 10;
+        cnt[i]->props.counter.wrapped = false;
+        value /= 10;
+    }
+    static const unsigned segments[] = { 0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f };
+    for (int tick = 0; ok && tick <= (digits == 1 ? 11 : 2); tick++) {
+        while (ok && sim->time < (tick + 0.85) * period) ok = simulation_step(sim);
+        int want = tick == 0 ? seed : digits == 1 ? tick % 10 : expected + tick - 1;
+        for (int i = digits - 1; ok && i >= 0; i--) {
+            int d = want % 10;
+            unsigned mask = segments[d];
+            if (digits == 1 && tick == 10) mask |= 0x80; // carry drives DP
+            if (cnt[i]->props.counter.count != d || disp[i]->props.seven_seg.segments != mask) {
+                printf("[FAIL] tick %d digit %d got %d mask %02x, expected %d mask %02x\n",
+                       tick, i, cnt[i]->props.counter.count, disp[i]->props.seven_seg.segments, d, mask);
+                ok = 0;
+            }
+            want /= 10;
+        }
+    }
+    printf("%s state  %s, start %06d\n", ok ? "[ OK ]" : "[FAIL]", circuit_template_get_info(type)->name, seed);
+    if (sim) simulation_free(sim);
+    circuit_free(c);
+    return !ok;
+}
+
 static int state_test(void) {
     int fails = 0;
 
@@ -10250,7 +10292,11 @@ static int state_test(void) {
     fails += charger_test();
     fails += regulator_current_test();
     fails += restart_test();
-    printf("\nstate-test: battery, charger, regulator, capacitor and restart checks, %d failed\n", fails);
+    fails += digit_test(CIRCUIT_BCD_COUNTER, 0, 1);
+    fails += digit_test(CIRCUIT_DIGITAL_CLOCK, 95959, 100000);
+    fails += digit_test(CIRCUIT_DIGITAL_CLOCK, 195959, 200000);
+    fails += digit_test(CIRCUIT_DIGITAL_CLOCK, 235959, 0);
+    printf("\nstate-test: battery, charger, regulator, capacitor, counter and restart checks, %d failed\n", fails);
     return fails ? 1 : 0;
 }
 

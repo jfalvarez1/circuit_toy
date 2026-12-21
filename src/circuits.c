@@ -10970,7 +10970,8 @@ static int place_mos_cascode(Circuit *circuit, float x, float y) {
     Component *m1 = mos_dev(circuit, x, y, 1.5, 0.01); if (!m1) return 0;           // common source
     m1->props.mosfet.ideal = true;
     int d1 = TN(x + 20, y - 20), s1n = TN(x + 20, y + 20);
-    m1->node_ids[0] = gate1; m1->node_ids[1] = d1; m1->node_ids[2] = s1n;
+    TW(gate1, create_node_at(circuit, m1, 0));
+    m1->node_ids[1] = d1; m1->node_ids[2] = s1n;
     mos_source_leg(circuit, x + 40, y, s1n, 2.2e3, 10e-6);   // 0.62 mA leaves both devices saturated
     Component *m2 = mos_dev(circuit, x, y - 160, 1.5, 0.01);                        // common gate on top
     if (m2) m2->props.mosfet.ideal = true;
@@ -15724,137 +15725,63 @@ static int place_sevenseg_test(Circuit *circuit, float x, float y) {
     return 12;
 }
 
-/* One digit: a BCD decoder at (dx,dy) and a 7-segment display to the right of it, wired
-   together and to the counter that feeds it. Six of these make a clock, which is why it is a
-   helper rather than another 200 lines of duplicated wiring.
-
-   a,b,c,d come out of the left of the display and e,f,g out of the right, so a-d run straight
-   across on a descending staircase of turn columns (each one turns further left than the one
-   above it, which is what stops them meeting) and e,f,g wrap underneath and come back up on the
-   far side. The wrap costs a few crossings; three wires reversing around a body cannot avoid it. */
-static Component *digit_block(Circuit *circuit, float dx, float dy, Component *cnt) {
-    Component *dec = add_comp(circuit, COMP_BCD_DECODER, dx, dy, 0);
-    if (!dec) return NULL;
-    dec->props.bcd_decoder.active_low = false;   /* drive the segment high to light it */
-    Component *disp = add_comp(circuit, COMP_7SEG_DISPLAY, dx + 300, dy, 0);
-    if (!disp) return NULL;
+// Match both ends of each bus by pin number. On the two hour digits the bit
+// needed for the 24-hour reset takes the outer row, with a real junction.
+static Component *digit_block(Circuit *circuit, Component *cnt, int *reset_tap) {
+    float x = cnt->x, y = cnt->y;
+    Component *dec = add_comp(circuit, COMP_BCD_DECODER, x + 160, y, 0);
+    Component *disp = add_comp(circuit, COMP_7SEG_DISPLAY, x + 320, y, 0);
+    if (!dec || !disp) return NULL;
+    dec->props.bcd_decoder.active_low = false;
+    dec->props.bcd_decoder.top_bit = cnt->props.counter.top_bit;
     disp->props.seven_seg.common_cathode = true;
+    disp->props.seven_seg.inline_inputs = true;
 
-    /* counter Q0..Q3 straight into A..D - same pitch, same rows */
     for (int b = 0; b < 4; b++) {
-        float qx, qy, ax, ay;
-        component_get_terminal_pos(cnt, 2 + b, &qx, &qy);
-        component_get_terminal_pos(dec, b, &ax, &ay);
-        int q = TN(qx, qy), a = TN(ax, ay);
-        TW(q, a);
-        cnt->node_ids[2 + b] = q;
-        dec->node_ids[b] = q;
+        if (reset_tap && b == cnt->props.counter.top_bit) {
+            *reset_tap = TN(x + 80, y - 60);
+            TW(create_node_at(circuit, cnt, 2 + b), *reset_tap);
+            TW(*reset_tap, create_node_at(circuit, dec, b));
+        } else {
+            connect_terminals(circuit, cnt, 2 + b, dec, b);
+        }
     }
-
-    /* COM of the display to the ground the rest of the circuit already uses */
-    float comx, comy;
-    component_get_terminal_pos(disp, 4, &comx, &comy);
-    int com = TN(comx, comy);
-    disp->node_ids[4] = com;
-    TW(com, TN(comx, dy + 200));
-
-    /* segments a,b,c,d: decoder rows -60,-40,-20,0 into display rows -40,-20,0,+20 */
-    static const int left_seg[4] = { 0, 1, 2, 3 };
-    for (int i = 0; i < 4; i++) {
-        float ox, oy, px, py;
-        component_get_terminal_pos(dec, 4 + i, &ox, &oy);          /* decoder a,b,c,d */
-        component_get_terminal_pos(disp, left_seg[i], &px, &py);   /* display a,b,c,d */
-        float turn = dx + 220.0f - 20.0f * i;                      /* descending staircase */
-        int o = TN(ox, oy), p = TN(px, py);
-        TW(o, TN(turn, oy));
-        TW(TN(turn, oy), TN(turn, py));
-        TW(TN(turn, py), p);
-        dec->node_ids[4 + i] = o;
-        disp->node_ids[left_seg[i]] = o;
-    }
-
-    /* segments e,f,g: down, under the display, and back up the far side */
-    static const int right_seg[3] = { 5, 6, 7 };
-    for (int i = 0; i < 3; i++) {
-        float ox, oy, px, py;
-        component_get_terminal_pos(dec, 8 + i, &ox, &oy);           /* decoder e,f,g */
-        component_get_terminal_pos(disp, right_seg[i], &px, &py);   /* display e,f,g */
-        /* Clear of the decoder body, clear of the a-d staircase, under the display and back up
-           on the far side. e keeps to the right of f and g the whole way, which is the order
-           their pins are in at both ends. */
-        float drop = dx + 100.0f - 20.0f * i;
-        float bus  = dy + 90.0f + 20.0f * i;
-        float rise = dx + 420.0f - 20.0f * i;
-        int o = TN(ox, oy), p = TN(px, py);
-        TW(o, TN(drop, oy));
-        TW(TN(drop, oy), TN(drop, bus));
-        TW(TN(drop, bus), TN(rise, bus));
-        TW(TN(rise, bus), TN(rise, py));
-        TW(TN(rise, py), p);
-        dec->node_ids[8 + i] = o;
-        disp->node_ids[right_seg[i]] = o;
-    }
+    static const int segment[7] = { 0, 1, 2, 3, 5, 6, 7 }; // skip COM
+    for (int i = 0; i < 7; i++)
+        connect_terminals(circuit, dec, 4 + i, disp, segment[i]);
     return disp;
 }
 
 /* === BCD COUNTER DRIVING A 7-SEGMENT DISPLAY === */
 static int place_bcd_counter(Circuit *circuit, float x, float y) {
-    Component *clk = add_comp(circuit, COMP_CLOCK, x - 200, y, 0);
-    if (!clk) return 0;
-    clk->props.clock.frequency = 2.0;            /* two digits a second: watchable */
-    clk->props.clock.v_high = 5.0;
-
+    Component *clk = add_comp(circuit, COMP_CLOCK, x - 180, y, 0);
     Component *cnt = add_comp(circuit, COMP_COUNTER, x, y, 0);
+    Component *gnd = add_comp(circuit, COMP_GROUND, x - 180, y + 220, 0);
+    if (!clk || !cnt || !gnd) return 0;
+    clk->props.clock.frequency = 2.0;
+    clk->props.clock.v_high = 5.0;
     cnt->props.counter.modulus = 10;
+    connect_terminals(circuit, clk, 0, cnt, 0);
+    connect_terminals(circuit, clk, 1, gnd, 0);
+    int low = TN(x - 40, y + 200);
+    TW(gnd->node_ids[0], low);
+    TW(create_node_at(circuit, cnt, 1), low);
 
-    Component *gnd = add_comp(circuit, COMP_GROUND, x - 200, y + 220, 0);
-    int gnd_node = TN(x - 200, y + 200);
-    gnd->node_ids[0] = gnd_node;
+    Component *disp = digit_block(circuit, cnt, NULL);
+    if (!disp) return 0;
+    int ret = TN(x + 460, y + 200);
+    TW(low, ret);
+    wire_ortho(circuit, create_node_at(circuit, disp, 4), ret);
 
-    /* clock into CLK on its own row */
-    int ck = TN(x - 200, y - 40);
-    clk->node_ids[0] = ck;
-    TW(ck, TN(x - 40, y - 40));
-    cnt->node_ids[0] = ck;
+    // Drive DP from carry for one count at each rollover.
+    Component *rdp = hres(circuit, x + 180, y + 140, 150.0);
+    connect_terminals(circuit, rdp, 0, cnt, 6);
+    connect_terminals(circuit, rdp, 1, disp, 8);
 
-    /* clock return and RST both to the bottom rail - RST tied low so it free-runs */
-    TW(TN(x - 200, y + 40), gnd_node);
-    clk->node_ids[1] = gnd_node;
-    TW(TN(x - 40, y + 40), TN(x - 40, y + 200));
-    TW(TN(x - 40, y + 200), gnd_node);
-    cnt->node_ids[1] = gnd_node;
-
-    Component *disp = digit_block(circuit, x + 200, y, cnt);
-    /* the display's common cathode comes down to the same rail */
-    float comx, comy;
-    component_get_terminal_pos(disp, 4, &comx, &comy);
-    TW(TN(comx, y + 200), TN(x - 40, y + 200));
-
-    /* CARRY lights the decimal point: it goes high for one count in ten, so the point marks
-       every rollover. It is also the pin you would feed into the next digit's clock, and it
-       gives both otherwise unused pins - the carry and the DP - something to do. */
-    Component *rdp = add_comp(circuit, COMP_RESISTOR, x + 300, y + 160, 0);
-    rdp->props.resistor.resistance = 150.0;
-    int cy = TN(x, y + 70);
-    cnt->node_ids[6] = cy;
-    TW(cy, TN(x, y + 160));
-    TW(TN(x, y + 160), TN(x + 260, y + 160));
-    rdp->node_ids[0] = TN(x + 260, y + 160);
-    rdp->node_ids[1] = TN(x + 340, y + 160);
-    float dpx, dpy;
-    component_get_terminal_pos(disp, 8, &dpx, &dpy);
-    float dp_rise = x + 660;                 /* outside the e,f,g risers */
-    TW(TN(x + 340, y + 160), TN(dp_rise, y + 160));
-    TW(TN(dp_rise, y + 160), TN(dp_rise, dpy));
-    TW(TN(dp_rise, dpy), TN(dpx, dpy));
-    disp->node_ids[8] = TN(x + 340, y + 160);
-
-    add_label(circuit, x - 220, y - 200, "BCD COUNTER DRIVING A 7-SEGMENT DISPLAY");
-    add_label(circuit, x - 220, y + 250, "The counter steps 0-9 on every rising clock edge and the decoder turns each value into");
-    add_label(circuit, x - 220, y + 280, "the seven segments that spell it. Watch it run: every segment is exercised over ten counts,");
-    add_label(circuit, x - 220, y + 310, "which is what makes this the honest test of the display - a stuck segment shows up as a digit");
-    add_label(circuit, x - 220, y + 340, "that reads wrong, not as a dark bar you have to look for.");
-    return 14;
+    add_label(circuit, x - 200, y - 160, "BCD COUNTER DRIVING A 7-SEGMENT DISPLAY");
+    add_label(circuit, x - 200, y + 260, "The counter steps from 0 to 9 on rising clock edges. Watch the seven decoder outputs");
+    add_label(circuit, x - 200, y + 290, "spell each digit. The decimal point lights when the counter rolls over to zero.");
+    return 9;
 }
 
 /* === DIGITAL CLOCK, HH:MM:SS ===
@@ -15864,160 +15791,76 @@ static int place_bcd_counter(Circuit *circuit, float x, float y) {
    an AND gate watching for 2 and 4 resets both hour digits at 24:00:00. That gate is the whole
    difference between a counter chain and a clock. */
 static int place_digital_clock(Circuit *circuit, float x, float y) {
-    /* left to right: HH tens, HH ones, MM tens, MM ones, SS tens, SS ones */
     static const int modulus[6] = { 3, 10, 6, 10, 6, 10 };
     static const char *const digit_name[6] = { "H10", "H1", "M10", "M1", "S10", "S1" };
+    const float pitch = 560.0f;
+    int start = circuit->num_components;
     Component *cnt[6];
-    Component *disp[6];
-    const float pitch = 760.0f;
-    const float carry_bus = y + 320.0f;      /* below every digit's own wiring */
-    const float gnd_rail  = y + 420.0f;
-
-    Component *gnd = add_comp(circuit, COMP_GROUND, x - 260, gnd_rail + 20.0f, 0);
-    if (!gnd) return 0;
-    int gnd_node = TN(x - 260, gnd_rail);
-    gnd->node_ids[0] = gnd_node;
-
+    int tap[2];
     for (int i = 0; i < 6; i++) {
-        float cx = x + i * pitch;
+        float cx = x + pitch * i;
         cnt[i] = add_comp(circuit, COMP_COUNTER, cx, y, 0);
         if (!cnt[i]) return 0;
         cnt[i]->props.counter.modulus = modulus[i];
-        disp[i] = digit_block(circuit, cx + 200.0f, y, cnt[i]);
-        if (!disp[i]) return 0;
+        cnt[i]->props.counter.cascade_pins = true;
+        cnt[i]->props.counter.top_bit = i < 2 ? i + 1 : 0;
+        Component *disp = digit_block(circuit, cnt[i], i < 2 ? &tap[i] : NULL);
+        if (!disp) return 0;
 
-        /* every display's common cathode down to the bottom rail */
-        float comx, comy;
-        component_get_terminal_pos(disp[i], 4, &comx, &comy);
-        TW(TN(comx, y + 200), TN(comx, gnd_rail));
-        TW(TN(comx, gnd_rail), TN(cx - 140, gnd_rail));
-        disp[i]->node_ids[4] = gnd_node;
+        // Ground COM and DP locally, leaving a clear path below for carry.
+        Component *gnd = add_comp(circuit, COMP_GROUND, cx + 400, y + 80, 0);
+        if (!gnd) return 0;
+        int tie = TN(cx + 400, y + 20);
+        wire_ortho(circuit, create_node_at(circuit, disp, 4), tie);
+        TW(create_node_at(circuit, disp, 8), tie);
+        TW(tie, create_node_at(circuit, gnd, 0));
+        add_label(circuit, cx + 280, y - 140, digit_name[i]);
 
-        /* The DP of every digit is off: tie it to the cathode it sits above.
-           Out to +100 and not +40. digit_block brings segments e, f and g back up the far side
-           of the display at dx+420, dx+400 and dx+380, and dx+380 is exactly where a +40 turn
-           put this one - so the DP tie-off and segment g ran down the same line, two nets on one
-           wire, in all six digits. That is 12 of --wire-test's 66 false junctions. */
-        float dpx, dpy;
-        component_get_terminal_pos(disp[i], 8, &dpx, &dpy);
-        TW(TN(dpx, dpy), TN(dpx + 100.0f, dpy));
-        TW(TN(dpx + 100.0f, dpy), TN(dpx + 100.0f, y + 240));
-        TW(TN(dpx + 100.0f, y + 240), TN(comx, y + 240));
-        TW(TN(comx, y + 240), TN(comx, y + 200));
-        disp[i]->node_ids[8] = gnd_node;
-
-        add_label(circuit, cx - 40, y - 160, digit_name[i]);
-    }
-
-    /* the bottom rail, chained left to right between the columns that land on it */
-    for (int i = 0; i < 6; i++) {
-        float cx = x + i * pitch;
-        /* Split at cx-200, because that is where the RST risers come down and a wire joins its
-           two endpoints and nothing else - landing part-way along this rail would leave them
-           hanging. cx-140 cannot be used for them: the previous digit's segment e comes back up
-           there, 760 - 620 away. */
-        TW(TN(cx - 140, gnd_rail), TN(cx - 200, gnd_rail));
-        TW(TN(cx - 200, gnd_rail), TN(i == 0 ? x - 260 : cx - pitch - 140, gnd_rail));
-    }
-
-    /* one second in, at the right-hand end */
-    Component *src = add_comp(circuit, COMP_CLOCK, x + 5 * pitch + 800.0f, y, 0);
-    src->props.clock.frequency = 1.0;
-    src->props.clock.v_high = 5.0;
-    int tick = TN(x + 5 * pitch + 800.0f, y - 40);
-    src->node_ids[0] = tick;
-    TW(TN(x + 5 * pitch + 800.0f, y + 40), TN(x + 5 * pitch + 800.0f, gnd_rail));
-    TW(TN(x + 5 * pitch + 800.0f, gnd_rail), TN(x + 5 * pitch - 140, gnd_rail));
-    src->node_ids[1] = gnd_node;
-
-    /* seconds' units take the tick; every other digit takes the carry of the one to its right */
-    for (int i = 5; i >= 0; i--) {
-        float cx = x + i * pitch;
-        float clk_x = cx - 40.0f, clk_y = y - 40.0f;
-        float riser = cx - 100.0f;
-        if (i == 5) {
-            /* over the top of the digit: straight along this row would run the tick through the
-               last decoder and display */
-            float top = y - 380.0f, src_x = x + 5 * pitch + 800.0f;
-            TW(tick, TN(src_x, top));
-            TW(TN(src_x, top), TN(cx - 100.0f, top));
-            TW(TN(cx - 100.0f, top), TN(cx - 100.0f, clk_y));
-            TW(TN(cx - 100.0f, clk_y), TN(clk_x, clk_y));
-            cnt[i]->node_ids[0] = tick;
-        } else {
-            float sx2 = cx + pitch;                     /* the digit to the right */
-            /* Each carry gets its own row on the bus. They all shared one, and each spans from
-               its own riser at cx-100 across to the next digit at cx+760 - so consecutive carries
-               overlapped by the 100 px between them, two nets on one line, five times over. */
-            float bus_y = carry_bus + 20.0f * (float)i;
-            int cy = TN(sx2, y + 70);
-            cnt[i + 1]->node_ids[6] = cy;
-            TW(cy, TN(sx2, bus_y));
-            TW(TN(sx2, bus_y), TN(riser, bus_y));
-            TW(TN(riser, bus_y), TN(riser, clk_y));
-            TW(TN(riser, clk_y), TN(clk_x, clk_y));
-            cnt[i]->node_ids[0] = cy;
+        if (i >= 2) {
+            Component *low = add_comp(circuit, COMP_GROUND, cx - 60, y + 100, 0);
+            if (!low) return 0;
+            connect_terminals(circuit, cnt[i], 1, low, 0);
+        }
+        if (i > 0) {
+            // CY leaves on the left and feeds the previous digit from below.
+            int turn = TN(cx - 100, y + 160);
+            wire_ortho(circuit, create_node_at(circuit, cnt[i], 6), turn);
+            wire_ortho(circuit, turn, create_node_at(circuit, cnt[i - 1], 0));
         }
     }
 
-    /* RST: the four seconds and minutes digits never need one - their modulus already wraps
-       them - so they sit on the rail. */
-    for (int i = 2; i < 6; i++) {
-        float cx = x + i * pitch;
-        /* -200 and not -180. The pitch is 760, and digit_block brings segment g back up the far
-           side of the display at dx+380, which is cx+580 - exactly 760 - 180. So every RST riser
-           was drawn down the same line as the PREVIOUS digit's segment g. */
-        TW(TN(cx - 40, y + 40), TN(cx - 200, y + 40));
-        TW(TN(cx - 200, y + 40), TN(cx - 200, gnd_rail));
-        TW(TN(cx - 180, gnd_rail), TN(cx - 140, gnd_rail));
-        cnt[i]->node_ids[1] = gnd_node;
-    }
+    float tick_x = x + 5 * pitch + 400;
+    Component *src = add_comp(circuit, COMP_CLOCK, tick_x, y + 200, 0);
+    Component *ret = add_comp(circuit, COMP_GROUND, tick_x, y + 280, 0);
+    if (!src || !ret) return 0;
+    src->props.clock.frequency = 1.0;
+    src->props.clock.v_high = 5.0;
+    connect_terminals(circuit, src, 0, cnt[5], 0);
+    connect_terminals(circuit, src, 1, ret, 0);
 
-    /* The hours run 0..29 on their own: mod 10 and mod 3. This gate is what makes them a clock -
-       tens = 2 (Q1) and units = 4 (Q2) means the display just reached 24, and both are reset. */
-    Component *rst = add_comp(circuit, COMP_AND_GATE, x + pitch + 340.0f, y - 260.0f, 0);
-    int tens_q1 = TN(x + 40, y - 20);          /* HH tens Q1: weight 2 */
-    int ones_q2 = TN(x + pitch + 40, y + 20);  /* HH ones Q2: weight 4 */
-    TW(tens_q1, TN(x + 100, y - 20));
-    TW(TN(x + 100, y - 20), TN(x + 100, y - 280));
-    TW(TN(x + 100, y - 280), TN(x + pitch + 300.0f, y - 280));
-    rst->node_ids[0] = tens_q1;
-    TW(ones_q2, TN(x + pitch + 100, y + 20));
-    TW(TN(x + pitch + 100, y + 20), TN(x + pitch + 100, y - 240));
-    TW(TN(x + pitch + 100, y - 240), TN(x + pitch + 300.0f, y - 240));
-    rst->node_ids[1] = ones_q2;
+    // Q1 of the tens and Q2 of the units first coincide at 24. Return the
+    // reset outside the two digits and split it below their carry link.
+    Component *rst = add_comp(circuit, COMP_AND_GATE, x + pitch + 200, y - 240, 0);
+    if (!rst) return 0;
+    wire_ortho(circuit, create_node_at(circuit, rst, 0), tap[0]);
+    wire_ortho(circuit, create_node_at(circuit, rst, 1), tap[1]);
+    int above = TN(x + pitch + 240, y - 320);
+    int split = TN(x - 220, y + 40);
+    TW(create_node_at(circuit, rst, 2), above);
+    wire_ortho(circuit, above, split);
+    TW(split, create_node_at(circuit, cnt[0], 1));
+    int below = TN(x - 220, y + 240);
+    TW(split, below);
+    TW(below, TN(x + pitch - 60, y + 240));
+    wire_ortho(circuit, create_node_at(circuit, cnt[1], 1), TN(x + pitch - 60, y + 240));
 
-    int rst_out = TN(x + pitch + 380.0f, y - 260.0f);
-    rst->node_ids[2] = rst_out;
-    /* -200, the same column the other four RST risers use. At -180 the hours-units riser landed
-       on x + pitch - 180 = 580, which is where the hours-tens digit brings segment g back up:
-       the reset line and a lit segment shared one wire down the sheet. */
-    TW(rst_out, TN(x + pitch + 380.0f, y - 320.0f));
-    TW(TN(x + pitch + 380.0f, y - 320.0f), TN(x - 200, y - 320.0f));
-    TW(TN(x - 200, y - 320.0f), TN(x - 200, y + 40));
-    TW(TN(x - 200, y + 40), TN(x - 40, y + 40));
-    cnt[0]->node_ids[1] = rst_out;
-    TW(TN(x - 200, y - 320.0f), TN(x + pitch - 200, y - 320.0f));
-    TW(TN(x + pitch - 200, y - 320.0f), TN(x + pitch - 200, y + 40));
-    TW(TN(x + pitch - 200, y + 40), TN(x + pitch - 40, y + 40));
-    cnt[1]->node_ids[1] = rst_out;
-
-    /* The hours' carry is where a day counter would go. Brought out to a marked pin rather than
-       left hanging, so the schematic says what it is instead of looking forgotten. */
-    Component *day = add_comp(circuit, COMP_PIN, x - 160, y + 160, 0);
-    int day_node = TN(x - 120, y + 160);
-    day->node_ids[0] = day_node;
+    Component *day = add_comp(circuit, COMP_PIN, x - 160, y - 40, 0);
+    if (!day) return 0;
     strncpy(day->props.pin.pin_name, "DAY", sizeof(day->props.pin.pin_name) - 1);
-    int h_cy = TN(x, y + 70);
-    cnt[0]->node_ids[6] = h_cy;
-    TW(h_cy, TN(x, y + 160));
-    TW(TN(x, y + 160), day_node);
-
-    /* Only the title and the per-digit names go on the canvas. The explanation lives in the
-       notes panel, and printing it here as well put two paragraphs on top of each other. */
-    add_label(circuit, x - 260, y - 420, "DIGITAL CLOCK - HH : MM : SS");
-    add_label(circuit, x + 2 * pitch + 640, y - 420, "1 Hz in");
-    return 20;
+    connect_terminals(circuit, cnt[0], 6, day, 0);
+    add_label(circuit, x - 220, y - 400, "DIGITAL CLOCK - HH : MM : SS");
+    add_label(circuit, tick_x - 180, y + 220, "1 Hz in");
+    return circuit->num_components - start;
 }
 
 /* === WIRELESS LINK (TX/RX) ===
@@ -16991,7 +16834,7 @@ int circuit_place_template(Circuit *circuit, CircuitTemplateType type, float x, 
     float min_x = 1e9f, max_y = -1e9f;
     for (int i = first; i < circuit->num_components; i++) {
         Component *c = circuit->components[i];
-        const ComponentTypeInfo *info = component_get_info(c->type);
+        const ComponentTypeInfo *info = component_symbol_info(c);
         float hw = info ? info->width / 2.0f : 40.0f, hh = info ? info->height / 2.0f : 40.0f;
         if (c->x - hw < min_x) min_x = c->x - hw;
         if (c->y + hh > max_y) max_y = c->y + hh;

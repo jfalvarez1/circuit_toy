@@ -93,11 +93,11 @@ void render_vco(RenderContext *ctx, float x, float y, int rotation);
 void render_optocoupler(RenderContext *ctx, float x, float y, int rotation);
 void render_test_point(RenderContext *ctx, float x, float y, int rotation);
 void render_7seg_display(RenderContext *ctx, float x, float y, int rotation,
-                         const double *currents, double max_current);
+                         const Component *display);
 void render_led_array(RenderContext *ctx, float x, float y, int rotation,
                       double *currents, bool *failed, double max_current, int color_idx);
-void render_bcd_decoder(RenderContext *ctx, float x, float y, int rotation);
-void render_counter(RenderContext *ctx, float x, float y, int rotation, int count, int modulus);
+void render_bcd_decoder(RenderContext *ctx, float x, float y, int rotation, int top_bit);
+void render_counter(RenderContext *ctx, float x, float y, int rotation, const Component *counter);
 void render_subcircuit(RenderContext *ctx, float x, float y, int rotation, int def_id, const char *name);
 
 // Neon glow effect helpers (for selected items)
@@ -1663,9 +1663,7 @@ void render_component(RenderContext *ctx, Component *comp) {
             render_test_point(ctx, comp->x, comp->y, comp->rotation);
             break;
         case COMP_7SEG_DISPLAY:
-            render_7seg_display(ctx, comp->x, comp->y, comp->rotation,
-                                comp->props.seven_seg.currents,
-                                comp->props.seven_seg.max_current);
+            render_7seg_display(ctx, comp->x, comp->y, comp->rotation, comp);
             break;
         case COMP_LED_ARRAY:
             render_led_array(ctx, comp->x, comp->y, comp->rotation,
@@ -1677,7 +1675,7 @@ void render_component(RenderContext *ctx, Component *comp) {
                             comp->props.led_matrix.pixel_state, comp->props.led_matrix.color);
             break;
         case COMP_BCD_DECODER:
-            render_bcd_decoder(ctx, comp->x, comp->y, comp->rotation);
+            render_bcd_decoder(ctx, comp->x, comp->y, comp->rotation, comp->props.bcd_decoder.top_bit);
             break;
 
         // Pin marker for subcircuit creation
@@ -1779,8 +1777,7 @@ void render_component(RenderContext *ctx, Component *comp) {
             break;
         }
         case COMP_COUNTER:
-            render_counter(ctx, comp->x, comp->y, comp->rotation,
-                           comp->props.counter.count, comp->props.counter.modulus);
+            render_counter(ctx, comp->x, comp->y, comp->rotation, comp);
             break;
         case COMP_SHIFT_REG: {
             render_d_flipflop(ctx, comp->x, comp->y, comp->rotation);
@@ -4809,29 +4806,20 @@ void render_test_point(RenderContext *ctx, float x, float y, int rotation) {
 // 7-segment display
 // Component size: 80x100, terminals: a,b,c,d,COM on left (-40), e,f,g,DP on right (40)
 void render_7seg_display(RenderContext *ctx, float x, float y, int rotation,
-                         const double *currents, double max_current) {
-    // DIP-style IC package
-    // Outer rectangle
-    render_draw_line_rotated(ctx, x, y, -30, -45, 30, -45, rotation);  // Top
-    render_draw_line_rotated(ctx, x, y, 30, -45, 30, 45, rotation);    // Right
-    render_draw_line_rotated(ctx, x, y, 30, 45, -30, 45, rotation);    // Bottom
-    render_draw_line_rotated(ctx, x, y, -30, 45, -30, -45, rotation);  // Left
-
-    // Notch at top (DIP-style)
-    render_draw_circle(ctx, x, y - 45, 5);
-
-    // Left side lead lines to terminals at x=-40 (a, b, c, d, COM)
-    render_draw_line_rotated(ctx, x, y, -30, -40, -40, -40, rotation);  // a
-    render_draw_line_rotated(ctx, x, y, -30, -20, -40, -20, rotation);  // b
-    render_draw_line_rotated(ctx, x, y, -30, 0, -40, 0, rotation);      // c
-    render_draw_line_rotated(ctx, x, y, -30, 20, -40, 20, rotation);    // d
-    render_draw_line_rotated(ctx, x, y, -30, 40, -40, 40, rotation);    // COM
-
-    // Right side lead lines to terminals at x=40 (e, f, g, DP)
-    render_draw_line_rotated(ctx, x, y, 30, -40, 40, -40, rotation);    // e
-    render_draw_line_rotated(ctx, x, y, 30, -20, 40, -20, rotation);    // f
-    render_draw_line_rotated(ctx, x, y, 30, 0, 40, 0, rotation);        // g
-    render_draw_line_rotated(ctx, x, y, 30, 20, 40, 20, rotation);      // DP
+                         const Component *display) {
+    const double *currents = display->props.seven_seg.currents;
+    double max_current = display->props.seven_seg.max_current;
+    const ComponentTypeInfo *info = component_symbol_info(display);
+    float edge = info->height / 2 - 5;
+    render_draw_line_rotated(ctx, x, y, -30, -edge, 30, -edge, rotation);
+    render_draw_line_rotated(ctx, x, y, 30, -edge, 30, edge, rotation);
+    render_draw_line_rotated(ctx, x, y, 30, edge, -30, edge, rotation);
+    render_draw_line_rotated(ctx, x, y, -30, edge, -30, -edge, rotation);
+    render_draw_circle(ctx, x, y - edge, 5);
+    for (int pin = 0; pin < info->num_terminals; pin++) {
+        float dx = info->terminals[pin].dx, dy = info->terminals[pin].dy;
+        render_draw_line_rotated(ctx, x, y, dx < 0 ? -30 : 30, dy, dx, dy, rotation);
+    }
 
     /* The digit. Each segment is drawn dim when it is off and as a thick bright bar when
        current is flowing through it, so the display reads as a display and not as a fixed
@@ -4889,7 +4877,7 @@ void render_7seg_display(RenderContext *ctx, float x, float y, int rotation,
 
     /* Label below the package. It used to sit dead centre, on top of the digit. */
     int sx, sy;
-    render_world_to_screen(ctx, x, y + 56, &sx, &sy);
+    render_world_to_screen(ctx, x, y + edge + 11, &sx, &sy);
     Color label_color = {0x00, 0xff, 0xff, 0xff};
     render_draw_text_small(ctx, "7SEG", sx - 14, sy, label_color);
 }
@@ -4993,7 +4981,9 @@ void render_led_array(RenderContext *ctx, float x, float y, int rotation,
 /* Counter: same DIP outline as the decoder it usually feeds. CLK and RST on the left, the four
    count bits and the carry on the right, and the value it is holding printed in the middle so
    you can read the count off the schematic without probing it. */
-void render_counter(RenderContext *ctx, float x, float y, int rotation, int count, int modulus) {
+void render_counter(RenderContext *ctx, float x, float y, int rotation, const Component *counter) {
+    int count = counter->props.counter.count, modulus = counter->props.counter.modulus;
+    bool cascade = counter->props.counter.cascade_pins;
     render_draw_line_rotated(ctx, x, y, -30, -65, 30, -65, rotation);
     render_draw_line_rotated(ctx, x, y, 30, -65, 30, 65, rotation);
     render_draw_line_rotated(ctx, x, y, 30, 65, -30, 65, rotation);
@@ -5014,19 +5004,17 @@ void render_counter(RenderContext *ctx, float x, float y, int rotation, int coun
     int sx, sy;
     Color label_color = {0x00, 0xff, 0xff, 0xff};
     render_world_to_screen(ctx, x - 28, y - 44, &sx, &sy);
-    render_draw_text_small(ctx, "CLK", sx, sy, label_color);
+    render_draw_text_small(ctx, cascade ? "CY" : "CLK", sx, sy, label_color);
     render_world_to_screen(ctx, x - 28, y + 36, &sx, &sy);
     render_draw_text_small(ctx, "RST", sx, sy, label_color);
-    render_world_to_screen(ctx, x + 16, y - 62, &sx, &sy);
-    render_draw_text_small(ctx, "Q0", sx, sy, label_color);
-    render_world_to_screen(ctx, x + 16, y - 24, &sx, &sy);
-    render_draw_text_small(ctx, "Q1", sx, sy, label_color);
-    render_world_to_screen(ctx, x + 16, y + 16, &sx, &sy);
-    render_draw_text_small(ctx, "Q2", sx, sy, label_color);
-    render_world_to_screen(ctx, x + 16, y + 56, &sx, &sy);
-    render_draw_text_small(ctx, "Q3", sx, sy, label_color);
+    for (int row = 0; row < 4; row++) {
+        int bit = component_bcd_row(row, counter->props.counter.top_bit);
+        char label[] = { 'Q', (char)('0' + bit), 0 };
+        render_world_to_screen(ctx, x + 16, y - 63 + 40 * row, &sx, &sy);
+        render_draw_text_small(ctx, label, sx, sy, label_color);
+    }
     render_world_to_screen(ctx, x + 6, y + 66, &sx, &sy);
-    render_draw_text_small(ctx, "CY", sx, sy, label_color);
+    render_draw_text_small(ctx, cascade ? "CLK" : "CY", sx, sy, label_color);
 
     /* the value, in a little window in the middle of the package */
     render_draw_line_rotated(ctx, x, y, -12, -12, 12, -12, rotation);
@@ -5044,7 +5032,7 @@ void render_counter(RenderContext *ctx, float x, float y, int rotation, int coun
     render_draw_text_small(ctx, buf, sx, sy, label_color);
 }
 
-void render_bcd_decoder(RenderContext *ctx, float x, float y, int rotation) {
+void render_bcd_decoder(RenderContext *ctx, float x, float y, int rotation, int top_bit) {
     // DIP-style IC package
     // Outer rectangle
     render_draw_line_rotated(ctx, x, y, -30, -65, 30, -65, rotation);  // Top
@@ -5074,14 +5062,12 @@ void render_bcd_decoder(RenderContext *ctx, float x, float y, int rotation) {
     int sx, sy;
     Color label_color = {0x00, 0xff, 0xff, 0xff};
 
-    render_world_to_screen(ctx, x - 25, y - 60, &sx, &sy);
-    render_draw_text_small(ctx, "A", sx, sy - 3, label_color);
-    render_world_to_screen(ctx, x - 25, y - 20, &sx, &sy);
-    render_draw_text_small(ctx, "B", sx, sy - 3, label_color);
-    render_world_to_screen(ctx, x - 25, y + 20, &sx, &sy);
-    render_draw_text_small(ctx, "C", sx, sy - 3, label_color);
-    render_world_to_screen(ctx, x - 25, y + 60, &sx, &sy);
-    render_draw_text_small(ctx, "D", sx, sy - 3, label_color);
+    for (int row = 0; row < 4; row++) {
+        int bit = component_bcd_row(row, top_bit);
+        char label[] = { (char)('A' + bit), 0 };
+        render_world_to_screen(ctx, x - 25, y - 60 + 40 * row, &sx, &sy);
+        render_draw_text_small(ctx, label, sx, sy - 3, label_color);
+    }
 
     // Draw output labels on right side
     render_world_to_screen(ctx, x + 18, y - 60, &sx, &sy);

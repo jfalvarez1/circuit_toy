@@ -602,6 +602,7 @@ typedef union {
         uint8_t segments;       // Active segments bitmask (a=bit0, b=bit1, ..., g=bit6, dp=bit7)
         double currents[8];     // Per-segment current (A), order a,b,c,d,e,f,g,dp - drives the glow
         bool ideal;             // Ideal mode
+        bool inline_inputs;     // a..g on one edge for direct decoder connection
     } seven_seg;
 
     // Binary / BCD counter with a settable modulus and a carry out
@@ -615,6 +616,8 @@ typedef union {
         double v_threshold;     // input threshold (V)
         double r_out;           // output resistance (Ohm)
         bool ideal;
+        bool cascade_pins;      // CY on the left and CLK below, for a right-to-left chain
+        uint8_t top_bit;        // Route this bit on the top row of the four-bit bus
     } counter;
 
     // BCD to 7-Segment Decoder (like 7447/74LS47)
@@ -626,6 +629,7 @@ typedef union {
         bool blanking;          // Blanking input state
         bool lamp_test;         // Lamp test input state
         bool ideal;             // Ideal mode
+        uint8_t top_bit;        // Matches the driving counter's bus order
     } bcd_decoder;
 
     // PWL (Piecewise Linear) Source - up to 32 time-value pairs
@@ -942,6 +946,12 @@ typedef struct {
 
 // Get info for component type
 const ComponentTypeInfo *component_get_info(ComponentType type);
+const ComponentTypeInfo *component_symbol_info(const Component *comp);
+// Exchange the selected bit with bit zero. The same mapping converts row to bit.
+static inline int component_bcd_row(int bit, int top_bit) {
+    if (top_bit < 1 || top_bit > 3) return bit;
+    return bit == 0 ? top_bit : bit == top_bit ? 0 : bit;
+}
 /* A name for each part type that stays put when the enum does not ("transformer", "555_timer").
    A saved file says what each part IS with this rather than with the enum's number - see
    file_import_json. Never rename one: files written with it exist. NULL for an invalid type. */

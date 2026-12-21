@@ -414,7 +414,7 @@ bool render_component_value_label(const Component *comp, char *out, size_t outn,
         snprintf(buf, sizeof buf, "%s", merged);
     }
     if (!buf[0]) return false;
-    const ComponentTypeInfo *info = component_get_info(comp->type);
+    const ComponentTypeInfo *info = component_symbol_info(comp);
     int rot = ((comp->rotation % 360) + 360) % 360;
     float w = info ? info->width : 60, h = info ? info->height : 40;
     float lx, ly;

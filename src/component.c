@@ -2626,6 +2626,20 @@ const ComponentTypeInfo *component_get_info(ComponentType type) {
     return &component_info[COMP_NONE];
 }
 
+// Instance geometry is part of the saved symbol. The default DIP pinout stays
+// unchanged for existing files and individually placed displays.
+const ComponentTypeInfo *component_symbol_info(const Component *comp) {
+    static const ComponentTypeInfo inline_display = {
+        "7-Seg Display", "7SEG", 9,
+        {{ -40, -60, "a" }, { -40, -40, "b" }, { -40, -20, "c" }, { -40, 0, "d" },
+         { 40, -20, "COM" }, { -40, 20, "e" }, { -40, 40, "f" }, { -40, 60, "g" }, { 40, 20, "DP" }},
+        80, 140
+    };
+    if (comp->type == COMP_7SEG_DISPLAY && comp->props.seven_seg.inline_inputs)
+        return &inline_display;
+    return component_get_info(comp->type);
+}
+
 /* What each part type is called in a saved file.
 
    The files used to say only "type": 65, and 65 is a position in an enum, not a name. On
@@ -3116,7 +3130,7 @@ void component_get_terminal_pos(Component *comp, int terminal_idx, float *x, flo
         return;
     }
 
-    const ComponentTypeInfo *info = component_get_info(comp->type);
+    const ComponentTypeInfo *info = component_symbol_info(comp);
     float dx, dy;
 
     // Special handling for subcircuits - calculate from definition's pin positions
@@ -3164,8 +3178,17 @@ void component_get_terminal_pos(Component *comp, int terminal_idx, float *x, flo
             dy = info->terminals[terminal_idx].dy;
         }
     } else {
-        dx = info->terminals[terminal_idx].dx;
-        dy = info->terminals[terminal_idx].dy;
+        int pin = terminal_idx;
+        if (comp->type == COMP_COUNTER) {
+            if (pin >= 2 && pin <= 5)
+                pin = 2 + component_bcd_row(pin - 2, comp->props.counter.top_bit);
+            else if (comp->props.counter.cascade_pins && (pin == 0 || pin == 6))
+                pin = 6 - pin;
+        } else if (comp->type == COMP_BCD_DECODER && pin < 4) {
+            pin = component_bcd_row(pin, comp->props.bcd_decoder.top_bit);
+        }
+        dx = info->terminals[pin].dx;
+        dy = info->terminals[pin].dy;
     }
 
     if ((comp->type == COMP_PMOS || comp->type == COMP_NMOS) && comp->props.mosfet.source_on_top)
@@ -3209,7 +3232,7 @@ void component_get_terminal_pos(Component *comp, int terminal_idx, float *x, flo
 bool component_contains_point(Component *comp, float px, float py) {
     if (!comp) return false;
 
-    const ComponentTypeInfo *info = component_get_info(comp->type);
+    const ComponentTypeInfo *info = component_symbol_info(comp);
 
     // Transform point to component local coordinates
     double rad = -comp->rotation * M_PI / 180.0;
