@@ -64,8 +64,7 @@ void render_delay_line(RenderContext *ctx, Component *comp);
 void render_lamp(RenderContext *ctx, float x, float y, int rotation);
 void render_speaker(RenderContext *ctx, float x, float y, int rotation);
 void render_microphone(RenderContext *ctx, float x, float y, int rotation);
-void render_antenna_tx(RenderContext *ctx, float x, float y, int rotation);
-void render_antenna_rx(RenderContext *ctx, float x, float y, int rotation);
+static void render_antenna(RenderContext *ctx, float x, float y, int rotation, bool tx);
 void render_bus(RenderContext *ctx, float x, float y, int rotation, int width);
 void render_bus_tap(RenderContext *ctx, float x, float y, int rotation);
 void render_led_matrix(RenderContext *ctx, float x, float y, int rotation, uint8_t *pixel_state, uint8_t color_idx);
@@ -1543,10 +1542,8 @@ void render_component(RenderContext *ctx, Component *comp) {
             render_lamp(ctx, comp->x, comp->y, comp->rotation);
             break;
         case COMP_ANTENNA_TX:
-            render_antenna_tx(ctx, comp->x, comp->y, comp->rotation);
-            break;
         case COMP_ANTENNA_RX:
-            render_antenna_rx(ctx, comp->x, comp->y, comp->rotation);
+            render_antenna(ctx, comp->x, comp->y, comp->rotation, comp->type == COMP_ANTENNA_TX);
             break;
         case COMP_BUS:
             render_bus(ctx, comp->x, comp->y, comp->rotation, comp->props.bus.width);
@@ -2357,7 +2354,8 @@ static void render_component_current_flow(RenderContext *ctx, Component *comp, C
 
     // Skip components that don't conduct current in a visible path
     if (comp->type == COMP_GROUND || comp->type == COMP_TEXT ||
-        comp->type == COMP_TEST_POINT) return;
+        comp->type == COMP_TEST_POINT || comp->type == COMP_ANTENNA_TX ||
+        comp->type == COMP_ANTENNA_RX) return;
 
     // Get terminal positions
     float t0_x, t0_y, t1_x, t1_y;
@@ -4269,44 +4267,41 @@ void render_microphone(RenderContext *ctx, float x, float y, int rotation) {
     render_draw_line_rotated(ctx, x, y, -38, 15, -32, 10, rotation);
 }
 
-// Antenna TX - vertical antenna with radio waves going out
-void render_antenna_tx(RenderContext *ctx, float x, float y, int rotation) {
-    // Terminals at (-40, 0) and (40, 0)
-    render_draw_line_rotated(ctx, x, y, -40, 0, -8, 0, rotation);
-    render_draw_line_rotated(ctx, x, y, 8, 0, 40, 0, rotation);
-    // Vertical antenna mast
-    render_draw_line_rotated(ctx, x, y, 0, 0, 0, -18, rotation);
-    // Ground plane
-    render_draw_line_rotated(ctx, x, y, -8, 0, 8, 0, rotation);
-    render_draw_line_rotated(ctx, x, y, -6, 3, 0, 0, rotation);
-    render_draw_line_rotated(ctx, x, y, 6, 3, 0, 0, rotation);
-    // Radio waves going out (TX)
-    render_draw_line_rotated(ctx, x, y, 8, -18, 12, -14, rotation);
-    render_draw_line_rotated(ctx, x, y, 8, -10, 12, -10, rotation);
-    render_draw_line_rotated(ctx, x, y, 8, -2, 12, -6, rotation);
-    render_draw_line_rotated(ctx, x, y, 16, -18, 22, -12, rotation);
-    render_draw_line_rotated(ctx, x, y, 16, -10, 22, -10, rotation);
-    render_draw_line_rotated(ctx, x, y, 16, -2, 22, -8, rotation);
-}
+// Keep the radio and lettering upright. Only the leads and polarity rotate.
+// World-space strokes keep the lettering inside the body at every zoom.
+static void render_antenna(RenderContext *ctx, float x, float y, int rotation, bool tx) {
+    render_draw_line_rotated(ctx, x, y, -40, 0, -18, 0, rotation);
+    render_draw_line_rotated(ctx, x, y, 18, 0, 40, 0, rotation);
+    render_draw_line_rotated(ctx, x, y, -31, -7, -25, -7, rotation);
+    render_draw_line_rotated(ctx, x, y, -28, -10, -28, -4, rotation);
+    render_draw_line_rotated(ctx, x, y, 25, -7, 31, -7, rotation);
+    render_draw_circle(ctx, x, y, 18);
 
-// Antenna RX - vertical antenna with radio waves coming in
-void render_antenna_rx(RenderContext *ctx, float x, float y, int rotation) {
-    // Terminals at (-40, 0) and (40, 0)
-    render_draw_line_rotated(ctx, x, y, -40, 0, -8, 0, rotation);
-    render_draw_line_rotated(ctx, x, y, 8, 0, 40, 0, rotation);
-    // Vertical antenna mast
-    render_draw_line_rotated(ctx, x, y, 0, 0, 0, -18, rotation);
-    // Ground plane
-    render_draw_line_rotated(ctx, x, y, -8, 0, 8, 0, rotation);
-    render_draw_line_rotated(ctx, x, y, -6, 3, 0, 0, rotation);
-    render_draw_line_rotated(ctx, x, y, 6, 3, 0, 0, rotation);
-    // Radio waves coming in (RX - arrows point inward)
-    render_draw_line_rotated(ctx, x, y, 22, -18, 16, -14, rotation);
-    render_draw_line_rotated(ctx, x, y, 22, -10, 16, -10, rotation);
-    render_draw_line_rotated(ctx, x, y, 22, -2, 16, -6, rotation);
-    render_draw_line_rotated(ctx, x, y, 12, -16, 8, -14, rotation);
-    render_draw_line_rotated(ctx, x, y, 12, -10, 8, -10, rotation);
-    render_draw_line_rotated(ctx, x, y, 12, -4, 8, -6, rotation);
+    // Two wavefronts and the feed point.
+    for (int radius = 6; radius <= 11; radius += 5) {
+        float last_x = x, last_y = y;
+        for (int i = -4; i <= 4; i++) {
+            float a = i * 0.21f;
+            float px = x + radius * sinf(a), py = y - 1 - radius * cosf(a);
+            if (i > -4) render_draw_line(ctx, last_x, last_y, px, py);
+            last_x = px;
+            last_y = py;
+        }
+    }
+    render_fill_circle(ctx, x, y - 2, 1.3f);
+    if (tx) {
+        render_draw_line(ctx, x - 10, y + 2, x - 2, y + 2);
+        render_draw_line(ctx, x - 6, y + 2, x - 6, y + 11);
+    } else {
+        render_draw_line(ctx, x - 9, y + 11, x - 9, y + 2);
+        render_draw_line(ctx, x - 9, y + 2, x - 4, y + 2);
+        render_draw_line(ctx, x - 4, y + 2, x - 2, y + 4);
+        render_draw_line(ctx, x - 2, y + 4, x - 4, y + 6);
+        render_draw_line(ctx, x - 4, y + 6, x - 9, y + 6);
+        render_draw_line(ctx, x - 6, y + 6, x - 2, y + 11);
+    }
+    render_draw_line(ctx, x + 2, y + 2, x + 9, y + 11);
+    render_draw_line(ctx, x + 9, y + 2, x + 2, y + 11);
 }
 
 // Bus - thick line with slash marks indicating multiple wires

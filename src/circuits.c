@@ -16516,7 +16516,7 @@ static int place_wireless_link(Circuit *circuit, float x, float y) {
 
     Component *tx = add_comp(circuit, COMP_ANTENNA_TX, x - 40, y, 0);
     tx->props.antenna.channel = 0;
-    Component *rx = add_comp(circuit, COMP_ANTENNA_RX, x + 280, y, 0);
+    Component *rx = add_comp(circuit, COMP_ANTENNA_RX, x + 280, y, 180);
     rx->props.antenna.channel = 0;
 
     Component *rl = add_comp(circuit, COMP_RESISTOR, x + 400, y + 60, 90);
@@ -16540,18 +16540,19 @@ static int place_wireless_link(Circuit *circuit, float x, float y) {
     TW(TN(x, y + 120), gnd_node);
     tx->node_ids[1] = gnd_node;
 
-    /* Receiver: cold end to ground, hot end into the matched load */
+    /* Put RX positive on the load side. Measure at the far end of the
+       output wire so the probe handle clears the receiver. */
     TW(TN(x + 240, y), TN(x + 180, y));
     TW(TN(x + 180, y), TN(x + 180, y + 120));
     TW(TN(x + 180, y + 120), TN(x, y + 120));
-    rx->node_ids[0] = gnd_node;
+    rx->node_ids[1] = gnd_node;
 
-    int out = TN(x + 320, y);
-    rx->node_ids[1] = out;
-    TW(out, TN(x + 400, y));
-    TW(TN(x + 400, y), TN(x + 400, y + 26));
+    int out = TN(x + 400, y);
+    rx->node_ids[0] = TN(x + 320, y);
+    TW(rx->node_ids[0], out);
+    TW(out, TN(x + 400, y + 20));
     rl->node_ids[0] = out;
-    TW(TN(x + 400, y + 94), TN(x + 400, y + 120));
+    TW(TN(x + 400, y + 100), TN(x + 400, y + 120));
     TW(TN(x + 400, y + 120), TN(x + 180, y + 120));
     rl->node_ids[1] = gnd_node;
 

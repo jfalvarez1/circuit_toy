@@ -271,8 +271,9 @@ void probe_text_positions(const Circuit *c, float *name_x, float *name_y,
     /* Ladders in world units. Both start at 0,0 - the home position - so a probe with room around
        it does not move at all, and only a colliding one is pushed. The name is allowed a smaller
        range than the voltage because it belongs to the grip and reads wrong far from it. */
-    static const float ndx[] = { 0,   0,   0, -14,  14,   0 };
-    static const float ndy[] = { 0, -14,  14,   0,   0, -28 };
+    // Prefer the space above the cable. Text at the grip crosses the barrel.
+    static const float ndx[] = {   0, -28,   0,   0,   0, -14,  14,   0 };
+    static const float ndy[] = { -24,   0,   0, -14,  14,   0,   0, -28 };
     static const float vdx[] = { 0,  0,  0, -20, -20, -20,  0, -20 };
     static const float vdy[] = { 0, -32, 16,   0, -32,  16, -44,  28 };
 
