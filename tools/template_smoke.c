@@ -10172,6 +10172,14 @@ static int digit_test(CircuitTemplateType type, int seed, int expected) {
         if (c) circuit_free(c);
         return 1;
     }
+    int placed_nodes = c->num_nodes;
+    circuit_cleanup_orphaned_nodes(c);
+    if (placed_nodes != c->num_nodes) {
+        printf("[FAIL] %s left %d unconnected node dots\n",
+               circuit_template_get_info(type)->name, placed_nodes - c->num_nodes);
+        circuit_free(c);
+        return 1;
+    }
     Component *cnt[6], *disp[6];
     int nc = 0, nd = 0, digits = type == CIRCUIT_DIGITAL_CLOCK ? 6 : 1;
     for (int i = 0; i < c->num_components; i++) {

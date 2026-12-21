@@ -4880,6 +4880,12 @@ void render_7seg_display(RenderContext *ctx, float x, float y, int rotation,
     render_world_to_screen(ctx, x, y + edge + 11, &sx, &sy);
     Color label_color = {0x00, 0xff, 0xff, 0xff};
     render_draw_text_small(ctx, "7SEG", sx - 14, sy, label_color);
+    if (display->props.seven_seg.inline_inputs && rotation == 0) {
+        render_world_to_screen(ctx, x + 44, y - 36, &sx, &sy);
+        render_draw_text_small(ctx, "COM", sx, sy, label_color);
+        render_world_to_screen(ctx, x + 44, y + 4, &sx, &sy);
+        render_draw_text_small(ctx, "DP", sx, sy, label_color);
+    }
 }
 
 // LED array (bar graph) - 8 individual LEDs with common cathode
@@ -4990,13 +4996,13 @@ void render_counter(RenderContext *ctx, float x, float y, int rotation, const Co
     render_draw_line_rotated(ctx, x, y, -30, 65, -30, -65, rotation);
     render_draw_circle(ctx, x, y - 65, 5);
 
-    render_draw_line_rotated(ctx, x, y, -30, -40, -40, -40, rotation);   // CLK
+    render_draw_line_rotated(ctx, x, y, -30, -40, -40, -40, rotation);   // CLK or CY
     render_draw_line_rotated(ctx, x, y, -30, 40, -40, 40, rotation);     // RST
-    render_draw_line_rotated(ctx, x, y, 30, -60, 40, -60, rotation);     // Q0
-    render_draw_line_rotated(ctx, x, y, 30, -20, 40, -20, rotation);     // Q1
-    render_draw_line_rotated(ctx, x, y, 30, 20, 40, 20, rotation);       // Q2
-    render_draw_line_rotated(ctx, x, y, 30, 60, 40, 60, rotation);       // Q3
-    render_draw_line_rotated(ctx, x, y, 0, 65, 0, 70, rotation);         // CY, on the bottom edge
+    render_draw_line_rotated(ctx, x, y, 30, -60, 40, -60, rotation);     // bus
+    render_draw_line_rotated(ctx, x, y, 30, -20, 40, -20, rotation);     // bus
+    render_draw_line_rotated(ctx, x, y, 30, 20, 40, 20, rotation);       // bus
+    render_draw_line_rotated(ctx, x, y, 30, 60, 40, 60, rotation);       // bus
+    render_draw_line_rotated(ctx, x, y, 0, 65, 0, 70, rotation);         // CY or CLK
 
     /* Pin names hug their own edge and the middle is left clear for the count, so the two never
        fight for the same pixels. The modulus goes under the package, the way the part number
@@ -5028,7 +5034,7 @@ void render_counter(RenderContext *ctx, float x, float y, int rotation, const Co
     render_draw_text(ctx, buf, sx, sy, label_color);
 
     snprintf(buf, sizeof buf, "CNT mod%d", modulus > 0 ? modulus : 10);
-    render_world_to_screen(ctx, x - 30, y + 92, &sx, &sy);
+    render_world_to_screen(ctx, x + 8, y + 92, &sx, &sy);
     render_draw_text_small(ctx, buf, sx, sy, label_color);
 }
 

@@ -1794,13 +1794,13 @@ static int place_differential_pair(Circuit *circuit, float x, float y) {
     label->props.text.font_size = 2;
 
     // VCC power supply - off to the right, so its return can run down the outside edge
-    Component *vcc = add_comp(circuit, COMP_DC_VOLTAGE, x + 280, y - 100, 0);
+    Component *vcc = add_comp(circuit, COMP_DC_VOLTAGE, x + 560, y - 100, 0);
     vcc->props.dc_voltage.voltage = 12.0;
 
     // Collector resistors - RC1 for Q1, RC2 for Q2
     Component *rc1 = add_comp(circuit, COMP_RESISTOR, x + 60, y - 40, 90);
     rc1->props.resistor.resistance = 4700.0;
-    Component *rc2 = add_comp(circuit, COMP_RESISTOR, x + 220, y - 40, 90);
+    Component *rc2 = add_comp(circuit, COMP_RESISTOR, x + 460, y - 40, 90);
     rc2->props.resistor.resistance = 4700.0;
 
     // NPN transistors - both upright, so both read the same way: base left, collector at the
@@ -1809,11 +1809,11 @@ static int place_differential_pair(Circuit *circuit, float x, float y) {
     // emitter at the top - which forced RC2's wire to run down past Q2's own emitter terminal.
     Component *q1 = add_comp(circuit, COMP_NPN_BJT, x + 40, y + 40, 0);
     q1->props.bjt.bf = 100;
-    Component *q2 = add_comp(circuit, COMP_NPN_BJT, x + 200, y + 40, 0);
+    Component *q2 = add_comp(circuit, COMP_NPN_BJT, x + 440, y + 40, 0);
     q2->props.bjt.bf = 100;
 
     // Tail resistor RE - centred between the two emitters, below both bodies
-    Component *re = add_comp(circuit, COMP_RESISTOR, x + 140, y + 120, 90);
+    Component *re = add_comp(circuit, COMP_RESISTOR, x + 260, y + 120, 90);
     re->props.resistor.resistance = 10000.0;
 
     // Ground on the bottom rail
@@ -1826,7 +1826,7 @@ static int place_differential_pair(Circuit *circuit, float x, float y) {
     // Keep the second source and its return between the collectors.
     Component *cin1 = add_comp(circuit, COMP_RESISTOR, x - 60, y + 40, 0);
     cin1->props.resistor.resistance = 1000.0;
-    Component *cin2 = add_comp(circuit, COMP_RESISTOR, x + 140, y + 40, 0);
+    Component *cin2 = add_comp(circuit, COMP_RESISTOR, x + 360, y + 40, 0);
     cin2->props.resistor.resistance = 1000.0;
 
     // AC input sources - DC-biased at 6 V, anti-phase
@@ -1834,7 +1834,7 @@ static int place_differential_pair(Circuit *circuit, float x, float y) {
     vin1->props.ac_voltage.amplitude = 0.01;   // 10 mV each, antiphase: 20 mV differential keeps the pair linear (tanh saturates past ~4 V_T)
     vin1->props.ac_voltage.frequency = 1000.0;
     vin1->props.ac_voltage.offset = 6.0;
-    Component *vin2 = add_comp(circuit, COMP_AC_VOLTAGE, x + 140, y - 60, 0);
+    Component *vin2 = add_comp(circuit, COMP_AC_VOLTAGE, x + 280, y - 60, 0);
     vin2->props.ac_voltage.amplitude = 0.01;
     vin2->props.ac_voltage.frequency = 1000.0;
     vin2->props.ac_voltage.phase = 180.0;
@@ -1980,7 +1980,7 @@ static int place_differential_pair(Circuit *circuit, float x, float y) {
     circuit_add_wire(circuit, circuit_find_or_create_node(circuit, vin1_neg_x, gnd_rail_y, 5.0f), gnd_node);
     vin1->node_ids[1] = gnd_node;
 
-    Component *gnd2 = add_comp(circuit, COMP_GROUND, x + 140, y, 0);
+    Component *gnd2 = add_comp(circuit, COMP_GROUND, x + 280, y, 0);
     connect_terminals(circuit, vin2, 0, cin2, 0);
     connect_terminals(circuit, vin2, 1, gnd2, 0);
     return 12;
@@ -2503,7 +2503,7 @@ static int place_comparator(Circuit *circuit, float x, float y) {
     if (!vcc) return 0;
     vcc->props.dc_voltage.voltage = 10.0;
 
-    Component *vin = add_comp(circuit, COMP_AC_VOLTAGE, x + 80, y - 20, 0);
+    Component *vin = add_comp(circuit, COMP_AC_VOLTAGE, x + 200, y - 20, 0);
     vin->props.ac_voltage.amplitude = 6.0;
     vin->props.ac_voltage.offset = 5.0;
     vin->props.ac_voltage.frequency = 100.0;
@@ -2517,16 +2517,16 @@ static int place_comparator(Circuit *circuit, float x, float y) {
     Component *r2 = add_comp(circuit, COMP_RESISTOR, x, y + 100, 90);
     r2->props.resistor.resistance = 10000.0;
 
-    Component *opamp = add_comp(circuit, COMP_OPAMP, x + 200, y + 40, 0);
+    Component *opamp = add_comp(circuit, COMP_OPAMP, x + 340, y + 40, 0);
 
-    Component *rpu = add_comp(circuit, COMP_RESISTOR, x + 280, y - 20, 90);
+    Component *rpu = add_comp(circuit, COMP_RESISTOR, x + 440, y - 20, 90);
     rpu->props.resistor.resistance = 10000.0;
 
     Component *label = add_comp(circuit, COMP_TEXT, x + 20, y - 160, 0);
     strncpy(label->props.text.text, "Voltage Comparator", sizeof(label->props.text.text)-1);
     label->props.text.font_size = 2;
 
-    Component *vin_gnd = add_comp(circuit, COMP_GROUND, x + 80, y + 40, 0);
+    Component *vin_gnd = add_comp(circuit, COMP_GROUND, x + 200, y + 40, 0);
     int rail = circuit_find_or_create_node(circuit, x, y - 100, 5.0f);
     circuit_add_wire(circuit, create_node_at(circuit, vcc, 0), rail);
     circuit_add_wire(circuit, rail, create_node_at(circuit, r1, 0));
@@ -3523,7 +3523,7 @@ static int place_instr_amp(Circuit *circuit, float x, float y) {
     op2->props.opamp.ideal = true;
 
     // Gain resistor Rg between the two first-stage outputs
-    Component *rg = add_comp(circuit, COMP_RESISTOR, x + 60, y + 20, 90);
+    Component *rg = add_comp(circuit, COMP_RESISTOR, x - 60, y + 20, 90);
     rg->props.resistor.resistance = 1000.0; // Gain = 1 + 2*R/Rg
 
     // Feedback resistors for first stage
@@ -4363,23 +4363,23 @@ static int place_window_comp(Circuit *circuit, float x, float y) {
     // Output goes low if input is outside window
 
     // Input voltage (to be monitored)
-    Component *vin = add_comp(circuit, COMP_DC_VOLTAGE, x + 240, y - 20, 0);
+    Component *vin = add_comp(circuit, COMP_DC_VOLTAGE, x + 300, y - 20, 0);
     if (!vin) return 0;
     vin->props.dc_voltage.voltage = 2.5; // Mid-range
 
-    Component *gnd1 = add_comp(circuit, COMP_GROUND, x + 240, y + 40, 0);
+    Component *gnd1 = add_comp(circuit, COMP_GROUND, x + 300, y + 40, 0);
 
     // Reference voltage supply
-    Component *vref = add_comp(circuit, COMP_DC_VOLTAGE, x + 80, y - 100, 0);
+    Component *vref = add_comp(circuit, COMP_DC_VOLTAGE, x - 60, y - 100, 0);
     vref->props.dc_voltage.voltage = 5.0;
 
-    Component *gnd2 = add_comp(circuit, COMP_GROUND, x + 80, y - 40, 0);
+    Component *gnd2 = add_comp(circuit, COMP_GROUND, x - 60, y - 40, 0);
 
     // Decoupling capacitor for power supply
-    Component *c_dec = add_comp(circuit, COMP_CAPACITOR, x + 120, y - 80, 90);
+    Component *c_dec = add_comp(circuit, COMP_CAPACITOR, x + 20, y - 80, 90);
     c_dec->props.capacitor.capacitance = 0.1e-6;  // 0.1uF decoupling
 
-    Component *gnd_dec = add_comp(circuit, COMP_GROUND, x + 120, y - 20, 0);
+    Component *gnd_dec = add_comp(circuit, COMP_GROUND, x + 20, y - 20, 0);
 
     // Voltage divider for thresholds
     Component *r1 = add_comp(circuit, COMP_RESISTOR, x + 160, y - 140, 90);
@@ -4394,28 +4394,28 @@ static int place_window_comp(Circuit *circuit, float x, float y) {
     Component *gnd3 = add_comp(circuit, COMP_GROUND, x + 160, y + 80, 0);
 
     // High comparator (input > high threshold -> output low)
-    Component *comp_hi = add_comp(circuit, COMP_OPAMP_FLIPPED, x + 340, y - 100, 0);
+    Component *comp_hi = add_comp(circuit, COMP_OPAMP_FLIPPED, x + 440, y - 100, 0);
     comp_hi->props.opamp.ideal = true;
 
     // Low comparator (input < low threshold -> output low)
-    Component *comp_lo = add_comp(circuit, COMP_OPAMP_FLIPPED, x + 340, y + 60, 0);
+    Component *comp_lo = add_comp(circuit, COMP_OPAMP_FLIPPED, x + 440, y + 60, 0);
     comp_lo->props.opamp.ideal = true;
     // Output summing resistors: each comparator drives the LED node through 10k, so the
     // LED only lights when BOTH outputs are high (inside the window). Tying two push-pull
     // op-amp outputs directly together would make them fight.
-    Component *r_hi = add_comp(circuit, COMP_RESISTOR, x + 420, y - 60, 90);
+    Component *r_hi = add_comp(circuit, COMP_RESISTOR, x + 540, y - 60, 90);
     r_hi->props.resistor.resistance = 10000.0;
-    Component *r_lo = add_comp(circuit, COMP_RESISTOR, x + 420, y + 20, 90);
+    Component *r_lo = add_comp(circuit, COMP_RESISTOR, x + 540, y + 20, 90);
     r_lo->props.resistor.resistance = 10000.0;
 
     // Pull-up resistor for output
-    Component *rpu = add_comp(circuit, COMP_RESISTOR, x + 460, y - 60, 90);
+    Component *rpu = add_comp(circuit, COMP_RESISTOR, x + 660, y - 60, 90);
     rpu->props.resistor.resistance = 10000.0;
 
     // LED indicator
-    Component *led = add_comp(circuit, COMP_LED, x + 460, y + 20, 90);
+    Component *led = add_comp(circuit, COMP_LED, x + 660, y + 20, 90);
 
-    Component *gnd4 = add_comp(circuit, COMP_GROUND, x + 460, y + 80, 0);
+    Component *gnd4 = add_comp(circuit, COMP_GROUND, x + 660, y + 80, 0);
 
     // Ground connections
     connect_terminals(circuit, vin, 1, gnd1, 0);
@@ -4463,7 +4463,7 @@ static int place_window_comp(Circuit *circuit, float x, float y) {
     wire_ortho(circuit, r2->node_ids[1], low_turn);
     circuit_add_wire(circuit, low_turn, create_node_at(circuit, comp_lo, 1));
 
-    int input = circuit_find_or_create_node(circuit, x + 280, y - 60, 5.0f);
+    int input = circuit_find_or_create_node(circuit, x + 360, y - 60, 5.0f);
     circuit_add_wire(circuit, create_node_at(circuit, vin, 0), input);
     wire_ortho(circuit, create_node_at(circuit, comp_hi, 1), input);
     wire_ortho(circuit, create_node_at(circuit, comp_lo, 0), input);
@@ -13559,21 +13559,20 @@ static int place_iv_miller(Circuit *circuit, float x, float y) {
         m->node_ids[0] = mg; m->node_ids[1] = md; m->node_ids[2] = ms;
         Component *gs = add_comp(circuit, COMP_GROUND, x + 340, py + 100, 0);
         gs->node_ids[0] = TN(x + 340, py + 80); TW(ms, TN(x + 340, py + 80));
-        Component *rd = vres(circuit, x + 340, py - 80, 2200.0);             // (340,-120)-(340,-40)
-        int rdt = TN(x + 340, py - 120), rdb = TN(x + 340, py - 40);
-        TW(TN(x + 220, py - 160), TN(x + 340, py - 160)); TW(TN(x + 340, py - 160), rdt);
+        Component *rd = vres(circuit, x + 420, py - 80, 2200.0);
+        int rdt = TN(x + 420, py - 120), rdb = TN(x + 420, py - 40);
+        TW(TN(x + 220, py - 160), TN(x + 420, py - 160)); TW(TN(x + 420, py - 160), rdt);
         rd->node_ids[0] = rdt; rd->node_ids[1] = rdb;
 
         if (cgd[k] > 0) {
-            // A short gate-drain link below the load resistor.
-            Component *cm = add_comp(circuit, COMP_CAPACITOR, x + 300, py - 20, 0);
+            // A short gate-drain link beside the load resistor.
+            Component *cm = add_comp(circuit, COMP_CAPACITOR, x + 300, py - 80, 0);
             cm->props.capacitor.capacitance = cgd[k];
             int tap = create_node_at(circuit, cm, 1);
             TW(gtap, create_node_at(circuit, cm, 0));
-            TW(rdb, tap); TW(tap, md);
-        } else {
-            TW(rdb, md);
+            TW(tap, md);
         }
+        wire_ortho(circuit, md, rdb);
         add_label(circuit, x + 480, py + 20, tag[k]);
     }
     add_label(circuit, x - 40, y - 300, "THE MILLER EFFECT: two identical common-source stages driven at 1 MHz. The second has a 10 pF C_gd");
@@ -15730,12 +15729,20 @@ static int place_sevenseg_test(Circuit *circuit, float x, float y) {
 static Component *digit_block(Circuit *circuit, Component *cnt, int *reset_tap) {
     float x = cnt->x, y = cnt->y;
     Component *dec = add_comp(circuit, COMP_BCD_DECODER, x + 160, y, 0);
-    Component *disp = add_comp(circuit, COMP_7SEG_DISPLAY, x + 320, y, 0);
-    if (!dec || !disp) return NULL;
+    if (!dec) return NULL;
     dec->props.bcd_decoder.active_low = false;
     dec->props.bcd_decoder.top_bit = cnt->props.counter.top_bit;
+
+    // Adding a component creates a node at every pin. Select the package
+    // first so that the unused DIP pin locations never become junction dots.
+    Component *disp = component_create(COMP_7SEG_DISPLAY, x + 320, y);
+    if (!disp) return NULL;
     disp->props.seven_seg.common_cathode = true;
     disp->props.seven_seg.inline_inputs = true;
+    if (circuit_add_component(circuit, disp) < 0) {
+        component_free(disp);
+        return NULL;
+    }
 
     for (int b = 0; b < 4; b++) {
         if (reset_tap && b == cnt->props.counter.top_bit) {
