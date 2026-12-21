@@ -101,6 +101,17 @@ def cli_test(exe):
     cases = [
         ("mixed-case nets", "V1 Rail 0 DC 10\nR1 rail mid 1k\nR2 MID 0 1k\n", True),
         ("AC current offset", "I1 0 n SIN(3m 100m 60)\nR1 n 0 100\n", True),
+        ("two isolated drivers", "V1 a 0 DC 1 AC 0.2\nV2 b 0 DC 2\n"
+         "Xd1 a out1 a 0 LINE_DRIVER\nXd2 b out2 b 0 LINE_DRIVER\n"
+         "R1 out1 0 25\nR2 out2 0 25\n", True),
+        ("neutral DAC", ".option neutral_plates\nV1 ref 0 DC 3\n"
+         "C1 ref top 2p\nC2 top 0 1p\nXcmp top ref out OPAMP\n", True),
+        ("explicit zero charge", "C1 n 0 10u IC=0\nI1 n 0 DC 1m\n", True),
+        ("coupled forward reference", "K1 l1 L2 0.9\nV1 input 0 DC 1\nR1 input a 100\n"
+         "L1 a 0 1m\nL2 b 0 2m\nR2 b 0 20\n", True),
+        ("reused winding", "K1 L1 L2 0.8\nK2 L2 L3 0.7\n"
+         "L1 a 0 1m\nL2 b 0 2m\nL3 c 0 1m\n", False),
+        ("bad model arity", "X1 a b 0 LINE_DRIVER\n", False),
         ("missing ground", "R1 a b 1k\n", False),
         ("overdriven diode", "V1 n 0 DC 2\nD1 n 0 1N4148\n", False),
         ("clamped BJT", "V1 b 0 DC 1.2\nV2 c 0 DC 0.1\nQ1 c b 0 2N3904\n", False),
@@ -127,6 +138,18 @@ def cli_test(exe):
             row = classify(output, result.returncode)
             ok = ((row["status"] == "solution") == accepted and
                   (result.returncode == 0) == accepted)
+            expected = {"two isolated drivers": {"out1": .5, "out2": 1.0},
+                        "neutral DAC": {"top": 2}, "explicit zero charge": {"n": 0}}
+            if accepted and name in expected:
+                for net, value in expected[name].items():
+                    v = re.search(r"^\s+" + net + r"\s+(\S+) V", output, re.M)
+                    ok = ok and v is not None and abs(float(v[1]) - value) < .0001
+            if name in ("two isolated drivers", "coupled forward reference"):
+                ok = ok and not row["skipped"] and "functional model" in output
+            if name == "grounded-input two-stage opamp":
+                trace = subprocess.run([str(Path(exe).resolve()), "--netlist-trace", str(path), ".001", "40"],
+                                       cwd=scratch, capture_output=True, timeout=30)
+                ok = ok and trace.returncode != 0 and b"IMPLAUSIBLE" in trace.stdout
             if name == "AC current offset":
                 current = re.search(r"^\s+I1\s+(\S+) A through it", output, re.M)
                 ok = ok and current is not None and abs(float(current[1]) - .003) < 1e-9

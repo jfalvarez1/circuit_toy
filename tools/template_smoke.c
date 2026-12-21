@@ -714,6 +714,19 @@ static int netlist_trace(const char *path, double t_stop, int npoints) {
         circuit_free(c);
         return 1;
     }
+    // Apply the same gross current check as --netlist-solve before
+    // presenting a plausible-looking transient from an impossible bias.
+    simulation_update_flow_display(sim);
+    for (int i = 0; i < c->num_components; i++) {
+        Component *p = c->components[i];
+        if (p && p->num_terminals >= 2 && fabs(p->terminal_current[0]) > 1e3) {
+            printf("netlist-trace: IMPLAUSIBLE initial current through %s: %.4g A\n",
+                   p->label, p->terminal_current[0]);
+            simulation_free(sim);
+            circuit_free(c);
+            return 1;
+        }
+    }
     printf("netlist-trace: %s: %d parts, %d nodes, dt = %.4g s, to %.4g s\n",
            path, placed, c->num_nodes, dt, t_stop);
     printf("  LOSSLESS line model: no skin effect, dielectric loss or dispersion. Overshoot and\n"

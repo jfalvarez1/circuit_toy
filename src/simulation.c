@@ -647,6 +647,41 @@ static bool simulation_detect_excessive_current(Simulation *sim) {
     return sim->has_short_circuit;
 }
 
+/* A floating DAC plate has a conserved charge, not a DC leakage path.
+   Only when requested, set sum(C * (Vplate - Vother)) = 0 on the isolated
+   plate row. Do not load the driven bottom plates. Recheck connectivity
+   on every solve so editing the circuit can remove the constraint. */
+static void stamp_neutral_plates(Circuit *c, Matrix *A) {
+    double totals[MAX_NODES] = {0};
+    for (int i = 0; i < c->num_components; i++) {
+        Component *p = c->components[i];
+        for (int j = 0; j < p->num_terminals; j++) {
+            int id = p->node_ids[j];
+            if (id < 0 || id >= MAX_NODES) continue;
+            int node = c->node_map[id];
+            if (node <= 0 || node >= MAX_NODES || totals[node] < 0) continue;
+            if (p->type == COMP_OPAMP && j < 2) continue;
+            if (p->type == COMP_CAPACITOR && p->props.capacitor.neutral_plates &&
+                p->props.capacitor.ideal && !p->props.capacitor.force_zero &&
+                p->props.capacitor.voltage == 0 && p->props.capacitor.capacitance > 0)
+                totals[node] += p->props.capacitor.capacitance;
+            else
+                totals[node] = -1;
+        }
+    }
+    for (int i = 0; i < c->num_components; i++) {
+        Component *p = c->components[i];
+        if (p->type != COMP_CAPACITOR || !p->props.capacitor.neutral_plates) continue;
+        for (int j = 0; j < 2; j++) {
+            int a = c->node_map[p->node_ids[j]], b = c->node_map[p->node_ids[1-j]];
+            if (a <= 0 || a >= MAX_NODES || totals[a] <= 0 || a == b) continue;
+            double w = p->props.capacitor.capacitance / totals[a];
+            matrix_add(A, a-1, a-1, w);
+            if (b > 0) matrix_add(A, a-1, b-1, -w);
+        }
+    }
+}
+
 bool simulation_dc_analysis(Simulation *sim) {
     if (!sim || !sim->circuit) {
         simulation_set_error(sim, "No circuit");
@@ -742,6 +777,11 @@ bool simulation_dc_analysis(Simulation *sim) {
     bool converged = false;
     double start_leak = 0;
     int dc_limit = MAX_ITERATIONS;
+    bool neutral_plates = false;
+    for (int i = 0; i < circuit->num_components; i++) {
+        Component *p = circuit->components[i];
+        if (p->type == COMP_CAPACITOR && p->props.capacitor.neutral_plates) neutral_plates = true;
+    }
 
     for (int iter = 0; iter < dc_limit; iter++) {
         Matrix *A = matrix_create(matrix_size, matrix_size);
@@ -775,6 +815,8 @@ bool simulation_dc_analysis(Simulation *sim) {
                            circuit->node_map, num_nodes,
                            0, prev_sol, dc_dt);
         }
+
+        if (neutral_plates) stamp_neutral_plates(circuit, A);
 
         // Add GMIN (minimum conductance) from each node to ground
         // This stabilizes floating nodes and prevents singular matrices
@@ -880,6 +922,7 @@ bool simulation_dc_analysis(Simulation *sim) {
             for (int i = 0; i < circuit->num_components; i++)
                 component_stamp(circuit->components[i], A, b, circuit->node_map, num_nodes,
                                 0, solution, dc_dt);
+            if (neutral_plates) stamp_neutral_plates(circuit, A);
             for (int i = 0; i < num_nodes; i++) matrix_add(A, i, i, GMIN);
             for (int r = 0; r < num_nodes; r++) {          /* node rows: these are Kirchhoff */
                 double acc = 0.0;
@@ -990,7 +1033,8 @@ bool simulation_dc_analysis(Simulation *sim) {
             int b_ = (cc_->type == COMP_TOROID) ? 0 : circuit->node_map[cc_->node_ids[1]];
             double ic_ = (cc_->type == COMP_CAPACITOR)      ? cc_->props.capacitor.voltage :
                          (cc_->type == COMP_CAPACITOR_ELEC) ? cc_->props.capacitor_elec.voltage : 0.0;
-            cc_->cap_vc = (ic_ != 0.0) ? ic_
+            bool force_zero = cc_->type == COMP_CAPACITOR && cc_->props.capacitor.force_zero;
+            cc_->cap_vc = (ic_ != 0.0 || force_zero) ? ic_
                         : ((a_ > 0) ? vector_get(solution, a_ - 1) : 0) - ((b_ > 0) ? vector_get(solution, b_ - 1) : 0);
         }
         circuit->components[i]->trap_i_prev = 0.0;

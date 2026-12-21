@@ -94,12 +94,15 @@ static void nl_set_net(Circuit *c, Component *p, int term, const char *net) {
     snprintf(n->name, NET_NAME_MAX, "%s", nl_is_ground(net) ? "0" : net);
 }
 
-int netlist_build(Circuit *circuit, const char *text, char *err, size_t err_size) {
+#include "netlist_models.h"
+
+static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_size) {
     if (err && err_size) err[0] = 0;
     if (!circuit || !text) return -1;
 
     int placed = 0, skipped = 0, needs_ground = 0, approx = 0;
     bool electrical_only = false;
+    bool cold_start = false, neutral_plates = false;
     char first_bad[64] = "";
     char first_approx[64] = "";
     /* below anything already on the sheet, so a paste does not land on top of it */
@@ -120,6 +123,10 @@ int netlist_build(Circuit *circuit, const char *text, char *err, size_t err_size
             while (len && isspace((unsigned char)start[len - 1])) len--;
             if (len == strlen(".option electrical_only") &&
                 !_strnicmp(start, ".option electrical_only", len)) electrical_only = true;
+            if (len == strlen(".option cold_start") &&
+                !_strnicmp(start, ".option cold_start", len)) cold_start = true;
+            if (len == strlen(".option neutral_plates") &&
+                !_strnicmp(start, ".option neutral_plates", len)) neutral_plates = true;
             continue;
         }
         if (len >= sizeof line) {
@@ -178,6 +185,12 @@ int netlist_build(Circuit *circuit, const char *text, char *err, size_t err_size
                course writes them in and the order the commented E fallback beside each X line
                confirms. Rails come from the part: +/-15 V, because the netlist does not say. */
             case 'X':
+                if (nt == 5 && !_stricmp(tok[4], "LDO_REGULATOR")) { ty = COMP_7805; nnodes = 3; break; }
+                if (nt == 5 && !_stricmp(tok[4], "NPN_SWITCH")) { ty = COMP_ANALOG_SWITCH; nnodes = 3; break; }
+                if (nt == 6 && !_stricmp(tok[4], "XOR_GATE") &&
+                    nl_value(tok[5], &param) && param > 0 && isfinite(param)) {
+                    ty = COMP_XOR_GATE; nnodes = 3; break;
+                }
                 if (nt == 5 && !_stricmp(tok[4], "SR_LATCH")) { ty = COMP_SR_LATCH; nnodes = 3; break; }
                 if (nt == 7 && !_stricmp(tok[5], "SHIFT2") &&
                     nl_value(tok[6], &param) && isfinite(param) && param > 0) {
@@ -292,7 +305,14 @@ int netlist_build(Circuit *circuit, const char *text, char *err, size_t err_size
         if (circuit_add_component(circuit, p) < 0) { component_free(p); skipped++; continue; }
         snprintf(p->label, sizeof p->label, "%s", tok[0]);
 
-        if (ty == COMP_TRANSFORMER) {
+        if (ty == COMP_7805) {
+            p->props.dc_voltage.voltage = 3.3;
+        } else if (ty == COMP_ANALOG_SWITCH && !_stricmp(tok[4], "NPN_SWITCH")) {
+            p->props.analog_switch.r_on = 10;
+        } else if (ty == COMP_XOR_GATE && param > 0) {
+            p->props.logic_gate.v_high = param;
+            p->props.logic_gate.v_threshold = param * 0.5;
+        } else if (ty == COMP_TRANSFORMER) {
             p->props.transformer.ideal = true;
             p->props.transformer.turns_ratio = param;
         } else if (ty == COMP_SHIFT_REG) {
@@ -303,6 +323,7 @@ int netlist_build(Circuit *circuit, const char *text, char *err, size_t err_size
             p->props.ac_voltage.hz_per_volt = gain;
         } else if (ty == COMP_CAPACITOR) {
             p->props.capacitor.voltage = param;
+            p->props.capacitor.force_zero = nt == 6 && !_stricmp(tok[4], "IC") && param == 0;
         }
         if (open_drain || power_switch) {
             p->props.analog_switch.r_on = open_drain ? 10.0 : 1e-3;
@@ -551,7 +572,8 @@ int netlist_build(Circuit *circuit, const char *text, char *err, size_t err_size
                     p->props.pwl_source.num_points = np;
                     p->props.pwl_source.repeat = false;
                     p->props.pwl_source.repeat_period = 0;
-                } else if (!_stricmp(w, "AC") && nt > 4) {
+                } else if ((!_stricmp(w, "AC") && nt > 4) ||
+                           (wave == 5 && nt >= 7 && !_stricmp(tok[5], "AC"))) {
                     /* "VIN in 0 AC 1" is a small-signal drive, not a 1 V battery.
                      *
                      * SPICE gives it a DC value of zero and an AC magnitude for .AC to use, and
@@ -571,9 +593,10 @@ int netlist_build(Circuit *circuit, const char *text, char *err, size_t err_size
                     snprintf(p->label, sizeof p->label, "%s", tok[0]);
                     nl_set_net(circuit, p, 0, tok[1]); nl_set_net(circuit, p, 1, tok[2]);
                     double mag = 0;
-                    nl_value(tok[4], &mag);
+                    nl_value(tok[wave + 1], &mag);
                     p->props.ac_voltage.amplitude = mag;
                     p->props.ac_voltage.offset = 0;
+                    if (wave == 5) nl_value(tok[4], &p->props.ac_voltage.offset);
                 } else {
                     const char *val = !_stricmp(w, "DC") ? (nt > 4 ? tok[4] : NULL) : w;
                     if (nl_value(val, &v)) p->props.dc_voltage.voltage = v;
@@ -610,6 +633,14 @@ int netlist_build(Circuit *circuit, const char *text, char *err, size_t err_size
     if (electrical_only)
         for (int i = circuit->num_components - placed; i < circuit->num_components; i++)
             circuit->components[i]->thermal.max_temperature = 0;
+    if (cold_start || neutral_plates) {
+        for (int i = circuit->num_components - placed; i < circuit->num_components; i++) {
+            Component *p = circuit->components[i];
+            if (p->type != COMP_CAPACITOR) continue;
+            p->props.capacitor.neutral_plates = neutral_plates;
+            if (cold_start && p->props.capacitor.voltage == 0) p->props.capacitor.force_zero = true;
+        }
+    }
     circuit->topology_dirty = true;
     if (err && err_size) {
         int w = 0;
@@ -625,6 +656,24 @@ int netlist_build(Circuit *circuit, const char *text, char *err, size_t err_size
                      approx, approx == 1 ? "" : "s", first_approx);
     }
     return placed ? placed : -1;
+}
+
+int netlist_build(Circuit *circuit, const char *text, char *err, size_t err_size) {
+    if (!circuit || !text) return -1;
+    NetText b = {0};
+    int expanded = 0;
+    if (!nl_expand_models(circuit, text, &b, &expanded)) {
+        free(b.data);
+        if (err && err_size) snprintf(err, err_size, "model expansion failed or winding reused");
+        return -1;
+    }
+    int n = nl_place(circuit, expanded ? b.data : text, err, err_size);
+    if (expanded && err && err_size && strlen(err) < err_size) {
+        size_t len = strlen(err);
+        snprintf(err + len, err_size - len, ", %d functional model(s)", expanded);
+    }
+    free(b.data);
+    return n;
 }
 
 int netlist_build_file(Circuit *circuit, const char *path, char *err, size_t err_size) {

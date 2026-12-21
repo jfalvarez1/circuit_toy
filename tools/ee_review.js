@@ -39,6 +39,84 @@ function emit([ref, what, value, connect]) {
     return spice.emit(row);
 }
 
+// Preserve data the shared writer currently drops. These rules operate on
+// connection grammar and device descriptions, never on lesson numbers.
+function direct(row, parts) {
+    const [ref, what, value, connect] = row;
+    const result = emit([ref, what, value.replace(/\u2212/g, '-'), connect]);
+    if (!result.lines.length) return result;
+    const tokens = result.lines[0].split(/\s+/);
+    const set = s => { result.lines[0] = s; };
+    const x = pins => [tokens[0], ...pins, tokens.at(-1)].join(' ');
+    const initial = /\binitial condition\s+([-+.\d]+)\s*V\b/i.exec(value);
+    if (/^Capacitor$/i.test(what) && initial)
+        set(result.lines[0] + ' IC=' + initial[1]);
+    if (/^Voltage source$/i.test(what)) {
+        const bias = /^([-+.\d]+)\s*V DC,\s*AC\b/i.exec(value);
+        if (bias && tokens[3] === 'AC')
+            set([...tokens.slice(0,3), 'DC', bias[1], ...tokens.slice(3)].join(' '));
+        const pulse = /^pulse .*?\brise\s+([\d.]+\s*[munp]?)s,\s*duration\s+([\d.]+\s*[munp]?)s$/i.exec(value);
+        if (pulse && tokens[3].startsWith('PULSE(')) {
+            const [rise,width] = pulse.slice(1).map(s => N.magnitude(s));
+            // A single surge. No repeat before the stated experiment ends.
+            set([...tokens.slice(0,6), rise, rise, width, '1)'].join(' '));
+        }
+    }
+    if (/^SR Latch$/i.test(what)) {
+        const [,s,r,q] = /^S input\s+(\w+)\s*,\s*reset\s+(\w+)\s*,\s*output\s+(\w+)$/i.exec(connect);
+        set(x([s,r,q]));
+    }
+    if (/^DPDT Switch$/i.test(what)) {
+        const pins = connect.replace(/^pins\s+/i,'').split(/\s*,\s*/).map(p => N.isGround(p) ? '0' : p);
+        if (pins.length !== 5 || !pins.every(p => /^\w+$/.test(p))) throw Error('Check DPDT contacts ' + ref);
+        set(x(pins));
+    }
+    if (/^XOR Gate$/i.test(what)) {
+        const [,a,b,out] = /^inputs\s+(\w+)\s+and\s+(\w+)\s*,\s*output\s+(\w+)$/i.exec(connect);
+        const source = parts.find(p => /^Voltage source$/i.test(p[1]) && N.terminals(p[3]).nodes[0] === a);
+        const levels = source && /^pulse\s+0\s*V\s+to\s+([\d.]+)\s*V/i.exec(source[2]);
+        set(x([a,b,out]) + (levels ? ' ' + levels[1] : ''));
+    }
+    if (/^VCO$/i.test(what)) {
+        const [,ctl,out] = /^control\s+(\w+)\s*,\s*output\s+(\w+)$/i.exec(connect);
+        const [,base,slope] = /^([\d.]+) MHz at 0 V,\s*([\d.]+) MHz\/V$/i.exec(value);
+        set(x([ctl,out,'0']) + ' ' + base + 'MEG ' + slope + 'MEG');
+    }
+    // Named switching models supply device parameters when the author
+    // specifies the MOSFET class but no geometry.
+    if (tokens[4] === 'NMOS' && !/\bW\s*=/i.test(value)) {
+        if (/low Rds/i.test(what)) set([...tokens.slice(0,4), 'POWER_NMOS'].join(' '));
+        if (/logic level/i.test(value)) set([...tokens.slice(0,4), 'IRLZ44N'].join(' '));
+    }
+    if (tokens[4] === 'PMOS' && /^PMOS$/i.test(value) && parts.some(p =>
+        /protection IC/i.test(p[1]) && p[3].split(/\s*,\s*/).slice(2,4).includes(tokens[2])))
+        set([...tokens.slice(0,4), 'POWER_PMOS'].join(' '));
+    if (tokens.at(-1) === 'PWM_DRIVEN_SWITCH' && tokens[4] === '0')
+        set([...tokens.slice(0,-1), 'PWM_POWER_SWITCH'].join(' '));
+    // Seed each lossless line at its driver's common mode before the
+    // first propagating edge. An explicit line initial voltage wins.
+    if (/^T/i.test(tokens[0]) && tokens.length === 5) {
+        for (const part of parts.filter(p => /^Block /i.test(p[1]))) {
+            const [, ...nets] = emit(part).lines[0].split(/\s+/);
+            const model = nets.pop();
+            const [first, supply] = {RS_485_DRIVER: [2,5], CAN_TRANSCEIVER: [2,4],
+                                     LVDS_DRIVER: [1,3]}[model] || [];
+            if (first === undefined || !nets.slice(first, first+2).includes(tokens[1])) continue;
+            const rail = parts.find(p => /^Voltage source$/i.test(p[1]) &&
+                N.terminals(p[3]).nodes[0] === nets[supply] && /^[.\d]+\s*V DC$/i.test(p[2]));
+            if (rail) set(result.lines[0] + ' IC=' + (model === 'LVDS_DRIVER' ? 1.2 : parseFloat(rail[2])/2));
+            break;
+        }
+    }
+    return result;
+}
+
+// Transient setup, separate from the circuit. No stimulus or feedback changes.
+const startup = {
+    m08l07: 'cold_start', 'm13l01-3': 'cold_start', m17l02: 'cold_start',
+    m17l17: 'neutral_plates', m22l04: 'electrical_only',
+};
+
 function variants(rows) {
     // A pulse and a sweep drive on the same two terminals are alternative experiments.
     // Split only this unambiguous pair. Never combine or remove other voltage sources.
@@ -68,7 +146,7 @@ for (const file of N.walk(lessons, []).sort()) {
             const id = tableId + suffix;
             const lines = [], gaps = [], refs = new Set();
             for (const row of parts) {
-                const result = emit(row);
+                const result = mode ? emit(row) : direct(row, parts);
                 for (const line of result.lines) {
                     if (line.startsWith('*')) continue;
                     const ref = line.split(/\s/)[0].toLowerCase();
@@ -84,6 +162,14 @@ for (const file of N.walk(lessons, []).sort()) {
             if (lines.length !== parts.length) gaps.push('Check element count against the lesson');
             const {notes, elements} = mode ? require('./ee_labs')(id, lines, parts, N.magnitude)
                                            : {notes: [], elements: lines};
+            if (!mode) {
+                const scope = require('./ee_labs').scopes[id];
+                if (startup[id]) elements.push('.option ' + startup[id]);
+                // Bare AC magnitudes use the simulator's 60 Hz preview tone.
+                if (scope && id !== 'm05l11-5')
+                    elements.push('.scope ' + (['m12l14','m22l05'].includes(id)
+                        ? scope.replace(/^\S+/, '33.333333m') : scope));
+            }
             const body = ['* ' + id + ' ' + title, '* ' + source + ' table ' + (i + 1),
                 ...notes.map(n => '* LAB: ' + n), ...gaps.map(g => '* UNSUPPORTED: ' + g),
                 ...elements, '.end', ''].join('\n');

@@ -3579,7 +3579,7 @@ CapCompanion component_cap_companion(const Component *comp, double dt, bool tran
        believes 24 V while the node sits at 0, and the branch current that implies is enormous. */
     double ic = (comp->type == COMP_CAPACITOR)      ? comp->props.capacitor.voltage :
                 (comp->type == COMP_CAPACITOR_ELEC) ? comp->props.capacitor_elec.voltage : 0.0;
-    if (!trans && ic != 0.0) {
+    if (!trans && (ic != 0.0 || (comp->type == COMP_CAPACITOR && comp->props.capacitor.force_zero))) {
         cc.G = 1000.0;                        /* 1 mohm: stiff enough to hold it, soft enough to solve */
         cc.Ieq = cc.G * ic;
         cc.Geq = cc.G; cc.K = 0; cc.G_leak = 0;
@@ -6366,8 +6366,10 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             // 7805: Fixed 5V voltage regulator
             // Requires minimum ~7V input (2V dropout)
             // Terminals: IN(0), OUT(1), GND(2)
-            double v_reg = 5.0;       // Regulated output voltage
-            double v_dropout = 2.0;   // Minimum IN-OUT voltage
+            // The imported LDO uses the same tracking model with a lower
+            // setpoint and dropout. Existing 7805s retain their default.
+            double v_reg = comp->props.dc_voltage.voltage == 3.3 ? 3.3 : 5.0;
+            double v_dropout = v_reg == 3.3 ? 0.2 : 2.0;
             double r_out = 0.1;       // Low output impedance
             double G_out = 1.0 / r_out;
             double G_in = 1e-9;       // Input draws very little current at no load

@@ -84,6 +84,8 @@ typedef union {
         double v_half;          // DC bias at which the capacitance has halved (0 = no bias loss,
                                 // which is right for C0G/NP0; a 6.3 V X5R halves near 2 V)
         bool ideal;             // Ideal mode (no parasitics)
+        bool force_zero;        // Explicit zero initial voltage instead of free DC bias
+        bool neutral_plates;    // Start isolated conductor at zero net charge
     } capacitor;
 
     // Electrolytic Capacitor

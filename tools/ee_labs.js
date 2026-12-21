@@ -242,3 +242,4 @@ function prepare(id, lines, rows, magnitude) {
     return {notes, elements: [...parts.values()]};
 }
 module.exports = prepare;
+module.exports.scopes = scopes;
