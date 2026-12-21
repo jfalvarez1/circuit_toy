@@ -1049,22 +1049,21 @@ static int netlist_solve(const char *path) {
  * What the 555 had was emptier than that: its pin coordinates held no node and no wire end at
  * all, so there was nothing on the canvas to read as a connection.
  *
- * A ratchet rather than a pass/fail, pinned at the number standing when it was written. Closing
- * one of these is free; adding one fails the battery.
+ * Blink's 13 spare inputs are verified separately in --conn-test and --mcu-test.
+ * Every other terminal must visibly meet a wire or another terminal.
  */
-/* Keep counting the raw drawing gaps, including Blink's 13 unused inputs.
-   --conn-test checks which pins are electrically unconnected. */
-#define PIN_GAP_BASELINE 33
+enum { BLINK_D13_PIN = 11 };  /* GPIO terminals start at D2. */
 static int pin_test(void) {
-    int total = 0, gaps = 0, worst_seen = 0;
-    char worst_name[128] = "";
+    int total = 0, gaps = 0, spare = 0;
     for (int t = 1; t < CIRCUIT_TYPE_COUNT; t++) {
         const CircuitTemplateInfo *ti = circuit_template_get_info((CircuitTemplateType)t);
         Circuit *c = circuit_create();
         if (!c) return 1;
-        if (circuit_place_template(c, (CircuitTemplateType)t, 0, 0) <= 0) { circuit_free(c); continue; }
+        if (circuit_place_template(c, (CircuitTemplateType)t, 0, 0) <= 0) {
+            circuit_free(c);
+            return 1;
+        }
         total++;
-        int here = 0;
         for (int k = 0; k < c->num_components; k++) {
             Component *p = c->components[k];
             if (!p || p->type == COMP_LABEL) continue;
@@ -1095,28 +1094,22 @@ static int pin_test(void) {
                     }
                 }
                 if (!drawn) {
-                    here++;
-                    if (here == 1)
-                        printf("[NOTE] pin   %-34s %s pin %d has nothing drawn at it\n",
-                               ti ? ti->name : "?", p->label[0] ? p->label : "?", i);
+                    if (t == CIRCUIT_MCU_BLINK && p->type == COMP_MCU &&
+                        i < MCU_GND_PIN && i != BLINK_D13_PIN) {
+                        spare++;
+                        continue;
+                    }
+                    gaps++;
+                    printf("[FAIL] pin   %-34s %s pin %d at (%.0f,%.0f) lacks a drawn connection\n",
+                           ti ? ti->name : "?", p->label[0] ? p->label : "?", i, tx, ty);
                 }
             }
         }
-        if (here > worst_seen) { worst_seen = here; snprintf(worst_name, sizeof worst_name, "%s", ti ? ti->name : "?"); }
-        gaps += here;
         circuit_free(c);
     }
-    printf("pin-test: %d templates, %d terminals with nothing drawn at them", total, gaps);
-    if (worst_seen) printf(" (worst %s, %d)", worst_name, worst_seen);
-    printf("\n");
-    if (gaps > PIN_GAP_BASELINE) {
-        printf("[FAIL] pin-test: %d, up from the pinned %d. A terminal with no wire on it and no\n",
-               gaps, PIN_GAP_BASELINE);
-        printf("       other terminal against it is joined by nothing the reader can see - that is\n");
-        printf("       how the 555 block shipped connected only in the netlist.\n");
-        return 1;
-    }
-    return 0;
+    printf("pin-test: %d templates, %d missing drawn connections, %d spare inputs\n",
+           total, gaps, spare);
+    return gaps != 0;
 }
 
 /*
@@ -2735,8 +2728,6 @@ static int file_test(const char *filter) {
     printf("\nfile-test: %d templates saved and loaded back, %d failed\n", total, fails);
     return fails;
 }
-
-enum { BLINK_D13_PIN = 11 };  /* GPIO terminals start at D2. */
 
 /* A follower can tie two of its own pins together, so skip only the pin
    being checked. Probes alone are not terminals. */

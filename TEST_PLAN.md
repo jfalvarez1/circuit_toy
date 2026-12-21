@@ -567,6 +567,7 @@ Three checks were tightened after the Hartley/Colpitts report and a ground-under
 | 3.19.1e | `[x]` `--mcu-test` | Over four 100 Hz cycles Blink drives only D13. The pin and LED anode alternate between 0 V and about 4.69 V and 1.95 V respectively. |
 | 3.19.1f | `[x]` `--ee-test` and `--probe-audit` | The strain bridge and two DACs have high-impedance output test points. Expect 1.2438 V at `out`, 3.125 V at `vout` and 1.3889 V at `buf`. The bridge has one trace for each of `vplus`, `vminus`, `out` and `IN`. |
 | 3.19.1g | `[x]` Run `--conn-test` on modified copies | Removing the D13 wire, removing the ground wire, driving D2 or joining two spare pins each fails the check. The templates from `850dd2b` fail on three output pins. |
+| 3.19.1h | `[x]` `--pin-test` and `--probe-audit` | All 211 templates have visible connections at every required pin. The seven repaired templates retain the minimum, maximum and mean readings for all 16 probes. The Buck Converter shows about 38 mV peak-to-peak ripple, close to the ideal 36 mV estimate. |
 | 3.19.2 | `[ ]` **Automated:** `--osc-test` frequency tolerance | Was ±25 %, which let a Hartley running 10 % fast pass. Now **±5 %**, and it immediately caught the Phase Shift oscillator (−8 % from loading) and the Hartley (+6 %); both expectations are now the measured values with the physical reason documented on the canvas. |
 | 3.19.3 | `[ ]` **Automated:** `--osc-test` waveform shape | New: AC rms ÷ peak-to-peak over the **settled quarter** of the run — 0.354 sine, 0.5 square, 0.289 triangle, ±12 %. Nothing previously checked shape, so a clipped or notched "sine" passed as long as it crossed its mean. Colpitts 0.355, Clapp 0.339, Hartley 0.370, Ring 0.471, Tri/Square 0.299. |
 | 3.19.4 | `[ ]` LC oscillators on screen | Colpitts / Hartley / Clapp swing about a 12 V rail and were being clipped by the top of the graticule; all three now preset **AC coupling** so the tank waveform is centred and complete. |
@@ -1151,7 +1152,7 @@ series chain while looking perfectly wired, because the four dots sat on the lin
 
 | # | Check | Expected |
 |---|-------|----------|
-| 3.53.1 | `[x]` `--wire-test` | 211 templates, 3,418 wires, zero false junctions and zero loose ends |
+| 3.53.1 | `[x]` `--wire-test` | 211 templates, 3,429 wires, zero false junctions and zero loose ends |
 | 3.53.2 | `[ ]` A node on a wire that IS on the same net | not reported. The drawing is telling the truth |
 | 3.53.3 | `[ ]` A net-name join with no wire drawn | not a loose end. That is what a net name is for |
 | 3.53.4 | `[x]` Put the cascode clamp back on a mid-wire point in a test copy | The check fails with one false junction and one loose end. |
@@ -1313,7 +1314,7 @@ not built. The cold junction had no analogue anywhere in the set, and now does.
 | 3.49.4 | `[ ]` Read `IN` | 11.00 mV = 40 uV x (300 - 25) |
 | 3.49.5 | `[ ]` **Mutation:** negate the compensation source | comp reads 1.000 V - 250 C. The error *doubles*, and `--ee-test` fails on two rows |
 | 3.49.6 | `[ ]` `--ee-test` | 16 values over four templates, 0 off |
-| 3.49.7 | `[x]` `--pin-test` | At most 33 terminals without a drawn connection, including Blink's 13 spare inputs. |
+| 3.49.7 | `[x]` `--pin-test` | Zero missing drawn connections. Blink's 13 spare inputs are reported separately. |
 | 3.49.8 | `[ ]` **Automated:** the battery | `bash tools/run_audits.sh` - 76 suites, 0 failed |
 
 **Rotation 90 does not stand a source upright - it lays it down.** A DC source is already
@@ -1417,9 +1418,9 @@ pinout a 555 is drawn with, and the three left pins are ordered by the HEIGHT of
 connect to so their wires do not cross each other.
 
 `--pin-test` checks for a wire end or another terminal at the visible pin. A lone node
-appears as a dot and counts as a drawing gap. The original ceiling of 68 has fallen to
-33, including 13 intentionally unused inputs on Blink. `--conn-test` separately checks
-the electrical connections. A terminal can share a net while lacking a visible wire.
+appears as a dot and counts as a drawing gap. Any gap fails the test except for the
+13 intentionally unused inputs on Blink. `--conn-test` separately checks the electrical
+connections. A terminal can share a net while lacking a visible wire.
 
 **The LM317 computed `Vout = Vadj + 1.25` from the previous iterate and stamped all of it into
 `b`.** With no Jacobian entry for the ADJ dependence, Newton has no derivative for the feedback

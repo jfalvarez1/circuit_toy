@@ -296,7 +296,7 @@ static const CircuitTemplateInfo template_info[] = {
     [CIRCUIT_CMOS_TGATE] = {"Transmission Gate", "TGate", "Complementary pair vs a lone NMOS pass transistor", TG_DIGITAL},
     [CIRCUIT_XY_LISSAJOUS] = {"Lissajous Figures", "Lissa", "Two sines into X-Y: the figure counts the frequency ratio", TG_BASICS},
     [CIRCUIT_XY_PLOTTER] = {"X-Y Plotter (upload)", "XYplt", "Replay a file of coordinates through two arb sources", TG_BASICS},
-    [CIRCUIT_HW_BUCK] = {"Buck Converter", "Buck", "Vout = D Vin: 12 V to 6 V at 100 kHz", TG_HARDWARE},
+    [CIRCUIT_HW_BUCK] = {"Buck Converter", "Buck", "12 V input at 100 kHz, 6 V ideal and about 5.44 V simulated", TG_HARDWARE},
     [CIRCUIT_HW_BOOST] = {"Boost Converter", "Boost", "Vout = Vin/(1-D): 5 V to 10 V", TG_HARDWARE},
     [CIRCUIT_HW_BUCKBOOST] = {"Buck-Boost Converter", "BuckB", "Inverted output, above or below the input", TG_HARDWARE},
     [CIRCUIT_HW_CUK] = {"Cuk Converter", "Cuk", "Capacitive transfer: both currents continuous", TG_HARDWARE},
@@ -7240,14 +7240,15 @@ static const char *const template_notes[CIRCUIT_TYPE_COUNT][TEMPLATE_NOTE_LINES]
                             "interval where neither the switch nor the diode conducts, and",
                             "nothing holds the output down through it. PROBE: both outputs. TRY:",
                             "lower the 30 ohm load until DCM turns back into CCM."},
-    [CIRCUIT_HW_BUCK] = {"BUCK CONVERTER: an ideal switch chops the 12 V input at 100 kHz with",
-                         "50 % duty, the diode freewheels the inductor current while the",
-                         "switch is open, and L-C average the result: Vout = D x Vin = 6 V.",
-                         "Inductor ripple is (Vin - Vout) D / (L fsw) = 300 mA and the output",
-                         "ripple that leaves behind is dI / (8 C fsw) = 3.8 mV. PROBE: the",
-                         "switch node (a 0-12 V square) and the output (a quiet 6 V). TRY:",
-                         "duty 0.5 -> 0.25 halves the output; L 100 -> 10 uH pushes it into",
-                         "discontinuous mode."},
+    [CIRCUIT_HW_BUCK] = {"BUCK CONVERTER. The switch feeds the inductor for half of",
+                         "each cycle. The diode carries its current during the other",
+                         "half. At 100 kHz, each interval lasts 5 us. For ideal parts",
+                         "in continuous conduction, Vout = D x Vin = 6 V.",
+                         "With 22 uH, the ideal current swing is 6 V x 5 us / 22 uH",
+                         "= 1.36 A peak to peak. The 47 uF capacitor gives an estimated",
+                         "1.36 A / (8 x 47 uF x 100 kHz) = 36 mV peak to peak.",
+                         "Switch and diode drops lower the simulated output to about",
+                         "5.44 V with 38 mV of ripple. IN shows the 5 V control pulse."},
     [CIRCUIT_HW_BOOST] = {"BOOST CONVERTER: the switch grounds the inductor to charge it, then",
                           "opens so the inductor's collapsing field drives current through the",
                           "diode into the output. Vout = Vin/(1-D) = 10 V at D = 0.5 - the",
@@ -9263,7 +9264,9 @@ static int place_opamp_sat(Circuit *circuit, float x, float y) {
     TW(sp, r1l); TW(plus, gt);
     int out = TN(x + 240, y + 40), o1 = TN(x + 280, y + 40), o2 = TN(x + 280, y - 40), r2r = TN(x + 240, y - 40), r2l = TN(x + 160, y - 40), lt = TN(x + 320, y + 40);
     TW(out, o1); TW(o1, o2); TW(o2, r2r); TW(r2l, minus); TW(o1, lt);
-    v->node_ids[0] = sp; r1->node_ids[0] = r1l; r1->node_ids[1] = minus; u->node_ids[0] = minus; u->node_ids[1] = plus; u->node_ids[2] = out;
+    v->node_ids[0] = sp; r1->node_ids[0] = r1l;
+    connect_terminals(circuit, r1, 1, u, 0);
+    u->node_ids[1] = plus; u->node_ids[2] = out;
     g->node_ids[0] = gt; r2->node_ids[0] = r2l; r2->node_ids[1] = r2r; rl->node_ids[0] = lt;
     connect_terminals(circuit, rl, 1, gl, 0);
     return 8;
@@ -10699,7 +10702,8 @@ static int place_mos_tuned(Circuit *circuit, float x, float y) {
     Component *m = mos_dev(circuit, x, y, 1.5, 0.01); if (!m) return 0;
     int d = TN(x + 20, y - 20), dj = TN(x + 40, y - 20), tankb = TN(x + 40, y - 60);
     TW(d, dj); TW(dj, tankb);
-    m->node_ids[0] = gate; m->node_ids[1] = d; m->node_ids[2] = TN(x + 20, y + 20);
+    TW(gate, create_node_at(circuit, m, 0));
+    m->node_ids[1] = d; m->node_ids[2] = TN(x + 20, y + 20);
     static const double val[3] = { 1e-3, 2.53e-9, 10e3 };
     int rprev = rgb;
     for (int k = 0; k < 3; k++) {                                                   // L, C, Rq in parallel
@@ -10873,13 +10877,13 @@ static int place_mos_mirror(Circuit *circuit, float x, float y) {
     TW(TN(x - 60, y - 20), TN(x - 60, y)); TW(TN(x - 60, y), g1);                   // diode connection
     m1->node_ids[0] = g1; m1->node_ids[1] = d1; m1->node_ids[2] = s1;
     Component *gs1 = add_comp(circuit, COMP_GROUND, x + 20, y + 60, 0);
-    gs1->node_ids[0] = s1;
+    connect_terminals(circuit, m1, 2, gs1, 0);
     Component *m2 = mos_dev(circuit, x + 200, y, 1.5, 0.01);
     int d2 = TN(x + 220, y - 20), s2 = TN(x + 220, y + 20), g2 = TN(x + 180, y);
     TW(g1, TN(x - 20, y + 100)); TW(TN(x - 20, y + 100), TN(x + 180, y + 100)); TW(TN(x + 180, y + 100), g2);
     m2->node_ids[0] = g2; m2->node_ids[1] = d2; m2->node_ids[2] = s2;
     Component *gs2 = add_comp(circuit, COMP_GROUND, x + 220, y + 60, 0);
-    gs2->node_ids[0] = s2;
+    connect_terminals(circuit, m2, 2, gs2, 0);
     Component *rl = add_comp(circuit, COMP_RESISTOR, x + 240, y - 100, 90);
     rl->props.resistor.resistance = 4.7e3;
     int lt = TN(x + 240, y - 140), lb = TN(x + 240, y - 60);
@@ -11155,6 +11159,17 @@ static Component *out_stage(Circuit *circuit, float x, float y, int n, double c_
     return r;
 }
 
+/* Freewheel path from ground to the switch node. Rotate the actual diode
+   so its cathode faces up, including when a user moves it after placement. */
+static bool buck_catch_diode(Circuit *circuit, float x, float y, int sw) {
+    Component *d = add_comp(circuit, COMP_DIODE, x, y + 80, 270);
+    Component *g = add_comp(circuit, COMP_GROUND, x, y + 160, 0);
+    if (!d || !g) return false;
+    TW(sw, create_node_at(circuit, d, 1));
+    connect_terminals(circuit, d, 0, g, 0);
+    return true;
+}
+
 // 1. Buck: switch chops Vin, the diode freewheels, L-C averages. Vout = D Vin
 static int place_hw_buck(Circuit *circuit, float x, float y) {
     Component *vin = dc_rail(circuit, x, y, 12.0); if (!vin) return 0;      // +(x,y)
@@ -11163,20 +11178,15 @@ static int place_hw_buck(Circuit *circuit, float x, float y) {
     int si = TN(x + 100, y), so = TN(x + 180, y); TW(in, si);
     sw->node_ids[0] = si; sw->node_ids[1] = so;
     int node_sw = TN(x + 240, y); TW(so, node_sw);
-    Component *d = add_comp(circuit, COMP_DIODE, x + 240, y + 80, 90);     // A(240,40) K(240,120) -> cathode up
-    int da = TN(x + 240, y + 40), dk = TN(x + 240, y + 120);
-    Component *gd = add_comp(circuit, COMP_GROUND, x + 240, y + 160, 0);
-    TW(node_sw, da);
-    d->node_ids[0] = dk; d->node_ids[1] = da;                              // K to the switch node, A to ground
-    gd->node_ids[0] = dk;
+    if (!buck_catch_diode(circuit, x + 240, y, node_sw)) return 0;
     Component *l = hind(circuit, x + 340, y, 22e-6);                       // (300,y)-(380,y)
     int ll = TN(x + 300, y), lr = TN(x + 380, y); TW(node_sw, ll);
     l->node_ids[0] = ll; l->node_ids[1] = lr;
     int out = TN(x + 440, y); TW(lr, out);
     out_stage(circuit, x + 440, y, out, 47e-6, 6.0, 6.0);
-    add_label(circuit, x - 40, y - 80, "BUCK CONVERTER: Vout = D x Vin = 0.5 x 12 = 6 V at 100 kHz. The switch chops, the diode freewheels, L and C average");
-    add_label(circuit, x - 40, y + 220, "Inductor ripple dI = (Vin-Vout) D / (L fsw) = 300 mA; output ripple dV = dI / (8 C fsw) = 3.8 mV.");
-    add_label(circuit, x - 40, y + 250, "TRY: duty 0.5 -> 0.25 halves Vout. Drop L to 10 uH and the inductor current goes discontinuous.");
+    add_label(circuit, x - 40, y - 80, "BUCK CONVERTER. At 50% duty, 12 V in gives 6 V ideally. Expect about 5.44 V across the 6 ohm load.");
+    add_label(circuit, x - 40, y + 220, "Ideal peak-to-peak ripple at 100 kHz is 1.36 A in the inductor and 36 mV at the output.");
+    add_label(circuit, x - 40, y + 250, "Try lowering the inductance from 22 uH to 10 uH. Watch for the current to reach zero between pulses.");
     return 16;
 }
 
@@ -11215,12 +11225,7 @@ static int place_hw_ccm_dcm(Circuit *circuit, float x, float y) {
         sw->node_ids[0] = si; sw->node_ids[1] = so;
         int node_sw = TN(x + 240, yy); TW(so, node_sw);
 
-        Component *d = add_comp(circuit, COMP_DIODE, x + 240, yy + 80, 90);
-        int da = TN(x + 240, yy + 40), dk = TN(x + 240, yy + 120);
-        Component *gd = add_comp(circuit, COMP_GROUND, x + 240, yy + 160, 0);
-        TW(node_sw, da);
-        d->node_ids[0] = dk; d->node_ids[1] = da;
-        gd->node_ids[0] = dk;
+        if (!buck_catch_diode(circuit, x + 240, yy, node_sw)) return 0;
 
         Component *l = hind(circuit, x + 340, yy, 22e-6);
         int ll = TN(x + 300, yy), lr = TN(x + 380, yy); TW(node_sw, ll);
@@ -11354,11 +11359,7 @@ static int place_hw_interleaved(Circuit *circuit, float x, float y) {
             if (p) p->props.pulse_source.delay = 5e-6;
         }
         int nsw = TN(x + 240, py); TW(so, nsw);
-        Component *d = add_comp(circuit, COMP_DIODE, x + 240, py + 80, 90);
-        int da = TN(x + 240, py + 40), dk = TN(x + 240, py + 120);
-        Component *gd = add_comp(circuit, COMP_GROUND, x + 240, py + 160, 0);
-        TW(nsw, da);
-        d->node_ids[0] = dk; d->node_ids[1] = da; gd->node_ids[0] = dk;
+        if (!buck_catch_diode(circuit, x + 240, py, nsw)) return 0;
         Component *l = hind(circuit, x + 340, py, 22e-6);
         int ll = TN(x + 300, py), lr = TN(x + 380, py); TW(nsw, ll);
         l->node_ids[0] = ll; l->node_ids[1] = lr;
@@ -12280,47 +12281,33 @@ static int place_ne555_astable(Circuit *circuit, float x, float y) {
     ct->node_ids[0] = ctt; ct->node_ids[1] = ctb;
     TW(rbb, ctt);
     Component *gc = add_comp(circuit, COMP_GROUND, x + 160, y + 400, 0);
-    gc->node_ids[0] = ctb;
+    connect_terminals(circuit, ct, 1, gc, 0);
 
     /* the block: V+, GND, TRIG, THRES, OUT, DISCH */
-    Component *ic = add_comp(circuit, COMP_SUBCIRCUIT, x + 400, y + 200, 0);
+    /* Set the pin layout before insertion. Adding a generic block first
+       would leave four unused terminal nodes inside the NE555 symbol. */
+    Component *ic = component_create(COMP_SUBCIRCUIT, x + 400, y + 200);
+    if (!ic) return 0;
     ic->props.subcircuit.def_id = def_id;
     ic->num_terminals = 6;
     snprintf(ic->props.subcircuit.name, sizeof ic->props.subcircuit.name, "NE555");
-    /* Every pin is now wired on the canvas instead of only in the netlist.
-     *
-     * The block's nets used to be assigned straight to nets that live elsewhere on the sheet -
-     * electrically correct, and it solved and probed correctly - but nothing was ever DRAWN
-     * between the block and the circuit, so the 555 sat in the middle of its own schematic with
-     * six stubs going nowhere. A part connected only in the data is not a schematic.
-     *
-     * The pin coordinates come from the same rule component.c uses: a side pin is half the block
-     * plus a ten-unit stub, and rows are 20 apart starting 20 in from the top edge. */
-    const float bw = 168.0f / 2.0f, bh = 120.0f / 2.0f;   /* must match ne555_def_id() */
-    const float bx = x + 400, by = y + 200;
-    int pin_vp    = TN(bx - bw + 20 + 5*20, by - bh - 10);   /* top,    position 5 */
-    int pin_gnd   = TN(bx - bw + 20 + 5*20, by + bh + 10);   /* bottom, position 5 */
-    int pin_disch = TN(bx - bw - 10,        by - bh + 20 + 0*20);
-    int pin_trig  = TN(bx - bw - 10,        by - bh + 20 + 1*20);
-    int pin_thres = TN(bx - bw - 10,        by - bh + 20 + 2*20);
-    int pin_out   = TN(bx + bw + 10,        by - bh + 20 + 1*20);
-
-    ic->node_ids[0] = pin_vp;
-    ic->node_ids[1] = pin_gnd;
-    ic->node_ids[2] = pin_trig;
-    ic->node_ids[3] = pin_thres;
-    ic->node_ids[4] = pin_out;
-    ic->node_ids[5] = pin_disch;
+    if (circuit_add_component(circuit, ic) < 0) {
+        component_free(ic);
+        return 0;
+    }
+    int pin_vp = ic->node_ids[0], pin_gnd = ic->node_ids[1];
+    int pin_trig = ic->node_ids[2], pin_thres = ic->node_ids[3];
+    int pin_out = ic->node_ids[4], pin_disch = ic->node_ids[5];
+    float supply_x, supply_y;
+    component_get_terminal_pos(ic, 0, &supply_x, &supply_y);
 
     /* V+ up to the supply rail, which now runs the width of the sheet above everything. */
-    TW(rt, TN(bx - bw + 120, y + 20));
-    TW(TN(bx - bw + 120, y + 20), pin_vp);
+    TW(rt, TN(supply_x, y + 20));
+    TW(TN(supply_x, y + 20), pin_vp);
 
     /* GND straight down to its own symbol, clear of the block. */
-    int gnd_ic = TN(bx - bw + 120, y + 420);
-    TW(pin_gnd, gnd_ic);
-    Component *gi = add_comp(circuit, COMP_GROUND, bx - bw + 120, y + 440, 0);
-    gi->node_ids[0] = gnd_ic;
+    Component *gi = add_comp(circuit, COMP_GROUND, supply_x, y + 440, 0);
+    TW(pin_gnd, create_node_at(circuit, gi, 0));
 
     /* DISCH back to the R_A / R_B junction, above the two wires below it. */
     TW(pin_disch, TN(x + 240, y + 160));
@@ -12345,7 +12332,7 @@ static int place_ne555_astable(Circuit *circuit, float x, float y) {
     rl->node_ids[0] = lt; rl->node_ids[1] = lb;
     TW(TN(x + 620, y + 200), TN(x + 700, y + 200)); TW(TN(x + 700, y + 200), lt);
     Component *gl = add_comp(circuit, COMP_GROUND, x + 700, y + 340, 0);
-    gl->node_ids[0] = lb;
+    connect_terminals(circuit, rl, 1, gl, 0);
 
     add_label(circuit, x - 40, y - 60, "555 ASTABLE: the block is a real subcircuit - comparators, divider, NOR latch and discharge transistor inside");
     add_label(circuit, x - 40, y + 500, "C charges from V+ through R_A + R_B until THRESHOLD reaches 2/3 of the supply, then the latch flips, the");
