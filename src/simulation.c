@@ -533,7 +533,7 @@ static bool simulation_detect_short_circuit(Simulation *sim) {
 
 // Detect open circuit current sources by checking for excessive node voltages
 // An open current source has no path for current, causing voltage to go to infinity
-static bool simulation_detect_open_current_source(Simulation *sim, Vector *solution) {
+static bool simulation_detect_open_current_source(Simulation *sim, Vector *solution, bool transient) {
     if (!sim || !sim->circuit) return false;
 
     Circuit *circuit = sim->circuit;
@@ -554,9 +554,11 @@ static bool simulation_detect_open_current_source(Simulation *sim, Vector *solut
                 Component *comp = circuit->components[j];
                 if (!comp) continue;
 
-                bool is_current_source = (comp->type == COMP_DC_CURRENT ||
-                                          comp->type == COMP_AC_CURRENT ||
-                                          comp->type == COMP_PULSE_CURRENT);
+                /* The DC heuristic is unsuitable for grid switching transients.
+                   Only the pulse load needs the extra check after its first edge. */
+                bool is_current_source = comp->type == COMP_PULSE_CURRENT ||
+                                         (!transient && (comp->type == COMP_DC_CURRENT ||
+                                                         comp->type == COMP_AC_CURRENT));
 
                 if (is_current_source && comp->num_terminals >= 2) {
                     // Check if this current source is connected to the high-voltage node
@@ -1021,7 +1023,7 @@ bool simulation_dc_analysis(Simulation *sim) {
     }
 
     // Check for open circuit current sources (excessive voltage)
-    if (simulation_detect_open_current_source(sim, sim->solution)) {
+    if (simulation_detect_open_current_source(sim, sim->solution, false)) {
         simulation_set_error(sim, "Open circuit: current source has no load path!");
         return false;
     }
@@ -1726,7 +1728,7 @@ bool simulation_step(Simulation *sim) {
 
         /* An unloaded pulse can start at zero and pass the DC check. Test
            the candidate before it can enter the scope or charge a capacitor. */
-        if (simulation_detect_open_current_source(sim, trial_solution)) {
+        if (simulation_detect_open_current_source(sim, trial_solution, true)) {
             vector_free(trial_solution);
             simulation_set_error(sim, "Excessive voltage at current source: check the load path");
             return false;
