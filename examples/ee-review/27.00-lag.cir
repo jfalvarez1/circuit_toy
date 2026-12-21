@@ -1,0 +1,6 @@
+* EE Review 27.00 - Single-phase equivalent, 120 V RMS, 60 Hz
+* V(sense)/6 gives load current in amperes. Ideal inductor.
+Vline line 0 SIN(0 169.7056275 60)
+Lcoil line sense 27.56644477m
+Rload sense 0 6
+.end

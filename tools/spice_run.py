@@ -41,6 +41,24 @@ def classify(output, returncode):
                 returncode=returncode)
 
 
+def dc_flags(row, gaps):
+    """Reasons to keep this run out of the complete DC results."""
+    flags = []
+    if row["status"] != "solution":
+        flags.append(row["status"])
+    if row["skipped"]:
+        flags.append("skipped")
+    if gaps:
+        flags.append("export_gap")
+    if "flattened " in row["output"]:
+        flags.append("flattened")
+    if "FLOATING" in row["output"]:
+        flags.append("floating")
+    if row["status"] == "solution" and "Newton: met its step tolerance" not in row["output"]:
+        flags.append("newton_unconfirmed")
+    return flags
+
+
 def self_test():
     residual = "  residual (A*x - b at the solver's own final iterate): 2e-12 A\n"
     cases = [
@@ -64,7 +82,17 @@ def self_test():
         if (got["status"], got["skipped"]) != (status, skipped):
             print(f"FAIL spice classifier: expected {status}/{skipped}, got {got}")
             failures += 1
-    print(f"spice classifier: {len(cases)} checks, {failures} failures")
+    good = "Newton: met its step tolerance"
+    warnings = [(good, [], []), (good + " FLOATING", [], ["floating"]),
+                (good + " flattened 1 source", [], ["flattened"]),
+                ("Newton: ran out of iterations", [], ["newton_unconfirmed"]),
+                (good, ["omitted clamp"], ["export_gap"])]
+    for output, gaps, expected in warnings:
+        row = dict(classify(residual, 0), output=output)
+        if dc_flags(row, gaps) != expected:
+            print(f"FAIL DC review flags for {output!r}, {gaps}")
+            failures += 1
+    print(f"spice classifier: {len(cases) + len(warnings)} checks, {failures} failures")
     return failures
 
 
@@ -147,17 +175,24 @@ def main():
             except subprocess.TimeoutExpired:
                 output = f"timed out after {args.timeout} seconds"
                 row = dict(status="timeout", skipped=0, residual=None, returncode=None)
-            row.update(id=entry["id"], file=entry["file"], output=output)
+            row.update(id=entry["id"], file=entry["file"], output=output,
+                       table=entry.get("tableId", entry["id"]))
+            row["flags"] = dc_flags(row, entry.get("gaps", []))
             rows.append(row)
     counts = dict(sorted(Counter(row["status"] for row in rows).items()))
     clean = sum(row["status"] == "solution" and row["skipped"] == 0 for row in rows)
     print(f"{len(rows)} circuits: {counts}; {clean} solutions with nothing skipped")
+    tables = {row["table"] for row in rows}
+    incomplete = {row["table"] for row in rows if row["flags"]}
+    complete = len(tables - incomplete)
+    print(f"{complete}/{len(tables)} tables have an unflagged DC result for every variant")
     for row in rows:
         if row["status"] != "solution":
             print(f"  {row['id']}: {row['status']} (exit {row['returncode']})")
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(json.dumps(dict(counts=counts, clean=clean, results=rows),
+        args.output.write_text(json.dumps(dict(counts=counts, clean=clean, tables=len(tables),
+                                              complete_dc_tables=complete, results=rows),
                                           indent=2, allow_nan=False) + "\n", encoding="utf-8")
     # A diagnostic corpus can contain deliberately unsolvable circuits. Still make any
     # rejected result visible to automation instead of silently declaring the run green.

@@ -1,0 +1,7 @@
+* EE Review 01.01 - Lab 1, jumper reference, ideal gain of 11
+Vgen src 0 SIN(0 50m 1k)
+Rs src ch1 50
+Vjumper ch1 vin DC 0
+Rin vin 0 100k
+Estage ch2 0 vin 0 11
+.end

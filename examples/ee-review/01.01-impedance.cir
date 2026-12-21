@@ -1,0 +1,5 @@
+* EE Review 01.01 - Same voltage across two resistive inputs
+V1 drive 0 DC 1
+RboxA drive 0 500
+RboxB drive 0 1k
+.end

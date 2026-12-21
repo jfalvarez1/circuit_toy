@@ -45,6 +45,26 @@ The external course corpus can be checked with
 `python tools/spice_run.py <corpus-directory> --output build/corpus.json`; the JSON report keeps
 raw diagnostics, including results rejected after the solver prints a small residual.
 
+### Run the EE Review labs
+
+With a local [EE Review](https://github.com/jfalvarez1/EE_Review) checkout, Node.js, Python and
+the two compiled executables, run these commands from the Circuit Toy root on Windows.
+
+```powershell
+node tools/ee_review.js ../EE_Review out/current
+python tools/spice_run.py out/current --output out/current-report.json
+./build/circuit-playground.exe --netlist out/current/m01l02.cir
+```
+
+Choose a fresh output directory for each export. The exporter reads the course's build tables
+and separates alternative AC and pulse experiments. The report counts a table only when every
+variant solves at DC without omitted parts, flattened sources, floating nodes or a Newton warning.
+Rejected decks give the runner a nonzero exit status. Check transient and frequency behavior
+separately. Lessons without build tables are outside this count.
+
+[Four small video examples](examples/ee-review) cover source loading, a jumper and phase lag.
+Open any of them with the same `--netlist` option.
+
 ## Gallery
 
 | | |

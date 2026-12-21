@@ -1,0 +1,7 @@
+* EE Review 01.01 - Lab 1, insert the 100k test resistor
+Vgen src 0 SIN(0 50m 1k)
+Rs src ch1 50
+Rtest ch1 vin 100k
+Rin vin 0 100k
+Estage ch2 0 vin 0 11
+.end
