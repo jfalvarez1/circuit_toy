@@ -297,7 +297,9 @@ void probe_text_positions(const Circuit *c, float *name_x, float *name_y,
         char vs[16];
         render_volt_str(vs, sizeof vs, c->probes[i].voltage);
         float ox, oy;
-        place_text(b, &n, MAX_B, c->probes[i].x + 10.0f, c->probes[i].y + 10.0f,
+        /* A vertical load can start just below the probe. Leave room
+           for its body and the full width of the first digit. */
+        place_text(b, &n, MAX_B, c->probes[i].x + 16.0f, c->probes[i].y + 10.0f,
                    (float)CANVAS_TEXT_PX * (float)strlen(vs), (float)CANVAS_TEXT_PX,
                    vdx, vdy, (int)(sizeof vdx / sizeof vdx[0]), &ox, &oy);
         if (volt_x) volt_x[i] = ox;
@@ -447,6 +449,9 @@ bool render_component_value_label(const Component *comp, char *out, size_t outn,
        gap to the next part in a substation bay - it landed on the breaker's own CLOSED. Above
        the symbol there is nothing to compete with, and a line's rating reads naturally there. */
     if (comp->type == COMP_TLINE && rot != 90 && rot != 270)
+        ly = comp->y - h / 2 - CANVAS_TEXT_PX - 3;
+    /* Keep the state opposite the switch control pin and its probe. */
+    if (comp->type == COMP_ANALOG_SWITCH && rot == 0)
         ly = comp->y - h / 2 - CANVAS_TEXT_PX - 3;
     if (out && outn) { snprintf(out, outn, "%s", buf); }
     if (out_x) *out_x = lx;

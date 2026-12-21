@@ -14,14 +14,12 @@ typedef struct {
     SDL_Renderer *renderer;
     SDL_Texture *canvas_texture;
 
-    /* Supersampling. The frame is drawn into a target this many times the window's size and
-       scaled back down when it is presented, which is the whole of the resolution difference:
-       diagonals and circles stop being staircases, and glyphs come off a 48-pixel atlas with
-       enough detail left to be worth smoothing. 1 turns it off. */
-    int ss;
-    float ui_scale;             // device pixels per UI pixel
+    int ss;                     // preferred supersampling, 1 disables it
+    float ui_scale;             // window coordinates per logical UI pixel
+    float frame_scale;          // render-target pixels per UI pixel during a frame
     SDL_Texture *ss_tex;
-    int ss_w, ss_h;             // window size the target was built for
+    int ss_w, ss_h;             // drawable size used for the last allocation
+    int ss_requested, ss_actual;  // requested and supported sampling factors
 
     // Viewport
     float offset_x;
@@ -47,17 +45,12 @@ typedef struct {
     double animation_time;      // Real-time accumulator for smooth animation
     double last_frame_time;     // Last frame timestamp for delta calculation
     double flow_dt;             // seconds the flow dots should advance this frame
-
-    /* Antialiased glyph atlas for schematic text: the 8x8 bitmap font resampled to a coverage
-       map, built once on the first draw. The UI panels keep their own hard-edged font in ui.c;
-       this one is only for what is drawn on the canvas. */
-    SDL_Texture *font_atlas;
-    bool font_atlas_tried;      // do not retry every frame if creating it failed
 } RenderContext;
 
 // Initialize/cleanup
 RenderContext *render_create(SDL_Renderer *renderer);
 void render_free(RenderContext *ctx);
+void render_destroy_renderer(SDL_Renderer *renderer);
 
 // Coordinate transforms
 void render_screen_to_world(RenderContext *ctx, int sx, int sy, float *wx, float *wy);

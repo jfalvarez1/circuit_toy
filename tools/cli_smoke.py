@@ -146,6 +146,18 @@ def c_ui_scale():
         return "no ui_scale reported"
     if abs(float(m.group(1)) - 2.0) > 0.001:
         return "asked for 2, reported %s" % m.group(1)
+
+    # state_of reports logical button centres. SDL receives window coordinates.
+    for scale in (0.8, 1.25):
+        args = ["--template", "RC Low Pass", "--ui-scale", str(scale)]
+        before = state_of(args, "running-%s.json" % scale)
+        if not before or not before.get("sim_running"):
+            return "simulation did not start at scale %s" % scale
+        x, y = before["buttons"]["pause"]
+        click = "%d,%d,6" % (round(x * scale), round(y * scale))
+        after = state_of(args + ["--click", click], "paused-%s.json" % scale)
+        if not after or after.get("sim_running") != 0:
+            return "Pause missed at scale %s" % scale
     return None
 
 
@@ -176,15 +188,12 @@ def c_line_weight():
 def c_style():
     """Schematic has to be monochrome inside the canvas; synthwave has to not be."""
     def spread(path):
-        w, h, rows = bmp_pixels(path)
-        worst = 0
-        for y in range(h // 4, 3 * h // 4, 7):
-            for x in range(w // 4, 3 * w // 4, 7):
-                r, g, b = rows[y][x]
-                worst = max(worst, max(r, g, b) - min(r, g, b))
-        return worst
+        # Include the borders. A one-pixel strip of the purple resize handle
+        # is easy to miss when sampling only the middle of the export.
+        _, _, rows = bmp_pixels(path)
+        return max(max(rgb) - min(rgb) for row in rows for rgb in row)
 
-    a = shot(["--template", "RC Low Pass", "--ui-scale", "1", "--size", "900x700",
+    a = shot(["--template", "RC Low Pass", "--ui-scale", "1.2", "--size", "900x700",
               "--style", "schematic", "--shot-region", "canvas", "--frame", "20"], "st_bw.bmp")
     b = shot(["--template", "RC Low Pass", "--ui-scale", "1", "--size", "900x700",
               "--style", "synthwave", "--shot-region", "canvas", "--frame", "20"], "st_sw.bmp")

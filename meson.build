@@ -29,12 +29,14 @@ else
   endif
 endif
 
-# Windows system libraries required for static SDL2 linking
+# The Windows renderer uses GDI for glyph outlines with either SDL2 build.
 win_deps = []
-if host_machine.system() == 'windows' and static_build
+if host_machine.system() == 'windows'
   cc = meson.get_compiler('c')
-  win_deps += cc.find_library('user32')
   win_deps += cc.find_library('gdi32')
+endif
+if host_machine.system() == 'windows' and static_build
+  win_deps += cc.find_library('user32')
   win_deps += cc.find_library('winmm')
   win_deps += cc.find_library('imm32')
   win_deps += cc.find_library('ole32')

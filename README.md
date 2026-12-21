@@ -1013,6 +1013,8 @@ Create reusable subcircuits from your designs:
 
 ![Collapsible Sections](gifs/collapsible_sections.gif)
 
+- **High-DPI rendering** - The canvas and detached scope use the display's native pixels. On Windows, Circuit Toy renders text from system font outlines and falls back to its built-in font when needed.
+- **Display settings** - Try `--ui-scale 0.85` for more workspace or `--ui-scale 1.25` for larger controls. The main window uses 2× supersampling by default and reduces it if the graphics card cannot allocate the larger image. Use `--ss 1` to save memory.
 - **Synthwave color theme** - Neon pink, cyan, and purple accents
 - **Animated neon border** - Dual smooth chasers flow around window edges with thick glowing bars
 - **Spotlight Search (Ctrl+K)** - Quick component search with fuzzy matching, keyboard navigation, and mouse click selection

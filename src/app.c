@@ -91,7 +91,7 @@ bool app_init(App *app) {
         SDL_WINDOWPOS_CENTERED,
         WINDOW_WIDTH,
         WINDOW_HEIGHT,
-        SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE
+        SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI
     );
 
     if (!app->window) {
@@ -199,7 +199,9 @@ bool app_init(App *app) {
 }
 
 void app_shutdown(App *app) {
-    if (!app->cli_shot_path[0] && !app->cli_record_dir[0]) settings_save(app);   // scripted runs never overwrite the user's preferences
+    /* Scripted layout and density checks must not persist their window size. */
+    if (!app->cli_exit && !app->cli_shot_path[0] && !app->cli_record_dir[0] && !app->cli_state_path[0])
+        settings_save(app);
     updater_shutdown(&app->updater);
     // Cancel and wait for frequency sweep thread if running
     if (app->freq_sweep_thread_running && app->simulation) {
@@ -211,7 +213,7 @@ void app_shutdown(App *app) {
 
     // Clean up popup oscilloscope window if open
     if (app->ui.scope_popup_renderer) {
-        SDL_DestroyRenderer(app->ui.scope_popup_renderer);
+        render_destroy_renderer(app->ui.scope_popup_renderer);
         app->ui.scope_popup_renderer = NULL;
     }
     if (app->ui.scope_popup_window) {
@@ -236,7 +238,7 @@ void app_shutdown(App *app) {
     }
 
     if (app->renderer) {
-        SDL_DestroyRenderer(app->renderer);
+        render_destroy_renderer(app->renderer);
         app->renderer = NULL;
     }
 
@@ -272,12 +274,14 @@ void app_handle_events(App *app) {
                 ((event.type == SDL_MOUSEMOTION && event.motion.windowID == app->ui.scope_popup_window_id) ||
                  ((event.type == SDL_MOUSEBUTTONDOWN || event.type == SDL_MOUSEBUTTONUP) &&
                   event.button.windowID == app->ui.scope_popup_window_id));
-            if (us > 1.0f && !popup_pointer) {
+            if (us > 0.0f && us != 1.0f && !popup_pointer) {
                 if (event.type == SDL_MOUSEMOTION) {
+                    int prev_x = (int)((event.motion.x - event.motion.xrel) / us);
+                    int prev_y = (int)((event.motion.y - event.motion.yrel) / us);
                     event.motion.x = (int)(event.motion.x / us);
                     event.motion.y = (int)(event.motion.y / us);
-                    event.motion.xrel = (int)(event.motion.xrel / us);
-                    event.motion.yrel = (int)(event.motion.yrel / us);
+                    event.motion.xrel = event.motion.x - prev_x;
+                    event.motion.yrel = event.motion.y - prev_y;
                 } else if (event.type == SDL_MOUSEBUTTONDOWN || event.type == SDL_MOUSEBUTTONUP) {
                     event.button.x = (int)(event.button.x / us);
                     event.button.y = (int)(event.button.y / us);
@@ -300,7 +304,7 @@ void app_handle_events(App *app) {
                     if (event.window.event == SDL_WINDOWEVENT_CLOSE) {
                         // Close the popup window (dock the oscilloscope)
                         if (app->ui.scope_popup_renderer) {
-                            SDL_DestroyRenderer(app->ui.scope_popup_renderer);
+                            render_destroy_renderer(app->ui.scope_popup_renderer);
                             app->ui.scope_popup_renderer = NULL;
                         }
                         if (app->ui.scope_popup_window) {
@@ -2354,11 +2358,11 @@ void app_update_window_metrics(App *app) {
     int w = 0, h = 0;
     SDL_GetWindowSize(app->window, &w, &h);
     if (w <= 0 || h <= 0) return;
-    float s = render_ui_scale(h);
+    /* Fit even a compact window or deliberately dense --ui-scale. Use
+       the same scale for hit testing as for the logical layout. */
+    float s = fminf(render_ui_scale(h), fminf(w / 640.0f, h / 400.0f));
     app->render->ui_scale = s;
-    int lw = (int)(w / s), lh = (int)(h / s);
-    if (lw < 640) lw = 640;
-    if (lh < 400) lh = 400;
+    int lw = (int)lroundf(w / s), lh = (int)lroundf(h / s);
     if (getenv("CT_SHOW_METRICS")) {
         int ow = 0, oh = 0;
         SDL_GetRendererOutputSize(app->render->renderer, &ow, &oh);
@@ -2523,12 +2527,14 @@ bool app_save_shot(App *app, const char *path, int region) {
 
     int out_w = 0, out_h = 0;
     SDL_GetRendererOutputSize(app->renderer, &out_w, &out_h);
-    if (out_w <= 0 || out_h <= 0 || app->ui.window_width <= 0) return false;
+    if (out_w <= 0 || out_h <= 0 || app->ui.window_width <= 0 || app->ui.window_height <= 0)
+        return false;
 
     /* The layout is written in logical pixels and the renderer may be handing back more device
        pixels per logical one. Measure the factor off the window rather than assuming it: on a
        HiDPI display an assumed 1.0 crops the top-left quarter of the canvas. */
     float s = (float)out_w / (float)app->ui.window_width;
+    float sy = (float)out_h / (float)app->ui.window_height;
 
     SDL_Rect canvas = { CANVAS_X, CANVAS_Y,
                         app->ui.window_width - PALETTE_WIDTH - app->ui.properties_width,
@@ -2547,10 +2553,16 @@ bool app_save_shot(App *app, const char *path, int region) {
        here would crop whatever the properties panel happens to be showing instead. */
     bool with_scope = (region == SHOT_CANVAS_SCOPE) && !app->ui.scope_popped_out;
 
-    SDL_Rect src_c = shot_clamp((SDL_Rect){(int)(canvas.x * s), (int)(canvas.y * s),
-                                           (int)(canvas.w * s), (int)(canvas.h * s)}, out_w, out_h);
-    SDL_Rect src_s = shot_clamp((SDL_Rect){(int)(scope.x * s), (int)(scope.y * s),
-                                           (int)(scope.w * s), (int)(scope.h * s)}, out_w, out_h);
+    /* Exclude the properties resize handle and edge pixels blended
+       with the surrounding panels when resolving a fractional scale. */
+    int left = (int)ceilf(canvas.x * s) + 1;
+    int top = (int)ceilf(canvas.y * sy) + 1;
+    int right = (int)floorf((canvas.x + canvas.w - 3) * s) - 1;
+    int bottom = (int)floorf((canvas.y + canvas.h) * sy) - 1;
+    if (right <= left || bottom <= top) return false;
+    SDL_Rect src_c = shot_clamp((SDL_Rect){left, top, right - left, bottom - top}, out_w, out_h);
+    SDL_Rect src_s = shot_clamp((SDL_Rect){(int)(scope.x * s), (int)(scope.y * sy),
+                                           (int)(scope.w * s), (int)(scope.h * sy)}, out_w, out_h);
 
     int pad = (int)(12 * s);
     if (pad < 4) pad = 4;
@@ -2594,7 +2606,7 @@ bool app_save_shot(App *app, const char *path, int region) {
 void app_scope_popout(App *app, bool on) {
     if (!app) return;
     if (!on) {
-        if (app->ui.scope_popup_renderer) { SDL_DestroyRenderer(app->ui.scope_popup_renderer); app->ui.scope_popup_renderer = NULL; }
+        if (app->ui.scope_popup_renderer) { render_destroy_renderer(app->ui.scope_popup_renderer); app->ui.scope_popup_renderer = NULL; }
         if (app->ui.scope_popup_window)   { SDL_DestroyWindow(app->ui.scope_popup_window);     app->ui.scope_popup_window = NULL; }
         app->ui.scope_popup_window_id = 0;
         app->ui.scope_popped_out = false;
@@ -2605,7 +2617,7 @@ void app_scope_popout(App *app, bool on) {
     app->ui.scope_popup_window = SDL_CreateWindow("Oscilloscope",
         SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
         1120, 700,                     /* screen plus the knob column, both usable at once */
-        SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE);
+        SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
     if (!app->ui.scope_popup_window) { ui_set_status(&app->ui, "Failed to create popup window"); return; }
     /* The same ladder the main window climbs, and for the same reason - see app_init. This had
        one rung: accelerated with vsync, and if that failed the scope simply refused to pop out,
@@ -2955,6 +2967,10 @@ void app_render(App *app) {
         // Get popup window size
         int popup_w, popup_h;
         SDL_GetWindowSize(app->ui.scope_popup_window, &popup_w, &popup_h);
+        int pw = 0, ph = 0;
+        if (popup_w <= 0 || popup_h <= 0 ||
+            SDL_GetRendererOutputSize(popup_r, &pw, &ph) != 0 || pw <= 0 || ph <= 0) return;
+        SDL_RenderSetScale(popup_r, (float)pw / popup_w, (float)ph / popup_h);
 
         // Clear popup window
         SDL_SetRenderDrawColor(popup_r, 0x10, 0x10, 0x10, 0xff);
@@ -2965,7 +2981,7 @@ void app_render(App *app) {
         ui_render_oscilloscope(&app->ui, popup_r, app->simulation, &app->analysis);
         ui_render_scope_panel(&app->ui, popup_r);
         ui_restore_popup_scope_coords(&app->ui, &popup_backup);
-        { int pw = 0, ph = 0; SDL_GetRendererOutputSize(popup_r, &pw, &ph); ui_render_brightness(&app->ui, popup_r, pw, ph); }
+        ui_render_brightness(&app->ui, popup_r, popup_w, popup_h);
 
         // Present popup window
         SDL_RenderPresent(popup_r);

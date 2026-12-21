@@ -5565,7 +5565,8 @@ void ui_render_oscilloscope(UIState *ui, SDL_Renderer *renderer, Simulation *sim
     // here let rows spill under the status bar on scaled displays.
     int top = r->y + r->h + 5;
     int bottom = ui->window_height - STATUSBAR_HEIGHT;
-    if (ui->scope_panel_active) SDL_GetRendererOutputSize(renderer, NULL, &bottom);
+    if (ui->scope_panel_active && ui->scope_popup_window)
+        SDL_GetWindowSize(ui->scope_popup_window, NULL, &bottom);
     int scroll = ui->scope_panel_active ? 0 : ui->scope_controls_scroll;
     ui_layout_scope_buttons(ui, r->x, top - scroll, r->x + r->w);
     SDL_Rect clip = {r->x, top, r->w, MAX(0, bottom - top)};
@@ -9561,9 +9562,11 @@ static void knob_ring(SDL_Renderer *r, int cx, int cy, int rad, Color c) {
 }
 
 void ui_render_scope_panel(UIState *ui, SDL_Renderer *renderer) {
-    if (!ui || !renderer || !ui->scope_panel_active) return;
+    if (!ui || !renderer || !ui->scope_panel_active || !ui->scope_popup_window) return;
+    /* Use the same coordinates as ui_setup_popup_scope_coords and input.
+       The renderer already maps them to the high-DPI drawable. */
     int win_w = 0, win_h = 0;
-    SDL_GetRendererOutputSize(renderer, &win_w, &win_h);
+    SDL_GetWindowSize(ui->scope_popup_window, &win_w, &win_h);
 
     /* instrument body */
     SDL_SetRenderDrawColor(renderer, 0x1b, 0x16, 0x28, 0xff);

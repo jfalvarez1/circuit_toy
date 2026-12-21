@@ -36,8 +36,7 @@
    it. */
 static void destroy_test_renderer(SDL_Renderer *ren) {
     if (!ren) return;
-    SDL_RenderFlush(ren);
-    SDL_DestroyRenderer(ren);
+    render_destroy_renderer(ren);
 }
 
 static bool rects_overlap(const Rect *a, const Rect *b) {
@@ -2138,8 +2137,56 @@ static int scope_pointer_test(void) {
     return fails;
 }
 
+/* Exercise a drawable with an odd pixel count at two logical sizes.
+   Recreating the renderer also covers closing and reopening a scope. */
+static int density_test(void) {
+    int fails = 0;
+    SDL_Surface *surface = SDL_CreateRGBSurfaceWithFormat(0, 321, 181, 32, SDL_PIXELFORMAT_ARGB8888);
+    if (!surface) return 1;
+    for (int pass = 0; pass < 6; ++pass) {
+        SDL_Renderer *r = SDL_CreateSoftwareRenderer(surface);
+        RenderContext *ctx = r ? render_create(r) : NULL;
+        if (!ctx) { destroy_test_renderer(r); ++fails; break; }
+        for (int ss = 2; ss >= 1; --ss) {
+            ctx->ss = ss;
+            int lw = ss == 2 ? 160 : 400, lh = ss == 2 ? 90 : 225;
+            render_frame_begin(ctx, lw, lh);
+            int w = 0, h = 0;
+            SDL_GetRendererOutputSize(r, &w, &h);
+            SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+            SDL_RenderClear(r);
+            render_text_at(r, "A123", 20, 20, 8, (Color){255, 255, 255, 255});
+            render_draw_text_styled(ctx, "A1", lw - 55, 20, (Color){255, 255, 255, 255},
+                                    1, true, true, false);
+            render_frame_end(ctx);
+            SDL_RenderPresent(r);
+            float sx, sy;
+            SDL_RenderGetScale(r, &sx, &sy);
+            int plain = 0, styled = 0;
+            for (int y = 0; y < surface->h; ++y) {
+                Uint32 *row = (Uint32 *)((Uint8 *)surface->pixels + y * surface->pitch);
+                for (int x = 0; x < surface->w; ++x) {
+                    if (!(row[x] & 0xffffff)) continue;
+                    if (x < surface->w / 2) ++plain;
+                    else ++styled;
+                }
+            }
+            if (w != surface->w * ss || h != surface->h * ss || SDL_GetRenderTarget(r) ||
+                sx != 1.0f || sy != 1.0f || !plain || !styled) {
+                printf("[FAIL] density: pass %d at %dx, target %dx%d, %d plain and %d styled pixels\n",
+                       pass, ss, w, h, plain, styled);
+                ++fails;
+            }
+        }
+        render_free(ctx);
+        destroy_test_renderer(r);
+    }
+    SDL_FreeSurface(surface);
+    return fails;
+}
+
 static int layout_test(void) {
-    int fails = scope_pointer_test();
+    int fails = scope_pointer_test() + density_test();
     UIState *ui = calloc(1, sizeof *ui);
     ui_init(ui);
     /* The UI sizes that can actually occur. A display taller than 900 is scaled rather than
@@ -2839,6 +2886,10 @@ int main(int argc, char *argv[]) {
     crashlog_note("App state %zu KB", sizeof(App) / 1024);
     crashlog_note("start-up: about to SDL_Init(VIDEO | TIMER)");
 
+#if defined(_WIN32) && defined(SDL_HINT_WINDOWS_DPI_AWARENESS)
+    /* Use native desktop pixels. The renderer already sizes the UI and maps input. */
+    SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
+#endif
     // Initialize SDL (video + timer; audio subsystem was removed with the microphone feature)
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) < 0) {
         crashlog_note("FATAL: SDL_Init failed: %s", SDL_GetError());
@@ -2945,7 +2996,7 @@ int main(int argc, char *argv[]) {
     app_update_check(&app);
     if (cli_scroll >= 0) app.ui.palette_scroll_offset = cli_scroll;
     if (cli_tab >= 0) app.ui.left_tab = cli_tab;
-    app.cli_exit = cli_exit;
+    app.cli_exit = cli_exit || cli_dump_layout;
 
     /* --dump-layout: where every toolbar control actually is, in the device pixels a click is
        delivered in. tools/gui_smoke.py used to carry these as three numbers typed into the

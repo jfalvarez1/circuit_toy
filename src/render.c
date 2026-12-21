@@ -8,6 +8,9 @@
 #include <math.h>
 #include "render.h"
 #include "label.h"
+#ifdef _WIN32
+#include <windows.h>
+#endif
 /* Last, because it redefines the two SDL colour calls everything draws through. */
 #include "style.h"
 
@@ -216,160 +219,177 @@ void render_push_button(RenderContext *ctx, float x, float y, int rotation, bool
 void render_transformer(RenderContext *ctx, float x, float y, int rotation);
 void render_transformer_ct(RenderContext *ctx, float x, float y, int rotation);
 
-// Draw a single character using bitmap font
-/* ---------------------------------------------------------------------------------------
- * Antialiased text for the canvas.
- *
- * The font is an 8x8 bitmap, and drawing it as filled squares gives a staircase on every
- * diagonal that gets worse the larger it is drawn. Instead it is resampled once into a
- * coverage atlas: each glyph occupies a FONT_CELL_PX square whose alpha is the bitmap
- * sampled bilinearly, so an edge fades across a texel rather than stopping dead. Drawing is
- * then one textured quad per character with linear filtering, which stays smooth at any size
- * and at any zoom.
- *
- * A mild contrast curve keeps the strokes solid: without it a one-pixel stem loses half its
- * weight to the resampling and the text reads grey instead of lit.
- * ------------------------------------------------------------------------------------- */
-#define FONT_SS       6                       /* atlas resolution per font pixel */
-#define FONT_CELL_PX  (8 * FONT_SS)
-#define FONT_GLYPHS   95
+/* Keep the eight-pixel UI advance and the canvas layout metrics. The glyph
+   texture has its own resolution so zooming can reveal real stroke detail.
+   A grid also fits renderers whose texture width is limited to 4096. */
+#define FONT_GLYPHS 95
+#define FONT_COLS 16
+#define FONT_CELL_W 48
+#define FONT_CELL_H 64
+#define FONT_WIDTH (FONT_COLS * FONT_CELL_W)
+#define FONT_HEIGHT (((FONT_GLYPHS + FONT_COLS - 1) / FONT_COLS) * FONT_CELL_H)
+
+#ifdef _WIN32
+/* Ask Windows for grayscale coverage, never subpixel RGB. The atlas is
+   tinted later for the UI theme, scope channels and print mode. */
+static bool font_outline(Uint8 *rgba) {
+    HDC dc = CreateCompatibleDC(NULL);
+    if (!dc) return false;
+    HFONT font = CreateFontW(-62, 42, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
+                            ANSI_CHARSET, OUT_TT_ONLY_PRECIS, CLIP_DEFAULT_PRECIS,
+                            ANTIALIASED_QUALITY, FIXED_PITCH | FF_MODERN, L"Consolas");
+    HGDIOBJ prev = font ? SelectObject(dc, font) : NULL;
+    bool ok = prev && prev != HGDI_ERROR;
+    const MAT2 identity = {{0,1}, {0,0}, {0,0}, {0,1}};
+    Uint8 mask[FONT_CELL_W * FONT_CELL_H];
+    for (int i = 1; ok && i < FONT_GLYPHS; ++i) {
+        GLYPHMETRICS gm;
+        DWORD bytes = GetGlyphOutlineW(dc, i + 32, GGO_GRAY8_BITMAP,
+                                     &gm, sizeof mask, mask, &identity);
+        if (bytes == GDI_ERROR || !bytes || bytes > sizeof mask) { ok = false; break; }
+        int pitch = ((int)gm.gmBlackBoxX + 3) & ~3;
+        int left = (FONT_CELL_W - gm.gmCellIncX) / 2 + gm.gmptGlyphOrigin.x;
+        int top = 48 - gm.gmptGlyphOrigin.y;
+        int x0 = (i % FONT_COLS) * FONT_CELL_W;
+        int y0 = (i / FONT_COLS) * FONT_CELL_H;
+        for (int y = 0; y < (int)gm.gmBlackBoxY; ++y) {
+            if (top + y < 0 || top + y >= FONT_CELL_H) continue;
+            for (int x = 0; x < (int)gm.gmBlackBoxX; ++x) {
+                if (left + x < 0 || left + x >= FONT_CELL_W) continue;
+                int alpha = (mask[y * pitch + x] * 255 + 32) / 64;
+                rgba[4 * ((y0 + top + y) * FONT_WIDTH + x0 + left + x) + 3] = (Uint8)alpha;
+            }
+        }
+    }
+    if (prev && prev != HGDI_ERROR) SelectObject(dc, prev);
+    if (font) DeleteObject(font);
+    DeleteDC(dc);
+    return ok;
+}
+#endif
 
 static float font_bit(int gi, int px, int py) {
     if (px < 0 || px > 7 || py < 0 || py > 7) return 0.0f;
     return (font8x8[gi][py] & (1 << px)) ? 1.0f : 0.0f;
 }
 
-static SDL_Texture *font_atlas_build(SDL_Renderer *renderer) {
-    SDL_Texture *tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32,
-                                         SDL_TEXTUREACCESS_STATIC,
-                                         FONT_CELL_PX * FONT_GLYPHS, FONT_CELL_PX);
-    if (!tex) return NULL;
-
-    size_t w = (size_t)FONT_CELL_PX * FONT_GLYPHS, h = FONT_CELL_PX;
-    Uint32 *px = (Uint32 *)calloc(w * h, sizeof(Uint32));
-    if (!px) { SDL_DestroyTexture(tex); return NULL; }
-
-    for (int gi = 0; gi < FONT_GLYPHS; gi++) {
-        for (int ty = 0; ty < FONT_CELL_PX; ty++) {
-            for (int tx = 0; tx < FONT_CELL_PX; tx++) {
-                /* texel centre, expressed in font-pixel coordinates */
-                float sx = ((float)tx + 0.5f) / FONT_SS - 0.5f;
-                float sy = ((float)ty + 0.5f) / FONT_SS - 0.5f;
-                int x0 = (int)floorf(sx), y0 = (int)floorf(sy);
-                float fx = sx - x0, fy = sy - y0;
-                float c = font_bit(gi, x0,     y0)     * (1 - fx) * (1 - fy)
-                        + font_bit(gi, x0 + 1, y0)     * fx       * (1 - fy)
-                        + font_bit(gi, x0,     y0 + 1) * (1 - fx) * fy
-                        + font_bit(gi, x0 + 1, y0 + 1) * fx       * fy;
-                /* Contrast: solid through the middle of a stroke, soft only at its edge. A
-                   plain resample leaves a one-pixel stem peaking well under full coverage, and
-                   the text then reads grey instead of lit. */
-                c = (c - 0.25f) / 0.45f;
-                if (c < 0) c = 0; if (c > 1) c = 1;
-                c = powf(c, 0.85f);
-                Uint8 a = (Uint8)(c * 255.0f + 0.5f);
-                px[(size_t)ty * w + (size_t)gi * FONT_CELL_PX + tx] =
-                    ((Uint32)a << 24) | 0x00ffffffu;   /* white, alpha = coverage */
+/* Portable fallback for hosts without the Windows outline rasterizer. */
+static void font_bitmap(Uint8 *rgba) {
+    for (int i = 0; i < FONT_GLYPHS; ++i) {
+        int x0 = (i % FONT_COLS) * FONT_CELL_W;
+        int y0 = (i / FONT_COLS) * FONT_CELL_H;
+        for (int y = 0; y < FONT_CELL_H; ++y) {
+            for (int x = 0; x < FONT_CELL_W; ++x) {
+                float sx = (x + 0.5f) * 8 / FONT_CELL_W - 0.5f;
+                float sy = (y + 0.5f) * 8 / FONT_CELL_H - 0.5f;
+                int ix = (int)floorf(sx), iy = (int)floorf(sy);
+                float fx = sx - ix, fy = sy - iy;
+                float c = font_bit(i, ix,     iy)     * (1 - fx) * (1 - fy)
+                        + font_bit(i, ix + 1, iy)     * fx       * (1 - fy)
+                        + font_bit(i, ix,     iy + 1) * (1 - fx) * fy
+                        + font_bit(i, ix + 1, iy + 1) * fx       * fy;
+                c = CLAMP((c - 0.25f) / 0.45f, 0.0f, 1.0f);
+                rgba[4 * ((y0 + y) * FONT_WIDTH + x0 + x) + 3] =
+                    (Uint8)(powf(c, 0.85f) * 255.0f + 0.5f);
             }
         }
     }
-
-    SDL_UpdateTexture(tex, NULL, px, (int)(w * sizeof(Uint32)));
-    free(px);
-    SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
-    SDL_SetTextureScaleMode(tex, SDL_ScaleModeLinear);
-    return tex;
 }
 
-/* One character at an arbitrary pixel size. Returns how far to advance. */
-/* The same antialiased atlas, reachable with only a renderer.
+typedef struct {
+    SDL_Renderer *renderer;
+    SDL_Texture *texture;
+    bool outline;
+} FontAtlas;
 
-   The panels drew every glyph as up to 64 individual points, one per bit of an 8x8 bitmap.
-   That is hard-edged by construction, and once the UI is scaled each of those points becomes a
-   1.6-pixel square with seams showing between them - which is what the panel text looked like.
-   The canvas has had a coverage-antialiased atlas of the same font all along; this shares it.
-   Two renderers exist at most (the window and a popped-out scope), so a cache of four is
-   generous. */
-static struct { SDL_Renderer *r; SDL_Texture *tex; } g_atlas_cache[4];
+/* Main window and detached scope each own their GPU resources. */
+static FontAtlas fonts[4];
 
-SDL_Texture *render_shared_font_atlas(SDL_Renderer *r) {
+static void font_atlas_build(FontAtlas *atlas) {
+    Uint8 *rgba = malloc(FONT_WIDTH * FONT_HEIGHT * 4);
+    if (!rgba) return;
+    memset(rgba, 255, FONT_WIDTH * FONT_HEIGHT * 4);
+    for (int i = 0; i < FONT_WIDTH * FONT_HEIGHT; ++i) rgba[4*i + 3] = 0;
+#ifdef _WIN32
+    atlas->outline = font_outline(rgba);
+#endif
+    if (!atlas->outline) font_bitmap(rgba);
+    SDL_Texture *tex = SDL_CreateTexture(atlas->renderer, SDL_PIXELFORMAT_RGBA32,
+                                         SDL_TEXTUREACCESS_STATIC, FONT_WIDTH, FONT_HEIGHT);
+    if (tex && SDL_UpdateTexture(tex, NULL, rgba, FONT_WIDTH * 4) == 0) {
+        SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+        SDL_SetTextureScaleMode(tex, SDL_ScaleModeLinear);
+        atlas->texture = tex;
+    } else if (tex) SDL_DestroyTexture(tex);
+    free(rgba);
+}
+
+static FontAtlas *renderer_font(SDL_Renderer *r) {
     if (!r) return NULL;
-    for (int i = 0; i < 4; i++) if (g_atlas_cache[i].r == r) return g_atlas_cache[i].tex;
-    for (int i = 0; i < 4; i++) if (!g_atlas_cache[i].r) {
-        g_atlas_cache[i].r = r;
-        g_atlas_cache[i].tex = font_atlas_build(r);
-        return g_atlas_cache[i].tex;
+    for (int i = 0; i < 4; ++i)
+        if (fonts[i].renderer == r) return &fonts[i];
+    for (int i = 0; i < 4; ++i) {
+        if (fonts[i].renderer) continue;
+        fonts[i].renderer = r;
+        font_atlas_build(&fonts[i]);
+        return &fonts[i];
     }
     return NULL;
 }
 
+void render_destroy_renderer(SDL_Renderer *r) {
+    if (!r) return;
+    SDL_RenderFlush(r);
+    /* SDL destroys the textures. Forget their addresses before the next
+       scope window can reuse this renderer's address. */
+    for (int i = 0; i < 4; ++i)
+        if (fonts[i].renderer == r) memset(&fonts[i], 0, sizeof fonts[i]);
+    SDL_DestroyRenderer(r);
+}
+
+static void glyph_draw(FontAtlas *atlas, char c, int x, int y, int px, bool panel, bool italic) {
+    int i = ((unsigned char)c >= 32 && (unsigned char)c <= 126 ? c : '?') - 32;
+    SDL_Rect src = { (i % FONT_COLS) * FONT_CELL_W, (i / FONT_COLS) * FONT_CELL_H,
+                     FONT_CELL_W, FONT_CELL_H };
+    /* The panel has more vertical room. Keep the baseline centred in the
+       same label box with room below for descenders. */
+    int height = atlas->outline ? (panel ? (px * 7 + 2) / 4 : (px * 4 + 1) / 3) : px;
+    SDL_Rect dst = { x, y - (height - px) / 2, px, height };
+    if (italic) {
+        /* Shear the same glyph in proportion to its size at this zoom.
+           Geometry uses vertex colours in place of texture modulation. */
+        SDL_Color ink;
+        SDL_GetTextureColorMod(atlas->texture, &ink.r, &ink.g, &ink.b);
+        SDL_GetTextureAlphaMod(atlas->texture, &ink.a);
+        float slant = px * 0.2f, top = (float)dst.y, bottom = top + height;
+        float u = (float)src.x / FONT_WIDTH, v = (float)src.y / FONT_HEIGHT;
+        float u1 = (float)(src.x + src.w) / FONT_WIDTH, v1 = (float)(src.y + src.h) / FONT_HEIGHT;
+        SDL_Vertex quad[] = {
+            {{x + slant, top}, ink, {u, v}}, {{x + px + slant, top}, ink, {u1, v}},
+            {{(float)x, bottom}, ink, {u, v1}}, {{(float)(x + px), bottom}, ink, {u1, v1}}
+        };
+        const int indices[] = {0, 1, 2, 2, 1, 3};
+        if (!SDL_RenderGeometry(atlas->renderer, atlas->texture, quad, 4, indices, 6)) return;
+    }
+    SDL_RenderCopy(atlas->renderer, atlas->texture, &src, &dst);
+}
+
 void render_text_at(SDL_Renderer *r, const char *text, int x, int y, int px, Color col) {
     if (!text || !*text || px <= 0) return;
-    SDL_Texture *atlas = render_shared_font_atlas(r);
-    if (!atlas) return;
-    SDL_SetTextureColorMod(atlas, col.r, col.g, col.b);
-    SDL_SetTextureAlphaMod(atlas, col.a);
-    for (; *text; text++) {
-        char c = *text;
-        if (c < 32 || c > 126) c = '?';
-        SDL_Rect src = { (c - 32) * FONT_CELL_PX, 0, FONT_CELL_PX, FONT_CELL_PX };
-        SDL_Rect dst = { x, y, px, px };
-        SDL_RenderCopy(r, atlas, &src, &dst);
-        x += px;
-    }
+    FontAtlas *atlas = renderer_font(r);
+    if (!atlas || !atlas->texture) return;
+    SDL_SetTextureColorMod(atlas->texture, col.r, col.g, col.b);
+    SDL_SetTextureAlphaMod(atlas->texture, col.a);
+    for (; *text; text++, x += px) glyph_draw(atlas, *text, x, y, px, true, false);
 }
 
 static int font_draw_char(RenderContext *ctx, char c, int x, int y, int size_px, Color col) {
-    if (!ctx->font_atlas) {
-        if (ctx->font_atlas_tried) return size_px;
-        ctx->font_atlas_tried = true;
-        ctx->font_atlas = font_atlas_build(ctx->renderer);
-        if (!ctx->font_atlas) return size_px;
-    }
-    if (c < 32 || c > 126) c = '?';
-    SDL_Rect src = { (c - 32) * FONT_CELL_PX, 0, FONT_CELL_PX, FONT_CELL_PX };
-    SDL_Rect dst = { x, y, size_px, size_px };
-    SDL_SetTextureColorMod(ctx->font_atlas, col.r, col.g, col.b);
-    SDL_SetTextureAlphaMod(ctx->font_atlas, col.a);
-    SDL_RenderCopy(ctx->renderer, ctx->font_atlas, &src, &dst);
+    FontAtlas *atlas = renderer_font(ctx->renderer);
+    if (!atlas || !atlas->texture) return size_px;
+    SDL_SetTextureColorMod(atlas->texture, col.r, col.g, col.b);
+    SDL_SetTextureAlphaMod(atlas->texture, col.a);
+    glyph_draw(atlas, c, x, y, size_px, false, false);
     return size_px;
-}
-
-static void draw_char(SDL_Renderer *renderer, char c, int x, int y) {
-    if (c < 32 || c > 126) c = '?';
-    const unsigned char *glyph = font8x8[c - 32];
-
-    for (int row = 0; row < 8; row++) {
-        unsigned char bits = glyph[row];
-        for (int col = 0; col < 8; col++) {
-            if (bits & (1 << col)) {
-                SDL_RenderDrawPoint(renderer, x + col, y + row);
-            }
-        }
-    }
-}
-
-// Draw a scaled character using bitmap font
-static void draw_char_scaled(SDL_Renderer *renderer, char c, int x, int y, int scale, bool bold, bool italic) {
-    if (c < 32 || c > 126) c = '?';
-    const unsigned char *glyph = font8x8[c - 32];
-
-    for (int row = 0; row < 8; row++) {
-        unsigned char bits = glyph[row];
-        // Italic: shift pixels right based on row (from bottom to top)
-        int italic_shift = italic ? (7 - row) / 3 : 0;
-        for (int col = 0; col < 8; col++) {
-            if (bits & (1 << col)) {
-                SDL_Rect rect = {x + (col + italic_shift) * scale, y + row * scale, scale, scale};
-                SDL_RenderFillRect(renderer, &rect);
-                // Bold: draw extra pixel to the right
-                if (bold) {
-                    SDL_Rect bold_rect = {x + (col + italic_shift + 1) * scale, y + row * scale, scale, scale};
-                    SDL_RenderFillRect(renderer, &bold_rect);
-                }
-            }
-        }
-    }
 }
 
 RenderContext *render_create(SDL_Renderer *renderer) {
@@ -381,9 +401,7 @@ RenderContext *render_create(SDL_Renderer *renderer) {
     ctx->offset_x = (CANVAS_WIDTH / 2 / GRID_SIZE) * GRID_SIZE;
     ctx->offset_y = (CANVAS_HEIGHT / 2 / GRID_SIZE) * GRID_SIZE;
     ctx->zoom = 1.0f;
-    /* Two is the whole of it: four times the pixels, which is where the smooth diagonals and
-       the readable small text come from, and nothing this program draws is fill-bound. The
-       command line can set it to 1 on a machine that cannot spare the memory. */
+    /* Keep the requested quality across resizes, even if a large target fails. */
     ctx->ss = g_render_supersample;
     ctx->show_grid = true;
     ctx->snap_to_grid = true;
@@ -401,7 +419,6 @@ RenderContext *render_create(SDL_Renderer *renderer) {
 void render_free(RenderContext *ctx) {
     if (!ctx) return;
     if (ctx->ss_tex) SDL_DestroyTexture(ctx->ss_tex);
-    if (ctx->font_atlas) SDL_DestroyTexture(ctx->font_atlas);
     free(ctx);
 }
 
@@ -443,34 +460,11 @@ void render_set_color(RenderContext *ctx, Color color) {
     SDL_SetRenderDrawColor(ctx->renderer, color.r, color.g, color.b, color.a);
 }
 
-/* One line, at the weight it should have.
-
-   Everything is drawn in logical coordinates and the frame is rendered into a target ss times
-   that size, so a line SDL draws one device pixel wide comes back 1/ss of a pixel after the
-   downscale - smooth, and much too faint to read as a wire. Drawing ss copies a fraction of a
-   logical pixel apart puts the weight back and keeps the softened edge, which is the point of
-   rendering large in the first place. */
+/* Feather the stroke in render-target pixels at any UI scale. */
 void render_line_dev(RenderContext *ctx, float x1, float y1, float x2, float y2) {
     if (!ctx || !ctx->renderer) return;
-    /* Device pixels per logical pixel: the UI scale and the supersample factor together, which
-       is exactly what SDL_RenderSetScale was given in render_frame_begin. */
-    float us = (ctx->ui_scale > 0.0f) ? ctx->ui_scale : 1.0f;
-    float S = us * (ctx->ss > 1 ? (float)ctx->ss : 1.0f);
-    if (S < 1.0f) S = 1.0f;
+    float S = ctx->frame_scale > 0 ? ctx->frame_scale : 1.0f;
 
-    /* A stroke is drawn as parallel copies of itself, because SDL rasterises a line one device
-       pixel wide however the world is scaled. Two things about the spacing matter and both were
-       wrong before:
-
-       The copies must be ONE DEVICE PIXEL apart - 1/S of a logical pixel. They used to be
-       1/ss apart, which was right until the UI gained a scale of its own: at 1.36x that is
-       1.36 device pixels between copies, each one pixel wide, so every stroke was drawn with
-       gaps down it. That is the pixellation, and no amount of supersampling hides it because
-       the holes are in the geometry rather than in the sampling.
-
-       And they must be centred on the line. Laying them all to one side moves every stroke half
-       its own width, which on a symbol drawn from a dozen strokes is a dozen small
-       inconsistencies in where its edges are. */
     float w = g_render_line_weight;
     if (w < 0.3f) w = 0.3f;
 
@@ -480,17 +474,8 @@ void render_line_dev(RenderContext *ctx, float x1, float y1, float x2, float y2)
     float ux = dx / len, uy = dy / len;                   /* along */
     float px = -uy, py = ux;                              /* across */
 
-    /* Drawn as a quad with its edges faded out, rather than as a stack of one-pixel lines.
-
-       Stacked lines are only ever as smooth as the supersampling underneath them: at 2x a
-       diagonal has four levels of coverage to work with, which is still a visible staircase.
-       Fading the last device pixel of each edge to nothing gives the rasteriser a real coverage
-       ramp, so a shallow diagonal is smooth at any weight - including a hairline, which is the
-       point. The feather is one device pixel wide however the world is scaled, so it neither
-       fattens the line when zoomed in nor disappears when zoomed out.
-
-       The ends are extended by half the width so that two segments meeting at a right angle -
-       which on a schematic is most of them - fill their corner instead of leaving a notch. */
+    /* Fade the edge of the quad over one render-target pixel. Extend
+       the ends by half the width to fill corners where segments meet. */
     float half = w * 0.5f;
     float f = 1.0f / S;                                   /* one device pixel, in logical units */
     x1 -= ux * half; y1 -= uy * half;
@@ -537,40 +522,54 @@ void render_draw_line(RenderContext *ctx, float x1, float y1, float x2, float y2
     render_line_dev(ctx, sx1, sy1, sx2, sy2);
 }
 
-/* Bind the oversized target and put the renderer into logical coordinates. Everything between
-   this and render_frame_end draws exactly as it did before; it just lands on more pixels. */
-/* win_w/win_h are UI pixels. Two scales are in play and they do different jobs: ui_scale makes
-   a UI pixel bigger so the layout is the right physical size on the display, and ss makes each
-   of those land on more device pixels so its edges are smooth. The target is sized for both and
-   the renderer is put into UI coordinates, so nothing downstream has to know about either. */
+/* Measure the drawable, which may be larger than the window on high-DPI
+   displays. Keep the render target an exact multiple of its final size:
+   rounding the logical dimensions first used to blur the entire frame. */
 void render_frame_begin(RenderContext *ctx, int win_w, int win_h) {
     if (!ctx || !ctx->renderer || win_w <= 0 || win_h <= 0) return;
-    float us = (ctx->ui_scale > 0.0f) ? ctx->ui_scale : 1.0f;
-    if (ctx->ss <= 1 && us <= 1.0f) return;             /* nothing to do at 1:1 */
-    int tw = (int)(win_w * us * ctx->ss + 0.5f), th = (int)(win_h * us * ctx->ss + 0.5f);
-    if (tw <= 0 || th <= 0) return;
-    if (ctx->ss_tex && (ctx->ss_w != tw || ctx->ss_h != th)) {
+    SDL_Renderer *r = ctx->renderer;
+    int w = 0, h = 0;
+    if (SDL_GetRendererOutputSize(r, &w, &h) < 0 || w <= 0 || h <= 0) return;
+
+    if (ctx->ss_w != w || ctx->ss_h != h || ctx->ss != ctx->ss_requested) {
+        if (ctx->ss_tex) SDL_DestroyTexture(ctx->ss_tex);
+        ctx->ss_tex = NULL;
+        ctx->ss_w = w;
+        ctx->ss_h = h;
+        ctx->ss_requested = ctx->ss;
+        /* Back off on a large monitor or limited GPU. Try the requested
+           quality again after a resize, never allocate on every frame. */
+        SDL_RendererInfo info = {0};
+        SDL_GetRendererInfo(r, &info);
+        for (int n = ctx->ss; n > 1; --n) {
+            if ((info.max_texture_width && w > info.max_texture_width / n) ||
+                (info.max_texture_height && h > info.max_texture_height / n)) continue;
+            ctx->ss_tex = SDL_CreateTexture(r, SDL_PIXELFORMAT_RGBA32,
+                                            SDL_TEXTUREACCESS_TARGET, w * n, h * n);
+            if (ctx->ss_tex) {
+                SDL_SetTextureScaleMode(ctx->ss_tex, SDL_ScaleModeLinear);
+                ctx->ss_actual = n;
+                break;
+            }
+        }
+    }
+    if (ctx->ss_tex && SDL_SetRenderTarget(r, ctx->ss_tex) != 0) {
         SDL_DestroyTexture(ctx->ss_tex);
         ctx->ss_tex = NULL;
     }
-    if (!ctx->ss_tex) {
-        /* linear, so the downscale averages rather than picks - the smoothing IS the result */
-        SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "linear");
-        ctx->ss_tex = SDL_CreateTexture(ctx->renderer, SDL_PIXELFORMAT_RGBA32,
-                                        SDL_TEXTUREACCESS_TARGET, tw, th);
-        if (!ctx->ss_tex) { ctx->ss = 1; return; }   /* no target: carry on at 1x */
-        ctx->ss_w = tw; ctx->ss_h = th;
-        SDL_SetTextureScaleMode(ctx->ss_tex, SDL_ScaleModeLinear);
-    }
-    if (SDL_SetRenderTarget(ctx->renderer, ctx->ss_tex) != 0) { ctx->ss = 1; return; }
-    SDL_RenderSetScale(ctx->renderer, us * ctx->ss, us * ctx->ss);
+    int n = ctx->ss_tex ? ctx->ss_actual : 1;
+    ctx->frame_scale = (float)(w * n) / win_w;
+    SDL_RenderSetScale(r, ctx->frame_scale, (float)(h * n) / win_h);
 }
 
 void render_frame_end(RenderContext *ctx) {
-    if (!ctx || !ctx->renderer || !ctx->ss_tex) return;
-    SDL_RenderSetScale(ctx->renderer, 1.0f, 1.0f);
-    SDL_SetRenderTarget(ctx->renderer, NULL);
-    SDL_RenderCopy(ctx->renderer, ctx->ss_tex, NULL, NULL);
+    if (!ctx || !ctx->renderer) return;
+    SDL_Renderer *r = ctx->renderer;
+    bool resolve = ctx->ss_tex && SDL_GetRenderTarget(r) == ctx->ss_tex;
+    if (resolve) SDL_SetRenderTarget(r, NULL);
+    SDL_RenderSetScale(r, 1.0f, 1.0f);
+    if (resolve) SDL_RenderCopy(r, ctx->ss_tex, NULL, NULL);
+    ctx->frame_scale = 1.0f;
 }
 
 void render_draw_rect(RenderContext *ctx, float x, float y, float w, float h) {
@@ -597,8 +596,7 @@ void render_draw_circle(RenderContext *ctx, float cx, float cy, float r) {
        its corners and a small one does not pay for segments nobody can see. In floating point
        throughout: rounding each chord's ends to whole pixels was what made a source symbol
        read as a polygon. */
-    float us = (ctx->ui_scale > 0.0f) ? ctx->ui_scale : 1.0f;
-    float S = us * (ctx->ss > 1 ? (float)ctx->ss : 1.0f);
+    float S = ctx->frame_scale > 0 ? ctx->frame_scale : 1.0f;
     int seg = (int)(sr * S * 1.6f);
     if (seg < 16) seg = 16;
     if (seg > 180) seg = 180;
@@ -630,9 +628,7 @@ void render_fill_circle(RenderContext *ctx, float cx, float cy, float r) {
     render_world_to_screen_f(ctx, cx, cy, &sx, &sy);
     float sr = r * ctx->zoom;
 
-    float us = (ctx->ui_scale > 0.0f) ? ctx->ui_scale : 1.0f;
-    float S = us * (ctx->ss > 1 ? (float)ctx->ss : 1.0f);
-    if (S < 1.0f) S = 1.0f;
+    float S = ctx->frame_scale > 0 ? ctx->frame_scale : 1.0f;
     float f = 1.0f / S;                                   /* one device pixel, in logical units */
     if (sr < f * 0.5f) sr = f * 0.5f;                     /* never smaller than the feather */
 
@@ -728,32 +724,22 @@ void render_draw_text_styled(RenderContext *ctx, const char *text, int x, int y,
     if (!text || !*text) return;
     SDL_SetRenderDrawColor(ctx->renderer, color.r, color.g, color.b, color.a);
 
-    // Scale based on font_size: 1=small(1x), 2=normal(2x), 3=large(3x)
-    int scale = (font_size < 1) ? 1 : (font_size > 3) ? 3 : font_size;
+    int scale = CLAMP(font_size, 1, 3);
     if (ctx->zoom * CANVAS_TEXT_PX * scale < 2.5f) return;
-    int char_height = render_text_px(ctx, scale);       /* scales with the canvas */
-    int char_width = char_height + (bold ? scale : 0);  // Extra width for bold
-
+    int char_height = render_text_px(ctx, scale);
+    int weight = MAX(1, (char_height + 7) / 14);
+    FontAtlas *atlas = renderer_font(ctx->renderer);
+    if (!atlas || !atlas->texture) return;
+    SDL_SetTextureColorMod(atlas->texture, color.r, color.g, color.b);
+    SDL_SetTextureAlphaMod(atlas->texture, color.a);
     int cx = x;
-    int text_start_x = x;
-    while (*text) {
-        /* Italic and bold still go through the blocky path - they are only used by hand-placed
-           annotations, and the atlas has no slanted or weighted variants. Everything else, which
-           is every label a template places, takes the antialiased one. */
-        if (italic || bold) {
-            SDL_SetRenderDrawColor(ctx->renderer, color.r, color.g, color.b, color.a);
-            draw_char_scaled(ctx->renderer, *text, cx, y, scale, bold, italic);
-        } else {
-            font_draw_char(ctx, *text, cx, y, char_height, color);
-        }
-        cx += char_width;
-        text++;
+    for (; *text; ++text) {
+        glyph_draw(atlas, *text, cx, y, char_height, false, italic);
+        if (bold) glyph_draw(atlas, *text, cx + weight, y, char_height, false, italic);
+        cx += char_height + (bold ? weight : 0);
     }
-
-    // Draw underline if enabled
     if (underline) {
-        int underline_y = y + char_height + scale;
-        SDL_Rect underline_rect = {text_start_x, underline_y, cx - text_start_x, scale};
+        SDL_Rect underline_rect = {x, y + char_height + 1, cx - x, weight};
         SDL_RenderFillRect(ctx->renderer, &underline_rect);
     }
 }
@@ -4156,7 +4142,7 @@ void render_delay_line(RenderContext *ctx, Component *comp) {
 }
 
 void render_analog_switch(RenderContext *ctx, float x, float y, int rotation, bool closed) {
-    // Terminals at (-40, 0) and (40, 0), control at (0, -20)
+    // Match the CTL terminal at (0, +20) in component.c, including after rotation.
     render_draw_line_rotated(ctx, x, y, -40, 0, -15, 0, rotation);
     render_draw_line_rotated(ctx, x, y, 15, 0, 40, 0, rotation);
     // Switch contacts
@@ -4169,9 +4155,9 @@ void render_analog_switch(RenderContext *ctx, float x, float y, int rotation, bo
         render_draw_line_rotated(ctx, x, y, -15, 0, 10, -10, rotation);
     }
     // Control input (arrow pointing at switch)
-    render_draw_line_rotated(ctx, x, y, 0, -20, 0, -8, rotation);
-    render_draw_line_rotated(ctx, x, y, -3, -12, 0, -8, rotation);
-    render_draw_line_rotated(ctx, x, y, 3, -12, 0, -8, rotation);
+    render_draw_line_rotated(ctx, x, y, 0, 20, 0, 8, rotation);
+    render_draw_line_rotated(ctx, x, y, -3, 12, 0, 8, rotation);
+    render_draw_line_rotated(ctx, x, y, 3, 12, 0, 8, rotation);
 }
 
 /* Logic-driven DPDT: two changeovers drawn one above the other, both blades moving together,

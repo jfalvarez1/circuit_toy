@@ -302,7 +302,13 @@ stamp - the inverse inductance matrix as a 4-terminal companion conductance plus
 currents, k clamped below 1 so the matrix stays invertible - checked against the closed-form
 open-circuit ratio sqrt(L2/L1)*k and the leakage-limited short-circuit current.
 
-## 34 wires that claim a join the netlist does not have (2026-09-06, 32 FIXED, 34 LEFT)
+## False junctions, loose wire ends and missing terminal connections (closed)
+
+All 211 templates pass `--wire-test` across 3,429 wires. `--pin-test` now fails for
+any missing drawn connection except Blink's 13 spare inputs. `--conn-test` checks
+the electrical nets independently, including the isolation of those inputs.
+
+### Digital Clock repair history
 
 **Digital Clock is done: 32 of the original 66, now 0.** The survey below predicted that thirty-two
 findings in one builder would be one repeated idiom rather than thirty-two mistakes, and that is
@@ -331,7 +337,10 @@ lifts the note cap (12 by default so the battery stays readable), and each findi
 WIRE it crosses as well as the node - without that you can see the problem on the canvas but
 cannot find the `TW()` that drew it.
 
-### What is left: 34 across 20 templates
+### Original survey after Digital Clock (2026-09-06)
+
+The counts and instructions below describe the earlier audit. The current tests fail
+on the first unexpected count above zero.
 
 `--wire-test` ships as a ratchet, now pinned at **34 false junctions and 47 loose ends** across 211
 templates and 3632 wires. Those are ceilings to stop the numbers growing, not a clean bill: each
@@ -376,10 +385,8 @@ Raise both caps in `wire_test` (`false_junctions < 12`, `loose_ends < 12`) to pr
 `WIRE_LOOSE_END_BASELINE` in `tools/template_smoke.c`. A ratchet that is never tightened becomes
 a permanent allowance, which is the failure mode this file has recorded twice already.
 
-**Also open, from the same family:** `--pin-test` sits at 68 terminals with nothing drawn at them.
-A good number of those are deliberate — a programmable block's unused GPIO is 13 by itself, and a
-MOSFET's bulk several more — so that ratchet needs the same per-template reading before it can
-come down.
+The original `--pin-test` also counted 68 terminals with no visible connection.
+Only Blink's 13 unused GPIOs remain deliberately open.
 
 ## A programmable block that runs pasted Arduino code (2026-09-02, BUILT)
 
