@@ -761,6 +761,9 @@ static int netlist_trace(const char *path, double t_stop, int npoints) {
 
     simulation_set_time_step(sim, dt);
     simulation_start(sim);
+    // This is a fixed-duration measurement. The display's live retuning
+    // must not silently shorten it after the first 600 samples.
+    sim->retune_done = 2;
     int every = steps / npoints; if (every < 1) every = 1;
     for (int s = 0; s < steps; s++) {
         if (!simulation_step(sim)) {

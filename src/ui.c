@@ -4453,7 +4453,7 @@ static double cardinal_spline_interp(double p0, double p1, double p2, double p3,
  * the midpoint of the extremes: stable, and the centre the fitted scale already assumes, since it
  * takes its volts per division from (hi - lo) / 2.
  */
-static double ui_scope_dc_level(const double *v, int n) {
+double ui_scope_dc_level(const double *v, int n) {
     /* Where a channel puts its zero line when it is AC-coupled or drawn in a fitted band: the
        midpoint of the extremes, and nothing cleverer, because stability is the property this has
        to have and the extremes are the stable thing about a captured window.

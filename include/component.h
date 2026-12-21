@@ -841,6 +841,7 @@ typedef union {
         double *hist;           // ring buffer, 2 * cap: port 0 then port 1 (v + Z0 i)
         double *hist_t;         // sample times, cap entries
         int cap, head, count;   // ring state; head is where the next sample goes
+        double bias;            // common-mode voltage before the first launch
     } delay_line;
     // Three-phase source / generator block (per-phase peak voltage, common neutral)
     struct {

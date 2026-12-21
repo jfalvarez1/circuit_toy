@@ -99,6 +99,7 @@ int netlist_build(Circuit *circuit, const char *text, char *err, size_t err_size
     if (!circuit || !text) return -1;
 
     int placed = 0, skipped = 0, needs_ground = 0, approx = 0;
+    bool electrical_only = false;
     char first_bad[64] = "";
     char first_approx[64] = "";
     /* below anything already on the sheet, so a paste does not land on top of it */
@@ -114,7 +115,13 @@ int netlist_build(Circuit *circuit, const char *text, char *err, size_t err_size
         const char *start = cur;
         cur += len + (nlp ? 1 : 0);
         while (len && isspace((unsigned char)*start)) { start++; len--; }
-        if (!len || *start == '*' || *start == '#' || *start == '.' || *start == ';') continue;
+        if (!len || *start == '*' || *start == '#' || *start == ';') continue;
+        if (*start == '.') {
+            while (len && isspace((unsigned char)start[len - 1])) len--;
+            if (len == strlen(".option electrical_only") &&
+                !_strnicmp(start, ".option electrical_only", len)) electrical_only = true;
+            continue;
+        }
         if (len >= sizeof line) {
             /* Never build a truncated device or parse its tail as a second device. */
             skipped++;
@@ -354,6 +361,9 @@ int netlist_build(Circuit *circuit, const char *text, char *err, size_t err_size
                    which is the one thing this element exists not to do. */
                 double z0 = 0, td = 0;
                 bool ok = model && nl_value(model, &z0) && nt > 4 && nl_value(tok[4], &td);
+                double bias = 0;
+                if (nt > 5 && !_stricmp(tok[5], "IC"))
+                    ok = ok && nt == 7 && nl_value(tok[6], &bias) && isfinite(bias);
                 if (!ok || z0 <= 0 || td <= 0) {
                     circuit_delete_component(circuit, p->id);
                     skipped++;
@@ -362,6 +372,7 @@ int netlist_build(Circuit *circuit, const char *text, char *err, size_t err_size
                 }
                 p->props.delay_line.z0 = z0;
                 p->props.delay_line.delay = td;
+                p->props.delay_line.bias = bias;
                 p->props.delay_line.ideal = true;
                 break;
             }
@@ -594,6 +605,11 @@ int netlist_build(Circuit *circuit, const char *text, char *err, size_t err_size
         }
     }
 
+    // Generic part wattages do not describe surge-rated equipment. This
+    // explicit directive affects only the parts imported in this operation.
+    if (electrical_only)
+        for (int i = circuit->num_components - placed; i < circuit->num_components; i++)
+            circuit->components[i]->thermal.max_temperature = 0;
     circuit->topology_dirty = true;
     if (err && err_size) {
         int w = 0;
@@ -612,6 +628,43 @@ int netlist_build(Circuit *circuit, const char *text, char *err, size_t err_size
 }
 
 int netlist_build_file(Circuit *circuit, const char *path, char *err, size_t err_size) {
+    return netlist_build_preview(circuit, path, err, err_size, NULL);
+}
+
+static double nl_preview(Circuit *c, char *text) {
+    for (char *line = text; line && *line; ) {
+        char *next = strchr(line, '\n');
+        if (next) *next++ = 0;
+        char *tok[NL_MAX_TOK];
+        int nt = nl_split(line, tok);
+        line = next;
+        if (nt < 3 || _stricmp(tok[0], ".scope")) continue;
+        double span;
+        if (!nl_value(tok[1], &span) || !(span > 0) || !isfinite(span) ||
+            nt - 2 > MAX_PROBES - c->num_probes) return 0;
+        Node *nodes[MAX_PROBES] = {0};
+        for (int i = 2; i < nt; i++) {
+            for (int j = 0; j < c->num_nodes; j++)
+                if (!strcmp(c->nodes[j].name, tok[i])) {
+                    nodes[i-2] = &c->nodes[j];
+                    break;
+                }
+            if (!nodes[i-2]) return 0;
+        }
+        for (int i = 2; i < nt; i++) {
+            Node *node = nodes[i-2];
+            int id = circuit_add_probe(c, node->id, node->x, node->y);
+            if (id < 1) return 0;
+            Probe *p = &c->probes[id-1];
+            snprintf(p->label, sizeof p->label, "%s", node->name);
+        }
+        return span;
+    }
+    return 0;
+}
+
+int netlist_build_preview(Circuit *circuit, const char *path, char *err, size_t err_size, double *span) {
+    if (span) *span = 0;
     FILE *f = path ? fopen(path, "rb") : NULL;
     if (!f) { if (err && err_size) snprintf(err, err_size, "cannot open %s", path ? path : "(null)"); return -1; }
     fseek(f, 0, SEEK_END);
@@ -628,6 +681,7 @@ int netlist_build_file(Circuit *circuit, const char *path, char *err, size_t err
     fclose(f);
     buf[got] = 0;
     int n = netlist_build(circuit, buf, err, err_size);
+    if (span && n > 0) *span = nl_preview(circuit, buf);
     free(buf);
     return n;
 }

@@ -2446,6 +2446,63 @@ static int resolve_cli_template(const char *cli_template, CircuitTemplateType *o
     return 0;
 }
 
+// Show the same finite experiment as --netlist-trace. Leave it paused so
+// single events survive until the student is ready to inspect or edit them.
+static void preview_netlist(App *app, double span) {
+    Simulation *sim = app->simulation;
+    UIState *ui = &app->ui;
+    int steps = 16000;
+    if (span < steps * MIN_TIME_STEP) steps = 400 * (int)floor(span / (400 * MIN_TIME_STEP));
+    if (steps < 400 || span > steps * MAX_TIME_STEP) {
+        ui_set_status(ui, "Scope span outside supported preview range");
+        return;
+    }
+    ui_scope_reset_for_template(ui);
+    ui_update_scope_channels(ui, app->circuit);
+    app_run_simulation(app);
+    if (sim->state != SIM_RUNNING) return;
+    ui->trigger_mode = TRIG_AUTO;
+    ui->scope_time_div = span / 10;
+    ui->scope_auto_vdiv_pending = false;
+    ui->scope_stacked = ui->scope_num_channels > 1;
+    ui->scope_stack_fit = ui->scope_stacked;
+    simulation_set_time_step(sim, span / steps);
+    simulation_set_history_span(sim, span * 2);
+    sim->retune_done = 2;
+    for (int i = 0; i < steps; i++) {
+        if (!simulation_step(sim)) {
+            simulation_pause(sim);
+            ui_set_status(ui, simulation_get_error(sim));
+            return;
+        }
+    }
+    simulation_pause(sim);
+    app->synced_time_div = ui->scope_time_div;
+    for (int ch = 0; ch < ui->scope_num_channels; ch++) {
+        static double t[MAX_HISTORY], v[MAX_HISTORY];
+        int n = simulation_get_history(sim, ui->scope_channels[ch].probe_idx, t, v, MAX_HISTORY);
+        if (n < 2) continue;
+        double lo = v[0], hi = v[0];
+        for (int i = 1; i < n; i++) {
+            lo = fmin(lo, v[i]);
+            hi = fmax(hi, v[i]);
+        }
+        double peak = fmax(fabs(lo), fabs(hi));
+        double scale = peak / 3;
+        if (hi - lo > 1e-8) {
+            double mean = ui_scope_dc_level(v, n);
+            if (!ui->scope_stacked) ui->scope_channels[ch].offset = -mean;
+            scale = fmax(hi-mean, mean-lo) / 3;
+        }
+        double decade = pow(10, floor(log10(fmax(scale, 1e-6))));
+        double vd = decade * (scale <= decade ? 1 : scale <= 2*decade ? 2 : scale <= 5*decade ? 5 : 10);
+        if (ui->scope_stacked) ui->scope_channels[ch].volt_div = vd;
+        else ui->scope_volt_div = vd;
+        analysis_measure_waveform(&app->analysis.measurements[ch], t, v, n);
+    }
+    ui_set_status(ui, "Lab capture paused. Run to continue, Reset to start over.");
+}
+
 int main(int argc, char *argv[]) {
     if (argc > 1) attach_parent_console();
     const char *cli_inspect = NULL, *cli_netlist = NULL, *cli_sketch = NULL;
@@ -2667,9 +2724,12 @@ int main(int argc, char *argv[]) {
 
     if (cli_netlist) {
         char nerr[200] = "";
-        int n = netlist_build_file(app.circuit, cli_netlist, nerr, sizeof nerr);
+        double span = 0;
+        int n = netlist_build_preview(app.circuit, cli_netlist, nerr, sizeof nerr, &span);
         printf("%s\n", nerr[0] ? nerr : (n > 0 ? "loaded" : "nothing placed"));
         if (n > 0) { app_zoom_to_fit(&app); ui_set_status(&app.ui, nerr); }
+        if (n > 0 && span > 0 && !strstr(nerr, "skipped") && !strstr(nerr, "flattened"))
+            preview_netlist(&app, span);
     }
 
     if (cli_inspect) {

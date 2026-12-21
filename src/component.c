@@ -2763,12 +2763,12 @@ static void delay_line_alloc(Component *comp);   /* defined with component_free,
 double delay_line_history(const Component *comp, int port, double t) {
     if (!comp || comp->type != COMP_DELAY_LINE) return 0.0;
     int cap = comp->props.delay_line.cap, n = comp->props.delay_line.count;
-    if (cap <= 0 || n <= 0) return 0.0;
+    if (cap <= 0 || n <= 0) return comp->props.delay_line.bias;
     const double *ht = comp->props.delay_line.hist_t;
     const double *hv = comp->props.delay_line.hist + (port ? cap : 0);
     int head = comp->props.delay_line.head;
     int oldest = (n < cap) ? 0 : head;                 /* ring: oldest sample */
-    if (t <= ht[oldest]) return 0.0;                   /* before the line was running */
+    if (t <= ht[oldest]) return comp->props.delay_line.bias;  /* quiescent cable */
     /* walk back from the newest until we straddle t */
     for (int k = 1; k <= n; k++) {
         int i = (head - k + cap) % cap;                /* newest first */

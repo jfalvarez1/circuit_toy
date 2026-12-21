@@ -720,6 +720,7 @@ void ui_update_measurements(UIState *ui, Simulation *sim, Circuit *circuit);
 
 // Update oscilloscope channels from circuit probes
 void ui_update_scope_channels(UIState *ui, Circuit *circuit);
+double ui_scope_dc_level(const double *v, int n);
 
 // Oscilloscope autoset - automatically configure scope based on signal
 void ui_scope_autoset(UIState *ui, Simulation *sim);

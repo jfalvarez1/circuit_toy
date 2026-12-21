@@ -997,6 +997,8 @@ bool simulation_dc_analysis(Simulation *sim) {
         circuit->components[i]->tline_ic_prev[0] = circuit->components[i]->tline_ic_prev[1] = 0.0;
         subcircuit_seed_state(circuit->components[i], solution);   /* nested blocks included */
         if (circuit->components[i]->type == COMP_SPARK_GAP) circuit->components[i]->props.spark_gap.conducting = false;
+        if (cc_->type == COMP_DELAY_LINE)
+            cc_->props.delay_line.head = cc_->props.delay_line.count = 0;
         if (cc_->type == COMP_SR_LATCH || cc_->type == COMP_SHIFT_REG) {
             cc_->props.logic_gate.state = false;
             cc_->logic_state.outputs[1] = cc_->logic_state.prev_inputs[1] = LOGIC_LOW;

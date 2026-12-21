@@ -5,7 +5,8 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const [root, dest] = process.argv.slice(2);
+const [root, dest, mode] = process.argv.slice(2);
+if (mode && mode !== '--labs') throw Error('Expected --labs or no mode');
 if (!root || !dest) throw Error('Usage: node tools/ee_review.js PATH_TO_EE_REVIEW EMPTY_OUTPUT_DIRECTORY');
 const course = path.resolve(root);
 const N = require(path.join(course, 'tools/netlist.js'));
@@ -81,9 +82,12 @@ for (const file of N.walk(lessons, []).sort()) {
                     if (!reason.includes(': subcircuit instance (')) gaps.push(reason);
             }
             if (lines.length !== parts.length) gaps.push('Check element count against the lesson');
+            const {notes, elements} = mode ? require('./ee_labs')(id, lines, parts, N.magnitude)
+                                           : {notes: [], elements: lines};
             const body = ['* ' + id + ' ' + title, '* ' + source + ' table ' + (i + 1),
-                ...gaps.map(g => '* UNSUPPORTED: ' + g), ...lines, '.end', ''].join('\n');
-            index.push({id, tableId, file: id + '.cir', source, title, gaps, body});
+                ...notes.map(n => '* LAB: ' + n), ...gaps.map(g => '* UNSUPPORTED: ' + g),
+                ...elements, '.end', ''].join('\n');
+            index.push({id, tableId, file: id + '.cir', source, title, gaps, notes, body});
         }
     });
 }
