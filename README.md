@@ -11,7 +11,9 @@
 
 [Latest release and notes](https://github.com/jfalvarez1/circuit_toy/releases/latest) · [All releases](https://github.com/jfalvarez1/circuit_toy/releases) · Automatic updates available since v3.4.0
 
-**Circuit Playground v3.34.0** adds [direct EE Review circuit import](docs/EE_DIRECT.md), improves oscilloscope triggering and keeps the first Tesla coil discharge in view.
+**Circuit Playground v3.35.0** brings sharper Windows text, scope controls that follow each fitted trace, and clearer wiring across the 211 guided circuits. It also improves battery charging, regulator current readings and simulation resets.
+
+[EE Review circuit import and LTspice comparisons](docs/EE_DIRECT.md) · [Release history](https://github.com/jfalvarez1/circuit_toy/releases)
 
 Explore RC filters, op-amps, digital logic, switching power supplies, Tesla coils and power grids. Use triggering, FFT and THD measurements to study signals. The native C and SDL2 app uses modified nodal analysis (MNA) and includes 77 simulator test suites.
 

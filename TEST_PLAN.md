@@ -2138,6 +2138,12 @@ The rebuilt 3.33.0 executable passed all 77 local suites in 458 seconds.
   Tesla Coil capture and a netlist preview. Require green CI on the final main commit
   before tagging. Repeat the launch check on the published asset after tagging.
 
+## 13. v3.35.0 release checks
+
+- Check both Windows builds with `--version` and `--layout-test`. Run the simulator and GUI audits, including the fitted scope, compact UI scale and monochrome export checks.
+- Run the [template checks](TEMPLATE_AUDIT.md). Extract the portable ZIP to an empty directory and launch without SDL on the search path. Check the three Tesla coil presets and the Buck Converter.
+- Verify the main build and CodeQL before tagging. Verify that both release downloads have the same SHA-256 digest as the tested archive. Repeat the launch checks on the downloaded copy.
+
 ## Execution order (suggested)
 
 1. §0 pre-flight — especially decide on the debug prints (0.3), they affect everything.
