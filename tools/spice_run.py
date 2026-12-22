@@ -228,6 +228,25 @@ def analysis_tests(exe, path):
                  "XU1 in out out REAL_OPAMP ISLEW=10u CCOMP=200p\n", "1e-4", "200", "out")
     check("current-limited slew", len(slew) == 8000 and .048 < slew[159] < .052 and
           .099 < slew[399] < .101)
+    # With the body tied to the source, both full accumulation and
+    # strong inversion at zero Vds charge the full oxide area. I = C*dV/dt.
+    for bias, overlap in [(2, 0), (-1, 300e-12), (2, 300e-12)]:
+        gate = (f"Vg g 0 PULSE({bias} {bias+.1} 2n 10n 10n 20n 50n)\n"
+                f"M1 0 g 0 NMOS W=1m L=1u TOX=20n CGSO={overlap/3} CGDO={2*overlap/3}\n")
+        current = trace(gate, "40e-9", "50", "i(Vg)")
+        cgate = 1e-3 * (overlap + 3.9*8.854e-12*1e-6/20e-9)
+        check(f"gate displacement {bias}V overlap={overlap:g}", len(current) == 2000 and
+              math.isclose(current[399], -cgate*1e7, rel_tol=.001))
+
+    # A unity follower below the slew limit has 10-90% rise time ln(9)/(2*pi*GBW).
+    follower = ("V1 in 0 PULSE(0 10m 1u 1n 1n 50u 100u)\n"
+                "X1 in out out REAL_OPAMP 1MEG 0.5\n")
+    y = trace(follower, "40e-6", "50", "out")
+    def crossing(level):
+        return next((20e-9*(i+(level-a)/(b-a)) for i,(a,b) in enumerate(zip(y,y[1:]))
+                     if a < level <= b), math.nan)
+    check("resolved op amp pole", math.isclose(crossing(.009)-crossing(.001),
+                                               math.log(9)/(2*math.pi*1e6), rel_tol=.012))
 
     sweep = trace(sensor, ".5", "500", "out")
     check("sensor transient range", abs(min(sweep)) < .001 and abs(max(sweep)-4.096) < .001)
@@ -277,6 +296,15 @@ def analysis_tests(exe, path):
     tank = ".option zero_inductors\nL1 out 0 10u\nC1 out 0 100p IC=.001\n"
     y = trace(tank, "2e-6", "500", "out")
     check("precharged LC energy", .00095 < max(y) <= .00101 and -.00101 <= min(y) < -.00095)
+    # After 100 periods the lossless peak should still be 1 mV. With a
+    # parallel resistance the envelope decays as exp(-t/(2*R*C)).
+    lossless = trace(tank, "2e-5", "500", "out")
+    check("lossless LC late swing", .000998 < max(lossless[-200:]) < .001002)
+    lossy = trace(tank + "R1 out 0 50k\n", "1e-5", "500", "out")
+    peak = max(range(max(0, len(lossy)-400), len(lossy)), key=lambda i: abs(lossy[i]))
+    t_peak = (peak+1) * 1e-5 / 20000
+    check("parallel RLC decay", len(lossy) == 20000 and
+          math.isclose(abs(lossy[peak]), .001*math.exp(-t_peak/(2*50e3*100e-12)), rel_tol=.002))
     # With a resistive secondary the sign of K reverses both secondary
     # quantities, while the primary sees the same reflected impedance.
     pair = ("K1 l1 L2 {k}\nV1 in 0 SIN(0 1 1k)\nR1 in a 10\n"
@@ -315,6 +343,8 @@ def cli_test(exe):
         ("invalid compensation", "X1 in out out REAL_OPAMP ISLEW=10u CCOMP=0\n", False),
         ("invalid charging current", "X1 in out out REAL_OPAMP ISLEW=-1u CCOMP=200p\n", False),
         ("invalid Early voltage", "Q1 c b 0 EM_2N3904 VAF=-10\n", False),
+        ("zero gate oxide thickness", "M1 0 g 0 PMOS TOX=0\n", False),
+        ("negative overlap", "M1 0 g 0 NMOS CGDO=-1p\n", False),
         ("missing ground", "R1 a b 1k\n", False),
         ("overdriven diode", "V1 n 0 DC 2\nD1 n 0 1N4148\n", False),
         ("clamped BJT", "V1 b 0 DC 1.2\nV2 c 0 DC 0.1\nQ1 c b 0 NPN\n", False),

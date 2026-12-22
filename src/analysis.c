@@ -886,40 +886,31 @@ void analysis_measure_rise_fall_time(double *times, double *values, int count,
     double v_10 = v_min + 0.1 * (v_max - v_min);
     double v_90 = v_min + 0.9 * (v_max - v_min);
 
-    // Find first rising edge
-    double t_10_rise = -1, t_90_rise = -1;
-    for (int i = 1; i < count; i++) {
-        if (t_10_rise < 0 && values[i-1] < v_10 && values[i] >= v_10) {
-            double frac = (v_10 - values[i-1]) / (values[i] - values[i-1]);
-            t_10_rise = times[i-1] + frac * (times[i] - times[i-1]);
+    /* A partial excursion that returns through the starting threshold
+       cannot supply the beginning of a later edge. Track each direction
+       independently, including records with negative pre-trigger times. */
+    for (int dir = 0; dir < 2; dir++) {
+        double sign = dir ? -1.0 : 1.0;
+        double start = dir ? -v_90 : v_10;
+        double finish = dir ? -v_10 : v_90;
+        bool armed = false;
+        double begin = 0;
+        for (int i = 1; i < count; i++) {
+            double a = sign * values[i-1], b = sign * values[i];
+            if (b < start) armed = false;
+            if (b <= a) continue;
+            double dt = times[i] - times[i-1];
+            if (a < start && b >= start) {
+                begin = times[i-1] + dt * (start - a) / (b - a);
+                armed = true;
+            }
+            if (armed && a < finish && b >= finish) {
+                double end = times[i-1] + dt * (finish - a) / (b - a);
+                if (dir) *fall_time = end - begin;
+                else *rise_time = end - begin;
+                break;
+            }
         }
-        if (t_10_rise >= 0 && t_90_rise < 0 && values[i-1] < v_90 && values[i] >= v_90) {
-            double frac = (v_90 - values[i-1]) / (values[i] - values[i-1]);
-            t_90_rise = times[i-1] + frac * (times[i] - times[i-1]);
-            break;
-        }
-    }
-
-    if (t_10_rise >= 0 && t_90_rise >= 0) {
-        *rise_time = t_90_rise - t_10_rise;
-    }
-
-    // Find first falling edge
-    double t_90_fall = -1, t_10_fall = -1;
-    for (int i = 1; i < count; i++) {
-        if (t_90_fall < 0 && values[i-1] > v_90 && values[i] <= v_90) {
-            double frac = (v_90 - values[i-1]) / (values[i] - values[i-1]);
-            t_90_fall = times[i-1] + frac * (times[i] - times[i-1]);
-        }
-        if (t_90_fall >= 0 && t_10_fall < 0 && values[i-1] > v_10 && values[i] <= v_10) {
-            double frac = (v_10 - values[i-1]) / (values[i] - values[i-1]);
-            t_10_fall = times[i-1] + frac * (times[i] - times[i-1]);
-            break;
-        }
-    }
-
-    if (t_90_fall >= 0 && t_10_fall >= 0) {
-        *fall_time = t_10_fall - t_90_fall;
     }
 }
 

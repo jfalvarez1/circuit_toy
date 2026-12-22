@@ -312,8 +312,22 @@ static void mcu_advance(Simulation *sim, double t) {
     }
 }
 
+void simulation_clear_preview(Simulation *sim) {
+    free(sim->preview);
+    sim->preview = NULL;
+    sim->preview_steps = sim->preview_probes = 0;
+    sim->preview_coarse = false;
+}
+
+double *simulation_preview_channel(const Simulation *sim, int probe) {
+    if (!sim || !sim->preview || probe < 0 || probe >= sim->preview_probes ||
+        !sim->circuit || sim->circuit->num_probes != sim->preview_probes) return NULL;
+    return sim->preview + (probe + 1) * sim->preview_steps;
+}
+
 void simulation_free(Simulation *sim) {
     if (!sim) return;
+    simulation_clear_preview(sim);
 
     if (sim->solution) {
         vector_free(sim->solution);
@@ -350,6 +364,7 @@ void simulation_stop(Simulation *sim) {
 
 void simulation_reset(Simulation *sim) {
     if (!sim) return;
+    simulation_clear_preview(sim);
 
     sim->state = SIM_STOPPED;
     sim->time = 0;
@@ -1816,6 +1831,7 @@ void simulation_update_flow_display(Simulation *sim) {
 
 bool simulation_step(Simulation *sim) {
     if (!sim || !sim->circuit) return false;
+    if (sim->preview) simulation_clear_preview(sim);
 
     Circuit *circuit = sim->circuit;
 

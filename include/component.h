@@ -270,6 +270,7 @@ typedef union {
         double cmrr;            // Common-mode rejection ratio (dB), default: 90
         bool rail_to_rail;      // Rail-to-rail output capability
         bool ideal;             // Ideal mode (infinite gain, bandwidth, etc.)
+        bool trapezoidal;       // Use both endpoint slopes for a well-resolved pole
         double prev_output;     // Previous output voltage (for GBW dynamics)
     } opamp;
     // Waveform generators

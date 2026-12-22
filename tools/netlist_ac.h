@@ -67,6 +67,7 @@ static Vector *ac_point(Simulation *sim, double hz, int noise_node) {
         if (p->type == COMP_OPAMP && !p->props.opamp.ideal) {
             small = *p;
             small.props.opamp.slew_rate = 0;
+            small.props.opamp.trapezoidal = false;  /* extract tau via 1/dt = omega */
             small.slew_latch = 0;
             p = &small;
         }

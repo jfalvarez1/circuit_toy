@@ -2755,26 +2755,42 @@ static void preview_netlist(App *app, NetlistPreview preview, const char *import
     simulation_set_history_span(sim, span * 2);
     sim->retune_done = 2;
     BjtPowerWindow power = {0};
+    int probes = app->circuit->num_probes;
+    double *record = calloc((size_t)(probes + 1) * steps, sizeof *record);
+    if (!record) {
+        simulation_pause(sim);
+        ui_set_status(ui, "Not enough memory for this capture. Reduce steps.");
+        return;
+    }
     for (int i = 0; i < steps; i++) {
         if (!simulation_step(sim)) {
+            free(record);
             simulation_pause(sim);
             ui_set_status(ui, simulation_get_error(sim));
             return;
         }
         simulation_record_bjt_power(sim, &power);
+        record[i] = sim->time;
+        for (int p = 0; p < probes; p++)
+            record[(p + 1) * steps + i] = app->circuit->probes[p].voltage;
     }
     simulation_pause(sim);
+    sim->preview = record;
+    sim->preview_steps = steps;
+    sim->preview_probes = probes;
     simulation_update_flow_display(sim);
     app->synced_time_div = ui->scope_time_div;
     for (int ch = 0; ch < ui->scope_num_channels; ch++) {
-        static double t[MAX_HISTORY], v[MAX_HISTORY];
-        int n = simulation_get_history(sim, ui->scope_channels[ch].probe_idx, t, v, MAX_HISTORY);
-        if (n < 2) continue;
+        double *t = record, *v = simulation_preview_channel(sim, ui->scope_channels[ch].probe_idx);
+        int n = steps;
+        if (!v) continue;
         double lo = v[0], hi = v[0];
         for (int i = 1; i < n; i++) {
             lo = fmin(lo, v[i]);
             hi = fmax(hi, v[i]);
         }
+        ui->preview_summary.low[ch] = lo;
+        ui->preview_summary.high[ch] = hi;
         double peak = fmax(fabs(lo), fabs(hi));
         double scale = peak / 3;
         if (hi - lo > 1e-8) {
@@ -2790,8 +2806,13 @@ static void preview_netlist(App *app, NetlistPreview preview, const char *import
     }
     char warning[128], edge[120], status[256];
     bool coarse = netlist_edge_warning(app->circuit, span / steps, edge, sizeof edge);
+    sim->preview_coarse = ui->preview_summary.coarse = coarse;
+    snprintf(ui->preview_summary.note, sizeof ui->preview_summary.note, "%s",
+             import_warning ? import_warning : "");
+    ui->preview_summary.overload[0] = 0;
     if (coarse) printf("%s\n", edge);
     if (simulation_bjt_mean_overload(app->circuit, &power, warning, sizeof warning)) {
+        snprintf(ui->preview_summary.overload, sizeof ui->preview_summary.overload, "%s", warning);
         ui_set_status(ui, warning);
     } else if (coarse) {
         snprintf(status, sizeof status, "%s%s%s", import_warning ? import_warning : "",
@@ -3064,6 +3085,11 @@ int main(int argc, char *argv[]) {
         if (n > 0) { app_zoom_to_fit(&app); ui_set_status(&app.ui, drive[0] ? drive : nerr); }
         if (n > 0 && preview.span > 0 && !strstr(nerr, "skipped") && !strstr(nerr, "flattened")) {
             const char *warning = strstr(nerr, ", check ");
+            // The expansion count is useful in the import log, not a fault.
+            if (warning) {
+                char *tail = strrchr(nerr, ',');
+                if (tail && tail > warning && strstr(tail, " functional model(s)")) *tail = 0;
+            }
             char combined[340];
             snprintf(combined, sizeof combined, "%s%s%s", warning ? warning + 2 : "",
                      warning && drive[0] ? " | " : "", drive);

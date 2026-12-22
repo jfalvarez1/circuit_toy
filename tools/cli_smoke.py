@@ -529,6 +529,25 @@ def c_netlist():
     if (len(traces) != 2 or abs(traces[0]["max"]-.5) > .001 or
             abs(traces[0]["min"]+.5) > .001 or abs(traces[1]["min"]-5) > .001):
         return "wrong scope override or AC series resistance " + str(traces)
+    # Both short pulses fall between the old fixed-stride display samples.
+    pulses = write("pulses.cir", "Vp pos 0 PULSE(0 5 20.031u 1n 1n 2n 200u)\n"
+                   "Vn neg 0 PULSE(0 -3 71.012u 1n 1n 2n 200u)\n"
+                   "R1 pos 0 1k\nR2 neg 0 1k\n.scope 100u steps=100000 pos neg\n.end\n")
+    got = state_of(["--netlist", pulses], "pulses.json", frame=3)
+    scope = (got or {}).get("scope", {})
+    traces = scope.get("traces", [])
+    if (scope.get("solver_samples") != 100000 or not scope.get("edge_undersampled") or
+            len(traces) != 2 or traces[0]["samples"] != traces[1]["samples"] or
+            not all(t["visible"] > 1 for t in traces) or
+            abs(traces[0]["max"]-5) > .001 or abs(traces[1]["min"]+3) > .001):
+        return "lost a narrow switching peak " + str(scope)
+    edge = write("edge.cir", "V1 a 0 PULSE(0 3 0 5n 5n 500n 1u)\nR1 a 0 1k\n.end\n")
+    for steps, spec, coarse in [(40000, "20u a", False), (2000, "20u steps=2000 a", True),
+                                (99000, "55u a", False)]:
+        got = state_of(["--netlist", edge, "--scope", spec], f"edge{steps}.json", frame=3)
+        scope = (got or {}).get("scope", {})
+        if scope.get("solver_samples") != steps or scope.get("edge_undersampled") != coarse:
+            return "incorrect pulse resolution " + str(scope)
     # The subthreshold step couples through the model overlap capacitance.
     # Excluding gate charge should remove that pulse, but leave a placed cap active.
     mos = ("Vg g 0 PULSE(0 .5 1n 1n 1n 50n 100n)\nR1 d 0 100\n"

@@ -83,6 +83,11 @@ typedef struct Simulation {
     bool converged;
 
     // History for oscilloscope
+    // Finite .scope record, column-major time then probe voltages. It
+    // stays uniformly sampled even when the drawing uses peak detection.
+    double *preview;
+    int preview_steps, preview_probes;
+    bool preview_coarse;
     HistoryPoint history[MAX_HISTORY];
     int history_count;
     int history_start;  // Circular buffer start
@@ -194,6 +199,8 @@ bool simulation_step(Simulation *sim);
 // Set simulation parameters
 void simulation_set_speed(Simulation *sim, double speed);
 void simulation_set_time_step(Simulation *sim, double dt);
+double *simulation_preview_channel(const Simulation *sim, int probe);
+void simulation_clear_preview(Simulation *sim);
 
 // Display-side current flow: exact per-terminal currents for every component (from the
 // last converged solution) and a per-net flow solve for the wires. Call once per frame.

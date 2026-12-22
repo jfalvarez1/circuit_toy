@@ -429,8 +429,8 @@ typedef struct {
     bool dragging_trigger_position;  // Currently dragging trigger position indicator
 
     // Triggered capture state (for stable display)
-    // 1000 samples is enough - we subsample history when needed
-    #define SCOPE_CAPTURE_SIZE 1000
+    // The entire live ring fits. Larger previews keep peak samples for drawing.
+    #define SCOPE_CAPTURE_SIZE MAX_HISTORY
     double scope_capture_times[SCOPE_CAPTURE_SIZE];     // Time values of captured data
     double scope_capture_values[MAX_PROBES][SCOPE_CAPTURE_SIZE];  // Voltage values per channel
     int scope_capture_count;                     // Number of captured samples
@@ -438,6 +438,13 @@ typedef struct {
     bool scope_capture_valid;                    // Whether we have valid captured data
     double scope_last_trigger_time;              // Time of last trigger for holdoff
     int scope_trigger_sample_idx;                // Index of trigger point in capture buffer
+
+    // Summary of a paused import, available while its record exists.
+    struct {
+        bool active, coarse;
+        double low[MAX_PROBES], high[MAX_PROBES];
+        char note[340], overload[128];
+    } preview_summary;
 
     // Display mode
     ScopeDisplayMode display_mode;   // Y-T or X-Y

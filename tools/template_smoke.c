@@ -8351,14 +8351,14 @@ static const DvdtCase dvdt_cases[] = {
     { "diode cjo",    COMP_DIODE,         -5.0,  1e-12, 0, 1e6,    1.0, 2.0, 0, "1 pF junction, held 5 V in reverse" },
     { "schottky cjo", COMP_SCHOTTKY,      -5.0,  5e-12, 0, 1e6,    1.0, 2.0, 0, "5 pF junction, held 5 V in reverse" },
     { "inductor",     COMP_INDUCTOR,       0.0,  1e-3,  1, 1000.0, 1.0, 1.5, 0, "1 mH: the current is the integral, so read it at the peak of 1-cos" },
-    /* The gate of a MOSFET held in cutoff, where Meyer's model leaves only the overlap
-       capacitances and they are constants: Cgs + Cgd = (cgso + cgdo) * W, set explicitly below.
+    /* Deep accumulation charges the gate oxide and both overlap capacitors.
+       The three-terminal model ties its body to its source.
        Drain and source are grounded, so the only current into the gate is displacement current.
        This case exists because the gate capacitances advance their companion state inside the
        stamp, which runs once per Newton iteration and not once per accepted step - the same fault
        the diode's junction capacitance had, and invisible to every conservation check for the same
        reason. --flow-test skips gate nodes outright, so nothing else in the suite looks here. */
-    { "mosfet gate",  COMP_NMOS,          -3.0,  2e-12, 0, 1e6,    1.0, 2.0, 1, "cutoff: 2 pF of overlap, drain and source grounded" },
+    { "mosfet gate",  COMP_NMOS,          -3.0,  2e-12, 0, 1e6,    1.0, 2.0, 1, "accumulation: oxide plus 2 pF overlap, drain and source grounded" },
 };
 
 /* i = C dv/dt with the tool's own sign convention: terminal_current[0] > 0 means current
@@ -8391,6 +8391,8 @@ static double dvdt_measure(const DvdtCase *dc, double *expect_out, int *ok) {
             /* the gate capacitances only exist in the non-ideal model */
             dev->props.mosfet.ideal = false;
             dev->props.mosfet.w = 10e-6;
+            dev->props.mosfet.l = 1e-6;
+            dev->props.mosfet.tox = 10e-9;
             dev->props.mosfet.cgso = dc->value / (2.0 * 10e-6);   /* so cgso*W + cgdo*W = value */
             dev->props.mosfet.cgdo = dc->value / (2.0 * 10e-6);
             break;
@@ -8432,9 +8434,11 @@ static double dvdt_measure(const DvdtCase *dc, double *expect_out, int *ok) {
 
     /* The oracle, computed here and not by the solver. */
     double w = 2.0 * M_PI * dc->freq;
+    // Gate case uses W=10 um, L=1 um and 10 nm of oxide.
+    double capacitance = dc->value + (dc->gate ? 3.9 * 8.854e-12 * 10e-6 * 1e-6 / 10e-9 : 0);
     *expect_out = dc->inductive
         ? (dc->amp / (w * dc->value)) * (1.0 - cos(w * sim->time))   /* (1/L) integral of A sin */
-        : dc->value * dc->amp * w * cos(w * sim->time);              /* C dv/dt */
+        : capacitance * dc->amp * w * cos(w * sim->time);            /* C dv/dt */
 
     simulation_free(sim);
     circuit_free(c);
@@ -10438,8 +10442,16 @@ static int meas_test(void) {
         meas_check(mode ? "interior pause" : "startup pause", "f", f, expected, .01, 0, &fails);
         checks++;
     }
+    // A runt pulse before a valid edge, with both crossings before t=0.
+    double edge_t[] = {-8,-7,-6,-5,-4,-3,-2,-1,0};
+    double edge_v[] = {0,.5,0,.5,1,.6,1,.5,0};
+    double rise, fall;
+    analysis_measure_rise_fall_time(edge_t, edge_v, 9, &rise, &fall);
+    meas_check("partial edges", "rise", rise, 1.6, .001, 0, &fails);
+    meas_check("partial edges", "fall", fall, 1.6, .001, 0, &fails);
+    checks += 2;
     printf("\nmeas-test: %d checks over %d synthetic waveforms, %d failed\n",
-           checks, (int)(sizeof meas_cases / sizeof meas_cases[0]) + 2, fails);
+           checks, (int)(sizeof meas_cases / sizeof meas_cases[0]) + 3, fails);
     return fails ? 1 : 0;
 }
 

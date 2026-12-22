@@ -263,6 +263,24 @@ static void nl_check_connections(Circuit *c, int first, char *msg, size_t size) 
     }
 }
 
+/* With zero initial winding currents an LC startup is an energy-decay
+   experiment. Numerical damping accumulates over thousands of cycles.
+   Restrict automatic trapezoidal integration to autonomous RLC and BJT
+   networks. Switched or externally driven decks keep the damped method. */
+static bool nl_free_lc(const Circuit *c, int first) {
+    bool coil = false, cap = false;
+    for (int i = first; i < c->num_components; ++i) {
+        switch (c->components[i]->type) {
+            case COMP_INDUCTOR: coil = true; break;
+            case COMP_CAPACITOR: cap = true; break;
+            case COMP_GROUND: case COMP_RESISTOR: case COMP_DC_VOLTAGE:
+            case COMP_DC_CURRENT: case COMP_NPN_BJT: case COMP_PNP_BJT: break;
+            default: return false;
+        }
+    }
+    return coil && cap;
+}
+
 static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_size) {
     if (err && err_size) err[0] = 0;
     if (!circuit || !text) return -1;
@@ -760,11 +778,23 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                     bool is_lam = !_stricmp(a, "LAMBDA");
                     bool is_kp = !_stricmp(a, "KP");
                     bool is_vto = !_stricmp(a, "VTO");
-                    if (!is_w && !is_l && !is_lam && !is_kp && !is_vto) continue;
+                    bool is_tox = !_stricmp(a, "TOX");
+                    bool is_cgso = !_stricmp(a, "CGSO");
+                    bool is_cgdo = !_stricmp(a, "CGDO");
+                    bool overlap = is_cgso || is_cgdo;
+                    if (!is_w && !is_l && !is_lam && !is_kp && !is_vto && !is_tox && !overlap) continue;
                     double g = 0;
                     if (t + 1 >= nt || !nl_value(tok[t + 1], &g) || !isfinite(g) ||
-                        (!is_vto && !(g > 0))) { bad_geom = true; break; }
-                    if (is_w)      p->props.mosfet.w = g;
+                        (!is_vto && (overlap ? g < 0 : g <= 0))) { bad_geom = true; break; }
+                    /* TOX sets intrinsic capacitance independently of the
+                       specified KP. Overlap is per metre of channel width. */
+                    if (is_tox || overlap) {
+                        if (is_tox) p->props.mosfet.tox = g;
+                        if (is_cgso) p->props.mosfet.cgso = g;
+                        if (is_cgdo) p->props.mosfet.cgdo = g;
+                        p->props.mosfet.ideal = false;
+                    }
+                    else if (is_w) p->props.mosfet.w = g;
                     else if (is_l) p->props.mosfet.l = g;
                     else if (is_kp) p->props.mosfet.kp = g;
                     else if (is_vto) p->props.mosfet.vth = ty == COMP_PMOS ? -fabs(g) : g;
@@ -908,7 +938,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
     if (electrical_only)
         for (int i = circuit->num_components - placed; i < circuit->num_components; i++)
             circuit->components[i]->thermal.max_temperature = 0;
-    if (trapezoidal)
+    if (trapezoidal || (zero_inductors && nl_free_lc(circuit, circuit->num_components - placed)))
         for (int i = circuit->num_components - placed; i < circuit->num_components; i++) {
             Component *p = circuit->components[i];
             if (p->type == COMP_INDUCTOR) p->props.inductor.trapezoidal = true;
@@ -999,6 +1029,21 @@ bool netlist_ac_series(Circuit *c, const char *ohms, char *message, size_t size)
     return true;
 }
 
+/* Smallest nonzero transition in an imported pulse train. */
+static double nl_pulse_edge(const Circuit *c) {
+    double edge = INFINITY;
+    for (int i = 0; i < c->num_components; ++i) {
+        const Component *p = c->components[i];
+        if (p->type != COMP_PULSE_SOURCE && p->type != COMP_PULSE_CURRENT) continue;
+        if (p->props.pulse_source.v_low == p->props.pulse_source.v_high) continue;
+        double rise = p->props.pulse_source.rise_time;
+        double fall = p->props.pulse_source.fall_time;
+        if (rise > 0 && rise < edge) edge = rise;
+        if (fall > 0 && fall < edge) edge = fall;
+    }
+    return edge;
+}
+
 static double nl_preview(Circuit *c, char *text, int *steps) {
     for (char *line = text; line && *line; ) {
         char *next = strchr(line, '\n');
@@ -1034,6 +1079,23 @@ static double nl_preview(Circuit *c, char *text, int *steps) {
             Probe *p = &c->probes[id-1];
             snprintf(p->label, sizeof p->label, "%s", node->name);
         }
+        if (first == 2) {
+            /* Leave explicit steps= alone. Target ten intervals per edge
+               within the preview budget. Prefer whole intervals when the
+               span is an integer multiple of the transition time, so
+               repeated switching edges land at the same sample phase. */
+            double edge = nl_pulse_edge(c);
+            if (isfinite(edge) && edge < 10 * span / *steps) {
+                double edges = span / edge;
+                int target = (int)fmin(100000.0, ceil(10 * edges));
+                if (edges <= 100000 && fabs(edges - round(edges)) < 1e-7) {
+                    int units = (int)round(edges);
+                    int aligned = MIN(10, 100000 / units) * units;
+                    if (aligned >= *steps && aligned >= 0.9 * target) target = aligned;
+                }
+                *steps = target;
+            }
+        }
         return span;
     }
     return 0;
@@ -1042,16 +1104,7 @@ static double nl_preview(Circuit *c, char *text, int *steps) {
 /* A pulse can look rectangular while a whole switching peak falls between
    samples. Four intervals is a warning threshold, not an accuracy guarantee. */
 bool netlist_edge_warning(const Circuit *c, double dt, char *message, size_t size) {
-    double edge = 4 * dt;
-    for (int i = 0; i < c->num_components; ++i) {
-        const Component *p = c->components[i];
-        if (p->type != COMP_PULSE_SOURCE && p->type != COMP_PULSE_CURRENT) continue;
-        if (p->props.pulse_source.v_low == p->props.pulse_source.v_high) continue;
-        double rise = p->props.pulse_source.rise_time;
-        double fall = p->props.pulse_source.fall_time;
-        if (rise > 0 && rise < edge) edge = rise;
-        if (fall > 0 && fall < edge) edge = fall;
-    }
+    double edge = nl_pulse_edge(c);
     if (edge >= 4 * dt) return false;
     snprintf(message, size, "Pulse edge %.3g s at dt %.3g s. Peaks may be missed. Try a smaller step.", edge, dt);
     return true;

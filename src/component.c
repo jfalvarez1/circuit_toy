@@ -376,6 +376,7 @@ static const ComponentTypeInfo component_info[COMP_TYPE_COUNT] = {
             .r_out = 75.0,          // 75 Ohm output impedance
             .i_bias = 1e-12,        // 1 pA input bias current
             .cmrr = 90.0,           // 90 dB CMRR
+            .trapezoidal = true,
             .rail_to_rail = false,  // Not rail-to-rail
             .ideal = true           // Ideal mode by default
         }}
@@ -396,6 +397,7 @@ static const ComponentTypeInfo component_info[COMP_TYPE_COUNT] = {
             .r_out = 75.0,          // 75 Ohm output impedance
             .i_bias = 1e-12,        // 1 pA input bias current
             .cmrr = 90.0,           // 90 dB CMRR
+            .trapezoidal = true,
             .rail_to_rail = false,  // Not rail-to-rail
             .ideal = true           // Ideal mode by default
         }}
@@ -3382,8 +3384,11 @@ double sweep_get_value(const SweepConfig *sweep, double base_value, double time)
    Real op-amp: one-pole roll-off, slew rate and rails, all imposed inside the solve.
 
      tau dVout/dt + Vout = A (V+ - V-),   tau = A / (2 pi GBW)
-   Backward Euler on the output row the VCVS already owns:
-     (1 + tau/dt) Vout - A V+ + A V- = (tau/dt) Vout_prev
+   Write x for the internal output before Rout and u for the input command.
+   With k = tau/dt, trapezoidal integration gives
+     (1 + 2k) x = u + 2k x_prev + (u_prev - x_prev).
+   Use backward Euler when under-resolved or leaving a limit, where the
+   previous linear slope is invalid and could keep driving a saturated part.
 
    The output can then only travel SR x dt per step and can never pass a rail, so instead of
    the algebraic saturation test (which assumes V_out = A verr instantly and therefore fires
@@ -3467,24 +3472,34 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
         vector_add(b, volt_idx, comp->slew_latch > 0 ? hi : lo);   /* on the limit, and no further */
         return true;
     }
-    /* Free: the pole decides how far the output gets this step. The row is
-         (1 + tau/dt) (Vout - Rout I) - (A + Acm/2) V+ + (A - Acm/2) V- = A Voffset + (tau/dt) Vprev_internal
-       which is Vout = A(Vd + Voffset) + Acm Vcm rolled off by the pole, driving the load
-       through the output resistance. */
+    double rout = comp->props.opamp.r_out;
+    if (trans && rout > 0) prev -= rout * vector_get(g_stamp_prev_step, volt_idx);
+    double history = 0;
+    /* At least two steps per unity-feedback time constant. Read both
+       endpoints from accepted state, never the previous Newton iterate. */
+    if (trans && comp->props.opamp.trapezoidal && 2.0 * M_PI * gbw * dt <= 0.5 &&
+        (vmax <= vmin || (prev > vmin && prev < vmax))) {
+        double vp = plus_idx > 0 ? vector_get(g_stamp_prev_step, plus_idx-1) : 0;
+        double vm = minus_idx > 0 ? vector_get(g_stamp_prev_step, minus_idx-1) : 0;
+        double error = gain * (vp - vm + comp->props.opamp.voffset) + acm * (vp + vm) / 2 - prev;
+        if (sr <= 0 || fabs(error) < k * dt * sr * 1e6) {
+            k *= 2;
+            history = error;
+        }
+    }
+    /* Free response through the series output resistance. */
     if (plus_idx > 0)  matrix_add(A, volt_idx, plus_idx-1,  -(gain + acm / 2.0));
     if (minus_idx > 0) matrix_add(A, volt_idx, minus_idx-1,  (gain - acm / 2.0));
     if (out_idx > 0)   matrix_add(A, volt_idx, out_idx-1,    k);
     /* Output resistance: the aux variable is the current leaving the output node into the
        part, so a negative coefficient here makes the terminal droop as it sources current. */
-    double rout = comp->props.opamp.r_out;
     if (rout > 0) {
         /* The dominant pole belongs to the internal voltage source. Putting
            Rout inside the pole makes it disappear at high frequency, hiding
            the extra phase lag of a capacitive load. */
         matrix_add(A, volt_idx, volt_idx, -(1 + k) * rout);
-        if (trans) prev -= rout * vector_get(g_stamp_prev_step, volt_idx);
     }
-    vector_add(b, volt_idx, k * prev + gain * comp->props.opamp.voffset);
+    vector_add(b, volt_idx, k * prev + history + gain * comp->props.opamp.voffset);
     return true;
 }
 
@@ -3563,6 +3578,29 @@ static double mos_limit(double vnew, double vold) {
     if (vnew > vold + step) return vold + step;
     if (vnew < vold - step) return vold - step;
     return vnew;
+}
+
+/* Intrinsic Meyer gate capacitances in fractions of total oxide
+   capacitance. The body remains connected to the drawn source even
+   when the channel conducts in reverse. */
+static void mos_gate_partition(double vgs, double vds, double threshold, double phi,
+                               double *gs, double *gd) {
+    double overdrive = vgs - fmin(0, vds) - threshold;
+    double body = phi > 0 ? CLAMP(-overdrive / phi, 0.0, 1.0) : 0.0;
+    *gs = body;
+    *gd = 0;
+    // Accumulation charges the oxide even with no conducting channel.
+    double inversion = phi > 0 ? fmax(0, 1.0 - 2.0 * body) : (overdrive > 0 ? 1.0 : 0.0);
+    if (inversion <= 0) return;
+    // Share the channel equally at zero Vds, then pinch off at the drain.
+    // A thermal voltage keeps the partition finite near threshold.
+    double sat = fmax(overdrive, 0.025);
+    double delta = fmax(0, sat - fabs(vds));
+    double fs = delta / (sat + delta), fd = sat / (sat + delta);
+    double cs = (2.0 / 3.0) * inversion * (1.0 - fs * fs);
+    double cd = (2.0 / 3.0) * inversion * (1.0 - fd * fd);
+    *gs += vds < 0 ? cd : cs;
+    *gd += vds < 0 ? cs : cd;
 }
 
 /* The same idea for a PN junction, where it matters far more, and where this program had only
@@ -4566,23 +4604,6 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 const double epsilon_ox = 3.9 * 8.854e-12;  // F/m
                 double Cox = epsilon_ox / tox;  // F/m²
 
-                /* Meyer channel partition. In triode, each end sees half
-                   the channel charge at zero Vds. At pinch-off, the drain
-                   fraction vanishes and the source fraction reaches 2/3.
-                   Using Vov - Vds as the denominator gave a negative,
-                   unbounded capacitance immediately before pinch-off. */
-                double Cgs = cgso * W, Cgd = cgdo * W;
-                if (Vov > 0) {
-                    double delta = fmax(0, Vov - fabs(Vds));
-                    double fs = delta / (Vov + delta);
-                    double fd = Vov / (Vov + delta);
-                    double c = (2.0 / 3.0) * Cox * W * L;
-                    double cs = c * (1.0 - fs * fs);
-                    double cd = c * (1.0 - fd * fd);
-                    Cgs += reverse ? cd : cs;
-                    Cgd += reverse ? cs : cd;
-                }
-
                 /* Backward Euler against the previous accepted step, the same companion the
                    diode's junction capacitance uses, and for the same reason.
 
@@ -4606,6 +4627,15 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                     double pD = (n[1] > 0) ? vector_get(g_stamp_prev_step, n[1]-1) : 0;
                     double pS = (n[2] > 0) ? vector_get(g_stamp_prev_step, n[2]-1) : 0;
 
+                    /* Average the capacitance across the voltage step.
+                       Using only its final value charges the whole interval
+                       as if the device had already crossed threshold. */
+                    double gs, gd, old_gs, old_gd;
+                    double phi = comp->props.mosfet.phi;
+                    mos_gate_partition(gate, drain, Vth_adj, phi, &gs, &gd);
+                    mos_gate_partition(sign * (pG - pS), sign * (pD - pS), Vth_adj, phi, &old_gs, &old_gd);
+                    double Cgs = cgso * W + 0.5 * Cox * W * L * (gs + old_gs);
+                    double Cgd = cgdo * W + 0.5 * Cox * W * L * (gd + old_gd);
                     double G_cgs = Cgs / dt;
                     double G_cgd = Cgd / dt;
                     double I_cgs_eq = G_cgs * (pG - pS);

@@ -1947,6 +1947,7 @@ void app_handle_events(App *app) {
     for (int i = 0; !changed && i < old_count; i++)
         changed = old_nodes[i] != app->circuit->probes[i].node_id;
     if (changed) {
+        simulation_clear_preview(app->simulation);
         app->simulation->history_count = app->simulation->history_start = 0;
         clear_scope_record(app);
         if (!app->input.should_autostart_sim) {
@@ -1978,11 +1979,15 @@ static void app_sync_time_step_to_scope(App *app) {
 static void update_scope_analysis(App *app) {
     if (!app->analysis.auto_measure && !app->ui.scope_fft_mode) return;
     for (int i = 0; i < app->circuit->num_probes && i < MAX_PROBES; ++i) {
-        double times[MAX_HISTORY], values[MAX_HISTORY];
-        int count = simulation_get_history(app->simulation, i, times, values, MAX_HISTORY);
+        double tbuf[MAX_HISTORY], vbuf[MAX_HISTORY];
+        double *values = simulation_preview_channel(app->simulation, i);
+        double *times = values ? app->simulation->preview : tbuf;
+        int count = values ? app->simulation->preview_steps :
+                    simulation_get_history(app->simulation, i, tbuf, vbuf, MAX_HISTORY);
+        if (!values) values = vbuf;
         if (app->analysis.auto_measure) {
             WaveformMeasurements *m = &app->analysis.measurements[i];
-            if (app->ui.trigger_mode == TRIG_SINGLE && app->ui.scope_capture_valid &&
+            if (!app->simulation->preview && app->ui.trigger_mode == TRIG_SINGLE && app->ui.scope_capture_valid &&
                 app->ui.triggered && app->ui.scope_capture_count > 10) {
                 analysis_measure_waveform(m, app->ui.scope_capture_times, app->ui.scope_capture_values[i],
                                           app->ui.scope_capture_count);
@@ -2925,6 +2930,7 @@ void app_render(App *app) {
         int pi = app->input.selected_probe_idx;
         app->ui.selected_probe = (pi >= 0 && pi < app->circuit->num_probes) ? &app->circuit->probes[pi] : NULL;
     }
+    app->ui.preview_summary.active = app->simulation->preview != NULL;
     ui_render_properties(&app->ui, r, app->input.selected_component, &app->input);
     // Only render oscilloscope in main window if not popped out
     if (!app->ui.scope_popped_out) {
@@ -3077,6 +3083,9 @@ void app_write_state(App *app, const char *path) {
                     m.channel, m.near_trace ? "true" : "false", m.has_sample ? "true" : "false",
                     m.time, m.pointer_volts, m.has_sample ? m.trace_volts : 0.0, m.time_div, m.volt_div);
         else fprintf(f, "null");
+        if (app->simulation->preview)
+            fprintf(f, ", \"solver_samples\": %d, \"edge_undersampled\": %s",
+                    app->simulation->preview_steps, app->simulation->preview_coarse ? "true" : "false");
         fprintf(f, ", \"triggered\": %s, \"traces\": [", u->triggered ? "true" : "false");
         for (int ch = 0; ch < u->scope_num_channels; ch++) {
             int samples = 0, visible = 0;

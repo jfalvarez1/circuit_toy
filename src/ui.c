@@ -1554,6 +1554,66 @@ static PropertyField *ui_prop_slot(UIState *ui) {
     return &ui->properties[ui->num_properties];
 }
 
+// Long net names and multiple warnings must fit a resized properties panel.
+static int preview_lines(SDL_Renderer *r, const char *s, int x, int y, int width) {
+    char row[96];
+    int limit = CLAMP(width / 8, 1, (int)sizeof row - 1);
+    while (*s) {
+        int n = MIN(limit, (int)strlen(s));
+        if (s[n] && s[n] != ' ') {
+            int split = n;
+            while (split && s[split] != ' ') split--;
+            if (split) n = split;
+        }
+        memcpy(row, s, n);
+        row[n] = 0;
+        ui_draw_text(r, row, x, y);
+        y += 14;
+        s += n;
+        while (*s == ' ') s++;
+    }
+    return y;
+}
+
+static int preview_properties(const UIState *ui, SDL_Renderer *r, int x, int y, int width) {
+    SDL_SetRenderDrawColor(r, SYNTH_CYAN, 0xff);
+    ui_draw_text(r, "PAUSED CAPTURE", x, y);
+    y += 18;
+    SDL_SetRenderDrawColor(r, SYNTH_ORANGE, 0xff);
+    y = preview_lines(r, ui->preview_summary.overload, x, y, width);
+    y = preview_lines(r, ui->preview_summary.note, x, y, width);
+    if (ui->preview_summary.coarse)
+        y = preview_lines(r, "Fast input edge. Try a shorter capture.", x, y, width);
+    y += 4;
+    SDL_SetRenderDrawColor(r, SYNTH_TEXT_DIM, 0xff);
+    bool wide = width >= 36 * 8;
+    if (wide) {
+        ui_draw_text(r, "PROBE", x, y);
+        ui_draw_text(r, "MIN", x + 10 * 8, y);
+        ui_draw_text(r, "MAX", x + 24 * 8, y);
+        y += 15;
+    }
+    for (int ch = 0; ch < ui->scope_num_channels && ch < MAX_PROBES; ch++) {
+        char low[24], high[24];
+        ui_volt_readout(low, sizeof low, ui->preview_summary.low[ch]);
+        ui_volt_readout(high, sizeof high, ui->preview_summary.high[ch]);
+        Color c = ui->scope_channels[ch].color;
+        style_set_trace_color(r, ch, c.r, c.g, c.b);
+        if (wide) {
+            ui_draw_text(r, ui_channel_name(ui, ch), x, y);
+            ui_draw_text(r, low, x + 10 * 8, y);
+            ui_draw_text(r, high, x + 24 * 8, y);
+            y += 15;
+        } else {
+            char range[72];
+            snprintf(range, sizeof range, "%s  %s to %s", ui_channel_name(ui, ch), low, high);
+            y = preview_lines(r, range, x, y, width);
+        }
+    }
+    SDL_SetRenderDrawColor(r, SYNTH_TEXT_DIM, 0xff);
+    return preview_lines(r, "Select a part or probe to edit it.", x, y + 6, width);
+}
+
 void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *selected, struct InputState *input) {
     int x = ui->window_width - ui->properties_width;
     int y = TOOLBAR_HEIGHT;
@@ -4105,6 +4165,10 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
         ui_draw_text(renderer, "Up to 7 characters.", x + 10, prop_y); prop_y += 14;
         ui_draw_text(renderer, "Blank restores CHn.", x + 10, prop_y); prop_y += 14;
         ui->properties_content_height = prop_y + 10 - content_y;
+    } else if (ui->preview_summary.active) {
+        ui->num_properties = 0;
+        int end = preview_properties(ui, renderer, x + 10, content_y + 32, ui->properties_width - 30);
+        ui->properties_content_height = end - content_y + 8;
     } else {
         // Reset num_properties when nothing is selected to avoid stale bounds
         ui->num_properties = 0;
@@ -4206,7 +4270,8 @@ static void fmt_time_eng(char *buf, size_t size, double t) {
     if (a >= 1.0)        snprintf(buf, size, "%.3gs", t);
     else if (a >= 1e-3)  snprintf(buf, size, "%.3gms", t * 1e3);
     else if (a >= 1e-6)  snprintf(buf, size, "%.3gus", t * 1e6);
-    else                 snprintf(buf, size, "%.3gns", t * 1e9);
+    else if (a >= 1e-9 || a == 0) snprintf(buf, size, "%.3gns", t * 1e9);
+    else                 snprintf(buf, size, "%.3gps", t * 1e12);
 }
 static void fmt_volt_eng(char *buf, size_t size, double v) {
     double a = fabs(v);
@@ -4353,15 +4418,16 @@ static void scope_draw_pointer(UIState *ui, SDL_Renderer *renderer) {
 }
 
 // Gated measurements of channel ch between absolute times ta..tb (Tek "gate to cursors")
-static bool scope_gated_stats(UIState *ui, int ch, double ta, double tb,
+static bool scope_gated_stats(UIState *ui, Simulation *sim, int ch, double ta, double tb,
                               double *vmin, double *vmax, double *vmean, double *vrms) {
     if (ta > tb) { double t = ta; ta = tb; tb = t; }
-    int n = ui->scope_capture_count, cnt = 0;
+    double *raw = simulation_preview_channel(sim, ui->scope_channels[ch].probe_idx);
+    int n = raw ? sim->preview_steps : ui->scope_capture_count, cnt = 0;
     double mn = 1e300, mx = -1e300, sum = 0, sq = 0;
     for (int i = 0; i < n; i++) {
-        double t = ui->scope_capture_times[i];
+        double t = raw ? sim->preview[i] : ui->scope_capture_times[i];
         if (t < ta || t > tb) continue;
-        double v = ui->scope_capture_values[ch][i];
+        double v = raw ? raw[i] : ui->scope_capture_values[ch][i];
         if (v < mn) mn = v; if (v > mx) mx = v; sum += v; sq += v * v; cnt++;
     }
     if (cnt < 2) return false;
@@ -4548,6 +4614,21 @@ static int scope_readouts(UIState *ui, SDL_Renderer *renderer, Simulation *sim, 
         x += value_w + 16;
     }
     y += 15;
+    if (sim && sim->preview && sim->preview_steps > 1) {
+        char dt[24], line[72];
+        fmt_time_eng(dt, sizeof dt, sim->preview[1] - sim->preview[0]);
+        snprintf(line, sizeof line, "%d samples   Step %s", sim->preview_steps, dt);
+        scope_row(renderer, clip, line, r->x, y, dim);
+        int badge = r->x + ((int)strlen(line) + 2) * 8;
+        const char *tag = sim->preview_coarse ? "FAST INPUT EDGE" :
+                          sim->preview_steps > SCOPE_CAPTURE_SIZE ? "PEAK DETECT" : NULL;
+        if (tag) {
+            int width = (int)strlen(tag) * 8;
+            if (badge + width > right) { badge = r->x; y += 14; }
+            scope_row(renderer, clip, tag, badge, y, sim->preview_coarse ? orange : green);
+        }
+        y += 15;
+    }
     x = r->x;
     for (int ch = 0; ch < ui->scope_num_channels && ch < MAX_PROBES; ch++) {
         if (!ui->scope_channels[ch].enabled) continue;
@@ -4582,7 +4663,10 @@ static int scope_readouts(UIState *ui, SDL_Renderer *renderer, Simulation *sim, 
         if (count == 6) {
             fmt_freq_eng(value[3], sizeof value[3], m->frequency);
             fmt_time_eng(value[4], sizeof value[4], m->period);
-            snprintf(value[5], sizeof value[5], "%.0f%%", m->duty_cycle);
+            if (m->duty_cycle > 99.9 && m->duty_cycle < 100)
+                snprintf(value[5], sizeof value[5], ">99.9%%");
+            else
+                snprintf(value[5], sizeof value[5], "%.3g%%", m->duty_cycle);
         }
         const char *labels[] = {"Vpp", "Vrms", "Vavg", "f", "T", "D"};
         int cols[2] = {0};
@@ -4600,9 +4684,101 @@ static int scope_readouts(UIState *ui, SDL_Renderer *renderer, Simulation *sim, 
         if (second + cols[1] > right) second = right - cols[1];
         for (int i = 0; i < count; i++)
             scope_row(renderer, clip, row[i], i < 3 ? left : second, y + (stack ? i : i%3)*12, dim);
-        y += (stack ? count : 3)*12 + 4;
+        y += (stack ? count : 3)*12;
+        if (m->v_pp > 1e-9 && (m->rise_time > 0 || m->fall_time > 0)) {
+            const double edges_s[] = {m->rise_time, m->fall_time};
+            int ex = left;
+            for (int i = 0; i < 2; i++) {
+                if (edges_s[i] <= 0) continue;
+                char duration[24], text[48];
+                bool unresolved = sim && sim->preview && sim->preview_steps > 1 &&
+                                  edges_s[i] < 2 * (sim->preview[1] - sim->preview[0]);
+                if (unresolved) snprintf(duration, sizeof duration, "<2 steps");
+                else fmt_time_eng(duration, sizeof duration, edges_s[i]);
+                snprintf(text, sizeof text, "%s %s", i ? "Fall" : "Rise", duration);
+                int width = (int)strlen(text) * 8;
+                if (ex + width > right) { ex = r->x; y += 12; }
+                scope_row(renderer, clip, text, ex, y, unresolved ? orange : dim);
+                ex = MAX(ex + width + 16, second);
+            }
+            y += 12;
+        }
+        y += 4;
     }
     return y;
+}
+
+/* A paused experiment has its full solver record. Live channels use the
+   history ring. Consume each series before requesting the next one. */
+static int scope_series(Simulation *sim, int p, double **t, double **v) {
+    static double times[MAX_HISTORY], values[MAX_HISTORY];
+    *v = simulation_preview_channel(sim, p);
+    if (*v) {
+        *t = sim->preview;
+        return sim->preview_steps;
+    }
+    *t = times;
+    *v = values;
+    return simulation_get_history(sim, p, times, values, MAX_HISTORY);
+}
+
+/* Reduce only the drawing. A fixed stride could discard an entire switch
+   pulse. Keep both ends and each probe's extrema in each time bucket, in
+   original time order. All channels share indices so edges stay aligned. */
+static void scope_store_window(UIState *ui, Simulation *sim, int first, int last) {
+    int count = last - first + 1;
+    int channels = MIN(ui->scope_num_channels, MAX_PROBES);
+    if (!sim->preview) {
+        // The entire live ring fits. Use each time stamp once for all probes.
+        int n = 0;
+        for (int i = first; i <= last && i < sim->history_count; i++) {
+            const HistoryPoint *point = &sim->history[(sim->history_start + i) % MAX_HISTORY];
+            ui->scope_capture_times[n] = point->time;
+            for (int ch = 0; ch < channels; ch++) {
+                int p = ui->scope_channels[ch].probe_idx;
+                bool valid = p >= 0 && p < MAX_PROBES && (!sim->circuit || p < sim->circuit->num_probes);
+                ui->scope_capture_values[ch][n] = valid ? point->values[p] : 0;
+            }
+            n++;
+        }
+        ui->scope_capture_count = n;
+        return;
+    }
+    const double *values[MAX_PROBES];
+    for (int ch = 0; ch < channels; ch++)
+        values[ch] = simulation_preview_channel(sim, ui->scope_channels[ch].probe_idx);
+    int bins = SCOPE_CAPTURE_SIZE / (2 + 2 * channels);
+    int width = count <= SCOPE_CAPTURE_SIZE ? 1 : (count + bins - 1) / bins;
+    int n = 0;
+    for (int a = first; a <= last; a += width) {
+        int b = MIN(last, a + width - 1);
+        int keep[2 + 2 * MAX_PROBES] = {a, b}, used = a == b ? 1 : 2;
+        for (int ch = 0; ch < channels && a < b; ch++) {
+            const double *v = values[ch];
+            if (!v) continue;
+            int lo = a, hi = a;
+            for (int i = a+1; i <= b; i++) {
+                if (v[i] < v[lo]) lo = i;
+                if (v[i] > v[hi]) hi = i;
+            }
+            keep[used++] = lo;
+            keep[used++] = hi;
+        }
+        for (int j = 1; j < used; j++) {
+            int item = keep[j], k = j;
+            while (k && keep[k-1] > item) { keep[k] = keep[k-1]; --k; }
+            keep[k] = item;
+        }
+        for (int j = 0; j < used; j++) {
+            int i = keep[j];
+            if (j && i == keep[j-1]) continue;
+            ui->scope_capture_times[n] = sim->preview[i];
+            for (int ch = 0; ch < channels; ch++)
+                ui->scope_capture_values[ch][n] = values[ch] ? values[ch][i] : 0;
+            n++;
+        }
+    }
+    ui->scope_capture_count = n;
 }
 
 void ui_render_oscilloscope(UIState *ui, SDL_Renderer *renderer, Simulation *sim, void *analysis_ptr) {
@@ -4837,38 +5013,17 @@ void ui_render_oscilloscope(UIState *ui, SDL_Renderer *renderer, Simulation *sim
             // Calculate time window (10 divisions on the scope)
             double time_window = 10.0 * ui->scope_time_div;
 
-            // Always request all available history - the simulation uses adaptive decimation
-            // so we can't predict how many samples cover a given time span
-            int samples_for_trigger = MAX_HISTORY;
-
-            // Get trigger channel data for trigger detection
-            double trig_times[MAX_HISTORY];
-            double trig_values[MAX_HISTORY];
+            double *trig_times, *trig_values;
             int trig_ch = ui->trigger_channel;
-            if (trig_ch >= ui->scope_num_channels) trig_ch = 0;
+            if (trig_ch < 0 || trig_ch >= ui->scope_num_channels) trig_ch = 0;
             int trig_probe = ui->scope_channels[trig_ch].probe_idx;
-            int trig_count = 0;
-
-            // Get trigger data (simulation_get_history returns 0 for invalid probes)
-            if (trig_probe >= 0) {
-                trig_count = simulation_get_history(sim, trig_probe, trig_times, trig_values, samples_for_trigger);
-            }
-
-            // If trigger channel has no data, find any channel with valid data
-            // This ensures DC signals display even when trigger source probe was removed
-            if (trig_count < 2) {
-                for (int ch = 0; ch < ui->scope_num_channels && ch < MAX_PROBES; ch++) {
-                    if (!ui->scope_channels[ch].enabled) continue;
-                    int ch_probe = ui->scope_channels[ch].probe_idx;
-                    if (ch_probe < 0) continue;
-                    int ch_count = simulation_get_history(sim, ch_probe, trig_times, trig_values, samples_for_trigger);
-                    if (ch_count >= 2) {
-                        trig_count = ch_count;
-                        trig_ch = ch;
-                        trig_probe = ch_probe;
-                        break;
-                    }
-                }
+            int trig_count = scope_series(sim, trig_probe, &trig_times, &trig_values);
+            // Fall back to a valid channel after removing a trigger source.
+            for (int ch = 0; trig_count < 2 && ch < ui->scope_num_channels && ch < MAX_PROBES; ch++) {
+                if (!ui->scope_channels[ch].enabled) continue;
+                trig_probe = ui->scope_channels[ch].probe_idx;
+                trig_count = scope_series(sim, trig_probe, &trig_times, &trig_values);
+                if (trig_count >= 2) trig_ch = ch;
             }
 
             // Search for trigger point in the data
@@ -4960,50 +5115,7 @@ void ui_render_oscilloscope(UIState *ui, SDL_Renderer *renderer, Simulation *sim
                     }
                 }
 
-                int window_samples = window_end - window_start + 1;
-
-                // Only subsample if needed to fit in capture buffer
-                int subsample = 1;
-                if (window_samples > SCOPE_CAPTURE_SIZE - 10) {
-                    subsample = (window_samples + SCOPE_CAPTURE_SIZE - 11) / (SCOPE_CAPTURE_SIZE - 10);
-                    if (subsample < 1) subsample = 1;
-                }
-
-                int capture_samples = (window_samples + subsample - 1) / subsample;
-                if (capture_samples > SCOPE_CAPTURE_SIZE - 10) capture_samples = SCOPE_CAPTURE_SIZE - 10;
-
-                ui->scope_capture_count = capture_samples;
-
-                // Capture times with subsampling from window start
-                for (int i = 0; i < ui->scope_capture_count; i++) {
-                    int src_idx = window_start + i * subsample;
-                    if (src_idx > window_end) src_idx = window_end;
-                    ui->scope_capture_times[i] = trig_times[src_idx];
-                }
-
-                // Capture all channel values with subsampling from window start
-                for (int ch = 0; ch < ui->scope_num_channels && ch < MAX_PROBES; ch++) {
-                    double ch_times[MAX_HISTORY], ch_values[MAX_HISTORY];
-                    int ch_probe = ui->scope_channels[ch].probe_idx;
-                    int ch_count = simulation_get_history(sim, ch_probe, ch_times, ch_values, samples_for_trigger);
-
-                    // Calculate corresponding window start for this channel
-                    int ch_window_start = 0;
-                    for (int i = 0; i < ch_count; i++) {
-                        if (ch_times[i] >= t_start) {
-                            ch_window_start = i;
-                            break;
-                        }
-                    }
-
-                    for (int i = 0; i < ui->scope_capture_count; i++) {
-                        int src_idx = ch_window_start + i * subsample;
-                        if (src_idx < ch_count) {
-                            ui->scope_capture_values[ch][i] = ch_values[src_idx];
-                        }
-                    }
-                }
-
+                scope_store_window(ui, sim, window_start, window_end);
                 ui->scope_capture_time = sim->time;
                 ui->scope_capture_valid = true;
                 use_capture = true;
@@ -5027,50 +5139,7 @@ void ui_render_oscilloscope(UIState *ui, SDL_Renderer *renderer, Simulation *sim
                         }
                     }
 
-                    int window_samples = trig_count - window_start;
-
-                    // Only subsample if needed to fit in capture buffer
-                    int subsample = 1;
-                    if (window_samples > SCOPE_CAPTURE_SIZE - 10) {
-                        subsample = (window_samples + SCOPE_CAPTURE_SIZE - 11) / (SCOPE_CAPTURE_SIZE - 10);
-                        if (subsample < 1) subsample = 1;
-                    }
-
-                    int capture_samples = (window_samples + subsample - 1) / subsample;
-                    if (capture_samples > SCOPE_CAPTURE_SIZE - 10) capture_samples = SCOPE_CAPTURE_SIZE - 10;
-
-                    ui->scope_capture_count = capture_samples;
-
-                    // Capture times with subsampling from window start
-                    for (int i = 0; i < ui->scope_capture_count; i++) {
-                        int src_idx = window_start + i * subsample;
-                        if (src_idx >= trig_count) src_idx = trig_count - 1;
-                        ui->scope_capture_times[i] = trig_times[src_idx];
-                    }
-
-                    // Capture all channel values with subsampling from window start
-                    for (int ch = 0; ch < ui->scope_num_channels && ch < MAX_PROBES; ch++) {
-                        double ch_times[MAX_HISTORY], ch_values[MAX_HISTORY];
-                        int ch_probe = ui->scope_channels[ch].probe_idx;
-                        int ch_count = simulation_get_history(sim, ch_probe, ch_times, ch_values, samples_for_trigger);
-
-                        // Calculate corresponding window start for this channel
-                        int ch_window_start = 0;
-                        for (int i = 0; i < ch_count; i++) {
-                            if (ch_times[i] >= t_start) {
-                                ch_window_start = i;
-                                break;
-                            }
-                        }
-
-                        for (int i = 0; i < ui->scope_capture_count; i++) {
-                            int src_idx = ch_window_start + i * subsample;
-                            if (src_idx < ch_count) {
-                                ui->scope_capture_values[ch][i] = ch_values[src_idx];
-                            }
-                        }
-                    }
-
+                    scope_store_window(ui, sim, window_start, trig_count - 1);
                     ui->scope_capture_time = sim->time;
                     ui->scope_capture_valid = true;
                     use_capture = true;
@@ -5252,6 +5321,7 @@ void ui_render_oscilloscope(UIState *ui, SDL_Renderer *renderer, Simulation *sim
                         x2 = CLAMP(x2, r->x, r->x + r->w);
                         y1 = CLAMP(y1, band_y, band_y + band_h);
                         y2 = CLAMP(y2, band_y, band_y + band_h);
+                        if (x1 == x2 && y1 == y2 && i > 1) continue;
                         SDL_RenderDrawLine(renderer, x1, y1, x2, y2);
                         if (!ui->scope_scale_all && ui->scope_selected_channel == ch)
                             SDL_RenderDrawLine(renderer, x1, MIN(y1 + 1, band_y + band_h),
@@ -5513,7 +5583,7 @@ void ui_render_oscilloscope(UIState *ui, SDL_Renderer *renderer, Simulation *sim
                 }
             }
             double gmin, gmax, gmean, grms;
-            if (src >= 0 && scope_gated_stats(ui, src, ta, tb, &gmin, &gmax, &gmean, &grms)) {
+            if (src >= 0 && scope_gated_stats(ui, sim, src, ta, tb, &gmin, &gmax, &gmean, &grms)) {
                 char b1[24], b2[24], b3[24];
                 fmt_volt_eng(b1, sizeof b1, gmax - gmin); fmt_volt_eng(b2, sizeof b2, gmean); fmt_volt_eng(b3, sizeof b3, grms);
                 snprintf(line[nl++], 40, "gated a-b:");
@@ -6508,7 +6578,11 @@ void ui_render_statusbar(UIState *ui, SDL_Renderer *renderer) {
 
     // Time display - synthwave cyan
     char time_str[32];
-    snprintf(time_str, sizeof(time_str), "t=%.3fs", ui->sim_time);
+    if (ui->sim_time > 0 && ui->sim_time < 1) {
+        char elapsed[24];
+        format_time_value(elapsed, sizeof elapsed, ui->sim_time);
+        snprintf(time_str, sizeof time_str, "t=%s", elapsed);
+    } else snprintf(time_str, sizeof time_str, "t=%.3fs", ui->sim_time);
     SDL_SetRenderDrawColor(renderer, SYNTH_CYAN, 0xff);
     ui_draw_text(renderer, time_str, ui->window_width - 250, y + 8);
 
@@ -9113,13 +9187,13 @@ typedef struct {
 } ScopeTrigger;
 
 static ScopeTrigger scope_pick_trigger(UIState *ui, Simulation *sim, bool include_dc) {
-    static double times[MAX_HISTORY], values[MAX_HISTORY];
+    double *times, *values;
     ScopeTrigger best = { .channel = -1 };
     double best_score = -1;
     for (int ch = 0; ch < ui->scope_num_channels && ch < MAX_PROBES; ch++) {
         if (!ui->scope_channels[ch].enabled) continue;
         int p = ui->scope_channels[ch].probe_idx;
-        int n = simulation_get_history(sim, p, times, values, MAX_HISTORY);
+        int n = scope_series(sim, p, &times, &values);
         if (n == 0) {
             if (!sim->circuit || p < 0 || p >= sim->circuit->num_probes) continue;
             values[0] = simulation_get_probe_voltage(sim, p);
@@ -9266,9 +9340,9 @@ void ui_scope_autoset(UIState *ui, Simulation *sim) {
     for (int ch = 0; ch < ui->scope_num_channels; ch++) {
         if (!ui->scope_channels[ch].enabled) continue;
 
-        double times[MAX_HISTORY], values[MAX_HISTORY];
+        double *times, *values;
         int probe_idx = ui->scope_channels[ch].probe_idx;
-        int count = simulation_get_history(sim, probe_idx, times, values, MAX_HISTORY);
+        int count = scope_series(sim, probe_idx, &times, &values);
 
         /* Too little history to analyse, which is exactly the state right after dt changes: the
            recorder starts over, and at dt = 1 ns with heavy decimation it takes several frames to
@@ -9355,9 +9429,9 @@ void ui_scope_autoset(UIState *ui, Simulation *sim) {
     // repeating signals fit roughly two cycles, using the trigger source itself.
     // Back off one 1-2-5 step at a time until a complete capture fits the record.
     if (pick.period > 0 && !ui->scope_track_sweep) {
-        static double t[MAX_HISTORY], v[MAX_HISTORY];
+        double *t, *v;
         int p = ui->scope_channels[pick.channel].probe_idx;
-        int n = simulation_get_history(sim, p, t, v, MAX_HISTORY);
+        int n = scope_series(sim, p, &t, &v);
         for (int i = num_time_divs - 1; i >= 0 && n > 10; i--) {
             double window = 10.0 * time_divs[i];
             if (window > 2.55 * pick.period || window > t[n - 1] - t[0]) continue;
@@ -9385,8 +9459,8 @@ void ui_scope_autoset(UIState *ui, Simulation *sim) {
     for (int ch = 0; ch < ui->scope_num_channels; ch++) {
         if (!ui->scope_channels[ch].enabled) continue;
         if (auto_centered) continue;
-        double times[MAX_HISTORY], values[MAX_HISTORY];
-        int n = simulation_get_history(sim, ui->scope_channels[ch].probe_idx, times, values, MAX_HISTORY);
+        double *times, *values;
+        int n = scope_series(sim, ui->scope_channels[ch].probe_idx, &times, &values);
         if (n < 10) { ui->scope_channels[ch].offset = 0.0; continue; }
         double lo = values[0], hi = values[0];
         for (int i = 1; i < n; i++) { if (values[i] < lo) lo = values[i]; if (values[i] > hi) hi = values[i]; }
