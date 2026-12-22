@@ -63,13 +63,17 @@ variant solves at DC without omitted parts, flattened sources, floating nodes or
 Rejected decks give the runner a nonzero exit status. Check transient and frequency behavior
 separately. Lessons without build tables are outside this count.
 
-All 178 build tables (180 decks) passed DC initialization on course revision `e1f3d74`. The runner reports transistor overloads separately. In particular, the two-stage amplifier `m05l11-5` sits near the negative rail.
+All 178 build tables (180 decks) passed DC initialization on course revision `6b3d6f6`. The runner reports transistor overloads separately. In particular, the two-stage amplifier `m05l11-5` sits near the negative rail.
 
-The [lesson-by-lesson behavior report](docs/EE_BEHAVIOR.md) compares Circuit Toy with LTspice on the same 178 tables. **160 met the tested lesson targets, 8 were partially verified and 10 remain blocked.** The report includes 649 paired measurements, model assumptions and the circuits that need attention. For example, two Colpitts circuits ring at 7.12 MHz on startup but the oscillations decay. The [30 focused comparisons](docs/EE_DIRECT.md) also check scope previews. Both checks leave the original course files unchanged.
+The [lesson-by-lesson behavior report](docs/EE_BEHAVIOR.md) compares Circuit Toy with LTspice on the same 178 tables. **162 met the tested lesson targets, 6 were partially verified and 10 remain blocked.** The report includes 701 paired measurements, model assumptions and the circuits that need attention. For example, two Colpitts circuits ring at 7.12 MHz on startup but the oscillations decay. The [recheck of 18 original tables](docs/EE_DIRECT.md#recheck-of-18-original-tables) separates verified behavior from unresolved discrepancies. The [30 focused comparisons](docs/EE_DIRECT.md#direct-measurements) also check scope previews. Both checks leave the original course files unchanged.
 
-Each of the remaining 18 tables has a [separate companion experiment](docs/EE_EXAMPLES.md). These examples label the wiring, device or drive changes needed to explore the lesson. For example, the clocked delta-sigma circuit gives about 75% ones at 0.5 V input. The original stays at DC.
+The [18 companion experiments](docs/EE_EXAMPLES.md) are scored separately. These examples label the wiring, device or drive changes needed to explore the lesson. For example, the clocked delta-sigma circuit gives about 75% ones at 0.5 V input. The original stays at DC.
 
-The importer flags parallel voltage sources, open inductor ends, low-resistance shunts across coils or crystals, undriven passive networks and current sinks without a DC path. Dense traces include winding and voltage-source currents. `template_smoke --netlist-noise circuit.cir out 100 1000` reports the resistor contribution in V/√Hz at 100 Hz and 1 kHz.
+The importer flags parallel voltage sources, open inductor ends, low-resistance shunts across coils or crystals, undriven passive networks, current sinks without a DC path and unused op-amp supply rails. `template_smoke --netlist-noise circuit.cir out 100 1000` reports the resistor contribution in V/√Hz at 100 Hz and 1 kHz.
+
+- `K1 L1 L2 -0.98` models opposite dots without swapping the winding terminals. In the flyback lesson, secondary current is strongest during switch-off. The 500 µs startup run still shows a large switch spike.
+- `.scope 10u steps=100000 collector` previews a 10 µs capture at 100 ps per step. The optional count ranges from 400 to 100,000. The default is 16,000. The scope can display fewer samples than the solver computes.
+- `template_smoke --netlist-trace-dense out/current/m07l02.cir 0.005 400` includes winding, source and resistor currents plus `ic(Q1)` and `ib(Q1)` for transistors with distinct pins. Positive current enters the named terminal. The capture reports mean BJT overload even if the last sample falls near idle.
 
 Two optional netlist forms let you specify the device model. The existing short forms keep their defaults.
 

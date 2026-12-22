@@ -17,7 +17,11 @@ import ltspice_review as review
 
 def sweep_point(source, knob, value):
     """Apply only the named independent variable. Leave the input file intact."""
-    if knob in ("temp", "dc", "ac", "tran", "noise"):
+    if knob == "dc":
+        # Initial energy constraints belong to the transient solve only.
+        # LTspice .op already ignores UIC. Ask both engines for steady bias.
+        return re.sub(r"^\.option (?:cold_start|zero_inductors|neutral_plates)\s*$", "", source, flags=re.M)
+    if knob in ("temp", "ac", "tran", "noise"):
         return source
     if knob == "code":
         for bit in range(4):
@@ -74,6 +78,19 @@ def measure(data, spec):
     y = data[nodes[0]]
     if metric in ("clocks", "lag", "lagspan", "slips"):
         return edge_metric(data["time"], y, data[nodes[1]], metric)
+    if metric.startswith(("watts=", "effpct=")):
+        # Use the actual load waveform, including clipping, and both DC rails.
+        # I(V) is positive into the positive terminal of the voltage source.
+        load = float(metric.split("=")[1])
+        t = data["time"]
+        energy = np.trapezoid(y*y/load, t)
+        if metric.startswith("watts="):
+            return float(energy/(t[-1]-t[0]))
+        vp, ip, vn, inn = (data[n] for n in nodes[1:])
+        supplied = -np.trapezoid(vp*ip + vn*inn, t)
+        if not supplied > 0:
+            raise ValueError("No net power from the rails")
+        return float(100*energy/supplied)
     if metric in ("onmin", "onavg", "offavg"):
         # Time-weight even for LTspice's adaptive grid. Exclude switching edges.
         t, gate = data["time"], data[nodes[1]]
@@ -84,13 +101,19 @@ def measure(data, spec):
         if not dt.sum():
             raise ValueError("Missing PWM phase")
         return float(np.average((y[1:]+y[:-1])/2, weights=dt))
-    if metric in ("adcmin", "adcmax", "droop"):
+    if metric in ("adcmin", "adcmax", "droop", "sampleerr", "holds"):
         # Observe one microsecond into each hold phase and again near its end.
         # The optional 8-bit readout is a virtual instrument on the held node.
         t, clk = data["time"], data[nodes[1]]
         sample = edges(t, -clk)
         sample = sample[sample + 4e-6 < t[-1]]
+        if not len(sample):
+            raise ValueError("No complete hold interval")
+        if metric == "holds":
+            return len(sample)
         held = np.interp(sample+1e-6, t, y)
+        if metric == "sampleerr":
+            return float(np.max(abs(held - np.interp(sample, t, data[nodes[2]]))))
         if metric == "droop":
             return float(np.max(abs(held - np.interp(sample+4e-6, t, y))))
         codes = np.clip(np.floor(held*256/3.3), 0, 255)
@@ -99,12 +122,20 @@ def measure(data, spec):
         t, select = data["time"], data[nodes[1]]
         clocks = edges(t, y)
         release = edges(t, select)
-        return int(np.count_nonzero(clocks < release[0]))
+        if not len(release):
+            raise ValueError("No select release")
+        selected = np.interp(clocks, t, select) < (select.min()+select.max())/2
+        return int(np.count_nonzero(selected & (clocks < release[0])))
     if metric.startswith("collector="):
         rail, base = (data[n] for n in nodes[1:])
         # The supply feeds only the collector and the bias resistor.
         return float(np.max(abs(-y - (rail-base)/float(metric.split("=")[1]))))
-    if metric.startswith(("qmean=", "junction=")):
+    if metric == "bjtmean":
+        # Currents are positive into each transistor, including PNP.
+        vc, vb, ve, ic, ib = (data[n] for n in nodes)
+        y = (vc-ve)*ic + (vb-ve)*ib
+        metric = "mean"
+    elif metric.startswith(("qmean=", "junction=")):
         # Emitter-follower power from the two series resistor currents.
         rb, re_ohm, *thermal = map(float, metric.partition("=")[2].split(","))
         vc, vb, ve, drive = (data[n] for n in nodes)
@@ -433,14 +464,20 @@ def report(rows, index, criteria, revision, *, examples=False):
         "Qmean uses base and emitter resistances in Ω to compute mean transistor power in W. "
         "Junction adds ambient temperature to this mean power times the assumed total thermal resistance. "
         "Collector is peak current magnitude from the rail after subtracting the bias resistor current. "
+        "Ic and Ib are signed currents into the collector and base. Bjtmean integrates power over the whole "
+        "trace using both junction currents and the collector and base voltages relative to the emitter. "
+        "Watts uses mean square load voltage divided by resistance. Effpct divides this power by the "
+        "net contribution of both DC rails and reports a percentage. "
         "The t prefix selects a time, rise is the first rising midpoint, rc is a 30–70% release on a "
         "3.3 V bus, rise1090 measures a 10–90% transition and freq uses midpoint crossings after the first fifth. "
         "Finite sampling can miss narrow peaks.", "",
         "Adcmin and adcmax use a virtual 8-bit readout with 3.3 V full scale on the hold capacitor. "
         "Codes use the floor of 256 times the held voltage divided by 3.3 V, limited to 0–255. "
-        "Droop is the largest absolute change from 1 to 4 µs after a falling sample edge.", "",
+        "Holds counts falling edges with 4 µs left to observe. Sampleerr is the largest difference between "
+        "the input at each falling midpoint and the held voltage 1 µs later. Droop is the largest absolute "
+        "change from 1 to 4 µs after that edge. These checks apply to a 10 µs sample period.", "",
         "Clocks counts to the rising edge nearest the first data transition. Selected counts rising clocks "
-        "before the first select release. Lag and lagspan are the mean and "
+        "with chip select low before the first release. Lag and lagspan are the mean and "
         "range of phase in degrees to the next rising edge. Slips counts missing or extra edges in complete "
         "late reference periods. A short test only establishes lock during that window.", "",
         "## Reproduce", "",
@@ -462,7 +499,9 @@ def report(rows, index, criteria, revision, *, examples=False):
         "Both engines share the teaching assumptions. Agreement cannot validate physical device parameters. "
         "Nominal temperature is 25 °C. Circuit Toy uses a linearized AC solve at each bias point.",
         "- Some experiments specify initial charge or clock phase in the prose. The multiplexer starts at address zero, "
-        "the peak detector resets at 750 µs and the integrators start discharged. The zero-input oscillator tables "
+        "the peak detector resets at 750 µs and the integrators start discharged. The SPI clock starts at "
+        "25 ns as instructed, with the table’s 45 ns clock and 95 ns data periods. DC bias tests ignore "
+        "transient cold-start constraints. The zero-input oscillator tables "
         "are flat at exact equilibrium. The Colpitts tests start with discharged capacitors and zero inductor "
         "current. We preset C1 to 1 and 10 mV in the passive tanks (zero inductor current), C1 to 1 mV in "
         "the phase-shift test and C2 to 1 mV in the Wien test. Ringing can decay even at the predicted frequency.",
@@ -470,6 +509,11 @@ def report(rows, index, criteria, revision, *, examples=False):
         "bias resistor, probe drive and return inductance vary only in the indicated extra tests. The plan "
         "specifies these with `pulse`, `without` and `set`. Cold starts constrain stored energy in Circuit Toy and "
         "use UIC in LTspice. The two solvers can differ at the first instant.",
+        "- The flyback table gives a coupling magnitude of 0.98 and lists two unpolarized windings. "
+        "The figure explicitly calls for opposite dots. We use signed K = −0.98 in both solvers with the "
+        "listed winding current directions. The switch, snubber, duty cycle and load are unchanged. "
+        "The test checks timing and energy transfer during startup. It makes no claim of galvanic isolation "
+        "because both returns are ground in the table.",
         "- The active-load pair and vintage amplifier use the course’s simplified Ebers–Moll parameters. "
         "The vintage DC test uses 26.85 °C to match the stated thermal voltage. The PMOS example assumes 20 mΩ "
         "at −5 V. For the generic low-resistance motor switches we assumed 10 mΩ at 12 V. These are nominal "

@@ -1280,22 +1280,40 @@ static double terminal_power(Circuit *circuit, const Component *c) {
     return power;
 }
 
-bool simulation_bjt_overload(Circuit *circuit, char *msg, size_t size) {
+void simulation_record_bjt_power(const Simulation *sim, BjtPowerWindow *window) {
+    double dt = sim->last_step_dt;
+    window->duration += dt;
+    for (int i = 0; i < sim->circuit->num_components; i++) {
+        const Component *c = sim->circuit->components[i];
+        if ((c->type == COMP_NPN_BJT || c->type == COMP_PNP_BJT) && c->thermal.max_temperature > 0)
+            window->energy[i] += c->thermal.power_dissipated * dt;
+    }
+}
+
+static bool bjt_overload(Circuit *circuit, const BjtPowerWindow *window, char *msg, size_t size) {
     double worst = bjt_power_rating;
     const Component *part = NULL;
     for (int i = 0; i < circuit->num_components; i++) {
         const Component *c = circuit->components[i];
         if (c->type != COMP_NPN_BJT && c->type != COMP_PNP_BJT) continue;
-        double power = terminal_power(circuit, c);
+        double power = window ? window->energy[i] / window->duration : terminal_power(circuit, c);
         if (power > worst) {
             worst = power;
             part = c;
         }
     }
     if (!part) return false;
-    snprintf(msg, size, "BJT OVERLOAD  %s %.3g W > %.3g W",
-             part->label[0] ? part->label : "transistor", worst, bjt_power_rating);
+    snprintf(msg, size, "BJT OVERLOAD  %s %.3g W%s > %.3g W",
+             part->label[0] ? part->label : "transistor", worst, window ? " mean" : "", bjt_power_rating);
     return true;
+}
+
+bool simulation_bjt_overload(Circuit *circuit, char *msg, size_t size) {
+    return bjt_overload(circuit, NULL, msg, size);
+}
+
+bool simulation_bjt_mean_overload(Circuit *circuit, const BjtPowerWindow *window, char *msg, size_t size) {
+    return window->duration > 0 && bjt_overload(circuit, window, msg, size);
 }
 
 // Update thermal state for all components - calculates temperature rise and damage

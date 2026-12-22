@@ -129,11 +129,19 @@ static NetWinding *nl_winding(NetWinding *list, int count, const char *ref) {
 static bool nl_expand_pair(NetText *b, NetWinding *p, NetWinding *s, double k, const char *prefix) {
     char line[512];
     double ratio = sqrt(s->value / p->value);
+    /* Leakage and magnetizing inductance depend on |k|. Reverse only the
+       ideal secondary for negative mutual inductance, keeping I(L2) in
+       the original terminal order even when K precedes the windings. */
+    bool reverse = k < 0;
+    k = fabs(k);
+    char secondary[20];
+    snprintf(secondary, sizeof secondary, "%ss", prefix);
     int len = snprintf(line, sizeof line,
         "%s %s %sp %.17g\n%s %s %ss %.17g\nL%sm %sp %s %.17g\n"
-        "X%sk %sp %s %ss %s TRANSFORMER %.17g\n",
+        "X%sk %sp %s %s %s TRANSFORMER %.17g\n",
         p->ref, p->a, prefix, p->value*(1-k), s->ref, s->a, prefix, s->value*(1-k),
-        prefix, prefix, p->b, p->value*k, prefix, prefix, p->b, prefix, s->b, ratio);
+        prefix, prefix, p->b, p->value*k, prefix, prefix, p->b,
+        reverse ? s->b : secondary, reverse ? secondary : s->b, ratio);
     return isfinite(ratio) && len > 0 && len < (int)sizeof line && nl_append(b, line, (size_t)len);
 }
 
@@ -182,7 +190,7 @@ static bool nl_expand_models(Circuit *c, const char *text, NetText *b, int *expa
             }
             NetWinding *p = NULL, *s = NULL;
             double k = 0;
-            if (kind == 'K' && n == 4 && nl_value(tok[3], &k) && k > 0 && k < 1) {
+            if (kind == 'K' && n == 4 && nl_value(tok[3], &k) && k != 0 && fabs(k) < 1) {
                 p = nl_winding(coils, count, tok[1]);
                 s = nl_winding(coils, count, tok[2]);
                 if (!p || !s || p == s || p->value <= 0 || s->value <= 0) p = s = NULL;

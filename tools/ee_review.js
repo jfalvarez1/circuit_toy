@@ -203,7 +203,8 @@ function experimentModel(id, line, row) {
 // The run instructions specify the initial clock phase separately from
 // the part table. Preserve explicit delays and the specified pulse widths.
 function initialPhase(id, line) {
-    const delays = {m08l06: {va0: '5u', va1: '10u'}, m08l07: {vreset: '750u'}};
+    const delays = {m08l06: {va0: '5u', va1: '10u'}, m08l07: {vreset: '750u'},
+                    m20l08: {vclk: '25n'}};
     const delay = delays[id]?.[line.split(/\s/)[0].toLowerCase()];
     return delay ? line.replace(/(PULSE\(\S+ \S+ )0 /, '$1' + delay + ' ') : line;
 }
@@ -254,12 +255,25 @@ for (const file of N.walk(lessons, []).sort()) {
             const {notes, elements} = mode ? require('./ee_labs')(id, lines, parts, N.magnitude)
                                            : {notes: [], elements: lines};
             if (!mode) {
+                // "Between" gives no dot convention. Use the explicit figure caption
+                // for this pair only, preserving terminal order and the sign of I(L2).
+                if (id === 'm14l06' && /opposite dot positions/i.test(N.text(html)) &&
+                    elements.includes('L1 in sw 500u') && elements.includes('L2 sec_a 0 50u')) {
+                    const pair = elements.indexOf('K1 L1 L2 0.98');
+                    if (pair >= 0) {
+                        elements[pair] = 'K1 L1 L2 -0.98';
+                        elements.unshift('* Opposite winding dots per lesson figure. Coupling magnitude 0.98.');
+                    }
+                }
                 // Capture the surge's falling edge and recovery as well as the rise.
                 const scope = {
                     'm05l11-4': '5m inp out', m05l35: '100m 3 4', m07l02: '5m in out',
-                    m09l01: '10u collector', 'm09l01-3': '5u collector', m11l02: '500u out1 out2',
-                    m12l12: '3u gate drain source', 'm14l07-tran': '100u in out',
-                    m16l04: '11u sw filt', m22l04: '200u N2 N4',
+                    m09l01: '10u steps=100000 collector', 'm09l01-3': '5u steps=50000 collector',
+                    'm09l01-5': '10m out', m09l03: '10u in out', m11l02: '500u steps=40000 out1 out2',
+                    m12l12: '3u steps=30000 gate drain source', m14l06: '500u steps=50000 sw out',
+                    'm14l07-tran': '100u in out', m17l04: '1m in int comp',
+                    m16l04: '11u sw filt', m17l02: '1m in sample hold out',
+                    m20l08: '5u clk cs mosi miso', m22l04: '200u N2 N4',
                 }[id] || require('./ee_labs').scopes[id];
                 for (const option of startup[id]?.split(' ') || []) elements.push('.option ' + option);
                 // Bare AC magnitudes use the simulator's 60 Hz preview tone.

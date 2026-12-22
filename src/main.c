@@ -2717,10 +2717,11 @@ static int resolve_cli_template(const char *cli_template, CircuitTemplateType *o
 
 // Show the same finite experiment as --netlist-trace. Leave it paused so
 // single events survive until the student is ready to inspect or edit them.
-static void preview_netlist(App *app, double span, const char *import_warning) {
+static void preview_netlist(App *app, NetlistPreview preview, const char *import_warning) {
     Simulation *sim = app->simulation;
     UIState *ui = &app->ui;
-    int steps = 16000;
+    double span = preview.span;
+    int steps = preview.steps;
     if (span < steps * MIN_TIME_STEP) steps = 400 * (int)floor(span / (400 * MIN_TIME_STEP));
     if (steps < 400 || span > steps * MAX_TIME_STEP) {
         ui_set_status(ui, "Scope span outside supported preview range");
@@ -2738,12 +2739,14 @@ static void preview_netlist(App *app, double span, const char *import_warning) {
     simulation_set_time_step(sim, span / steps);
     simulation_set_history_span(sim, span * 2);
     sim->retune_done = 2;
+    BjtPowerWindow power = {0};
     for (int i = 0; i < steps; i++) {
         if (!simulation_step(sim)) {
             simulation_pause(sim);
             ui_set_status(ui, simulation_get_error(sim));
             return;
         }
+        simulation_record_bjt_power(sim, &power);
     }
     simulation_pause(sim);
     simulation_update_flow_display(sim);
@@ -2771,8 +2774,8 @@ static void preview_netlist(App *app, double span, const char *import_warning) {
         analysis_measure_waveform(&app->analysis.measurements[ch], t, v, n);
     }
     char warning[128];
-    ui_set_status(ui, simulation_bjt_overload(app->circuit, warning, sizeof warning)
-                      ? warning : import_warning ? import_warning : "Lab capture paused. Run to continue, Reset to start over.");
+    ui_set_status(ui, simulation_bjt_mean_overload(app->circuit, &power, warning, sizeof warning)
+                      ? warning : import_warning ? import_warning : "Paused. Run to resume, Reset to restart.");
 }
 
 int main(int argc, char *argv[]) {
@@ -3000,12 +3003,14 @@ int main(int argc, char *argv[]) {
 
     if (cli_netlist) {
         char nerr[200] = "";
-        double span = 0;
-        int n = netlist_build_preview(app.circuit, cli_netlist, nerr, sizeof nerr, &span);
+        NetlistPreview preview;
+        int n = netlist_build_preview(app.circuit, cli_netlist, nerr, sizeof nerr, &preview);
         printf("%s\n", nerr[0] ? nerr : (n > 0 ? "loaded" : "nothing placed"));
         if (n > 0) { app_zoom_to_fit(&app); ui_set_status(&app.ui, nerr); }
-        if (n > 0 && span > 0 && !strstr(nerr, "skipped") && !strstr(nerr, "flattened"))
-            preview_netlist(&app, span, strstr(nerr, ", check ") ? nerr : NULL);
+        if (n > 0 && preview.span > 0 && !strstr(nerr, "skipped") && !strstr(nerr, "flattened")) {
+            const char *warning = strstr(nerr, ", check ");
+            preview_netlist(&app, preview, warning ? warning + 2 : NULL);
+        }
     }
 
     if (cli_inspect) {

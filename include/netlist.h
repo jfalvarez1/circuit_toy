@@ -32,8 +32,13 @@ int netlist_build(Circuit *circuit, const char *text, char *err, size_t err_size
 /* The same, reading the text from a file. */
 int netlist_build_file(Circuit *circuit, const char *path, char *err, size_t err_size);
 
-/* CLI only. A .scope DURATION NET ... line requests a finite preview on the
-   named nodes. Readers doing their own analysis ignore the display request. */
-int netlist_build_preview(Circuit *circuit, const char *path, char *err, size_t err_size, double *span);
+/* CLI only. A .scope DURATION [steps=N] NET ... line requests a finite
+   preview. The optional integration budget is independent of decimation. */
+typedef struct {
+    double span;
+    int steps;
+} NetlistPreview;
+
+int netlist_build_preview(Circuit *circuit, const char *path, char *err, size_t err_size, NetlistPreview *preview);
 
 #endif // NETLIST_H

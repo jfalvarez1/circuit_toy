@@ -201,6 +201,13 @@ void simulation_compute_terminal_currents(Simulation *sim);
 void simulation_update_flow_display(Simulation *sim);
 // After a DC solve or flow refresh, report the most overloaded small-signal BJT.
 bool simulation_bjt_overload(Circuit *circuit, char *msg, size_t size);
+// A fixed-sheet transient can return to idle before its last sample.
+typedef struct {
+    double energy[MAX_COMPONENTS];
+    double duration;
+} BjtPowerWindow;
+void simulation_record_bjt_power(const Simulation *sim, BjtPowerWindow *window);
+bool simulation_bjt_mean_overload(Circuit *circuit, const BjtPowerWindow *window, char *msg, size_t size);
 // Tell the recorder how many seconds of history the display needs (e.g. 20 x time/div).
 // Decimation is re-derived; history is only reset if the factor actually changes.
 void simulation_set_history_span(Simulation *sim, double span_seconds);

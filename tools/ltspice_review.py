@@ -251,7 +251,7 @@ def direct_reference(path, nodes, duration, *, steps=None, frequencies=None, tem
     body.extend([devices, library, ".model NPN NPN(IS=10f BF=100 VAF=100)",
                  ".model PNP PNP(IS=10f BF=100 VAF=100)", ".model Q2N2222 NPN(IS=14f BF=200 BR=3)",
                  ".model 1N4148 D(IS=2.52n N=1.752 BV=100)", ".model SCHOTTKY D(IS=31.7u N=1.37)"])
-    save = ".save " + " ".join(n if n.lower().startswith("i(") else f"V({n})" for n in nodes)
+    save = ".save " + " ".join(n if n.lower().startswith(("i(", "ic(", "ib(")) else f"V({n})" for n in nodes)
     if path.stem == "m05l11-5":
         save += " I(VEE)"
     if path.stem == "m22l04":
@@ -358,6 +358,8 @@ def observe(data, nodes, metric, duration):
 def check_preview(app, src):
     directive, = [s for s in src.read_text(encoding="utf8").splitlines() if s.startswith(".scope ")]
     nets = directive.split()[2:]
+    if nets and nets[0].lower().startswith("steps="):
+        nets.pop(0)
     with tempfile.TemporaryDirectory() as tmp:
         state = Path(tmp) / "preview.json"
         env = dict(os.environ, SDL_VIDEODRIVER="dummy")

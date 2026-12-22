@@ -9,7 +9,7 @@ m11l02 5e-4/40000 pp:out1 pp:out2 rise1090:out1 rise1090:out2 avg:i(VCC) | C 1:.
 m12l12 3e-6/30000 pp:drain low:i(LLOAD) t2.5e-7:drain t7.5e-7:drain | C 1:47:56,2:-5.2:-4.5,3:0:.2,4:47:49 | The drain moves between about 59 mV and 48 V. Load current is about 4.8 A against the indicated winding reference. Edge spikes differ.
 m13l01-3 .0002 low:vout peak:vout + ILOAD:0,.1,.2 vout | C 1:3.24:3.26,2:3.28:3.31,3:3.29:3.31,4:3.28:3.30,5:3.27:3.29 | After the pulse test, the DC sweep gives 20 mV of load regulation over 0–200 mA.
 m14l02 ac:1e3,1e6,1e9 fb_out | C 1:.098:.101,2:.0002:.0003,3:0:1e-7 | About 100 mV reaches the load at 1 kHz and 0.25 mV at 1 MHz.
-m14l06 .0005/50000 avg:out peak:sw onavg:i(L2),pwm offavg:i(L2),pwm | C 1:5:8,2:500:1000,3:0:3,4:7:12 | Mean secondary current is now larger during switch-off. The 500 µs startup test does not establish regulation or switch ratings.
+m14l06 .0005/50000 avg:out peak:sw onavg:i(L2),pwm offavg:i(L2),pwm | C 1:5:8,2:500:1000,3:-3:0,4:-12:-7 | The magnitude of mean secondary current is larger during switch-off. The 500 µs startup test does not establish regulation or switch ratings.
 m14l07-ac ac:100,5000,1e6,1e7 out | C 1:.98:1.01,2:3:4,3:.0007:.0009,4:.00007:.00009 | The lightly damped LC section peaks near 5 kHz and rejects the 1 MHz carrier.
 m14l07-tran .0001 pp:out ripple:out | C 1:.14:.18,2:0:.002 | Turn-on excites the tank. In the last 5% of the run the output spans under 2 mV.
 m16l03 .05/40000 amp:out freq:out | C 1:.197:.205,2:990:1010 | The 2 mV differential signal produces about 202 mV peak at 1 kHz.

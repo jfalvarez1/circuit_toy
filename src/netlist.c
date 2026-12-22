@@ -160,6 +160,13 @@ static void nl_check_passives(Circuit *c, char *msg, size_t size) {
     }
 }
 
+static bool nl_unused_terminal(Circuit *c, const Node *n) {
+    if (!n->name[0] || nl_is_ground(n->name)) return false;
+    for (int j = 0; j < c->num_nodes; j++)
+        if (&c->nodes[j] != n && !_stricmp(c->nodes[j].name, n->name)) return false;
+    return true;
+}
+
 /* Warn on the first suspect connection without changing the written topology.
    Terminal IDs are still distinct here, so compare the imported net names. */
 static void nl_check_connections(Circuit *c, int first, char *msg, size_t size) {
@@ -190,18 +197,32 @@ static void nl_check_connections(Circuit *c, int first, char *msg, size_t size) 
         if (choke) {
             for (int t = 0; t < 2; t++) {
                 Node *n = t ? b : a;
-                if (nl_is_ground(n->name)) continue;
-                int j = 0;
-                for (; j < c->num_nodes; j++)
-                    if (&c->nodes[j] != n && !_stricmp(c->nodes[j].name, n->name)) break;
-                if (j == c->num_nodes) {
+                if (nl_unused_terminal(c, n)) {
                     snprintf(msg, size, ", check open end of %s at %s", p->label, n->name);
                     return;
                 }
             }
         }
     }
-    if (first == 0) nl_check_passives(c, msg, size);
+    if (first != 0) return;
+    nl_check_passives(c, msg, size);
+    /* A 3-pin op-amp has internal rails. An otherwise unused VCC on the
+       sheet will read zero current, even if its name looks like a supply. */
+    bool amp = false;
+    for (int i = 0; i < c->num_components; i++)
+        if (c->components[i]->type == COMP_OPAMP) amp = true;
+    if (!amp) return;
+    for (int i = 0; i < c->num_components; i++) {
+        Component *p = c->components[i];
+        if (p->type != COMP_DC_VOLTAGE || p->props.dc_voltage.voltage == 0) continue;
+        Node *a = circuit_get_node(c, p->node_ids[0]), *b = circuit_get_node(c, p->node_ids[1]);
+        if (!a || !b || nl_is_ground(a->name) == nl_is_ground(b->name)) continue;
+        Node *rail = nl_is_ground(a->name) ? b : a;
+        if (nl_unused_terminal(c, rail)) {
+            snprintf(msg, size, ", check %s: unused rail %s", p->label, rail->name);
+            return;
+        }
+    }
 }
 
 static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_size) {
@@ -884,7 +905,7 @@ int netlist_build_file(Circuit *circuit, const char *path, char *err, size_t err
     return netlist_build_preview(circuit, path, err, err_size, NULL);
 }
 
-static double nl_preview(Circuit *c, char *text) {
+static double nl_preview(Circuit *c, char *text, int *steps) {
     for (char *line = text; line && *line; ) {
         char *next = strchr(line, '\n');
         if (next) *next++ = 0;
@@ -893,19 +914,27 @@ static double nl_preview(Circuit *c, char *text) {
         line = next;
         if (nt < 3 || _stricmp(tok[0], ".scope")) continue;
         double span;
+        int first = 2;
+        if (nt >= 5 && !_stricmp(tok[2], "steps")) {
+            char *end;
+            long count = strtol(tok[3], &end, 10);
+            if (*end || count < 400 || count > 100000) return 0;
+            *steps = (int)count;
+            first = 4;
+        }
         if (!nl_value(tok[1], &span) || !(span > 0) || !isfinite(span) ||
-            nt - 2 > MAX_PROBES - c->num_probes) return 0;
+            nt - first > MAX_PROBES - c->num_probes) return 0;
         Node *nodes[MAX_PROBES] = {0};
-        for (int i = 2; i < nt; i++) {
+        for (int i = first; i < nt; i++) {
             for (int j = 0; j < c->num_nodes; j++)
-                if (!strcmp(c->nodes[j].name, tok[i])) {
-                    nodes[i-2] = &c->nodes[j];
+                if (!_stricmp(c->nodes[j].name, tok[i])) {
+                    nodes[i-first] = &c->nodes[j];
                     break;
                 }
-            if (!nodes[i-2]) return 0;
+            if (!nodes[i-first]) return 0;
         }
-        for (int i = 2; i < nt; i++) {
-            Node *node = nodes[i-2];
+        for (int i = first; i < nt; i++) {
+            Node *node = nodes[i-first];
             int id = circuit_add_probe(c, node->id, node->x, node->y);
             if (id < 1) return 0;
             Probe *p = &c->probes[id-1];
@@ -916,8 +945,8 @@ static double nl_preview(Circuit *c, char *text) {
     return 0;
 }
 
-int netlist_build_preview(Circuit *circuit, const char *path, char *err, size_t err_size, double *span) {
-    if (span) *span = 0;
+int netlist_build_preview(Circuit *circuit, const char *path, char *err, size_t err_size, NetlistPreview *preview) {
+    if (preview) { preview->span = 0; preview->steps = 16000; }
     FILE *f = path ? fopen(path, "rb") : NULL;
     if (!f) { if (err && err_size) snprintf(err, err_size, "cannot open %s", path ? path : "(null)"); return -1; }
     fseek(f, 0, SEEK_END);
@@ -934,7 +963,7 @@ int netlist_build_preview(Circuit *circuit, const char *path, char *err, size_t 
     fclose(f);
     buf[got] = 0;
     int n = netlist_build(circuit, buf, err, err_size);
-    if (span && n > 0) *span = nl_preview(circuit, buf);
+    if (preview && n > 0) preview->span = nl_preview(circuit, buf, &preview->steps);
     free(buf);
     return n;
 }

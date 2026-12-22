@@ -71,9 +71,9 @@ EXAMPLES = {
         None, {"L_FB in_filt out_filt 1u": "L_FB in out_filt 1u",
                "R_LOSS in_filt fb_out 120": "R_LOSS in fb_out 120"}),
     "m14l06": example(
-        "Reverse the secondary dots, return the RCD clamp to the input rail and use 20% duty for the 150 V bus.",
+        "Keep the opposite winding dots, return the RCD clamp to the input rail and use 20% duty for the 150 V bus.",
         "45u sw out",
-        {"L2 sec_a 0 50u": "L2 0 sec_a 50u", "Csnub snub_cap 0 10n": "Csnub snub_cap in 10n",
+        {"Csnub snub_cap 0 10n": "Csnub snub_cap in 10n",
          "Vpwm pwm 0 PULSE(0 10 0 1n 1n 2.25u 4.5u)": "Vpwm pwm 0 PULSE(0 10 0 1n 1n 898n 4.5u)",
          "Rsnub snub_cap sw 10k": "Rsnub snub_cap in 10k"}),
     "m14l07-ac": example("Put winding resistance in series with L1 for the AC test.", None, filter_series),
@@ -114,7 +114,7 @@ EXAMPLES = {
     "m20l08": example(
         "Use the timing in the prose. Start the clock at 25 ns with a 50 ns period and alternate data every 50 ns.",
         "2u mosi miso",
-        {"VCLK clk 0 PULSE(0 3.3 0 45p 45p 22.5n 45n)": "VCLK clk 0 PULSE(0 3.3 25n 45p 45p 24.955n 50n)",
+        {"VCLK clk 0 PULSE(0 3.3 25n 45p 45p 22.5n 45n)": "VCLK clk 0 PULSE(0 3.3 25n 45p 45p 24.955n 50n)",
          "VMOSI mosi 0 PULSE(0 3.3 0 95p 95p 47.5n 95n)": "VMOSI mosi 0 PULSE(0 3.3 0 95p 95p 49.905n 100n)"})
 }
 

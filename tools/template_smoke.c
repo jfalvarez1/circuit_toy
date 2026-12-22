@@ -772,6 +772,25 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
         currents[ni++] = idx;
         printf(" i(%s)", p->label);
     }
+    /* Expose the actual resistor and collector currents requested by the
+       lessons. A device with tied pins has a combined terminal residual,
+       so do not label it as the current of one of those pins. */
+    Component *branches[TRACE_COLUMNS];
+    int nb = 0;
+    if (dense) for (int i = 0; i < c->num_components && nb < TRACE_COLUMNS; i++) {
+        Component *p = c->components[i];
+        bool bjt = p->type == COMP_NPN_BJT || p->type == COMP_PNP_BJT;
+        if ((!bjt && p->type != COMP_RESISTOR) || !p->label[0]) continue;
+        int a = circuit_node_net(c, p->node_ids[0]), b = circuit_node_net(c, p->node_ids[1]);
+        if (a == b) continue;
+        if (bjt) {
+            int e = circuit_node_net(c, p->node_ids[2]);
+            if (e == a || e == b) continue;
+        }
+        branches[nb++] = p;
+        if (bjt) printf(" ic(%s) ib(%s)", p->label, p->label);
+        else printf(" i(%s)", p->label);
+    }
     printf("\n");
 
     simulation_set_time_step(sim, dt);
@@ -786,6 +805,7 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
     /* A clock can have exactly 40 integration steps per cycle. Avoid
        sampling only its rising edges in the offline measurement mode. */
     if (dense) every = steps <= 50000 ? 1 : steps <= 150000 ? 3 : steps <= 350000 ? 7 : 19;
+    BjtPowerWindow power = {0};
     for (int s = 0; s < steps; s++) {
         if (!simulation_step(sim)) {
             printf("  STEP FAILED at t = %.6g s - nothing after this line is a result\n", sim->time);
@@ -793,6 +813,7 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
             circuit_free(c);
             return 1;
         }
+        simulation_record_bjt_power(sim, &power);
         for (int k = 0; k < ncol; k++) {
             Node *n = circuit_get_node(c, col[k]);
             double v = n ? n->voltage : 0.0;
@@ -816,6 +837,12 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
                 printf(" %16.11g", n ? n->voltage : 0.0);
             }
             for (int j = 0; j < ni; j++) printf(" %16.11g", vector_get(sim->solution, currents[j]));
+            if (nb) simulation_compute_terminal_currents(sim);
+            for (int j = 0; j < nb; j++) {
+                Component *p = branches[j];
+                if (p->type != COMP_RESISTOR) printf(" %16.11g", p->terminal_current[1]);
+                printf(" %16.11g", p->terminal_current[0]);
+            }
             printf("\n");
         }
     }
@@ -837,6 +864,7 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
                    "no step");
         }
     }
+    if (simulation_bjt_mean_overload(c, &power, warning, sizeof warning)) printf("  %s\n", warning);
     simulation_free(sim);
     circuit_free(c);
     return 0;

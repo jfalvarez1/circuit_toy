@@ -163,6 +163,9 @@ def analysis_tests(exe, path):
               .099e-12 < float(current[1])/(2*math.pi*1e6) < .102e-12)
     check("open inductor diagnostic", "open end of L1 at free" in
           run("V1 in 0 DC 5\nR1 in n 10\nL1 n free 10u\n", "solve"))
+    stage = "V1 vdd 0 DC 3.3\nV2 in 0 DC .1\nX1 in out out REAL_OPAMP\n"
+    check("unused op-amp rail", "unused rail vdd" in run(stage, "solve"))
+    check("connected op-amp rail", "unused rail" not in run(stage + "R1 VDD 0 1k\n", "solve"))
     check("choke shunt diagnostic", "ohm) across L1" in
           run("V1 in 0 DC 5\nL1 in out 10u\nR1 out IN 20m\nR2 out 0 5\n", "solve"))
     check("parallel source diagnostic", "parallel voltage sources" in
@@ -202,9 +205,35 @@ def analysis_tests(exe, path):
 
     drawn = trace("V1 in 0 DC 5\nR1 in 0 1k\n", "1e-4", "100", "i(V1)")
     check("source current convention", math.isclose(drawn[-1], -.005, rel_tol=1e-5))
+    load = trace("V1 in 0 DC 5\nR1 in 0 1k\n", "1e-4", "100", "i(R1)")
+    check("resistor current convention", math.isclose(load[-1], .005, rel_tol=1e-5))
+    for model, sign in (("NPN", 1), ("PNP", -1)):
+        stage = (f"V1 rail 0 DC {sign*5}\nR1 rail c 1k\n"
+                 f"I1 0 b DC {sign*10}u\nQ1 c b 0 {model}\n.option electrical_only\n")
+        ic = trace(stage, "1e-4", "100", "ic(Q1)")
+        ib = trace(stage, "1e-4", "100", "ib(Q1)")
+        check(model + " signed base current", math.isclose(ib[-1], sign*1e-5, abs_tol=1e-9))
+        ir = trace(stage, "1e-4", "100", "i(R1)")
+        check(model + " signed collector current", .0005 < sign*ic[-1] < .002 and
+              math.isclose(ic[-1], ir[-1], abs_tol=1e-8))
+    # Return to idle before the last sample. A final-value test misses the overload.
+    hot = ("V1 rail 0 DC 15\nV2 b1 0 PULSE(0 3 0 1u 1u 400u 1m)\n"
+           "R1 b1 b 1k\nR2 rail c 15\nQ1 c b 0 NPN\n")
+    check("average BJT overload", "W mean > 0.625 W" in run(hot, "trace", ".001", "100"))
+    check("light BJT load", "BJT OVERLOAD" not in
+          run(hot.replace("b1 b 1k", "b1 b 1MEG"), "trace", ".001", "100"))
     tank = ".option zero_inductors\nL1 out 0 10u\nC1 out 0 100p IC=.001\n"
     y = trace(tank, "2e-6", "500", "out")
     check("precharged LC energy", .00095 < max(y) <= .00101 and -.00101 <= min(y) < -.00095)
+    # With a resistive secondary the sign of K reverses both secondary
+    # quantities, while the primary sees the same reflected impedance.
+    pair = ("K1 l1 L2 {k}\nV1 in 0 SIN(0 1 1k)\nR1 in a 10\n"
+            "L1 a 0 1m\nL2 b 0 2m\nR2 b 0 100\n")
+    for signal, sign in (("b", -1), ("i(L2)", -1), ("i(L1)", 1)):
+        plus, minus = (trace(pair.format(k=k), ".002", "100", signal) for k in (.8, -.8))
+        check("signed mutual inductance " + signal,
+              len(plus) == len(minus) and max(plus) > .001 and
+              all(math.isclose(p*sign, m, abs_tol=1e-7) for p, m in zip(plus, minus)))
     relay = ("V1 rail 0 DC 12\nV2 in 0 PULSE(0 5 0 1n 1n 250u 500u)\n"
              "R1 in b 330\nQ1 c b 0 2N3904\nL1 rail a 100m\nR2 a c 100\nD1 c rail 1N4148\n")
     y = trace(relay, ".003", "400", "c")
