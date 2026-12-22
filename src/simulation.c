@@ -463,7 +463,7 @@ void simulation_reset(Simulation *sim) {
             comp->tline_ic_prev[0] = comp->tline_ic_prev[1] = 0.0;
             comp->sat_last_rail = comp->sat_flips = comp->slew_latch = 0;
             comp->varactor_cap = 0;
-            comp->mos_vds_lin = comp->bjt_vbe_lin = comp->bjt_vbc_lin = 0.0;
+            comp->mos_vds_lin = comp->mos_body_lin = comp->bjt_vbe_lin = comp->bjt_vbc_lin = 0.0;
             switch (comp->type) {
                 case COMP_LED:
                     comp->props.led.current = 0.0;

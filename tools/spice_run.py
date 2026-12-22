@@ -177,9 +177,9 @@ def analysis_tests(exe, path):
               .099e-12 < float(current[1])/(2*math.pi*1e6) < .102e-12)
     # Recover input, output and reverse transfer capacitances from
     # the quadrature currents with the other port AC grounded.
-    def fet_caps(model, polarity):
+    def fet_caps(model, polarity, bias=25):
         def currents(gate, drain):
-            deck = (f"Vg g 0 DC 0 AC {gate}\nVd d 0 DC {polarity * 25} AC {drain}\n"
+            deck = (f"Vg g 0 DC 0 AC {gate}\nVd d 0 DC {polarity * bias} AC {drain}\n"
                     f"M1 d g 0 {model}\n")
             raw = run(deck, "ac", "1e6")
             return {k: float(i) * 1e12 / (2 * math.pi * 1e6) for k, i in
@@ -195,6 +195,25 @@ def analysis_tests(exe, path):
             ("IRF540N CDS=0 CGS=0 CGD=0", 1, 0, 0, 0)]:
         check(f"terminal capacitance {model}", all(abs(a - b) < .001 for a, b in
               zip(fet_caps(model, sign), (ci, co, cr, cr))))
+
+    # Sample the low-bias end of Fig. 5, then check the fitted channel
+    # at the data sheet's drain current, including the sign of Vds.
+    for part, sign, coss, crss, conditions in [
+            ("IRF540N", 1, 1750, 780, [(10, 16, 44)]),
+            ("IRLZ44N", 1, 1600, 730, [(4, 21, 35), (5, 25, 25), (10, 25, 22)]),
+            ("IRF9540N", -1, 2200, 1550, [(10, 11, 117)])]:
+        _, co, cr, rev = fet_caps(part, sign, 1)
+        check(f"{part} low-bias capacitances", abs(co-coss) < .1 and abs(cr-crss) < .1 and abs(rev-cr) < .01)
+        _, co, cr, _ = fet_caps(part + " CGS=10p CGD=2p CDS=5p", sign, 1)
+        check(f"{part} replace fitted curves", abs(co-7) < .001 and abs(cr-2) < .001)
+        for gate, amps, limit in conditions:
+            dc = (f"I1 0 d {sign*amps}\nVg g 0 {sign*gate}\nM1 d g 0 {part}\n")
+            result = run(dc, "solve")
+            milliohm = sign * 1000 * volts(result, "d") / amps
+            check(f"{part} at {gate} V and {amps} A", "NOT A SOLUTION" not in result and
+                  .75 * limit < milliohm <= limit)
+        hot = sign * 1000 * volts(run(dc, "temp", "125"), "d") / amps
+        check(f"{part} hot resistance", 1.4 * milliohm < hot < 2.4 * milliohm)
 
     for temp in ("-40", "25", "125"):
         for sign, typ in [(1, "NMOS"), (-1, "PMOS")]:
@@ -259,6 +278,62 @@ def analysis_tests(exe, path):
         lines = output.split("time (s)")[1].split("\n\n")[0].splitlines()
         col = lines[0].split().index(signal) + 1
         return [float(s.split()[col]) for s in lines[1:] if s.strip()]
+
+    # Isolate stored diode charge by overriding the three terminal
+    # capacitances. A 0.2 V/ns ramp through 2 ohms gives ~100 A/us.
+    for part, sign, amps, vf, target in [
+            ("IRF540N", 1, 16, .9043, 505), ("IRLZ44N", 1, 25, .9768, 210),
+            ("IRF9540N", -1, 11, .9077, 830)]:
+        low = -2*amps - vf
+        edge = 100 + (42-low)*5
+        body = (f"Vs rail 0 PWL(0 {sign*low} 100n {sign*low} {edge}n {sign*42})\n"
+                f"R1 rail d 2\nVg g 0 0\nM1 d g 0 {part} CGS=0 CGD=0 CDS=0\n")
+        i = trace(body, "750e-9", "250", "i(Vs)")
+        nc = sum(max(-sign * x, 0) for x in i) * .075
+        check(f"{part} reverse recovery", len(i) == 10000 and abs(sign*i[0]-amps) < .01 and
+              abs(nc-target) < .02*target)
+
+    # The internal voltage and current clamps must agree. A light load
+    # must leave current limiting, even after an open-loop Newton step.
+    for part, base, high2, high10, current in [
+            ("LM741", 0, 13, 14, .025), ("TL072", 0, 12, 13.5, .040),
+            ("MCP6001", 2.75, 5.4006, 5.4795, .023)]:
+        for sign in (1, -1):
+            for load, expected in [(2000, high2), (10000, high10), (10, base+10*current)]:
+                circuit = (f"Vp p 0 {1.5+sign*.5}\nVm m 0 {1.5-sign*.5}\nVref ref 0 {base}\n"
+                           f"X1 p m out {part}\nR1 out ref {load}\n")
+                solved = run(circuit, "solve")
+                check(f"{part} loaded swing {sign} {load}", "NOT A SOLUTION" not in solved and
+                      abs(volts(solved, "out") - (base + sign*(expected-base))) < .001)
+    for drive, pull, load, expected in [(1, 0, 2000, 3.50843), (-1, .5, 10000, .2),
+                                         (-1, 5, 2000, .708675), (-1, 5, 10, 4.8)]:
+        deck = (f"Vp p 0 {1+drive}\nVm m 0 1\nVref ref 0 {pull}\n"
+                f"X1 p m out LM358\nR1 out ref {load}\n")
+        solved = run(deck, "solve")
+        check(f"LM358 swing {drive} {load}", "NOT A SOLUTION" not in solved and
+              abs(volts(solved, "out") - expected) < .001)
+    follower = "Vin src 0 1\nR1 src p 100k\nX1 p out out LM358\nR2 out 0 10k\n"
+    check("LM358 bias flows out", abs(volts(run(follower, "solve"), "p")-1.002) < 1e-5)
+    for supply, ma in [(1.8, 6), (3.65, 14.5), (5.5, 23)]:
+        for sign in (-1, 1):
+            stage = (f"Vp p 0 {.9+.5*sign}\nVm m 0 {.9-.5*sign}\nVref ref 0 {supply/2}\n"
+                     f"X1 p m out MCP6001 VS={supply}\nR1 out ref 10\n")
+            check(f"MCP6001 drive at {supply} V, {sign}", abs(volts(run(stage, "solve"), "out")
+                  - supply/2 - sign*ma*.01) < 1e-5)
+    for temp, pa in [(25, 1), (85, 19), (125, 1100)]:
+        cmos = "Vin src 0 2\nR1 src p 10meg\nX1 p out out MCP6001\nR2 out 0 10k\n"
+        # The DC solver adds 1 pS to ground per node, comparable with
+        # the 25 C input current here. Include it in the KCL calculation.
+        expected = (2 - pa*1e-5) / (1 + 10e6*1e-12)
+        check(f"MCP6001 input at {temp} C",
+              abs(volts(run(cmos, "temp", str(temp)), "p") - expected) < 1e-6)
+    # The inverting input is connected to the output. Its differential
+    # capacitance feeds the edge through before the pole slews.
+    feed = ("Vin in 0 PWL(0 .2 10n .2 11n 1.2 40n 1.2)\n"
+            "X1 in out out MCP6001\nR1 out 0 10k\nC1 out 0 100p\n")
+    vals = trace(feed, "40e-9", "50", "out")
+    check("MCP6001 feedthrough and settling", len(vals) == 2000 and
+          .023 < vals[549]-vals[499] < .029 and vals[1100] < vals[549])
 
     for wave in ["PULSE(0 1 20.1n 20p 20p 200p 100n)", "PWL(0 0 20.1n 0 20.12n 1 20.32n 1 20.34n 0)"]:
         rc = f"V1 in 0 {wave}\nR1 in out 1k\nC1 out 0 1p\n"
@@ -527,6 +602,8 @@ def cli_test(exe):
         ("invalid compensation", "X1 in out out REAL_OPAMP ISLEW=10u CCOMP=0\n", False),
         ("invalid charging current", "X1 in out out REAL_OPAMP ISLEW=-1u CCOMP=200p\n", False),
         ("invalid Early voltage", "Q1 c b 0 EM_2N3904 VAF=-10\n", False),
+        ("invalid MCP6001 supply", "X1 in 0 out MCP6001 VS=6\n", False),
+        ("unsupported supply selection", "X1 in 0 out TL072 VS=5\n", False),
         ("negative sink", "X1 in 0 out REAL_OPAMP ISINK=-1m\n", False),
         ("zero source limit", "X1 in 0 out REAL_OPAMP ISOURCE=0\n", False),
         ("ambiguous source limit", "X1 in 0 out REAL_OPAMP ISOURCE=5m ISOURCE=4m\n", False),

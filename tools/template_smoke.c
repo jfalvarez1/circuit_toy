@@ -6913,10 +6913,10 @@ static const PartCheck part_checks[] = {
     { "2N7002",  PC_RDSON,  10.0, 2.0,   0.15, 0, "R_DS(on) 2 ohm typ at V_GS = 10 V" },
     { "2N7002",  PC_ID_MIN,  4.5, 0.050, 0,    0, "I_D(on) 50 mA min at V_GS = 4.5 V" },
     { "IRF540N", PC_RDSON,  10.0, 0.044, 0.15, 0, "R_DS(on) 44 mohm max at V_GS = 10 V" },
-    { "IRLZ44N", PC_RDSON,   5.0, 0.022, 0.20, 0, "R_DS(on) 22 mohm max at V_GS = 5 V (logic level)" },
+    { "IRLZ44N", PC_RDSON,   5.0, 0.025, 0.08, 0, "R_DS(on) 25 mohm max at V_GS = 5 V" },
     { "IRF540N", PC_ID_MIN,  6.0, 1.0,   0,    0, "well into conduction one volt above V_GS(th) + 1" },
     { "BS250",   PC_RDSON, -10.0, 10.0,  0.20, 0, "R_DS(on) 14 ohm max at V_GS = -10 V (10 typ)" },
-    { "IRF9540N",PC_RDSON, -10.0, 0.20,  0.20, 0, "R_DS(on) 0.2 ohm max at V_GS = -10 V" },
+    { "IRF9540N",PC_RDSON, -10.0, 0.117, 0.08, 0, "R_DS(on) 117 mohm max at V_GS = -10 V" },
     { "IRF9540N",PC_ID_MIN, -6.0, 1.0,   0,    0, "a power part: amps three volts past threshold" },
     /* --- BJTs: forced base current, at the data sheet's collector current --- */
     { "2N3904",  PC_HFE,   50e-6, 200.0, 0.15, 0, "h_FE 100 - 300 at I_C = 10 mA" },
@@ -6935,10 +6935,10 @@ static const PartCheck part_checks[] = {
     { "1N4001",  PC_VF,      1.0, 1.0,   0.15, 0, "V_F 1.0 V typ at 1 A (1.1 V max)" },
     { "1N4733A", PC_VZ,    49e-3, 5.1,   0.10, 0, "V_Z 5.1 V at I_ZT = 49 mA" },
     /* --- op-amps: the two figures that decide a design --- */
-    { "LM358",   PC_OPAMP_VOS, 0, 2e-3,  -5e-4, 0, "V_IO 2 mV typ" },
-    { "LM358",   PC_OPAMP_SR,  0, 0.5e6, 0.25,  0, "SR 0.5 V/us" },
+    { "LM358",   PC_OPAMP_VOS, 0, 5e-3,  -5e-4, 0, "grounded follower at the 5 mV low swing limit" },
+    { "LM358",   PC_OPAMP_SR,  0, 0.3e6, 0.05,  0, "SR 0.3 V/us" },
     { "LM741",   PC_OPAMP_VOS, 0, 1e-3,  -5e-4, 0, "V_IO 1 mV typ" },
-    { "TL072",   PC_OPAMP_SR,  0, 13e6,  0.25,  0, "SR 13 V/us" },
+    { "TL072",   PC_OPAMP_SR,  0, 16e6,  0.05,  0, "SR 16 V/us" },
     { "MCP6001", PC_OPAMP_SR,  0, 0.6e6, 0.25,  0, "SR 0.6 V/us" },
     /* --- regulators: their own reference circuit --- */
     { "LM7805",  PC_TEMPLATE, 0, 5.0,   0.02, CIRCUIT_7805_REG,  "V_O 5 V (4.8 - 5.2)" },
@@ -8364,7 +8364,9 @@ static double pc_opamp_vos(const char *part, int *ok) {
     return v;
 }
 
-/* Largest dV/dt the buffer produces on a 0 -> 5 V step. */
+/* Largest sustained dV/dt. Average over 40 ns, away from the
+   input edges where differential capacitance couples a fast spike
+   straight through a follower, independent of its slew rate. */
 static double pc_opamp_sr(const char *part, int *ok) {
     Component *src = NULL; int out = -1;
     Circuit *c = pc_buffer(part, &src, &out);
@@ -8378,14 +8380,16 @@ static double pc_opamp_sr(const char *part, int *ok) {
         simulation_set_time_step(sim, dt);
         simulation_start(sim);
         Node *n = circuit_get_node(c, out);
-        double prev = n ? n->voltage : 0;
+        double samples[20] = {0};
         for (int i = 0; i < 4000; i++) {
             if (!simulation_step(sim)) { *ok = 0; break; }
             n = circuit_get_node(c, out);
             double v = n ? n->voltage : 0;
-            double slope = fabs(v - prev) / dt;
-            if (slope > best) best = slope;
-            prev = v;
+            if (i % 1000 >= 50) {
+                double slope = fabs(v - samples[i % 20]) / (20 * dt);
+                if (slope > best) best = slope;
+            }
+            samples[i % 20] = v;
         }
     }
     if (!isfinite(best)) *ok = 0;
@@ -10643,7 +10647,8 @@ static const OpCase op_cases[] = {
     { "2N7000",  4.5, 0.20,  0.45, 2, "saturation: K V_ov^2/2 with V_ov = 2.4 V" },
     { "2N7000", 10.0, 1.0,   4.0,  1, "harder on: 3.6 A into a 1 ohm sense pulls it into triode" },
     { "2N7002",  4.5, 0.15,  0.40, 2, "lower K than the 2N7000 at the same drive" },
-    { "IRF540N", 6.0, 5.0,  12.0,  2, "power part: amps, not milliamps" },
+    { "IRF540N", 4.0, 3.50,  3.58, 2, "saturated with 0.7 V overdrive and 1 ohm load" },
+    { "IRF540N", 6.0, 9.40,  9.45, 1, "triode with 2.7 V overdrive and 1 ohm load" },
     { "2N7000",  1.0, -1e-9, 1e-9, 0, "below V_GS(th) = 2.1 V: cutoff, no current" },
 };
 

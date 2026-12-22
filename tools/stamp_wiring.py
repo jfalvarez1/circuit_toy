@@ -85,12 +85,12 @@ def conditional_rows(src):
     count = re.search(r'static int component_aux_count_depth\([^)]*\)\s*\{(.*?)\n\}', src, re.S)
     rows = {}
     if count:
-        for types, field in re.findall(
-                r'if\s*\(\(([^()]+)\)\s*&&\s*(comp->props\.\w+\.\w+)\s*>\s*0\)\s*return 1;',
+        for types, field, size in re.findall(
+                r'if\s*\(\(([^()]+)\)\s*&&\s*(comp->props\.\w+\.\w+)\s*>\s*0\)\s*return ([12]);',
                 count[1]):
             terms = [re.fullmatch(r'\s*comp->type\s*==\s*(COMP_\w+)\s*', t) for t in types.split('||')]
             if all(terms):
-                rows.update({term[1]: field for term in terms})
+                rows.update({term[1]: (field, int(size)) for term in terms})
     return rows
 
 
@@ -136,9 +136,15 @@ def main():
     for t in sorted(stamping.keys() - declared):
         if t in conditional:
             # Require the row lookup directly inside the matching guard.
-            guard = (r'if\s*\(\s*' + re.escape(conditional[t]) +
-                     r'\s*>\s*0\s*\)\s*\{\s*int \w+\s*=\s*num_nodes\s*\+\s*comp->voltage_var_idx')
-            if stamping[t].count('voltage_var_idx') != 1 or not re.search(guard, stamping[t]):
+            field, size = conditional[t]
+            guard = (r'if\s*\(\s*' + re.escape(field) +
+                     r'\s*>\s*0\s*\)\s*\{\s*int (\w+)\s*=\s*num_nodes\s*\+\s*'
+                     r'comp->voltage_var_idx\s*\+\s*1\s*;')
+            # The second internal node, when present, immediately follows
+            # the first. Also catch accidentally reducing its allocation.
+            pair = r'\s*int \w+\s*=\s*\1\s*\+\s*1\s*;'
+            if (stamping[t].count('voltage_var_idx') != 1 or not re.search(guard, stamping[t])
+                    or bool(re.search(guard + pair, stamping[t])) != (size == 2)):
                 problems.append((t, "stamp does not match the conditional auxiliary row allocation"))
             continue
         if t in EXEMPT:

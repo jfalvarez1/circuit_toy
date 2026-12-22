@@ -423,6 +423,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         ComponentType ty = COMP_NONE;
         int nnodes = 0;
         bool open_drain = false, power_switch = false;
+        int amp_part = -1;
         double param = 0, gain = 0, xtal[4] = {0};
         double rout = -1, isource = -1, isink = -1;
         switch (kind) {
@@ -475,6 +476,19 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                     nl_value(tok[5], &param) && isfinite(param) && param > 0 &&
                     nl_value(tok[6], &gain) && isfinite(gain)) {
                     ty = COMP_VCO; nnodes = 3; break;
+                }
+                /* VS selects the single-supply MCP6001 operating range. */
+                if (nt == 5 || (nt == 7 && !_stricmp(tok[4], "MCP6001") &&
+                    !_stricmp(tok[5], "VS") && nl_value(tok[6], &param) &&
+                    param >= 1.8 && param <= 5.5)) {
+                    for (int j = 0; j < component_part_count(); ++j) {
+                        const PartModel *m = component_part_at(j);
+                        if (m->type == COMP_OPAMP && !_stricmp(tok[4], m->part)) {
+                            amp_part = j;
+                            break;
+                        }
+                    }
+                    if (amp_part >= 0) { ty = COMP_OPAMP; nnodes = 3; break; }
                 }
                 if (nt >= 7 && !_stricmp(tok[4], "REAL_OPAMP")) {
                     bool valid = true;
@@ -691,6 +705,9 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
             p->props.crystal.ls = xtal[1];
             p->props.crystal.cs = xtal[2];
             p->props.crystal.cp = xtal[3];
+        } else if (ty == COMP_OPAMP && amp_part >= 0) {
+            component_apply_part_idx(p, amp_part);
+            if (nt == 7) p->props.opamp.vmax = param;
         } else if (ty == COMP_OPAMP && !_stricmp(tok[4], "REAL_OPAMP")) {
             p->props.opamp.ideal = false;
             if (param > 0) p->props.opamp.gbw = param;
@@ -924,7 +941,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                    "90u" - the keyword and its value are never one string here. That also makes
                    "W = 90u" and "W 90u" read the same, which is free and harmless. */
                 bool bad_geom = false;
-                bool saw_cgs = false, saw_cgd = false, geometric_caps = false;
+                bool saw_cgs = false, saw_cgd = false, saw_cds = false, geometric_caps = false;
                 bool saw_cgd0 = false, saw_vgd = false, saw_cds0 = false, saw_vds = false;
                 for (int t = 1 + nnodes; t < nt; t++) {
                     const char *a = tok[t];
@@ -968,7 +985,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                     if (is_cgs || is_cgd || is_cds) {
                         if (is_cgs) { p->props.mosfet.cgs = g; saw_cgs = true; }
                         if (is_cgd) { p->props.mosfet.cgd = g; saw_cgd = true; }
-                        if (is_cds) p->props.mosfet.cds = g;
+                        if (is_cds) { p->props.mosfet.cds = g; saw_cds = true; }
                         p->props.mosfet.ideal = false;
                         t++;
                         continue;
@@ -1003,6 +1020,12 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                    model on top of measured terminal capacitances. */
                 if (saw_cgs != saw_cgd || (saw_cgs && geometric_caps)) bad_geom = true;
                 if (saw_cgs || geometric_caps) p->props.mosfet.fixed_gate_caps = saw_cgs;
+                /* A user-specified constant replaces the entire fitted
+                   branch, including when the constant is zero. */
+                if ((saw_cgd || geometric_caps) && !saw_cgd0)
+                    p->props.mosfet.cgd0 = p->props.mosfet.vgd = 0;
+                if (saw_cds && !saw_cds0)
+                    p->props.mosfet.cds0 = p->props.mosfet.vds = 0;
                 if (saw_cgd0 != saw_vgd || (saw_cgd0 && (!p->props.mosfet.fixed_gate_caps ||
                     p->props.mosfet.cgd0 < p->props.mosfet.cgd))) bad_geom = true;
                 if (saw_cds0 != saw_vds || (saw_cds0 && p->props.mosfet.cds0 < p->props.mosfet.cds))
@@ -1160,6 +1183,8 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                 preset = true;
             if ((p->type == COMP_NPN_BJT || p->type == COMP_PNP_BJT) &&
                 (p->props.bjt.tf > 0 || p->props.bjt.tr > 0 || p->props.bjt.cje > 0 || p->props.bjt.cjc > 0))
+                stored = true;
+            if ((p->type == COMP_NMOS || p->type == COMP_PMOS) && p->props.mosfet.body_tt > 0)
                 stored = true;
             if ((p->type == COMP_DIODE || p->type == COMP_VARACTOR) && !p->props.diode.ideal &&
                 (p->props.diode.cjo > 0 || p->props.diode.tt > 0)) stored = true;

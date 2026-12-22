@@ -3644,10 +3644,10 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
 
                     if (selected->props.opamp.i_source > 0 || selected->props.opamp.i_sink > 0) {
                         char source[20] = "off", sink[20] = "off";
-                        if (selected->props.opamp.i_source > 0)
-                            format_engineering(selected->props.opamp.i_source, "A", source, sizeof source);
-                        if (selected->props.opamp.i_sink > 0)
-                            format_engineering(selected->props.opamp.i_sink, "A", sink, sizeof sink);
+                        double deliver, absorb;
+                        component_opamp_limits(selected, &deliver, &absorb);
+                        if (deliver > 0) format_engineering(deliver, "A", source, sizeof source);
+                        if (absorb > 0) format_engineering(absorb, "A", sink, sizeof sink);
                         snprintf(buf, sizeof buf, "Source %s  Sink %s", source, sink);
                         ui_draw_text(renderer, buf, x + 10, prop_y + 2);
                         prop_y += 14;

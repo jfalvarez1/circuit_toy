@@ -910,9 +910,36 @@ Pick a device from the **Part** row to load its model and label the symbol on th
 | **Op-amps** | LM358, LM741, TL072, MCP6001 |
 | **Regulators** | LM317, LM7805, TL431 |
 
-The named MOSFETs use fixed capacitances derived from typical data sheet values at 1 MHz, zero gate bias and a drain bias of 25 V in magnitude. The sources are [onsemi 2N7000 and 2N7002](https://www.onsemi.com/pdf/datasheet/nds7002a-d.pdf#page=3), [Vishay BS250](https://www.alldatasheet.com/html-pdf/86995/VISHAY/BS250/363/2/BS250.html), [IRF540N](https://www.infineon.com/assets/row/public/documents/24/49/infineon-irf540n-datasheet-en.pdf#page=2), [IRLZ44N](https://www.infineon.com/assets/row/public/documents/24/49/infineon-irlz44n-datasheet-en.pdf#page=2) and [IRF9540N](https://www.infineon.com/assets/row/public/documents/24/49/infineon-irf9540n-datasheet-en.pdf#page=2).
+The named MOSFETs match the typical data sheet capacitances at 1 MHz, zero gate bias and a drain bias of 25 V in magnitude. The sources are [onsemi 2N7000 and 2N7002](https://www.onsemi.com/pdf/datasheet/nds7002a-d.pdf#page=3), [Vishay BS250](https://www.alldatasheet.com/html-pdf/86995/VISHAY/BS250/363/2/BS250.html), [IRF540N](https://www.infineon.com/assets/row/public/documents/24/49/infineon-irf540n-datasheet-en.pdf#page=2), [IRLZ44N](https://www.infineon.com/assets/row/public/documents/24/49/infineon-irlz44n-datasheet-en.pdf#page=2) and [IRF9540N](https://www.infineon.com/assets/row/public/documents/24/49/infineon-irf9540n-datasheet-en.pdf#page=2).
 
-The model uses `Cgd = Crss`, `Cgs = Ciss − Crss` and `Cds = Coss − Crss`. It approximates gate loading and drain coupling at other biases. It does not reproduce a device's full nonlinear gate-charge curve or reverse recovery. Older saved schematics retain their stored capacitances. Reselect the part to load the new values.
+The 2N7000, 2N7002 and BS250 use constant terminal capacitances. The three power devices use voltage-dependent `Cgd` and `Cds`. At zero gate bias, `Cgd = Crss` and `Cds = Coss − Crss`. The curves pass through the table values at 25 V and approximate readings at 1 V from Figure 5. The knee fits the curve near 10 V. `Cgs` stays at the 25 V estimate of `Ciss − Crss`. Entering a constant capacitance replaces that branch's fitted curve.
+
+The power presets include a channel behind a series drain resistance and a separate body diode. Channel gain and threshold approximate the transfer knee. Series resistance and its temperature coefficient approximate the on-state curves. The diode stores diffusion charge, which briefly reverses current when the device switches off. Its transit time is fitted to typical reverse recovery charge at 25 °C and about 100 A/µs, with terminal capacitances disabled to isolate the diode.
+
+| Device | Gate drive magnitude | Drain current magnitude | Maximum on-resistance | Typical recovery charge |
+|---|---|---|---|---|
+| IRF540N | 10 V | 16 A | 44 mΩ | 505 nC |
+| IRLZ44N | 4 / 5 / 10 V | 21 / 25 / 25 A | 35 / 25 / 22 mΩ | 210 nC at 25 A |
+| IRF9540N | 10 V | 11 A | 117 mΩ | 830 nC |
+
+The fits do not predict avalanche, internal temperature gradients, process spread or the full gate-charge plateau. Saved binary schematics keep their stored parameters. Reselect the named part to load a revised fit.
+
+#### Named op-amps
+
+Use the **Part** control or enter a three-pin netlist call such as `X1 in out out LM741` for a follower. The inputs are non-inverting then inverting, followed by the output. Each part has internal supplies. Output swing depends on load, with separate source and sink limits. A supply symbol elsewhere on the sheet cannot measure the amplifier's power.
+
+| Preset and model source | Default rails | Bandwidth product | Slew rate | Output model |
+|---|---|---|---|---|
+| [LM358](https://www.ti.com/lit/ds/symlink/lm358.pdf#page=10) | 0 to 5 V | 0.7 MHz | 0.3 V/µs | 30 mA source, 20 mA sink, weak pull-down near ground |
+| [LM741](https://www.ti.com/lit/ds/symlink/lm741.pdf#page=5) | ±15 V | 1 MHz | 0.5 V/µs | ±13 V into 2 kΩ, ±14 V into 10 kΩ, 25 mA limit |
+| [TL072](https://www.st.com/resource/en/datasheet/tl072.pdf#page=5) | ±15 V | 4 MHz | 16 V/µs | ±12 V into 2 kΩ, ±13.5 V into 10 kΩ, 40 mA limit |
+| [MCP6001](https://ww1.microchip.com/downloads/en/devicedoc/mcp6001-1r-1u-2-4-1-mhz-low-power-op-amp-ds20001733l.pdf#page=3) | 0 to 5.5 V | 1 MHz | 0.6 V/µs | 6 to 23 mA over 1.8 to 5.5 V |
+
+- The LM358 inputs source 20 nA each. A 30 µA pull-down models weak sinking near the negative rail. A second sink path starts about 0.55 V above it. The large-current limits use the 15 V test values as estimates.
+- The LM741 and TL072 use effective output resistances fitted to the two load points. These resistances describe loaded swing and can differ from small-signal output impedance.
+- `X1 in out out MCP6001 VS=3.3` selects a 3.3 V supply. The model interpolates drive linearly and input leakage logarithmically between the listed temperature points of 1 pA at 25 °C, 19 pA at 85 °C and 1.1 nA at 125 °C. It uses a 4.5 mV offset magnitude at the specified limit, 3 pF between inputs and 6 pF from each input to ground. The solver also adds 1 pS per node to ground, which matters for picoamp measurements.
+
+These are compact, single-pole models. Input common-mode violations, detailed overload recovery, thermal foldback and device-to-device variation are outside the fit. The numerical limits are simulation assumptions.
 
 `template_smoke --part-test` checks device behavior at specified bias points. The netlist tests also recover MOSFET capacitances from AC terminal currents and check transient charging currents.
 

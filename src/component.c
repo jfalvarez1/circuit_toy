@@ -2077,10 +2077,8 @@ const char *component_search_keywords(ComponentType type) {
 
 
 /* ======================= Named part models =======================
-   Every number below is from the manufacturer's data sheet, and the comment says which line.
-   The square-law MOSFET model is fitted at the datasheet's own R_DS(on) point, since that is
-   the figure a design is built around: K = 1 / (R_DS(on) (V_GS,test - V_th)).  --part-test
-   rebuilds each of these conditions and checks the model reproduces the number. */
+   Compact fits to the data sheet conditions in README. The fitted
+   parameters are estimates, not guaranteed manufacturing limits. */
 
 /* The W=L=1 um dimensions below normalize the fitted channel gain.
    They do not describe the active gate area. Use the typical 1 MHz
@@ -2090,6 +2088,32 @@ static void mos_caps_pf(Component *c, double ciss, double coss, double crss) {
     c->props.mosfet.cgs = (ciss - crss) * 1e-12;
     c->props.mosfet.cgd = crss * 1e-12;
     c->props.mosfet.cds = (coss - crss) * 1e-12;
+    /* Cycling from a power device must discard its parasitics. */
+    c->props.mosfet.cgd0 = c->props.mosfet.vgd = 0;
+    c->props.mosfet.cds0 = c->props.mosfet.vds = 0;
+    c->props.mosfet.rd = c->props.mosfet.rd_tc = 0;
+    c->props.mosfet.body_rs = c->props.mosfet.body_tt = 0;
+}
+
+/* Fit each differential capacitance through Fig. 5 at 1 V and
+   the tabulated 25 V point. The knee sets the slope around 10 V. */
+static void mos_cap_curve(double *floor_f, double *zero_f, double *scale,
+                          double one_pf, double knee) {
+    double a = knee / (knee + 1), b = knee / (knee + 25);
+    double span = (one_pf * 1e-12 - *floor_f) / (a*a - b*b);
+    *floor_f -= span * b*b;
+    *zero_f = *floor_f + span;
+    *scale = knee;
+}
+
+static void power_mos(Component *c, double gd1, double gd_knee, double ds1, double ds_knee,
+                      double rd, double tc, double rs, double tt) {
+    mos_cap_curve(&c->props.mosfet.cgd, &c->props.mosfet.cgd0, &c->props.mosfet.vgd, gd1, gd_knee);
+    mos_cap_curve(&c->props.mosfet.cds, &c->props.mosfet.cds0, &c->props.mosfet.vds, ds1, ds_knee);
+    c->props.mosfet.rd = rd;
+    c->props.mosfet.rd_tc = tc;
+    c->props.mosfet.body_rs = rs;
+    c->props.mosfet.body_tt = tt;
 }
 
 static void part_2n7000(Component *c) {
@@ -2108,14 +2132,14 @@ static void part_2n7002(Component *c) {
     c->props.mosfet.lambda = 0.02;
     c->props.mosfet.ideal = false;
 }
-/* A logic-level N-channel: it is fully on at V_GS = 5 V, which is why a design driving a
-   gate straight from a 3.3 V or 5 V logic output uses one of these and not an IRF540N, whose
-   threshold alone is 4 V. The battery instrument's pass devices are all IRLZ44N for exactly
-   that reason - the gate comes from a 74AHC1G08. */
+/* Fit K and threshold near the transfer curve knee, then use drain
+   resistance to bound on-current at high gate drive (Figs. 1, 3, 4).
+   The IRLZ44N sheet specifies Rds(on) at 4, 5 and 10 V. */
 static void part_irlz44n(Component *c) {
     mos_caps_pf(c, 1700, 400, 150);
-    c->props.mosfet.vth = 1.5;        /* V_GS(th) 1.0 - 2.0 V */
-    c->props.mosfet.kp = 13.0;        /* R_DS(on) 22 mohm max at V_GS = 5 V, I_D = 25 A */
+    power_mos(c, 730, 5.6, 870, 8.2, .014, .0058, .005, 65.5e-9);
+    c->props.mosfet.vth = 1.99;
+    c->props.mosfet.kp = 34;
     c->props.mosfet.w = 1e-6; c->props.mosfet.l = 1e-6;
     c->props.mosfet.lambda = 0.005;
     c->props.mosfet.ideal = false;
@@ -2123,8 +2147,9 @@ static void part_irlz44n(Component *c) {
 
 static void part_irf540n(Component *c) {
     mos_caps_pf(c, 1960, 250, 40);
-    c->props.mosfet.vth = 4.0;        /* V_GS(th) 2 - 4 V */
-    c->props.mosfet.kp = 3.8;         /* R_DS(on) 44 mohm max at V_GS = 10 V, I_D = 17 A */
+    power_mos(c, 780, 4.9, 970, 10.7, .033, .0078, .004, 111.3e-9);
+    c->props.mosfet.vth = 3.3;
+    c->props.mosfet.kp = 14;
     c->props.mosfet.w = 1e-6; c->props.mosfet.l = 1e-6;
     c->props.mosfet.lambda = 0.005;
     c->props.mosfet.ideal = false;
@@ -2139,8 +2164,9 @@ static void part_bs250(Component *c) {
 }
 static void part_irf9540n(Component *c) {
     mos_caps_pf(c, 1300, 400, 240);
-    c->props.mosfet.vth = -3.0;       /* P-channel, V_GS(th) -2 to -4 V */
-    c->props.mosfet.kp = 0.71;        /* R_DS(on) 0.2 ohm max at V_GS = -10 V, I_D = -14 A */
+    power_mos(c, 1550, 8.1, 650, 9.9, .060, .006, .007, 171.6e-9);
+    c->props.mosfet.vth = -3.5;
+    c->props.mosfet.kp = 3;
     c->props.mosfet.w = 1e-6; c->props.mosfet.l = 1e-6;
     c->props.mosfet.lambda = 0.01;
     c->props.mosfet.ideal = false;
@@ -2227,49 +2253,49 @@ static void part_alum_100u(Component *c) {
     c->props.capacitor_elec.leakage = 1e5;
     c->props.capacitor_elec.ideal = false;
 }
+/* Reset every part-specific field when cycling through presets.
+   Rails are internal to these three-terminal macromodels. */
 static void part_lm358(Component *c) {
-    c->props.opamp.gain = 100000;     /* A_VOL 100 V/mV */
-    c->props.opamp.gbw = 1e6;         /* 1 MHz */
-    c->props.opamp.slew_rate = 0.5;   /* 0.5 V/us */
-    c->props.opamp.voffset = 2e-3;    /* V_IO 2 mV typ, 7 mV max */
-    c->props.opamp.i_bias = 45e-9;    /* I_IB 45 nA typ */
-    c->props.opamp.cmrr = 85;         /* 85 dB typ */
-    c->props.opamp.r_out = 75;
-    c->props.opamp.rail_to_rail = false;
-    c->props.opamp.ideal = false;
+    c->props = (ComponentProps){ .opamp = {
+        .vmin = 0, .vmax = 5, .gain = 1e5, .gbw = 700e3, .slew_rate = .3,
+        .voffset = .003, .i_bias = -20e-9, .cmrr = 80, .r_in = 1e12,
+        .head_hi = 1.36, .head_lo = .005, .r_out = 75, .trapezoidal = true,
+        .i_source = .030, .i_sink = .020, .weak_sink = 30e-6
+    }};
+}
+
+/* Intercept and slope of Vout vs load current through the two
+   specified output swings at 2k and 10k into the rail midpoint. */
+static void fit_swing(Component *c, double v2k, double v10k) {
+    double r = (v10k - v2k) / (v2k / 2000 - v10k / 10000);
+    double head = 15 - v10k * (1 + r / 10000);
+    c->props.opamp.r_out = r;
+    c->props.opamp.head_hi = c->props.opamp.head_lo = head;
 }
 static void part_lm741(Component *c) {
-    c->props.opamp.gain = 200000;     /* A_VOL 200 V/mV typ */
-    c->props.opamp.gbw = 1e6;
-    c->props.opamp.slew_rate = 0.5;
-    c->props.opamp.voffset = 1e-3;    /* V_IO 1 mV typ */
-    c->props.opamp.i_bias = 80e-9;    /* I_IB 80 nA typ */
-    c->props.opamp.cmrr = 90;
-    c->props.opamp.r_out = 75;
-    c->props.opamp.rail_to_rail = false;
-    c->props.opamp.ideal = false;
+    c->props = (ComponentProps){ .opamp = {
+        .vmin = -15, .vmax = 15, .gain = 2e5, .gbw = 1e6, .slew_rate = .5,
+        .voffset = .001, .i_bias = 80e-9, .cmrr = 95, .r_in = 2e6,
+        .i_source = .025, .i_sink = .025, .trapezoidal = true
+    }};
+    fit_swing(c, 13, 14);
 }
 static void part_tl072(Component *c) {
-    c->props.opamp.gain = 200000;     /* A_VD 200 V/mV typ */
-    c->props.opamp.gbw = 3e6;         /* 3 MHz */
-    c->props.opamp.slew_rate = 13.0;  /* 13 V/us */
-    c->props.opamp.voffset = 3e-3;    /* V_IO 3 mV typ */
-    c->props.opamp.i_bias = 65e-12;   /* JFET inputs: 65 pA */
-    c->props.opamp.cmrr = 100;
-    c->props.opamp.r_out = 75;
-    c->props.opamp.rail_to_rail = false;
-    c->props.opamp.ideal = false;
+    c->props = (ComponentProps){ .opamp = {
+        .vmin = -15, .vmax = 15, .gain = 2e5, .gbw = 4e6, .slew_rate = 16,
+        .voffset = .003, .i_bias = 20e-12, .cmrr = 86, .r_in = 1e12,
+        .i_source = .040, .i_sink = .040, .trapezoidal = true
+    }};
+    fit_swing(c, 12, 13.5);
 }
 static void part_mcp6001(Component *c) {
-    c->props.opamp.gain = 100000;     /* A_OL 112 dB typ */
-    c->props.opamp.gbw = 1e6;         /* 1 MHz */
-    c->props.opamp.slew_rate = 0.6;   /* 0.6 V/us */
-    c->props.opamp.voffset = 4.5e-3;  /* V_OS +/- 4.5 mV max */
-    c->props.opamp.i_bias = 1e-12;    /* 1 pA */
-    c->props.opamp.cmrr = 76;
-    c->props.opamp.r_out = 75;
-    c->props.opamp.rail_to_rail = true;   /* the reason to pick it */
-    c->props.opamp.ideal = false;
+    c->props = (ComponentProps){ .opamp = {
+        .vmin = 0, .vmax = 5.5, .gain = 398107.17, .gbw = 1e6, .slew_rate = .6,
+        .voffset = .0045, .i_bias = 1e-12, .cmrr = 76, .r_in = 1e13,
+        .c_diff = 3e-12, .c_cm = 6e-12, .r_out = 75, .rail_to_rail = true,
+        .i_source = .023, .i_sink = .023, .trapezoidal = true,
+        .i_short_1v8 = .006, .i_bias_85 = 19e-12, .i_bias_125 = 1.1e-9
+    }};
 }
 /* The regulator symbols reuse the source / zener property structs, so the datasheet figure
    goes into the field the stamp actually reads. */
@@ -2334,10 +2360,10 @@ static void part_nimh_9v(Component *c)      { batt_set(c, BATT_NIMH,      7, 1, 
 static const PartModel g_parts[] = {
     { "2N7000",  COMP_NMOS,    "logic-level NMOS, V_th 2.1 V, R_DS(on) 1.2 ohm at V_GS 10 V", part_2n7000 },
     { "2N7002",  COMP_NMOS,    "SOT-23 NMOS, V_th 1.6 V, R_DS(on) 2 ohm at V_GS 10 V",        part_2n7002 },
-    { "IRF540N", COMP_NMOS,    "power NMOS, V_th 4 V, R_DS(on) 44 mohm at V_GS 10 V",         part_irf540n },
-    { "IRLZ44N", COMP_NMOS,    "logic-level NMOS, V_th 1.5 V, R_DS(on) 22 mohm at V_GS 5 V",  part_irlz44n },
+    { "IRF540N", COMP_NMOS,    "power NMOS, R_DS(on) <= 44 mohm at 10 V, 16 A",              part_irf540n },
+    { "IRLZ44N", COMP_NMOS,    "logic-level NMOS, R_DS(on) <= 25 mohm at 5 V, 25 A",        part_irlz44n },
     { "BS250",   COMP_PMOS,    "P-channel, V_th -3 V, R_DS(on) 14 ohm at V_GS -10 V",         part_bs250 },
-    { "IRF9540N",COMP_PMOS,    "power P-channel, V_th -3 V, R_DS(on) 0.2 ohm at V_GS -10 V",  part_irf9540n },
+    { "IRF9540N",COMP_PMOS,    "power PMOS, R_DS(on) <= 117 mohm at -10 V, -11 A",           part_irf9540n },
     { "AA Alkaline",  COMP_BATTERY, "1.5 V primary, 2500 mAh: sloping curve, 200 mohm",           part_aa_alkaline },
     { "AA NiMH",      COMP_BATTERY, "1.2 V rechargeable, 2000 mAh, flat middle",                   part_aa_nimh },
     { "9V NiMH",      COMP_BATTERY, "7S of 200 mAh: 8.4 V nominal, and it sags",                   part_nimh_9v },
@@ -2361,10 +2387,10 @@ static const PartModel g_parts[] = {
     { "X5R 10uF", COMP_CAPACITOR, "10 uF 6.3 V X5R: 5 mohm ESR, and half its value at 2 V bias", part_x5r_10u },
     { "C0G 10nF", COMP_CAPACITOR, "10 nF C0G/NP0: class I, no capacitance lost to DC bias",      part_c0g_10n },
     { "Alu 100uF", COMP_CAPACITOR_ELEC, "100 uF 25 V aluminium, ESR 0.5 ohm",                    part_alum_100u },
-    { "LM358",   COMP_OPAMP,   "dual op-amp, 1 MHz, 0.5 V/us, V_os 2 mV, I_B 45 nA",          part_lm358 },
+    { "LM358",   COMP_OPAMP,   "0 to 5 V, 700 kHz, 0.3 V/us, V_os 3 mV, I_B -20 nA",         part_lm358 },
     { "LM741",   COMP_OPAMP,   "the classic, 1 MHz, 0.5 V/us, V_os 1 mV, I_B 80 nA",          part_lm741 },
-    { "TL072",   COMP_OPAMP,   "JFET input, 3 MHz, 13 V/us, I_B 65 pA",                       part_tl072 },
-    { "MCP6001", COMP_OPAMP,   "rail-to-rail CMOS, 1 MHz, 0.6 V/us, I_B 1 pA",                part_mcp6001 },
+    { "TL072",   COMP_OPAMP,   "JFET input, +/-15 V, 4 MHz, 16 V/us, I_B 20 pA",              part_tl072 },
+    { "MCP6001", COMP_OPAMP,   "rail-to-rail CMOS, 0 to 5.5 V, 1 MHz, 0.6 V/us",             part_mcp6001 },
     { "LM317",   COMP_LM317,   "adjustable regulator, V_ref 1.25 V",                          part_lm317 },
     { "LM7805",  COMP_7805,    "fixed 5 V regulator, 4.8 - 5.2 V",                            part_lm7805 },
     { "TL431",   COMP_TL431,   "programmable shunt reference, V_ref 2.495 V",                 part_tl431 },
@@ -2635,7 +2661,7 @@ static Component *subcircuit_instance(Component *comp, SubCircuitDef *def, int *
         arr[i].trap_i_prev = 0; arr[i].cap_vc = 0;
         arr[i].tline_ic_prev[0] = arr[i].tline_ic_prev[1] = 0;
         arr[i].sat_last_rail = 0; arr[i].sat_flips = 0; arr[i].slew_latch = 0;
-        arr[i].mos_vds_lin = 0;
+        arr[i].mos_vds_lin = arr[i].mos_body_lin = 0;
         arr[i].bjt_vbe_lin = 0; arr[i].bjt_vbc_lin = 0;
         if (arr[i].type == COMP_SUBCIRCUIT) {
             /* never share the template's pointer - the nested block builds its own copies the
@@ -2781,6 +2807,8 @@ void tline_params(const Component *comp, double *R, double *L, double *C_end) {
 static int component_aux_count_depth(const Component *comp, int depth) {
     if (!comp) return 0;
     if (comp->type == COMP_SOURCE_3PH) return 3;
+    if ((comp->type == COMP_NMOS || comp->type == COMP_PMOS) &&
+        comp->props.mosfet.rd > 0) return 2;
     if ((comp->type == COMP_OPAMP || comp->type == COMP_OPAMP_FLIPPED) &&
         (comp->props.opamp.i_source > 0 || comp->props.opamp.i_sink > 0)) return 2;
     if ((comp->type == COMP_NPN_BJT || comp->type == COMP_PNP_BJT) &&
@@ -3410,17 +3438,23 @@ double sweep_get_value(const SweepConfig *sweep, double base_value, double time)
     return result;
 }
 
-// Stamp an op-amp output (VCVS auxiliary row) with rail saturation.
-//   plus_idx / minus_idx / out_idx are matrix indices (0 = ground), volt_idx is the row of
-//   the auxiliary current variable. Returns true if the output was stamped saturated.
-/* Real op-amps roll off. The open-loop gain has one pole at f_p = GBW / A_OL, i.e.
-       tau dVout/dt + Vout = A (V+ - V-),   tau = A / (2 pi GBW)
-   Backward Euler puts that straight into the output row the VCVS already owns:
-       (1 + tau/dt) Vout - A V+ + A V- = (tau/dt) Vout_prev
-   so the closed-loop bandwidth (GBW / closed-loop gain) falls out of the solve instead of
-   being imposed. Ideal mode (the default, and what every op-amp template uses) skips it, and
-   so does the operating point, where the algebraic answer is the right starting condition.
-   The slew-rate limit is applied after the solve, in simulation_clamp_opamps(). */
+/* Use the same limits for the properties panel and the output stage.
+   Interpolate only inside the measured range of the low-voltage model. */
+void component_opamp_limits(const Component *c, double *source, double *sink) {
+    *source = c->props.opamp.i_source;
+    *sink = c->props.opamp.i_sink;
+    double low = c->props.opamp.i_short_1v8;
+    if (low > 0) {
+        double span = c->props.opamp.vmax - c->props.opamp.vmin;
+        double t = CLAMP((span - 1.8) / (5.5 - 1.8), 0.0, 1.0);
+        *source = low + t * (*source - low);
+        *sink = low + t * (*sink - low);
+    }
+}
+
+static void stamp_junction_cap(Component *comp, Matrix *A, Vector *b, const int *n,
+                               double cjo, double dt);
+
 /* ------------------------------------------------------------------------------------
    Real op-amp: one-pole roll-off, slew rate and rails, all imposed inside the solve.
 
@@ -3438,9 +3472,9 @@ double sweep_get_value(const SweepConfig *sweep, double base_value, double time)
    to the rails, the output is stamped as a source sitting on that edge. The choice latches for
    the rest of the solve so Newton cannot oscillate between the free and pinned stamps.
 
-   Ideal mode - the default, and what every op-amp template uses - skips all of this and keeps
-   the algebraic VCVS with its rail hysteresis. So does the operating point, where the
-   algebraic answer is the right initial state for the integration. */
+   Ideal mode uses the algebraic VCVS with rail hysteresis. In real
+   mode DC retains the input errors, output stage and rail limits. */
+
 static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *prev_solution,
                                 int plus_idx, int minus_idx, int out_idx, int volt_idx, double dt) {
     if (!comp) return false;
@@ -3466,14 +3500,37 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
         double vi = prev_solution ? vector_get(prev_solution, drive-1) : 0;
         double vo = prev_solution && out_idx > 0 ? vector_get(prev_solution, out_idx-1) : 0;
         double trial = g * (vi - vo), amps = trial;
-        if (comp->props.opamp.i_source > 0) amps = fmin(amps, comp->props.opamp.i_source);
-        if (comp->props.opamp.i_sink > 0) amps = fmax(amps, -comp->props.opamp.i_sink);
-        if (amps == trial) {
+        /* A flat current stamp can throw a light load past the opposite
+           rail. Require both the last solved branch current and the
+           proposed drop to demand the same limit. Otherwise re-solve
+           with the finite output slope before switching regions.
+           At a fixed point the branch current is exactly the limit. */
+        double delivered = prev_solution ? -vector_get(prev_solution, volt_idx) : 0;
+        double source_max, sink_max;
+        component_opamp_limits(comp, &source_max, &sink_max);
+        if (source_max > 0 && (g_stamp_read_only || delivered >= source_max * (1 - 1e-9)))
+            amps = fmin(amps, source_max);
+        if (sink_max > 0 && (g_stamp_read_only || delivered <= -sink_max * (1 - 1e-9)))
+            amps = fmax(amps, -sink_max);
+        /* The LM358's pull-down is weak near the negative supply.
+           Above a junction drop a second sink path takes over. Stamp
+           dI/dVout on both rows to preserve KCL through the crossover. */
+        double weak = comp->props.opamp.weak_sink;
+        double over = vo - comp->props.opamp.vmin - .55;
+        double sink = weak + g * fmax(0, over);
+        if (weak > 0 && amps < -sink) {
+            amps = -sink;
+            if (over > 0 && out_idx > 0) {
+                matrix_add(A, out_idx-1, out_idx-1, g);
+                matrix_add(A, drive-1, out_idx-1, -g);
+                amps += g * vo;
+            }
+        } else if (amps == trial) {
             STAMP_CONDUCTANCE(drive, out_idx, g);
-        } else {
-            vector_add(b, drive-1, -amps);
-            if (out_idx > 0) vector_add(b, out_idx-1, amps);
+            amps = 0;
         }
+        vector_add(b, drive-1, -amps);
+        if (out_idx > 0) vector_add(b, out_idx-1, amps);
         out_idx = drive;
         rout = 0;
     }
@@ -3494,7 +3551,10 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
     double vmax = comp->props.opamp.vmax, vmin = comp->props.opamp.vmin;
     /* A part that is not rail-to-rail cannot drive its output all the way to the supply;
        1.5 V of headroom is the classic bipolar figure (a 741 on +/-15 V swings +/-13.5). */
-    if (vmax > vmin && !comp->props.opamp.rail_to_rail) {
+    if (comp->props.opamp.head_hi > 0 || comp->props.opamp.head_lo > 0) {
+        vmax -= comp->props.opamp.head_hi;
+        vmin += comp->props.opamp.head_lo;
+    } else if (vmax > vmin && !comp->props.opamp.rail_to_rail) {
         double head = 1.5;
         if (vmax - vmin > 4 * head) { vmax -= head; vmin += head; }
     }
@@ -3509,8 +3569,22 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
          - CMRR: a common-mode voltage leaks through with gain A / 10^(CMRR_dB/20);
          - input resistance: a finite differential resistance loads the source. */
     double acm = (comp->props.opamp.cmrr > 0) ? gain / pow(10.0, comp->props.opamp.cmrr / 20.0) : 0.0;
+    if (trans && (comp->props.opamp.c_diff > 0 || comp->props.opamp.c_cm > 0)) {
+        int diff[] = {plus_idx, minus_idx}, plus[] = {plus_idx, 0}, minus[] = {minus_idx, 0};
+        stamp_junction_cap(comp, A, b, diff, comp->props.opamp.c_diff, dt);
+        stamp_junction_cap(comp, A, b, plus, comp->props.opamp.c_cm, dt);
+        stamp_junction_cap(comp, A, b, minus, comp->props.opamp.c_cm, dt);
+    }
     double ib = comp->props.opamp.i_bias;
-    if (ib > 0) {
+    if (ib > 0 && comp->props.opamp.i_bias_85 > 0 && comp->props.opamp.i_bias_125 > 0) {
+        /* Input leakage spans decades. Interpolate log current and
+           hold the end values outside the characterized range. */
+        double temp = CLAMP(g_environment.temperature, 25.0, 125.0);
+        double mid = comp->props.opamp.i_bias_85;
+        ib = temp <= 85 ? ib * pow(mid / ib, (temp - 25) / 60)
+                        : mid * pow(comp->props.opamp.i_bias_125 / mid, (temp - 85) / 40);
+    }
+    if (ib != 0) {
         if (plus_idx > 0)  vector_add(b, plus_idx-1,  -ib);
         if (minus_idx > 0) vector_add(b, minus_idx-1, -ib);
     }
@@ -3900,6 +3974,34 @@ static void stamp_diffusion(Matrix *A, Vector *b, const int *n, double transit,
     double q0 = transit * is * exp(fmin(prev / nvt, lim));
     double q = transit * is * exp(fmin(v / nvt, lim));
     stamp_charge(A, b, n, dt, sign, v, q / nvt, q - q0);
+}
+
+/* Separate body junction and contact. With positive normalized Vds
+   this branch blocks. Its stored charge is a function of the solved
+   junction voltage, so rejected steps cannot advance recovery. */
+static double mos_body_stamp(Component *c, Matrix *A, Vector *b, Vector *trial,
+                             int src, int drain, int contact, double sign, double dt) {
+    double temp = fmax(1, g_environment.temperature + 273.15);
+    double vt = 8.617333262e-5 * temp;
+    double is = 1e-13 * pow(temp / 298.15, 3) * exp(1.11 / vt * (temp / 298.15 - 1));
+    double vs = trial && src > 0 ? vector_get(trial, src-1) : 0;
+    double vc = trial ? vector_get(trial, contact-1) : 0;
+    double raw = sign * (vs - vc);
+    double v = g_stamp_read_only ? raw : pn_limit(raw, c->mos_body_lin, vt, is);
+    if (!g_stamp_read_only) {
+        if (raw != v) g_junction_limited = true;
+        c->mos_body_lin = v;
+    }
+    double fwd = is * exp(fmin(v/vt, 40 + fmax(0, log(1e-14/is))));
+    double g = fwd / vt;
+    double rhs = sign * (g*v - (fwd - is));
+    STAMP_CONDUCTANCE(contact, drain, 1 / c->props.mosfet.body_rs);
+    STAMP_CONDUCTANCE(src, contact, g);
+    if (src > 0) vector_add(b, src-1, rhs);
+    vector_add(b, contact-1, -rhs);
+    int junction[] = {src, contact};
+    stamp_diffusion(A, b, junction, c->props.mosfet.body_tt, dt, sign, v, vt, is);
+    return fwd - is;
 }
 
 /* Forward Early modulation and gain roll-off change both collector
@@ -4615,6 +4717,24 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 Kp = Kp * pow(T0 / T, 1.5);
             }
 
+            // External charge curves and the body path use the package
+            // terminals. Only the channel sees the voltage behind Rd.
+            int pin_d = n[1];
+            double rd = 0, body = 0;
+            if (comp->props.mosfet.rd > 0) {
+                int channel = num_nodes + comp->voltage_var_idx + 1;
+                int contact = channel + 1;
+                if (ideal) matrix_add(A, channel-1, channel-1, 1);
+                else {
+                    rd = comp->props.mosfet.rd * exp(comp->props.mosfet.rd_tc *
+                                                     (g_environment.temperature - 25));
+                    n[1] = channel;
+                    STAMP_CONDUCTANCE(pin_d, channel, 1/rd);
+                }
+                if (ideal || comp->props.mosfet.body_rs <= 0)
+                    matrix_add(A, contact-1, contact-1, 1);
+                else body = mos_body_stamp(comp, A, b, prev_solution, n[2], pin_d, contact, sign, dt);
+            }
             // Effective transconductance: K = Kp * W / L
             double K = Kp * (W / L);
 
@@ -4632,10 +4752,11 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                    voltages - calls that converged.
                    Keep iterating until the limited voltage reaches the
                    terminal voltage, including on a stiff voltage drive. */
-                Vds_terminal = Vds;
+                Vds_terminal = sign * ((pin_d > 0 ? vector_get(prev_solution, pin_d-1) : 0) - vS);
+                double raw = Vds;
                 Vds = mos_limit(Vds, comp->mos_vds_lin);
                 if (!g_stamp_read_only) {
-                    if (Vds != Vds_terminal) g_junction_limited = true;
+                    if (Vds != raw) g_junction_limited = true;
                     comp->mos_vds_lin = Vds;
                 }
             }
@@ -4701,8 +4822,8 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                and positive current into D, even for P-channel devices. */
             comp->props.mosfet.op_vgs = sign * Vgs;
             comp->props.mosfet.op_vds = sign * Vds_terminal;
-            comp->props.mosfet.op_id = sign * Id;
-            comp->props.mosfet.op_gm = Gm;
+            comp->props.mosfet.op_id = sign * (Id - body);
+            comp->props.mosfet.op_gm = Gm / (1 + rd * Gds);
 
             // Equivalent current source: Ieq = Id - Gm*Vgs - Gds*Vds
             Ieq = Id - Gm * Vgs - Gds * Vds;
@@ -4726,6 +4847,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             if (n[2] > 0 && n[0] > 0) matrix_add(A, n[2]-1, n[0]-1, -Gm);
             if (n[2] > 0 && n[2] > 0) matrix_add(A, n[2]-1, n[2]-1, Gm);
 
+            n[1] = pin_d;
             // Keep DC modulation, diode paths and explicitly placed capacitors
             // when comparing against a model without intrinsic gate charge.
             if (!ideal && g_stamp_prev_step && dt > 0) {
@@ -4781,7 +4903,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                     double pS = (n[2] > 0) ? vector_get(g_stamp_prev_step, n[2]-1) : 0;
 
                     double gs, gd;
-                    mos_gate_average(sign * (pG - pS), sign * (pD - pS), gate, drain,
+                    mos_gate_average(sign * (pG - pS), sign * (pD - pS), gate, Vds_terminal,
                                      Vth_adj, comp->props.mosfet.phi, &gs, &gd);
                     double Cgs = cgso * W + Cox * W * L * gs;
                     double Cgd = cgdo * W + Cox * W * L * gd;

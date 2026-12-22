@@ -250,6 +250,8 @@ typedef union {
         double op_vov;          // Channel overdrive after temperature and direction
         double cgd0, vgd;       // Zero-bias Cgd (F) and reverse voltage scale (V)
         double cds0, vds;       // Zero-bias Cds (F) and drain voltage scale (V)
+        double rd, rd_tc;       // Series drain resistance (ohm), temperature coefficient (1/K)
+        double body_rs, body_tt; // Body diode series resistance (ohm) and transit time (s)
     } mosfet;
     /* Quartz crystal: the motional arm (Ls, Cs, Rs in series - the mechanical resonance seen
        electrically) in parallel with Cp, the capacitance of the plates and the holder. The
@@ -281,6 +283,11 @@ typedef union {
         bool trapezoidal;       // Use both endpoint slopes for a well-resolved pole
         double prev_output;     // Previous output voltage (for GBW dynamics)
         double i_source, i_sink; // Output current magnitudes in A, zero for unlimited
+        double head_hi, head_lo; // Internal output headroom from each rail (V)
+        double c_diff, c_cm;     // Differential and per-input common mode capacitance (F)
+        double weak_sink;        // Low-rail pull-down current (A), zero disables
+        double i_bias_85, i_bias_125; // Optional high temperature bias magnitudes (A)
+        double i_short_1v8;      // Low voltage point for a 1.8 to 5.5 V current fit
     } opamp;
     // Waveform generators
     struct {
@@ -941,6 +948,7 @@ typedef struct Component {
        that one has to report the real terminal voltage to the properties panel. */
     double bjt_vbe_lin, bjt_vbc_lin;
     double mos_vds_lin;                      // MOSFETs: the V_DS the last stamp linearised at.
+    double mos_body_lin;                     // Internal body diode Newton voltage (V)
                                              // Kept apart from props.mosfet.op_vds, which is the
                                              // real terminal voltage the properties panel shows -
                                              // the two differ while Newton limiting is catching up.                           // Op-amps: rail flip-flops seen in this solve (>=2 -> use the linear stamp)
@@ -1043,6 +1051,7 @@ const PartModel *component_part_at(int i);
 int  component_parts_for(ComponentType type, int *idx, int n);
 // Apply by name (case-insensitive) or by table index. Returns false if it does not fit.
 bool component_apply_part(Component *c, const char *part);
+void component_opamp_limits(const Component *c, double *source, double *sink);
 
 /* Battery chemistry. A pack derives its nominal voltage, capacity, cutoff and internal
    resistance from what it is made of and how it is wired - call component_battery_refresh after
