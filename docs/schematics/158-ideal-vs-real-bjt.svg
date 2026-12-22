@@ -1,0 +1,193 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-604 -227 1289 1043" width="2578" height="2086">
+<rect x="-604" y="-227" width="1289" height="1043" fill="#18182d"/>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
+<path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-500.000 -120.000 L-360.000 -120.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-360.000 -120.000 L-160.000 -120.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-360.000 -120.000 L-360.000 -100.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-160.000 -120.000 L-160.000 -100.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-360.000 -20.000 L-360.000 20.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-360.000 20.000 L-260.000 20.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-160.000 -20.000 L-160.000 0.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-160.000 0.000 L-220.000 0.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-220.000 40.000 L-220.000 80.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-500.000 280.000 L-500.000 300.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-500.000 200.000 L-360.000 200.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-360.000 200.000 L-160.000 200.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-360.000 200.000 L-360.000 220.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-160.000 200.000 L-160.000 220.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-360.000 300.000 L-360.000 340.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-360.000 340.000 L-260.000 340.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-160.000 300.000 L-160.000 320.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-160.000 320.000 L-220.000 320.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-220.000 360.000 L-220.000 400.000" stroke="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-360.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-160.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-360.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-360.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-160.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-160.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-260.000" cy="20.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-220.000" cy="0.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-220.000" cy="40.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-360.000" cy="20.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-160.000" cy="0.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-220.000" cy="80.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="200.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="280.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="300.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-360.000" cy="200.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-160.000" cy="200.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-360.000" cy="220.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-360.000" cy="300.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-160.000" cy="220.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-160.000" cy="300.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-260.000" cy="340.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-220.000" cy="320.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-220.000" cy="360.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-360.000" cy="340.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-160.000" cy="320.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-220.000" cy="400.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="-80.000" r="18.000" stroke="#ffffff" opacity="1"/>
+<path d="M-500.000 -98.000 L-500.000 -120.000" stroke="#ffffff" opacity="1"/>
+<path d="M-500.000 -62.000 L-500.000 -40.000" stroke="#ffffff" opacity="1"/>
+<path d="M-505.000 -88.000 L-495.000 -88.000" stroke="#ffffff" opacity="1"/>
+<path d="M-500.000 -93.000 L-500.000 -83.000" stroke="#ffffff" opacity="1"/>
+<path d="M-505.000 -72.000 L-495.000 -72.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-500.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-557" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">12V</text>
+<path d="M-500.000 -20.000 L-500.000 0.000" stroke="#ffffff" opacity="1"/>
+<path d="M-515.000 0.000 L-485.000 0.000" stroke="#ffffff" opacity="1"/>
+<path d="M-510.000 6.000 L-490.000 6.000" stroke="#ffffff" opacity="1"/>
+<path d="M-505.000 12.000 L-495.000 12.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-500.000" cy="-20.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<path d="M-360.000 -100.000 L-360.000 -88.000" stroke="#ffffff" opacity="1"/>
+<path d="M-360.000 -88.000 L-352.000 -81.000" stroke="#ffffff" opacity="1"/>
+<path d="M-352.000 -81.000 L-368.000 -67.000" stroke="#ffffff" opacity="1"/>
+<path d="M-368.000 -67.000 L-352.000 -53.000" stroke="#ffffff" opacity="1"/>
+<path d="M-352.000 -53.000 L-368.000 -39.000" stroke="#ffffff" opacity="1"/>
+<path d="M-368.000 -39.000 L-360.000 -32.000" stroke="#ffffff" opacity="1"/>
+<path d="M-360.000 -32.000 L-360.000 -20.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-360.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-360.000" cy="-20.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-346" y="-54.77" fill="#a0b4c8" font-size="15.18" textLength="55" lengthAdjust="spacingAndGlyphs" font-weight="500">1.13M</text>
+<path d="M-160.000 -100.000 L-160.000 -88.000" stroke="#ffffff" opacity="1"/>
+<path d="M-160.000 -88.000 L-152.000 -81.000" stroke="#ffffff" opacity="1"/>
+<path d="M-152.000 -81.000 L-168.000 -67.000" stroke="#ffffff" opacity="1"/>
+<path d="M-168.000 -67.000 L-152.000 -53.000" stroke="#ffffff" opacity="1"/>
+<path d="M-152.000 -53.000 L-168.000 -39.000" stroke="#ffffff" opacity="1"/>
+<path d="M-168.000 -39.000 L-160.000 -32.000" stroke="#ffffff" opacity="1"/>
+<path d="M-160.000 -32.000 L-160.000 -20.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-160.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-160.000" cy="-20.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-146" y="-54.77" fill="#a0b4c8" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">4.7k</text>
+<circle cx="-240.000" cy="20.000" r="18.000" stroke="#ffffff" opacity="1"/>
+<path d="M-260.000 20.000 L-245.000 20.000" stroke="#ffffff" opacity="1"/>
+<path d="M-245.000 10.000 L-245.000 30.000" stroke="#ffffff" opacity="1"/>
+<path d="M-245.000 15.000 L-228.000 5.000" stroke="#ffffff" opacity="1"/>
+<path d="M-228.000 5.000 L-220.000 0.000" stroke="#ffffff" opacity="1"/>
+<path d="M-245.000 25.000 L-228.000 35.000" stroke="#ffffff" opacity="1"/>
+<path d="M-228.000 35.000 L-220.000 40.000" stroke="#ffffff" opacity="1"/>
+<path d="M-232.000 32.000 L-235.000 28.000" stroke="#ffffff" opacity="1"/>
+<path d="M-232.000 32.000 L-229.000 29.000" stroke="#ffffff" opacity="1"/>
+<text x="-250" y="2.23" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">NPN</text>
+<circle cx="-260.000" cy="20.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-220.000" cy="0.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-220.000" cy="40.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<path d="M-220.000 80.000 L-220.000 100.000" stroke="#ffffff" opacity="1"/>
+<path d="M-235.000 100.000 L-205.000 100.000" stroke="#ffffff" opacity="1"/>
+<path d="M-230.000 106.000 L-210.000 106.000" stroke="#ffffff" opacity="1"/>
+<path d="M-225.000 112.000 L-215.000 112.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-220.000" cy="80.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-80" y="10.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">IDEAL BJT (no Early effect): I_C = beta I_B = 1.00 mA, V_C = 7.30 V</text>
+<circle cx="-500.000" cy="240.000" r="18.000" stroke="#ffffff" opacity="1"/>
+<path d="M-500.000 222.000 L-500.000 200.000" stroke="#ffffff" opacity="1"/>
+<path d="M-500.000 258.000 L-500.000 280.000" stroke="#ffffff" opacity="1"/>
+<path d="M-505.000 232.000 L-495.000 232.000" stroke="#ffffff" opacity="1"/>
+<path d="M-500.000 227.000 L-500.000 237.000" stroke="#ffffff" opacity="1"/>
+<path d="M-505.000 248.000 L-495.000 248.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-500.000" cy="200.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="280.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-557" y="245.23" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">12V</text>
+<path d="M-500.000 300.000 L-500.000 320.000" stroke="#ffffff" opacity="1"/>
+<path d="M-515.000 320.000 L-485.000 320.000" stroke="#ffffff" opacity="1"/>
+<path d="M-510.000 326.000 L-490.000 326.000" stroke="#ffffff" opacity="1"/>
+<path d="M-505.000 332.000 L-495.000 332.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-500.000" cy="300.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<path d="M-360.000 220.000 L-360.000 232.000" stroke="#ffffff" opacity="1"/>
+<path d="M-360.000 232.000 L-352.000 239.000" stroke="#ffffff" opacity="1"/>
+<path d="M-352.000 239.000 L-368.000 253.000" stroke="#ffffff" opacity="1"/>
+<path d="M-368.000 253.000 L-352.000 267.000" stroke="#ffffff" opacity="1"/>
+<path d="M-352.000 267.000 L-368.000 281.000" stroke="#ffffff" opacity="1"/>
+<path d="M-368.000 281.000 L-360.000 288.000" stroke="#ffffff" opacity="1"/>
+<path d="M-360.000 288.000 L-360.000 300.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-360.000" cy="220.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-360.000" cy="300.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-346" y="265.23" fill="#a0b4c8" font-size="15.18" textLength="55" lengthAdjust="spacingAndGlyphs" font-weight="500">1.13M</text>
+<path d="M-160.000 220.000 L-160.000 232.000" stroke="#ffffff" opacity="1"/>
+<path d="M-160.000 232.000 L-152.000 239.000" stroke="#ffffff" opacity="1"/>
+<path d="M-152.000 239.000 L-168.000 253.000" stroke="#ffffff" opacity="1"/>
+<path d="M-168.000 253.000 L-152.000 267.000" stroke="#ffffff" opacity="1"/>
+<path d="M-152.000 267.000 L-168.000 281.000" stroke="#ffffff" opacity="1"/>
+<path d="M-168.000 281.000 L-160.000 288.000" stroke="#ffffff" opacity="1"/>
+<path d="M-160.000 288.000 L-160.000 300.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-160.000" cy="220.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-160.000" cy="300.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-146" y="265.23" fill="#a0b4c8" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">4.7k</text>
+<circle cx="-240.000" cy="340.000" r="18.000" stroke="#ffffff" opacity="1"/>
+<path d="M-260.000 340.000 L-245.000 340.000" stroke="#ffffff" opacity="1"/>
+<path d="M-245.000 330.000 L-245.000 350.000" stroke="#ffffff" opacity="1"/>
+<path d="M-245.000 335.000 L-228.000 325.000" stroke="#ffffff" opacity="1"/>
+<path d="M-228.000 325.000 L-220.000 320.000" stroke="#ffffff" opacity="1"/>
+<path d="M-245.000 345.000 L-228.000 355.000" stroke="#ffffff" opacity="1"/>
+<path d="M-228.000 355.000 L-220.000 360.000" stroke="#ffffff" opacity="1"/>
+<path d="M-232.000 352.000 L-235.000 348.000" stroke="#ffffff" opacity="1"/>
+<path d="M-232.000 352.000 L-229.000 349.000" stroke="#ffffff" opacity="1"/>
+<text x="-250" y="322.23" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">NPN</text>
+<circle cx="-260.000" cy="340.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-220.000" cy="320.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-220.000" cy="360.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<path d="M-220.000 400.000 L-220.000 420.000" stroke="#ffffff" opacity="1"/>
+<path d="M-235.000 420.000 L-205.000 420.000" stroke="#ffffff" opacity="1"/>
+<path d="M-230.000 426.000 L-210.000 426.000" stroke="#ffffff" opacity="1"/>
+<path d="M-225.000 432.000 L-215.000 432.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-220.000" cy="400.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-80" y="330.23" fill="#ffffff" font-size="15.18" textLength="429" lengthAdjust="spacingAndGlyphs" font-weight="500">REAL BJT (V_AF = 80 V): I_C climbs with</text>
+<text x="-80" y="343.23" fill="#ffffff" font-size="15.18" textLength="396" lengthAdjust="spacingAndGlyphs" font-weight="500">V_CE, so the collector settles lower</text>
+<text x="-540" y="-189.77" fill="#ffffff" font-size="15.18" textLength="561" lengthAdjust="spacingAndGlyphs" font-weight="500">IDEAL vs REAL BJT: the same fixed-bias stage twice.</text>
+<text x="-540" y="-176.77" fill="#ffffff" font-size="15.18" textLength="594" lengthAdjust="spacingAndGlyphs" font-weight="500">1.13 M sets I_B = (12 - 0.7)/1.13M = 10 uA, beta = 100</text>
+<text x="-540" y="490.23" fill="#ffffff" font-size="15.18" textLength="594" lengthAdjust="spacingAndGlyphs" font-weight="500">The textbook answer is I_C = beta I_B = 1 mA and V_C =</text>
+<text x="-540" y="503.23" fill="#ffffff" font-size="15.18" textLength="583" lengthAdjust="spacingAndGlyphs" font-weight="500">12 - 1 mA x 4.7k = 7.30 V, and that is what the ideal</text>
+<text x="-540" y="520.23" fill="#ffffff" font-size="15.18" textLength="605" lengthAdjust="spacingAndGlyphs" font-weight="500">model gives. A real transistor's collector current also</text>
+<text x="-540" y="533.23" fill="#ffffff" font-size="15.18" textLength="605" lengthAdjust="spacingAndGlyphs" font-weight="500">rises with V_CE - the Early effect, the (1 + V_CE/V_AF)</text>
+<text x="-540" y="550.23" fill="#ffffff" font-size="15.18" textLength="583" lengthAdjust="spacingAndGlyphs" font-weight="500">term - so with V_AF = 80 V it draws ~9 % more and the</text>
+<text x="-540" y="563.23" fill="#ffffff" font-size="15.18" textLength="638" lengthAdjust="spacingAndGlyphs" font-weight="500">collector sits lower. The same slope is the stage's output</text>
+<text x="-540" y="580.23" fill="#ffffff" font-size="15.18" textLength="572" lengthAdjust="spacingAndGlyphs" font-weight="500">resistance r_o = V_AF/I_C, so it decides the gain of</text>
+<text x="-540" y="593.23" fill="#ffffff" font-size="15.18" textLength="583" lengthAdjust="spacingAndGlyphs" font-weight="500">every current-source-loaded amplifier you will build.</text>
+<text x="-580" y="650.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">IDEAL vs REAL BJT (Early effect): the same fixed-bias stage twice.</text>
+<text x="-580" y="667.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">1.13 M from 12 V sets I_B = (12 - 0.7)/1.13M = 10 uA, and beta = 100</text>
+<text x="-580" y="684.23" fill="#ffffff" font-size="15.18" textLength="704" lengthAdjust="spacingAndGlyphs" font-weight="500">gives I_C = 1 mA, so V_C = 12 - 1 mA x 4.7k = 7.3 V. That is the</text>
+<text x="-580" y="701.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">textbook answer, and the ideal model gives it. A real transistor's</text>
+<text x="-580" y="718.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">collector current also rises with V_CE - the Early effect, I_C = I_S</text>
+<text x="-580" y="735.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">exp(V_BE/V_T)(1 + V_CE/V_AF) - so with V_AF = 80 V the current is ~9</text>
+<text x="-580" y="752.23" fill="#ffffff" font-size="15.18" textLength="715" lengthAdjust="spacingAndGlyphs" font-weight="500">% higher and the collector sits lower. It is the same effect that</text>
+<text x="-580" y="769.23" fill="#ffffff" font-size="15.18" textLength="693" lengthAdjust="spacingAndGlyphs" font-weight="500">sets a stage's output resistance r_o = V_AF/I_C, so it is not a</text>
+<text x="-580" y="786.23" fill="#ffffff" font-size="15.18" textLength="429" lengthAdjust="spacingAndGlyphs" font-weight="500">rounding error. PROBE: both collectors.</text>
+<circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
+<path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
+<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<circle cx="-160.000" cy="-20.000" r="2.500" fill="#ffffff" opacity="1"/>
+<path d="M-160.000 -20.000 L-185.000 -55.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-185.000" cy="-55.000" r="4.000" stroke="#ffffff" opacity="1"/>
+<text x="-203" y="-63.77" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<circle cx="-160.000" cy="300.000" r="2.500" fill="#ffffff" opacity="1"/>
+<path d="M-160.000 300.000 L-185.000 265.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-185.000" cy="265.000" r="4.000" stroke="#ffffff" opacity="1"/>
+<text x="-203" y="256.23" fill="#ff00ff" font-size="15.18" textLength="66" lengthAdjust="spacingAndGlyphs" font-weight="500">MODEL2</text>
+</g>
+</svg>

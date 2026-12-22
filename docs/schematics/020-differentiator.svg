@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-654 -250 859 401" width="1718" height="802">
+<rect x="-654" y="-250" width="859" height="401" fill="#18182d"/>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
+<path d="M-540.000 -140.000 L-480.000 -140.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-540.000 -60.000 L-540.000 -40.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-360.000 -100.000 L-360.000 -40.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-360.000 -40.000 L-540.000 -40.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-400.000 -140.000 L-360.000 -140.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-360.000 -140.000 L-360.000 -180.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-280.000 -180.000 L-280.000 -120.000" stroke="#00d9ff" opacity="1"/>
+<circle cx="-540.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-540.000" cy="-60.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-540.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-480.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-400.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-360.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-360.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-280.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-360.000" cy="-180.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-280.000" cy="-180.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-360.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-540.000" cy="-100.000" r="18.000" stroke="#ffffff" opacity="1"/>
+<path d="M-540.000 -118.000 L-540.000 -140.000" stroke="#ffffff" opacity="1"/>
+<path d="M-540.000 -82.000 L-540.000 -60.000" stroke="#ffffff" opacity="1"/>
+<path d="M-550.000 -94.000 L-545.000 -106.000" stroke="#ffffff" opacity="1"/>
+<path d="M-545.000 -106.000 L-540.000 -94.000" stroke="#ffffff" opacity="1"/>
+<path d="M-540.000 -94.000 L-535.000 -106.000" stroke="#ffffff" opacity="1"/>
+<path d="M-535.000 -106.000 L-530.000 -94.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-540.000" cy="-140.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-540.000" cy="-60.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-630" y="-94.77" fill="#a0b4c8" font-size="15.18" textLength="66" lengthAdjust="spacingAndGlyphs" font-weight="500">1.00 V</text>
+<path d="M-540.000 -40.000 L-540.000 -20.000" stroke="#ffffff" opacity="1"/>
+<path d="M-555.000 -20.000 L-525.000 -20.000" stroke="#ffffff" opacity="1"/>
+<path d="M-550.000 -14.000 L-530.000 -14.000" stroke="#ffffff" opacity="1"/>
+<path d="M-545.000 -8.000 L-535.000 -8.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-540.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<path d="M-480.000 -140.000 L-446.000 -140.000" stroke="#ffffff" opacity="1"/>
+<path d="M-446.000 -154.000 L-446.000 -126.000" stroke="#ffffff" opacity="1"/>
+<path d="M-434.000 -154.000 L-434.000 -126.000" stroke="#ffffff" opacity="1"/>
+<path d="M-434.000 -140.000 L-400.000 -140.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-480.000" cy="-140.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-400.000" cy="-140.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-476" y="-111.77" fill="#a0b4c8" font-size="15.18" textLength="55" lengthAdjust="spacingAndGlyphs" font-weight="500">100nF</text>
+<path d="M-345.000 -150.000 L-345.000 -90.000" stroke="#ffffff" opacity="1"/>
+<path d="M-345.000 -150.000 L-290.000 -120.000" stroke="#ffffff" opacity="1"/>
+<path d="M-345.000 -90.000 L-290.000 -120.000" stroke="#ffffff" opacity="1"/>
+<path d="M-360.000 -140.000 L-345.000 -140.000" stroke="#ffffff" opacity="1"/>
+<path d="M-360.000 -100.000 L-345.000 -100.000" stroke="#ffffff" opacity="1"/>
+<path d="M-290.000 -120.000 L-280.000 -120.000" stroke="#ffffff" opacity="1"/>
+<path d="M-340.000 -140.000 L-332.000 -140.000" stroke="#ffffff" opacity="1"/>
+<path d="M-340.000 -100.000 L-332.000 -100.000" stroke="#ffffff" opacity="1"/>
+<path d="M-336.000 -104.000 L-336.000 -96.000" stroke="#ffffff" opacity="1"/>
+<text x="-342" y="-117.42" fill="#b4c5dd" font-size="8.28" textLength="30" lengthAdjust="spacingAndGlyphs" font-weight="500">IDEAL</text>
+<circle cx="-360.000" cy="-140.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-360.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-280.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<path d="M-360.000 -180.000 L-348.000 -180.000" stroke="#ffffff" opacity="1"/>
+<path d="M-348.000 -180.000 L-341.000 -188.000" stroke="#ffffff" opacity="1"/>
+<path d="M-341.000 -188.000 L-327.000 -172.000" stroke="#ffffff" opacity="1"/>
+<path d="M-327.000 -172.000 L-313.000 -188.000" stroke="#ffffff" opacity="1"/>
+<path d="M-313.000 -188.000 L-299.000 -172.000" stroke="#ffffff" opacity="1"/>
+<path d="M-299.000 -172.000 L-292.000 -180.000" stroke="#ffffff" opacity="1"/>
+<path d="M-292.000 -180.000 L-280.000 -180.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-360.000" cy="-180.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-280.000" cy="-180.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-356" y="-156.77" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">10k</text>
+<text x="-440" y="-199.54" fill="#ffffff" font-size="30.36" textLength="462" lengthAdjust="spacingAndGlyphs" font-weight="500">Op-Amp Differentiator</text>
+<text x="-560" y="70.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">OP-AMP DIFFERENTIATOR: the capacitor passes current proportional to</text>
+<text x="-560" y="87.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">dVin/dt, which flows through R: Vout = -R*C*dVin/dt. A triangle in</text>
+<text x="-560" y="104.23" fill="#ffffff" font-size="15.18" textLength="715" lengthAdjust="spacingAndGlyphs" font-weight="500">becomes a square out (+/-0.4 V here). Edges produce sharp spikes.</text>
+<text x="-560" y="121.23" fill="#ffffff" font-size="15.18" textLength="671" lengthAdjust="spacingAndGlyphs" font-weight="500">PROBE: triangle input and OUT. Expect a +/-0.4 V square wave.</text>
+<circle cx="-540.000" cy="-140.000" r="2.500" fill="#ffffff" opacity="1"/>
+<path d="M-540.000 -140.000 L-565.000 -175.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-565.000" cy="-175.000" r="4.000" stroke="#ffffff" opacity="1"/>
+<text x="-583" y="-183.77" fill="#ffff00" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<circle cx="-280.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
+<path d="M-280.000 -120.000 L-305.000 -155.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-305.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
+<text x="-323" y="-163.77" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+</g>
+</svg>

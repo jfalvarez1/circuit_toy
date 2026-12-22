@@ -53,6 +53,11 @@ typedef struct {
 
 int canvas_text_boxes(const Circuit *c, CanvasTextBox *out, int max, int with_values);
 
+/* Return the character advance at the clear side of the part, or zero
+   when there is no label. Positions and advance are in world units. */
+int circuit_value_label(const Circuit *c, const Component *part, char *buf, size_t cap,
+                        float *x, float *y);
+
 /* Where each probe draws its two pieces of text - the channel name by the grip and the voltage by
    the tip - in world coordinates, after stepping clear of the text already on the canvas. Every
    probe at once, because each has to avoid the ones placed before it. Any of the four arrays may

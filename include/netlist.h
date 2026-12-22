@@ -41,4 +41,8 @@ typedef struct {
 
 int netlist_build_preview(Circuit *circuit, const char *path, char *err, size_t err_size, NetlistPreview *preview);
 
+/* Overrides for an imported drawing. Neither writes to the source file. */
+bool netlist_ac_series(Circuit *c, const char *ohms, char *message, size_t size);
+bool netlist_scope(Circuit *c, const char *spec, NetlistPreview *preview);
+
 #endif // NETLIST_H

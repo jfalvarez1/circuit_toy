@@ -28,6 +28,7 @@ node_modules/
 # Debug and temp files
 probe_debug.log
 *.svg
+!/docs/schematics/*.svg
 led_array_diagnostic.py
 LEDARRAY_ANALYSIS.md
 

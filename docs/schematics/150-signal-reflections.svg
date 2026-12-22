@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-604 -227 828 663" width="1656" height="1326">
+<rect x="-604" y="-227" width="828" height="663" fill="#18182d"/>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
+<path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-500.000 -120.000 L-440.000 -120.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-360.000 -120.000 L-140.000 -120.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-60.000 -120.000 L20.000 -120.000" stroke="#00d9ff" opacity="1"/>
+<path d="M100.000 -120.000 L160.000 -120.000" stroke="#00d9ff" opacity="1"/>
+<path d="M160.000 -120.000 L160.000 -100.000" stroke="#00d9ff" opacity="1"/>
+<path d="M160.000 -20.000 L160.000 0.000" stroke="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-440.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-360.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-140.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-60.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="20.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="100.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="160.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="160.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="160.000" cy="0.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="160.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="-80.000" r="18.000" stroke="#ffffff" opacity="1"/>
+<path d="M-500.000 -98.000 L-500.000 -120.000" stroke="#ffffff" opacity="1"/>
+<path d="M-500.000 -62.000 L-500.000 -40.000" stroke="#ffffff" opacity="1"/>
+<path d="M-510.000 -75.000 L-505.000 -75.000" stroke="#ffffff" opacity="1"/>
+<path d="M-505.000 -75.000 L-505.000 -85.000" stroke="#ffffff" opacity="1"/>
+<path d="M-505.000 -85.000 L-495.000 -85.000" stroke="#ffffff" opacity="1"/>
+<path d="M-495.000 -85.000 L-495.000 -75.000" stroke="#ffffff" opacity="1"/>
+<path d="M-495.000 -75.000 L-490.000 -75.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-500.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<path d="M-500.000 -20.000 L-500.000 0.000" stroke="#ffffff" opacity="1"/>
+<path d="M-515.000 0.000 L-485.000 0.000" stroke="#ffffff" opacity="1"/>
+<path d="M-510.000 6.000 L-490.000 6.000" stroke="#ffffff" opacity="1"/>
+<path d="M-505.000 12.000 L-495.000 12.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-500.000" cy="-20.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<path d="M-440.000 -120.000 L-428.000 -120.000" stroke="#ffffff" opacity="1"/>
+<path d="M-372.000 -120.000 L-360.000 -120.000" stroke="#ffffff" opacity="1"/>
+<path d="M-428.000 -129.000 L-372.000 -129.000" stroke="#ffffff" opacity="1"/>
+<path d="M-428.000 -111.000 L-372.000 -111.000" stroke="#ffffff" opacity="1"/>
+<path d="M-428.000 -129.000 L-428.000 -111.000" stroke="#ffffff" opacity="1"/>
+<path d="M-372.000 -129.000 L-372.000 -111.000" stroke="#ffffff" opacity="1"/>
+<path d="M-428.000 -128.000 L-372.000 -128.000" stroke="#ffffff" opacity="1"/>
+<path d="M-428.000 -112.000 L-372.000 -112.000" stroke="#ffffff" opacity="1"/>
+<path d="M-420.000 -112.000 L-412.000 -128.000" stroke="#ffffff" opacity="1"/>
+<path d="M-404.000 -112.000 L-396.000 -128.000" stroke="#ffffff" opacity="1"/>
+<path d="M-388.000 -112.000 L-380.000 -128.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-440.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-360.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-436" y="-96.77" fill="#a0b4c8" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">50</text>
+<path d="M-140.000 -120.000 L-126.000 -120.000" stroke="#ffffff" opacity="1"/>
+<path d="M-74.000 -120.000 L-60.000 -120.000" stroke="#ffffff" opacity="1"/>
+<path d="M-126.000 -127.000 L-74.000 -127.000" stroke="#ffffff" opacity="1"/>
+<path d="M-126.000 -113.000 L-74.000 -113.000" stroke="#ffffff" opacity="1"/>
+<path d="M-126.000 -127.000 L-126.000 -113.000" stroke="#ffffff" opacity="1"/>
+<path d="M-74.000 -127.000 L-74.000 -113.000" stroke="#ffffff" opacity="1"/>
+<path d="M-126.000 -120.000 L-120.000 -120.000" stroke="#ffffff" opacity="1"/>
+<path d="M-80.000 -120.000 L-74.000 -120.000" stroke="#ffffff" opacity="1"/>
+<path d="M-106.000 -124.000 L-98.000 -120.000" stroke="#ffffff" opacity="1"/>
+<path d="M-106.000 -116.000 L-98.000 -120.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-140.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-60.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-136" y="-91.77" fill="#a0b4c8" font-size="15.18" textLength="121" lengthAdjust="spacingAndGlyphs" font-weight="500">50ohm 400ns</text>
+<path d="M20.000 -120.000 L45.000 -120.000" stroke="#ffffff" opacity="1"/>
+<path d="M75.000 -120.000 L100.000 -120.000" stroke="#ffffff" opacity="1"/>
+<circle cx="45.000" cy="-120.000" r="3.000" stroke="#ffffff" opacity="1"/>
+<circle cx="75.000" cy="-120.000" r="3.000" stroke="#ffffff" opacity="1"/>
+<path d="M45.000 -120.000 L72.000 -132.000" stroke="#ffffff" opacity="1"/>
+<circle cx="20.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="100.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="24" y="-91.77" fill="#a0b4c8" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">OPEN</text>
+<path d="M160.000 -100.000 L160.000 -88.000" stroke="#ffffff" opacity="1"/>
+<path d="M160.000 -32.000 L160.000 -20.000" stroke="#ffffff" opacity="1"/>
+<path d="M169.000 -88.000 L169.000 -32.000" stroke="#ffffff" opacity="1"/>
+<path d="M151.000 -88.000 L151.000 -32.000" stroke="#ffffff" opacity="1"/>
+<path d="M169.000 -88.000 L151.000 -88.000" stroke="#ffffff" opacity="1"/>
+<path d="M169.000 -32.000 L151.000 -32.000" stroke="#ffffff" opacity="1"/>
+<path d="M168.000 -88.000 L168.000 -32.000" stroke="#ffffff" opacity="1"/>
+<path d="M152.000 -88.000 L152.000 -32.000" stroke="#ffffff" opacity="1"/>
+<path d="M152.000 -80.000 L168.000 -72.000" stroke="#ffffff" opacity="1"/>
+<path d="M152.000 -64.000 L168.000 -56.000" stroke="#ffffff" opacity="1"/>
+<path d="M152.000 -48.000 L168.000 -40.000" stroke="#ffffff" opacity="1"/>
+<circle cx="160.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="160.000" cy="-20.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="174" y="-54.77" fill="#a0b4c8" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">50</text>
+<path d="M160.000 0.000 L160.000 20.000" stroke="#ffffff" opacity="1"/>
+<path d="M145.000 20.000 L175.000 20.000" stroke="#ffffff" opacity="1"/>
+<path d="M150.000 26.000 L170.000 26.000" stroke="#ffffff" opacity="1"/>
+<path d="M155.000 32.000 L165.000 32.000" stroke="#ffffff" opacity="1"/>
+<circle cx="160.000" cy="0.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-540" y="-189.77" fill="#ffffff" font-size="15.18" textLength="528" lengthAdjust="spacingAndGlyphs" font-weight="500">SIGNAL REFLECTIONS: a 50 ohm line with 400 ns of</text>
+<text x="-540" y="-176.77" fill="#ffffff" font-size="15.18" textLength="495" lengthAdjust="spacingAndGlyphs" font-weight="500">real propagation delay, driven through 50 ohm</text>
+<text x="-540" y="110.23" fill="#ffffff" font-size="15.18" textLength="671" lengthAdjust="spacingAndGlyphs" font-weight="500">With the termination switch OPEN the far end is unterminated:</text>
+<text x="-540" y="123.23" fill="#ffffff" font-size="15.18" textLength="550" lengthAdjust="spacingAndGlyphs" font-weight="500">the edge reflects back with the same sign, and the</text>
+<text x="-540" y="140.23" fill="#ffffff" font-size="15.18" textLength="616" lengthAdjust="spacingAndGlyphs" font-weight="500">source end shows the classic staircase. CLOSE the switch</text>
+<text x="-540" y="153.23" fill="#ffffff" font-size="15.18" textLength="605" lengthAdjust="spacingAndGlyphs" font-weight="500">for a matched 50 ohm end and the reflection disappears.</text>
+<text x="-540" y="170.23" fill="#ffffff" font-size="15.18" textLength="528" lengthAdjust="spacingAndGlyphs" font-weight="500">PROBE: the driver end and the far end. TRY: make</text>
+<text x="-540" y="183.23" fill="#ffffff" font-size="15.18" textLength="528" lengthAdjust="spacingAndGlyphs" font-weight="500">the termination 10 ohm for a negative (inverted)</text>
+<text x="-540" y="200.23" fill="#ffffff" font-size="15.18" textLength="550" lengthAdjust="spacingAndGlyphs" font-weight="500">reflection, or edit the line: Z0 and the delay are</text>
+<text x="-540" y="213.23" fill="#ffffff" font-size="15.18" textLength="528" lengthAdjust="spacingAndGlyphs" font-weight="500">both properties of the part, not of the drawing.</text>
+<text x="-580" y="270.23" fill="#ffffff" font-size="15.18" textLength="693" lengthAdjust="spacingAndGlyphs" font-weight="500">SIGNAL REFLECTIONS: a 50 ohm line with 400 ns of one-way delay,</text>
+<text x="-580" y="287.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">driven from 50 ohm. The line is a real one - Bergeron's method, with</text>
+<text x="-580" y="304.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">the delay carried in the part's own history - so the far end sits at</text>
+<text x="-580" y="321.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">exactly zero for 400 ns and then steps, which an L-C ladder cannot</text>
+<text x="-580" y="338.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">do. With the far-end switch OPEN the line is unterminated: the edge</text>
+<text x="-580" y="355.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">runs to the end, reflects with the same sign and comes back, so the</text>
+<text x="-580" y="372.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">driver end shows the classic staircase and the far end doubles the</text>
+<text x="-580" y="389.23" fill="#ffffff" font-size="15.18" textLength="704" lengthAdjust="spacingAndGlyphs" font-weight="500">incident step. CLOSE the switch for a matched 50 ohm end and the</text>
+<text x="-580" y="406.23" fill="#ffffff" font-size="15.18" textLength="242" lengthAdjust="spacingAndGlyphs" font-weight="500">reflection disappears.</text>
+<circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
+<path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
+<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<circle cx="-60.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
+<path d="M-60.000 -120.000 L-85.000 -155.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-85.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
+<text x="-103" y="-163.77" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<circle cx="-140.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
+<path d="M-140.000 -120.000 L-165.000 -155.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-165.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
+<text x="-183" y="-163.77" fill="#ff00ff" font-size="15.18" textLength="66" lengthAdjust="spacingAndGlyphs" font-weight="500">DRIVER</text>
+</g>
+</svg>

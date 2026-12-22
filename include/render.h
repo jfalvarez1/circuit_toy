@@ -13,6 +13,7 @@
 typedef struct {
     SDL_Renderer *renderer;
     SDL_Texture *canvas_texture;
+    struct SvgWriter *svg;       // optional vector output during a schematic export
 
     int ss;                     // preferred supersampling, 1 disables it
     float ui_scale;             // window coordinates per logical UI pixel
@@ -118,6 +119,7 @@ void render_wire(RenderContext *ctx, Wire *wire, Circuit *circuit);
 void render_node(RenderContext *ctx, Node *node, bool show_voltage);
 void render_probe(RenderContext *ctx, Circuit *circuit, Probe *probe, int index);
 void render_circuit(RenderContext *ctx, Circuit *circuit);
+bool render_export_svg(Circuit *circuit, const char *filename);
 
 // Component shape rendering
 void render_ground(RenderContext *ctx, float x, float y, int rotation);
@@ -129,7 +131,7 @@ void render_inductor(RenderContext *ctx, float x, float y, int rotation);
 void render_diode(RenderContext *ctx, float x, float y, int rotation);
 void render_bjt(RenderContext *ctx, float x, float y, int rotation, bool is_pnp, const char *label);
 void render_mosfet(RenderContext *ctx, float x, float y, int rotation, bool is_pmos, bool source_on_top, const char *label);
-void render_opamp(RenderContext *ctx, float x, float y, int rotation);
+void render_opamp(RenderContext *ctx, float x, float y, int rotation, bool ideal);
 void render_opamp_flipped(RenderContext *ctx, float x, float y, int rotation);
 void render_square_wave(RenderContext *ctx, float x, float y, int rotation);
 void render_triangle_wave(RenderContext *ctx, float x, float y, int rotation);

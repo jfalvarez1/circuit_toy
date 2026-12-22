@@ -1,0 +1,211 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-604 -227 1058 1243" width="2116" height="2486">
+<rect x="-604" y="-227" width="1058" height="1243" fill="#18182d"/>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
+<path d="M-500.000 0.000 L-500.000 40.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-500.000 -80.000 L-500.000 -120.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-500.000 -120.000 L-340.000 -120.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-320.000 -80.000 L-320.000 -40.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-320.000 40.000 L-320.000 80.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-300.000 -120.000 L-160.000 -120.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-160.000 -120.000 L-160.000 -80.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-160.000 0.000 L-160.000 40.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-500.000 320.000 L-500.000 360.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-500.000 240.000 L-500.000 200.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-500.000 200.000 L-340.000 200.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-320.000 240.000 L-320.000 280.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-320.000 360.000 L-320.000 400.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-300.000 200.000 L-160.000 200.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-160.000 200.000 L-160.000 240.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-160.000 320.000 L-160.000 360.000" stroke="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="-80.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="0.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="40.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-320.000" cy="-80.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-340.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-300.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-320.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-320.000" cy="40.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-320.000" cy="80.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-160.000" cy="-80.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-160.000" cy="0.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-160.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-160.000" cy="40.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="240.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="320.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="360.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-320.000" cy="240.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-340.000" cy="200.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-300.000" cy="200.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="200.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-320.000" cy="280.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-320.000" cy="360.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-320.000" cy="400.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-160.000" cy="240.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-160.000" cy="320.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-160.000" cy="200.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-160.000" cy="360.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<path d="M-500.000 -80.000 L-500.000 -46.000" stroke="#ffffff" opacity="1"/>
+<path d="M-486.000 -46.000 L-514.000 -46.000" stroke="#ffffff" opacity="1"/>
+<path d="M-486.000 -34.000 L-514.000 -34.000" stroke="#ffffff" opacity="1"/>
+<path d="M-500.000 -34.000 L-500.000 0.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-500.000" cy="-80.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="0.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-481" y="-34.77" fill="#a0b4c8" font-size="15.18" textLength="55" lengthAdjust="spacingAndGlyphs" font-weight="500">100uF</text>
+<path d="M-500.000 40.000 L-500.000 60.000" stroke="#ffffff" opacity="1"/>
+<path d="M-515.000 60.000 L-485.000 60.000" stroke="#ffffff" opacity="1"/>
+<path d="M-510.000 66.000 L-490.000 66.000" stroke="#ffffff" opacity="1"/>
+<path d="M-505.000 72.000 L-495.000 72.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-500.000" cy="40.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<path d="M-320.000 -80.000 L-320.000 -92.000" stroke="#ffffff" opacity="1"/>
+<path d="M-330.000 -92.000 L-310.000 -92.000" stroke="#ffffff" opacity="1"/>
+<path d="M-332.000 -97.000 L-324.000 -97.000" stroke="#ffffff" opacity="1"/>
+<path d="M-322.000 -97.000 L-318.000 -97.000" stroke="#ffffff" opacity="1"/>
+<path d="M-316.000 -97.000 L-308.000 -97.000" stroke="#ffffff" opacity="1"/>
+<path d="M-328.000 -97.000 L-328.000 -112.000" stroke="#ffffff" opacity="1"/>
+<path d="M-328.000 -112.000 L-340.000 -112.000" stroke="#ffffff" opacity="1"/>
+<path d="M-340.000 -112.000 L-340.000 -120.000" stroke="#ffffff" opacity="1"/>
+<path d="M-312.000 -97.000 L-312.000 -112.000" stroke="#ffffff" opacity="1"/>
+<path d="M-312.000 -112.000 L-300.000 -112.000" stroke="#ffffff" opacity="1"/>
+<path d="M-300.000 -112.000 L-300.000 -120.000" stroke="#ffffff" opacity="1"/>
+<path d="M-320.000 -97.000 L-320.000 -112.000" stroke="#ffffff" opacity="1"/>
+<path d="M-320.000 -112.000 L-312.000 -112.000" stroke="#ffffff" opacity="1"/>
+<path d="M-320.000 -106.000 L-323.000 -109.000" stroke="#ffffff" opacity="1"/>
+<path d="M-320.000 -106.000 L-317.000 -109.000" stroke="#ffffff" opacity="1"/>
+<text x="-335" y="-117.77" fill="#00ffff" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">NMOS</text>
+<circle cx="-320.000" cy="-80.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-340.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-300.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-320.000" cy="0.000" r="18.000" stroke="#ffffff" opacity="1"/>
+<path d="M-320.000 -18.000 L-320.000 -40.000" stroke="#ffffff" opacity="1"/>
+<path d="M-320.000 18.000 L-320.000 40.000" stroke="#ffffff" opacity="1"/>
+<path d="M-330.000 5.000 L-325.000 5.000" stroke="#ffffff" opacity="1"/>
+<path d="M-325.000 5.000 L-325.000 -5.000" stroke="#ffffff" opacity="1"/>
+<path d="M-325.000 -5.000 L-315.000 -5.000" stroke="#ffffff" opacity="1"/>
+<path d="M-315.000 -5.000 L-315.000 5.000" stroke="#ffffff" opacity="1"/>
+<path d="M-315.000 5.000 L-310.000 5.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-320.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-320.000" cy="40.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<path d="M-320.000 80.000 L-320.000 100.000" stroke="#ffffff" opacity="1"/>
+<path d="M-335.000 100.000 L-305.000 100.000" stroke="#ffffff" opacity="1"/>
+<path d="M-330.000 106.000 L-310.000 106.000" stroke="#ffffff" opacity="1"/>
+<path d="M-325.000 112.000 L-315.000 112.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-320.000" cy="80.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<path d="M-160.000 -80.000 L-160.000 -46.000" stroke="#ffffff" opacity="1"/>
+<path d="M-146.000 -46.000 L-174.000 -46.000" stroke="#ffffff" opacity="1"/>
+<path d="M-146.000 -34.000 L-174.000 -34.000" stroke="#ffffff" opacity="1"/>
+<path d="M-160.000 -34.000 L-160.000 0.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-160.000" cy="-80.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-160.000" cy="0.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-141" y="-34.77" fill="#a0b4c8" font-size="15.18" textLength="55" lengthAdjust="spacingAndGlyphs" font-weight="500">100uF</text>
+<path d="M-160.000 40.000 L-160.000 60.000" stroke="#ffffff" opacity="1"/>
+<path d="M-175.000 60.000 L-145.000 60.000" stroke="#ffffff" opacity="1"/>
+<path d="M-170.000 66.000 L-150.000 66.000" stroke="#ffffff" opacity="1"/>
+<path d="M-165.000 72.000 L-155.000 72.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-160.000" cy="40.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-80" y="-29.77" fill="#ffffff" font-size="15.18" textLength="462" lengthAdjust="spacingAndGlyphs" font-weight="500">1 ohm: the transfer takes 100 us. Both end</text>
+<text x="-80" y="-16.77" fill="#ffffff" font-size="15.18" textLength="429" lengthAdjust="spacingAndGlyphs" font-weight="500">at 5 V, and 2.5 mJ of the 5 mJ has gone</text>
+<path d="M-500.000 240.000 L-500.000 274.000" stroke="#ffffff" opacity="1"/>
+<path d="M-486.000 274.000 L-514.000 274.000" stroke="#ffffff" opacity="1"/>
+<path d="M-486.000 286.000 L-514.000 286.000" stroke="#ffffff" opacity="1"/>
+<path d="M-500.000 286.000 L-500.000 320.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-500.000" cy="240.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="320.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-481" y="285.23" fill="#a0b4c8" font-size="15.18" textLength="55" lengthAdjust="spacingAndGlyphs" font-weight="500">100uF</text>
+<path d="M-500.000 360.000 L-500.000 380.000" stroke="#ffffff" opacity="1"/>
+<path d="M-515.000 380.000 L-485.000 380.000" stroke="#ffffff" opacity="1"/>
+<path d="M-510.000 386.000 L-490.000 386.000" stroke="#ffffff" opacity="1"/>
+<path d="M-505.000 392.000 L-495.000 392.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-500.000" cy="360.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<path d="M-320.000 240.000 L-320.000 228.000" stroke="#ffffff" opacity="1"/>
+<path d="M-330.000 228.000 L-310.000 228.000" stroke="#ffffff" opacity="1"/>
+<path d="M-332.000 223.000 L-324.000 223.000" stroke="#ffffff" opacity="1"/>
+<path d="M-322.000 223.000 L-318.000 223.000" stroke="#ffffff" opacity="1"/>
+<path d="M-316.000 223.000 L-308.000 223.000" stroke="#ffffff" opacity="1"/>
+<path d="M-328.000 223.000 L-328.000 208.000" stroke="#ffffff" opacity="1"/>
+<path d="M-328.000 208.000 L-340.000 208.000" stroke="#ffffff" opacity="1"/>
+<path d="M-340.000 208.000 L-340.000 200.000" stroke="#ffffff" opacity="1"/>
+<path d="M-312.000 223.000 L-312.000 208.000" stroke="#ffffff" opacity="1"/>
+<path d="M-312.000 208.000 L-300.000 208.000" stroke="#ffffff" opacity="1"/>
+<path d="M-300.000 208.000 L-300.000 200.000" stroke="#ffffff" opacity="1"/>
+<path d="M-320.000 223.000 L-320.000 208.000" stroke="#ffffff" opacity="1"/>
+<path d="M-320.000 208.000 L-312.000 208.000" stroke="#ffffff" opacity="1"/>
+<path d="M-320.000 214.000 L-323.000 211.000" stroke="#ffffff" opacity="1"/>
+<path d="M-320.000 214.000 L-317.000 211.000" stroke="#ffffff" opacity="1"/>
+<text x="-335" y="202.23" fill="#00ffff" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">NMOS</text>
+<circle cx="-320.000" cy="240.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-340.000" cy="200.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-300.000" cy="200.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-320.000" cy="320.000" r="18.000" stroke="#ffffff" opacity="1"/>
+<path d="M-320.000 302.000 L-320.000 280.000" stroke="#ffffff" opacity="1"/>
+<path d="M-320.000 338.000 L-320.000 360.000" stroke="#ffffff" opacity="1"/>
+<path d="M-330.000 325.000 L-325.000 325.000" stroke="#ffffff" opacity="1"/>
+<path d="M-325.000 325.000 L-325.000 315.000" stroke="#ffffff" opacity="1"/>
+<path d="M-325.000 315.000 L-315.000 315.000" stroke="#ffffff" opacity="1"/>
+<path d="M-315.000 315.000 L-315.000 325.000" stroke="#ffffff" opacity="1"/>
+<path d="M-315.000 325.000 L-310.000 325.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-320.000" cy="280.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-320.000" cy="360.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<path d="M-320.000 400.000 L-320.000 420.000" stroke="#ffffff" opacity="1"/>
+<path d="M-335.000 420.000 L-305.000 420.000" stroke="#ffffff" opacity="1"/>
+<path d="M-330.000 426.000 L-310.000 426.000" stroke="#ffffff" opacity="1"/>
+<path d="M-325.000 432.000 L-315.000 432.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-320.000" cy="400.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<path d="M-160.000 240.000 L-160.000 274.000" stroke="#ffffff" opacity="1"/>
+<path d="M-146.000 274.000 L-174.000 274.000" stroke="#ffffff" opacity="1"/>
+<path d="M-146.000 286.000 L-174.000 286.000" stroke="#ffffff" opacity="1"/>
+<path d="M-160.000 286.000 L-160.000 320.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-160.000" cy="240.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-160.000" cy="320.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-141" y="285.23" fill="#a0b4c8" font-size="15.18" textLength="55" lengthAdjust="spacingAndGlyphs" font-weight="500">100uF</text>
+<path d="M-160.000 360.000 L-160.000 380.000" stroke="#ffffff" opacity="1"/>
+<path d="M-175.000 380.000 L-145.000 380.000" stroke="#ffffff" opacity="1"/>
+<path d="M-170.000 386.000 L-150.000 386.000" stroke="#ffffff" opacity="1"/>
+<path d="M-165.000 392.000 L-155.000 392.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-160.000" cy="360.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-80" y="290.23" fill="#ffffff" font-size="15.18" textLength="495" lengthAdjust="spacingAndGlyphs" font-weight="500">100 ohm: 10 ms instead - and exactly the same</text>
+<text x="-80" y="303.23" fill="#ffffff" font-size="15.18" textLength="506" lengthAdjust="spacingAndGlyphs" font-weight="500">2.5 mJ has gone. R sets the time, not the loss</text>
+<text x="-540" y="-189.77" fill="#ffffff" font-size="15.18" textLength="517" lengthAdjust="spacingAndGlyphs" font-weight="500">THE TWO-CAPACITOR PROBLEM: 100 uF charged to 10</text>
+<text x="-540" y="-176.77" fill="#ffffff" font-size="15.18" textLength="528" lengthAdjust="spacingAndGlyphs" font-weight="500">V, switched onto an equal empty one at t = 20 ms</text>
+<text x="-540" y="570.23" fill="#ffffff" font-size="15.18" textLength="583" lengthAdjust="spacingAndGlyphs" font-weight="500">Before: 1/2 C V^2 = 1/2 x 100 uF x 100 = 5 mJ. After:</text>
+<text x="-540" y="583.23" fill="#ffffff" font-size="15.18" textLength="528" lengthAdjust="spacingAndGlyphs" font-weight="500">charge is conserved, so both sit at 5 V, and the</text>
+<text x="-540" y="600.23" fill="#ffffff" font-size="15.18" textLength="572" lengthAdjust="spacingAndGlyphs" font-weight="500">energy is 2 x 1/2 x 100 uF x 25 = 2.5 mJ. Half of it</text>
+<text x="-540" y="613.23" fill="#ffffff" font-size="15.18" textLength="583" lengthAdjust="spacingAndGlyphs" font-weight="500">is gone, and it is gone for ANY resistance, including</text>
+<text x="-540" y="630.23" fill="#ffffff" font-size="15.18" textLength="539" lengthAdjust="spacingAndGlyphs" font-weight="500">one so small the transfer takes microseconds: the</text>
+<text x="-540" y="643.23" fill="#ffffff" font-size="15.18" textLength="561" lengthAdjust="spacingAndGlyphs" font-weight="500">integral of i^2 R dt is independent of R, because a</text>
+<text x="-540" y="660.23" fill="#ffffff" font-size="15.18" textLength="583" lengthAdjust="spacingAndGlyphs" font-weight="500">smaller R makes the current bigger by exactly as much</text>
+<text x="-540" y="673.23" fill="#ffffff" font-size="15.18" textLength="561" lengthAdjust="spacingAndGlyphs" font-weight="500">as it shortens the time. Make R zero and the energy</text>
+<text x="-540" y="690.23" fill="#ffffff" font-size="15.18" textLength="561" lengthAdjust="spacingAndGlyphs" font-weight="500">still leaves - as radiation from a loop carrying an</text>
+<text x="-540" y="703.23" fill="#ffffff" font-size="15.18" textLength="561" lengthAdjust="spacingAndGlyphs" font-weight="500">enormous current. The same algebra says a capacitor</text>
+<text x="-540" y="720.23" fill="#ffffff" font-size="15.18" textLength="539" lengthAdjust="spacingAndGlyphs" font-weight="500">charged from a fixed voltage source always wastes</text>
+<text x="-540" y="733.23" fill="#ffffff" font-size="15.18" textLength="539" lengthAdjust="spacingAndGlyphs" font-weight="500">half of what the source delivered, which is why a</text>
+<text x="-540" y="750.23" fill="#ffffff" font-size="15.18" textLength="539" lengthAdjust="spacingAndGlyphs" font-weight="500">switching pre-regulator exists at all. INTERVIEW:</text>
+<text x="-540" y="763.23" fill="#ffffff" font-size="15.18" textLength="572" lengthAdjust="spacingAndGlyphs" font-weight="500">asked at TI, and the follow-up is 'where did it go?'</text>
+<text x="-540" y="780.23" fill="#ffffff" font-size="15.18" textLength="660" lengthAdjust="spacingAndGlyphs" font-weight="500">ALSO SEE: RC Step Response, and Input vs Output Capacitance.</text>
+<text x="-580" y="850.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">THE TWO-CAPACITOR PROBLEM: 100 uF charged to 10 V is switched onto</text>
+<text x="-580" y="867.23" fill="#ffffff" font-size="15.18" textLength="693" lengthAdjust="spacingAndGlyphs" font-weight="500">an equal empty one. Charge is conserved, so both settle at 5 V.</text>
+<text x="-580" y="884.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">Energy is not: 1/2 C V^2 was 5 mJ and is now 2 x 1/2 x 100 uF x 25 =</text>
+<text x="-580" y="901.23" fill="#ffffff" font-size="15.18" textLength="715" lengthAdjust="spacingAndGlyphs" font-weight="500">2.5 mJ. Half has gone - and it goes for ANY resistance, including</text>
+<text x="-580" y="918.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">the 1 ohm copy that finishes in 100 us, because the integral of i^2</text>
+<text x="-580" y="935.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">R dt does not depend on R: a smaller R raises the current by exactly</text>
+<text x="-580" y="952.23" fill="#ffffff" font-size="15.18" textLength="704" lengthAdjust="spacingAndGlyphs" font-weight="500">as much as it shortens the time. At R = 0 it leaves as radiation</text>
+<text x="-580" y="969.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">instead. The same algebra says charging any cap from a fixed voltage</text>
+<text x="-580" y="986.23" fill="#ffffff" font-size="15.18" textLength="451" lengthAdjust="spacingAndGlyphs" font-weight="500">wastes half of what the source delivered.</text>
+<circle cx="-320.000" cy="-40.000" r="2.500" fill="#ffffff" opacity="1"/>
+<path d="M-320.000 -40.000 L-345.000 -75.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-345.000" cy="-75.000" r="4.000" stroke="#ffffff" opacity="1"/>
+<text x="-363" y="-83.77" fill="#ffff00" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<circle cx="-160.000" cy="-80.000" r="2.500" fill="#ffffff" opacity="1"/>
+<path d="M-160.000 -80.000 L-185.000 -115.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-185.000" cy="-115.000" r="4.000" stroke="#ffffff" opacity="1"/>
+<text x="-203" y="-123.77" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<circle cx="-500.000" cy="240.000" r="2.500" fill="#ffffff" opacity="1"/>
+<path d="M-500.000 240.000 L-525.000 205.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-525.000" cy="205.000" r="4.000" stroke="#ffffff" opacity="1"/>
+<text x="-543" y="196.23" fill="#ff00ff" font-size="15.18" textLength="66" lengthAdjust="spacingAndGlyphs" font-weight="500">100R A</text>
+<circle cx="-160.000" cy="240.000" r="2.500" fill="#ffffff" opacity="1"/>
+<path d="M-160.000 240.000 L-185.000 205.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-185.000" cy="205.000" r="4.000" stroke="#ffffff" opacity="1"/>
+<text x="-203" y="196.23" fill="#00ff00" font-size="15.18" textLength="66" lengthAdjust="spacingAndGlyphs" font-weight="500">100R B</text>
+</g>
+</svg>

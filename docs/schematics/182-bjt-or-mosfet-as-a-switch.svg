@@ -1,0 +1,238 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-670 -267 1614 943" width="3228" height="1886">
+<rect x="-670" y="-267" width="1614" height="943" fill="#18182d"/>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
+<path d="M-500.000 -60.000 L-500.000 -40.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-500.000 -140.000 L-300.000 -140.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-300.000 -140.000 L-300.000 -100.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-300.000 -20.000 L-300.000 20.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-300.000 20.000 L-260.000 20.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-260.000 20.000 L-260.000 40.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-260.000 80.000 L-260.000 120.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-360.000 60.000 L-300.000 60.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-600.000 140.000 L-600.000 160.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-600.000 60.000 L-440.000 60.000" stroke="#00d9ff" opacity="1"/>
+<path d="M200.000 -60.000 L200.000 -40.000" stroke="#00d9ff" opacity="1"/>
+<path d="M200.000 -140.000 L400.000 -140.000" stroke="#00d9ff" opacity="1"/>
+<path d="M400.000 -140.000 L400.000 -100.000" stroke="#00d9ff" opacity="1"/>
+<path d="M400.000 -20.000 L400.000 20.000" stroke="#00d9ff" opacity="1"/>
+<path d="M400.000 20.000 L440.000 20.000" stroke="#00d9ff" opacity="1"/>
+<path d="M440.000 20.000 L440.000 40.000" stroke="#00d9ff" opacity="1"/>
+<path d="M440.000 80.000 L440.000 120.000" stroke="#00d9ff" opacity="1"/>
+<path d="M340.000 60.000 L400.000 60.000" stroke="#00d9ff" opacity="1"/>
+<path d="M100.000 140.000 L100.000 160.000" stroke="#00d9ff" opacity="1"/>
+<path d="M100.000 60.000 L260.000 60.000" stroke="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="-60.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-300.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-300.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-300.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-300.000" cy="60.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-260.000" cy="40.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-260.000" cy="80.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-300.000" cy="20.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-260.000" cy="20.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-260.000" cy="120.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-440.000" cy="60.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-360.000" cy="60.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-600.000" cy="60.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-600.000" cy="140.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-600.000" cy="160.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="200.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="200.000" cy="-60.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="200.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="400.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="400.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="400.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="400.000" cy="60.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="440.000" cy="40.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="440.000" cy="80.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="400.000" cy="20.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="440.000" cy="20.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="440.000" cy="120.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="260.000" cy="60.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="340.000" cy="60.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="100.000" cy="60.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="100.000" cy="140.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="100.000" cy="160.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="-100.000" r="18.000" stroke="#ffffff" opacity="1"/>
+<path d="M-500.000 -118.000 L-500.000 -140.000" stroke="#ffffff" opacity="1"/>
+<path d="M-500.000 -82.000 L-500.000 -60.000" stroke="#ffffff" opacity="1"/>
+<path d="M-505.000 -108.000 L-495.000 -108.000" stroke="#ffffff" opacity="1"/>
+<path d="M-500.000 -113.000 L-500.000 -103.000" stroke="#ffffff" opacity="1"/>
+<path d="M-505.000 -92.000 L-495.000 -92.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-500.000" cy="-140.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="-60.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-557" y="-94.77" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">12V</text>
+<path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#ffffff" opacity="1"/>
+<path d="M-515.000 -20.000 L-485.000 -20.000" stroke="#ffffff" opacity="1"/>
+<path d="M-510.000 -14.000 L-490.000 -14.000" stroke="#ffffff" opacity="1"/>
+<path d="M-505.000 -8.000 L-495.000 -8.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-500.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<path d="M-300.000 -100.000 L-300.000 -88.000" stroke="#ffffff" opacity="1"/>
+<path d="M-300.000 -88.000 L-292.000 -81.000" stroke="#ffffff" opacity="1"/>
+<path d="M-292.000 -81.000 L-308.000 -67.000" stroke="#ffffff" opacity="1"/>
+<path d="M-308.000 -67.000 L-292.000 -53.000" stroke="#ffffff" opacity="1"/>
+<path d="M-292.000 -53.000 L-308.000 -39.000" stroke="#ffffff" opacity="1"/>
+<path d="M-308.000 -39.000 L-300.000 -32.000" stroke="#ffffff" opacity="1"/>
+<path d="M-300.000 -32.000 L-300.000 -20.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-300.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-300.000" cy="-20.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-286" y="-54.77" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">100</text>
+<circle cx="-280.000" cy="60.000" r="18.000" stroke="#ffffff" opacity="1"/>
+<path d="M-300.000 60.000 L-285.000 60.000" stroke="#ffffff" opacity="1"/>
+<path d="M-285.000 50.000 L-285.000 70.000" stroke="#ffffff" opacity="1"/>
+<path d="M-285.000 55.000 L-268.000 45.000" stroke="#ffffff" opacity="1"/>
+<path d="M-268.000 45.000 L-260.000 40.000" stroke="#ffffff" opacity="1"/>
+<path d="M-285.000 65.000 L-268.000 75.000" stroke="#ffffff" opacity="1"/>
+<path d="M-268.000 75.000 L-260.000 80.000" stroke="#ffffff" opacity="1"/>
+<path d="M-272.000 72.000 L-275.000 68.000" stroke="#ffffff" opacity="1"/>
+<path d="M-272.000 72.000 L-269.000 69.000" stroke="#ffffff" opacity="1"/>
+<text x="-290" y="42.23" fill="#00ffff" font-size="15.18" textLength="66" lengthAdjust="spacingAndGlyphs" font-weight="500">2N3904</text>
+<circle cx="-300.000" cy="60.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-260.000" cy="40.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-260.000" cy="80.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<path d="M-260.000 120.000 L-260.000 140.000" stroke="#ffffff" opacity="1"/>
+<path d="M-275.000 140.000 L-245.000 140.000" stroke="#ffffff" opacity="1"/>
+<path d="M-270.000 146.000 L-250.000 146.000" stroke="#ffffff" opacity="1"/>
+<path d="M-265.000 152.000 L-255.000 152.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-260.000" cy="120.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<path d="M-440.000 60.000 L-428.000 60.000" stroke="#ffffff" opacity="1"/>
+<path d="M-428.000 60.000 L-421.000 52.000" stroke="#ffffff" opacity="1"/>
+<path d="M-421.000 52.000 L-407.000 68.000" stroke="#ffffff" opacity="1"/>
+<path d="M-407.000 68.000 L-393.000 52.000" stroke="#ffffff" opacity="1"/>
+<path d="M-393.000 52.000 L-379.000 68.000" stroke="#ffffff" opacity="1"/>
+<path d="M-379.000 68.000 L-372.000 60.000" stroke="#ffffff" opacity="1"/>
+<path d="M-372.000 60.000 L-360.000 60.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-440.000" cy="60.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-360.000" cy="60.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-436" y="83.23" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">470</text>
+<circle cx="-600.000" cy="100.000" r="18.000" stroke="#ffffff" opacity="1"/>
+<path d="M-600.000 82.000 L-600.000 60.000" stroke="#ffffff" opacity="1"/>
+<path d="M-600.000 118.000 L-600.000 140.000" stroke="#ffffff" opacity="1"/>
+<path d="M-605.000 92.000 L-595.000 92.000" stroke="#ffffff" opacity="1"/>
+<path d="M-600.000 87.000 L-600.000 97.000" stroke="#ffffff" opacity="1"/>
+<path d="M-605.000 108.000 L-595.000 108.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-600.000" cy="60.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-600.000" cy="140.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-646" y="105.23" fill="#a0b4c8" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">5V</text>
+<path d="M-600.000 160.000 L-600.000 180.000" stroke="#ffffff" opacity="1"/>
+<path d="M-615.000 180.000 L-585.000 180.000" stroke="#ffffff" opacity="1"/>
+<path d="M-610.000 186.000 L-590.000 186.000" stroke="#ffffff" opacity="1"/>
+<path d="M-605.000 192.000 L-595.000 192.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-600.000" cy="160.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="200.000" cy="-100.000" r="18.000" stroke="#ffffff" opacity="1"/>
+<path d="M200.000 -118.000 L200.000 -140.000" stroke="#ffffff" opacity="1"/>
+<path d="M200.000 -82.000 L200.000 -60.000" stroke="#ffffff" opacity="1"/>
+<path d="M195.000 -108.000 L205.000 -108.000" stroke="#ffffff" opacity="1"/>
+<path d="M200.000 -113.000 L200.000 -103.000" stroke="#ffffff" opacity="1"/>
+<path d="M195.000 -92.000 L205.000 -92.000" stroke="#ffffff" opacity="1"/>
+<circle cx="200.000" cy="-140.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="200.000" cy="-60.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="143" y="-94.77" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">12V</text>
+<path d="M200.000 -40.000 L200.000 -20.000" stroke="#ffffff" opacity="1"/>
+<path d="M185.000 -20.000 L215.000 -20.000" stroke="#ffffff" opacity="1"/>
+<path d="M190.000 -14.000 L210.000 -14.000" stroke="#ffffff" opacity="1"/>
+<path d="M195.000 -8.000 L205.000 -8.000" stroke="#ffffff" opacity="1"/>
+<circle cx="200.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<path d="M400.000 -100.000 L400.000 -88.000" stroke="#ffffff" opacity="1"/>
+<path d="M400.000 -88.000 L408.000 -81.000" stroke="#ffffff" opacity="1"/>
+<path d="M408.000 -81.000 L392.000 -67.000" stroke="#ffffff" opacity="1"/>
+<path d="M392.000 -67.000 L408.000 -53.000" stroke="#ffffff" opacity="1"/>
+<path d="M408.000 -53.000 L392.000 -39.000" stroke="#ffffff" opacity="1"/>
+<path d="M392.000 -39.000 L400.000 -32.000" stroke="#ffffff" opacity="1"/>
+<path d="M400.000 -32.000 L400.000 -20.000" stroke="#ffffff" opacity="1"/>
+<circle cx="400.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="400.000" cy="-20.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="414" y="-54.77" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">100</text>
+<path d="M400.000 60.000 L412.000 60.000" stroke="#ffffff" opacity="1"/>
+<path d="M412.000 50.000 L412.000 70.000" stroke="#ffffff" opacity="1"/>
+<path d="M417.000 48.000 L417.000 56.000" stroke="#ffffff" opacity="1"/>
+<path d="M417.000 58.000 L417.000 62.000" stroke="#ffffff" opacity="1"/>
+<path d="M417.000 64.000 L417.000 72.000" stroke="#ffffff" opacity="1"/>
+<path d="M417.000 52.000 L432.000 52.000" stroke="#ffffff" opacity="1"/>
+<path d="M432.000 52.000 L432.000 40.000" stroke="#ffffff" opacity="1"/>
+<path d="M432.000 40.000 L440.000 40.000" stroke="#ffffff" opacity="1"/>
+<path d="M417.000 68.000 L432.000 68.000" stroke="#ffffff" opacity="1"/>
+<path d="M432.000 68.000 L432.000 80.000" stroke="#ffffff" opacity="1"/>
+<path d="M432.000 80.000 L440.000 80.000" stroke="#ffffff" opacity="1"/>
+<path d="M417.000 60.000 L432.000 60.000" stroke="#ffffff" opacity="1"/>
+<path d="M432.000 60.000 L432.000 68.000" stroke="#ffffff" opacity="1"/>
+<path d="M426.000 60.000 L429.000 57.000" stroke="#ffffff" opacity="1"/>
+<path d="M426.000 60.000 L429.000 63.000" stroke="#ffffff" opacity="1"/>
+<text x="405" y="42.23" fill="#00ffff" font-size="15.18" textLength="66" lengthAdjust="spacingAndGlyphs" font-weight="500">2N7000</text>
+<circle cx="400.000" cy="60.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="440.000" cy="40.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="440.000" cy="80.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<path d="M440.000 120.000 L440.000 140.000" stroke="#ffffff" opacity="1"/>
+<path d="M425.000 140.000 L455.000 140.000" stroke="#ffffff" opacity="1"/>
+<path d="M430.000 146.000 L450.000 146.000" stroke="#ffffff" opacity="1"/>
+<path d="M435.000 152.000 L445.000 152.000" stroke="#ffffff" opacity="1"/>
+<circle cx="440.000" cy="120.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<path d="M260.000 60.000 L272.000 60.000" stroke="#ffffff" opacity="1"/>
+<path d="M272.000 60.000 L279.000 52.000" stroke="#ffffff" opacity="1"/>
+<path d="M279.000 52.000 L293.000 68.000" stroke="#ffffff" opacity="1"/>
+<path d="M293.000 68.000 L307.000 52.000" stroke="#ffffff" opacity="1"/>
+<path d="M307.000 52.000 L321.000 68.000" stroke="#ffffff" opacity="1"/>
+<path d="M321.000 68.000 L328.000 60.000" stroke="#ffffff" opacity="1"/>
+<path d="M328.000 60.000 L340.000 60.000" stroke="#ffffff" opacity="1"/>
+<circle cx="260.000" cy="60.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="340.000" cy="60.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="264" y="83.23" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">470</text>
+<circle cx="100.000" cy="100.000" r="18.000" stroke="#ffffff" opacity="1"/>
+<path d="M100.000 82.000 L100.000 60.000" stroke="#ffffff" opacity="1"/>
+<path d="M100.000 118.000 L100.000 140.000" stroke="#ffffff" opacity="1"/>
+<path d="M95.000 92.000 L105.000 92.000" stroke="#ffffff" opacity="1"/>
+<path d="M100.000 87.000 L100.000 97.000" stroke="#ffffff" opacity="1"/>
+<path d="M95.000 108.000 L105.000 108.000" stroke="#ffffff" opacity="1"/>
+<circle cx="100.000" cy="60.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="100.000" cy="140.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="54" y="105.23" fill="#a0b4c8" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">5V</text>
+<path d="M100.000 160.000 L100.000 180.000" stroke="#ffffff" opacity="1"/>
+<path d="M85.000 180.000 L115.000 180.000" stroke="#ffffff" opacity="1"/>
+<path d="M90.000 186.000 L110.000 186.000" stroke="#ffffff" opacity="1"/>
+<path d="M95.000 192.000 L105.000 192.000" stroke="#ffffff" opacity="1"/>
+<circle cx="100.000" cy="160.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-540" y="-229.77" fill="#ffffff" font-size="15.18" textLength="495" lengthAdjust="spacingAndGlyphs" font-weight="500">BJT OR MOSFET AS A SWITCH: the same 12 V, 100</text>
+<text x="-540" y="-216.77" fill="#ffffff" font-size="15.18" textLength="473" lengthAdjust="spacingAndGlyphs" font-weight="500">ohm load, the same 5 V of logic to drive it</text>
+<text x="-180" y="230.23" fill="#ffffff" font-size="15.18" textLength="715" lengthAdjust="spacingAndGlyphs" font-weight="500">2N3904 saturated: V_CE(sat) about 0.2 V, so the load gets 11.8 V.</text>
+<text x="-180" y="260.23" fill="#ffffff" font-size="15.18" textLength="693" lengthAdjust="spacingAndGlyphs" font-weight="500">It costs 9 mA of base current the whole time it is on, forever.</text>
+<text x="520" y="50.23" fill="#ffffff" font-size="15.18" textLength="396" lengthAdjust="spacingAndGlyphs" font-weight="500">2N7000 at V_GS = 5 V: about 3.4 ohm,</text>
+<text x="520" y="63.23" fill="#ffffff" font-size="15.18" textLength="385" lengthAdjust="spacingAndGlyphs" font-weight="500">so 0.41 V. The data sheet's 1.2 ohm</text>
+<text x="520" y="80.23" fill="#ffffff" font-size="15.18" textLength="352" lengthAdjust="spacingAndGlyphs" font-weight="500">is at V_GS = 10 V - and the gate</text>
+<text x="520" y="93.23" fill="#ffffff" font-size="15.18" textLength="396" lengthAdjust="spacingAndGlyphs" font-weight="500">takes current only while it changes.</text>
+<text x="-540" y="290.23" fill="#ffffff" font-size="15.18" textLength="561" lengthAdjust="spacingAndGlyphs" font-weight="500">The interview answer is not 'MOSFETs are better'. A</text>
+<text x="-540" y="303.23" fill="#ffffff" font-size="15.18" textLength="605" lengthAdjust="spacingAndGlyphs" font-weight="500">saturated BJT holds a fixed 0.2 V whatever the current,</text>
+<text x="-540" y="320.23" fill="#ffffff" font-size="15.18" textLength="583" lengthAdjust="spacingAndGlyphs" font-weight="500">so at low current it wins on drop and at high current</text>
+<text x="-540" y="333.23" fill="#ffffff" font-size="15.18" textLength="594" lengthAdjust="spacingAndGlyphs" font-weight="500">it loses badly - the MOSFET's drop is I x R_DS(on) and</text>
+<text x="-540" y="350.23" fill="#ffffff" font-size="15.18" textLength="583" lengthAdjust="spacingAndGlyphs" font-weight="500">falls with the current. The BJT costs continuous base</text>
+<text x="-540" y="363.23" fill="#ffffff" font-size="15.18" textLength="583" lengthAdjust="spacingAndGlyphs" font-weight="500">current, which matters on a battery; the MOSFET costs</text>
+<text x="-540" y="380.23" fill="#ffffff" font-size="15.18" textLength="561" lengthAdjust="spacingAndGlyphs" font-weight="500">gate charge per edge, which matters at 100 kHz. And</text>
+<text x="-540" y="393.23" fill="#ffffff" font-size="15.18" textLength="583" lengthAdjust="spacingAndGlyphs" font-weight="500">'logic level' is a real specification: a 2N7000 needs</text>
+<text x="-540" y="410.23" fill="#ffffff" font-size="15.18" textLength="418" lengthAdjust="spacingAndGlyphs" font-weight="500">V_GS = 4.5 V to be properly on, and an</text>
+<text x="-540" y="423.23" fill="#ffffff" font-size="15.18" textLength="429" lengthAdjust="spacingAndGlyphs" font-weight="500">IRF540N would still be half off at 5 V.</text>
+<text x="-540" y="440.23" fill="#ffffff" font-size="15.18" textLength="429" lengthAdjust="spacingAndGlyphs" font-weight="500">ALSO SEE: Named Parts: MOSFET Switches,</text>
+<text x="-540" y="453.23" fill="#ffffff" font-size="15.18" textLength="462" lengthAdjust="spacingAndGlyphs" font-weight="500">Low-side Switch + Flyback, Common Emitter.</text>
+<text x="-620" y="510.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">BJT OR MOSFET AS A SWITCH: same 12 V, same 100 ohm load, same 5 V of</text>
+<text x="-620" y="527.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">logic. The 2N3904 saturates at 0.07 V here whatever the current, and</text>
+<text x="-620" y="544.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">costs 9 mA of base current for as long as it is on. The 2N7000 drops</text>
+<text x="-620" y="561.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">I x R_DS(on), and at V_GS = 5 V that is about 3.4 ohm - 0.41 V, not</text>
+<text x="-620" y="578.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">the 0.14 V the 1.2 ohm on the data sheet would suggest, because 1.2</text>
+<text x="-620" y="595.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">ohm is quoted at V_GS = 10 V. So the BJT wins on drop here and loses</text>
+<text x="-620" y="612.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">badly at high current, costs standby current and nothing per edge;</text>
+<text x="-620" y="629.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">the MOSFET is the other way round. 'Logic level' is a specification,</text>
+<text x="-620" y="646.23" fill="#ffffff" font-size="15.18" textLength="220" lengthAdjust="spacingAndGlyphs" font-weight="500">and 5 V is not 10 V.</text>
+<circle cx="-500.000" cy="-140.000" r="2.500" fill="#ffffff" opacity="1"/>
+<path d="M-500.000 -140.000 L-525.000 -175.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-525.000" cy="-175.000" r="4.000" stroke="#ffffff" opacity="1"/>
+<text x="-543" y="-183.77" fill="#ffff00" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<circle cx="-260.000" cy="40.000" r="2.500" fill="#ffffff" opacity="1"/>
+<path d="M-260.000 40.000 L-285.000 5.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-285.000" cy="5.000" r="4.000" stroke="#ffffff" opacity="1"/>
+<text x="-303" y="-3.77" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<circle cx="400.000" cy="-20.000" r="2.500" fill="#ffffff" opacity="1"/>
+<path d="M400.000 -20.000 L375.000 -55.000" stroke="#ffffff" opacity="1"/>
+<circle cx="375.000" cy="-55.000" r="4.000" stroke="#ffffff" opacity="1"/>
+<text x="357" y="-63.77" fill="#ff00ff" font-size="15.18" textLength="66" lengthAdjust="spacingAndGlyphs" font-weight="500">MOSFET</text>
+</g>
+</svg>

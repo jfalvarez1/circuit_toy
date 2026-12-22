@@ -205,8 +205,8 @@ def analysis_tests(exe, path):
     check("rail-limited feedback", abs(volts(dc, "fb") + 1.35) < .001 and
           abs(volts(dc, "out") + 13.5) < .001)
 
-    def trace(source, duration, count, signal):
-        output = run(source, "trace-dense", duration, count)
+    def trace(source, duration, count, signal, *options):
+        output = run(source, "trace-dense", duration, count, *options)
         if "time (s)" not in output:
             return [math.nan]
         lines = output.split("time (s)")[1].split("\n\n")[0].splitlines()
@@ -219,6 +219,10 @@ def analysis_tests(exe, path):
                  "XU1 in out out REAL_OPAMP ISLEW=10u CCOMP=200p\n", "1e-4", "200", "out")
     check("current-limited slew", len(slew) == 8000 and .048 < slew[159] < .052 and
           .099 < slew[399] < .101)
+
+    drive = "V1 a 0 SIN(0 1 1k)\nR1 a 0 50\n"
+    loaded = trace(drive, "1e-3", "100", "a", "--ac-rser", "50")
+    check("matched AC source resistance", abs(max(loaded)-.5) < .001 and abs(min(loaded)+.5) < .001)
 
     # Selecting with CLK already high must not advance the register.
     # The first selected rise is 3 us, the eighth is 17 us.

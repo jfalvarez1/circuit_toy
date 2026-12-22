@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-658 -207 914 463" width="1828" height="926">
+<rect x="-658" y="-207" width="914" height="463" fill="#18182d"/>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
+<path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-500.000 -120.000 L-410.000 -120.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-330.000 -120.000 L-220.000 -120.000" stroke="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-410.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-330.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-220.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-220.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="-80.000" r="18.000" stroke="#ffffff" opacity="1"/>
+<path d="M-500.000 -98.000 L-500.000 -120.000" stroke="#ffffff" opacity="1"/>
+<path d="M-500.000 -62.000 L-500.000 -40.000" stroke="#ffffff" opacity="1"/>
+<path d="M-510.000 -80.000 L-509.000 -77.528" stroke="#ffffff" opacity="1"/>
+<path d="M-509.000 -77.528 L-508.000 -75.298" stroke="#ffffff" opacity="1"/>
+<path d="M-508.000 -75.298 L-507.000 -73.528" stroke="#ffffff" opacity="1"/>
+<path d="M-507.000 -73.528 L-506.000 -72.392" stroke="#ffffff" opacity="1"/>
+<path d="M-506.000 -72.392 L-505.000 -72.000" stroke="#ffffff" opacity="1"/>
+<path d="M-505.000 -72.000 L-504.000 -72.392" stroke="#ffffff" opacity="1"/>
+<path d="M-504.000 -72.392 L-503.000 -73.528" stroke="#ffffff" opacity="1"/>
+<path d="M-503.000 -73.528 L-502.000 -75.298" stroke="#ffffff" opacity="1"/>
+<path d="M-502.000 -75.298 L-501.000 -77.528" stroke="#ffffff" opacity="1"/>
+<path d="M-501.000 -77.528 L-500.000 -80.000" stroke="#ffffff" opacity="1"/>
+<path d="M-500.000 -80.000 L-499.000 -82.472" stroke="#ffffff" opacity="1"/>
+<path d="M-499.000 -82.472 L-498.000 -84.702" stroke="#ffffff" opacity="1"/>
+<path d="M-498.000 -84.702 L-497.000 -86.472" stroke="#ffffff" opacity="1"/>
+<path d="M-497.000 -86.472 L-496.000 -87.608" stroke="#ffffff" opacity="1"/>
+<path d="M-496.000 -87.608 L-495.000 -88.000" stroke="#ffffff" opacity="1"/>
+<path d="M-495.000 -88.000 L-494.000 -87.608" stroke="#ffffff" opacity="1"/>
+<path d="M-494.000 -87.608 L-493.000 -86.472" stroke="#ffffff" opacity="1"/>
+<path d="M-493.000 -86.472 L-492.000 -84.702" stroke="#ffffff" opacity="1"/>
+<path d="M-492.000 -84.702 L-491.000 -82.472" stroke="#ffffff" opacity="1"/>
+<path d="M-491.000 -82.472 L-490.000 -80.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-500.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-634" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="110" lengthAdjust="spacingAndGlyphs" font-weight="500">625kV 60Hz</text>
+<path d="M-500.000 -20.000 L-500.000 0.000" stroke="#ffffff" opacity="1"/>
+<path d="M-515.000 0.000 L-485.000 0.000" stroke="#ffffff" opacity="1"/>
+<path d="M-510.000 6.000 L-490.000 6.000" stroke="#ffffff" opacity="1"/>
+<path d="M-505.000 12.000 L-495.000 12.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-500.000" cy="-20.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<path d="M-410.000 -120.000 L-402.000 -120.000" stroke="#ffffff" opacity="1"/>
+<path d="M-338.000 -120.000 L-330.000 -120.000" stroke="#ffffff" opacity="1"/>
+<path d="M-402.000 -142.000 L-338.000 -142.000" stroke="#ffffff" opacity="1"/>
+<path d="M-402.000 -98.000 L-338.000 -98.000" stroke="#ffffff" opacity="1"/>
+<path d="M-402.000 -142.000 L-402.000 -98.000" stroke="#ffffff" opacity="1"/>
+<path d="M-338.000 -142.000 L-338.000 -98.000" stroke="#ffffff" opacity="1"/>
+<path d="M-394.000 -101.000 L-385.000 -137.000" stroke="#ffffff" opacity="1"/>
+<path d="M-376.000 -101.000 L-385.000 -137.000" stroke="#ffffff" opacity="1"/>
+<path d="M-398.000 -128.000 L-372.000 -128.000" stroke="#ffffff" opacity="1"/>
+<path d="M-394.000 -118.000 L-376.000 -118.000" stroke="#ffffff" opacity="1"/>
+<path d="M-391.000 -110.000 L-379.000 -110.000" stroke="#ffffff" opacity="1"/>
+<path d="M-364.000 -101.000 L-355.000 -137.000" stroke="#ffffff" opacity="1"/>
+<path d="M-346.000 -101.000 L-355.000 -137.000" stroke="#ffffff" opacity="1"/>
+<path d="M-368.000 -128.000 L-342.000 -128.000" stroke="#ffffff" opacity="1"/>
+<path d="M-364.000 -118.000 L-346.000 -118.000" stroke="#ffffff" opacity="1"/>
+<path d="M-361.000 -110.000 L-349.000 -110.000" stroke="#ffffff" opacity="1"/>
+<path d="M-385.000 -128.000 L-376.000 -122.000" stroke="#ffffff" opacity="1"/>
+<path d="M-376.000 -122.000 L-364.000 -122.000" stroke="#ffffff" opacity="1"/>
+<path d="M-364.000 -122.000 L-355.000 -128.000" stroke="#ffffff" opacity="1"/>
+<path d="M-396.000 -98.000 L-396.000 -92.000" stroke="#ffffff" opacity="1"/>
+<path d="M-402.000 -92.000 L-390.000 -92.000" stroke="#ffffff" opacity="1"/>
+<path d="M-402.000 -87.000 L-390.000 -87.000" stroke="#ffffff" opacity="1"/>
+<path d="M-344.000 -98.000 L-344.000 -92.000" stroke="#ffffff" opacity="1"/>
+<path d="M-350.000 -92.000 L-338.000 -92.000" stroke="#ffffff" opacity="1"/>
+<path d="M-350.000 -87.000 L-338.000 -87.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-410.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-330.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-406" y="-148.77" fill="#a0b4c8" font-size="15.18" textLength="132" lengthAdjust="spacingAndGlyphs" font-weight="500">300mi 6+j159</text>
+<path d="M-220.000 -120.000 L-220.000 -108.000" stroke="#ffffff" opacity="1"/>
+<path d="M-220.000 -52.000 L-220.000 -40.000" stroke="#ffffff" opacity="1"/>
+<path d="M-211.000 -108.000 L-211.000 -52.000" stroke="#ffffff" opacity="1"/>
+<path d="M-229.000 -108.000 L-229.000 -52.000" stroke="#ffffff" opacity="1"/>
+<path d="M-211.000 -108.000 L-229.000 -108.000" stroke="#ffffff" opacity="1"/>
+<path d="M-211.000 -52.000 L-229.000 -52.000" stroke="#ffffff" opacity="1"/>
+<path d="M-212.000 -108.000 L-212.000 -52.000" stroke="#ffffff" opacity="1"/>
+<path d="M-228.000 -108.000 L-228.000 -52.000" stroke="#ffffff" opacity="1"/>
+<path d="M-228.000 -100.000 L-212.000 -92.000" stroke="#ffffff" opacity="1"/>
+<path d="M-228.000 -84.000 L-212.000 -76.000" stroke="#ffffff" opacity="1"/>
+<path d="M-228.000 -68.000 L-212.000 -60.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-220.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-220.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-206" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">250</text>
+<path d="M-220.000 -40.000 L-220.000 -20.000" stroke="#ffffff" opacity="1"/>
+<path d="M-235.000 -20.000 L-205.000 -20.000" stroke="#ffffff" opacity="1"/>
+<path d="M-230.000 -14.000 L-210.000 -14.000" stroke="#ffffff" opacity="1"/>
+<path d="M-225.000 -8.000 L-215.000 -8.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-220.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-480" y="-169.77" fill="#ffffff" font-size="15.18" textLength="561" lengthAdjust="spacingAndGlyphs" font-weight="500">765 kV, 300 mi, six-bundle, loaded at SIL (2340 MW)</text>
+<text x="-520" y="90.23" fill="#ffffff" font-size="15.18" textLength="682" lengthAdjust="spacingAndGlyphs" font-weight="500">765 kV (AEP's backbone since 1969): 300 miles of six-conductor</text>
+<text x="-520" y="107.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">bundle, R = 0.02, X = 0.53 ohm/mi, B = 8.5 uS/mi (bundling lowers X</text>
+<text x="-520" y="124.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">and raises B). Zc = sqrt(0.53/8.5e-6) = 250 ohm, so SIL = 765^2/250</text>
+<text x="-520" y="141.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">= 2340 MW - about 6 x a 345 kV circuit with half the losses per MW.</text>
+<text x="-520" y="158.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">Loaded at SIL the 300-mile profile stays flat (0.99). One nominal pi</text>
+<text x="-520" y="175.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">for 300 mi is coarse: for accuracy split it into 3 x 100 mi sections</text>
+<text x="-520" y="192.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">(place three TLine parts) - the pi model is exact only per section.</text>
+<text x="-520" y="209.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">PROBE: auto-placed on both ends; 200 kV/div. Try 2 x SIL (125 ohm)</text>
+<text x="-520" y="226.23" fill="#ffffff" font-size="15.18" textLength="121" lengthAdjust="spacingAndGlyphs" font-weight="500">and 600 mi.</text>
+<circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
+<path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
+<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<circle cx="-220.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
+<path d="M-220.000 -120.000 L-245.000 -155.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-245.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
+<text x="-291" y="-139.77" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+</g>
+</svg>

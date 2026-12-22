@@ -1,0 +1,211 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-780 -327 936 669" width="1872" height="1338">
+<rect x="-780" y="-327" width="936" height="669" fill="#18182d"/>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
+<path d="M-500.000 -160.000 L-500.000 -140.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-500.000 -240.000 L-400.000 -240.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-400.000 -240.000 L-200.000 -240.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-400.000 -160.000 L-400.000 -140.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-400.000 -140.000 L-400.000 -120.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-400.000 -140.000 L-320.000 -140.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-400.000 -140.000 L-460.000 -140.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-460.000 -140.000 L-460.000 -120.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-600.000 20.000 L-340.000 20.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-340.000 -60.000 L-340.000 -80.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-340.000 -80.000 L-280.000 -80.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-280.000 -120.000 L-280.000 -80.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-280.000 -160.000 L-200.000 -160.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-200.000 -160.000 L-160.000 -160.000" stroke="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="-240.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="-160.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-600.000" cy="20.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-600.000" cy="100.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-400.000" cy="-240.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-400.000" cy="-160.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-400.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-400.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-460.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-460.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-320.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-280.000" cy="-160.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-280.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-280.000" cy="-80.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-280.000" cy="0.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-340.000" cy="-60.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-340.000" cy="20.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-200.000" cy="-240.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-200.000" cy="-160.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-160.000" cy="-160.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-80.000" cy="-160.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-80.000" cy="-80.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-400.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-460.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-340.000" cy="-80.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="-200.000" r="18.000" stroke="#ffffff" opacity="1"/>
+<path d="M-500.000 -218.000 L-500.000 -240.000" stroke="#ffffff" opacity="1"/>
+<path d="M-500.000 -182.000 L-500.000 -160.000" stroke="#ffffff" opacity="1"/>
+<path d="M-505.000 -208.000 L-495.000 -208.000" stroke="#ffffff" opacity="1"/>
+<path d="M-500.000 -213.000 L-500.000 -203.000" stroke="#ffffff" opacity="1"/>
+<path d="M-505.000 -192.000 L-495.000 -192.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-500.000" cy="-240.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="-160.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-557" y="-194.77" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">12V</text>
+<path d="M-500.000 -140.000 L-500.000 -120.000" stroke="#ffffff" opacity="1"/>
+<path d="M-515.000 -120.000 L-485.000 -120.000" stroke="#ffffff" opacity="1"/>
+<path d="M-510.000 -114.000 L-490.000 -114.000" stroke="#ffffff" opacity="1"/>
+<path d="M-505.000 -108.000 L-495.000 -108.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-500.000" cy="-140.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-600.000" cy="60.000" r="18.000" stroke="#ffffff" opacity="1"/>
+<path d="M-600.000 42.000 L-600.000 20.000" stroke="#ffffff" opacity="1"/>
+<path d="M-600.000 78.000 L-600.000 100.000" stroke="#ffffff" opacity="1"/>
+<path d="M-610.000 60.000 L-609.000 62.472" stroke="#ffffff" opacity="1"/>
+<path d="M-609.000 62.472 L-608.000 64.702" stroke="#ffffff" opacity="1"/>
+<path d="M-608.000 64.702 L-607.000 66.472" stroke="#ffffff" opacity="1"/>
+<path d="M-607.000 66.472 L-606.000 67.608" stroke="#ffffff" opacity="1"/>
+<path d="M-606.000 67.608 L-605.000 68.000" stroke="#ffffff" opacity="1"/>
+<path d="M-605.000 68.000 L-604.000 67.608" stroke="#ffffff" opacity="1"/>
+<path d="M-604.000 67.608 L-603.000 66.472" stroke="#ffffff" opacity="1"/>
+<path d="M-603.000 66.472 L-602.000 64.702" stroke="#ffffff" opacity="1"/>
+<path d="M-602.000 64.702 L-601.000 62.472" stroke="#ffffff" opacity="1"/>
+<path d="M-601.000 62.472 L-600.000 60.000" stroke="#ffffff" opacity="1"/>
+<path d="M-600.000 60.000 L-599.000 57.528" stroke="#ffffff" opacity="1"/>
+<path d="M-599.000 57.528 L-598.000 55.298" stroke="#ffffff" opacity="1"/>
+<path d="M-598.000 55.298 L-597.000 53.528" stroke="#ffffff" opacity="1"/>
+<path d="M-597.000 53.528 L-596.000 52.392" stroke="#ffffff" opacity="1"/>
+<path d="M-596.000 52.392 L-595.000 52.000" stroke="#ffffff" opacity="1"/>
+<path d="M-595.000 52.000 L-594.000 52.392" stroke="#ffffff" opacity="1"/>
+<path d="M-594.000 52.392 L-593.000 53.528" stroke="#ffffff" opacity="1"/>
+<path d="M-593.000 53.528 L-592.000 55.298" stroke="#ffffff" opacity="1"/>
+<path d="M-592.000 55.298 L-591.000 57.528" stroke="#ffffff" opacity="1"/>
+<path d="M-591.000 57.528 L-590.000 60.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-600.000" cy="20.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-600.000" cy="100.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-756" y="65.23" fill="#a0b4c8" font-size="15.18" textLength="132" lengthAdjust="spacingAndGlyphs" font-weight="500">10mV 1e+04Hz</text>
+<path d="M-600.000 100.000 L-600.000 120.000" stroke="#ffffff" opacity="1"/>
+<path d="M-615.000 120.000 L-585.000 120.000" stroke="#ffffff" opacity="1"/>
+<path d="M-610.000 126.000 L-590.000 126.000" stroke="#ffffff" opacity="1"/>
+<path d="M-605.000 132.000 L-595.000 132.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-600.000" cy="100.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<path d="M-400.000 -240.000 L-400.000 -228.000" stroke="#ffffff" opacity="1"/>
+<path d="M-400.000 -228.000 L-392.000 -221.000" stroke="#ffffff" opacity="1"/>
+<path d="M-392.000 -221.000 L-408.000 -207.000" stroke="#ffffff" opacity="1"/>
+<path d="M-408.000 -207.000 L-392.000 -193.000" stroke="#ffffff" opacity="1"/>
+<path d="M-392.000 -193.000 L-408.000 -179.000" stroke="#ffffff" opacity="1"/>
+<path d="M-408.000 -179.000 L-400.000 -172.000" stroke="#ffffff" opacity="1"/>
+<path d="M-400.000 -172.000 L-400.000 -160.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-400.000" cy="-240.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-400.000" cy="-160.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-386" y="-194.77" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">22k</text>
+<path d="M-400.000 -120.000 L-400.000 -108.000" stroke="#ffffff" opacity="1"/>
+<path d="M-400.000 -108.000 L-392.000 -101.000" stroke="#ffffff" opacity="1"/>
+<path d="M-392.000 -101.000 L-408.000 -87.000" stroke="#ffffff" opacity="1"/>
+<path d="M-408.000 -87.000 L-392.000 -73.000" stroke="#ffffff" opacity="1"/>
+<path d="M-392.000 -73.000 L-408.000 -59.000" stroke="#ffffff" opacity="1"/>
+<path d="M-408.000 -59.000 L-400.000 -52.000" stroke="#ffffff" opacity="1"/>
+<path d="M-400.000 -52.000 L-400.000 -40.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-400.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-400.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-386" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">10k</text>
+<path d="M-400.000 -40.000 L-400.000 -20.000" stroke="#ffffff" opacity="1"/>
+<path d="M-415.000 -20.000 L-385.000 -20.000" stroke="#ffffff" opacity="1"/>
+<path d="M-410.000 -14.000 L-390.000 -14.000" stroke="#ffffff" opacity="1"/>
+<path d="M-405.000 -8.000 L-395.000 -8.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-400.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<path d="M-460.000 -120.000 L-460.000 -86.000" stroke="#ffffff" opacity="1"/>
+<path d="M-446.000 -86.000 L-474.000 -86.000" stroke="#ffffff" opacity="1"/>
+<path d="M-446.000 -74.000 L-474.000 -74.000" stroke="#ffffff" opacity="1"/>
+<path d="M-460.000 -74.000 L-460.000 -40.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-460.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-460.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-441" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">10uF</text>
+<path d="M-460.000 -40.000 L-460.000 -20.000" stroke="#ffffff" opacity="1"/>
+<path d="M-475.000 -20.000 L-445.000 -20.000" stroke="#ffffff" opacity="1"/>
+<path d="M-470.000 -14.000 L-450.000 -14.000" stroke="#ffffff" opacity="1"/>
+<path d="M-465.000 -8.000 L-455.000 -8.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-460.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-300.000" cy="-140.000" r="18.000" stroke="#ffffff" opacity="1"/>
+<path d="M-320.000 -140.000 L-305.000 -140.000" stroke="#ffffff" opacity="1"/>
+<path d="M-305.000 -150.000 L-305.000 -130.000" stroke="#ffffff" opacity="1"/>
+<path d="M-305.000 -145.000 L-288.000 -155.000" stroke="#ffffff" opacity="1"/>
+<path d="M-288.000 -155.000 L-280.000 -160.000" stroke="#ffffff" opacity="1"/>
+<path d="M-305.000 -135.000 L-288.000 -125.000" stroke="#ffffff" opacity="1"/>
+<path d="M-288.000 -125.000 L-280.000 -120.000" stroke="#ffffff" opacity="1"/>
+<path d="M-292.000 -128.000 L-295.000 -132.000" stroke="#ffffff" opacity="1"/>
+<path d="M-292.000 -128.000 L-289.000 -131.000" stroke="#ffffff" opacity="1"/>
+<text x="-310" y="-157.77" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">NPN</text>
+<circle cx="-320.000" cy="-140.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-280.000" cy="-160.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-280.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<path d="M-280.000 -80.000 L-280.000 -68.000" stroke="#ffffff" opacity="1"/>
+<path d="M-280.000 -68.000 L-272.000 -61.000" stroke="#ffffff" opacity="1"/>
+<path d="M-272.000 -61.000 L-288.000 -47.000" stroke="#ffffff" opacity="1"/>
+<path d="M-288.000 -47.000 L-272.000 -33.000" stroke="#ffffff" opacity="1"/>
+<path d="M-272.000 -33.000 L-288.000 -19.000" stroke="#ffffff" opacity="1"/>
+<path d="M-288.000 -19.000 L-280.000 -12.000" stroke="#ffffff" opacity="1"/>
+<path d="M-280.000 -12.000 L-280.000 0.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-280.000" cy="-80.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-280.000" cy="0.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-266" y="-34.77" fill="#a0b4c8" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">3k</text>
+<path d="M-280.000 0.000 L-280.000 20.000" stroke="#ffffff" opacity="1"/>
+<path d="M-295.000 20.000 L-265.000 20.000" stroke="#ffffff" opacity="1"/>
+<path d="M-290.000 26.000 L-270.000 26.000" stroke="#ffffff" opacity="1"/>
+<path d="M-285.000 32.000 L-275.000 32.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-280.000" cy="0.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<path d="M-340.000 -60.000 L-340.000 -26.000" stroke="#ffffff" opacity="1"/>
+<path d="M-326.000 -26.000 L-354.000 -26.000" stroke="#ffffff" opacity="1"/>
+<path d="M-326.000 -14.000 L-354.000 -14.000" stroke="#ffffff" opacity="1"/>
+<path d="M-340.000 -14.000 L-340.000 20.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-340.000" cy="-60.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-340.000" cy="20.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-321" y="-14.77" fill="#a0b4c8" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">10uF</text>
+<path d="M-200.000 -240.000 L-200.000 -228.000" stroke="#ffffff" opacity="1"/>
+<path d="M-200.000 -228.000 L-192.000 -221.000" stroke="#ffffff" opacity="1"/>
+<path d="M-192.000 -221.000 L-208.000 -207.000" stroke="#ffffff" opacity="1"/>
+<path d="M-208.000 -207.000 L-192.000 -193.000" stroke="#ffffff" opacity="1"/>
+<path d="M-192.000 -193.000 L-208.000 -179.000" stroke="#ffffff" opacity="1"/>
+<path d="M-208.000 -179.000 L-200.000 -172.000" stroke="#ffffff" opacity="1"/>
+<path d="M-200.000 -172.000 L-200.000 -160.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-200.000" cy="-240.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-200.000" cy="-160.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-186" y="-194.77" fill="#a0b4c8" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">4.7k</text>
+<path d="M-160.000 -160.000 L-126.000 -160.000" stroke="#ffffff" opacity="1"/>
+<path d="M-126.000 -174.000 L-126.000 -146.000" stroke="#ffffff" opacity="1"/>
+<path d="M-114.000 -174.000 L-114.000 -146.000" stroke="#ffffff" opacity="1"/>
+<path d="M-114.000 -160.000 L-80.000 -160.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-160.000" cy="-160.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-80.000" cy="-160.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-156" y="-131.77" fill="#a0b4c8" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">10uF</text>
+<path d="M-80.000 -160.000 L-80.000 -148.000" stroke="#ffffff" opacity="1"/>
+<path d="M-80.000 -148.000 L-72.000 -141.000" stroke="#ffffff" opacity="1"/>
+<path d="M-72.000 -141.000 L-88.000 -127.000" stroke="#ffffff" opacity="1"/>
+<path d="M-88.000 -127.000 L-72.000 -113.000" stroke="#ffffff" opacity="1"/>
+<path d="M-72.000 -113.000 L-88.000 -99.000" stroke="#ffffff" opacity="1"/>
+<path d="M-88.000 -99.000 L-80.000 -92.000" stroke="#ffffff" opacity="1"/>
+<path d="M-80.000 -92.000 L-80.000 -80.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-80.000" cy="-160.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-80.000" cy="-80.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-66" y="-114.77" fill="#a0b4c8" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">100k</text>
+<path d="M-80.000 -80.000 L-80.000 -60.000" stroke="#ffffff" opacity="1"/>
+<path d="M-95.000 -60.000 L-65.000 -60.000" stroke="#ffffff" opacity="1"/>
+<path d="M-90.000 -54.000 L-70.000 -54.000" stroke="#ffffff" opacity="1"/>
+<path d="M-85.000 -48.000 L-75.000 -48.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-80.000" cy="-80.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-580" y="-289.77" fill="#ffffff" font-size="15.18" textLength="517" lengthAdjust="spacingAndGlyphs" font-weight="500">Common base: input at the emitter (R_in = r_e =</text>
+<text x="-580" y="-276.77" fill="#ffffff" font-size="15.18" textLength="506" lengthAdjust="spacingAndGlyphs" font-weight="500">25 ohm), output in phase, A_v = g_m R_C = +188</text>
+<text x="-620" y="210.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">COMMON BASE (S&amp;S 7.3.5): the base is AC-grounded (10 uF), the signal</text>
+<text x="-620" y="227.23" fill="#ffffff" font-size="15.18" textLength="682" lengthAdjust="spacingAndGlyphs" font-weight="500">enters the emitter and leaves at the collector IN PHASE. Input</text>
+<text x="-620" y="244.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">resistance is only r_e = V_T/I_E = 25 ohm (I_E = 1 mA), gain A_v =</text>
+<text x="-620" y="261.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">g_m R_C = 40 mA/V x 4.7k = +188. Low R_in and no Miller effect make</text>
+<text x="-620" y="278.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">it the natural RF / cascode partner; it is a lousy voltage buffer.</text>
+<text x="-620" y="295.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">Add 50 ohm in series with the source: 1/3 lost. PROBE: input (10 mV)</text>
+<text x="-620" y="312.23" fill="#ffffff" font-size="15.18" textLength="649" lengthAdjust="spacingAndGlyphs" font-weight="500">and output (auto): ~1.9 V peak, same polarity as the input.</text>
+<circle cx="-600.000" cy="20.000" r="2.500" fill="#ffffff" opacity="1"/>
+<path d="M-600.000 20.000 L-625.000 -15.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-625.000" cy="-15.000" r="4.000" stroke="#ffffff" opacity="1"/>
+<text x="-643" y="-23.77" fill="#ffff00" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<circle cx="-80.000" cy="-160.000" r="2.500" fill="#ffffff" opacity="1"/>
+<path d="M-80.000 -160.000 L-105.000 -195.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-105.000" cy="-195.000" r="4.000" stroke="#ffffff" opacity="1"/>
+<text x="-123" y="-203.77" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+</g>
+</svg>

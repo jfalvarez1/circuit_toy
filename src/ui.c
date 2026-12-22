@@ -1708,6 +1708,26 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                 break;
             }
 
+            case COMP_SHIFT8: {
+                /* Logic levels and threshold come from the two supply pins. */
+                bool editing = input && input->editing_property && input->editing_prop_type == PROP_R_SERIES;
+                format_engineering(selected->props.logic_gate.r_out, "Ohm", buf, sizeof(buf));
+                draw_property_field(renderer, x + 10, prop_y, prop_w, "R_out:", buf, editing, edit_buf, cursor);
+                (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
+                (*ui_prop_slot(ui)).prop_type = PROP_R_SERIES;
+                ui->num_properties++;
+                prop_y += 18;
+
+                unsigned data = 0;
+                for (int i = 0; i < 8; ++i)
+                    if (selected->logic_state.outputs[i] == LOGIC_HIGH) data |= 1u << i;
+                snprintf(buf, sizeof(buf), "Data: 0x%02X   Q: %u", data, data >> 7);
+                SDL_SetRenderDrawColor(renderer, 0x00, 0xd9, 0xff, 0xff);
+                ui_draw_text(renderer, buf, x + 10, prop_y + 2);
+                prop_y += 18;
+                break;
+            }
+
             /* One panel for the seven gates that share props.logic_gate.
              *
              * They had none at all: a gate was whatever logic family component_create happened to

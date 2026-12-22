@@ -489,6 +489,27 @@ def c_scope_hover():
     return None
 
 
+def c_svg():
+    import xml.etree.ElementTree as xml
+    # Net names need XML escaping. A real three-terminal amp should
+    # retain its model and pins, with no image or screen capture involved.
+    path = write("vector.cir", "V1 A&B 0 SIN(0 1 1k)\nXU1 A&B out out REAL_OPAMP\n"
+                 "R1 out 0 10k\n.scope 1m out\n.end\n")
+    out = os.path.join(TMP, "amp.svg")
+    p = app(["--netlist", path, "--svg", out, "--no-update-check"])
+    if not p or p.returncode or not os.path.isfile(out):
+        return "no SVG export"
+    drawing = xml.parse(out).getroot()
+    w, h = map(float, drawing.attrib["viewBox"].split()[2:])
+    tags = [n.tag.rsplit("}", 1)[-1] for n in drawing.iter()]
+    labels = list(drawing.itertext())
+    if min(w,h) <= 0 or tags.count("path") < 10 or "circle" not in tags or "image" in tags:
+        return "incomplete vector geometry"
+    if "REAL" not in labels or "IDEAL" in labels or "A&B" not in labels or "10k" not in labels:
+        return "lost or incorrect vector labels"
+    return None
+
+
 def c_netlist():
     f = write("n.txt", "R1 in out 1k\nV1 in 0 5\nR2 out 0 2k\n")
     got = state_of(["--netlist", f], "n.json")
@@ -498,6 +519,16 @@ def c_netlist():
         return "a written-down circuit of three parts placed %s" % got.get("components")
     if got.get("probes") or got.get("sim_running"):
         return "a plain parts list started a capture"
+    # An external scope selection replaces the saved one. Two matched
+    # generators average their voltages. The separate DC rail stays ideal.
+    mic = write("mix.cir", "V1 mix 0 SIN(0 1 1k)\nV2 mix 0 SIN(0 0 1k)\n"
+                "V3 rail 0 5\nR1 rail 0 50\n.scope 1m rail\n.end\n")
+    mixed = state_of(["--netlist", mic, "--scope", "2m steps=4000 mix rail",
+                      "--ac-rser", "50"], "mix.json", frame=3)
+    traces = (mixed or {}).get("scope", {}).get("traces", [])
+    if (len(traces) != 2 or abs(traces[0]["max"]-.5) > .001 or
+            abs(traces[0]["min"]+.5) > .001 or abs(traces[1]["min"]-5) > .001):
+        return "wrong scope override or AC series resistance " + str(traces)
     # Exercise the actual paused trace, including the labelled probe and
     # initial charge. At one time constant a 1 V initial condition has
     # decayed to e^-1 volts.
@@ -667,6 +698,7 @@ CASES = [
     ("--state-out", c_state_out), ("--template", c_template), ("--tab", c_tab),
     ("--scroll", c_scroll), ("--record", c_record), ("--keys", c_keys),
     ("--click", c_click_drag), ("--drag", c_click_drag), ("--hover", c_scope_hover), ("--netlist", c_netlist),
+    ("--scope", c_netlist), ("--ac-rser", c_netlist), ("--svg", c_svg),
     ("--xy", c_xy), ("--sketch", c_sketch), ("--import-spice", c_import_spice),
     ("--inspect", c_inspect), ("--popout", c_popout), ("--dump-layout", c_dump_layout),
     ("--shard", c_shard), ("--no-update-check", c_no_update_check),

@@ -968,6 +968,31 @@ int netlist_build_file(Circuit *circuit, const char *path, char *err, size_t err
     return netlist_build_preview(circuit, path, err, err_size, NULL);
 }
 
+/* Use the existing Thevenin stamp. Keep supplies, pulses and controlled
+   sources untouched, and keep the ideal-source behavior unless requested. */
+bool netlist_ac_series(Circuit *c, const char *ohms, char *message, size_t size) {
+    char *end = NULL;
+    double r = ohms ? strtod(ohms, &end) : 0;
+    if (!isfinite(r) || r <= 0 || !end || *end) {
+        snprintf(message, size, "--ac-rser expects a positive resistance in ohms");
+        return false;
+    }
+    int count = 0;
+    for (int i = 0; i < c->num_components; i++) {
+        Component *p = c->components[i];
+        if (p->type != COMP_AC_VOLTAGE) continue;
+        p->props.ac_voltage.r_series = r;
+        p->props.ac_voltage.ideal = false;
+        count++;
+    }
+    if (!count) {
+        snprintf(message, size, "--ac-rser found no AC voltage sources");
+        return false;
+    }
+    snprintf(message, size, "%.8g ohm series resistance on %d AC voltage source(s)", r, count);
+    return true;
+}
+
 static double nl_preview(Circuit *c, char *text, int *steps) {
     for (char *line = text; line && *line; ) {
         char *next = strchr(line, '\n');
@@ -1006,6 +1031,15 @@ static double nl_preview(Circuit *c, char *text, int *steps) {
         return span;
     }
     return 0;
+}
+
+bool netlist_scope(Circuit *c, const char *spec, NetlistPreview *preview) {
+    char line[1024];
+    if (!spec || strpbrk(spec, "\r\n") || strlen(spec) >= sizeof line - 7) return false;
+    snprintf(line, sizeof line, ".scope %s", spec);
+    preview->steps = 16000;
+    preview->span = nl_preview(c, line, &preview->steps);
+    return preview->span > 0;
 }
 
 int netlist_build_preview(Circuit *circuit, const char *path, char *err, size_t err_size, NetlistPreview *preview) {

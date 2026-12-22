@@ -51,9 +51,13 @@ CASES = {
 }
 
 
-def toy(exe, path, duration, points=400, *, dense=False):
+def toy(exe, path, duration, points=400, *, dense=False, ac_rser=None):
     cmd = [exe, "--netlist-solve", path] if not duration else [
         exe, "--netlist-trace-dense" if dense else "--netlist-trace", path, str(duration), str(points)]
+    if ac_rser is not None:
+        if not duration:
+            raise ValueError("AC source resistance requires a transient trace")
+        cmd.extend(["--ac-rser", str(ac_rser)])
     result = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=90)
     text = result.stdout + result.stderr
     if result.returncode or re.search("skipped |flattened |KCL VIOLATED|FLOATING|IMPLAUSIBLE|NOT A SOLUTION|STEP FAILED", text):
@@ -204,7 +208,7 @@ DIRECT.update({
 })
 
 
-def direct_reference(path, nodes, duration, *, steps=None, frequencies=None, temperature=None, noise=None):
+def direct_reference(path, nodes, duration, *, steps=None, frequencies=None, temperature=None, noise=None, ac_rser=None):
     """Use the same device lines as the app, with independent LTspice subcircuits."""
     lines = path.read_text(encoding="utf8").splitlines()
     library = Path(__file__).with_name("ee_models.lib").read_text(encoding="ascii")
@@ -243,9 +247,12 @@ def direct_reference(path, nodes, duration, *, steps=None, frequencies=None, tem
         elif kind == "D" and "ZENER" in line and sum(" ZENER " in s for s in lines) == 1:
             a, b, _, bv, rz = p
             body.extend([f"{ref} {a} {b} mod{ref}", f".model mod{ref} D({bv} IBV=1m RS={rz[3:]})"])
+        elif kind == "V" and ac_rser is not None and p[2].upper().startswith("SIN("):
+            body.append(f"{line} Rser={ac_rser}")
         elif kind == "V" and not frequencies and p[-2] == "AC" and len(p) in (4, 6):
             offset = p[3] if len(p) == 6 else "0"
-            body.append(f"{ref} {p[0]} {p[1]} SIN({offset} {p[-1]} 60) AC {p[-1]}")
+            series = "" if ac_rser is None else f" Rser={ac_rser}"
+            body.append(f"{ref} {p[0]} {p[1]} SIN({offset} {p[-1]} 60) AC {p[-1]}{series}")
         elif kind == "Q" and len(p) == 5 and p[4].startswith("VAF="):
             c, b, e, model, vaf = p
             definition = re.search(rf"^\.model {re.escape(model)} (.+)\)$", MODELS, re.M)

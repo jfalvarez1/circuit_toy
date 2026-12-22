@@ -2544,7 +2544,8 @@ bool input_apply_property_edit(InputState *input, Component *comp) {
                 } else if (comp->type == COMP_AC_VOLTAGE) {
                     comp->props.ac_voltage.r_series = value;
                     applied = true;
-                } else if (component_is_logic_gate(comp->type)) {
+                } else if (component_is_logic_gate(comp->type) ||
+                           (comp->type == COMP_SHIFT8 && value >= 1e-6)) {
                     comp->props.logic_gate.r_out = value;   /* the gate's output impedance */
                     applied = true;
                 } else if (comp->type == COMP_LAMP && value > 0) {

@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <math.h>
 #include "render.h"
+#include "render_svg.h"
 #include "label.h"
 #ifdef _WIN32
 #include <windows.h>
@@ -24,12 +25,17 @@ static void render_draw_circle_rotated(RenderContext *ctx, float cx, float cy,
                                        float dx, float dy, float r, int rotation);
 void render_load_hp(RenderContext *ctx, float x, float y, int rotation);
 void render_battery(RenderContext *ctx, float x, float y, int rotation);
-static void render_component_value(RenderContext *ctx, Component *comp) {
+static void render_component_value(RenderContext *ctx, Circuit *circuit, Component *comp) {
     char buf[96];
     float lx, ly;
-    if (!render_component_value_label(comp, buf, sizeof buf, &lx, &ly)) return;
+    int advance = circuit_value_label(circuit, comp, buf, sizeof buf, &lx, &ly);
+    if (!advance) return;
     int sx, sy; render_world_to_screen(ctx, lx, ly, &sx, &sy);
-    render_draw_text_small(ctx, buf, sx, sy, (Color){0xa0, 0xb4, 0xc8, 0xff});
+    Color ink = {0xa0, 0xb4, 0xc8, 0xff};
+    if (advance == CANVAS_TEXT_PX) render_draw_text_small(ctx, buf, sx, sy, ink);
+    else if (ctx->svg) svg_text(ctx, buf, sx, sy, advance, ink, false, false, false);
+    else if (ctx->zoom * advance >= 3)
+        render_text_at(ctx->renderer, buf, sx, sy, (int)roundf(ctx->zoom * advance), ink);
 }
 void render_toroid(RenderContext *ctx, Component *comp);
 void render_tline(RenderContext *ctx, Component *comp);
@@ -224,8 +230,9 @@ void render_transformer_ct(RenderContext *ctx, float x, float y, int rotation);
    A grid also fits renderers whose texture width is limited to 4096. */
 #define FONT_GLYPHS 95
 #define FONT_COLS 16
-#define FONT_CELL_W 48
-#define FONT_CELL_H 64
+#define FONT_CELL_W 96
+#define FONT_CELL_H 128
+#define FONT_LEVELS 5
 #define FONT_WIDTH (FONT_COLS * FONT_CELL_W)
 #define FONT_HEIGHT (((FONT_GLYPHS + FONT_COLS - 1) / FONT_COLS) * FONT_CELL_H)
 
@@ -235,7 +242,7 @@ void render_transformer_ct(RenderContext *ctx, float x, float y, int rotation);
 static bool font_outline(Uint8 *rgba) {
     HDC dc = CreateCompatibleDC(NULL);
     if (!dc) return false;
-    HFONT font = CreateFontW(-62, 42, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
+    HFONT font = CreateFontW(-124, 78, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
                             ANSI_CHARSET, OUT_TT_ONLY_PRECIS, CLIP_DEFAULT_PRECIS,
                             ANTIALIASED_QUALITY, FIXED_PITCH | FF_MODERN, L"Consolas");
     HGDIOBJ prev = font ? SelectObject(dc, font) : NULL;
@@ -249,7 +256,7 @@ static bool font_outline(Uint8 *rgba) {
         if (bytes == GDI_ERROR || !bytes || bytes > sizeof mask) { ok = false; break; }
         int pitch = ((int)gm.gmBlackBoxX + 3) & ~3;
         int left = (FONT_CELL_W - gm.gmCellIncX) / 2 + gm.gmptGlyphOrigin.x;
-        int top = 48 - gm.gmptGlyphOrigin.y;
+        int top = 96 - gm.gmptGlyphOrigin.y;
         int x0 = (i % FONT_COLS) * FONT_CELL_W;
         int y0 = (i / FONT_COLS) * FONT_CELL_H;
         for (int y = 0; y < (int)gm.gmBlackBoxY; ++y) {
@@ -299,6 +306,8 @@ static void font_bitmap(Uint8 *rgba) {
 typedef struct {
     SDL_Renderer *renderer;
     SDL_Texture *texture;
+    SDL_Texture *levels[FONT_LEVELS];
+    int level;
     bool outline;
 } FontAtlas;
 
@@ -314,27 +323,56 @@ static void font_atlas_build(FontAtlas *atlas) {
     atlas->outline = font_outline(rgba);
 #endif
     if (!atlas->outline) font_bitmap(rgba);
-    SDL_Texture *tex = SDL_CreateTexture(atlas->renderer, SDL_PIXELFORMAT_RGBA32,
-                                         SDL_TEXTUREACCESS_STATIC, FONT_WIDTH, FONT_HEIGHT);
-    if (tex && SDL_UpdateTexture(tex, NULL, rgba, FONT_WIDTH * 4) == 0) {
-        SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
-        SDL_SetTextureScaleMode(tex, SDL_ScaleModeLinear);
-        atlas->texture = tex;
-    } else if (tex) SDL_DestroyTexture(tex);
+    /* SDL's linear filter only sees four texels. Average the coverage
+       first so a narrow diagonal survives reduction to toolbar size.
+       Each cell stays an integral number of pixels at every level. */
+    int w = FONT_WIDTH, h = FONT_HEIGHT;
+    for (int level = 0; level < FONT_LEVELS; ++level) {
+        SDL_Texture *tex = SDL_CreateTexture(atlas->renderer, SDL_PIXELFORMAT_RGBA32,
+                                             SDL_TEXTUREACCESS_STATIC, w, h);
+        if (tex && SDL_UpdateTexture(tex, NULL, rgba, w * 4) == 0) {
+            SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+            SDL_SetTextureScaleMode(tex, SDL_ScaleModeLinear);
+            atlas->levels[level] = tex;
+        } else if (tex) SDL_DestroyTexture(tex);
+        if (level + 1 == FONT_LEVELS) break;
+        for (int y = 0; y < h; y += 2) {
+            for (int x = 0; x < w; x += 2) {
+                Uint8 *p = &rgba[4 * (y*w + x) + 3];
+                rgba[4 * ((y/2)*(w/2) + x/2) + 3] =
+                    (Uint8)((p[0] + p[4] + p[4*w] + p[4*w+4] + 2) / 4);
+            }
+        }
+        w /= 2;
+        h /= 2;
+    }
     free(rgba);
 }
 
-static FontAtlas *renderer_font(SDL_Renderer *r) {
+static FontAtlas *renderer_font(SDL_Renderer *r, int px, bool panel) {
     if (!r) return NULL;
-    for (int i = 0; i < 4; ++i)
-        if (fonts[i].renderer == r) return &fonts[i];
+    FontAtlas *atlas = NULL;
     for (int i = 0; i < 4; ++i) {
-        if (fonts[i].renderer) continue;
-        fonts[i].renderer = r;
-        font_atlas_build(&fonts[i]);
-        return &fonts[i];
+        if (fonts[i].renderer == r) { atlas = &fonts[i]; break; }
+        if (!atlas && !fonts[i].renderer) atlas = &fonts[i];
     }
-    return NULL;
+    if (!atlas) return NULL;
+    if (!atlas->renderer) {
+        atlas->renderer = r;
+        font_atlas_build(atlas);
+    }
+    /* Include both monitor scaling and the actual supersampling target.
+       Neither the layout advance nor the window scale depends on this. */
+    float sx, sy;
+    SDL_RenderGetScale(r, &sx, &sy);
+    float width = px * fmaxf(sx, sy * (panel ? 1.3125f : 1.125f));
+    for (int i = 0; i < FONT_LEVELS; ++i) {
+        if (!atlas->levels[i]) continue;
+        atlas->texture = atlas->levels[i];
+        atlas->level = i;
+        if (width >= (FONT_CELL_W >> i) * 0.67f) break;
+    }
+    return atlas;
 }
 
 void render_destroy_renderer(SDL_Renderer *r) {
@@ -349,11 +387,11 @@ void render_destroy_renderer(SDL_Renderer *r) {
 
 static void glyph_draw(FontAtlas *atlas, char c, int x, int y, int px, bool panel, bool italic) {
     int i = ((unsigned char)c >= 32 && (unsigned char)c <= 126 ? c : '?') - 32;
-    SDL_Rect src = { (i % FONT_COLS) * FONT_CELL_W, (i / FONT_COLS) * FONT_CELL_H,
-                     FONT_CELL_W, FONT_CELL_H };
+    int w = FONT_CELL_W >> atlas->level, h = FONT_CELL_H >> atlas->level;
+    SDL_Rect src = { (i % FONT_COLS) * w, (i / FONT_COLS) * h, w, h };
     /* The panel has more vertical room. Keep the baseline centred in the
        same label box with room below for descenders. */
-    int height = atlas->outline ? (panel ? (px * 7 + 2) / 4 : (px * 4 + 1) / 3) : px;
+    int height = atlas->outline ? (panel ? (px * 7 + 2) / 4 : (px * 3 + 1) / 2) : px;
     SDL_Rect dst = { x, y - (height - px) / 2, px, height };
     if (italic) {
         /* Shear the same glyph in proportion to its size at this zoom.
@@ -362,8 +400,9 @@ static void glyph_draw(FontAtlas *atlas, char c, int x, int y, int px, bool pane
         SDL_GetTextureColorMod(atlas->texture, &ink.r, &ink.g, &ink.b);
         SDL_GetTextureAlphaMod(atlas->texture, &ink.a);
         float slant = px * 0.2f, top = (float)dst.y, bottom = top + height;
-        float u = (float)src.x / FONT_WIDTH, v = (float)src.y / FONT_HEIGHT;
-        float u1 = (float)(src.x + src.w) / FONT_WIDTH, v1 = (float)(src.y + src.h) / FONT_HEIGHT;
+        float tw = (float)(FONT_WIDTH >> atlas->level), th = (float)(FONT_HEIGHT >> atlas->level);
+        float u = src.x / tw, v = src.y / th;
+        float u1 = (src.x + src.w) / tw, v1 = (src.y + src.h) / th;
         SDL_Vertex quad[] = {
             {{x + slant, top}, ink, {u, v}}, {{x + px + slant, top}, ink, {u1, v}},
             {{(float)x, bottom}, ink, {u, v1}}, {{(float)(x + px), bottom}, ink, {u1, v1}}
@@ -376,7 +415,7 @@ static void glyph_draw(FontAtlas *atlas, char c, int x, int y, int px, bool pane
 
 void render_text_at(SDL_Renderer *r, const char *text, int x, int y, int px, Color col) {
     if (!text || !*text || px <= 0) return;
-    FontAtlas *atlas = renderer_font(r);
+    FontAtlas *atlas = renderer_font(r, px, true);
     if (!atlas || !atlas->texture) return;
     SDL_SetTextureColorMod(atlas->texture, col.r, col.g, col.b);
     SDL_SetTextureAlphaMod(atlas->texture, col.a);
@@ -384,7 +423,7 @@ void render_text_at(SDL_Renderer *r, const char *text, int x, int y, int px, Col
 }
 
 static int font_draw_char(RenderContext *ctx, char c, int x, int y, int size_px, Color col) {
-    FontAtlas *atlas = renderer_font(ctx->renderer);
+    FontAtlas *atlas = renderer_font(ctx->renderer, size_px, false);
     if (!atlas || !atlas->texture) return size_px;
     SDL_SetTextureColorMod(atlas->texture, col.r, col.g, col.b);
     SDL_SetTextureAlphaMod(atlas->texture, col.a);
@@ -463,6 +502,7 @@ void render_set_color(RenderContext *ctx, Color color) {
 /* Feather the stroke in render-target pixels at any UI scale. */
 void render_line_dev(RenderContext *ctx, float x1, float y1, float x2, float y2) {
     if (!ctx || !ctx->renderer) return;
+    if (ctx->svg) { svg_line(ctx, x1, y1, x2, y2); return; }
     float S = ctx->frame_scale > 0 ? ctx->frame_scale : 1.0f;
 
     float w = g_render_line_weight;
@@ -580,6 +620,7 @@ void render_draw_rect(RenderContext *ctx, float x, float y, float w, float h) {
     int sx, sy;
     render_world_to_screen(ctx, x, y, &sx, &sy);
     SDL_Rect rect = {sx, sy, (int)(w * ctx->zoom), (int)(h * ctx->zoom)};
+    if (ctx->svg) { svg_rect(ctx, &rect, false); return; }
     SDL_RenderDrawRect(ctx->renderer, &rect);
 }
 
@@ -587,6 +628,7 @@ void render_fill_rect(RenderContext *ctx, float x, float y, float w, float h) {
     int sx, sy;
     render_world_to_screen(ctx, x, y, &sx, &sy);
     SDL_Rect rect = {sx, sy, (int)(w * ctx->zoom), (int)(h * ctx->zoom)};
+    if (ctx->svg) { svg_rect(ctx, &rect, true); return; }
     SDL_RenderFillRect(ctx->renderer, &rect);
 }
 
@@ -595,6 +637,7 @@ void render_draw_circle(RenderContext *ctx, float cx, float cy, float r) {
     render_world_to_screen_f(ctx, cx, cy, &sx, &sy);
     float sr = r * ctx->zoom;
     if (sr < 0.5f) sr = 0.5f;
+    if (ctx->svg) { svg_circle(ctx, sx, sy, sr, false); return; }
 
     /* Enough chords that each is about two device pixels long, so a big circle does not show
        its corners and a small one does not pay for segments nobody can see. In floating point
@@ -631,6 +674,7 @@ void render_fill_circle(RenderContext *ctx, float cx, float cy, float r) {
     float sx, sy;
     render_world_to_screen_f(ctx, cx, cy, &sx, &sy);
     float sr = r * ctx->zoom;
+    if (ctx->svg) { svg_circle(ctx, sx, sy, sr, true); return; }
 
     float S = ctx->frame_scale > 0 ? ctx->frame_scale : 1.0f;
     float f = 1.0f / S;                                   /* one device pixel, in logical units */
@@ -684,11 +728,13 @@ void render_draw_line_screen(RenderContext *ctx, int x1, int y1, int x2, int y2)
 
 void render_draw_rect_screen(RenderContext *ctx, int x, int y, int w, int h) {
     SDL_Rect rect = {x, y, w, h};
+    if (ctx->svg) { svg_rect(ctx, &rect, false); return; }
     SDL_RenderDrawRect(ctx->renderer, &rect);
 }
 
 void render_fill_rect_screen(RenderContext *ctx, int x, int y, int w, int h) {
     SDL_Rect rect = {x, y, w, h};
+    if (ctx->svg) { svg_rect(ctx, &rect, true); return; }
     SDL_RenderFillRect(ctx->renderer, &rect);
 }
 
@@ -710,6 +756,7 @@ void render_draw_text(RenderContext *ctx, const char *text, int x, int y, Color 
     // The 3 px minimum glyph would cover adjacent parts at overview scale.
     if (ctx->zoom * CANVAS_TEXT_PX < 2.5f) return;
     int px = render_text_px(ctx, 1);
+    if (ctx->svg) { svg_text(ctx, text, x, y, px, color, false, false, false); return; }
     int cx = x;
     while (*text) {
         cx += font_draw_char(ctx, *text, cx, y, px, color);
@@ -731,8 +778,9 @@ void render_draw_text_styled(RenderContext *ctx, const char *text, int x, int y,
     int scale = CLAMP(font_size, 1, 3);
     if (ctx->zoom * CANVAS_TEXT_PX * scale < 2.5f) return;
     int char_height = render_text_px(ctx, scale);
+    if (ctx->svg) { svg_text(ctx, text, x, y, char_height, color, bold, italic, underline); return; }
     int weight = MAX(1, (char_height + 7) / 14);
-    FontAtlas *atlas = renderer_font(ctx->renderer);
+    FontAtlas *atlas = renderer_font(ctx->renderer, char_height, false);
     if (!atlas || !atlas->texture) return;
     SDL_SetTextureColorMod(atlas->texture, color.r, color.g, color.b);
     SDL_SetTextureAlphaMod(atlas->texture, color.a);
@@ -1142,9 +1190,9 @@ void render_component(RenderContext *ctx, Component *comp) {
     if (!comp) return;
 
     // Set color based on state
-    if (comp->selected) {
+    if (!ctx->svg && comp->selected) {
         render_set_color(ctx, COLOR_ACCENT2);
-    } else if (comp->highlighted) {
+    } else if (!ctx->svg && comp->highlighted) {
         render_set_color(ctx, COLOR_ACCENT);
     } else {
         render_set_color(ctx, COLOR_TEXT);
@@ -1172,7 +1220,7 @@ void render_component(RenderContext *ctx, Component *comp) {
         case COMP_AC_VOLTAGE:
             render_voltage_source(ctx, comp->x, comp->y, comp->rotation, true);
             // Live readout of a sweeping source: instantaneous frequency / amplitude
-            if (comp->props.ac_voltage.frequency_sweep.enabled || comp->props.ac_voltage.amplitude_sweep.enabled) {
+            if (!ctx->svg && (comp->props.ac_voltage.frequency_sweep.enabled || comp->props.ac_voltage.amplitude_sweep.enabled)) {
                 /* Stack under the source's own value label, wherever that ended up. Fixed screen
                    offsets from the symbol's centre put this on the ground symbol below it, and
                    only lined up at all at zoom 1. */
@@ -1332,7 +1380,7 @@ void render_component(RenderContext *ctx, Component *comp) {
             render_mosfet(ctx, comp->x, comp->y, comp->rotation, true, comp->props.mosfet.source_on_top, comp->part[0] ? comp->part : "PMOS");
             break;
         case COMP_OPAMP:
-            render_opamp(ctx, comp->x, comp->y, comp->rotation);
+            render_opamp(ctx, comp->x, comp->y, comp->rotation, comp->props.opamp.ideal);
             break;
         case COMP_OPAMP_FLIPPED:
             render_opamp_flipped(ctx, comp->x, comp->y, comp->rotation);
@@ -1380,7 +1428,7 @@ void render_component(RenderContext *ctx, Component *comp) {
                 c & 0xFF
             };
             // Use selection color if selected
-            if (comp->selected) {
+            if (!ctx->svg && comp->selected) {
                 text_color = COLOR_ACCENT2;
             }
             /* wrapped, so a long note is a paragraph beside the circuit rather than a line
@@ -1885,7 +1933,9 @@ void render_component(RenderContext *ctx, Component *comp) {
         case COMP_LABEL: {
             const char *text = comp->props.text.text;
             render_set_color(ctx, COLOR_ACCENT);
-            render_draw_text(ctx, text, (int)comp->x - 15, (int)comp->y - 8, COLOR_ACCENT);
+            int sx, sy;
+            render_world_to_screen(ctx, comp->x - 15, comp->y - 8, &sx, &sy);
+            render_draw_text(ctx, text, sx, sy, COLOR_ACCENT);
             break;
         }
 
@@ -2001,7 +2051,7 @@ void render_wire(RenderContext *ctx, Wire *wire, Circuit *circuit) {
     Node *end = circuit_get_node(circuit, wire->end_node_id);
     if (!start || !end) return;
 
-    if (wire->selected) {
+    if (!ctx->svg && wire->selected) {
         render_set_color(ctx, COLOR_ACCENT2);
     } else {
         render_set_color(ctx, COLOR_WIRE);
@@ -2140,7 +2190,7 @@ void render_probe(RenderContext *ctx, Circuit *circuit, Probe *probe, int index)
     float handle_dy = -35;  // Handle offset Y
 
     // Draw selection highlight if selected
-    if (probe->selected) {
+    if (!ctx->svg && probe->selected) {
         render_set_color(ctx, COLOR_ACCENT2);  // Bright highlight
         // Draw glowing outline around the probe area
         float grip_x = tip_x + handle_dx * 0.6f;
@@ -2166,7 +2216,7 @@ void render_probe(RenderContext *ctx, Circuit *circuit, Probe *probe, int index)
      * the net, a leader out to clear space, and an open terminal on the end for the channel name
      * to hang off. Same geometry, same anchor points, so the labels below - which are placed by
      * label.c against everything else on the canvas - land in exactly the same place either way. */
-    if (g_draw_style == STYLE_SCHEMATIC && g_style_in_canvas) {
+    if (ctx->svg || (g_draw_style == STYLE_SCHEMATIC && g_style_in_canvas)) {
         float end_x = tip_x + handle_dx;
         float end_y = tip_y + handle_dy;
         render_set_color(ctx, COLOR_TEXT);          /* ink, whatever the channel colour is */
@@ -2275,6 +2325,7 @@ void render_probe(RenderContext *ctx, Circuit *circuit, Probe *probe, int index)
         render_draw_text(ctx, buf, sx - 4, sy, probe->color);
     }
 
+    if (ctx->svg) return;  // A static test point should not imply a measured voltage.
     /* Voltage reading near the tip - at whichever of a few offsets around it is clear of the
        text already on the canvas. It was pinned to tip + (10, 10), which on 47 of 188 templates
        printed it straight through a component's value label. label.c decides, so the audit that
@@ -2431,7 +2482,7 @@ void render_circuit(RenderContext *ctx, Circuit *circuit) {
     // Draw components
     for (int i = 0; i < circuit->num_components; i++) {
         render_component(ctx, circuit->components[i]);
-        if (ctx->show_values) render_component_value(ctx, circuit->components[i]);
+        if (ctx->show_values) render_component_value(ctx, circuit, circuit->components[i]);
     }
 
     // Draw current flow animation through components (after components so particles appear on top)
@@ -2448,7 +2499,7 @@ void render_circuit(RenderContext *ctx, Circuit *circuit) {
 
     // Draw smoke from failed components (magic smoke effect)
     for (int i = 0; i < circuit->num_components; i++) {
-        render_component_smoke(ctx, circuit->components[i]);
+        if (!ctx->svg) render_component_smoke(ctx, circuit->components[i]);
     }
 
     // Draw probes
@@ -2770,7 +2821,7 @@ void render_mosfet(RenderContext *ctx, float x, float y, int rotation, bool is_p
     }
 }
 
-void render_opamp(RenderContext *ctx, float x, float y, int rotation) {
+void render_opamp(RenderContext *ctx, float x, float y, int rotation, bool ideal) {
     // Terminals: - at (-40, -20), + at (-40, 20), OUT at (40, 0)
     // Triangle
     render_draw_line_rotated(ctx, x, y, -25, -30, -25, 30, rotation);
@@ -2789,11 +2840,20 @@ void render_opamp(RenderContext *ctx, float x, float y, int rotation) {
     render_draw_line_rotated(ctx, x, y, -20, 20, -12, 20, rotation);  // horizontal
     render_draw_line_rotated(ctx, x, y, -16, 16, -16, 24, rotation);  // vertical
 
-    // Add "(IDEAL)" label
+    /* The space above the triangle belongs to the feedback network.
+       Fit the model name inside and keep it upright when the part turns. */
+    int px = (int)roundf(6 * ctx->zoom);
+    if (px < 4) return;
+    float dx, dy;
+    rotate_point(-7, 0, rotation, &dx, &dy);
     int sx, sy;
-    render_world_to_screen(ctx, x, y - 40, &sx, &sy);
-    Color label_color = {0x80, 0x80, 0x80, 0xff};  // Gray
-    render_draw_text(ctx, "(IDEAL)", sx - 18, sy, label_color);
+    render_world_to_screen(ctx, x + dx, y + dy, &sx, &sy);
+    const char *name = ideal ? "IDEAL" : "REAL";
+    sx -= (int)strlen(name) * px / 2;
+    sy -= px / 2;
+    Color ink = {0xb4, 0xc5, 0xdd, 0xff};
+    if (ctx->svg) svg_text(ctx, name, sx, sy, px, ink, false, false, false);
+    else render_text_at(ctx->renderer, name, sx, sy, px, ink);
 }
 
 void render_opamp_flipped(RenderContext *ctx, float x, float y, int rotation) {
@@ -4410,7 +4470,8 @@ void render_led_matrix(RenderContext *ctx, float x, float y, int rotation, uint8
             led_rect.y = sy - led_size / 2;
             led_rect.w = led_size;
             led_rect.h = led_size;
-            SDL_RenderFillRect(ctx->renderer, &led_rect);
+            if (ctx->svg) svg_rect(ctx, &led_rect, true);
+            else SDL_RenderFillRect(ctx->renderer, &led_rect);
         }
     }
 

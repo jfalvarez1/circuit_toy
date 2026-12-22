@@ -185,6 +185,36 @@ static int box_hits(const CanvasTextBox *a, int n, float x0, float y0, float x1,
     return 0;
 }
 
+/* In a tight parallel pair the default side can put a resistance on a
+   capacitor plate, or a supply voltage across the bias resistor. Keep the
+   normal side on an open sheet. Fit a short value in one 40-unit bay. */
+int circuit_value_label(const Circuit *c, const Component *part, char *buf, size_t cap,
+                        float *x, float *y) {
+    if (!render_component_value_label(part, buf, cap, x, y)) return 0;
+    bool resistor = part->type == COMP_RESISTOR && part->rotation % 180 != 0;
+    bool source = part->type == COMP_DC_VOLTAGE && part->rotation % 180 == 0;
+    if (!resistor && !source) return CANVAS_TEXT_PX;
+    int len = (int)strlen(buf);
+    int advance = resistor && len == 3 ? 8 : CANVAS_TEXT_PX;
+    float alternate = resistor ? part->x - 13 - advance*len : part->x + 24;
+    bool blocked = false;
+    for (int i = 0; i < c->num_components; ++i) {
+        Component *p = c->components[i];
+        if (p == part || !p || fabsf(p->y - part->y) > 40) continue;
+        const ComponentTypeInfo *shape = component_symbol_info(p);
+        if (!shape) continue;
+        bool turned = p->rotation % 180 != 0;
+        float w = (turned ? shape->height : shape->width) * .5f;
+        float h = (turned ? shape->width : shape->height) * .5f;
+        if (p->y + h < *y || p->y - h > *y + CANVAS_TEXT_PX) continue;
+        if (p->x + w > alternate && p->x - w < alternate + advance*len) return CANVAS_TEXT_PX;
+        if (p->x + w > *x && p->x - w < *x + CANVAS_TEXT_PX*len) blocked = true;
+    }
+    if (!blocked) return CANVAS_TEXT_PX;
+    *x = alternate;
+    return advance;
+}
+
 /* the static text: annotations, and the value labels; no probes */
 static int canvas_static_boxes(const Circuit *c, CanvasTextBox *out, int max, int with_values) {
     int n = 0;
@@ -227,10 +257,11 @@ static int canvas_static_boxes(const Circuit *c, CanvasTextBox *out, int max, in
             n++;
         } else {
             char buf[96]; float lx, ly;
-            if (!render_component_value_label(t, buf, sizeof buf, &lx, &ly)) continue;
+            int advance = circuit_value_label(c, t, buf, sizeof buf, &lx, &ly);
+            if (!advance) continue;
             int len = (int)strlen(buf);
             if (len <= 0) continue;
-            out[n].x0 = lx; out[n].x1 = lx + (float)CANVAS_TEXT_PX * len;
+            out[n].x0 = lx; out[n].x1 = lx + (float)advance * len;
             out[n].y0 = ly; out[n].y1 = ly + (float)CANVAS_TEXT_PX;
             snprintf(out[n].s, sizeof out[n].s, "%.20s", buf);
             out[n].is_value = 1; out[n].owner = t;

@@ -654,7 +654,7 @@ static int netlist_bode(const char *path, double f0, double f1, int npoints,
  * for claiming a margin. The banner says so on every run rather than in documentation nobody
  * reads at the moment they need it.
  */
-static int netlist_trace(const char *path, double t_stop, int npoints, bool dense) {
+static int netlist_trace(const char *path, double t_stop, int npoints, bool dense, const char *rser) {
     if (!path || !path[0]) { printf("netlist-trace: no file given\n"); return 2; }
     if (!(t_stop > 0)) { printf("netlist-trace: stop time must be positive\n"); return 2; }
     if (npoints < 2) npoints = 2;
@@ -670,6 +670,11 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
         return 1;
     }
     if (err[0]) printf("netlist-trace: %s: %s\n", path, err);
+    if (rser) {
+        bool ok = netlist_ac_series(c, rser, err, sizeof err);
+        printf("netlist-trace: %s\n", err);
+        if (!ok) { circuit_free(c); return 2; }
+    }
 
     /* Enough steps that the edge is resolved, not just the sample grid: a delay line answers on
        its own delay, so step far finer than the points asked for and report every Nth. */
@@ -2723,6 +2728,7 @@ static int parts_file_test(void) {
         if (!marker_unsafe) {
             double marker = 1.2345e-7;
             memcpy(&comp->props, &marker, sizeof marker);
+            if (t == COMP_SHIFT8) comp->props.logic_gate.r_out = 47.0;
         }
         comp->rotation = (placed % 4) * 90;
         placed++;
@@ -7797,6 +7803,32 @@ static int netlist_test(void) {
         }
     }
 
+    /* Q starts low. A 50 ohm pull-up reveals the actual driver resistance,
+       including when a pre-property file supplies a zero-filled union. */
+    for (int trial = 0; trial < 3; ++trial) {
+        total++;
+        Circuit *c = circuit_create();
+        char err[160] = "";
+        if (c) netlist_build(c, "VCC rail 0 5\nR1 rail q 50\nX1 0 q 0 0 rail 0 SHIFT_REGISTER\n", err, sizeof err);
+        Component *reg = NULL;
+        for (int i = 0; c && i < c->num_components; i++)
+            if (c->components[i]->type == COMP_SHIFT8) reg = c->components[i];
+        if (reg && trial) {
+            ComponentProps stored = {0};
+            if (trial == 1) stored.logic_gate.r_out = 50;
+            component_adopt_props(reg, &stored);
+        }
+        Simulation *sim = reg ? simulation_create(c) : NULL;
+        Node *q = sim ? circuit_get_node(c, reg->node_ids[1]) : NULL;
+        double expected = trial == 1 ? 2.5 : 5.0 / 6.0;
+        bool ok = q && simulation_dc_analysis(sim) && fabs(q->voltage - expected) < 1e-5;
+        printf("%s netlist SPI 8 %s driver, Q = %.5g V (expected %.5g)\n", ok ? " OK " : "FAIL",
+               trial == 0 ? "default" : trial == 1 ? "50 ohm" : "legacy", q ? q->voltage : 0, expected);
+        if (!ok) fails++;
+        if (sim) simulation_free(sim);
+        if (c) circuit_free(c);
+    }
+
     printf("\nnetlist-test: %d checks, %d that did not come out right\n", total, fails);
     return fails ? 1 : 0;
 }
@@ -11346,7 +11378,13 @@ int main(int argc, char **argv) {
         else if ((!strcmp(argv[i], "--netlist-trace") || !strcmp(argv[i], "--netlist-trace-dense")) && i + 3 < argc) {
             bool dense = !strcmp(argv[i], "--netlist-trace-dense");
             const char *f = argv[++i]; double ts = atof(argv[++i]);
-            return netlist_trace(f, ts, atoi(argv[++i]), dense);
+            int count = atoi(argv[++i]);
+            const char *rser = NULL;
+            if (i + 1 < argc && !strcmp(argv[i+1], "--ac-rser")) {
+                if (i + 3 != argc) return 2;
+                rser = argv[i+2];
+            }
+            return netlist_trace(f, ts, count, dense, rser);
         }
         else if (!strcmp(argv[i], "--span-test")) return span_test();
         else if (!strcmp(argv[i], "--geom-test")) return geom_test();

@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-658 -227 843 836" width="1686" height="1672">
+<rect x="-658" y="-227" width="843" height="836" fill="#18182d"/>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
+<path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-500.000 -120.000 L-360.000 -120.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-360.000 -40.000 L-360.000 0.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-500.000 220.000 L-500.000 240.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-500.000 140.000 L-360.000 140.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-360.000 220.000 L-360.000 260.000" stroke="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-360.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-360.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-360.000" cy="0.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="140.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="220.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="240.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-360.000" cy="140.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-360.000" cy="220.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-360.000" cy="260.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="-80.000" r="20.000" stroke="#ffffff" opacity="1"/>
+<path d="M-500.000 -120.000 L-500.000 -100.000" stroke="#ffffff" opacity="1"/>
+<path d="M-500.000 -60.000 L-500.000 -40.000" stroke="#ffffff" opacity="1"/>
+<path d="M-511.000 -76.000 L-506.000 -86.000" stroke="#ffffff" opacity="1"/>
+<path d="M-506.000 -86.000 L-501.000 -74.000" stroke="#ffffff" opacity="1"/>
+<path d="M-501.000 -74.000 L-496.000 -88.000" stroke="#ffffff" opacity="1"/>
+<path d="M-496.000 -88.000 L-491.000 -78.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-500.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-634" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="110" lengthAdjust="spacingAndGlyphs" font-weight="500">tbl0 0 pts</text>
+<path d="M-500.000 -20.000 L-500.000 0.000" stroke="#ffffff" opacity="1"/>
+<path d="M-515.000 0.000 L-485.000 0.000" stroke="#ffffff" opacity="1"/>
+<path d="M-510.000 6.000 L-490.000 6.000" stroke="#ffffff" opacity="1"/>
+<path d="M-505.000 12.000 L-495.000 12.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-500.000" cy="-20.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<path d="M-360.000 -120.000 L-360.000 -108.000" stroke="#ffffff" opacity="1"/>
+<path d="M-360.000 -108.000 L-352.000 -101.000" stroke="#ffffff" opacity="1"/>
+<path d="M-352.000 -101.000 L-368.000 -87.000" stroke="#ffffff" opacity="1"/>
+<path d="M-368.000 -87.000 L-352.000 -73.000" stroke="#ffffff" opacity="1"/>
+<path d="M-352.000 -73.000 L-368.000 -59.000" stroke="#ffffff" opacity="1"/>
+<path d="M-368.000 -59.000 L-360.000 -52.000" stroke="#ffffff" opacity="1"/>
+<path d="M-360.000 -52.000 L-360.000 -40.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-360.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-360.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-346" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">10k</text>
+<path d="M-360.000 0.000 L-360.000 20.000" stroke="#ffffff" opacity="1"/>
+<path d="M-375.000 20.000 L-345.000 20.000" stroke="#ffffff" opacity="1"/>
+<path d="M-370.000 26.000 L-350.000 26.000" stroke="#ffffff" opacity="1"/>
+<path d="M-365.000 32.000 L-355.000 32.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-360.000" cy="0.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="180.000" r="20.000" stroke="#ffffff" opacity="1"/>
+<path d="M-500.000 140.000 L-500.000 160.000" stroke="#ffffff" opacity="1"/>
+<path d="M-500.000 200.000 L-500.000 220.000" stroke="#ffffff" opacity="1"/>
+<path d="M-511.000 184.000 L-506.000 174.000" stroke="#ffffff" opacity="1"/>
+<path d="M-506.000 174.000 L-501.000 186.000" stroke="#ffffff" opacity="1"/>
+<path d="M-501.000 186.000 L-496.000 172.000" stroke="#ffffff" opacity="1"/>
+<path d="M-496.000 172.000 L-491.000 182.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-500.000" cy="140.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="220.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-634" y="185.23" fill="#a0b4c8" font-size="15.18" textLength="110" lengthAdjust="spacingAndGlyphs" font-weight="500">tbl1 0 pts</text>
+<path d="M-500.000 240.000 L-500.000 260.000" stroke="#ffffff" opacity="1"/>
+<path d="M-515.000 260.000 L-485.000 260.000" stroke="#ffffff" opacity="1"/>
+<path d="M-510.000 266.000 L-490.000 266.000" stroke="#ffffff" opacity="1"/>
+<path d="M-505.000 272.000 L-495.000 272.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-500.000" cy="240.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<path d="M-360.000 140.000 L-360.000 152.000" stroke="#ffffff" opacity="1"/>
+<path d="M-360.000 152.000 L-352.000 159.000" stroke="#ffffff" opacity="1"/>
+<path d="M-352.000 159.000 L-368.000 173.000" stroke="#ffffff" opacity="1"/>
+<path d="M-368.000 173.000 L-352.000 187.000" stroke="#ffffff" opacity="1"/>
+<path d="M-352.000 187.000 L-368.000 201.000" stroke="#ffffff" opacity="1"/>
+<path d="M-368.000 201.000 L-360.000 208.000" stroke="#ffffff" opacity="1"/>
+<path d="M-360.000 208.000 L-360.000 220.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-360.000" cy="140.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-360.000" cy="220.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-346" y="185.23" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">10k</text>
+<path d="M-360.000 260.000 L-360.000 280.000" stroke="#ffffff" opacity="1"/>
+<path d="M-375.000 280.000 L-345.000 280.000" stroke="#ffffff" opacity="1"/>
+<path d="M-370.000 286.000 L-350.000 286.000" stroke="#ffffff" opacity="1"/>
+<path d="M-365.000 292.000 L-355.000 292.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-360.000" cy="260.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-540" y="-189.77" fill="#ffffff" font-size="15.18" textLength="550" lengthAdjust="spacingAndGlyphs" font-weight="500">X-Y PLOTTER: two arbitrary-waveform sources replay</text>
+<text x="-540" y="-176.77" fill="#ffffff" font-size="15.18" textLength="517" lengthAdjust="spacingAndGlyphs" font-weight="500">a table of coordinates. Press Y-T for X-Y mode.</text>
+<text x="-540" y="330.23" fill="#ffffff" font-size="15.18" textLength="583" lengthAdjust="spacingAndGlyphs" font-weight="500">Load your own shape with  circuit-playground.exe --xy</text>
+<text x="-540" y="343.23" fill="#ffffff" font-size="15.18" textLength="594" lengthAdjust="spacingAndGlyphs" font-weight="500">points.txt  - a text file of 'x y' pairs, one per line</text>
+<text x="-540" y="360.23" fill="#ffffff" font-size="15.18" textLength="616" lengthAdjust="spacingAndGlyphs" font-weight="500">(commas or semicolons work too, # comments are ignored).</text>
+<text x="-540" y="373.23" fill="#ffffff" font-size="15.18" textLength="561" lengthAdjust="spacingAndGlyphs" font-weight="500">Both axes are normalised to -1..1 and scaled by the</text>
+<text x="-540" y="390.23" fill="#ffffff" font-size="15.18" textLength="583" lengthAdjust="spacingAndGlyphs" font-weight="500">source amplitude, so any units plot sensibly. Without</text>
+<text x="-540" y="403.23" fill="#ffffff" font-size="15.18" textLength="561" lengthAdjust="spacingAndGlyphs" font-weight="500">a file both sources hold the built-in demo outline.</text>
+<text x="-580" y="460.23" fill="#ffffff" font-size="15.18" textLength="693" lengthAdjust="spacingAndGlyphs" font-weight="500">X-Y PLOTTER: two arbitrary-waveform sources (ARB) replay sample</text>
+<text x="-580" y="477.23" fill="#ffffff" font-size="15.18" textLength="704" lengthAdjust="spacingAndGlyphs" font-weight="500">tables 0 and 1 - one for x, one for y - so in X-Y mode the scope</text>
+<text x="-580" y="494.23" fill="#ffffff" font-size="15.18" textLength="682" lengthAdjust="spacingAndGlyphs" font-weight="500">draws whatever shape those tables describe. Load your own with</text>
+<text x="-580" y="511.23" fill="#ffffff" font-size="15.18" textLength="715" lengthAdjust="spacingAndGlyphs" font-weight="500">circuit-playground.exe --xy points.txt where the file holds 'x y'</text>
+<text x="-580" y="528.23" fill="#ffffff" font-size="15.18" textLength="704" lengthAdjust="spacingAndGlyphs" font-weight="500">pairs one per line (commas and semicolons also work, # lines are</text>
+<text x="-580" y="545.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">ignored, up to 2048 points). Both axes are normalised to -1..1 and</text>
+<text x="-580" y="562.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">then scaled by each source's amplitude, so any units plot sensibly.</text>
+<text x="-580" y="579.23" fill="#ffffff" font-size="15.18" textLength="594" lengthAdjust="spacingAndGlyphs" font-weight="500">The period property sets how fast the shape is traced.</text>
+<circle cx="-360.000" cy="140.000" r="2.500" fill="#ffffff" opacity="1"/>
+<path d="M-360.000 140.000 L-385.000 105.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-385.000" cy="105.000" r="4.000" stroke="#ffffff" opacity="1"/>
+<text x="-403" y="96.23" fill="#ffff00" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<circle cx="-360.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
+<path d="M-360.000 -120.000 L-385.000 -155.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-385.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
+<text x="-403" y="-163.77" fill="#00ffff" font-size="15.18" textLength="11" lengthAdjust="spacingAndGlyphs" font-weight="500">Y</text>
+</g>
+</svg>

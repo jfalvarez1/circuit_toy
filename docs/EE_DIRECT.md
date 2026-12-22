@@ -23,9 +23,16 @@ The comparison command renders the scope previews and writes the LTspice input f
 
 ## Recheck of 18 original tables
 
-The [behavior report](EE_BEHAVIOR.md) includes 175 paired observations on these 18 tables. The filter has separate pulse and AC experiments. Both engines produced measurements for 18 of the 19 experiments. Both rejected the microphone preamp. The results below use the original circuit connections. The [companion experiments](EE_EXAMPLES.md) have separate scores.
+The [behavior report](EE_BEHAVIOR.md) includes 192 paired observations on these 18 tables. The filter has separate pulse and AC experiments. Both engines produced measurements for 18 of the 19 experiments. Both rejected the ideal sources in the microphone preamp. The results below use the original circuit connections. The [companion experiments](EE_EXAMPLES.md) have separate scores.
 
-A focused run covered all 16 unresolved tables, including both filter analyses. The two engines supplied 147 paired measurements across 16 of those 17 experiments. The first run of each circuit uses the exported model and connections. Further tests vary duration, step size or parameters on temporary copies. The two previously verified tables retain their earlier measurements.
+We reran all 16 unresolved tables, including both filter analyses. The original source models yielded readings for 16 of 17 experiments. The 164 paired measurements include 10 from a separate microphone test with 50 Ω generators. The two previously verified tables retain their earlier measurements.
+
+To investigate the microphone preamp without editing the deck, specify a positive generator resistance in ohms and a scope capture. The default keeps the sources ideal. `--ac-rser` applies to all imported sine and AC voltage sources. `--scope` selects the duration, step count and nets for this run.
+
+```powershell
+./build/circuit-playground.exe --netlist out/direct/m16l03.cir --ac-rser 50 --scope "50m steps=40000 inP inN out"
+./build/tools/template_smoke.exe --netlist-trace-dense out/direct/m16l03.cir .05 1000 --ac-rser 50
+```
 
 | Table | Result | What the two simulations established |
 |---|---|---|
@@ -33,17 +40,17 @@ A focused run covered all 16 unresolved tables, including both filter analyses. 
 | [SAR front end](EE_BEHAVIOR.md#module-17) `m17l02` | Verified for sample-and-hold | All 100 held samples track the input at the falling edge within 0.53 mV. The op-amp settles at 5 V. The table contains no SAR logic. Digital codes in the report are instrument readings only. |
 | [Active load](EE_BEHAVIOR.md#module-05) `m05l11-4` | Partial | The −0.505 V DC bias and 0.138 V transistor drop agree with the lesson. With the specified sine the output clips over a 6.53 V range, contradicting the flat transient described in the text. With a 100 V forward Early voltage, the bias moves to 4.75 V and gain at 1 kHz is about 2,000 V/V. The 1 mA tail splits into about 0.5 mA per side, so each output resistance is about 200 kΩ. Their parallel value times 20 mS explains the gain. |
 | [Class AB](EE_BEHAVIOR.md#module-07) `m07l02` | Partial | Efficiency is about 47%. The load receives 5.37–5.39 W against a 6.25 W target. Each transistor dissipates about 2.9 W. |
-| [Colpitts](EE_BEHAVIOR.md#module-09) `m09l01`, `m09l01-3` | Partial × 2 | The 7.12 MHz frequency is present at startup. The final fifth of the 10 µs capture retains only 8.5–9.8% of the initial swing. At 5 µs the shorter capture retains 31–33%. The emitter bias agrees with the stated 1.35 V. |
+| [Colpitts](EE_BEHAVIOR.md#module-09) `m09l01`, `m09l01-3` | Partial × 2 | The 7.12 MHz frequency is present at startup. The final fifth of the 10 µs capture retains only 8.5–9.8% of the initial swing. At 5 µs the shorter capture retains 31–33%. The emitter bias agrees with the stated 1.35 V. In separate trials on `m09l01`, changing C2 to 33 pF or L1 to 40 µH shifts the frequency to 10.0 or 3.56 MHz respectively. Both signals decay. |
 | [Low-power amplifiers](EE_BEHAVIOR.md#module-11) `m11l02` | Partial | Both 200 mV steps have the same rise time within each engine. The three-pin op-amps have identical models and the external 3.3 V rail feeds no device. Its current cannot measure their power. A 200 pF compensation model gives 3.2, 1.63 and 0.71 µs rise times at 10, 20 and 100 µA. |
 | [SPI chain](EE_BEHAVIOR.md#module-20) `m20l08` | Partial | Both engines put the first bit at successive outputs on edges 8, 16, 24 and 32. With the requested first edge at 25 ns, the original 45 ns period puts edge 32 at 1.420 µs. There are 36 edges before select releases. The 50 ns period from the prose gives 32 edges in a separate timing test. |
 | [Two-stage amplifier](EE_BEHAVIOR.md#module-05) `m05l11-5` | Blocked | Q5 draws 334 mA at the base and dissipates 2.51 W. The output stays near −14.32 V under three startup conditions. |
 | [RC oscillator](EE_BEHAVIOR.md#module-09) `m09l01-5` | Blocked | The loaded feedback network attenuates too much for gain 29. Both a 1 mV seed and an uncharged start die out. |
 | [Crystal oscillator](EE_BEHAVIOR.md#module-09) `m09l03` | Blocked | RF is explicitly 1 mΩ across the resonator. The input and output stay essentially tied together. |
 | [Gate drive](EE_BEHAVIOR.md#module-12) `m12l12` | Blocked | The 10 V gate pulse is present. The drain is fixed at 48 V and the load inductor ends on an open net. Both load currents are negligible. |
-| [Load step](EE_BEHAVIOR.md#module-13) `m13l01-3` | Blocked | The 10 µF capacitor loses 1.25 V during the first pulse. No regulator or other supply replenishes the charge. |
+| [Load step](EE_BEHAVIOR.md#module-13) `m13l01-3` | Blocked | The 10 µF capacitor loses 1.25 V during the first pulse. Starting at 5 V leaves 3.75 V after 25 µs. No regulator or other supply replenishes the charge. |
 | [Ferrite bead](EE_BEHAVIOR.md#module-14) `m14l02` | Blocked | The 100 mV AC source drives `in`. The bead input `in_filt` is on a separate net. |
 | [LC filter](EE_BEHAVIOR.md#module-14) `m14l07` | Blocked | The 20 mΩ resistor bridges the choke. The output retains 71% of the input at 10 MHz and 172 mV of the 200 mV pulse swing. |
-| [Microphone preamp](EE_BEHAVIOR.md#module-16) `m16l03` | Blocked | Parallel ideal sources demand different voltages at the same node. Neither simulator can produce a valid transient. |
+| [Microphone preamp](EE_BEHAVIOR.md#module-16) `m16l03` | Blocked | Parallel ideal sources demand different voltages at the same node. With 50 Ω generators, both simulators show a 2 mV peak-to-peak differential input. Both input amplifiers lack feedback and spend 99.8% of the time at the rails. |
 | [Class D](EE_BEHAVIOR.md#module-16) `m16l04` | Blocked | The PMOS drain is tied to the positive rail and the opposed gate drives enable the two devices together. The importer flags M1. Switch swings disagree at 1 ns (2.48 V versus 0.82 V) and 100 ps (1.44 V versus 0.82 V). Both models draw about 292 A from the positive rail, indicating cross-conduction. The ideal sources and simplified devices limit the physical meaning of that figure. |
 | [Delta-sigma](EE_BEHAVIOR.md#module-17) `m17l04` | Blocked | The capacitor returns to ground. There is no clocked quantizer and both outputs settle to DC. |
 

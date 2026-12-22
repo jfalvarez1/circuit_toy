@@ -1505,7 +1505,7 @@ static const ComponentTypeInfo component_info[COMP_TYPE_COUNT] = {
         "8-bit Serial Shift Register", "U", 6,
         {{ -60, -30, "D" }, { 60, -30, "Q" }, { -60, 0, "CLK" },
          { -60, 30, "/CS" }, { 60, 0, "VCC" }, { 60, 30, "GND" }},
-        120, 100, {}
+        120, 100, { .logic_gate = { .r_out = 10.0 } }
     },
 
     [COMP_SHIFT_REG] = {
@@ -2050,7 +2050,7 @@ const char *component_search_keywords(ComponentType type) {
         case COMP_ARB_SOURCE:      return "arbitrary waveform table xy plot data";
         case COMP_DC_CURRENT: case COMP_AC_CURRENT: return "current source";
         case COMP_PULSE_CURRENT: return "current source pulsed load step";
-        case COMP_SHIFT8: return "spi serial shift register 8 bit daisy chain active low chip select";
+        case COMP_SHIFT8: return "spi 8 spi8 serial shift register 8 bit daisy chain active low chip select";
         case COMP_GROUND:          return "ground gnd earth";
         case COMP_TRANSFORMER: case COMP_TRANSFORMER_CT: return "transformer xfmr coil";
         case COMP_TLINE:           return "transmission line power line tline";
@@ -3076,6 +3076,10 @@ void component_adopt_props(Component *comp, const ComponentProps *p) {
         count = comp->props.delay_line.count;
     }
     comp->props = *p;
+    /* Older SPI registers saved an empty union and always drove Q through 10 ohms. */
+    if (comp->type == COMP_SHIFT8 &&
+        !(comp->props.logic_gate.r_out >= 1e-6 && comp->props.logic_gate.r_out <= 1e9))
+        comp->props.logic_gate.r_out = component_get_info(COMP_SHIFT8)->default_props.logic_gate.r_out;
     if (comp->type == COMP_DELAY_LINE) {
         comp->props.delay_line.hist = hist;
         comp->props.delay_line.hist_t = hist_t;
@@ -6270,9 +6274,9 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
         }
 
         case COMP_SHIFT8: {
-            // The output draws from the chosen rail through a 10 ohm driver.
+            // The output draws from the chosen rail through the configured output resistance.
             bool one = g_stamp_prev_step && comp->logic_state.outputs[7] == LOGIC_HIGH;
-            STAMP_CONDUCTANCE(n[1], n[one ? 4 : 5], 0.1);
+            STAMP_CONDUCTANCE(n[1], n[one ? 4 : 5], 1.0 / comp->props.logic_gate.r_out);
             for (int pin = 0; pin < 4; pin++)
                 if (pin != 1) STAMP_CONDUCTANCE(n[pin], n[5], 1e-12);
             break;

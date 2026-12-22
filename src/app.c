@@ -461,10 +461,13 @@ void app_handle_events(App *app) {
                         t->tm_year + 1900, t->tm_mon + 1, t->tm_mday,
                         t->tm_hour, t->tm_min, t->tm_sec);
 
-                    if (file_export_svg(app->circuit, filename)) {
-                        printf("Circuit exported to %s\n", filename);
+                    if (render_export_svg(app->circuit, filename)) {
+                        char message[300];
+                        snprintf(message, sizeof message, "Circuit exported to %s", filename);
+                        ui_set_status(&app->ui, message);
+                        printf("%s\n", message);
                     } else {
-                        printf("Failed to export SVG: %s\n", file_get_error());
+                        ui_set_status(&app->ui, "SVG export failed. Check the circuit and output folder.");
                     }
                 }
                 break;
@@ -1592,6 +1595,8 @@ void app_handle_events(App *app) {
                                 snprintf(current_value, sizeof(current_value), "%.6g", c->props.dc_voltage.r_series);
                             } else if (c->type == COMP_AC_VOLTAGE) {
                                 snprintf(current_value, sizeof(current_value), "%.6g", c->props.ac_voltage.r_series);
+                            } else if (c->type == COMP_SHIFT8 || component_is_logic_gate(c->type)) {
+                                snprintf(current_value, sizeof(current_value), "%.6g", c->props.logic_gate.r_out);
                             }
                         }
                         else if (prop_type == PROP_R_PARALLEL) {

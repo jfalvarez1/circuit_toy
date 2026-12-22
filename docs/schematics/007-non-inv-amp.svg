@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-740 -221 914 472" width="1828" height="944">
+<rect x="-740" y="-221" width="914" height="472" fill="#18182d"/>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
+<path d="M-560.000 -140.000 L-400.000 -140.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-400.000 -100.000 L-400.000 -40.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-400.000 -40.000 L-480.000 -40.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-480.000 40.000 L-480.000 60.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-320.000 -40.000 L-320.000 -120.000" stroke="#00d9ff" opacity="1"/>
+<circle cx="-560.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-560.000" cy="-60.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-400.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-400.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-320.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-480.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-480.000" cy="40.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-480.000" cy="60.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-400.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-320.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-560.000" cy="-100.000" r="18.000" stroke="#ffffff" opacity="1"/>
+<path d="M-560.000 -118.000 L-560.000 -140.000" stroke="#ffffff" opacity="1"/>
+<path d="M-560.000 -82.000 L-560.000 -60.000" stroke="#ffffff" opacity="1"/>
+<path d="M-570.000 -100.000 L-569.000 -97.528" stroke="#ffffff" opacity="1"/>
+<path d="M-569.000 -97.528 L-568.000 -95.298" stroke="#ffffff" opacity="1"/>
+<path d="M-568.000 -95.298 L-567.000 -93.528" stroke="#ffffff" opacity="1"/>
+<path d="M-567.000 -93.528 L-566.000 -92.392" stroke="#ffffff" opacity="1"/>
+<path d="M-566.000 -92.392 L-565.000 -92.000" stroke="#ffffff" opacity="1"/>
+<path d="M-565.000 -92.000 L-564.000 -92.392" stroke="#ffffff" opacity="1"/>
+<path d="M-564.000 -92.392 L-563.000 -93.528" stroke="#ffffff" opacity="1"/>
+<path d="M-563.000 -93.528 L-562.000 -95.298" stroke="#ffffff" opacity="1"/>
+<path d="M-562.000 -95.298 L-561.000 -97.528" stroke="#ffffff" opacity="1"/>
+<path d="M-561.000 -97.528 L-560.000 -100.000" stroke="#ffffff" opacity="1"/>
+<path d="M-560.000 -100.000 L-559.000 -102.472" stroke="#ffffff" opacity="1"/>
+<path d="M-559.000 -102.472 L-558.000 -104.702" stroke="#ffffff" opacity="1"/>
+<path d="M-558.000 -104.702 L-557.000 -106.472" stroke="#ffffff" opacity="1"/>
+<path d="M-557.000 -106.472 L-556.000 -107.608" stroke="#ffffff" opacity="1"/>
+<path d="M-556.000 -107.608 L-555.000 -108.000" stroke="#ffffff" opacity="1"/>
+<path d="M-555.000 -108.000 L-554.000 -107.608" stroke="#ffffff" opacity="1"/>
+<path d="M-554.000 -107.608 L-553.000 -106.472" stroke="#ffffff" opacity="1"/>
+<path d="M-553.000 -106.472 L-552.000 -104.702" stroke="#ffffff" opacity="1"/>
+<path d="M-552.000 -104.702 L-551.000 -102.472" stroke="#ffffff" opacity="1"/>
+<path d="M-551.000 -102.472 L-550.000 -100.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-560.000" cy="-140.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-560.000" cy="-60.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-716" y="-94.77" fill="#a0b4c8" font-size="15.18" textLength="132" lengthAdjust="spacingAndGlyphs" font-weight="500">500mV 1000Hz</text>
+<path d="M-560.000 -60.000 L-560.000 -40.000" stroke="#ffffff" opacity="1"/>
+<path d="M-575.000 -40.000 L-545.000 -40.000" stroke="#ffffff" opacity="1"/>
+<path d="M-570.000 -34.000 L-550.000 -34.000" stroke="#ffffff" opacity="1"/>
+<path d="M-565.000 -28.000 L-555.000 -28.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-560.000" cy="-60.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<path d="M-385.000 -150.000 L-385.000 -90.000" stroke="#ffffff" opacity="1"/>
+<path d="M-385.000 -150.000 L-330.000 -120.000" stroke="#ffffff" opacity="1"/>
+<path d="M-385.000 -90.000 L-330.000 -120.000" stroke="#ffffff" opacity="1"/>
+<path d="M-400.000 -140.000 L-385.000 -140.000" stroke="#ffffff" opacity="1"/>
+<path d="M-400.000 -100.000 L-385.000 -100.000" stroke="#ffffff" opacity="1"/>
+<path d="M-330.000 -120.000 L-320.000 -120.000" stroke="#ffffff" opacity="1"/>
+<path d="M-380.000 -140.000 L-372.000 -140.000" stroke="#ffffff" opacity="1"/>
+<path d="M-376.000 -144.000 L-376.000 -136.000" stroke="#ffffff" opacity="1"/>
+<path d="M-380.000 -100.000 L-372.000 -100.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-400.000" cy="-140.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-400.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-320.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<path d="M-480.000 -40.000 L-480.000 -28.000" stroke="#ffffff" opacity="1"/>
+<path d="M-480.000 -28.000 L-472.000 -21.000" stroke="#ffffff" opacity="1"/>
+<path d="M-472.000 -21.000 L-488.000 -7.000" stroke="#ffffff" opacity="1"/>
+<path d="M-488.000 -7.000 L-472.000 7.000" stroke="#ffffff" opacity="1"/>
+<path d="M-472.000 7.000 L-488.000 21.000" stroke="#ffffff" opacity="1"/>
+<path d="M-488.000 21.000 L-480.000 28.000" stroke="#ffffff" opacity="1"/>
+<path d="M-480.000 28.000 L-480.000 40.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-480.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-480.000" cy="40.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-466" y="5.23" fill="#a0b4c8" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">1k</text>
+<path d="M-480.000 60.000 L-480.000 80.000" stroke="#ffffff" opacity="1"/>
+<path d="M-495.000 80.000 L-465.000 80.000" stroke="#ffffff" opacity="1"/>
+<path d="M-490.000 86.000 L-470.000 86.000" stroke="#ffffff" opacity="1"/>
+<path d="M-485.000 92.000 L-475.000 92.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-480.000" cy="60.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<path d="M-400.000 -40.000 L-388.000 -40.000" stroke="#ffffff" opacity="1"/>
+<path d="M-388.000 -40.000 L-381.000 -48.000" stroke="#ffffff" opacity="1"/>
+<path d="M-381.000 -48.000 L-367.000 -32.000" stroke="#ffffff" opacity="1"/>
+<path d="M-367.000 -32.000 L-353.000 -48.000" stroke="#ffffff" opacity="1"/>
+<path d="M-353.000 -48.000 L-339.000 -32.000" stroke="#ffffff" opacity="1"/>
+<path d="M-339.000 -32.000 L-332.000 -40.000" stroke="#ffffff" opacity="1"/>
+<path d="M-332.000 -40.000 L-320.000 -40.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-400.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-320.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-396" y="-16.77" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">10k</text>
+<text x="-580" y="170.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">NON-INVERTING AMPLIFIER: feedback divider Rg/Rf returns a fraction</text>
+<text x="-580" y="187.23" fill="#ffffff" font-size="15.18" textLength="704" lengthAdjust="spacingAndGlyphs" font-weight="500">of Vout to the - input; the op-amp drives Vout until that equals</text>
+<text x="-580" y="204.23" fill="#ffffff" font-size="15.18" textLength="704" lengthAdjust="spacingAndGlyphs" font-weight="500">Vin. Gain = 1 + Rf/Rg = 11, in phase, very high input impedance.</text>
+<text x="-580" y="221.23" fill="#ffffff" font-size="15.18" textLength="704" lengthAdjust="spacingAndGlyphs" font-weight="500">PROBE: input (0.5 Vpk) and op-amp OUT. Expect 5.5 Vpk, in phase.</text>
+<circle cx="-560.000" cy="-140.000" r="2.500" fill="#ffffff" opacity="1"/>
+<path d="M-560.000 -140.000 L-585.000 -175.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-585.000" cy="-175.000" r="4.000" stroke="#ffffff" opacity="1"/>
+<text x="-603" y="-183.77" fill="#ffff00" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<circle cx="-320.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
+<path d="M-320.000 -120.000 L-345.000 -155.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-345.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
+<text x="-363" y="-163.77" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+</g>
+</svg>

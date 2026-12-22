@@ -153,6 +153,9 @@ def measure(data, spec):
     if metric == "last":
         return float(y[-1])
     t = data["time"]
+    if metric == "railpct":
+        # Time-weighted to account for LTspice's adaptive steps.
+        return 100 * float(np.trapezoid((np.abs(y) >= 14.99).astype(float), t) / (t[-1]-t[0]))
     if metric == "envelope":
         start_pp = np.ptp(y[t < .2*t[-1]])
         if start_pp < 1e-12:
@@ -240,6 +243,11 @@ def run_experiment(name, mode, signals, args, folder, row, experiment):
     source = src.read_text(encoding="utf8")
     # A quiet tank without an excitation stays at equilibrium. Optional
     # capacitor precharge is an analysis condition on the disposable copy.
+    ac_rser = None
+    if signals[0].startswith("rser="):
+        ac_rser = float(signals.pop(0).split("=")[1])
+        if not experiment or not np.isfinite(ac_rser) or ac_rser <= 0 or "/" not in mode:
+            raise ValueError("Source resistance is only for follow-up transient runs")
     if signals[0] == "cold":
         signals.pop(0)
         source = ".option zero_inductors\n.option cold_start\n" + source
@@ -319,7 +327,7 @@ def run_experiment(name, mode, signals, args, folder, row, experiment):
         for engine in ("toy", "lt"):
             try:
                 if engine == "lt":
-                    ref.write_text(review.direct_reference(path, nets, duration, steps=steps,
+                    ref.write_text(review.direct_reference(path, nets, duration, steps=steps, ac_rser=ac_rser,
                                    frequencies=frequencies, noise=noise, temperature=point if knob == "temp" else 25),
                                    encoding="ascii")
                     data = review.ltspice(args.ltspice, ref, duration, ac=bool(frequencies and not noise))
@@ -339,7 +347,7 @@ def run_experiment(name, mode, signals, args, folder, row, experiment):
                     data = {n.lower(): np.array([float(v)]) for n, v in
                             re.findall(r"^\s*(\S+)\s+(\S+) V\s*$", p.stdout, re.M)}
                 else:
-                    data = review.toy(args.exe, path, duration, steps//40, dense=True)
+                    data = review.toy(args.exe, path, duration, steps//40, dense=True, ac_rser=ac_rser)
                 if frequencies:
                     record[engine] = {}
                     for signal in signals:
@@ -385,25 +393,32 @@ def assess(row, rule):
     """Verify the lesson bounds independently in each engine, including sweeps."""
     status, ranges = rule.split()
     errors = row["errors"]
-    if errors:
-        # A timeout, parse error or missing executable must never count as
-        # evidence of a source conflict, even on a known invalid circuit.
-        if (status == "X" and "paralleled" in errors.get("lt/None", "")
-                and "STEP FAILED" in errors.get("toy/None", "")):
-            return status
+    samples = row["results"]
+    if ranges.startswith("reject,"):
+        ranges = ranges.split(",", 1)[1]
+        # Allow only the specific ideal-source conflict in the baseline.
+        # A failed follow-up or missing tool must still fail the review.
+        if not (status == "X" and set(errors) == {"lt/None", "toy/None"}
+                and "paralleled" in errors["lt/None"] and "STEP FAILED" in errors["toy/None"]):
+            return "!"
+        samples = [s for s in samples if s["test"] != 1]
+        if not samples:
+            return "!"
+    elif errors:
         return "!"
+    expected_errors = len(errors)
     if ranges == "-":
         if status == "C":
             raise ValueError("Verified cases require a numerical target")
         return status
     for engine in ("toy", "lt"):
-        values = [v for sample in row["results"] for v in sample[engine].values()]
+        values = [v for sample in samples for v in sample[engine].values()]
         for bound in ranges.split(","):
             index, low, high = bound.split(":")
             v = values[int(index)-1]
             if not float(low) <= v <= float(high):
                 errors[f"{engine}/{index}"] = f"{v:g} outside [{low}, {high}]"
-    return "!" if errors else status
+    return "!" if len(errors) > expected_errors else status
 
 
 def report(rows, index, criteria, revision, *, examples=False):
@@ -431,6 +446,8 @@ def report(rows, index, criteria, revision, *, examples=False):
             if " + " in row["analysis"] and last_test != sample["test"]:
                 last_test = sample["test"]
                 readings.append(f"**Test {last_test}**")
+            if status == "X" and sample["test"] == 1 and row["errors"]:
+                readings.append("Both rejected the ideal sources")
             point = sample["point"]
             if point is not None:
                 readings.append(f"**{point:g}**")
@@ -438,8 +455,8 @@ def report(rows, index, criteria, revision, *, examples=False):
                 other = sample.get("lt", {}).get(key)
                 if other is not None:
                     readings.append(f"`{key}` {val:.5g} / {other:.5g}")
-        if row["errors"]:
-            readings.append("Both rejected" if status == "X" else "See results.json")
+        if row["errors"] and status != "X":
+            readings.append("See results.json")
         link = f"https://github.com/jfalvarez1/EE_Review/blob/{revision}/{source}"
         body.append(f"| [{name}]({link})<br>`{row['analysis']}` | {LABELS[status]} | {note} | "
                     + "<br>".join(readings) + " |")
@@ -485,6 +502,7 @@ def report(rows, index, criteria, revision, *, examples=False):
         "Qmean uses base and emitter resistances in Ω to compute mean transistor power in W. "
         "Junction adds ambient temperature to this mean power times the assumed total thermal resistance. "
         "Collector is peak current magnitude from the rail after subtracting the bias resistor current. "
+        "Railpct measures the percentage of time within 10 mV of either 15 V limit. "
         "Ic and Ib are signed currents into the collector and base. Bjtmean integrates power over the whole "
         "trace using both junction currents and the collector and base voltages relative to the emitter. "
         "Watts uses mean square load voltage divided by resistance. Effpct divides this power by the "
@@ -528,6 +546,9 @@ def report(rows, index, criteria, revision, *, examples=False):
         "are flat at exact equilibrium. The Colpitts tests start with discharged capacitors and zero inductor "
         "current. We preset C1 to 1 and 10 mV in the passive tanks (zero inductor current), C1 to 1 mV in "
         "the phase-shift test and C2 to 1 mV in the Wien test. Ringing can decay even at the predicted frequency.",
+        "- The microphone preamp first uses ideal voltage sources. A second run uses the same input file "
+        "with `--ac-rser 50` in Circuit Toy and Rser=50 on each LTspice sine source. This assumes matched "
+        "50 Ω generators. The first run remains blocked and only the second contributes numerical readings.",
         "- Follow-up comparisons use disposable copies after the baseline. The SPI clock and data, amplifier load, "
         "bias resistor, probe drive and return inductance vary only in the indicated extra tests. The plan "
         "specifies these with `pulse`, `without` and `set`. Model comparisons use `vaf` and `slew`. Cold starts constrain stored energy in Circuit Toy and "

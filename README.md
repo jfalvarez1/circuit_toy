@@ -13,7 +13,7 @@
 
 **Circuit Playground v3.35.0** brings sharper Windows text, scope controls that follow each fitted trace, and clearer wiring across the 211 guided circuits. It also improves battery charging, regulator current readings and simulation resets.
 
-[EE Review circuit import and LTspice comparisons](docs/EE_DIRECT.md) · [Release history](https://github.com/jfalvarez1/circuit_toy/releases)
+[Browse 211 vector schematics](docs/SCHEMATICS.md) · [EE Review circuit import and LTspice comparisons](docs/EE_DIRECT.md) · [Release history](https://github.com/jfalvarez1/circuit_toy/releases)
 
 Explore RC filters, op-amps, digital logic, switching power supplies, Tesla coils and power grids. Use triggering, FFT and THD measurements to study signals. The native C and SDL2 app uses modified nodal analysis (MNA) and includes 77 simulator test suites.
 
@@ -22,12 +22,16 @@ in a recessed bezel, and knobs that look like the front of an instrument from ab
 an aesthetic choice, and it is also a legible one: every channel has its own colour, and the
 scope reads the way a scope reads.
 
-...and when the circuit is going into a report rather than onto a screen, **BW** on the toolbar
-redraws the canvas as a printed schematic: black on white, the grid demoted to faint ruling, the
-probes drawn as test points. The button beside it decides what a screenshot contains - the
-canvas, the canvas with the scope stacked under it, or the whole window - so what you paste into
-a document is the drawing rather than a picture of the program. Both are scriptable:
-`--style schematic --shot-region canvas+scope --shot figure1.bmp`.
+### Save a scalable schematic
+
+On the current `main` build, **SVG** exports the full circuit at any zoom. Wires, symbols, values and test points scale with the page. Text stays selectable in an SVG viewer. Use **BW** first for a black-on-white drawing. To include the live scope trace, select **Cnv+Sc** and take a screenshot.
+
+```powershell
+./build/circuit-playground.exe --template "RC Low Pass" --svg rc.svg
+./build/circuit-playground.exe --template "Wien Oscillator" --style schematic --svg wien.svg
+```
+
+The Windows build also uses higher-resolution font outlines and filtered sizes for the toolbar, canvas and scope. Display scaling and circuit zoom still work independently.
 
 In the spirit of [Paul Falstad's circuit.js](https://www.falstad.com/circuit/), with the sandbox
 feel of [The Powder Toy](https://github.com/The-Powder-Toy/The-Powder-Toy) - a shelf of parts, a
@@ -35,11 +39,13 @@ blank sheet, and no wrong way to start.
 
 ![Circuit Playground schematic editor and real-time oscilloscope for analog and digital circuits](screenshot.png)
 
-![Circuit Example](gifs/circuit_example.gif)
+![Three RLC step responses with underdamping, critical damping and overdamping](gifs/circuit_example.gif)
 
 ### Spotlight Search (Ctrl+K)
 
-![Spotlight Search](gifs/spotlight_search.gif)
+Type `SPI 8`, press Enter and click the canvas to place an eight-bit shift register. Select the part to see the stored byte and the logic state at Q. The output resistance defaults to 10 Ω and can be edited in **Properties**.
+
+![Search for SPI 8 and place a shift register](gifs/spotlight_search.gif)
 
 For the current development state and next steps, see [the handoff](docs/HANDOFF.md).
 The external course corpus can be checked with
@@ -65,11 +71,11 @@ separately. Lessons without build tables are outside this count.
 
 All 178 build tables (180 decks) passed DC initialization on course revision `6b3d6f6`. The runner reports transistor overloads separately. In particular, the two-stage amplifier `m05l11-5` sits near the negative rail.
 
-The [lesson-by-lesson behavior report](docs/EE_BEHAVIOR.md) compares Circuit Toy with LTspice on the same 178 tables. **162 met the tested lesson targets, 6 were partially verified and 10 remain blocked.** The report includes 729 paired measurements, model assumptions and the circuits that need attention. For example, two Colpitts circuits ring at 7.12 MHz on startup but the oscillations decay. The [recheck of 18 original tables](docs/EE_DIRECT.md#recheck-of-18-original-tables) separates verified behavior from unresolved discrepancies. The [30 focused comparisons](docs/EE_DIRECT.md#direct-measurements) also check scope previews. Both checks leave the original course files unchanged.
+The [lesson-by-lesson behavior report](docs/EE_BEHAVIOR.md) compares Circuit Toy with LTspice on the same 178 tables. **162 met the tested lesson targets, 6 were partially verified and 10 remain blocked.** The report includes 746 paired measurements, including supplemental trials with documented model assumptions. For example, two Colpitts circuits ring at 7.12 MHz on startup but the oscillations decay. The [recheck of 18 original tables](docs/EE_DIRECT.md#recheck-of-18-original-tables) separates verified behavior from unresolved discrepancies. The [30 focused comparisons](docs/EE_DIRECT.md#direct-measurements) also check scope previews. Both checks leave the original course files unchanged.
 
 The [18 companion experiments](docs/EE_EXAMPLES.md) are scored separately. These examples label the wiring, device or drive changes needed to explore the lesson. For example, the clocked delta-sigma circuit gives about 75% ones at 0.5 V input. The original stays at DC.
 
-The importer flags parallel voltage sources, open inductor ends, low-resistance shunts across coils or crystals, undriven passive networks, current sinks without a DC path unused op-amp supply rails and a high-side PMOS with its drain on the upper rail of a complementary bridge. `template_smoke --netlist-noise circuit.cir out 100 1000` reports the resistor contribution in V/√Hz at 100 Hz and 1 kHz.
+The importer flags parallel voltage sources, open inductor ends, low-resistance shunts across coils or crystals, undriven passive networks, current sinks without a DC path, unused op-amp supply rails and a high-side PMOS with its drain on the upper rail of a complementary bridge. `template_smoke --netlist-noise circuit.cir out 100 1000` reports the resistor contribution in V/√Hz at 100 Hz and 1 kHz.
 
 **SPI 8** in the digital palette is a supply-powered eight-bit shift register. Import it with `X1 mosi miso clk cs vcc 0 SHIFT_REGISTER`. It shifts on rising clock edges while `cs` is low and holds its data while deselected. Its output stays driven. The scope frequency readout can now exclude a single long startup gap when at least four subsequent periods agree.
 
@@ -109,6 +115,12 @@ displayed window. The three Tesla examples must capture both polarities of the d
 Open any of them with the same `--netlist` option.
 
 ## Gallery
+
+[Open the complete gallery of 211 vector schematics](docs/SCHEMATICS.md). Choose a drawing to zoom in on the wiring and read the notes. The RC filter below has a 1 kΩ resistor and a 100 nF capacitor, so its cutoff is about 1.59 kHz.
+
+[![RC low-pass filter with the output measured across the capacitor](docs/schematics/001-rc-low-pass.svg)](docs/schematics/001-rc-low-pass.svg)
+
+### In the simulator
 
 | | |
 |---|---|
@@ -1219,6 +1231,7 @@ build/tools/template_smoke.exe --meas-test       # the measurements panel's Vpp/
 build/tools/template_smoke.exe --fft-test        # the spectrum view and THD, against known spectra
 python tools/edge_gui.py build/circuit-playground.exe   # nothing a template draws is cut off at the canvas edge
 python tools/svg_audit.py                        # every template's SVG export, opened by a real XML parser
+python tools/svg_audit.py --app build/circuit-playground.exe --output out/drawings  # export and check the desktop SVGs in a new folder
 build/tools/template_smoke.exe --class-test      # what each circuit is, and whether it says the same at a finer step
 build/circuit-playground.exe --place-test        # every circuit is recognised from its click and replaces the last
 build/circuit-playground.exe --trig-test         # a repeating waveform stands still, and is drawn from enough samples

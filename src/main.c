@@ -2086,7 +2086,10 @@ static int scope_pointer_test(void) {
                     Uint32 pixel; Uint8 red, green, blue;
                     memcpy(&pixel, (Uint8 *)surface->pixels + y * surface->pitch + x * 4, 4);
                     SDL_GetRGB(pixel, surface->format, &red, &green, &blue);
-                    if (red == 0xaa && green == 0xa7 && blue == 0xbb) lit++;
+                    // Small glyphs may cover only part of every device pixel.
+                    // Count the muted measurement ink, excluding the other channel colours.
+                    if (red >= 120 && red <= 0xaa && abs(red - green) <= 6 &&
+                        blue >= red + 10 && blue <= 0xbb) lit++;
                 }
             }
             POINTER_CHECK(lit > 10, "last measurement is rendered above the status bar");
@@ -2631,6 +2634,9 @@ static void usage(void) {
            "  --no-update-check    do not query GitHub for a newer release (also CIRCUIT_TOY_NO_UPDATE=1)\n"
            "  --no-auto-update     check, but do not install by itself (also CIRCUIT_TOY_NO_AUTO_UPDATE=1)\n"
            "  --netlist FILE       build a circuit from a written-down one (one part per line)\n"
+           "  --scope SPEC         override .scope for --netlist, e.g. \"5m steps=20000 in out\"\n"
+           "  --svg FILE           export a vector drawing of the current circuit and exit\n"
+           "  --ac-rser OHMS       series resistance of imported sine and AC voltage sources\n"
            "  --inspect NAME       open a My Circuits block and show what is inside it\n"
            "  --style S            schematic (black on white, for printing) or synthwave (default)\n"
            "  --shot-region R      what --shot saves: canvas, canvas+scope, or window (default)\n"
@@ -2781,6 +2787,7 @@ static void preview_netlist(App *app, NetlistPreview preview, const char *import
 int main(int argc, char *argv[]) {
     if (argc > 1) attach_parent_console();
     const char *cli_inspect = NULL, *cli_netlist = NULL, *cli_sketch = NULL;
+    const char *cli_scope = NULL, *cli_ac_rser = NULL, *cli_svg = NULL;
     const char *cli_template = NULL, *cli_shot = NULL, *cli_record = NULL, *cli_size = NULL;
     const char *cli_state = NULL;
     int cli_frame = 90, cli_rec_n = 0, cli_rec_every = 1, cli_scroll = -1, cli_tab = -1; bool cli_exit = false, no_update = false, no_auto_update = false;
@@ -2858,6 +2865,9 @@ int main(int argc, char *argv[]) {
         else if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) { usage(); return 0; }
         else if (!strcmp(argv[i], "--inspect") && i + 1 < argc) cli_inspect = argv[++i];
         else if (!strcmp(argv[i], "--netlist") && i + 1 < argc) cli_netlist = argv[++i];
+        else if (!strcmp(argv[i], "--scope") && i + 1 < argc) cli_scope = argv[++i];
+        else if (!strcmp(argv[i], "--svg") && i + 1 < argc) cli_svg = argv[++i];
+        else if (!strcmp(argv[i], "--ac-rser") && i + 1 < argc) cli_ac_rser = argv[++i];
         else if (!strcmp(argv[i], "--sketch") && i + 1 < argc) cli_sketch = argv[++i];
         /* Which look to draw in, so a screenshot can be taken in either without touching the
            running program: --style schematic is what goes in a report. */
@@ -2912,6 +2922,10 @@ int main(int argc, char *argv[]) {
 
     /* Resolved here, before SDL_Init and the crash log, so --template with a typo costs a
        message and nothing else. */
+    if ((cli_scope || cli_ac_rser) && !cli_netlist) {
+        fprintf(stderr, "--scope and --ac-rser require --netlist FILE\n");
+        return 2;
+    }
     CircuitTemplateType cli_template_type = CIRCUIT_NONE;
     if (cli_template) {
         int rc = resolve_cli_template(cli_template, &cli_template_type);
@@ -3004,12 +3018,24 @@ int main(int argc, char *argv[]) {
     if (cli_netlist) {
         char nerr[200] = "";
         NetlistPreview preview;
-        int n = netlist_build_preview(app.circuit, cli_netlist, nerr, sizeof nerr, &preview);
+        int n = netlist_build_preview(app.circuit, cli_netlist, nerr, sizeof nerr, cli_scope ? NULL : &preview);
+        char drive[128] = "";
+        if (n > 0 && cli_ac_rser && !netlist_ac_series(app.circuit, cli_ac_rser, drive, sizeof drive)) {
+            fprintf(stderr, "%s\n", drive);
+            app_shutdown(&app);
+            return 2;
+        }
+        if (n > 0 && cli_scope && !netlist_scope(app.circuit, cli_scope, &preview)) {
+            fprintf(stderr, "Invalid --scope. Use DURATION [steps=N] NET ... with existing nets\n");
+            app_shutdown(&app);
+            return 2;
+        }
+        if (drive[0]) printf("%s\n", drive);
         printf("%s\n", nerr[0] ? nerr : (n > 0 ? "loaded" : "nothing placed"));
-        if (n > 0) { app_zoom_to_fit(&app); ui_set_status(&app.ui, nerr); }
+        if (n > 0) { app_zoom_to_fit(&app); ui_set_status(&app.ui, drive[0] ? drive : nerr); }
         if (n > 0 && preview.span > 0 && !strstr(nerr, "skipped") && !strstr(nerr, "flattened")) {
             const char *warning = strstr(nerr, ", check ");
-            preview_netlist(&app, preview, warning ? warning + 2 : NULL);
+            preview_netlist(&app, preview, drive[0] ? drive : warning ? warning + 2 : NULL);
         }
     }
 
@@ -3035,7 +3061,7 @@ int main(int argc, char *argv[]) {
         app.cli_mouse[i].hover = cli_mouse[i].hover;
     }
     app.cli_mouse_n = cli_mouse_n;
-    app.skip_update_check = no_update || cli_shot || cli_record;   // scripted runs never phone home
+    app.skip_update_check = no_update || cli_shot || cli_record || cli_svg;   // scripted runs never phone home
     app.no_auto_update = no_auto_update || getenv("CIRCUIT_TOY_NO_AUTO_UPDATE") != NULL;
     app_update_check(&app);
     if (cli_scroll >= 0) app.ui.palette_scroll_offset = cli_scroll;
@@ -3121,6 +3147,13 @@ int main(int argc, char *argv[]) {
             }
             sketch_free(probe);
         }
+    }
+
+    if (cli_svg) {
+        bool ok = render_export_svg(app.circuit, cli_svg);
+        if (!ok) fprintf(stderr, "Could not export circuit to %s\n", cli_svg);
+        app_shutdown(&app);
+        return ok ? 0 : 1;
     }
 
     // Main loop
