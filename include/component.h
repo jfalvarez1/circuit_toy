@@ -122,7 +122,8 @@ typedef union {
         double ibv;             // Current at breakdown (A), default: 1e-10
         double cjo;             // Zero-bias junction capacitance (F), default: 1e-12
         bool ideal;             // Ideal mode (simple Vf drop)
-        double vj, grading;     // Varactor junction potential and grading coefficient
+        double vj, grading;     // Junction potential and grading coefficient
+        double tt;              // Forward transit time (s), zero disables diffusion charge
     } diode;
 
     // Zener Diode
@@ -202,6 +203,7 @@ typedef union {
 
         // Mode
         bool ideal;        // Use ideal (simplified) model, default: true
+        double ikf, ikr;   // Forward and reverse gain roll-off currents (A), zero disables
     } bjt;
 
     // MOSFET transistor (NMOS/PMOS) - Level 1 SPICE model parameters
@@ -246,6 +248,7 @@ typedef union {
         bool fixed_gate_caps;   // Fixed Cgs and Cgd instead of the geometry model
         double cgs, cgd, cds;   // Lumped terminal capacitances in F
         double op_vov;          // Channel overdrive after temperature and direction
+        double cgd0, vgd;       // Zero-bias Cgd (F) and reverse voltage scale (V)
     } mosfet;
     /* Quartz crystal: the motional arm (Ls, Cs, Rs in series - the mechanical resonance seen
        electrically) in parallel with Cp, the capacitance of the plates and the holder. The
@@ -929,6 +932,7 @@ typedef struct Component {
     double tline_ic_prev[2];   // transmission line: shunt-capacitor currents at each end after the last accepted step (theta method)
     int sat_last_rail;                       // Op-amps: rail chosen in the previous Newton iteration (+1/-1/0)
     int sat_flips;
+    bool fuse_open_solve;                     // State at the start of the accepted interval
     int slew_latch;                          // Op-amps: -1/+1 while the output is slew-limited this step, 0 free
     /* BJTs: the junction voltages the last stamp linearised at, so pn_limit can bound how far
        the next one moves. Same role as mos_vds_lin below, and kept separate from op_vbe because

@@ -730,9 +730,11 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
     }
     printf("netlist-trace: %s: %d parts, %d nodes, dt = %.4g s, to %.4g s\n",
            path, placed, c->num_nodes, dt, t_stop);
-    printf("  LOSSLESS line model: no skin effect, dielectric loss or dispersion. Overshoot and\n"
-           "  ring-down are pessimistic against a real board - safe for deciding to terminate,\n"
-           "  not for claiming a margin.\n");
+    for (int i = 0; i < c->num_components; ++i)
+        if (c->components[i]->type == COMP_TLINE) {
+            printf("  Lossless line model omits skin effect, dielectric loss and dispersion.\n");
+            break;
+        }
 
     /* the named nodes, in netlist order, are the columns */
     /* One column per NET, not per node record. A netlist joins by name, so a net that several
@@ -827,13 +829,31 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
     NetlistBridges bridges;
     netlist_find_bridges(c, &bridges);
     for (int s = 0; s < steps; s++) {
-        if (!simulation_step(sim)) {
-            printf("  STEP FAILED at t = %.6g s - nothing after this line is a result\n", sim->time);
-            simulation_free(sim);
-            circuit_free(c);
-            return 1;
-        }
-        simulation_record_bjt_power(sim, &power);
+        bool emit = (s % every == 0 && s < steps - every) || s + 1 == steps;
+        double amps[TRACE_COLUMNS] = {0}, pin0[TRACE_COLUMNS] = {0}, pin1[TRACE_COLUMNS] = {0};
+        double deadline = (s + 1) * dt;
+        int substeps = 0;
+        do {
+            if (++substeps > MAX_INTERVAL_STEPS || !simulation_step_toward(sim, deadline)) {
+                printf("  STEP FAILED at t = %.6g s - %s\n", sim->time,
+                       substeps > MAX_INTERVAL_STEPS ? "adaptive budget exceeded" : simulation_get_error(sim));
+                simulation_free(sim);
+                circuit_free(c);
+                return 1;
+            }
+            simulation_record_bjt_power(sim, &power);
+            if (emit) {
+                /* Report current averaged over the nominal integration
+                   interval so summing consecutive samples gives charge. */
+                double weight = sim->last_step_dt / dt;
+                for (int j = 0; j < ni; ++j) amps[j] += weight * vector_get(sim->solution, currents[j]);
+                if (nb) simulation_compute_terminal_currents(sim);
+                for (int j = 0; j < nb; ++j) {
+                    pin0[j] += weight * branches[j]->terminal_current[0];
+                    pin1[j] += weight * branches[j]->terminal_current[1];
+                }
+            }
+        } while (sim->adaptive_enabled && sim->time < deadline);
         netlist_sample_bridges(&bridges);
         for (int k = 0; k < ncol; k++) {
             Node *n = circuit_get_node(c, col[k]);
@@ -856,18 +876,17 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
             }
             vfinal[k] = v;
         }
-        if ((s % every == 0 && s < steps - every) || s + 1 == steps) {
+        if (emit) {
             printf("  %-14.12g", sim->time);
             for (int k = 0; k < ncol; k++) {
                 Node *n = circuit_get_node(c, col[k]);
                 printf(" %16.11g", n ? n->voltage : 0.0);
             }
-            for (int j = 0; j < ni; j++) printf(" %16.11g", vector_get(sim->solution, currents[j]));
-            if (nb) simulation_compute_terminal_currents(sim);
+            for (int j = 0; j < ni; j++) printf(" %16.11g", amps[j]);
             for (int j = 0; j < nb; j++) {
                 Component *p = branches[j];
-                if (p->type != COMP_RESISTOR) printf(" %16.11g", p->terminal_current[1]);
-                printf(" %16.11g", p->terminal_current[0]);
+                if (p->type != COMP_RESISTOR) printf(" %16.11g", pin1[j]);
+                printf(" %16.11g", pin0[j]);
             }
             printf("\n");
         }
@@ -895,6 +914,9 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
                    step ? "unsettled" : "no step");
         }
     }
+    if (sim->adaptive_enabled)
+        printf("  Adaptive: %lu accepted steps, %d retries, min dt %.6g s, %lu accuracy-limited steps\n",
+               sim->integration_steps, sim->total_step_rejections, sim->min_accepted_dt, sim->accuracy_limited_steps);
     if (sim->unconverged_steps)
         printf("  Warning: %lu transient steps reached the iteration limit. Check with a smaller step.\n",
                sim->unconverged_steps);
@@ -4181,6 +4203,38 @@ static Circuit *thermal_rig(double r_ohm, double v_supply, double rating_w) {
 static int thermal_test(void) {
     printf("thermal-test: a part over its rating burns, a part inside it does not\n\n");
     int fails = 0, total = 0;
+
+    /* Two amps for one millisecond spends .004 A^2 s. The initial
+       bias solve, Newton iterations and repeated readbacks spend none. */
+    {
+        Circuit *c = circuit_create();
+        Component *d, *src;
+        pt_build_series(c, COMP_FUSE, 0, 1000, .9, &d, &src);
+        src->props.ac_voltage.offset = 2;
+        d->props.fuse.ideal = false;
+        d->props.fuse.rating = 1;
+        d->props.fuse.resistance = .1;
+        d->props.fuse.i2t = .006;
+        Simulation *s = simulation_create(c);
+        simulation_enable_adaptive(s, true);
+        simulation_set_time_step(s, .001);
+        simulation_start(s);
+        int ok = simulation_dc_analysis(s) && !d->props.fuse.blown && simulation_step(s);
+        if (ok) {
+            simulation_compute_terminal_currents(s);
+            simulation_compute_terminal_currents(s);
+            ok = fabs(d->props.fuse.i2t_accumulated - .004) < 1e-7 && !d->props.fuse.blown &&
+                 simulation_step(s) && d->props.fuse.blown && fabs(d->props.fuse.blow_time - .002) < 1e-10;
+        }
+        ++total;
+        if (!ok) {
+            ++fails;
+            printf("FAIL fuse energy %.8g A^2 s at %.8g s, opened at %.8g s\n",
+                   d->props.fuse.i2t_accumulated, s->time, d->props.fuse.blow_time);
+        }
+        simulation_free(s);
+        circuit_free(c);
+    }
 
     /* R, V, rating, expect damage, why */
     static const struct {

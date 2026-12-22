@@ -37,12 +37,7 @@ typedef struct {
 // Maximum points in frequency sweep
 #define MAX_FREQ_POINTS 1000
 
-// Adaptive time-stepping configuration
-#define ADAPTIVE_ERROR_TOL 0.05       // 5% relative error tolerance
-#define ADAPTIVE_SAFETY_FACTOR 0.9    // Safety factor for step sizing
-#define ADAPTIVE_MIN_FACTOR 0.5       // Minimum step reduction factor
-#define ADAPTIVE_MAX_FACTOR 2.0       // Maximum step increase factor
-#define ADAPTIVE_STEADY_THRESHOLD 0.001  // Threshold for "steady" circuit (0.1%)
+#define MAX_INTERVAL_STEPS 4096  // Bound the work for one requested sample
 
 // Simulation engine
 typedef struct Simulation {
@@ -63,7 +58,9 @@ typedef struct Simulation {
     int step_rejections;            // Number of rejected steps (for UI)
     int total_step_rejections;      // Total rejections since start
     double adaptive_factor;         // Current step size multiplier (for UI)
-    Vector *saved_solution;         // Saved solution for step rejection/retry
+    bool adaptive_override;
+    unsigned long integration_steps, accuracy_limited_steps;
+    double min_accepted_dt;
 
     // Solution vectors
     Vector *solution;
@@ -196,6 +193,8 @@ bool simulation_dc_analysis(Simulation *sim);
 
 // Run single time step
 bool simulation_step(Simulation *sim);
+/* One accepted solver step, bounded by the next output time. */
+bool simulation_step_toward(Simulation *sim, double deadline);
 
 // Set simulation parameters
 void simulation_set_speed(Simulation *sim, double speed);
@@ -214,6 +213,7 @@ typedef struct {
     double energy[MAX_COMPONENTS];
     double duration;
 } BjtPowerWindow;
+bool simulation_advance_sample(Simulation *sim, double end, BjtPowerWindow *power);
 void simulation_record_bjt_power(const Simulation *sim, BjtPowerWindow *window);
 bool simulation_bjt_mean_overload(Circuit *circuit, const BjtPowerWindow *window, char *msg, size_t size);
 // Tell the recorder how many seconds of history the display needs (e.g. 20 x time/div).

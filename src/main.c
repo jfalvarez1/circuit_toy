@@ -2765,13 +2765,12 @@ static void preview_netlist(App *app, NetlistPreview preview, const char *import
         return;
     }
     for (int i = 0; i < steps; i++) {
-        if (!simulation_step(sim)) {
+        if (!simulation_advance_sample(sim, (i + 1) * sim->time_step, &power)) {
             free(record);
             simulation_pause(sim);
             ui_set_status(ui, simulation_get_error(sim));
             return;
         }
-        simulation_record_bjt_power(sim, &power);
         netlist_sample_bridges(&bridges);
         record[i] = sim->time;
         for (int p = 0; p < probes; p++)
@@ -2811,6 +2810,7 @@ static void preview_netlist(App *app, NetlistPreview preview, const char *import
     bool coarse = netlist_edge_warning(app->circuit, span / steps, edge, sizeof edge);
     sim->preview_coarse = ui->preview_summary.coarse = coarse;
     ui->preview_summary.unconverged_steps = sim->unconverged_steps;
+    ui->preview_summary.accuracy_limited_steps = sim->accuracy_limited_steps;
     snprintf(ui->preview_summary.note, sizeof ui->preview_summary.note, "%s",
              import_warning ? import_warning : "");
     ui->preview_summary.overload[0] = 0;

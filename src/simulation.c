@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include <float.h>
 #include <stdio.h>
 #include "simulation.h"
 #include "sketch.h"
@@ -24,16 +25,35 @@ int g_subcircuit_internal_node_offset = 0;
    the matrix too small, and indices past the end were dropped by the bounds check in
    matrix_add: those nodes silently behaved like ground, so a capacitor model nested twice read
    as a short (0.026 ohm where two 100 nF in parallel should be 7.96). */
+/* Trial solves and flow probes must never spend the fuse's energy budget. */
+static void advance_fuse(Component *p, const Vector *now, int a, int b, double dt, double end) {
+    if (p->props.fuse.blown) { p->props.fuse.current = 0; return; }
+    double v = (a > 0 ? vector_get(now, a-1) : 0) - (b > 0 ? vector_get(now, b-1) : 0);
+    double amps = fabs(v / p->props.fuse.resistance);
+    p->props.fuse.current = amps;
+    if (amps <= p->props.fuse.rating) {
+        if (!p->props.fuse.ideal) p->props.fuse.i2t_accumulated *= exp(-.1 * dt);
+        return;
+    }
+    if (!p->props.fuse.ideal) {
+        p->props.fuse.i2t_accumulated += amps * amps * dt;
+        if (p->props.fuse.i2t_accumulated < p->props.fuse.i2t) return;
+    }
+    p->props.fuse.blown = true;
+    p->props.fuse.blow_time = end;
+}
+
 /* Advance the capacitors inside a block - and inside any block nested in it. Without the
    recursion a nested capacitor's stored voltage stays at zero, its companion source with it,
    and the part behaves as a near short: a vendor capacitor model instantiated twice measured
    0.09 ohm where two 100 nF in parallel should be 7.96. */
-static void subcircuit_advance_caps(Component *blk, Vector *now, Vector *prev, double dt) {
+static void subcircuit_advance_storage(Component *blk, Vector *now, Vector *prev, double dt, double end) {
     Component *inner = NULL;
     int n = component_subcircuit_instance(blk, &inner);
     for (int i = 0; i < n; i++) {
         Component *comp = &inner[i];
-        if (comp->type == COMP_SUBCIRCUIT) { subcircuit_advance_caps(comp, now, prev, dt); continue; }
+        if (comp->type == COMP_SUBCIRCUIT) { subcircuit_advance_storage(comp, now, prev, dt, end); continue; }
+        if (comp->type == COMP_FUSE) advance_fuse(comp, now, comp->node_ids[0], comp->node_ids[1], dt, end);
         if (comp->type != COMP_CAPACITOR && comp->type != COMP_CAPACITOR_ELEC) continue;
         int n0 = comp->node_ids[0], n1 = comp->node_ids[1];
         double vn = ((n0 > 0) ? vector_get(now, n0 - 1) : 0) - ((n1 > 0) ? vector_get(now, n1 - 1) : 0);
@@ -51,7 +71,7 @@ static void subcircuit_advance_caps(Component *blk, Vector *now, Vector *prev, d
    has been advanced - reproduces the stamp that actually happened.
 
    It has to reach inside subcircuit blocks. A block's internal parts live on its own instance
-   array, not on circuit->components, and subcircuit_advance_caps advances their cap_vc and
+   array, not on circuit->components, and subcircuit_advance_storage advances their cap_vc and
    trap_i_prev every accepted step. Snapshotting only the top level left those internals with
    cap_vc_solve = 0 for ever, so a charged capacitor inside a user block was re-stamped as though
    it were empty: a block's reported pin current came out 94x wrong on a 5 mA circuit. That was a
@@ -61,6 +81,7 @@ static void snapshot_companion_state(Component *comp) {
     if (!comp) return;
     comp->trap_i_solve = comp->trap_i_prev;
     comp->cap_vc_solve = comp->cap_vc;
+    if (comp->type == COMP_FUSE) comp->fuse_open_solve = comp->props.fuse.blown;
     if (comp->type == COMP_DC_MOTOR) {
         comp->state_w_solve = comp->props.dc_motor.omega;
         comp->state_i_solve = comp->props.dc_motor.current;
@@ -144,15 +165,14 @@ Simulation *simulation_create(Circuit *circuit) {
     sim->history_target_span = 0.1;  // until the scope says otherwise
     sim->speed = 1.0;
 
-    // Initialize adaptive time-stepping (disabled by default - needs more tuning)
-    sim->adaptive_enabled = false;
+    sim->adaptive_enabled = circuit && circuit->adaptive_capture;
     sim->dt_target = DEFAULT_TIME_STEP;
     sim->dt_actual = DEFAULT_TIME_STEP;
     sim->error_estimate = 0.0;
     sim->step_rejections = 0;
     sim->total_step_rejections = 0;
     sim->adaptive_factor = 1.0;
-    sim->saved_solution = NULL;
+    sim->min_accepted_dt = INFINITY;
 
     return sim;
 }
@@ -335,15 +355,15 @@ void simulation_free(Simulation *sim) {
     if (sim->prev_solution) {
         vector_free(sim->prev_solution);
     }
-    if (sim->saved_solution) {
-        vector_free(sim->saved_solution);
-    }
+    if (sim->prev_step_solution) vector_free(sim->prev_step_solution);
+    if (sim->last_linearization) vector_free(sim->last_linearization);
     for (int i = 0; i < sim->mcu_count; i++) sketch_free((Sketch *)sim->mcu[i].sketch);
 
     free(sim);
 }
 
 void simulation_start(Simulation *sim) {
+    if (sim && sim->circuit && !sim->adaptive_override) sim->adaptive_enabled = sim->circuit->adaptive_capture;
     if (sim) { sim->retune_countdown = 600; sim->retune_done = 0; sim->retune_looks = 0; }
     if (sim) {
         sim->state = SIM_RUNNING;
@@ -381,10 +401,8 @@ void simulation_reset(Simulation *sim) {
         if (sim->last_linearization) vector_free(sim->last_linearization);
         sim->last_linearization = NULL;
     }
-    if (sim->saved_solution) {
-        vector_free(sim->saved_solution);
-        sim->saved_solution = NULL;
-    }
+    sim->integration_steps = sim->accuracy_limited_steps = 0;
+    sim->min_accepted_dt = INFINITY;
 
     sim->history_count = 0;
     sim->history_start = 0;
@@ -1080,6 +1098,9 @@ bool simulation_dc_analysis(Simulation *sim) {
 
     sim->solution = solution;
     sim->prev_solution = vector_clone(solution);
+    if (sim->prev_step_solution) vector_free(sim->prev_step_solution);
+    sim->prev_step_solution = NULL;
+    sim->last_step_dt = 0;
 
     // Apply post-solve clamping as safety net
     simulation_clamp_opamps(circuit, sim->solution, 0.0);   /* operating point: no slew limit yet */
@@ -1208,6 +1229,17 @@ bool simulation_dc_analysis(Simulation *sim) {
 
 // Helper function to perform a single Newton-Raphson solve iteration
 // Returns the new solution vector, or NULL on failure
+/* Reactive companions solve for the end of the step. Keep the start
+   time for devices such as delay lines that already advance it. */
+static double source_time(const Simulation *sim, const Component *p, double t, double dt) {
+    if (!sim->adaptive_enabled) return t;
+    switch (p->type) {
+        case COMP_PULSE_SOURCE: case COMP_PULSE_CURRENT: case COMP_PWL_SOURCE:
+        case COMP_AC_VOLTAGE: case COMP_AC_CURRENT: return t + dt;
+        default: return t;
+    }
+}
+
 static Vector *simulation_solve_step(Simulation *sim, double dt) {
     Circuit *circuit = sim->circuit;
     int num_nodes = circuit->num_matrix_nodes;
@@ -1221,6 +1253,7 @@ static Vector *simulation_solve_step(Simulation *sim, double dt) {
     for (int i = 0; i < circuit->num_components; i++) {
         circuit->components[i]->sat_last_rail = 0;
         circuit->components[i]->sat_flips = 0;
+        circuit->components[i]->slew_latch = 0;
     }
 
     int limit = MAX_ITERATIONS;
@@ -1253,7 +1286,7 @@ static Vector *simulation_solve_step(Simulation *sim, double dt) {
         for (int i = 0; i < circuit->num_components; i++) {
             component_stamp(circuit->components[i], A, b,
                            circuit->node_map, num_nodes,
-                           sim->time, current_solution, dt);
+                           source_time(sim, circuit->components[i], sim->time, dt), current_solution, dt);
         }
 
         // Add GMIN (minimum conductance) from each node to ground
@@ -1316,7 +1349,8 @@ static Vector *simulation_solve_step(Simulation *sim, double dt) {
            of the root. Give small stalled steps one bounded pass at
            half relaxation. Judge convergence on the full correction,
            and only ever return an undamped final linear solve. */
-        if (iter + 1 == MAX_ITERATIONS && max_diff < 1e-3) limit = 2 * MAX_ITERATIONS;
+        if (iter + 1 == MAX_ITERATIONS && (max_diff < 1e-3 || sim->adaptive_enabled))
+            limit = 2 * MAX_ITERATIONS;
         if (iter + 1 >= MAX_ITERATIONS && iter + 1 < limit) {
             for (int i = 0; i < matrix_size; ++i)
                 current_solution->data[i] = 0.5 * (current_solution->data[i] + sim->last_linearization->data[i]);
@@ -1330,29 +1364,71 @@ static Vector *simulation_solve_step(Simulation *sim, double dt) {
 }
 
 // Estimate the local truncation error based on change in solution
-// Returns the maximum relative change across all node voltages
-static double simulation_estimate_error(Simulation *sim, Vector *new_solution) {
-    if (!sim->prev_solution || !new_solution) return 0.0;
+/* Compare a trial voltage with the line through the last two accepted
+   points. Scale the second divided difference to the proposed interval.
+   A steady ramp and a zero crossing need no special treatment. */
+static double simulation_estimate_error(const Simulation *sim, const Vector *trial, double dt) {
+    if (!sim->prev_step_solution || !(sim->last_step_dt > 0)) return 0;
+    double worst = 0, ratio = dt / sim->last_step_dt;
+    for (int i = 0; i < sim->circuit->num_matrix_nodes; ++i) {
+        double a = sim->prev_step_solution->data[i], b = sim->solution->data[i], c = trial->data[i];
+        double scale = 1e-3 + 0.005 * fmax(fabs(b), fabs(c));
+        double err = fabs((c - b) - ratio * (b - a)) * dt / (dt + sim->last_step_dt);
+        worst = fmax(worst, err / scale);
+    }
+    return worst;
+}
 
-    int matrix_size = sim->solution_size;
-    double max_rel_change = 0.0;
-
-    for (int i = 0; i < matrix_size; i++) {
-        double old_val = vector_get(sim->prev_solution, i);
-        double new_val = vector_get(new_solution, i);
-        double change = fabs(new_val - old_val);
-
-        // Use relative error with a minimum reference to avoid division by near-zero
-        double ref = fmax(fabs(old_val), fabs(new_val));
-        if (ref < 1e-6) ref = 1e-6;  // Minimum reference voltage of 1µV
-
-        double rel_change = change / ref;
-        if (rel_change > max_rel_change) {
-            max_rel_change = rel_change;
+/* Stop at the next change of slope even when an entire pulse fits
+   between output samples. Resolve the ramp itself with smaller steps.
+   Ignore a boundary already reached to within roundoff. */
+static double adaptive_step_limit(const Simulation *sim, double limit) {
+    double now = sim->time;
+    double eps = fmax(1e-6 * MIN_TIME_STEP, 16 * DBL_EPSILON * fabs(now));
+    for (int i = 0; i < sim->circuit->num_components; ++i) {
+        const Component *p = sim->circuit->components[i];
+        if (p->type == COMP_PULSE_SOURCE || p->type == COMP_PULSE_CURRENT) {
+            double period = p->props.pulse_source.period;
+            if (!(period > 0) || p->props.pulse_source.v_high == p->props.pulse_source.v_low) continue;
+            double t = now - p->props.pulse_source.delay;
+            if (t < -eps) { limit = fmin(limit, -t); continue; }
+            t = fmod(fmax(0, t), period);
+            if (period - t <= eps) t = 0;
+            double rise = fmax(0, p->props.pulse_source.rise_time);
+            double fall = fmax(0, p->props.pulse_source.fall_time);
+            double width = p->props.pulse_source.pulse_width;
+            if (p->type == COMP_PULSE_CURRENT || p->props.pulse_source.spice_timing) width += rise;
+            else {
+                rise = fmin(rise, width * .5);
+                if (period > width) fall = fmin(fall, (period - width) * .5);
+            }
+            limit = fmin(limit, period - t);
+            if (t + eps < rise) limit = fmin(limit, fmin(rise - t, rise / 24));
+            else if (t + eps < width) limit = fmin(limit, width - t);
+            else if (t + eps < width + fall) limit = fmin(limit, fmin(width + fall - t, fall / 24));
+        } else if (p->type == COMP_PWL_SOURCE) {
+            int n = p->props.pwl_source.num_points;
+            double t = now;
+            if (n > 1 && p->props.pwl_source.repeat) {
+                double period = p->props.pwl_source.repeat_period;
+                if (period <= 0) period = p->props.pwl_source.times[n-1];
+                if (period > 0) {
+                    t = fmod(t, period);
+                    if (period - t <= eps) t = 0;
+                    limit = fmin(limit, period - t);
+                }
+            }
+            for (int j = 0; j < n; ++j) {
+                double next = p->props.pwl_source.times[j];
+                if (next <= t + eps) continue;
+                limit = fmin(limit, next - t);
+                if (j && p->props.pwl_source.values[j] != p->props.pwl_source.values[j-1])
+                    limit = fmin(limit, (next - p->props.pwl_source.times[j-1]) / 24);
+                break;
+            }
         }
     }
-
-    return max_rel_change;
+    return fmax(MIN_TIME_STEP, limit);
 }
 
 static const double bjt_power_rating = 0.625;  // Small-signal TO-92 assumption
@@ -1670,9 +1746,12 @@ static void simulation_clamp_opamps(Circuit *circuit, Vector *solution, double d
 
         /* The slew-rate limit lives in the stamp (opamp_slew_pin), so the solved node and its
            branch currents stay consistent; here we only carry the output forward. */
-        if (clamped_value != v_out_var) vector_set(solution, out_idx - 1, clamped_value);
+        /* A finite-output-resistance driver has already limited its internal
+           source. Never overwrite a pin driven by another branch. */
+        if (clamped_value != v_out_var && (comp->props.opamp.ideal || comp->props.opamp.r_out <= 0))
+            vector_set(solution, out_idx - 1, clamped_value);
         comp->props.opamp.prev_output = clamped_value;   // one update per accepted solve; the stamp slews from it
-        comp->slew_latch = 0;                            // the next step decides afresh
+        // Keep the slew decision for readback until the next solve.
     }
 }
 
@@ -1829,7 +1908,8 @@ void simulation_compute_terminal_currents(Simulation *sim) {
         Vector *lin = (sim->last_linearization && sim->last_linearization->size == M)
                       ? sim->last_linearization : sim->solution;
         g_stamp_read_only = true;    /* reading a current out, not advancing the circuit */
-        component_stamp(comp, A, b, circuit->node_map, num_nodes, stamp_time, lin, dt);   /* the accepted step was stamped before time advanced */
+        double when = sim->prev_step_solution ? source_time(sim, comp, stamp_time, dt) : 0;
+        component_stamp(comp, A, b, circuit->node_map, num_nodes, when, lin, dt);
         g_stamp_read_only = false;
 
         int ground_t = -1, ground_count = 0; double sum = 0.0;
@@ -1876,7 +1956,24 @@ void simulation_update_flow_display(Simulation *sim) {
 }
 
 bool simulation_step(Simulation *sim) {
-    if (!sim || !sim->circuit) return false;
+    if (!sim) return false;
+    return simulation_advance_sample(sim, sim->time + sim->time_step, NULL);
+}
+
+bool simulation_advance_sample(Simulation *sim, double end, BjtPowerWindow *power) {
+    if (!sim || !(end > sim->time)) return false;
+    sim->step_rejections = 0;
+    for (int i = 0; i < MAX_INTERVAL_STEPS; ++i) {
+        if (!simulation_step_toward(sim, end)) return false;
+        if (power) simulation_record_bjt_power(sim, power);
+        if (!sim->adaptive_enabled || sim->time >= end) return true;
+    }
+    simulation_set_error(sim, "Adaptive step budget exceeded. Reduce the sampling interval.");
+    return false;
+}
+
+bool simulation_step_toward(Simulation *sim, double deadline) {
+    if (!sim || !sim->circuit || !(deadline > sim->time)) return false;
     if (sim->preview) simulation_clear_preview(sim);
 
     Circuit *circuit = sim->circuit;
@@ -1898,88 +1995,50 @@ bool simulation_step(Simulation *sim) {
         sim->dt_actual = sim->time_step;
     }
 
-    // Reset per-frame rejection counter
-    sim->step_rejections = 0;
-
-    // Current time step to try
-    double dt = sim->adaptive_enabled ? sim->dt_actual : sim->time_step;
+    double remaining = deadline - sim->time;
+    double dt = sim->time_step;
+    if (sim->adaptive_enabled) {
+        double limit = adaptive_step_limit(sim, fmin(dt, sim->dt_actual));
+        dt = fmin(limit, remaining);
+        /* Avoid leaving a sliver below the supported time resolution. */
+        if (remaining - dt <= 16 * DBL_EPSILON * fabs(deadline)) dt = remaining;
+        else if (remaining - dt < MIN_TIME_STEP)
+            dt = remaining >= 2 * MIN_TIME_STEP ? remaining * .5 : remaining;
+    }
     double dt_new = dt;
-
-    // Maximum retries to prevent infinite loops
-    int max_retries = 10;
     int retries = 0;
-
-    while (retries < max_retries) {
-        // Save the current solution in case we need to reject this step
-        if (sim->saved_solution) {
-            vector_free(sim->saved_solution);
-        }
-        sim->saved_solution = vector_clone(sim->solution);
-
-        // Attempt a solve with current dt
-        g_stamp_prev_step = sim->solution;   // memory terms: previous accepted step
+    for (;;) {
+        /* The trial solver owns a separate vector. The accepted solution
+           and storage history are advanced only after the step passes. */
+        g_stamp_prev_step = sim->solution;
         Vector *trial_solution = simulation_solve_step(sim, dt);
         g_stamp_prev_step = NULL;
-
-        if (!trial_solution) {
-            // Solver failed - halve dt and retry
-            if (sim->adaptive_enabled) {
-                dt *= ADAPTIVE_MIN_FACTOR;
-                dt = fmax(dt, MIN_TIME_STEP);
-                retries++;
-                sim->step_rejections++;
-                sim->total_step_rejections++;
-                continue;
-            } else {
-                simulation_set_error(sim, "Matrix solver failed");
-                return false;
-            }
-        }
-
-        // Estimate error from solution change
-        double error = simulation_estimate_error(sim, trial_solution);
+        double error = sim->adaptive_enabled && trial_solution ?
+                       simulation_estimate_error(sim, trial_solution, dt) : 0;
         sim->error_estimate = error;
-
+        bool unstable = !trial_solution || !sim->converged;
+        if (sim->adaptive_enabled && (unstable || error > 1) &&
+            dt >= 2 * MIN_TIME_STEP && retries < 16) {
+            if (trial_solution) vector_free(trial_solution);
+            double shrink = unstable ? .5 : fmax(.2, .8 / sqrt(error));
+            dt = fmax(MIN_TIME_STEP, fmin(remaining - MIN_TIME_STEP, dt * shrink));
+            retries++;
+            sim->step_rejections++;
+            sim->total_step_rejections++;
+            continue;
+        }
+        if (!trial_solution) {
+            simulation_set_error(sim, "Matrix solver failed");
+            return false;
+        }
         if (sim->adaptive_enabled) {
-            if (error > ADAPTIVE_ERROR_TOL) {
-                // Error too large - reject step, halve dt, and retry
-                vector_free(trial_solution);
-
-                // Restore the saved solution
-                vector_free(sim->solution);
-                sim->solution = vector_clone(sim->saved_solution);
-
-                // Reduce time step
-                double factor = ADAPTIVE_SAFETY_FACTOR * sqrt(ADAPTIVE_ERROR_TOL / error);
-                factor = fmax(factor, ADAPTIVE_MIN_FACTOR);
-                dt *= factor;
-                dt = fmax(dt, MIN_TIME_STEP);
-
-                retries++;
-                sim->step_rejections++;
-                sim->total_step_rejections++;
-                continue;
-            }
-
-            // Step accepted - compute new dt for next step
-            if (error < ADAPTIVE_STEADY_THRESHOLD) {
-                // Circuit is very steady - increase dt gradually
-                dt_new = dt * ADAPTIVE_MAX_FACTOR;
-            } else if (error < ADAPTIVE_ERROR_TOL * 0.5) {
-                // Error is comfortably below tolerance - increase dt
-                double factor = ADAPTIVE_SAFETY_FACTOR * sqrt(ADAPTIVE_ERROR_TOL / error);
-                factor = fmin(factor, ADAPTIVE_MAX_FACTOR);
-                dt_new = dt * factor;
-            } else {
-                // Error is close to tolerance - keep dt similar
-                dt_new = dt;
-            }
-
-            // Clamp to valid range
-            dt_new = fmax(dt_new, MIN_TIME_STEP);
-            dt_new = fmin(dt_new, MAX_TIME_STEP);
-            // Don't exceed the target/nominal time step by too much
-            dt_new = fmin(dt_new, sim->dt_target * ADAPTIVE_MAX_FACTOR * 2.0);
+            if (error > 1) ++sim->accuracy_limited_steps;
+            double growth = error < .01 ? 2.0 : CLAMP(.9 / sqrt(error), .5, 2.0);
+            double proposal = dt * growth;
+            /* A short last step just to meet the output clock is not
+               evidence of a fast circuit. Preserve the useful step size. */
+            if (error < .25 && dt == remaining && !retries) proposal = fmax(proposal, sim->dt_actual);
+            dt_new = CLAMP(proposal, MIN_TIME_STEP, sim->time_step);
         }
 
         /* An unloaded pulse can start at zero and pass the DC check. Test
@@ -2196,8 +2255,14 @@ bool simulation_step(Simulation *sim) {
            Components inside a subcircuit are advanced the same way - their state lives on the
            block's own copies, and without this pass an internal capacitor never charges. Their
            node_ids already hold matrix indices, so they skip the node_map. */
-        for (int sub = 0; sub < circuit->num_components; sub++)
-            subcircuit_advance_caps(circuit->components[sub], sim->solution, sim->prev_step_solution, dt);
+        for (int sub = 0; sub < circuit->num_components; sub++) {
+            Component *p = circuit->components[sub];
+            if (p->type == COMP_FUSE && p->node_ids[0] >= 0 && p->node_ids[1] >= 0)
+                advance_fuse(p, sim->solution, circuit->node_map[p->node_ids[0]],
+                             circuit->node_map[p->node_ids[1]], dt, sim->time + dt);
+            if (p->type == COMP_SUBCIRCUIT)
+                subcircuit_advance_storage(p, sim->solution, sim->prev_step_solution, dt, sim->time + dt);
+        }
 
         /* Delay line: record what each end launched into the cable this step. The far end
            will read it back one propagation delay from now, which is the whole model - so this
@@ -2274,10 +2339,8 @@ bool simulation_step(Simulation *sim) {
         break;
     }
 
-    if (retries >= max_retries) {
-        simulation_set_error(sim, "Adaptive stepping: too many retries");
-        return false;
-    }
+    ++sim->integration_steps;
+    sim->min_accepted_dt = fmin(sim->min_accepted_dt, dt);
 
     // Update for next step
     if (sim->prev_solution) vector_free(sim->prev_solution);
@@ -2294,7 +2357,8 @@ bool simulation_step(Simulation *sim) {
         sim->adaptive_factor = 1.0;
     }
 
-    sim->time += dt;
+    bool inside = sim->adaptive_enabled && dt < remaining;
+    sim->time = sim->adaptive_enabled && !inside ? deadline : sim->time + dt;
 
     // Update circuit voltages and meter readings (wire flow display is refreshed per frame)
     circuit_update_voltages(circuit, sim->solution);
@@ -2326,6 +2390,8 @@ bool simulation_step(Simulation *sim) {
     logic_propagate(circuit, sim->time, dt);
     // 3. DAC: Drive logic outputs to analog nodes
     logic_drive_outputs(sim, circuit);
+
+    if (inside) return true;  // History and FFTs stay on the requested sample clock.
 
     // History decimation: keep MAX_HISTORY samples spanning what the scope wants to show
     // (sim->history_target_span), but never fewer than ~20 samples per cycle of the fastest
@@ -2419,6 +2485,7 @@ void simulation_set_time_step(Simulation *sim, double dt) {
 // Adaptive time-stepping control
 void simulation_enable_adaptive(Simulation *sim, bool enable) {
     if (sim) {
+        sim->adaptive_override = true;
         sim->adaptive_enabled = enable;
         if (!enable) {
             // Reset to fixed stepping

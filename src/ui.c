@@ -1586,6 +1586,8 @@ static int preview_properties(const UIState *ui, SDL_Renderer *r, int x, int y, 
                  ui->preview_summary.unconverged_steps);
         y = preview_lines(r, warning, x, y, width);
     }
+    if (ui->preview_summary.accuracy_limited_steps)
+        y = preview_lines(r, "Step size limit reached. Check fast peaks.", x, y, width);
     y = preview_lines(r, ui->preview_summary.overload, x, y, width);
     y = preview_lines(r, ui->preview_summary.bridge, x, y, width);
     y = preview_lines(r, ui->preview_summary.note, x, y, width);
@@ -4017,7 +4019,8 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                     ui_draw_text(renderer, "Gate C:", x + 10, prop_y + 2);
                     SDL_SetRenderDrawColor(renderer, 0x00, 0xd9, 0xff, 0xff);
                     ui_draw_text(renderer, selected->props.mosfet.external_gate_caps ?
-                                 "[External only]" : selected->props.mosfet.fixed_gate_caps ?
+                                 "[External only]" : selected->props.mosfet.vgd > 0 ?
+                                 "[Nonlinear Cgd]" : selected->props.mosfet.fixed_gate_caps ?
                                  "[Fixed Cgs/Cgd]" : "[Include model]", x + 100, prop_y + 2);
                     (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
                     (*ui_prop_slot(ui)).prop_type = PROP_MOS_GATE_CAPS;
@@ -4033,7 +4036,8 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                         char gs[24], gd[24];
                         format_engineering(selected->props.mosfet.cgs, "F", gs, sizeof gs);
                         format_engineering(selected->props.mosfet.cgd, "F", gd, sizeof gd);
-                        snprintf(buf, sizeof buf, "Cgs %s  Cgd %s", gs, gd);
+                        snprintf(buf, sizeof buf, selected->props.mosfet.vgd > 0 ?
+                                 "Cgs %s  Cgd min %s" : "Cgs %s  Cgd %s", gs, gd);
                     } else {
                         snprintf(buf, sizeof buf, "Gamma %.2f  Phi %.2fV", selected->props.mosfet.gamma, selected->props.mosfet.phi);
                     }

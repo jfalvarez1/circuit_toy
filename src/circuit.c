@@ -69,6 +69,7 @@ static void undo_action_release(UndoAction *a) {
 
 void circuit_clear(Circuit *circuit) {
     if (!circuit) return;
+    circuit->adaptive_capture = false;
 
     // Free all components
     for (int i = 0; i < circuit->num_components; i++) {

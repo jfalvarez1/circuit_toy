@@ -2186,6 +2186,10 @@ static void part_2n3906(Component *c) {
 static void part_1n4148(Component *c) {
     c->props.diode.is = 2.52e-9;      /* the standard 1N4148 SPICE model */
     c->props.diode.n = 1.752;
+    c->props.diode.cjo = 4e-12;
+    c->props.diode.vj = 1;
+    c->props.diode.grading = .4;
+    c->props.diode.tt = 20e-9;
     c->props.diode.bv = 100.0;        /* V_R 100 V */
     c->props.diode.ideal = false;     /* Shockley: the soft knee is the whole point of this part */
 }
@@ -3450,7 +3454,11 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
         matrix_add(A, out_idx-1, volt_idx, 1.0);
     }
 
-    double prev = comp->props.opamp.prev_output;
+    /* Slew and rail limits constrain the internal drive. Even when
+       clamped, the external pin still sees the output resistance. */
+    double rout = fmax(0, comp->props.opamp.r_out);
+    double prev = trans && out_idx > 0 ? vector_get(g_stamp_prev_step, out_idx-1) : 0;
+    if (trans) prev -= rout * vector_get(g_stamp_prev_step, volt_idx);
     double k = trans ? (gain / (2.0 * M_PI * gbw)) / dt : 0.0;    /* tau / dt */
     double sr = trans ? comp->props.opamp.slew_rate : 0.0;
     double hi = 1e30, lo = -1e30;
@@ -3490,24 +3498,24 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
     if (!trans && prev_solution && out_idx > 0 && vmax > vmin) {
         double vp = plus_idx > 0 ? vector_get(prev_solution, plus_idx-1) : 0;
         double vm = minus_idx > 0 ? vector_get(prev_solution, minus_idx-1) : 0;
-        double vo = vector_get(prev_solution, out_idx-1);
+        double vo = vector_get(prev_solution, out_idx-1) - rout * vector_get(prev_solution, volt_idx);
         double command = gain * (vp - vm + comp->props.opamp.voffset) + 0.5 * acm * (vp + vm);
         if ((vo >= vmax - 1e-8 && command > vmax) || (vo <= vmin + 1e-8 && command < vmin)) {
+            matrix_add(A, volt_idx, volt_idx, -rout);
             vector_add(b, volt_idx, command > vmax ? vmax : vmin);
             return true;
         }
     }
-    if (trans && !comp->slew_latch && prev_solution && out_idx > 0) {
-        double vo_it = vector_get(prev_solution, out_idx-1);
+    if (trans && !g_stamp_read_only && !comp->slew_latch && prev_solution && out_idx > 0) {
+        double vo_it = vector_get(prev_solution, out_idx-1) - rout * vector_get(prev_solution, volt_idx);
         if (vo_it > hi) comp->slew_latch = 1;
         else if (vo_it < lo) comp->slew_latch = -1;
     }
     if (trans && comp->slew_latch) {
+        matrix_add(A, volt_idx, volt_idx, -rout);
         vector_add(b, volt_idx, comp->slew_latch > 0 ? hi : lo);   /* on the limit, and no further */
         return true;
     }
-    double rout = comp->props.opamp.r_out;
-    if (trans && rout > 0) prev -= rout * vector_get(g_stamp_prev_step, volt_idx);
     double history = 0;
     /* At least two steps per unity-feedback time constant. Read both
        endpoints from accepted state, never the previous Newton iterate. */
@@ -3566,8 +3574,10 @@ static bool opamp_stamp_output(Component *comp, Matrix *A, Vector *b, Vector *pr
         // region). After two flips fall back to the linear stamp for this solve, which
         // Newton can then converge on.
         int rail_sign = saturated ? ((rail == vmax) ? 1 : -1) : 0;
-        if (rail_sign != 0 && comp->sat_last_rail != 0 && rail_sign != comp->sat_last_rail) comp->sat_flips++;
-        comp->sat_last_rail = rail_sign;
+        if (!g_stamp_read_only) {
+            if (rail_sign != 0 && comp->sat_last_rail != 0 && rail_sign != comp->sat_last_rail) comp->sat_flips++;
+            comp->sat_last_rail = rail_sign;
+        }
         if (comp->sat_flips >= 2) { saturated = false; forced_linear = true; }
     }
 
@@ -3822,7 +3832,34 @@ static void stamp_junction_cap(Component *comp, Matrix *A, Vector *b, const int 
     if (n[1] > 0) vector_add(b, n[1] - 1, -Ieq);
 }
 
-/* For a transistor's diffusion charge, Q = transit time * junction
+/* Use the derivative for Newton and the charge difference for current.
+   The normalized voltage is sign times the physical branch voltage. */
+static void stamp_charge(Matrix *A, Vector *b, const int *n, double dt, double sign,
+                         double v, double cap, double dq) {
+    double g = cap / dt;
+    double rhs = sign * (g * v - dq / dt);
+    STAMP_CONDUCTANCE(n[0], n[1], g);
+    if (n[0] > 0) vector_add(b, n[0]-1, rhs);
+    if (n[1] > 0) vector_add(b, n[1]-1, -rhs);
+}
+
+/* Cgd falls from c0 at zero bias toward cmin in reverse bias.
+   Integrating C = cmin + (c0-cmin)/(1-v/scale)^2 gives a continuous
+   charge and derivative at zero. Above zero, C stays at c0. */
+static void stamp_miller(Matrix *A, Vector *b, const int *n, double dt, double sign,
+                         double v, double cmin, double c0, double scale) {
+    if (!g_stamp_prev_step) return;
+    double gate = n[0] > 0 ? vector_get(g_stamp_prev_step, n[0]-1) : 0;
+    double drain = n[1] > 0 ? vector_get(g_stamp_prev_step, n[1]-1) : 0;
+    double prev = sign * (gate - drain);
+    double u = 1 / (1 + fmax(0, -v) / scale);
+    double old = 1 / (1 + fmax(0, -prev) / scale);
+    double q = v * (cmin + (c0-cmin) * u);
+    double q0 = prev * (cmin + (c0-cmin) * old);
+    stamp_charge(A, b, n, dt, sign, v, cmin + (c0-cmin)*u*u, q - q0);
+}
+
+/* For a PN junction's diffusion charge, Q = transit time * junction
    current. Linearize (Q(v) - Q(previous))/dt. Replacing this by
    C(v)*(v - previous)/dt creates charge on large steps into saturation,
    especially on the collector junction with its long reverse transit time. */
@@ -3835,11 +3872,7 @@ static void stamp_diffusion(Matrix *A, Vector *b, const int *n, double transit,
     double lim = 40 + fmax(0, log(1e-14 / is));
     double q0 = transit * is * exp(fmin(prev / nvt, lim));
     double q = transit * is * exp(fmin(v / nvt, lim));
-    double g = q / (nvt * dt);
-    double rhs = sign * (g * v - (q - q0) / dt);
-    STAMP_CONDUCTANCE(n[0], n[1], g);
-    if (n[0] > 0) vector_add(b, n[0]-1, rhs);
-    if (n[1] > 0) vector_add(b, n[1]-1, -rhs);
+    stamp_charge(A, b, n, dt, sign, v, q / nvt, q - q0);
 }
 
 /* Integrate Cj0/(1 - v/Vj)^m from zero bias. Continue C along its
@@ -3870,11 +3903,7 @@ static double stamp_depletion(Matrix *A, Vector *b, const int *n, double dt, dou
         double a = n[0] > 0 ? vector_get(g_stamp_prev_step, n[0]-1) : 0;
         double k = n[1] > 0 ? vector_get(g_stamp_prev_step, n[1]-1) : 0;
         double q0 = junction_charge(cj0, vj, m, sign * (a - k), NULL);
-        double g = cap / dt;
-        double rhs = sign * (g * v - (q - q0) / dt);
-        STAMP_CONDUCTANCE(n[0], n[1], g);
-        if (n[0] > 0) vector_add(b, n[0]-1, rhs);
-        if (n[1] > 0) vector_add(b, n[1]-1, -rhs);
+        stamp_charge(A, b, n, dt, sign, v, cap, q - q0);
     }
     return cap;
 }
@@ -4160,7 +4189,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             double Is = comp->props.diode.is;
             // Calculate thermal voltage from global environment temperature
             // Vt = k*T/q where k/q = 8.617e-5 V/K
-            double Vt = 8.617e-5 * (g_environment.temperature + 273.15);
+            double Vt = 8.617333262e-5 * (g_environment.temperature + 273.15);
             double nn = comp->props.diode.n;
             double nVt = nn * Vt;
 
@@ -4186,7 +4215,12 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             STAMP_CONDUCTANCE(n[0], n[1], Gd);
             if (n[0] > 0) vector_add(b, n[0]-1, -Ieq);
             if (n[1] > 0) vector_add(b, n[1]-1, Ieq);
-            stamp_junction_cap(comp, A, b, n, comp->props.diode.cjo, dt);
+            stamp_diffusion(A, b, n, comp->props.diode.tt, dt, 1, Vd, nVt, Is);
+            if (comp->props.diode.vj > 0)
+                stamp_depletion(A, b, n, dt, 1, v1_raw - v2_raw, comp->props.diode.cjo,
+                                comp->props.diode.vj, comp->props.diode.grading);
+            else
+                stamp_junction_cap(comp, A, b, n, comp->props.diode.cjo, dt);
             break;
         }
 
@@ -4360,7 +4394,8 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                    own it lets a forward junction jump 0.6 -> 1.03 V in one iteration, which is
                    a factor of 1.6e7 in current, and Newton rings instead of converging. */
                 Vbe = pn_limit(Vbe, comp->bjt_vbe_lin, nf * Vt, Is);
-                Vbc = pn_limit(Vbc, comp->bjt_vbc_lin, nf * Vt, Is);
+                double nr = ideal ? nf : comp->props.bjt.nr;
+                Vbc = pn_limit(Vbc, comp->bjt_vbc_lin, nr * Vt, Is);
                 if (!g_stamp_read_only && (Vbe != Vbe_raw || Vbc != Vbc_raw))
                     g_junction_limited = true;
                 comp->bjt_vbe_lin = Vbe;
@@ -4369,7 +4404,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                    voltages for the same current. Keep the same current ceiling. */
                 double limit = 40 + fmax(0, log(comp->props.bjt.is / Is));
                 Vbe = CLAMP(Vbe, -5*nf*Vt, limit*nf*Vt);
-                Vbc = CLAMP(Vbc, -5*nf*Vt, limit*nf*Vt);
+                Vbc = CLAMP(Vbc, -5*nr*Vt, limit*nr*Vt);
             }
 
             double Gbe, Gbc, Gm, Gmr, Ieq_be, Ieq_bc, Ieq_c;
@@ -4409,7 +4444,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 double Ibe_main = (Is / bf) * (expBE - 1);
                 double Ibe_leak = ise * (exp(Vbe / (2 * nf * Vt)) - 1);  // Low-level injection
                 double Ibe = Ibe_main + Ibe_leak;
-                Gbe = (Is / (bf * nf * Vt)) * expBE + 1e-12;
+                Gbe = (Is / (bf * nf * Vt)) * expBE + (Ibe_leak + ise) / (2 * nf * Vt) + 1e-12;
                 Ieq_be = Ibe - Gbe * Vbe;
 
                 // Reverse B-C diode
@@ -4417,7 +4452,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 double Ibc_main = (Is / br) * (expBC - 1);
                 double Ibc_leak = isc * (exp(Vbc / (2 * nr * Vt)) - 1);
                 double Ibc = Ibc_main + Ibc_leak;
-                Gbc = (Is / (br * nr * Vt)) * expBC + 1e-12;
+                Gbc = (Is / (br * nr * Vt)) * expBC + (Ibc_leak + isc) / (2 * nr * Vt) + 1e-12;
                 Ieq_bc = Ibc - Gbc * Vbc;
 
                 // Collector current with Early effect
@@ -4438,6 +4473,25 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 Gmr = -(Is / (nr * Vt)) * expBC;                     // dIc/dVbc
                 Ieq_c = Ic - Gm * Vbe - Gmr * Vbc - Go * Vce_real;
                 op_ic = Ic; op_ib = Ibe + Ibc;
+            }
+
+            /* Gummel-Poon high-injection correction on transport current.
+               Base diode currents remain unchanged. Differentiate both
+               terms of Ic/qb so AC gain uses the same roll-off as DC. */
+            double ikf = comp->props.bjt.ikf, ikr = comp->props.bjt.ikr;
+            if (ikf > 0 || ikr > 0) {
+                double nr = ideal ? nf : comp->props.bjt.nr;
+                double jf = Is * expm1(Vbe / (nf * Vt)), jr = Is * expm1(Vbc / (nr * Vt));
+                double f = ikf > 0 ? fmax(0, jf) / ikf : 0;
+                double r = ikr > 0 ? fmax(0, jr) / ikr : 0;
+                double root = sqrt(1 + 4 * (f + r)), qb = .5 * (1 + root);
+                double dqf = f > 0 ? (jf + Is) / (nf * Vt * ikf * root) : 0;
+                double dqr = r > 0 ? (jr + Is) / (nr * Vt * ikr * root) : 0;
+                op_ic /= qb;
+                Gm = (Gm - op_ic * dqf) / qb;
+                Gmr = (Gmr - op_ic * dqr) / qb;
+                Go /= qb;
+                Ieq_c = op_ic - Gm * Vbe - Gmr * Vbc - Go * Vce_real;
             }
 
             /* Which region the device is working in, by the state of its two junctions - the
@@ -4678,7 +4732,11 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 if (comp->props.mosfet.fixed_gate_caps) {
                     int gs[] = {n[0], n[2]}, gd[] = {n[0], n[1]};
                     stamp_junction_cap(comp, A, b, gs, comp->props.mosfet.cgs, dt);
-                    stamp_junction_cap(comp, A, b, gd, comp->props.mosfet.cgd, dt);
+                    if (comp->props.mosfet.vgd > 0 && comp->props.mosfet.cgd0 > comp->props.mosfet.cgd)
+                        stamp_miller(A, b, gd, dt, sign, gate - Vds_terminal, comp->props.mosfet.cgd,
+                                     comp->props.mosfet.cgd0, comp->props.mosfet.vgd);
+                    else
+                        stamp_junction_cap(comp, A, b, gd, comp->props.mosfet.cgd, dt);
                     break;
                 }
                 double cgso = comp->props.mosfet.cgso;
@@ -5099,66 +5157,9 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
         }
 
         case COMP_FUSE: {
-            // Fuse with i²t protection model
-            // When not blown: accumulate i²t energy, blow when it exceeds rating
-            // When blown: very high resistance (open circuit)
-
-            if (!comp->props.fuse.blown) {
-                // Calculate current from previous solution voltages
-                double V1 = (n[0] > 0 && prev_solution) ? vector_get(prev_solution, n[0]-1) : 0.0;
-                double V2 = (n[1] > 0 && prev_solution) ? vector_get(prev_solution, n[1]-1) : 0.0;
-                double Vdiff = V1 - V2;
-                double R = comp->props.fuse.resistance;
-                double I = Vdiff / R;
-                double I_abs = fabs(I);
-
-                // Store current for display/animation
-                comp->props.fuse.current = I_abs;
-
-                if (comp->props.fuse.ideal) {
-                    // Ideal mode: instant blow when current exceeds rating
-                    if (I_abs > comp->props.fuse.rating) {
-                        comp->props.fuse.blown = true;
-                        comp->props.fuse.blow_time = time;
-                    }
-                } else {
-                    // Realistic mode: i²t accumulation
-                    // Only accumulate when current exceeds rating (pre-arcing region)
-                    if (I_abs > comp->props.fuse.rating && !g_stamp_read_only) {
-                        /* i2t decides when the fuse blows, so it is integration state and not a
-                           readout like props.fuse.current above it. A stamp runs once per Newton
-                           iteration and once more whenever the current-flow display reads a
-                           terminal current back, so counting here scaled the accumulated energy
-                           by the iteration count - measured at exactly 2x on a DC circuit with
-                           the display on. The read-only guard is the same one the other companion
-                           state uses; the remaining per-iteration multiple is bounded by Newton
-                           and is far smaller than the decade-wide i2t spread of real fuses. */
-                        double i2t_increment = I_abs * I_abs * dt;
-                        comp->props.fuse.i2t_accumulated += i2t_increment;
-
-                        // Check if accumulated energy exceeds i²t rating
-                        if (comp->props.fuse.i2t_accumulated >= comp->props.fuse.i2t) {
-                            comp->props.fuse.blown = true;
-                            comp->props.fuse.blow_time = time;
-                        }
-                    } else {
-                        // Below rating: slowly cool down (dissipate accumulated energy)
-                        // This simulates thermal recovery when overcurrent is removed
-                        double cooling_rate = 0.1; // 10% per second
-                        comp->props.fuse.i2t_accumulated *= (1.0 - cooling_rate * dt);
-                        if (comp->props.fuse.i2t_accumulated < 0.001) {
-                            comp->props.fuse.i2t_accumulated = 0.0;
-                        }
-                    }
-                }
-            } else {
-                // Blown fuse: no current
-                comp->props.fuse.current = 0.0;
-            }
-
-            // Stamp conductance: low when intact, very high resistance when blown
-            double R = comp->props.fuse.blown ? 1e9 : comp->props.fuse.resistance;
-            double G = 1.0 / R;
+            // Heating is integrated once from the accepted solution.
+            bool open = g_stamp_read_only && g_stamp_prev_step ? comp->fuse_open_solve : comp->props.fuse.blown;
+            double G = open ? 1e-9 : 1.0 / comp->props.fuse.resistance;
             STAMP_CONDUCTANCE(n[0], n[1], G);
             break;
         }

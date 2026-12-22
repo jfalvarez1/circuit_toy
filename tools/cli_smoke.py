@@ -537,6 +537,19 @@ def c_netlist():
     scope = (got or {}).get("scope", {})
     if not 950 <= scope.get("bridge_overlap_steps", 0) <= 1050:
         return "missed simultaneous channel conduction " + str(scope)
+    # The complete pulse fits between samples 20 and 21. The capacitor
+    # retains about 0.10 V at sample 21 with edge-aware integration.
+    for fixed in (False, True):
+        rc = write("narrow.cir", "V1 in 0 PULSE(0 1 20.1n 20p 20p 200p 100n)\n"
+                   "R1 in out 1k\nC1 out 0 1p\n.scope 2u steps=2000 out\n"
+                   + (".option fixed_step\n" if fixed else "") + ".end\n")
+        got = state_of(["--netlist", rc], "narrow.json", frame=3)
+        scope = (got or {}).get("scope", {})
+        if (scope.get("solver_samples") != 2000 or scope.get("adaptive") != (not fixed)
+                or (scope.get("integration_steps", 0) > 2000) != (not fixed)
+                or not scope.get("traces")
+                or abs(scope["traces"][0]["max"] - (0 if fixed else .101)) > .008):
+            return "incorrect sub-sample pulse capture " + str(scope)
     # A stiff switch and a smoothing capacitor put very different
     # conductances in the same matrix. Check the accepted steps too.
     stiff = write("stiff.cir", "Vs vin 0 12\nVg gate 0 PULSE(0 12 0 1n 1n 50n 100n)\n"

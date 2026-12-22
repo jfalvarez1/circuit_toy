@@ -245,8 +245,12 @@ def analysis_tests(exe, path):
     amp = ("X1 in fb out REAL_OPAMP\nV1 in 0 DC -5\nR1 fb 0 10k\n"
            "R2 out fb 90k\nR3 out 0 10k\n")
     dc = run(amp, "solve")
-    check("rail-limited feedback", abs(volts(dc, "fb") + 1.35) < .001 and
-          abs(volts(dc, "out") + 13.5) < .001)
+    limit = 13.5 / (1 + 75 * (1/10000 + 1/100000))
+    check("rail-limited feedback", abs(volts(dc, "fb") + limit/10) < .0001 and
+          abs(volts(dc, "out") + limit) < .0001)
+    for sign in (1, -1):
+        loaded = f"V1 in 0 {sign}\nX1 in 0 out REAL_OPAMP ROUT=100\nR1 out 0 900\n"
+        check(f"loaded op amp rail {sign}", abs(volts(run(loaded, "solve"), "out") - sign*12.15) < .0001)
 
     def trace(source, duration, count, signal, *options):
         output = run(source, "trace-dense", duration, count, *options)
@@ -255,6 +259,45 @@ def analysis_tests(exe, path):
         lines = output.split("time (s)")[1].split("\n\n")[0].splitlines()
         col = lines[0].split().index(signal) + 1
         return [float(s.split()[col]) for s in lines[1:] if s.strip()]
+
+    for wave in ["PULSE(0 1 20.1n 20p 20p 200p 100n)", "PWL(0 0 20.1n 0 20.12n 1 20.32n 1 20.34n 0)"]:
+        rc = f"V1 in 0 {wave}\nR1 in out 1k\nC1 out 0 1p\n"
+        samples = trace(rc, "2e-6", "50", "out")
+        check("integrate between samples " + wave[:3], len(samples) == 2000 and
+              abs(samples[19]) < 1e-9 and .093 < samples[20] < .109)
+        fixed = trace(rc + ".option fixed_step\n", "2e-6", "50", "out")
+        check("fixed sampling " + wave[:3], len(fixed) == 2000 and max(fixed) < 1e-9)
+
+    # Reverse-biased junction at 3 V gives 4 pF/sqrt(1+3).
+    reverse = "V1 in 0 DC 3 AC 1\nR1 in out 1k\nD1 0 out DIODE CJO=4p VJ=1 M=.5\n"
+    response = ac(run(reverse, "ac", str(1/(2*math.pi*2e-9))))
+    check("biased junction pole", abs(response - complex(.5, -.5)) < 1e-4)
+    for tt, low, high in [(20, .60, .62), (0, -1.01, -.97)]:
+        diode = ("V1 in 0 PULSE(1 -1 40n .5n .5n 60n 150n)\nR1 in out 100\n"
+                 f"D1 out 0 1N4148 TT={tt}n\n")
+        recovery = trace(diode, "100e-9", "125", "out")
+        check(f"diode stored charge {tt}", len(recovery) == 5000 and low < recovery[2099] < high
+              and recovery[2499] < -.99)
+    for kind, sign in [("EM_NPN", 1), ("EM_PNP", -1)]:
+        for pins, r, voltage in [("c b 0", 20, 4), ("0 b c", 1000, 4.5)]:
+            # The selected drive makes Qb=2 in either direction.
+            bias = (f"V1 v 0 {5*sign}\nR1 v c {r}\nI1 0 b {sign}m\n"
+                    f"Q1 {pins} {kind} IKF=50m IKR=.5m\n")
+            check(f"{kind} gain roll-off {pins}", abs(volts(run(bias, "solve"), "c")-sign*voltage) < .0001)
+        amp = (f"V1 in 0 PULSE(0 {sign} 1u 1n 1n 50u 100u)\n"
+               "X1 in 0 out REAL_OPAMP ROUT=100\nR1 out 0 900\n")
+        y = trace(amp, "40e-6", "200", "out")
+        check(f"loaded slew and clipping {sign}", len(y) == 8000 and
+              abs(y[999] - sign*1.8) < .003 and abs(y[-1] - sign*12.15) < .0001)
+
+    for kind, sign in [("NMOS", 1), ("PMOS", -1)]:
+        bias = (f"Vd d 0 PWL(0 0 4n 0 12n {sign*8} 16n {sign*8} 24n 0)\nVg g 0 0\n"
+                f"M1 d g 0 {kind} CGS=800p CGD=40p CGD0=400p VGD=2\n")
+        ig = trace(bias, "40e-9", "50", "ig(M1)")
+        # Integral from 0 to 8 V = 8*(40+360/5) pC. Returning to
+        # zero bias must release exactly the charge that went in.
+        check(f"{kind} nonlinear Miller charge", len(ig) == 2000 and
+              abs(sum(ig[:750])*20e-12 + sign*896e-12) < 1e-15 and abs(sum(ig)*20e-12) < 1e-15)
 
     # With a 0.2 V/ns ramp, a 10 pF gate and 2 pF reverse transfer
     # draw 2 mA at G and return 0.4 mA at D before the channel turns on.
@@ -440,6 +483,14 @@ def cli_test(exe):
         ("invalid compensation", "X1 in out out REAL_OPAMP ISLEW=10u CCOMP=0\n", False),
         ("invalid charging current", "X1 in out out REAL_OPAMP ISLEW=-1u CCOMP=200p\n", False),
         ("invalid Early voltage", "Q1 c b 0 EM_2N3904 VAF=-10\n", False),
+        ("invalid gain roll-off", "Q1 c b 0 EM_NPN IKF=0\n", False),
+        ("missing Miller scale", "M1 d g 0 IRF540N CGD0=300p\n", False),
+        ("negative Miller range", "M1 d g 0 NMOS CGS=8p CGD=2p CGD0=1p VGD=2\n", False),
+        ("Miller without lumped gate", "M1 d g 0 NMOS CGD0=100p VGD=1\n", False),
+        ("negative transit time", "D1 d 0 DIODE TT=-1n\n", False),
+        ("invalid diode grading", "D1 d 0 1N4148 M=1\n", False),
+        ("invalid diode emission", "D1 d 0 DIODE N=0\n", False),
+        ("invalid diode bias", "D1 d 0 DIODE VJ=0\n", False),
         ("partial gate pair", "M1 d g 0 NMOS CGS=1p\n", False),
         ("conflicting gate models", "M1 d g 0 NMOS CGS=1p CGD=0 TOX=2n\n", False),
         ("negative CDS", "M1 d g 0 PMOS CDS=-2p\n", False),

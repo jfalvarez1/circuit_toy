@@ -3088,6 +3088,9 @@ void app_write_state(App *app, const char *path) {
                     m.time, m.pointer_volts, m.has_sample ? m.trace_volts : 0.0, m.time_div, m.volt_div);
         else fprintf(f, "null");
         fprintf(f, ", \"unconverged_steps\": %lu", app->simulation->unconverged_steps);
+        fprintf(f, ", \"adaptive\": %s, \"integration_steps\": %lu, \"step_retries\": %d, \"accuracy_limited_steps\": %lu",
+                app->simulation->adaptive_enabled ? "true" : "false", app->simulation->integration_steps,
+                app->simulation->total_step_rejections, app->simulation->accuracy_limited_steps);
         if (app->simulation->preview)
             fprintf(f, ", \"solver_samples\": %d, \"bridge_overlap_steps\": %d, \"edge_undersampled\": %s",
                     app->simulation->preview_steps, u->preview_summary.bridge_overlap_steps,

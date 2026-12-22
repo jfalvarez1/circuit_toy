@@ -105,6 +105,7 @@ typedef struct Circuit {
     // Components
     Component *components[MAX_COMPONENTS];
     int num_components;
+    bool adaptive_capture;  // Imported transient settings, reset with the drawing
     int next_component_id;
 
     // Nodes

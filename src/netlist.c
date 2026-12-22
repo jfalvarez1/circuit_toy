@@ -353,6 +353,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
     bool electrical_only = false, external_bjt_caps = false, zero_inductors = false;
     bool trapezoidal = false;
     bool cold_start = false, neutral_plates = false;
+    int adaptive = -1;
     char first_bad[64] = "";
     char first_approx[64] = "";
     /* below anything already on the sheet, so a paste does not land on top of it */
@@ -379,6 +380,10 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                 !_strnicmp(start, ".option external_bjt_caps", len)) external_bjt_caps = true;
             if (len == strlen(".option electrical_only") &&
                 !_strnicmp(start, ".option electrical_only", len)) electrical_only = true;
+            if (len == strlen(".option adaptive") &&
+                !_strnicmp(start, ".option adaptive", len)) adaptive = 1;
+            if (len == strlen(".option fixed_step") &&
+                !_strnicmp(start, ".option fixed_step", len)) adaptive = 0;
             if (len == strlen(".option cold_start") &&
                 !_strnicmp(start, ".option cold_start", len)) cold_start = true;
             if (len == strlen(".option neutral_plates") &&
@@ -413,6 +418,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         int nnodes = 0;
         bool open_drain = false, power_switch = false;
         double param = 0, gain = 0, xtal[4] = {0};
+        double rout = -1;
         switch (kind) {
             case 'R': ty = COMP_RESISTOR;  nnodes = 2; break;
             case 'C': ty = COMP_CAPACITOR; nnodes = 2; break;
@@ -463,6 +469,14 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                     nl_value(tok[5], &param) && isfinite(param) && param > 0 &&
                     nl_value(tok[6], &gain) && isfinite(gain)) {
                     ty = COMP_VCO; nnodes = 3; break;
+                }
+                if (nt >= 7 && !_stricmp(tok[4], "REAL_OPAMP") && !_stricmp(tok[nt-2], "ROUT")) {
+                    if (!nl_value(tok[nt-1], &rout) || !isfinite(rout) || rout < 0) {
+                        skipped++;
+                        if (!first_bad[0]) snprintf(first_bad, sizeof first_bad, "%s", tok[0]);
+                        continue;
+                    }
+                    nt -= 2;
                 }
                 if (nt == 5 && (!_stricmp(tok[4], "OPAMP") || !_stricmp(tok[4], "REAL_OPAMP") ||
                                 !_stricmp(tok[4], "OPAMP_5V"))) { ty = COMP_OPAMP; nnodes = 3; break; }
@@ -531,14 +545,22 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                                      strstr(model, "9540") || !_stricmp(model, "BS250")))
             ty = COMP_PMOS;
 
-        // Keep the named transistor's other parameters intact when the
-        // experiment specifies a forward Early voltage.
-        double early = 0;
-        if (kind == 'Q' && nt > 5 && !_stricmp(tok[5], "VAF") &&
-            (nt != 7 || !nl_value(tok[6], &early) || !(early > 0) || !isfinite(early))) {
-            skipped++;
-            if (!first_bad[0]) snprintf(first_bad, sizeof first_bad, "%s", tok[0]);
-            continue;
+        /* Preserve the rest of the named model when a measurement
+           supplies an Early voltage or a gain roll-off current. */
+        double early = 0, ikf = 0, ikr = 0;
+        if (kind == 'Q') {
+            bool valid = true;
+            for (int k = 5; valid && k < nt; k += 2) {
+                double *param = !_stricmp(tok[k], "VAF") ? &early :
+                                !_stricmp(tok[k], "IKF") ? &ikf :
+                                !_stricmp(tok[k], "IKR") ? &ikr : NULL;
+                valid = param && k+1 < nt && nl_value(tok[k+1], param) && isfinite(*param) && *param > 0;
+            }
+            if (!valid) {
+                skipped++;
+                if (!first_bad[0]) snprintf(first_bad, sizeof first_bad, "%s", tok[0]);
+                continue;
+            }
         }
         double bv = 5.1, rz = 7.0;
         double cjo = 50e-12, vj = 0.75, grading = 0.5;
@@ -656,8 +678,9 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
             p->props.crystal.cp = xtal[3];
         } else if (ty == COMP_OPAMP && !_stricmp(tok[4], "REAL_OPAMP")) {
             p->props.opamp.ideal = false;
-            if (nt == 7) p->props.opamp.gbw = param;
-            if (nt == 7 || nt == 9) p->props.opamp.slew_rate = gain;  /* V/us */
+            if (param > 0) p->props.opamp.gbw = param;
+            if (gain > 0) p->props.opamp.slew_rate = gain;  /* V/us */
+            if (rout >= 0) p->props.opamp.r_out = rout;
         } else if (ty == COMP_OPAMP && !_stricmp(tok[4], "OPAMP_5V")) {
             p->props.opamp.vmin = 0;
             p->props.opamp.vmax = 5;
@@ -818,6 +841,31 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                 } else {
                     component_apply_part(p, !_stricmp(model, "D1N4148") ? "1N4148" : model);
                 }
+                if (ty == COMP_DIODE && nt > 4) {
+                    bool valid = true;
+                    for (int k = 4; valid && k < nt; k += 2) {
+                        const char *a = tok[k];
+                        if (p->props.diode.vj == 0 && (!_stricmp(a, "CJO") || !_stricmp(a, "VJ") || !_stricmp(a, "M"))) {
+                            p->props.diode.vj = 1;
+                            p->props.diode.grading = .5;
+                        }
+                        double *param = !_stricmp(a, "IS") ? &p->props.diode.is :
+                                        !_stricmp(a, "N") ? &p->props.diode.n :
+                                        !_stricmp(a, "CJO") ? &p->props.diode.cjo :
+                                        !_stricmp(a, "VJ") ? &p->props.diode.vj :
+                                        !_stricmp(a, "M") ? &p->props.diode.grading :
+                                        !_stricmp(a, "TT") ? &p->props.diode.tt : NULL;
+                        valid = param && k+1 < nt && nl_value(tok[k+1], param) && isfinite(*param) &&
+                                *param >= 0 && (_stricmp(a, "M") || *param < 1) &&
+                                (*param > 0 || !_stricmp(a, "M") || !_stricmp(a, "TT") || !_stricmp(a, "CJO"));
+                    }
+                    if (!valid) {
+                        circuit_delete_component(circuit, p->id);
+                        skipped++;
+                        if (!first_bad[0]) snprintf(first_bad, sizeof first_bad, "%s", tok[0]);
+                        continue;
+                    }
+                }
                 break;
             case 'Q': case 'M': {
                 if (model) component_apply_part(p, model);   /* silently keeps the default if unknown */
@@ -837,11 +885,15 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                     p->props.bjt.br = 3;
                     p->props.bjt.ideal = true;
                 }
-                if (kind == 'Q' && early > 0) {
-                    p->props.bjt.vaf = early;
-                    p->props.bjt.ideal = false;
+                if (kind == 'Q') {
+                    if (early > 0) {
+                        p->props.bjt.vaf = early;
+                        p->props.bjt.ideal = false;
+                    }
+                    if (ikf > 0) p->props.bjt.ikf = ikf;
+                    if (ikr > 0) p->props.bjt.ikr = ikr;
+                    break;
                 }
-                if (kind != 'M') break;
                 /* W= and L= after the model, in either order, as every netlist writes them.
                  *
                  * The stamp works from the ratio, and the default geometry is W/L = 10. A course
@@ -856,6 +908,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                    "W = 90u" and "W 90u" read the same, which is free and harmless. */
                 bool bad_geom = false;
                 bool saw_cgs = false, saw_cgd = false, geometric_caps = false;
+                bool saw_cgd0 = false, saw_vgd = false;
                 for (int t = 1 + nnodes; t < nt; t++) {
                     const char *a = tok[t];
                     if (!a || !a[0]) continue;
@@ -870,6 +923,16 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                     bool is_cgs = !_stricmp(a, "CGS");
                     bool is_cgd = !_stricmp(a, "CGD");
                     bool is_cds = !_stricmp(a, "CDS");
+                    if (!_stricmp(a, "CGD0") || !_stricmp(a, "VGD")) {
+                        double value;
+                        if (++t >= nt || !nl_value(tok[t], &value) || !isfinite(value) || value <= 0) {
+                            bad_geom = true;
+                            break;
+                        }
+                        if (!_stricmp(a, "CGD0")) { p->props.mosfet.cgd0 = value; saw_cgd0 = true; }
+                        else { p->props.mosfet.vgd = value; saw_vgd = true; }
+                        continue;
+                    }
                     bool capacitance = is_cgs || is_cgd || is_cds || is_cgso || is_cgdo;
                     if (!is_w && !is_l && !is_lam && !is_kp && !is_vto && !is_tox && !capacitance) continue;
                     double g = 0;
@@ -913,6 +976,8 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                    model on top of measured terminal capacitances. */
                 if (saw_cgs != saw_cgd || (saw_cgs && geometric_caps)) bad_geom = true;
                 if (saw_cgs || geometric_caps) p->props.mosfet.fixed_gate_caps = saw_cgs;
+                if (saw_cgd0 != saw_vgd || (saw_cgd0 && (!p->props.mosfet.fixed_gate_caps ||
+                    p->props.mosfet.cgd0 < p->props.mosfet.cgd))) bad_geom = true;
                 if (bad_geom) {
                     circuit_delete_component(circuit, p->id);
                     skipped++;
@@ -1057,6 +1122,22 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
             if (p->type != COMP_NPN_BJT && p->type != COMP_PNP_BJT) continue;
             p->props.bjt.tf = p->props.bjt.tr = p->props.bjt.cje = p->props.bjt.cjc = 0;
         }
+    if (placed && placed == circuit->num_components) {
+        bool edges = false, analog = false;
+        for (int i = 0; i < placed; ++i) {
+            Component *p = circuit->components[i];
+            switch (p->type) {
+                case COMP_PULSE_SOURCE: case COMP_PULSE_CURRENT: case COMP_PWL_SOURCE:
+                    edges = true; break;
+                case COMP_CAPACITOR: case COMP_INDUCTOR: case COMP_NPN_BJT: case COMP_PNP_BJT:
+                case COMP_NMOS: case COMP_PMOS: case COMP_DIODE: case COMP_VARACTOR:
+                case COMP_OPAMP: case COMP_OPAMP_FLIPPED:
+                    analog = true; break;
+                default: break;
+            }
+        }
+        circuit->adaptive_capture = adaptive < 0 ? edges && analog : adaptive != 0;
+    }
     if (cold_start || neutral_plates) {
         for (int i = circuit->num_components - placed; i < circuit->num_components; i++) {
             Component *p = circuit->components[i];
