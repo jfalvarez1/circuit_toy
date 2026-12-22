@@ -2146,7 +2146,7 @@ The rebuilt 3.33.0 executable passed all 77 local suites in 458 seconds.
 - Use [the direct export commands](docs/EE_DIRECT.md). Compare all component and source
   lines with the previous export. All 180 variants must initialize, with no skipped parts.
 - Confirm Q5 overload in the app and CLI, about −339 mA through VEE and −14.32 V at out.
-  Check the 200 µs surge capture against LTspice, including the falling edge, recovery,
+  Check the 200 µs surge capture, including the falling edge, recovery,
   N2 and N4 peaks and current through the 0.5 Ω damping resistor.
 
 ## 13. v3.35.0 release checks

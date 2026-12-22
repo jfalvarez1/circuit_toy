@@ -654,7 +654,7 @@ static int netlist_bode(const char *path, double f0, double f1, int npoints,
  * for claiming a margin. The banner says so on every run rather than in documentation nobody
  * reads at the moment they need it.
  */
-static int netlist_trace(const char *path, double t_stop, int npoints, bool dense, const char *rser) {
+static int netlist_trace(const char *path, double t_stop, int npoints, bool dense, const char *rser, bool external_caps) {
     if (!path || !path[0]) { printf("netlist-trace: no file given\n"); return 2; }
     if (!(t_stop > 0)) { printf("netlist-trace: stop time must be positive\n"); return 2; }
     if (npoints < 2) npoints = 2;
@@ -670,6 +670,12 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
         return 1;
     }
     if (err[0]) printf("netlist-trace: %s: %s\n", path, err);
+    if (external_caps && !netlist_external_mos_caps(c)) {
+        printf("netlist-trace: --external-mos-caps requires a non-ideal MOSFET\n");
+        circuit_free(c);
+        return 2;
+    }
+    if (external_caps) printf("netlist-trace: external MOS gate caps only\n");
     if (rser) {
         bool ok = netlist_ac_series(c, rser, err, sizeof err);
         printf("netlist-trace: %s\n", err);
@@ -697,6 +703,8 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
         steps = npoints * per_point;
     }
     double dt = t_stop / (double)steps;
+    char edge[120];
+    if (netlist_edge_warning(c, dt, edge, sizeof edge)) printf("%s\n", edge);
 
     Simulation *sim = simulation_create(c);
     if (!sim || !simulation_dc_analysis(sim)) {
@@ -7803,6 +7811,35 @@ static int netlist_test(void) {
         }
     }
 
+    /* The Type button flips Vth. At zero gate bias a depletion channel
+       supplies 0.5 * 1 mA/V^2 * 1 V^2 through the 1k load, in either polarity. */
+    for (int pmos = 0; pmos <= 1; ++pmos) {
+        for (int depletion = 0; depletion <= 1; ++depletion) {
+            total++;
+            Circuit *c = circuit_create();
+            char err[160] = "";
+            const char *test = pmos ?
+                "V1 rail 0 5\nR1 q 0 1k\nM1 q rail rail PMOS W=1u L=1u KP=1m VTO=1\n" :
+                "V1 rail 0 5\nR1 rail q 1k\nM1 q 0 0 NMOS W=1u L=1u KP=1m VTO=1\n";
+            if (c) netlist_build(c, test, err, sizeof err);
+            Component *mos = NULL;
+            for (int i = 0; c && i < c->num_components; ++i)
+                if (c->components[i]->type == (pmos ? COMP_PMOS : COMP_NMOS)) mos = c->components[i];
+            if (mos && depletion) mos->props.mosfet.vth *= -1;
+            Simulation *sim = mos ? simulation_create(c) : NULL;
+            Node *q = sim ? circuit_get_node(c, mos->node_ids[1]) : NULL;
+            double drop = depletion ? .5 : 0;
+            double expected = pmos ? drop : 5 - drop;
+            bool ok = q && simulation_dc_analysis(sim) && fabs(q->voltage - expected) < 1e-5;
+            printf("%s netlist %cMOS %s at zero gate bias: %.5g V (expected %.5g)\n",
+                   ok ? " OK " : "FAIL", pmos ? 'P' : 'N', depletion ? "depletion" : "enhancement",
+                   q ? q->voltage : 0, expected);
+            if (!ok) fails++;
+            if (sim) simulation_free(sim);
+            if (c) circuit_free(c);
+        }
+    }
+
     /* Q starts low. A 50 ohm pull-up reveals the actual driver resistance,
        including when a pre-property file supplies a zero-filled union. */
     for (int trial = 0; trial < 3; ++trial) {
@@ -11380,11 +11417,13 @@ int main(int argc, char **argv) {
             const char *f = argv[++i]; double ts = atof(argv[++i]);
             int count = atoi(argv[++i]);
             const char *rser = NULL;
-            if (i + 1 < argc && !strcmp(argv[i+1], "--ac-rser")) {
-                if (i + 3 != argc) return 2;
-                rser = argv[i+2];
+            bool external_caps = false;
+            while (++i < argc) {
+                if (!strcmp(argv[i], "--external-mos-caps")) external_caps = true;
+                else if (!strcmp(argv[i], "--ac-rser") && i + 1 < argc) rser = argv[++i];
+                else return 2;
             }
-            return netlist_trace(f, ts, count, dense, rser);
+            return netlist_trace(f, ts, count, dense, rser, external_caps);
         }
         else if (!strcmp(argv[i], "--span-test")) return span_test();
         else if (!strcmp(argv[i], "--geom-test")) return geom_test();

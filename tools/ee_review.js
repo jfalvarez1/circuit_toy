@@ -20,6 +20,12 @@ function emit([ref, what, value, connect]) {
     const pins = reversed && /MOSFET/i.test(what)
         ? {kind: 'fet', nodes: [reversed[3], reversed[2], reversed[1]]}
         : N.terminals(connect);
+    // Some tables give the DC bias before the sine instead of repeating
+    // it as "offset". The shared writer only recognizes the latter form.
+    // Keep an explicit offset (including zero) and the independent AC drive.
+    const bias = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+)\s*[TGMkKmunpf]?)\s*V\s+DC,\s*sine\b/i.exec(value);
+    if (bias && /^Voltage source$/i.test(what) && !/\boffset\b/i.test(value))
+        value += ', offset ' + bias[1].replace(/^\+/, '') + ' V';
     const row = {ref, what, value, connect, ...pins};
     const model = pins.kind === 'diode' && N.modelFor(value, what);
     if (model && model.m.BV && model.m.RZ && /^ZENER\b/i.test(model.name)) {

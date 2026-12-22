@@ -97,7 +97,7 @@ def self_test():
 
 
 def analysis_tests(exe, path):
-    """Independent numerical checks that require neither course files nor LTspice."""
+    """Self-contained numerical checks using the Circuit Toy CLI."""
     failures, checks = 0, 0
 
     def run(source, analysis, *args):
@@ -129,6 +129,15 @@ def analysis_tests(exe, path):
     check("RC complex response", abs(ac(rc) - complex(.5, -.5)) < 1e-5)
     pulse = "V1 in 0 PULSE(0 5 0 1n 1n 1m 2m) AC 2\nR1 in out 1k\nC1 out 0 1u\n"
     check("pulse AC magnitude", abs(ac(run(pulse, "ac", corner)) - complex(1, -1)) < 1e-5)
+    sensor = ("Vs inp 0 DC 25m SIN(25m 25m 10) AC 1\n"
+              "E1 mid 0 inp 0 10\nE2 out 0 mid 0 8.192\n")
+    check("sensor DC bias", abs(volts(run(sensor, "solve"), "out") - 2.048) < 1e-5)
+    check("independent sine AC drive", abs(ac(run(sensor, "ac", "10")) - 81.92) < 1e-5)
+    for suffix, magnitude in (("", .025), (" AC 0", 0), (" AC 2m", 2)):
+        current = "I1 0 out DC 2m SIN(2m 25u 10)" + suffix + "\nR1 out 0 1k\n"
+        check("sine current drive" + suffix, abs(ac(run(current, "ac", "10")) - magnitude) < 1e-6)
+    quiet = "V1 out 0 SIN(0 3 1k) AC 0\nR1 out 0 1k\n"
+    check("explicit zero AC drive", abs(ac(run(quiet, "ac", "10"))) < 1e-9)
     crystal = ("V1 in 0 AC 1\nX1 in out CRYSTAL 40 12.665147955m 20f 5p\nR1 out 0 1k\n")
     # At series resonance the motional arm reduces to 40 ohms. Cp is in parallel.
     admittance = 1/40 + 2j*math.pi*1e7*5e-12
@@ -183,7 +192,7 @@ def analysis_tests(exe, path):
     rl = run("I1 0 out AC 1m\nR1 out 0 1k\nL1 out 0 1\n", "ac", corner)
     check("AC current and parallel RL", abs(ac(rl) - complex(.5, .5)) < 1e-5)
     # The reverse-biased collector junction has less than its zero-bias Cjc.
-    # Check the measured response against the corresponding LTspice model.
+    # Exercise the high-frequency response of a biased common-emitter stage.
     ce = ("V1 rail 0 DC 12\nV2 in 0 AC 10m\nR1 rail b 47k\nR2 b 0 10k\n"
           "R3 rail c 4.7k\nR4 e 0 1k\nC1 e 0 100u\nC2 in b 1u\nC3 c out 1u\n"
           "R5 out 0 10k\nQ1 c b e 2N3904\n")
@@ -220,9 +229,15 @@ def analysis_tests(exe, path):
     check("current-limited slew", len(slew) == 8000 and .048 < slew[159] < .052 and
           .099 < slew[399] < .101)
 
+    sweep = trace(sensor, ".5", "500", "out")
+    check("sensor transient range", abs(min(sweep)) < .001 and abs(max(sweep)-4.096) < .001)
     drive = "V1 a 0 SIN(0 1 1k)\nR1 a 0 50\n"
     loaded = trace(drive, "1e-3", "100", "a", "--ac-rser", "50")
     check("matched AC source resistance", abs(max(loaded)-.5) < .001 and abs(min(loaded)+.5) < .001)
+
+    pulse = "V1 out 0 PULSE(0 5 1n 1n 1n 5n 10n)\nR1 out 0 1k\n"
+    check("unresolved pulse edges", "Peaks may be missed" in run(pulse, "trace", "2e-6", "50"))
+    check("resolved pulse edges", "Peaks may be missed" not in run(pulse, "trace", "2e-7", "50"))
 
     # Selecting with CLK already high must not advance the register.
     # The first selected rise is 3 us, the eighth is 17 us.

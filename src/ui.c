@@ -3908,7 +3908,9 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                     snprintf(buf, sizeof(buf), "Id %s  gm %s", v1, v2);
                     ui_draw_text(renderer, buf, x + 10, prop_y + 2);
                     prop_y += 16;
-                    format_engineering(selected->props.mosfet.op_vgs - fabs(selected->props.mosfet.vth), "V", v1, sizeof v1);
+                    double polarity = selected->type == COMP_PMOS ? -1.0 : 1.0;
+                    format_engineering(selected->props.mosfet.op_vgs - polarity * selected->props.mosfet.vth,
+                                       "V", v1, sizeof v1);
                     snprintf(buf, sizeof(buf), "Vov %s", v1);
                     ui_draw_text(renderer, buf, x + 10, prop_y + 2);
                     prop_y += 18;
@@ -3931,6 +3933,15 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
 
                 // Additional SPICE params shown only in non-ideal mode
                 if (!selected->props.mosfet.ideal) {
+                    SDL_SetRenderDrawColor(renderer, 0xff, 0xff, 0xff, 0xff);
+                    ui_draw_text(renderer, "Gate C:", x + 10, prop_y + 2);
+                    SDL_SetRenderDrawColor(renderer, 0x00, 0xd9, 0xff, 0xff);
+                    ui_draw_text(renderer, selected->props.mosfet.external_gate_caps ?
+                                 "[External only]" : "[Include model]", x + 100, prop_y + 2);
+                    (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
+                    (*ui_prop_slot(ui)).prop_type = PROP_MOS_GATE_CAPS;
+                    ui->num_properties++;
+                    prop_y += 18;
                     SDL_SetRenderDrawColor(renderer, 0x80, 0x80, 0x80, 0xff);
                     snprintf(buf, sizeof(buf), "Lambda=%.3f", selected->props.mosfet.lambda);
                     ui_draw_text(renderer, buf, x + 10, prop_y + 2);
@@ -6443,6 +6454,12 @@ void ui_render_monte_carlo_panel(UIState *ui, SDL_Renderer *renderer, void *anal
     ui_draw_text(renderer, "ESC to close", label_x, y);
 }
 
+/* Keep diagnostics clear of Lux at x=400 and the timing readouts on
+   narrow windows. The full text is available in the wrapped tooltip. */
+static int status_columns(const UIState *ui) {
+    return MAX(0, (MIN(400, ui->window_width - 370) - 20) / 8);
+}
+
 void ui_render_statusbar(UIState *ui, SDL_Renderer *renderer) {
     int y = ui->window_height - STATUSBAR_HEIGHT;
 
@@ -6451,12 +6468,17 @@ void ui_render_statusbar(UIState *ui, SDL_Renderer *renderer) {
     SDL_Rect bar = {0, y, ui->window_width, STATUSBAR_HEIGHT};
     SDL_RenderFillRect(renderer, &bar);
 
-    // Status message
+    const char *message = ui->status_message[0] ? ui->status_message : "Ready - Press F1 for help";
+    int columns = status_columns(ui);
     SDL_SetRenderDrawColor(renderer, SYNTH_TEXT_DIM, 0xff);
-    if (ui->status_message[0]) {
-        ui_draw_text(renderer, ui->status_message, 10, y + 8);
-    } else {
-        ui_draw_text(renderer, "Ready - Press F1 for help", 10, y + 8);
+    if ((int)strlen(message) <= columns) {
+        ui_draw_text(renderer, message, 10, y + 8);
+    } else if (columns >= 9) {
+        char short_text[64];
+        snprintf(short_text, sizeof short_text, "%.*s...", columns - 8, message);
+        ui_draw_text(renderer, short_text, 10, y + 8);
+        SDL_SetRenderDrawColor(renderer, SYNTH_CYAN, 0xff);
+        ui_draw_text(renderer, "More", 10 + (columns - 4) * 8, y + 8);
     }
 
     // Adaptive time-stepping indicator
@@ -6480,7 +6502,8 @@ void ui_render_statusbar(UIState *ui, SDL_Renderer *renderer) {
             snprintf(dt_str, sizeof(dt_str), "dt:%.1fx", ui->adaptive_factor);
             SDL_SetRenderDrawColor(renderer, SYNTH_CYAN, 0xff);
         }
-        ui_draw_text(renderer, dt_str, ui->window_width - 350, y + 8);
+        int dt_x = ui->window_width - (ui->window_width >= 1410 ? 490 : 350);
+        ui_draw_text(renderer, dt_str, dt_x, y + 8);
     }
 
     // Time display - synthwave cyan
@@ -6580,7 +6603,7 @@ void ui_render_statusbar(UIState *ui, SDL_Renderer *renderer) {
 
     // Screen brightness slider (25 % .. 100 %), persisted in settings.json; F3 / F4 step it
     int brt_x = ui->window_width - 400;   // right of the VM/AM readouts (end ~905), left of the t= readout (w - 250)
-    if (brt_x >= 920) {
+    if (brt_x >= 920 && (!ui->adaptive_enabled || brt_x >= 1010)) {
         SDL_SetRenderDrawColor(renderer, SYNTH_TEXT_DIM, 0xff);
         ui_draw_text(renderer, "Brt:", brt_x, y + 8);
         ui->brightness_slider = (Rect){brt_x + text_w, slider_y, slider_w, slider_h};
@@ -8563,6 +8586,10 @@ int ui_handle_motion(UIState *ui, int x, int y, bool popup_mode) {
             if (!popup_mode && tb[i]->bounds.w > 0 && point_in_rect(x, y, &tb[i]->bounds)) tip = tb[i]->tooltip;
         for (int i = 0; i < SCOPE_BTN_N && !tip; i++)
             if (sb[i]->hovered) tip = sb[i]->tooltip;
+        if (!popup_mode && x >= 10 && x < 10 + status_columns(ui)*8 &&
+            y >= ui->window_height - STATUSBAR_HEIGHT && y < ui->window_height &&
+            (int)strlen(ui->status_message) > status_columns(ui))
+            tip = ui->status_message;
         if (!tip && !popup_mode && x < PALETTE_WIDTH && y >= TOOLBAR_HEIGHT + PALETTE_TOP_H) {
             int ay = y + ui->palette_scroll_offset;
             for (int i = 0; i < ui->num_palette_items && !tip && ui->left_tab == LTAB_PARTS; i++) {

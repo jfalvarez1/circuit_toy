@@ -477,26 +477,39 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
             }
         }
 
-        /* The course exports DC x SIN(x amplitude frequency) AC amplitude.
-           One offset represents both analyses only when the offsets agree. */
-        int wave = kind == 'V' && nt >= 6 && !_stricmp(tok[3], "DC") ? 5 : 3;
+        /* DC bias and sine offset must agree in this model. The amplitude
+           for linear AC analysis can differ, including an explicit AC 0. */
+        bool source = kind == 'V' || kind == 'I';
+        int wave = source && nt >= 6 && !_stricmp(tok[3], "DC") ? 5 : 3;
         double offset = 0, amplitude = 0, frequency = 1000;
-        if (kind == 'V' && nt > wave && (!_stricmp(tok[wave], "SIN") || !_stricmp(tok[wave], "TRI"))) {
+        double ac_magnitude = 0;
+        bool has_ac = false;
+        if (source && nt > wave && (!_stricmp(tok[wave], "SIN") ||
+                                    (kind == 'V' && !_stricmp(tok[wave], "TRI")))) {
             bool tri = !_stricmp(tok[wave], "TRI");
             double dc = 0;
-            if (nt <= wave + 2 || !nl_value(tok[wave + 1], &offset) ||
-                !nl_value(tok[wave + 2], &amplitude) ||
-                (nt > wave + 3 && !nl_value(tok[wave + 3], &frequency)) ||
-                !isfinite(offset) || !isfinite(amplitude) || !isfinite(frequency) || frequency <= 0 ||
+            int next = wave + 3;
+            bool valid = nt >= next && nl_value(tok[wave+1], &offset) &&
+                         nl_value(tok[wave+2], &amplitude);
+            if (valid && next < nt && _stricmp(tok[next], "AC"))
+                valid = nl_value(tok[next++], &frequency);
+            if (valid && next < nt) {
+                has_ac = !tri && nt == next + 2 && !_stricmp(tok[next], "AC") &&
+                         nl_value(tok[next+1], &ac_magnitude) && isfinite(ac_magnitude);
+                valid = has_ac;
+            }
+            if (!valid || !isfinite(offset) || !isfinite(amplitude) || !isfinite(frequency) ||
+                frequency <= 0 ||
                 (wave == 5 && (!nl_value(tok[4], &dc) || dc != (tri ? offset - amplitude : offset)))) {
                 skipped++;
                 if (!first_bad[0]) snprintf(first_bad, sizeof first_bad, "%s", tok[0]);
                 continue;
             }
-            ty = tri ? COMP_TRIANGLE_WAVE : COMP_AC_VOLTAGE;
+            ty = tri ? COMP_TRIANGLE_WAVE : kind == 'I' ? COMP_AC_CURRENT : COMP_AC_VOLTAGE;
         }
-        if (kind == 'I' && model && !_stricmp(model, "AC")) {
-            if (nt != 5 || !nl_value(tok[4], &amplitude) || !isfinite(amplitude)) {
+        if (kind == 'I' && nt > wave && !_stricmp(tok[wave], "AC")) {
+            if (nt != wave + 2 || !nl_value(tok[wave+1], &amplitude) || !isfinite(amplitude) ||
+                (wave == 5 && (!nl_value(tok[4], &offset) || !isfinite(offset)))) {
                 skipped++;
                 if (!first_bad[0]) snprintf(first_bad, sizeof first_bad, "%s", tok[0]);
                 continue;
@@ -656,18 +669,12 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                  * exists to avoid, and it survived because nothing here distinguishes "the
                  * caller did not say" from "the caller said something I could not read". */
                 const char *w = model ? model : "0";
-                if (!_stricmp(w, "SIN") && nt >= 6) {
-                    circuit_delete_component(circuit, p->id);
-                    p = component_create(COMP_AC_CURRENT, px, py);
-                    if (!p || circuit_add_component(circuit, p) < 0) { if (p) component_free(p); skipped++; continue; }
-                    snprintf(p->label, sizeof p->label, "%s", tok[0]);
-                    nl_set_net(circuit, p, 0, tok[1]); nl_set_net(circuit, p, 1, tok[2]);
-                    double off = 0, amp = 0, f = 1000;
-                    nl_value(tok[4], &off); nl_value(tok[5], &amp);
-                    if (nt >= 7) nl_value(tok[6], &f);
-                    p->props.ac_current.offset = off;
-                    p->props.ac_current.amplitude = amp;
-                    p->props.ac_current.frequency = f;
+                if (ty == COMP_AC_CURRENT) {
+                    p->props.ac_current.offset = offset;
+                    p->props.ac_current.amplitude = amplitude;
+                    if (!_stricmp(tok[wave], "SIN")) p->props.ac_current.frequency = frequency;
+                    p->props.ac_current.has_ac_magnitude = has_ac;
+                    p->props.ac_current.ac_magnitude = ac_magnitude;
                 } else if (ty == COMP_PULSE_CURRENT) {
                     p->props.pulse_source.v_low = pulse[0];
                     p->props.pulse_source.v_high = pulse[1];
@@ -682,9 +689,6 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                         p->props.dc_current.current = v;
                     approx++;
                     if (!first_approx[0]) snprintf(first_approx, sizeof first_approx, "%s", tok[0]);
-                } else if (ty == COMP_AC_CURRENT) {
-                    p->props.ac_current.amplitude = amplitude;
-                    p->props.ac_current.offset = 0;
                 } else {
                     const char *val = !_stricmp(w, "DC") ? (nt > 4 ? tok[4] : NULL) : w;
                     if (nl_value(val, &v)) p->props.dc_current.current = v;
@@ -791,6 +795,8 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                     p->props.ac_voltage.offset = offset;
                     p->props.ac_voltage.amplitude = amplitude;
                     p->props.ac_voltage.frequency = frequency;
+                    p->props.ac_voltage.has_ac_magnitude = has_ac;
+                    p->props.ac_voltage.ac_magnitude = ac_magnitude;
                 } else if (ty == COMP_TRIANGLE_WAVE) {
                     p->props.triangle_wave.offset = offset;
                     p->props.triangle_wave.amplitude = amplitude;
@@ -1031,6 +1037,36 @@ static double nl_preview(Circuit *c, char *text, int *steps) {
         return span;
     }
     return 0;
+}
+
+/* A pulse can look rectangular while a whole switching peak falls between
+   samples. Four intervals is a warning threshold, not an accuracy guarantee. */
+bool netlist_edge_warning(const Circuit *c, double dt, char *message, size_t size) {
+    double edge = 4 * dt;
+    for (int i = 0; i < c->num_components; ++i) {
+        const Component *p = c->components[i];
+        if (p->type != COMP_PULSE_SOURCE && p->type != COMP_PULSE_CURRENT) continue;
+        if (p->props.pulse_source.v_low == p->props.pulse_source.v_high) continue;
+        double rise = p->props.pulse_source.rise_time;
+        double fall = p->props.pulse_source.fall_time;
+        if (rise > 0 && rise < edge) edge = rise;
+        if (fall > 0 && fall < edge) edge = fall;
+    }
+    if (edge >= 4 * dt) return false;
+    snprintf(message, size, "Pulse edge %.3g s at dt %.3g s. Peaks may be missed. Try a smaller step.", edge, dt);
+    return true;
+}
+
+bool netlist_external_mos_caps(Circuit *c) {
+    bool found = false;
+    for (int i = 0; i < c->num_components; ++i) {
+        Component *p = c->components[i];
+        if ((p->type == COMP_NMOS || p->type == COMP_PMOS) && !p->props.mosfet.ideal) {
+            p->props.mosfet.external_gate_caps = true;
+            found = true;
+        }
+    }
+    return found;
 }
 
 bool netlist_scope(Circuit *c, const char *spec, NetlistPreview *preview) {

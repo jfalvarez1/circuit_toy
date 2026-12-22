@@ -2074,6 +2074,14 @@ static int scope_pointer_test(void) {
             ui_scope_controls_scroll(ui, -3);
             ui_handle_motion(ui, chip.x+5, chip.y-55, false);
             POINTER_CHECK(!ui->hover_text[0] && !ui->btn_scope_ch[0].hovered, "scrolled controls cannot cover the trace with a tooltip");
+            char message[206];
+            memset(message, 'x', sizeof message - 1);
+            message[sizeof message - 1] = 0;
+            ui_set_status(ui, message);
+            ui_handle_motion(ui, 25, ui->window_height-10, false);
+            POINTER_CHECK(!strcmp(ui->hover_text, message), "long status available in full on hover");
+            ui_handle_motion(ui, 425, ui->window_height-10, false);
+            POINTER_CHECK(strcmp(ui->hover_text, message) != 0, "status hover stops before slider");
             POINTER_CHECK(ui_handle_click(ui, chip.x+5, chip.y-55, true) != UI_ACTION_SCOPE_CH_SEL+1,
                           "offscreen channel buttons cannot intercept the plot");
             ui_scope_controls_scroll(ui, -1000);
@@ -2637,6 +2645,7 @@ static void usage(void) {
            "  --scope SPEC         override .scope for --netlist, e.g. \"5m steps=20000 in out\"\n"
            "  --svg FILE           export a vector drawing of the current circuit and exit\n"
            "  --ac-rser OHMS       series resistance of imported sine and AC voltage sources\n"
+           "  --external-mos-caps  omit intrinsic MOS gate capacitance for --netlist\n"
            "  --inspect NAME       open a My Circuits block and show what is inside it\n"
            "  --style S            schematic (black on white, for printing) or synthwave (default)\n"
            "  --shot-region R      what --shot saves: canvas, canvas+scope, or window (default)\n"
@@ -2779,15 +2788,25 @@ static void preview_netlist(App *app, NetlistPreview preview, const char *import
         else ui->scope_volt_div = vd;
         analysis_measure_waveform(&app->analysis.measurements[ch], t, v, n);
     }
-    char warning[128];
-    ui_set_status(ui, simulation_bjt_mean_overload(app->circuit, &power, warning, sizeof warning)
-                      ? warning : import_warning ? import_warning : "Paused. Run to resume, Reset to restart.");
+    char warning[128], edge[120], status[256];
+    bool coarse = netlist_edge_warning(app->circuit, span / steps, edge, sizeof edge);
+    if (coarse) printf("%s\n", edge);
+    if (simulation_bjt_mean_overload(app->circuit, &power, warning, sizeof warning)) {
+        ui_set_status(ui, warning);
+    } else if (coarse) {
+        snprintf(status, sizeof status, "%s%s%s", import_warning ? import_warning : "",
+                 import_warning ? " | " : "", edge);
+        ui_set_status(ui, status);
+    } else {
+        ui_set_status(ui, import_warning ? import_warning : "Paused. Run to resume, Reset to restart.");
+    }
 }
 
 int main(int argc, char *argv[]) {
     if (argc > 1) attach_parent_console();
     const char *cli_inspect = NULL, *cli_netlist = NULL, *cli_sketch = NULL;
     const char *cli_scope = NULL, *cli_ac_rser = NULL, *cli_svg = NULL;
+    bool cli_external_mos_caps = false;
     const char *cli_template = NULL, *cli_shot = NULL, *cli_record = NULL, *cli_size = NULL;
     const char *cli_state = NULL;
     int cli_frame = 90, cli_rec_n = 0, cli_rec_every = 1, cli_scroll = -1, cli_tab = -1; bool cli_exit = false, no_update = false, no_auto_update = false;
@@ -2868,6 +2887,7 @@ int main(int argc, char *argv[]) {
         else if (!strcmp(argv[i], "--scope") && i + 1 < argc) cli_scope = argv[++i];
         else if (!strcmp(argv[i], "--svg") && i + 1 < argc) cli_svg = argv[++i];
         else if (!strcmp(argv[i], "--ac-rser") && i + 1 < argc) cli_ac_rser = argv[++i];
+        else if (!strcmp(argv[i], "--external-mos-caps")) cli_external_mos_caps = true;
         else if (!strcmp(argv[i], "--sketch") && i + 1 < argc) cli_sketch = argv[++i];
         /* Which look to draw in, so a screenshot can be taken in either without touching the
            running program: --style schematic is what goes in a report. */
@@ -2922,8 +2942,8 @@ int main(int argc, char *argv[]) {
 
     /* Resolved here, before SDL_Init and the crash log, so --template with a typo costs a
        message and nothing else. */
-    if ((cli_scope || cli_ac_rser) && !cli_netlist) {
-        fprintf(stderr, "--scope and --ac-rser require --netlist FILE\n");
+    if ((cli_scope || cli_ac_rser || cli_external_mos_caps) && !cli_netlist) {
+        fprintf(stderr, "--scope, --ac-rser and --external-mos-caps require --netlist FILE\n");
         return 2;
     }
     CircuitTemplateType cli_template_type = CIRCUIT_NONE;
@@ -3025,6 +3045,15 @@ int main(int argc, char *argv[]) {
             app_shutdown(&app);
             return 2;
         }
+        if (cli_external_mos_caps && (n <= 0 || !netlist_external_mos_caps(app.circuit))) {
+            fprintf(stderr, "--external-mos-caps requires a non-ideal MOSFET\n");
+            app_shutdown(&app);
+            return 2;
+        }
+        if (cli_external_mos_caps) {
+            size_t used = strlen(drive);
+            snprintf(drive + used, sizeof drive - used, "%sExternal MOS gate caps only", used ? ", " : "");
+        }
         if (n > 0 && cli_scope && !netlist_scope(app.circuit, cli_scope, &preview)) {
             fprintf(stderr, "Invalid --scope. Use DURATION [steps=N] NET ... with existing nets\n");
             app_shutdown(&app);
@@ -3035,7 +3064,10 @@ int main(int argc, char *argv[]) {
         if (n > 0) { app_zoom_to_fit(&app); ui_set_status(&app.ui, drive[0] ? drive : nerr); }
         if (n > 0 && preview.span > 0 && !strstr(nerr, "skipped") && !strstr(nerr, "flattened")) {
             const char *warning = strstr(nerr, ", check ");
-            preview_netlist(&app, preview, drive[0] ? drive : warning ? warning + 2 : NULL);
+            char combined[340];
+            snprintf(combined, sizeof combined, "%s%s%s", warning ? warning + 2 : "",
+                     warning && drive[0] ? " | " : "", drive);
+            preview_netlist(&app, preview, combined[0] ? combined : NULL);
         }
     }
 

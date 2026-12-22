@@ -8,7 +8,7 @@ const scopes = {
     m02l04: '20m in out', 'm05l11-5': '1m inp out', m06l09: '1m nout1 nout2',
     m08l01: '4u vco lf2', m08l03: '4m output demod', m08l06: '40u out_buf a0 a1',
     m08l07: '2m in out', m08l08: '16u cap q out', m09l04: '10m thr out',
-    m12l14: '2m vcc out', m12l15: '200m ina_out adc_in',
+    m12l14: '2m vcc out', m12l15: '500m steps=500 inp ina_out adc_in',
     m13l01: '100u vout', 'm13l01-2': '1m vout gate', 'm13l01-3': '200u vout',
     m13l04: '30u drain vout', m14l06: '45u sw out', m14l09: '1m out',
     m14l10: '40m v1 v2 v3', 'm14l12-2': '100m gate rail',
@@ -53,7 +53,7 @@ function prepare(id, lines, rows, magnitude) {
     }
 
     // A coupled pair as two leakage inductances and a magnetizing branch.
-    // Connect the dotted ends first. The LTspice comparison uses K directly.
+    // Connect the dotted ends first.
     if (['m13l04', 'm14l06', 'm22l05'].includes(id)) {
         const [,a,b,coupling] = take(id === 'm13l04' ? 'K' : 'K1').split(' ');
         const [,p,q,l1] = take(a).split(' ');
@@ -71,7 +71,7 @@ function prepare(id, lines, rows, magnitude) {
         break;
     case 'm05l11-5':
         add('Cdom s2out 0 1n');
-        note('Add 1 nF from the differential-stage output to ground. Without it LTspice shows oscillation.');
+        note('Add 1 nF from the differential-stage output to ground.');
         change('Q5','s2out vee','s2out emit5');
         add('RE5 emit5 vee 9.53k');
         change('VINP','AC 1m','SIN(0 1m 1k) AC 1m');
@@ -108,10 +108,16 @@ function prepare(id, lines, rows, magnitude) {
         note('Illustrative 80 dB input-referred PSRR and 100k open-loop gain. Restore 5 V bias. Check at 1 kHz.');
         break;
     case 'm12l15': {
-        const rg = magnitude(parts.get('RG').split(' ')[3]);
+        // The current lesson already supplies both ideal gain stages. Only
+        // older tables need the INA128 subcircuit and its gain resistor.
+        if (parts.has('EGAIN1') && parts.has('EGAIN2') && !parts.has('XINA')) {
+            note('Use the two ideal gain stages from the table. Observe the input and both outputs over five cycles.');
+            break;
+        }
+        const rg = magnitude(take('RG').split(' ')[3]);
+        assert(rg > 0 && Number.isFinite(rg), id + ': invalid gain resistor');
         replace('XINA in1_f in2_f ina_out 0 rg1 rg2 vcc vee INA128',
             'Eina ina_out 0 in1_f in2_f ' + (1+50000/rg), 'Rbias1 inp 0 10MEG','Rbias2 inn 0 10MEG');
-        take('RG');
         note('Ideal INA gain computed at export from 1 + 50k/RG. Matched 10 Mohm bias returns. No gain bandwidth or saturation.');
         break;
     }

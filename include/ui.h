@@ -321,7 +321,7 @@ typedef struct {
     int properties_content_height;  // Height of properties content (for dynamic sizing)
     bool properties_collapsed;      // header-only properties panel (gives the room to the scope)
     // Hover tooltip (drawn last, after a short delay)
-    char hover_text[160];
+    char hover_text[256];
     int hover_x, hover_y;
     unsigned int hover_since;
     int properties_scroll_offset;   // Current scroll offset for properties panel

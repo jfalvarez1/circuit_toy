@@ -1408,6 +1408,14 @@ void app_handle_events(App *app) {
                             }
                             app->input.pending_ui_action = UI_ACTION_NONE;
                             break;
+                        } else if (prop_type == PROP_MOS_GATE_CAPS) {
+                            if (c->type == COMP_NMOS || c->type == COMP_PMOS) {
+                                c->props.mosfet.external_gate_caps = !c->props.mosfet.external_gate_caps;
+                                ui_set_status(&app->ui, c->props.mosfet.external_gate_caps ?
+                                    "Only explicit gate capacitors active" : "Model gate capacitance restored");
+                            }
+                            app->input.pending_ui_action = UI_ACTION_NONE;
+                            break;
                         } else if (prop_type == PROP_MOS_IDEAL) {
                             // Ideal mode toggle - just toggle immediately, no text input
                             if (c->type == COMP_NMOS || c->type == COMP_PMOS) {

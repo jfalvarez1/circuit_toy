@@ -4433,9 +4433,11 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             // Effective transconductance: K = Kp * W / L
             double K = Kp * (W / L);
 
-            // For PMOS, work with absolute values and invert at end
+            // Reverse the reference polarity for the P channel.
             double sign = (comp->type == COMP_PMOS) ? -1.0 : 1.0;
-            double Vth_eff = fabs(Vth);
+            // Signed in the channel's frame. A depletion device has negative
+            // threshold here and conducts with its gate tied to its source.
+            double Vth_eff = sign * Vth;
 
             double Vgs = 0, Vds = 0, Vsb = 0, Vds_terminal = 0;
             if (prev_solution) {
@@ -4538,8 +4540,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             // flips the Newton equivalent current source. The Gm/Gds matrix entries are
             // derivatives w.r.t. node voltages and are identical for both polarities
             // (Vgs/Vds were already taken with PMOS sign above).
-            (void)sign;
-            Ieq *= (comp->type == COMP_PMOS) ? -1.0 : 1.0;
+            Ieq *= sign;
 
             // Stamp D-S conductance
             STAMP_CONDUCTANCE(n[1], n[2], Gds);
@@ -4554,8 +4555,9 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             if (n[2] > 0 && n[0] > 0) matrix_add(A, n[2]-1, n[0]-1, -Gm);
             if (n[2] > 0 && n[2] > 0) matrix_add(A, n[2]-1, n[2]-1, Gm);
 
-            // Gate capacitance model (non-ideal mode only)
-            if (!ideal && dt > 0) {
+            // Keep DC modulation, diode paths and explicitly placed capacitors
+            // when comparing against a model without intrinsic gate charge.
+            if (!ideal && !comp->props.mosfet.external_gate_caps && dt > 0) {
                 double cgso = comp->props.mosfet.cgso;
                 double cgdo = comp->props.mosfet.cgdo;
                 double tox = comp->props.mosfet.tox;

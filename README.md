@@ -13,7 +13,7 @@
 
 **Circuit Playground v3.35.0** brings sharper Windows text, scope controls that follow each fitted trace, and clearer wiring across the 211 guided circuits. It also improves battery charging, regulator current readings and simulation resets.
 
-[Browse 211 vector schematics](docs/SCHEMATICS.md) · [EE Review circuit import and LTspice comparisons](docs/EE_DIRECT.md) · [Release history](https://github.com/jfalvarez1/circuit_toy/releases)
+[Browse 211 vector schematics](docs/SCHEMATICS.md) · [Import EE Review circuits](docs/EE_DIRECT.md) · [Release history](https://github.com/jfalvarez1/circuit_toy/releases)
 
 Explore RC filters, op-amps, digital logic, switching power supplies, Tesla coils and power grids. Use triggering, FFT and THD measurements to study signals. The native C and SDL2 app uses modified nodal analysis (MNA) and includes 77 simulator test suites.
 
@@ -69,11 +69,7 @@ variant solves at DC without omitted parts, flattened sources, floating nodes or
 Rejected decks give the runner a nonzero exit status. Check transient and frequency behavior
 separately. Lessons without build tables are outside this count.
 
-All 178 build tables (180 decks) passed DC initialization on course revision `6b3d6f6`. The runner reports transistor overloads separately. In particular, the two-stage amplifier `m05l11-5` sits near the negative rail.
-
-The [lesson-by-lesson behavior report](docs/EE_BEHAVIOR.md) compares Circuit Toy with LTspice on the same 178 tables. **162 met the tested lesson targets, 6 were partially verified and 10 remain blocked.** The report includes 746 paired measurements, including supplemental trials with documented model assumptions. For example, two Colpitts circuits ring at 7.12 MHz on startup but the oscillations decay. The [recheck of 18 original tables](docs/EE_DIRECT.md#recheck-of-18-original-tables) separates verified behavior from unresolved discrepancies. The [30 focused comparisons](docs/EE_DIRECT.md#direct-measurements) also check scope previews. Both checks leave the original course files unchanged.
-
-The [18 companion experiments](docs/EE_EXAMPLES.md) are scored separately. These examples label the wiring, device or drive changes needed to explore the lesson. For example, the clocked delta-sigma circuit gives about 75% ones at 0.5 V input. The original stays at DC.
+The [import guide](docs/EE_DIRECT.md) explains device models, initial conditions and warnings. To try a different circuit without changing the original, generate the [18 companion experiments](docs/EE_EXAMPLES.md). Each file lists its changes.
 
 The importer flags parallel voltage sources, open inductor ends, low-resistance shunts across coils or crystals, undriven passive networks, current sinks without a DC path, unused op-amp supply rails and a high-side PMOS with its drain on the upper rail of a complementary bridge. `template_smoke --netlist-noise circuit.cir out 100 1000` reports the resistor contribution in V/√Hz at 100 Hz and 1 kHz.
 
@@ -83,6 +79,8 @@ For amplifier experiments, `Q1 c b e EM_2N3904 VAF=100` sets forward Early volta
 
 - `K1 L1 L2 -0.98` models opposite dots without swapping the winding terminals. In the flyback lesson, secondary current is strongest during switch-off. The 500 µs startup run still shows a large switch spike.
 - `.scope 10u steps=100000 collector` previews a 10 µs capture at 100 ps per step. The optional count ranges from 400 to 100,000. The default is 16,000. The scope can display fewer samples than the solver computes.
+- If a pulse rises or falls in fewer than four solver steps, the preview warns that a peak could be missed. Hover over **More** in the status bar for the full message. Increase `steps` or shorten the capture, then repeat at a finer step to check the peak.
+- For a non-ideal MOSFET, **Gate C** defaults to **Include model**. Choose **External only** when the schematic already supplies all gate capacitance. The switch keeps any capacitors you placed. Use `--external-mos-caps` with `--netlist` to apply the choice to all non-ideal MOSFETs in that session.
 - `template_smoke --netlist-trace-dense out/current/m07l02.cir 0.005 400` includes winding, source and resistor currents plus `ic(Q1)` and `ib(Q1)` for transistors with distinct pins. Positive current enters the named terminal. The capture reports mean BJT overload even if the last sample falls near idle.
 
 Two optional netlist forms let you specify the device model. The existing short forms keep their defaults.
@@ -96,14 +94,6 @@ The optional [32 lab experiments](docs/EE_LABS.md) include alternative wiring, e
 node tools/ee_review.js ../EE_Review out/ee-review-labs --labs
 python tools/spice_run.py out/ee-review-labs --exe build/tools/template_smoke.exe --output out/ee-review-labs-report.json
 ./build/circuit-playground.exe --netlist out/ee-review-labs/m14l10.cir
-```
-
-On Windows with LTspice and NumPy installed, compare one specified measurement per lab
-and verify each preview. Choose a fresh output directory. Use `--ltspice PATH` to specify
-the executable if it is installed outside the standard per-user directory.
-
-```powershell
-python tools/ltspice_review.py out/ee-review-labs --output out/ltspice-labs --exe build/tools/template_smoke.exe --app build/circuit-playground.exe
 ```
 
 To check the built-in library on its own, run

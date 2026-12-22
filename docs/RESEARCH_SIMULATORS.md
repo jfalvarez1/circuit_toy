@@ -1,10 +1,8 @@
-# Circuit Playground: Simulator Research & Improvement Report
+# Circuit Playground solver design notes
 
-Date: 2026-08-24. Scope: how comparable simulators solve the problems this codebase has (oscillator damping,
-NR convergence, op-amp rails), concrete ranked improvements with MNA formulas, vendor SPICE model import,
-an electrical reference for the 47 templates, and test-oracle strategy.
+These notes describe the solver on 2026-08-24 and proposals made at that time. Current implementation details may differ.
 
-## 0. Where this codebase stands today (grounding)
+## 1. Solver at the time of the review
 
 Observed in `src/simulation.c`, `src/component.c`, `include/simulation.h`, `include/types.h`:
 
@@ -24,120 +22,7 @@ These are exactly the areas Section 2 targets.
 
 ---
 
-## 1. How comparable simulators work
-
-### 1.1 CircuitJS1 / Falstad (open source, Java -> GWT/JS)
-
-Source: <https://github.com/pfalstad/circuitjs1> (`SimulationManager.java`, `Diode.java`, `TransistorElm.java`,
-`OpAmpElm.java`, `CapacitorElm.java`). Verified from the repository on 2026-08-24.
-
-- **Formulation**: MNA with the linear part of the matrix stamped once (`analyzeCircuit`) and LU-factored; only
-  nonlinear elements re-stamp (`stampNonLinear`) each sub-iteration. Wires/ground are eliminated in analysis
-  rather than stamped as huge conductances.
-- **Integration**: *Trapezoidal by default* for capacitors and inductors (`isTrapezoidal()`; `compResistance =
-  timeStep/(2*C)` and `curSourceValue = -voltdiff/compResistance - current`), with a per-element
-  "Backward Euler" flag as an escape hatch for trap ringing.
-- **NR sub-iterations**: `subiterCount = 100` when adaptive stepping is possible, else `5000`. Each nonlinear
-  element votes `sim.converged = false` if its own change is too large (e.g. op-amp when `|lastvd - vd| > 0.1`
-  or output overshoots a rail by >0.1 V). Convergence = every element satisfied *and* `subiter > 0`.
-- **Adaptive timestep**: if a step fails after `subiterCount`, `timeStep /= 2` and retry; after 3 consecutive
-  "good" steps (converged in < 3 sub-iterations) `timeStep = min(2*timeStep, maxTimeStep)`. Failure below
-  `minTimeStep` -> "Convergence failed!" This is *iteration-count* driven, not LTE-driven.
-- **Diode model** (`Diode.java`): Shockley with `vscale = n*Vt`, leakage `Is`; **junction limiting** identical
-  to Berkeley SPICE `pnjlim`: `vcrit = vscale*ln(vscale/(sqrt(2)*Is))`; if `vnew > vcrit` and
-  `|vnew - vold| > 2*vscale` then `vnew = vold + vscale*ln(1 + (vnew-vold)/vscale)` (or `vcrit`), and the step
-  is flagged non-converged. Zener breakdown uses the same limiter on a translated voltage with a steeper
-  exponential (`zoffset` chosen for 5 mA at Vz).
-- **BJT** (`TransistorElm.java`): Ebers-Moll with `limitStep` on both Vbe and Vbc, `gmin = 1e-12` in parallel
-  with each junction, and **per-transistor dynamic GMIN**: after 100 non-converged iterations,
-  `gmin = 10^(-9*(1 - localSubIters/300))` capped at 0.1 S (a GMIN-stepping variant applied only to the
-  troublesome device).
-- **Op-amp** (`OpAmpElm.java`): a voltage source row with NR-linearised gain. In the linear region it stamps
-  `dx = gain` (1e5, or 1e3 with a low-gain flag "because 1e5 broke e-amp-dfdx.txt"); when `vd >= maxAdj/gain` it
-  switches to a near-flat line (`dx = 1e-4`) through the rail, with a random 1-in-4 chance of switching to break
-  limit cycles. Rails are true solution constraints, not post-solve clamps. `OpAmpRealElm` adds a
-  single-pole GBW and slew limit.
-- **Robustness with oscillators**: trapezoidal (no numerical damping) plus tiny timestep (default 5 us) and the
-  op-amp's self-consistent rails. Falstad's own about page: <https://www.falstad.com/circuit/about.html>.
-
-### 1.2 EveryCircuit / iCircuit (closed source)
-
-- EveryCircuit: "custom-built simulation engine ... Kirchhoff laws, nonlinear semiconductor device equations",
-  real-time interactive (<https://everycircuit.com/>). No published numerics; behaviour (smooth pot sweeps
-  without convergence failures) is consistent with damped NR, trapezoidal/BE hybrid, and generous GMIN.
-- iCircuit (Krueger Systems): "advanced simulation engine ... realtime always-on analysis"
-  (<https://icircuitapp.com/>). No technical disclosure found.
-- Lesson: both prioritise "never stop" over accuracy — take the CircuitJS1 approach (voting convergence, step
-  halving, dynamic GMIN) rather than SPICE's hard `ITL4` abort.
-
-### 1.3 LTspice (Analog Devices)
-
-- Integration: **modified trapezoidal** (default), trap, or Gear-2. Trap "produces trap ringing ... oscillation
-  step to step about the true solution"; modified trap post-processes with two interpolating lines to cancel
-  it; **Gear "introduces artificial numerical dampening ... can make unstable circuits look stable"** and must
-  not be used for oscillators. <https://ltwiki.org/files/LTspiceHelp.chm/html/integration_method_issues.htm>,
-  <https://www.analog.com/en/resources/technical-articles/spice-differentiation.html>.
-- Timestep: LTE-controlled, proprietary sparse solver; `.options` for `gmin`, `abstol`, `reltol`, `vntol`,
-  `chgtol`, `trtol`, `srcstepmethod`, `gminsteps` (Infineon summary:
-  <https://community.infineon.com/t5/Knowledge-Base-Articles/Resolving-convergence-challenges-in-LTspice/ta-p/1053215>).
-- Op-amps: vendor macromodels (Boyle-style: differential input stage, gm/pole stages, output stage with
-  clamps) or the built-in `UniversalOpamp2` levels 1-3 (behavioural: gain, GBW, slew, rails, Rout).
-- Undocumented `.options method=be` exists for hard cases (<https://www.audio-perfection.com/spice-ltspice/ltspice-tips-tricks/undocumented-ltspice-features-solving-some-of-convergence-problems-using-backward-euler-integration-method/>).
-
-### 1.4 ngspice (Berkeley SPICE3f5 lineage; used by KiCad, EasyEDA std, PartSim, Qucs-S, PySpice)
-
-Manual: <https://ngspice.sourceforge.io/docs/ngspice-html-manual/manual.xhtml>; option pages:
-<https://nmg.gitlab.io/ngspice-manual/analysesandoutputcontrol_batchmode/simulatorvariables__options/transientanalysisoptions.html>,
-<https://nmg.gitlab.io/ngspice-manual/analysesandoutputcontrol_batchmode/simulatorvariables__options/dcsolutionoptions.html>.
-
-- **Integration**: `METHOD=trap` (default) or `gear` with `MAXORD` 2..6. `XMU` (default 0.5) blends
-  trap<->BE: values below 0.5 suppress trap ringing (this is the cheap "damped trap" you can copy).
-- **Timestep**: LTE-based. Local truncation error of the charge/flux is estimated from divided differences of
-  the last 3 solution points; the accepted error is `TRTOL * max(RELTOL*max(|q|,|q_pred|), CHGTOL)` with
-  `TRTOL=7`, `RELTOL=1e-3`, `CHGTOL=1e-14`. Step is rejected and shrunk if LTE too large; grown by up to 2x
-  when small. `ITL4=10` NR iterations per timepoint before shrinking the step by 8x.
-- **Convergence**: per-node `|dv| <= RELTOL*max(|v_new|,|v_old|) + VNTOL(1 uV)`; per-branch
-  `|di| <= RELTOL*max(|i|) + ABSTOL(1 pA)`. `ITL1=100` for DC op. If plain NR fails: **dynamic GMIN
-  stepping** (start gmin=1e-3, divide down to 1e-12; `GMINSTEPS`), then **source stepping** (`SRCSTEPS`/`ITL6`;
-  scale all independent sources 0->1). `pnjlim` (`devsup.c`) limits every junction voltage change;
-  `fetlim`/`limvds` do the same for MOSFETs.
-- **Op-amps**: vendor `.subckt` macromodels; no built-in ideal op-amp (users use `E` VCVS with `TABLE` or
-  `limit()`).
-- **Oscillators**: startup relies on trapezoidal (no damping) + tiny `.ic`/noise kick or the inherent asymmetry
-  of the DC op point; Gear/`XMU<0.5` used only when trap ringing is worse than damping.
-
-### 1.5 Qucs-S
-
-Front-end over ngspice / Xyce / SPICE OPUS / QucsatorRF; ngspice recommended by the docs
-(<https://qucs-s-help.readthedocs.io/en/latest/overview/choosing-a-sim-backend.html>). Its value for this
-project: it demonstrates a schematic->SPICE netlist exporter with a clean subckt/library import path
-(<https://qucs-s-help.readthedocs.io/en/latest/subckts-and-ext-models/spice-models/index.html>).
-
-### 1.6 PartSim / EasyEDA
-
-EasyEDA Std documented ngspice as its engine (<https://docs.easyeda.com/en/Simulation/Chapter1-Introduction/>),
-EasyEDA Pro also exposes NGSpice for transient/AC (<https://prodocs.easyeda.com/en/simulation/introduction/>),
-and the forum records a move to LTspice for the newer engine. PartSim used ngspice server-side. All of them
-inherit ngspice's numerics wholesale, so "ngspice" is the de-facto golden reference for browser tools.
-
-### 1.7 PySpice
-
-Python front-end that builds netlists and drives ngspice either via the `ngspice` shared library (CFFI) or
-server mode, returning NumPy arrays (<https://github.com/PySpice-org/PySpice>,
-<https://ngspice.sourceforge.io/shared.html>). Ideal glue for the test oracle in Section 5.
-
-### 1.8 Summary matrix
-
-| Simulator | Integration | Step control | DC aids | Junction limiting | Op-amp |
-|---|---|---|---|---|---|
-| CircuitJS1 | Trap (BE opt-in) | Halve on NR failure, double after 3 good | Per-device dynamic GMIN | pnjlim-equivalent | PWL rails inside NR, single-pole "real" variant |
-| LTspice | Modified trap / trap / Gear2 | LTE | GMIN + source stepping | pnjlim | Macromodels / UniversalOpamp |
-| ngspice | Trap (XMU) / Gear | LTE (TRTOL,CHGTOL) | Dynamic GMIN, source stepping | pnjlim, fetlim | Macromodels |
-| **This repo** | **BE only** | Fixed (heuristic adaptive off) | Static GMIN 1e-12 | Hard clamps | PWL VCVS + post-solve clamp |
-
----
-
-## 2. Concrete improvements for this codebase (ranked by value / effort)
+## 2. Solver improvements
 
 Effort: S (< 1 day), M (1-3 days), L (> 3 days). All formulas use `h = dt`, `n[0]`/`n[1]` matrix indices,
 `STAMP_CONDUCTANCE` for the 4-entry conductance pattern, and the existing branch-current rows for L.
@@ -534,32 +419,15 @@ Horowitz/Hill *The Art of Electronics*; TI *Analog Engineer's Circuit Cookbook*;
 
 ---
 
-## 5. Test-oracle ideas
+## 5. Tests
 
-### 5.1 ngspice as the golden reference
+### 5.1 Physical checks
 
-1. **Netlist exporter** (`tools/export_spice.py` or C `file_io_export_spice`): walk `circuit->components`,
-   map each `COMP_*` to a SPICE card (R, C `ic=`, L, D with `.model D(IS= N= BV= CJO=)`, Q with
-   `.model NPN(BF= IS= VAF=)`, M level 1, `E`/`G`/`H`/`F`, `V` with `SIN/PULSE/PWL`, op-amp as a
-   behavioural `E1 out 0 VALUE={limit(A*(V(p)-V(m)), Vmin, Vmax)}` or the 2.6 macromodel), node ids as
-   numbers with ground = 0. Emit `.tran <dt> <tstop> 0 <dt>` with `.options method=trap reltol=1e-4` and
-   `wrdata out.txt v(n1) v(n2) ...`.
-2. **Runner**: ngspice batch `ngspice -b circuit.cir` (Windows build from
-   <https://sourceforge.net/projects/ngspice/>), or in-process via the shared library
-   (`ngSpice_Init`, `ngSpice_Circ`, `ngSpice_Command("bg_run")`, `ngGet_Vec_Info` —
-   <https://github.com/imr/ngspice/blob/master/src/include/ngspice/sharedspice.h>) or PySpice
-   (<https://github.com/PySpice-org/PySpice>).
-3. **Comparison**: resample both traces on the ngspice time grid (linear interpolation), then compute per-probe
-   `max |dv|`, RMS error, and for oscillators compare *frequency and steady-state amplitude* (FFT peak) rather
-   than samples (phase drifts). Tolerances: linear circuits 0.5 % RMS; diode/BJT 2 %; oscillators 1 % f, 5 % A.
-4. **Automation**: a `ctest`/pytest job that loads each of the 47 templates headlessly (the app already has
-   `--headless`-style debug runs per `run_with_debug.bat`), simulates N periods, dumps probes, and diffs against
-   `tests/golden/<template>.csv` produced by ngspice. Regenerate goldens only on deliberate model changes.
-5. **Property checks independent of ngspice**: energy balance (`sum P_sources = sum P_dissipated + dE_stored/dt`),
-   KCL residual per node `< 1e-9 A` after each step (catches the post-solve clamp), and monotone convergence
-   (`max_diff` decreasing) in NR.
+- Sum source power, dissipation and the change in stored energy over the same interval.
+- Check current balance at every node after each accepted time step.
+- Repeat a transient with a smaller step and check convergence of the measured quantity.
 
-### 5.2 Analytic unit tests (no external tool)
+### 5.2 Analytic unit tests
 
 | Test | Expected | Checks |
 |---|---|---|

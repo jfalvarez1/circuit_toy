@@ -74,6 +74,7 @@ typedef enum {
     PROP_MOS_TOX,       // Gate oxide thickness (sets Cox, and so u*Cox)
     PROP_MOS_TYPE,      // Enhancement <-> depletion (flips the sign of Vth)
     PROP_MOS_IDEAL,     // Ideal mode toggle
+    PROP_MOS_GATE_CAPS, // Intrinsic gate capacitance on/off, independent of channel model
     PROP_PART,          // Named device: cycle 2N7000 / 2N7002 / ... / generic
     PROP_CAP_VHALF,     // Ceramic DC-bias: the voltage at which the capacitance has halved
 

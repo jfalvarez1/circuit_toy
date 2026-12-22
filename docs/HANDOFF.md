@@ -5,9 +5,8 @@ fact you can re-verify in one command or a decision with its reasoning attached.
 
 ## What this is
 
-Circuit Playground: a C11/SDL2 circuit simulator. MNA + Newton-Raphson solver written here, not
-ngspice. 211 built-in templates, a netlist reader, an oscilloscope, and a 77-suite self-audit
-battery that is the main thing keeping it honest.
+Circuit Playground is a C11/SDL2 circuit simulator with an in-house MNA and Newton-Raphson solver,
+211 built-in templates, a netlist reader, an oscilloscope and a suite of regression tests.
 
     meson compile -C build           # or: ninja -C build
     bash tools/run_audits.sh         # the whole battery, ~400 s, must print "0 of 77 suites failed"

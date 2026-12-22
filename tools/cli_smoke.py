@@ -529,6 +529,17 @@ def c_netlist():
     if (len(traces) != 2 or abs(traces[0]["max"]-.5) > .001 or
             abs(traces[0]["min"]+.5) > .001 or abs(traces[1]["min"]-5) > .001):
         return "wrong scope override or AC series resistance " + str(traces)
+    # The subthreshold step couples through the model overlap capacitance.
+    # Excluding gate charge should remove that pulse, but leave a placed cap active.
+    mos = ("Vg g 0 PULSE(0 .5 1n 1n 1n 50n 100n)\nR1 d 0 100\n"
+           "M1 d g 0 NMOS W=1 L=1u LAMBDA=.04 VTO=.7 KP=110u\n")
+    for i, (opts, capacitor) in enumerate([([], ""), (["--external-mos-caps"], ""),
+                                           (["--external-mos-caps"], "C1 g d 100p\n")]):
+        deck = write("gate.cir", mos + capacitor + ".scope 20n steps=1000 d\n.end\n")
+        got = state_of(["--netlist", deck, *opts], f"gate{i}.json", frame=3)
+        trace = (got or {}).get("scope", {}).get("traces", [])
+        if not trace or not (abs(trace[0]["max"]) < 1e-6 if i == 1 else .45 < trace[0]["max"] < .5):
+            return f"unexpected gate feedthrough in case {i}: {trace}"
     # Exercise the actual paused trace, including the labelled probe and
     # initial charge. At one time constant a 1 V initial condition has
     # decayed to e^-1 volts.
@@ -699,6 +710,7 @@ CASES = [
     ("--scroll", c_scroll), ("--record", c_record), ("--keys", c_keys),
     ("--click", c_click_drag), ("--drag", c_click_drag), ("--hover", c_scope_hover), ("--netlist", c_netlist),
     ("--scope", c_netlist), ("--ac-rser", c_netlist), ("--svg", c_svg),
+    ("--external-mos-caps", c_netlist),
     ("--xy", c_xy), ("--sketch", c_sketch), ("--import-spice", c_import_spice),
     ("--inspect", c_inspect), ("--popout", c_popout), ("--dump-layout", c_dump_layout),
     ("--shard", c_shard), ("--no-update-check", c_no_update_check),

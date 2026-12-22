@@ -86,7 +86,7 @@ py_orphans=""
 for f in tools/*.py; do
     [ -f "$f" ] || continue
     case "$f" in
-        tools/spice_run.py|tools/ltspice_review.py|tools/ee_behavior.py) continue ;;   # external corpus and optional LTspice
+        tools/spice_run.py|tools/ee_examples.py) continue ;;   # tools for an external course checkout
         tools/copy_file.py|tools/make_media.py) continue ;;   # a file copier and the media script
     esac
     grep -q "$f" "$0" || py_orphans="$py_orphans $f"

@@ -2014,6 +2014,7 @@ bool property_is_toggle(int prop_type) {
         case PROP_BATT_CHEMISTRY:
         case PROP_IDEAL: case PROP_PART:
         case PROP_BJT_IDEAL: case PROP_MOS_IDEAL: case PROP_MOS_TYPE:
+        case PROP_MOS_GATE_CAPS:
         case PROP_OPAMP_IDEAL: case PROP_OPAMP_R2R:
         case PROP_LED_COLOR: case PROP_LED_ARRAY_COLOR:
         case PROP_RESET_FUSE:

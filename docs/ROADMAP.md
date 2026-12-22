@@ -624,10 +624,7 @@ Scope for a first version:
 4. Later: S-parameter (`.s2p`) models via rational fitting; behavioural DC-bias capacitance
    (`C(V)` tables); temperature tables.
 
-See `docs/RESEARCH_SIMULATORS.md` for the survey of formats and of how other simulators
-(CircuitJS, LTspice, ngspice) handle integration, convergence and model import, which should
-drive the engine improvements (trapezoidal integration, LTE timestep control, junction
-voltage limiting, op-amp macro-model).
+The [solver design notes](RESEARCH_SIMULATORS.md) cover model import, numerical integration, junction voltage limiting and op-amp models.
 
 ## Named part models - DONE 2026-08-28
 

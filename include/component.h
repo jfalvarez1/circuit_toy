@@ -48,6 +48,8 @@ typedef union {
         SweepConfig amplitude_sweep;   // Amplitude sweep
         SweepConfig frequency_sweep;   // Frequency sweep
         double hz_per_volt;     // VCO tuning slope
+        double ac_magnitude;    // Explicit small-signal drive, independent of the sine
+        bool has_ac_magnitude;  // AC 0 suppresses this drive, omission uses amplitude
     } ac_voltage;
 
     // DC Current Source
@@ -239,6 +241,7 @@ typedef union {
         // Mode
         bool ideal;        // Use ideal (simplified) model, default: true
         bool source_on_top; // Mirror the symbol vertically before rotation, preserving D/S pin IDs
+        bool external_gate_caps; // Suppress intrinsic gate charge when only explicit caps are wanted
     } mosfet;
     /* Quartz crystal: the motional arm (Ls, Cs, Rs in series - the mechanical resonance seen
        electrically) in parallel with Cp, the capacitance of the plates and the holder. The
@@ -372,6 +375,8 @@ typedef union {
         double offset;          // DC offset (A)
         double r_parallel;      // Internal parallel resistance (Ohm)
         bool ideal;             // Ideal mode
+        double ac_magnitude;    // As for ac_voltage
+        bool has_ac_magnitude;
     } ac_current;
 
     // Clock Source (digital)

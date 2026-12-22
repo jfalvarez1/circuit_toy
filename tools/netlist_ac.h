@@ -78,12 +78,16 @@ static Vector *ac_point(Simulation *sim, double hz, int noise_node) {
             vector_add(drive, nn + p->voltage_var_idx, p->props.pulse_source.ac_magnitude);
             driven = true;
         } else if (p->type == COMP_AC_VOLTAGE) {
-            vector_add(drive, nn + p->voltage_var_idx, p->props.ac_voltage.amplitude);
+            double mag = p->props.ac_voltage.has_ac_magnitude
+                       ? p->props.ac_voltage.ac_magnitude : p->props.ac_voltage.amplitude;
+            vector_add(drive, nn + p->voltage_var_idx, mag);
             driven = true;
         } else if (p->type == COMP_AC_CURRENT) {
             int a = c->node_map[p->node_ids[0]], b = c->node_map[p->node_ids[1]];
-            if (a > 0) vector_add(drive, a-1, -p->props.ac_current.amplitude);
-            if (b > 0) vector_add(drive, b-1, p->props.ac_current.amplitude);
+            double mag = p->props.ac_current.has_ac_magnitude
+                       ? p->props.ac_current.ac_magnitude : p->props.ac_current.amplitude;
+            if (a > 0) vector_add(drive, a-1, -mag);
+            if (b > 0) vector_add(drive, b-1, mag);
             driven = true;
         }
     }
