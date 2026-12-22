@@ -9,7 +9,7 @@ static bool ac_supported(const Component *p) {
         case COMP_DC_VOLTAGE: case COMP_DC_CURRENT: case COMP_AC_VOLTAGE:
         case COMP_AC_CURRENT: case COMP_NPN_BJT: case COMP_PNP_BJT:
         case COMP_NMOS: case COMP_PMOS: case COMP_VCVS: case COMP_VCCS:
-        case COMP_TRANSFORMER:
+        case COMP_TRANSFORMER: case COMP_CRYSTAL:
             return true;
         case COMP_CAPACITOR: return p->props.capacitor.ideal;
         case COMP_OPAMP: return true;
@@ -31,6 +31,29 @@ static Vector *ac_point(Simulation *sim, double hz, int noise_node) {
         if (!ac_supported(p)) {
             fprintf(stderr, "Unsupported AC model: %s\n", p->label);
             goto done;
+        }
+        if (p->type == COMP_CRYSTAL) {
+            /* The series arm has both omega and 1/omega terms. Stamp
+               its exact phasor impedance instead of differencing time
+               steps. The ordinary AC block below reads B = dynamic - G. */
+            int port[] = {c->node_map[p->node_ids[0]]-1, c->node_map[p->node_ids[1]]-1};
+            int branch = nn + p->voltage_var_idx;
+            double r = p->props.crystal.ideal ? 0 : p->props.crystal.rs;
+            double x = omega*p->props.crystal.ls - 1/(omega*p->props.crystal.cs);
+            matrix_add(g, branch, branch, -r);
+            matrix_add(dynamic, branch, branch, -r-x);
+            for (int k = 0; k < 2; k++) {
+                int node = port[k], other = port[1-k];
+                if (node < 0) continue;
+                double sign = k == 0 ? 1 : -1;
+                matrix_add(g, node, branch, sign);
+                matrix_add(g, branch, node, sign);
+                matrix_add(dynamic, node, branch, sign);
+                matrix_add(dynamic, branch, node, sign);
+                matrix_add(dynamic, node, node, omega * p->props.crystal.cp);
+                if (other >= 0) matrix_add(dynamic, node, other, -omega * p->props.crystal.cp);
+            }
+            continue;
         }
         /* G is the DC Jacobian. In the second stamp set the coefficient
            1/(theta*dt) to omega. The reactive block is the difference. */

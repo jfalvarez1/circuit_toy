@@ -763,7 +763,10 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
     int currents[TRACE_COLUMNS], ni = 0;
     if (dense) for (int i = 0; i < c->num_components && ni < TRACE_COLUMNS; i++) {
         Component *p = c->components[i];
-        if (p->type != COMP_INDUCTOR || p->voltage_var_idx < 0 || !p->label[0]) continue;
+        bool winding = p->type == COMP_INDUCTOR;
+        bool source = p->type == COMP_DC_VOLTAGE || p->type == COMP_AC_VOLTAGE ||
+                      p->type == COMP_PULSE_SOURCE || p->type == COMP_PWL_SOURCE;
+        if ((!winding && !source) || p->voltage_var_idx < 0 || !p->label[0]) continue;
         int idx = c->num_matrix_nodes + p->voltage_var_idx;
         if (idx >= sim->solution_size) continue;
         currents[ni++] = idx;

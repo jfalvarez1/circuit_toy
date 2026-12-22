@@ -83,10 +83,11 @@ def translate(line):
         low = float(offset[4:]) - float(amplitude)
         period = 1 / float(frequency.rstrip(")"))
         return [f"{ref} {a} {b} PULSE({low} {low+2*float(amplitude)} 0 {period/2} {period/2} 0 {period})"]
-    if kind == "X" and pins[-1] == "CRYSTAL":
-        a, b, _ = pins
-        return [f"R{ref} {a} {ref}_r 200", f"L{ref} {ref}_r {ref}_l 100m Rser=0",
-                f"C{ref} {ref}_l {b} 25.33p", f"C{ref}p {a} {b} 33p"]
+    if kind == "X" and pins[2] == "CRYSTAL":
+        a, b, _, *params = pins
+        rs, ls, cs, cp = params or ("200", "100m", "25.33p", "33p")
+        return [f"R{ref} {a} {ref}_r {rs}", f"L{ref} {ref}_r {ref}_l {ls} Rser=0 Rpar=1T",
+                f"C{ref} {ref}_l {b} {cs}", f"C{ref}p {a} {b} {cp}"]
     if kind == "T":
         # LTspice derives both initial port levels from the DC operating point.
         a, b, z, td, *init = pins
@@ -117,6 +118,9 @@ def translate(line):
     if model == "OPAMP_5V":
         a, b, out = p
         return [f"B{ref} {out} 0 V=limit(1e5*V({a},{b}),0,5)"]
+    if len(pins) == 6 and pins[3] == "REAL_OPAMP":
+        a, b, out, _, bw, slew = pins
+        return [f"X{ref} {a} {b} {out} ee_real params: bw={bw} sr={slew}"]
     if model == "REAL_OPAMP":
         # 100 dB, 1 MHz, 0.5 V/us, bipolar output headroom of 1.5 V.
         a, b, out = p
@@ -159,9 +163,9 @@ def translate(line):
 
 
 MODELS = """
-.subckt ee_real p n out
-Bdrive 0 x I=limit(6.2831853m*(V(p,n)+15.811u*(V(p)+V(n))),-500u,500u)
-Rdom x 0 15.915494MEG
+.subckt ee_real p n out params: bw=1MEG sr=0.5
+Bdrive 0 x I=limit(2*pi*bw*1n*(V(p,n)+15.811u*(V(p)+V(n))),-sr*1m,sr*1m)
+Rdom x 0 {1e5/(2*pi*bw*1n)}
 Cdom x 0 1n
 Bclamp x 0 I=V(x)-limit(V(x),-13.5,13.5)
 Ebuf y 0 x 0 1

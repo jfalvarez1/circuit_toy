@@ -23,6 +23,14 @@ def sweep_point(source, knob, value):
         for bit in range(4):
             source = sweep_point(source, f"Vb{bit}", 5 if int(value) & (1 << bit) else 0)
         return source
+    # A DC sweep replaces the complete pulse, including its timing fields.
+    if knob[0].upper() in "IV":
+        drive = rf"^({re.escape(knob)}\s+\S+\s+\S+\s+)PULSE\([^)]+\)$"
+        if re.search(drive, source, re.M | re.I):
+            updated, count = re.subn(drive, lambda m: m[1] + "DC " + str(value), source, flags=re.M | re.I)
+            if count != 1:
+                raise ValueError(f"Expected one source {knob}")
+            return updated
     pattern = rf"^({re.escape(knob)}\s+\S+\s+\S+\s+(?:DC )?)\S+"
     source, count = re.subn(pattern, lambda m: m[1] + str(value), source, flags=re.M | re.I)
     if count != 1:
@@ -66,26 +74,54 @@ def measure(data, spec):
     y = data[nodes[0]]
     if metric in ("clocks", "lag", "lagspan", "slips"):
         return edge_metric(data["time"], y, data[nodes[1]], metric)
-    if metric.startswith("qmean="):
+    if metric in ("onmin", "onavg", "offavg"):
+        # Time-weight even for LTspice's adaptive grid. Exclude switching edges.
+        t, gate = data["time"], data[nodes[1]]
+        active = (gate < .1*gate.max() if metric == "offavg" else gate > .9*gate.max()) & (t > .5*t[-1])
+        if metric == "onmin":
+            return float(y[active].min())
+        dt = np.diff(t) * (active[:-1] & active[1:])
+        if not dt.sum():
+            raise ValueError("Missing PWM phase")
+        return float(np.average((y[1:]+y[:-1])/2, weights=dt))
+    if metric in ("adcmin", "adcmax", "droop"):
+        # Observe one microsecond into each hold phase and again near its end.
+        # The optional 8-bit readout is a virtual instrument on the held node.
+        t, clk = data["time"], data[nodes[1]]
+        sample = edges(t, -clk)
+        sample = sample[sample + 4e-6 < t[-1]]
+        held = np.interp(sample+1e-6, t, y)
+        if metric == "droop":
+            return float(np.max(abs(held - np.interp(sample+4e-6, t, y))))
+        codes = np.clip(np.floor(held*256/3.3), 0, 255)
+        return int(codes.min() if metric == "adcmin" else codes.max())
+    if metric == "selected":
+        t, select = data["time"], data[nodes[1]]
+        clocks = edges(t, y)
+        release = edges(t, select)
+        return int(np.count_nonzero(clocks < release[0]))
+    if metric.startswith("collector="):
+        rail, base = (data[n] for n in nodes[1:])
+        # The supply feeds only the collector and the bias resistor.
+        return float(np.max(abs(-y - (rail-base)/float(metric.split("=")[1]))))
+    if metric.startswith(("qmean=", "junction=")):
         # Emitter-follower power from the two series resistor currents.
-        rb, re_ohm = map(float, metric.partition("=")[2].split(","))
+        rb, re_ohm, *thermal = map(float, metric.partition("=")[2].split(","))
         vc, vb, ve, drive = (data[n] for n in nodes)
         ib = (drive - vb)/rb
         ic = ve/re_ohm - ib
         y = (vc-ve)*ic + (vb-ve)*ib
+        if metric.startswith("junction="):
+            ambient, theta = thermal
+            y = ambient + theta*y
         metric = "mean"
-    elif len(nodes) == 2 and metric != "onmin":
+    elif len(nodes) == 2:
         y = y - data[nodes[1]]
     if not np.isfinite(y).all():
         raise ValueError("Nonfinite " + spec)
     if metric == "last":
         return float(y[-1])
     t = data["time"]
-    if metric == "onmin":
-        # Current during the high portion of the PWM control.
-        gate = data[nodes[1]]
-        active = (gate > .9*gate.max()) & (t > .5*t[-1])
-        return float(y[active].min())
     if metric == "edgepp":
         return float(np.ptp(y[t < 10e-9]))
     if metric == "cyclepp":
@@ -125,11 +161,11 @@ def measure(data, spec):
             widths = [hi[hi > a][0]-a for a in lo if np.any(hi > a)]
             return float(min(widths)) if widths else 0.
         settled = y[t > .2*t[-1]] if metric == "freq" else y
-        edges = crossings((settled.min()+settled.max())/2)
+        times = crossings((settled.min()+settled.max())/2)
         if metric == "rise":
-            return float(edges[0]) if len(edges) else 0.
-        edges = edges[edges > .2*t[-1]]
-        return float((len(edges)-1)/(edges[-1]-edges[0])) if len(edges) > 1 and np.ptp(y) > 1e-4 else 0.
+            return float(times[0]) if len(times) else 0.
+        times = times[times > .2*t[-1]]
+        return float((len(times)-1)/(times[-1]-times[0])) if len(times) > 1 and np.ptp(y) > 1e-4 else 0.
     raise ValueError(spec)
 
 
@@ -319,12 +355,14 @@ def assess(row, rule):
     return "!" if errors else status
 
 
-def report(rows, index, criteria, revision):
+def report(rows, index, criteria, revision, *, examples=False):
     groups, body = {}, []
     previous = None
     for row in rows:
         name = row["id"]
         _, note = criteria[name]
+        if examples:
+            note = index[name]["notes"][0] + " " + note
         status = row["status"]
         source = index[name]["source"]
         table = index[name]["tableId"]
@@ -378,6 +416,8 @@ def report(rows, index, criteria, revision):
         "to demonstrate the intended behavior. Review means an unexpected error or a missed bound. "
         "This checks representative exercises, without certifying every variation, device rating or hardware design.", "",
         "## Tables needing attention", "", *exceptions, "",
+        "The [companion experiments](EE_EXAMPLES.md) demonstrate alternative wiring, drive or measurements "
+        "for these tables. They have their own targets and do not contribute to the counts above.", "",
         "## Reading the measurements", "",
         "Each pair gives **Circuit Toy / LTspice**. Voltages are in V, currents in A, times in s, frequency in Hz "
         "and temperature in °C. A negative supply current indicates delivery. Winding currents follow the listed "
@@ -389,11 +429,18 @@ def report(rows, index, criteria, revision):
         "The final half supplies avg and amp (half the range). Cycle and cyclepp use the last 24 µs. "
         "Ripple is peak-to-peak in the last 5% and edgepp covers the first 10 ns. "
         "Onmin is the minimum current while PWM exceeds 90% of peak in the second half. "
+        "Onavg and offavg are time-weighted means in the same half above 90% and below 10% of peak drive. "
         "Qmean uses base and emitter resistances in Ω to compute mean transistor power in W. "
+        "Junction adds ambient temperature to this mean power times the assumed total thermal resistance. "
+        "Collector is peak current magnitude from the rail after subtracting the bias resistor current. "
         "The t prefix selects a time, rise is the first rising midpoint, rc is a 30–70% release on a "
         "3.3 V bus, rise1090 measures a 10–90% transition and freq uses midpoint crossings after the first fifth. "
         "Finite sampling can miss narrow peaks.", "",
-        "Clocks counts to the rising edge nearest the first data transition. Lag and lagspan are the mean and "
+        "Adcmin and adcmax use a virtual 8-bit readout with 3.3 V full scale on the hold capacitor. "
+        "Codes use the floor of 256 times the held voltage divided by 3.3 V, limited to 0–255. "
+        "Droop is the largest absolute change from 1 to 4 µs after a falling sample edge.", "",
+        "Clocks counts to the rising edge nearest the first data transition. Selected counts rising clocks "
+        "before the first select release. Lag and lagspan are the mean and "
         "range of phase in degrees to the next rising edge. Slips counts missing or extra edges in complete "
         "late reference periods. A short test only establishes lock during that window.", "",
         "## Reproduce", "",
@@ -430,6 +477,10 @@ def report(rows, index, criteria, revision):
         "- The loaded amplifier tests use a 75 Ω output. The PSRR model assumes 90 dB output rejection at noise "
         "gain two, a 10 kHz break and a 100 MHz high-frequency limit. The noise test sums uncorrelated Johnson "
         "noise from resistors. It excludes semiconductor noise and treats explicit AC injections separately.",
+        "- The crystal uses the lesson calculator’s 10 MHz series resonance, 20 fF motional capacitance and "
+        "5 pF holder capacitance. These imply 12.665 mH. Series loss is assumed to be 40 Ω. The thermal test "
+        "uses the calculator’s 1.5 + 0.5 + 3 °C/W heat path, then increases the last term to 10 °C/W. "
+        "These are steady-state estimates from each engine’s power waveform, without a transient thermal model.",
         "- The probe uses trapezoidal integration and ideal lead inductance. We disable LTspice’s automatic "
         "inductor damping for this test. The fast runs also tighten its error tolerance. LTspice can shorten "
         "steps adaptively while Circuit Toy uses the specified fixed step.",
@@ -440,6 +491,29 @@ def report(rows, index, criteria, revision):
         "- Electrical-only startup, dump and surge runs suppress generic thermal failure. The DC check also flags "
         "BJT overload in m05l11-5, m07l01, m07l04 and m23l08. Electrical results do not imply safe dissipation.",
     ]
+    if examples:
+        header = [
+            "# Circuit Toy companion experiments", "", summary, "",
+            "**These examples deliberately change the circuit or its stimulus.** Their results are separate "
+            "from the [original wiring checks](EE_BEHAVIOR.md). Each entry explains the change. "
+            "Paired values give Circuit Toy / LTspice in SI units. Verified applies only to the listed "
+            "[experiment targets](../tools/ee_examples.txt). The examples are demonstrations, without hardware ratings.", "",
+            "## Reproduce", "",
+            "Choose fresh output directories. Use the same dependencies as the original wiring checks.", "",
+            "```powershell",
+            "node tools/ee_review.js ../EE_Review out/decks",
+            "python tools/ee_examples.py out/decks out/examples",
+            "python tools/ee_behavior.py out/examples --examples --exe build-static/tools/template_smoke.exe --output out/example-checks --revision " + revision,
+            "./build-static/circuit-playground.exe --netlist out/examples/m16l03.cir",
+            "```", "",
+            "Only the last command opens a window. Change the file name to select a different experiment. "
+            "Use the batch runner for the crystal, bead and filter AC tests. Each generated file starts "
+            "with a change description. The other 16 files include a paused scope preview.", "",
+            "The [measurement key](EE_BEHAVIOR.md#reading-the-measurements) also applies here. The crystal "
+            "fixture uses a 10 MHz series resonance, 20 fF motional capacitance, 5 pF holder capacitance "
+            "and an assumed 40 Ω motional resistance. The rail-current test uses independent bias sinks. "
+            "The 8-bit readout is calculated from the measured hold waveform.",
+        ]
     print(summary)
     return "\n".join(header + body) + "\n"
 
@@ -454,15 +528,19 @@ def main():
     cli.add_argument("--output", type=Path, required=True)
     cli.add_argument("--jobs", type=int, default=3)
     cli.add_argument("--only", nargs="+")
+    cli.add_argument("--examples", action="store_true", help="Use only the separate modified example suite")
     args = cli.parse_args()
     args.output = args.output.resolve()
     args.output.mkdir(parents=True)
     plans, criteria = [], {}
-    for line in Path(__file__).with_suffix(".txt").read_text(encoding="utf8").splitlines():
+    plan_file = Path(__file__).with_name("ee_examples.txt" if args.examples else "ee_behavior.txt")
+    for line in plan_file.read_text(encoding="utf8").splitlines():
         spec, rule, description = line.split(" | ")
         plans.append(spec.split())
         criteria[plans[-1][0]] = (rule, description)
     index = {r["id"]: r for r in json.loads((args.decks/"index.json").read_text(encoding="utf8"))}
+    if any(bool(r.get("example")) != args.examples for r in index.values()):
+        cli.error("The example plan and the original wiring plan cannot be interchanged")
     ids = set(index)
     if {p[0] for p in plans} != ids or len(plans) != len(ids):
         cli.error("Mismatch between course export and measurement plan")
@@ -477,7 +555,8 @@ def main():
         if row["status"] == "!":
             print("Review", row["id"], row["errors"])
     (args.output/"results.json").write_text(json.dumps(rows, indent=2, allow_nan=False))
-    (args.output/"report.md").write_text(report(rows, index, criteria, args.revision), encoding="utf8")
+    rendered = report(rows, index, criteria, args.revision, examples=args.examples)
+    (args.output/"report.md").write_text(rendered, encoding="utf8")
     return int(any(r["status"] == "!" for r in rows))
 
 

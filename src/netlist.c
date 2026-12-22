@@ -101,6 +101,65 @@ static bool nl_voltage_driver(ComponentType t) {
            t == COMP_TRIANGLE_WAVE || t == COMP_PWL_SOURCE;
 }
 
+/* Passive sections sharing only the reference have no path for a signal.
+   Ignore mixed devices (coupling or a control input could carry the signal)
+   and existing drawings, where wires can also join dissimilar names. */
+static int nl_root(int *parent, int n) {
+    while (parent[n] != n) n = parent[n];
+    return n;
+}
+
+static void nl_check_passives(Circuit *c, char *msg, size_t size) {
+    int parent[MAX_NODES];
+    bool driven[MAX_NODES] = {false};
+    bool has_source = false, has_return = false;
+    const char *sink = NULL;
+    for (int i = 0; i < c->num_components; i++) {
+        ComponentType t = c->components[i]->type;
+        if (t == COMP_GROUND || t == COMP_CAPACITOR) continue;
+        if (t == COMP_DC_CURRENT || t == COMP_PULSE_CURRENT || t == COMP_AC_CURRENT) {
+            if (t != COMP_AC_CURRENT) sink = c->components[i]->label;
+            has_source = true;
+        } else if (nl_voltage_driver(t) || t == COMP_RESISTOR || t == COMP_INDUCTOR) {
+            has_source |= nl_voltage_driver(t);
+            has_return = true;
+        } else return;
+    }
+    if (!has_source) return;
+    if (sink && !has_return) {
+        snprintf(msg, size, ", check %s: no DC return path", sink);
+        return;
+    }
+    for (int i = 0; i < c->num_nodes; i++) {
+        Node *n = &c->nodes[i];
+        if (!n->name[0]) return;
+        parent[i] = i;
+        for (int j = 0; j < i; j++)
+            if (!_stricmp(n->name, c->nodes[j].name)) { parent[i] = j; break; }
+    }
+    for (int i = 0; i < c->num_components; i++) {
+        Component *p = c->components[i];
+        if (p->type == COMP_GROUND) continue;
+        Node *a = circuit_get_node(c, p->node_ids[0]), *b = circuit_get_node(c, p->node_ids[1]);
+        if (!a || !b) return;
+        int x = nl_root(parent, (int)(a - c->nodes)), y = nl_root(parent, (int)(b - c->nodes));
+        if (p->type == COMP_RESISTOR || p->type == COMP_INDUCTOR || p->type == COMP_CAPACITOR) {
+            if (!nl_is_ground(a->name) && !nl_is_ground(b->name)) {
+                parent[x] = y;
+                driven[y] |= driven[x];
+            }
+            if (p->type == COMP_CAPACITOR && p->props.capacitor.voltage != 0)
+                driven[x] = driven[y] = true;
+        } else driven[x] = driven[y] = true;
+    }
+    for (int i = 0; i < c->num_nodes; i++) {
+        if (!nl_is_ground(c->nodes[i].name) && !driven[nl_root(parent, i)]) {
+            snprintf(msg, size, ", check %s: passive network has no signal source", c->nodes[i].name);
+            return;
+        }
+    }
+}
+
 /* Warn on the first suspect connection without changing the written topology.
    Terminal IDs are still distinct here, so compare the imported net names. */
 static void nl_check_connections(Circuit *c, int first, char *msg, size_t size) {
@@ -142,6 +201,7 @@ static void nl_check_connections(Circuit *c, int first, char *msg, size_t size) 
             }
         }
     }
+    if (first == 0) nl_check_passives(c, msg, size);
 }
 
 static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_size) {
@@ -211,7 +271,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         ComponentType ty = COMP_NONE;
         int nnodes = 0;
         bool open_drain = false, power_switch = false;
-        double param = 0, gain = 0;
+        double param = 0, gain = 0, xtal[4] = {0};
         switch (kind) {
             case 'R': ty = COMP_RESISTOR;  nnodes = 2; break;
             case 'C': ty = COMP_CAPACITOR; nnodes = 2; break;
@@ -262,7 +322,20 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                 }
                 if (nt == 5 && (!_stricmp(tok[4], "OPAMP") || !_stricmp(tok[4], "REAL_OPAMP") ||
                                 !_stricmp(tok[4], "OPAMP_5V"))) { ty = COMP_OPAMP; nnodes = 3; break; }
-                if (nt == 4 && !_stricmp(tok[3], "CRYSTAL")) { ty = COMP_CRYSTAL; nnodes = 2; break; }
+                if (nt == 7 && !_stricmp(tok[4], "REAL_OPAMP") &&
+                    nl_value(tok[5], &param) && isfinite(param) && param > 0 &&
+                    nl_value(tok[6], &gain) && isfinite(gain) && gain > 0) {
+                    ty = COMP_OPAMP; nnodes = 3; break;
+                }
+                /* Optional series Rs, Ls, Cs and parallel holder Cp. Keep
+                   the existing teaching crystal for the two-pin shorthand. */
+                if ((nt == 4 || nt == 8) && !_stricmp(tok[3], "CRYSTAL")) {
+                    bool valid = true;
+                    for (int j = 0; j < nt - 4; j++)
+                        if (!nl_value(tok[j+4], &xtal[j]) || !isfinite(xtal[j]) ||
+                            xtal[j] < 0 || ((j == 1 || j == 2) && xtal[j] == 0)) valid = false;
+                    if (valid) { ty = COMP_CRYSTAL; nnodes = 2; break; }
+                }
                 if (nt == 4 && !_stricmp(tok[3], "NOT_GATE")) { ty = COMP_NOT_GATE; nnodes = 2; break; }
                 if (nt == 5 && !_stricmp(tok[4], "XOR_GATE")) { ty = COMP_XOR_GATE; nnodes = 3; break; }
                 /* An active-high open drain sinks to ground. A power switch is written
@@ -383,8 +456,17 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
 
         if (ty == COMP_7805) {
             p->props.dc_voltage.voltage = 3.3;
+        } else if (ty == COMP_CRYSTAL && nt == 8) {
+            p->props.crystal.rs = xtal[0];
+            p->props.crystal.ls = xtal[1];
+            p->props.crystal.cs = xtal[2];
+            p->props.crystal.cp = xtal[3];
         } else if (ty == COMP_OPAMP && !_stricmp(tok[4], "REAL_OPAMP")) {
             p->props.opamp.ideal = false;
+            if (nt == 7) {
+                p->props.opamp.gbw = param;
+                p->props.opamp.slew_rate = gain;  /* V/us */
+            }
         } else if (ty == COMP_OPAMP && !_stricmp(tok[4], "OPAMP_5V")) {
             p->props.opamp.vmin = 0;
             p->props.opamp.vmax = 5;

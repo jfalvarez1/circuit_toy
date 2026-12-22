@@ -129,6 +129,19 @@ def analysis_tests(exe, path):
     check("RC complex response", abs(ac(rc) - complex(.5, -.5)) < 1e-5)
     pulse = "V1 in 0 PULSE(0 5 0 1n 1n 1m 2m) AC 2\nR1 in out 1k\nC1 out 0 1u\n"
     check("pulse AC magnitude", abs(ac(run(pulse, "ac", corner)) - complex(1, -1)) < 1e-5)
+    crystal = ("V1 in 0 AC 1\nX1 in out CRYSTAL 40 12.665147955m 20f 5p\nR1 out 0 1k\n")
+    # At series resonance the motional arm reduces to 40 ohms. Cp is in parallel.
+    admittance = 1/40 + 2j*math.pi*1e7*5e-12
+    observed = ac(run(crystal, "ac", "1e7"))
+    check("crystal series resonance", abs(observed - 1000/(1000+1/admittance)) < 1e-6)
+    amplifier = ("V1 in 0 AC 1\nX1 in out out REAL_OPAMP 100k 0.05\n")
+    check("configurable gain bandwidth", .70 < abs(ac(run(amplifier, "ac", "100000"))) < .72)
+    check("sink without DC return", "no DC return" in
+          run("C1 out 0 10u\nI1 out 0 PULSE(0 100m 0 1n 1n 1m 2m)\n", "solve"))
+    disconnected = "V1 in 0 AC 1\nC1 in 0 1u\nL1 filt out 1u\nR2 filt out 120\nR1 out 0 10\n"
+    check("disconnected filter", "no signal source" in run(disconnected, "solve"))
+    check("drive after passives", "no signal source" not in
+          run("L1 IN out 1u\nR1 out 0 10\nV1 in 0 AC 1\n", "solve"))
     density = run(pulse, "noise", "out", corner)
     # At its RC corner a resistor contributes half the open-circuit noise power.
     n = re.search(r"^NOISE \S+ out (\S+)", density, re.M)
@@ -187,6 +200,8 @@ def analysis_tests(exe, path):
         col = lines[0].split().index(signal) + 1
         return [float(s.split()[col]) for s in lines[1:] if s.strip()]
 
+    drawn = trace("V1 in 0 DC 5\nR1 in 0 1k\n", "1e-4", "100", "i(V1)")
+    check("source current convention", math.isclose(drawn[-1], -.005, rel_tol=1e-5))
     tank = ".option zero_inductors\nL1 out 0 10u\nC1 out 0 100p IC=.001\n"
     y = trace(tank, "2e-6", "500", "out")
     check("precharged LC energy", .00095 < max(y) <= .00101 and -.00101 <= min(y) < -.00095)
@@ -213,6 +228,9 @@ def cli_test(exe):
         ("reused winding", "K1 L1 L2 0.8\nK2 L2 L3 0.7\n"
          "L1 a 0 1m\nL2 b 0 2m\nL3 c 0 1m\n", False),
         ("bad model arity", "X1 a b 0 LINE_DRIVER\n", False),
+        ("invalid crystal capacitance", "X1 in 0 CRYSTAL 40 10m 0 5p\n", False),
+        ("incomplete crystal", "X1 in 0 CRYSTAL 40 10m\n", False),
+        ("invalid amplifier bandwidth", "X1 in out out REAL_OPAMP -1 0.5\n", False),
         ("missing ground", "R1 a b 1k\n", False),
         ("overdriven diode", "V1 n 0 DC 2\nD1 n 0 1N4148\n", False),
         ("clamped BJT", "V1 b 0 DC 1.2\nV2 c 0 DC 0.1\nQ1 c b 0 NPN\n", False),

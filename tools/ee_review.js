@@ -183,6 +183,10 @@ function experimentModel(id, line, row) {
     const [ref, , value] = row;
     if ((id === 'm12l13' || id === 'm24l05') && /^Op-Amp$/i.test(value))
         return line.replace(/ OPAMP$/, ' REAL_OPAMP');
+    // The crystal calculator specifies 10 MHz, Cm = 20 fF and C0 = 5 pF.
+    // Rs is unspecified. Use an illustrative 40 ohms and leave RF intact.
+    if (id === 'm09l03' && value === 'Crystal')
+        return line.replace(/ CRYSTAL$/, ' CRYSTAL 40 12.665147955m 20f 5p');
     if (id === 'm12l14')
         return line.replace(/ OP_AMP_PSRR_MODELLED$/, ' PSRR_90DB_10K');
     if (id === 'm06l23' && /^PMOS$/i.test(value))
@@ -251,8 +255,12 @@ for (const file of N.walk(lessons, []).sort()) {
                                            : {notes: [], elements: lines};
             if (!mode) {
                 // Capture the surge's falling edge and recovery as well as the rise.
-                const scope = {m22l04: '200u N2 N4', m09l01: '10u collector',
-                    'm09l01-3': '5u collector'}[id] || require('./ee_labs').scopes[id];
+                const scope = {
+                    'm05l11-4': '5m inp out', m05l35: '100m 3 4', m07l02: '5m in out',
+                    m09l01: '10u collector', 'm09l01-3': '5u collector', m11l02: '500u out1 out2',
+                    m12l12: '3u gate drain source', 'm14l07-tran': '100u in out',
+                    m16l04: '11u sw filt', m22l04: '200u N2 N4',
+                }[id] || require('./ee_labs').scopes[id];
                 for (const option of startup[id]?.split(' ') || []) elements.push('.option ' + option);
                 // Bare AC magnitudes use the simulator's 60 Hz preview tone.
                 if (scope)

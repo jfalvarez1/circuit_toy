@@ -65,9 +65,16 @@ separately. Lessons without build tables are outside this count.
 
 All 178 build tables (180 decks) passed DC initialization on course revision `e1f3d74`. The runner reports transistor overloads separately. In particular, the two-stage amplifier `m05l11-5` sits near the negative rail.
 
-The [lesson-by-lesson behavior report](docs/EE_BEHAVIOR.md) compares Circuit Toy with LTspice on the same 178 tables. **158 met the tested lesson targets, 10 were partially verified and 10 remain blocked.** The report includes 631 paired measurements, model assumptions and the circuits that need attention. For example, two Colpitts circuits ring at 7.12 MHz on startup but the oscillations decay. The [30 focused comparisons](docs/EE_DIRECT.md) also check scope previews. Both checks leave the original course files unchanged.
+The [lesson-by-lesson behavior report](docs/EE_BEHAVIOR.md) compares Circuit Toy with LTspice on the same 178 tables. **160 met the tested lesson targets, 8 were partially verified and 10 remain blocked.** The report includes 649 paired measurements, model assumptions and the circuits that need attention. For example, two Colpitts circuits ring at 7.12 MHz on startup but the oscillations decay. The [30 focused comparisons](docs/EE_DIRECT.md) also check scope previews. Both checks leave the original course files unchanged.
 
-The importer warns about parallel voltage sources, open inductor ends and low-resistance shunts across inductors or crystals. The command-line runner supports simultaneous pulse and AC specifications, winding-current traces and resistor noise. For example, `template_smoke --netlist-noise circuit.cir out 100 1000` reports the resistor contribution in V/√Hz at 100 Hz and 1 kHz.
+Each of the remaining 18 tables has a [separate companion experiment](docs/EE_EXAMPLES.md). These examples label the wiring, device or drive changes needed to explore the lesson. For example, the clocked delta-sigma circuit gives about 75% ones at 0.5 V input. The original stays at DC.
+
+The importer flags parallel voltage sources, open inductor ends, low-resistance shunts across coils or crystals, undriven passive networks and current sinks without a DC path. Dense traces include winding and voltage-source currents. `template_smoke --netlist-noise circuit.cir out 100 1000` reports the resistor contribution in V/√Hz at 100 Hz and 1 kHz.
+
+Two optional netlist forms let you specify the device model. The existing short forms keep their defaults.
+
+- `X1 in out CRYSTAL 40 12.665147955m 20f 5p` sets motional resistance, inductance and capacitance, followed by parallel holder capacitance. AC analysis includes both arms.
+- `X2 plus minus out REAL_OPAMP 100k 0.05` sets gain-bandwidth in Hz and slew rate in V/µs.
 
 The optional [32 lab experiments](docs/EE_LABS.md) include alternative wiring, extra parts or different stimuli where needed. Run them separately with `--labs`.
 
