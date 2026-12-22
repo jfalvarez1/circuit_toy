@@ -544,7 +544,7 @@ void render_frame_begin(RenderContext *ctx, int win_w, int win_h) {
         for (int n = ctx->ss; n > 1; --n) {
             if ((info.max_texture_width && w > info.max_texture_width / n) ||
                 (info.max_texture_height && h > info.max_texture_height / n)) continue;
-            ctx->ss_tex = SDL_CreateTexture(r, SDL_PIXELFORMAT_RGBA32,
+            ctx->ss_tex = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888,
                                             SDL_TEXTUREACCESS_TARGET, w * n, h * n);
             if (ctx->ss_tex) {
                 SDL_SetTextureScaleMode(ctx->ss_tex, SDL_ScaleModeLinear);
@@ -565,8 +565,12 @@ void render_frame_begin(RenderContext *ctx, int win_w, int win_h) {
 void render_frame_end(RenderContext *ctx) {
     if (!ctx || !ctx->renderer) return;
     SDL_Renderer *r = ctx->renderer;
-    bool resolve = ctx->ss_tex && SDL_GetRenderTarget(r) == ctx->ss_tex;
-    if (resolve) SDL_SetRenderTarget(r, NULL);
+    /* SDL may bind a native texture behind the one we requested. In
+       particular Direct3D 9 wraps RGBA32 in ARGB8888. Pointer identity is
+       therefore unreliable. Leaving the target bound makes the next frame
+       measure the supersampled texture as the window and scale it again. */
+    bool resolve = ctx->ss_tex && SDL_GetRenderTarget(r) != NULL;
+    if (resolve && SDL_SetRenderTarget(r, NULL) != 0) resolve = false;
     SDL_RenderSetScale(r, 1.0f, 1.0f);
     if (resolve) SDL_RenderCopy(r, ctx->ss_tex, NULL, NULL);
     ctx->frame_scale = 1.0f;

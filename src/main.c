@@ -2173,7 +2173,18 @@ static int density_test(void) {
         SDL_Renderer *r = SDL_CreateSoftwareRenderer(surface);
         RenderContext *ctx = r ? render_create(r) : NULL;
         if (!ctx) { destroy_test_renderer(r); ++fails; break; }
-        for (int ss = 2; ss >= 1; --ss) {
+        if (pass % 2) {
+            /* Force the software renderer to wrap an unsupported format,
+               just as Direct3D wraps RGBA32. Run consecutive frames on it. */
+            ctx->ss_w = surface->w;
+            ctx->ss_h = surface->h;
+            ctx->ss_requested = ctx->ss_actual = 2;
+            ctx->ss_tex = SDL_CreateTexture(r, SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_TARGET,
+                                            2 * surface->w, 2 * surface->h);
+            if (!ctx->ss_tex) ++fails;
+        }
+        for (int frame = 0; frame < 3; ++frame) {
+            int ss = frame < 2 ? 2 : 1;
             ctx->ss = ss;
             int lw = ss == 2 ? 160 : 400, lh = ss == 2 ? 90 : 225;
             render_frame_begin(ctx, lw, lh);
