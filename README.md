@@ -65,7 +65,9 @@ separately. Lessons without build tables are outside this count.
 
 All 178 build tables (180 decks) passed DC initialization on course revision `e1f3d74`. The runner reports transistor overloads separately. In particular, the two-stage amplifier `m05l11-5` sits near the negative rail.
 
-The [lesson-by-lesson behavior report](docs/EE_BEHAVIOR.md) compares Circuit Toy and LTspice against voltage, timing, frequency and current targets. It lists partial results and circuits that cannot demonstrate the intended behavior as drawn. The [30 focused comparisons](docs/EE_DIRECT.md) include scope previews and additional model limits. Both checks leave the original course files unchanged.
+The [lesson-by-lesson behavior report](docs/EE_BEHAVIOR.md) compares Circuit Toy with LTspice on the same 178 tables. **158 met the tested lesson targets, 10 were partially verified and 10 remain blocked.** The report includes 631 paired measurements, model assumptions and the circuits that need attention. For example, two Colpitts circuits ring at 7.12 MHz on startup but the oscillations decay. The [30 focused comparisons](docs/EE_DIRECT.md) also check scope previews. Both checks leave the original course files unchanged.
+
+The importer warns about parallel voltage sources, open inductor ends and low-resistance shunts across inductors or crystals. The command-line runner supports simultaneous pulse and AC specifications, winding-current traces and resistor noise. For example, `template_smoke --netlist-noise circuit.cir out 100 1000` reports the resistor contribution in V/√Hz at 100 Hz and 1 kHz.
 
 The optional [32 lab experiments](docs/EE_LABS.md) include alternative wiring, extra parts or different stimuli where needed. Run them separately with `--labs`.
 

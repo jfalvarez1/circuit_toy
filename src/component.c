@@ -3456,7 +3456,7 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
         return true;
     }
     /* Free: the pole decides how far the output gets this step. The row is
-         (1 + tau/dt) Vout - (A + Acm/2) V+ + (A - Acm/2) V- - r_out I = A Voffset + (tau/dt) Vprev
+         (1 + tau/dt) (Vout - Rout I) - (A + Acm/2) V+ + (A - Acm/2) V- = A Voffset + (tau/dt) Vprev_internal
        which is Vout = A(Vd + Voffset) + Acm Vcm rolled off by the pole, driving the load
        through the output resistance. */
     if (plus_idx > 0)  matrix_add(A, volt_idx, plus_idx-1,  -(gain + acm / 2.0));
@@ -3464,7 +3464,14 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
     if (out_idx > 0)   matrix_add(A, volt_idx, out_idx-1,    k);
     /* Output resistance: the aux variable is the current leaving the output node into the
        part, so a negative coefficient here makes the terminal droop as it sources current. */
-    if (comp->props.opamp.r_out > 0) matrix_add(A, volt_idx, volt_idx, -comp->props.opamp.r_out);
+    double rout = comp->props.opamp.r_out;
+    if (rout > 0) {
+        /* The dominant pole belongs to the internal voltage source. Putting
+           Rout inside the pole makes it disappear at high frequency, hiding
+           the extra phase lag of a capacitive load. */
+        matrix_add(A, volt_idx, volt_idx, -(1 + k) * rout);
+        if (trans) prev -= rout * vector_get(g_stamp_prev_step, volt_idx);
+    }
     vector_add(b, volt_idx, k * prev + gain * comp->props.opamp.voffset);
     return true;
 }
@@ -3608,7 +3615,7 @@ CapCompanion component_cap_companion(const Component *comp, double dt, bool tran
         double vb = fabs(comp->cap_vc);
         C = C / (1.0 + vb / comp->props.capacitor.v_half);
     }
-    const double THETA = 0.6;
+    const double THETA = comp->type == COMP_CAPACITOR && comp->props.capacitor.trapezoidal ? 0.5 : 0.6;
     cc.Geq = trans ? C / (THETA * dt) : C / dt;
     cc.K   = trans ? (1.0 - THETA) / THETA : 0.0;
 
@@ -3959,7 +3966,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             // LC resonators by ~(w dt)^2/2 per step, which killed crystal-class circuits.
             //   theta V_n + (1-theta) V_prev = L (I_n - I_prev)/dt
             //   -> V_n - (L/(theta dt)) I_n = -K V_prev - (L/(theta dt)) I_prev,  K = (1-theta)/theta
-            const double TH = 0.6, K = (1.0 - TH) / TH;
+            const double TH = comp->props.inductor.trapezoidal ? 0.5 : 0.6, K = (1.0 - TH) / TH;
             Vector *mem = g_stamp_prev_step ? g_stamp_prev_step : prev_solution;
             bool trans = (mem != NULL) && curr_idx < (int)mem->size;
             double Req = trans ? L / (TH * dt) : L / dt;
@@ -4545,25 +4552,21 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 const double epsilon_ox = 3.9 * 8.854e-12;  // F/m
                 double Cox = epsilon_ox / tox;  // F/m²
 
-                // Total gate capacitances depend on operating region
-                double Cgs, Cgd;
-
-                if (Vov <= 0) {
-                    // Cutoff: only overlap capacitances
-                    Cgs = cgso * W;
-                    Cgd = cgdo * W;
-                } else if (Vds < Vov) {
-                    // Triode: channel capacitance distributed between G-S and G-D
-                    double Cch = Cox * W * L;  // Total channel capacitance
-                    double x = Vds / Vov;
-                    // Meyer's model approximation
-                    Cgs = cgso * W + Cch * (1.0 - (x*x - x + 1.0) / (3.0 * (1.0 - x + 1e-12)));
-                    Cgd = cgdo * W + Cch * (1.0 - (1.0 - x + x*x) / (3.0 * (1.0 - x + 1e-12)));
-                } else {
-                    // Saturation: most channel capacitance goes to G-S
-                    double Cch = Cox * W * L;
-                    Cgs = cgso * W + (2.0/3.0) * Cch;
-                    Cgd = cgdo * W;  // Only overlap in saturation
+                /* Meyer channel partition. In triode, each end sees half
+                   the channel charge at zero Vds. At pinch-off, the drain
+                   fraction vanishes and the source fraction reaches 2/3.
+                   Using Vov - Vds as the denominator gave a negative,
+                   unbounded capacitance immediately before pinch-off. */
+                double Cgs = cgso * W, Cgd = cgdo * W;
+                if (Vov > 0) {
+                    double delta = fmax(0, Vov - fabs(Vds));
+                    double fs = delta / (Vov + delta);
+                    double fd = Vov / (Vov + delta);
+                    double c = (2.0 / 3.0) * Cox * W * L;
+                    double cs = c * (1.0 - fs * fs);
+                    double cd = c * (1.0 - fd * fd);
+                    Cgs += reverse ? cd : cs;
+                    Cgd += reverse ? cs : cd;
                 }
 
                 /* Backward Euler against the previous accepted step, the same companion the

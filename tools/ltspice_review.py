@@ -167,6 +167,10 @@ Bclamp x 0 I=V(x)-limit(V(x),-13.5,13.5)
 Ebuf y 0 x 0 1
 Rout y out 75
 .ends
+.model EM_NPN NPN(IS=10f BF=100 BR=1)
+.model EM_PNP PNP(IS=10f BF=100 BR=1)
+.model EM_2N3904 NPN(IS=6.734f BF=416.4 BR=0.7371)
+.model EM_2N3906 PNP(IS=1.41f BF=180.7 BR=4.977)
 .model pump SW(Ron=50m Roff=1G Vt=2.5)
 .model diode D(IS=1e-14)
 .model 2N3904 NPN(IS=6.7f BF=200 VAF=74 RB=20 TF=301.2p TR=239.5n CJE=4.493p CJC=3.638p)
@@ -191,14 +195,15 @@ DIRECT.update({
 })
 
 
-def direct_reference(path, nodes, duration, *, steps=None, frequencies=None, temperature=None):
+def direct_reference(path, nodes, duration, *, steps=None, frequencies=None, temperature=None, noise=None):
     """Use the same device lines as the app, with independent LTspice subcircuits."""
     lines = path.read_text(encoding="utf8").splitlines()
     library = Path(__file__).with_name("ee_models.lib").read_text(encoding="ascii")
     blocks = set(re.findall(r"^\.subckt (\S+)", library, re.M))
     body = ["* " + path.stem]
     if temperature is not None:
-        body.extend([f".temp {temperature}", ".options tnom=25"])
+        nominal = temperature if any(" EM_" in s for s in lines) else 25
+        body.extend([f".temp {temperature}", f".options tnom={nominal}"])
         if any(s.endswith((" ANALOG_SWITCH", " PUMP_SWITCH")) for s in lines) and ".option cold_start" in lines:
             body.append(".options solver=alt")
             if any(s.endswith(" PUMP_SWITCH") for s in lines):
@@ -219,10 +224,12 @@ def direct_reference(path, nodes, duration, *, steps=None, frequencies=None, tem
         elif kind == "M" and len(p) == 4:
             d, g, s, model = p
             params = {"POWER_NMOS": "NMOS W=10m L=1u LAMBDA=0.04 VTO=0.7 KP=110u",
+                      "NMOS_10M": "NMOS W=80m L=1u LAMBDA=0.04 VTO=0.7 KP=110u",
+                      "PMOS_20M": "PMOS W=106m L=1u LAMBDA=0.04 VTO=0.7 KP=110u",
                       "POWER_PMOS": "PMOS W=1 L=1u LAMBDA=0.04 VTO=0.7 KP=110u",
                       "IRLZ44N": "NMOS W=1u L=1u LAMBDA=0.005 VTO=1.5 KP=13"}
             body.extend(translate(f"{ref} {d} {g} {s} {params[model]}"))
-            if model == "POWER_NMOS":
+            if model in ("POWER_NMOS", "NMOS_10M"):
                 body.append(f"C{ref}oss {d} {s} 100p")
         elif kind == "D" and "ZENER" in line and sum(" ZENER " in s for s in lines) == 1:
             a, b, _, bv, rz = p
@@ -239,22 +246,34 @@ def direct_reference(path, nodes, duration, *, steps=None, frequencies=None, tem
         devices = re.sub(r" TF=[^)]*", "", devices)
     body.extend([devices, library, ".model NPN NPN(IS=10f BF=100 VAF=100)",
                  ".model PNP PNP(IS=10f BF=100 VAF=100)", ".model Q2N2222 NPN(IS=14f BF=200 BR=3)",
-                 ".model 1N4148 D(IS=2.52n N=1.752 BV=100)", ".model SCHOTTKY D(IS=31.7u N=1)"])
+                 ".model 1N4148 D(IS=2.52n N=1.752 BV=100)", ".model SCHOTTKY D(IS=31.7u N=1.37)"])
     save = ".save " + " ".join(n if n.lower().startswith("i(") else f"V({n})" for n in nodes)
     if path.stem == "m05l11-5":
         save += " I(VEE)"
     if path.stem == "m22l04":
         save += " V(IN) V(N2) I(Rdamp)"
-    if temperature is not None and any(re.search(r" (IDEAL_SWITCH|POWER_NMOS|LOGIC_POWER_SWITCH)$", s) for s in lines):
+    if temperature is not None and any(re.search(r" (IDEAL_SWITCH|POWER_NMOS|NMOS_10M|LOGIC_POWER_SWITCH)$", s) for s in lines):
         body.append(".options method=gear reltol=0.0005")
         # Avoid LTspice taking sub-attosecond steps at the instant an
         # ideal switch opens into an inductor without a switch capacitance.
         if any(re.search(r" (IDEAL_SWITCH|LOGIC_POWER_SWITCH)$", s) for s in lines):
             body.append(".options cshunt=1p")
-    body.append(save)
+    if ".option trapezoidal" in lines:
+        # An ideal inductor with Rser=0 can still get automatic parallel
+        # damping in LTspice. Match the lossless lead in the high-Q test.
+        body.append(".options method=trap dampinductors=0")
+        # Resolve the fast ringing for peak measurements. The long settling
+        # test uses the ordinary tolerance and a microsecond input ramp.
+        if duration <= 1e-6:
+            body.append(".options trtol=1 reltol=1e-8")
+    if not noise:
+        body.append(save)
     uic = any(s in lines for s in (".option cold_start", ".option neutral_plates", ".option zero_inductors"))
     uic |= any(s.startswith("C") and " IC=" in s and s.split()[2] != "0" for s in lines)
-    if frequencies:
+    if noise:
+        output, src = noise
+        body.append(f".noise V({output}) {src} dec 100 {min(frequencies)} {max(frequencies)}")
+    elif frequencies:
         body.append(f".ac dec 200 {min(frequencies)} {max(frequencies)}")
     elif duration:
         steps = steps or (20000 if path.stem == "m22l04" else 16000)
@@ -287,13 +306,19 @@ def reference(path, nodes, duration):
 
 def ltspice(lt, path, duration, *, ac=False):
     result = subprocess.run([lt, "-b", "-ascii", path], cwd=path.parent, capture_output=True,
-                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), timeout=75)
+                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), timeout=180)
     log = path.with_suffix(".log").read_text(errors="replace")
     raw = path.with_suffix(".raw")
     if result.returncode or not raw.exists() or "simulation failed" in log.lower():
         raise ValueError(log[-650:])
     b = raw.read_bytes()
-    text = b.decode("utf-16-le" if b"\0" in b[:30] else "utf-8-sig").replace("\r\n", "\n")
+    # Some Windows versions write the unit Hz½ as a single ANSI byte.
+    encoding = "utf-16-le" if b"\0" in b[:30] else "utf-8-sig"
+    try:
+        text = b.decode(encoding)
+    except UnicodeDecodeError:
+        text = b.decode("cp1252")
+    text = text.replace("\r\n", "\n")
     header, values = text.split("Values:\n")
     keys = [line.split()[1].lower() for line in header.split("Variables:\n")[1].splitlines() if line.strip()]
     if ac:

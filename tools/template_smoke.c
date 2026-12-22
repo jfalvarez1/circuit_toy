@@ -758,6 +758,17 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
         Node *n = circuit_get_node(c, col[k]);
         printf(" %12s", n && n->name[0] ? n->name : "?");
     }
+    /* The coupled-pair expansion preserves winding labels on its series
+       branches. Their auxiliary currents are the original port currents. */
+    int currents[TRACE_COLUMNS], ni = 0;
+    if (dense) for (int i = 0; i < c->num_components && ni < TRACE_COLUMNS; i++) {
+        Component *p = c->components[i];
+        if (p->type != COMP_INDUCTOR || p->voltage_var_idx < 0 || !p->label[0]) continue;
+        int idx = c->num_matrix_nodes + p->voltage_var_idx;
+        if (idx >= sim->solution_size) continue;
+        currents[ni++] = idx;
+        printf(" i(%s)", p->label);
+    }
     printf("\n");
 
     simulation_set_time_step(sim, dt);
@@ -801,6 +812,7 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
                 Node *n = circuit_get_node(c, col[k]);
                 printf(" %16.11g", n ? n->voltage : 0.0);
             }
+            for (int j = 0; j < ni; j++) printf(" %16.11g", vector_get(sim->solution, currents[j]));
             printf("\n");
         }
     }
@@ -11267,7 +11279,9 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--wire-test")) return wire_test();
         else if (!strcmp(argv[i], "--netlist-solve") && i + 1 < argc) return netlist_solve(argv[i + 1]);
         else if (!strcmp(argv[i], "--netlist-ac") && i + 2 < argc)
-            return netlist_ac(argv[i+1], argc-i-2, argv+i+2);
+            return netlist_ac(argv[i+1], argc-i-2, argv+i+2, NULL);
+        else if (!strcmp(argv[i], "--netlist-noise") && i + 3 < argc)
+            return netlist_ac(argv[i+1], argc-i-3, argv+i+3, argv[i+2]);
         else if (!strcmp(argv[i], "--netlist-temp") && i + 2 < argc) {
             char *end;
             double temp = strtod(argv[i+2], &end);

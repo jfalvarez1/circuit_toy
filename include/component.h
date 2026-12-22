@@ -86,6 +86,7 @@ typedef union {
         bool ideal;             // Ideal mode (no parasitics)
         bool force_zero;        // Explicit zero initial voltage instead of free DC bias
         bool neutral_plates;    // Start isolated conductor at zero net charge
+        bool trapezoidal;       // Optional lossless integration for high-Q networks
     } capacitor;
 
     // Electrolytic Capacitor
@@ -107,6 +108,7 @@ typedef union {
         double i_sat;           // Saturation current (A), default: 1.0
         bool ideal;             // Ideal mode (no DCR, no saturation)
         bool zero_start;        // Force I(0) = 0 when precharging an LC tank
+        bool trapezoidal;       // Same integration rule as the tank capacitor
     } inductor;
 
     // Standard Diode
@@ -393,6 +395,7 @@ typedef union {
         double r_series;        // Output resistance
         bool ideal;             // Ideal mode
         bool spice_timing;      // Imported PW is the flat interval after the rising edge
+        double ac_magnitude;    // Small-signal excitation independent of pulse levels
     } pulse_source;
 
     // PWM Source

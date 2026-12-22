@@ -170,11 +170,31 @@ function direct(row, parts) {
 const startup = {
     m05l15: 'external_bjt_caps', m05l24: 'external_bjt_caps',
     m08l07: 'cold_start', 'm13l01-3': 'cold_start', m17l02: 'cold_start',
+    m09l01: 'cold_start zero_inductors', 'm09l01-3': 'cold_start zero_inductors',
     m17l17: 'neutral_plates', m22l04: 'electrical_only',
     m01l03: 'cold_start', m08l09: 'cold_start', m08l10: 'cold_start',
     m14l08: 'cold_start electrical_only', m17l18: 'cold_start',
-    m18l02: 'electrical_only', m24l03: 'cold_start',
+    m18l02: 'electrical_only', m24l03: 'cold_start', m24l11: 'trapezoidal',
 };
+
+// Model assumptions given in the accompanying exercises. Only resolve
+// unspecified device parameters. Never replace a stated geometry or pin.
+function experimentModel(id, line, row) {
+    const [ref, , value] = row;
+    if ((id === 'm12l13' || id === 'm24l05') && /^Op-Amp$/i.test(value))
+        return line.replace(/ OPAMP$/, ' REAL_OPAMP');
+    if (id === 'm12l14')
+        return line.replace(/ OP_AMP_PSRR_MODELLED$/, ' PSRR_90DB_10K');
+    if (id === 'm06l23' && /^PMOS$/i.test(value))
+        return line.replace(/ PMOS W=10u L=1u LAMBDA=0\.04 VTO=0\.7 KP=110u$/, ' PMOS_20M');
+    if (id === 'm26l01' && /^NMOS$/i.test(value))
+        return line.replace(/ POWER_NMOS$/, ' NMOS_10M');
+    // These exercises refer to the course's simplified mirror and bias
+    // calculations (see EE Review tools/netlist.js and solve-op.js).
+    if (['m05l11-4', 'm23l08'].includes(id) && /^Q/i.test(ref))
+        return line.replace(/ (2N390[46]|NPN|PNP)$/, ' EM_$1');
+    return line;
+}
 
 // The run instructions specify the initial clock phase separately from
 // the part table. Preserve explicit delays and the specified pulse widths.
@@ -220,7 +240,7 @@ for (const file of N.walk(lessons, []).sort()) {
                     if (refs.has(ref) || /\b(?:undefined|NaN|Infinity)\b/.test(line))
                         throw Error(id + ' invalid or duplicate element ' + line);
                     refs.add(ref);
-                    lines.push(mode ? line : initialPhase(id, line));
+                    lines.push(mode ? line : initialPhase(id, experimentModel(id, line, row)));
                 }
                 // X lines go to the reader, which reports the ones it cannot place.
                 for (const reason of result.unsupported)
@@ -231,7 +251,8 @@ for (const file of N.walk(lessons, []).sort()) {
                                            : {notes: [], elements: lines};
             if (!mode) {
                 // Capture the surge's falling edge and recovery as well as the rise.
-                const scope = id === 'm22l04' ? '200u N2 N4' : require('./ee_labs').scopes[id];
+                const scope = {m22l04: '200u N2 N4', m09l01: '10u collector',
+                    'm09l01-3': '5u collector'}[id] || require('./ee_labs').scopes[id];
                 for (const option of startup[id]?.split(' ') || []) elements.push('.option ' + option);
                 // Bare AC magnitudes use the simulator's 60 Hz preview tone.
                 if (scope)

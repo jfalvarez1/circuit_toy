@@ -21,6 +21,15 @@ Sl out lo 0 b sn
 Sh out hi b 0 sp
 .ends
 
+.subckt PSRR_90DB_10K inp inn out rail
+Vnom nominal 0 5
+Escale r 0 rail nominal 0.158113883
+Rhp r err 9999
+Chp r err 1.5917086n
+Rload err 0 1
+Bamp out 0 V=1e5*(V(inp,inn)+V(err))
+.ends
+
 .subckt OP_AMP_PSRR_MODELLED inp inn out rail
 Bamp out 0 V=1e5*(V(inp,inn)+1e-4*(V(rail)-5))
 .ends

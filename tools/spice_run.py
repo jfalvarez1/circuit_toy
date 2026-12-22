@@ -127,6 +127,33 @@ def analysis_tests(exe, path):
     corner = str(1/(2*math.pi*1e-3))
     rc = run("V1 in 0 AC 1\nR1 in out 1k\nC1 out 0 1u\n", "ac", corner)
     check("RC complex response", abs(ac(rc) - complex(.5, -.5)) < 1e-5)
+    pulse = "V1 in 0 PULSE(0 5 0 1n 1n 1m 2m) AC 2\nR1 in out 1k\nC1 out 0 1u\n"
+    check("pulse AC magnitude", abs(ac(run(pulse, "ac", corner)) - complex(1, -1)) < 1e-5)
+    density = run(pulse, "noise", "out", corner)
+    # At its RC corner a resistor contributes half the open-circuit noise power.
+    n = re.search(r"^NOISE \S+ out (\S+)", density, re.M)
+    check("filtered Johnson noise", n and math.isclose(float(n[1]),
+          math.sqrt(2*1.380649e-23*298.15*1000), rel_tol=1e-5))
+    follower = ("V1 in 0 AC 1\nX1 in fb out REAL_OPAMP\nR1 out fb 9k\n"
+                "R2 fb 0 1k\nC1 out 0 100p\n")
+    check("capacitive load beyond the amplifier pole",
+          .002 < abs(ac(run(follower, "ac", "1e8"))) < .0022)
+    high_side = "V1 in 0 DC 12\nV2 g 0 DC 7\nM1 out g in PMOS_20M\nR1 out 0 5.98\n"
+    check("power PMOS load", 11.955 < volts(run(high_side, "solve"), "out") < 11.965)
+    # Near pinch-off the high-potential terminal sees almost only the
+    # overlap capacitance (0.1 pF here), even with the channel reversed.
+    for pins in ("d g 0", "0 g d"):
+        fet = ("Vg g 0 DC 1.7 AC 1\nVd d 0 DC .9999\n"
+               f"M1 {pins} NMOS W=1m L=1u VTO=.7 KP=110u LAMBDA=.04\n")
+        current = re.search(r"^AC \S+ i\(Vd\) \S+ (\S+)", run(fet, "ac", "1e6"), re.M)
+        check("pinch-off capacitance " + pins, current and
+              .099e-12 < float(current[1])/(2*math.pi*1e6) < .102e-12)
+    check("open inductor diagnostic", "open end of L1 at free" in
+          run("V1 in 0 DC 5\nR1 in n 10\nL1 n free 10u\n", "solve"))
+    check("choke shunt diagnostic", "ohm) across L1" in
+          run("V1 in 0 DC 5\nL1 in out 10u\nR1 out IN 20m\nR2 out 0 5\n", "solve"))
+    check("parallel source diagnostic", "parallel voltage sources" in
+          run("V1 in 0 DC 0\nV2 0 IN AC 1\nR1 in 0 1k\n", "solve"))
     rl = run("I1 0 out AC 1m\nR1 out 0 1k\nL1 out 0 1\n", "ac", corner)
     check("AC current and parallel RL", abs(ac(rl) - complex(.5, .5)) < 1e-5)
     # The reverse-biased collector junction has less than its zero-bias Cjc.

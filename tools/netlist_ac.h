@@ -5,7 +5,7 @@
 static bool ac_supported(const Component *p) {
     switch (p->type) {
         case COMP_INDUCTOR: return !p->props.inductor.zero_start;
-        case COMP_GROUND: case COMP_RESISTOR:
+        case COMP_GROUND: case COMP_RESISTOR: case COMP_PULSE_SOURCE:
         case COMP_DC_VOLTAGE: case COMP_DC_CURRENT: case COMP_AC_VOLTAGE:
         case COMP_AC_CURRENT: case COMP_NPN_BJT: case COMP_PNP_BJT:
         case COMP_NMOS: case COMP_PMOS: case COMP_VCVS: case COMP_VCCS:
@@ -17,7 +17,7 @@ static bool ac_supported(const Component *p) {
     }
 }
 
-static Vector *ac_point(Simulation *sim, double hz) {
+static Vector *ac_point(Simulation *sim, double hz, int noise_node) {
     Circuit *c = sim->circuit;
     int n = sim->solution_size, nn = c->num_matrix_nodes;
     Matrix *g = matrix_create(n, n), *dynamic = matrix_create(n, n);
@@ -34,7 +34,9 @@ static Vector *ac_point(Simulation *sim, double hz) {
         }
         /* G is the DC Jacobian. In the second stamp set the coefficient
            1/(theta*dt) to omega. The reactive block is the difference. */
-        double theta = (p->type == COMP_CAPACITOR || p->type == COMP_INDUCTOR) ? 0.6 : 1;
+        double theta = 1;
+        if (p->type == COMP_CAPACITOR) theta = p->props.capacitor.trapezoidal ? 0.5 : 0.6;
+        if (p->type == COMP_INDUCTOR) theta = p->props.inductor.trapezoidal ? 0.5 : 0.6;
         component_stamp(p, g, scratch, c->node_map, nn, 0, sim->solution, 1e30);
         /* The small-signal pole is linear. A full-scale slew limit does
            not belong in its Jacobian. Stamp a copy to leave state intact. */
@@ -48,7 +50,11 @@ static Vector *ac_point(Simulation *sim, double hz) {
         g_stamp_prev_step = sim->solution;
         component_stamp(p, dynamic, scratch, c->node_map, nn, 0, sim->solution, 1/(theta*omega));
         g_stamp_prev_step = NULL;
-        if (p->type == COMP_AC_VOLTAGE) {
+        if (noise_node >= 0) continue;
+        if (p->type == COMP_PULSE_SOURCE && p->props.pulse_source.ac_magnitude > 0) {
+            vector_add(drive, nn + p->voltage_var_idx, p->props.pulse_source.ac_magnitude);
+            driven = true;
+        } else if (p->type == COMP_AC_VOLTAGE) {
             vector_add(drive, nn + p->voltage_var_idx, p->props.ac_voltage.amplitude);
             driven = true;
         } else if (p->type == COMP_AC_CURRENT) {
@@ -58,11 +64,15 @@ static Vector *ac_point(Simulation *sim, double hz) {
             driven = true;
         }
     }
-    if (!driven) goto done;
+    if (noise_node >= 0) vector_add(drive, noise_node, 1);
+    else if (!driven) goto done;
     /* (G+jB)(x+jy) = u+jv in real arithmetic. */
     for (int i = 0; i < n; i++) {
         for (int j = 0; j < n; j++) {
-            double a = matrix_get(g, i, j), b = matrix_get(dynamic, i, j) - a;
+            /* For output noise use the transposed complex system. One
+               solve gives the transfer from every resistor's noise current. */
+            int row = noise_node >= 0 ? j : i, col = noise_node >= 0 ? i : j;
+            double a = matrix_get(g, row, col), b = matrix_get(dynamic, row, col) - a;
             matrix_set(block, i, j, a);
             matrix_set(block, n+i, n+j, a);
             matrix_set(block, i, n+j, -b);
@@ -76,7 +86,27 @@ done:
     return ans;
 }
 
-static int netlist_ac(const char *path, int count, char **freq) {
+/* Johnson noise only. Active parts determine the transfer, without
+   additional device noise. Uncorrelated current variances add. */
+static double resistor_noise(Simulation *sim, Vector *v) {
+    Circuit *c = sim->circuit;
+    int n = sim->solution_size;
+    double variance = 0;
+    for (int i = 0; i < c->num_components; i++) {
+        Component *p = c->components[i];
+        if (p->type != COMP_RESISTOR) continue;
+        int a = c->node_map[p->node_ids[0]] - 1, b = c->node_map[p->node_ids[1]] - 1;
+        double re = (a >= 0 ? vector_get(v,a) : 0) - (b >= 0 ? vector_get(v,b) : 0);
+        double im = (a >= 0 ? vector_get(v,n+a) : 0) - (b >= 0 ? vector_get(v,n+b) : 0);
+        double r = p->props.resistor.resistance;
+        if (!p->props.resistor.ideal)
+            r *= 1 + 1e-6 * p->props.resistor.temp_coeff * (g_environment.temperature - 25);
+        variance += (re*re + im*im) / fmax(r, .001);
+    }
+    return sqrt(4 * 1.380649e-23 * (g_environment.temperature + 273.15) * variance);
+}
+
+static int netlist_ac(const char *path, int count, char **freq, const char *noise_net) {
     Circuit *c = circuit_create();
     char err[256] = "";
     int placed = c ? netlist_build_file(c, path, err, sizeof err) : 0;
@@ -88,12 +118,26 @@ static int netlist_ac(const char *path, int count, char **freq) {
         fprintf(stderr, "AC requires a complete import and a valid bias: %s\n", err);
         goto done;
     }
+    int noise_node = -1;
+    if (noise_net) {
+        for (int i = 0; i < c->num_nodes; i++)
+            if (!_stricmp(c->nodes[i].name, noise_net))
+                noise_node = c->node_map[c->nodes[i].id] - 1;
+        if (noise_node < 0) goto done;
+    }
     for (int f = 0; f < count; f++) {
         char *end;
         double hz = strtod(freq[f], &end);
         if (*end || !(hz > 0) || !isfinite(hz)) goto done;
-        Vector *v = ac_point(s, hz);
+        Vector *v = ac_point(s, hz, noise_node);
         if (!v) goto done;
+        if (noise_net) {
+            double density = resistor_noise(s, v);
+            vector_free(v);
+            if (!isfinite(density)) goto done;
+            printf("NOISE %.17g %s %.12g\n", hz, noise_net, density);
+            continue;
+        }
         int n = s->solution_size;
         for (int i = 0; i < c->num_nodes; i++) {
             Node *node = &c->nodes[i];

@@ -17,7 +17,7 @@ import ltspice_review as review
 
 def sweep_point(source, knob, value):
     """Apply only the named independent variable. Leave the input file intact."""
-    if knob in ("temp", "dc", "ac", "tran"):
+    if knob in ("temp", "dc", "ac", "tran", "noise"):
         return source
     if knob == "code":
         for bit in range(4):
@@ -30,19 +30,68 @@ def sweep_point(source, knob, value):
     return source
 
 
+def edges(t, y):
+    mid = (y.min()+y.max())/2
+    i = np.flatnonzero((y[:-1] < mid) & (y[1:] >= mid))
+    return t[i] + (mid-y[i])*(t[i+1]-t[i])/(y[i+1]-y[i])
+
+
+def edge_metric(t, first, second, metric):
+    ref, out = edges(t, first), edges(t, second)
+    if len(ref) < 2 or not len(out):
+        raise ValueError("Insufficient clock transitions")
+    if metric == "clocks":
+        # Allow a downstream propagation delay and sampling skew.
+        return int(np.argmin(abs(ref-out[0]))) + 1
+    period = np.median(np.diff(ref))
+    ref = ref[(ref > .5*t[-1]) & (ref < t[-1]-period)]
+    if not len(ref):
+        raise ValueError("No complete periods")
+    idx = np.searchsorted(out, ref)
+    if metric == "slips":
+        # Every reference period on the positive XOR branch must contain
+        # one rising VCO edge. Missing or extra edges count as slips.
+        return int(np.abs(np.diff(idx)-1).sum() + (idx[-1] == len(out)))
+    if np.any(idx >= len(out)):
+        raise ValueError("Missing output transition")
+    phase = 360*(out[idx]-ref)/period
+    return float(np.mean(phase) if metric == "lag" else np.ptp(phase))
+
+
 def measure(data, spec):
     metric, sep, nets = spec.partition(":")
     if not sep:
         nets, metric = metric, "last"
     nodes = nets.lower().split(",")
     y = data[nodes[0]]
-    if len(nodes) == 2:
+    if metric in ("clocks", "lag", "lagspan", "slips"):
+        return edge_metric(data["time"], y, data[nodes[1]], metric)
+    if metric.startswith("qmean="):
+        # Emitter-follower power from the two series resistor currents.
+        rb, re_ohm = map(float, metric.partition("=")[2].split(","))
+        vc, vb, ve, drive = (data[n] for n in nodes)
+        ib = (drive - vb)/rb
+        ic = ve/re_ohm - ib
+        y = (vc-ve)*ic + (vb-ve)*ib
+        metric = "mean"
+    elif len(nodes) == 2 and metric != "onmin":
         y = y - data[nodes[1]]
     if not np.isfinite(y).all():
         raise ValueError("Nonfinite " + spec)
     if metric == "last":
         return float(y[-1])
     t = data["time"]
+    if metric == "onmin":
+        # Current during the high portion of the PWM control.
+        gate = data[nodes[1]]
+        active = (gate > .9*gate.max()) & (t > .5*t[-1])
+        return float(y[active].min())
+    if metric == "edgepp":
+        return float(np.ptp(y[t < 10e-9]))
+    if metric == "cyclepp":
+        return float(np.ptp(y[t >= t[-1]-24e-6]))
+    if metric == "ripple":
+        return float(np.ptp(y[t >= .95*t[-1]]))
     if metric.startswith("t"):
         return float(np.interp(float(metric[1:]), t, y))
     if metric in ("mean", "rms", "avg", "cycle", "amp"):
@@ -60,10 +109,16 @@ def measure(data, spec):
         return float(np.sqrt(mean) if metric == "rms" else mean)
     if metric in ("pp", "low", "peak"):
         return float({"pp": np.ptp(y), "low": y.min(), "peak": y.max()}[metric])
-    if metric in ("rise", "freq", "rc"):
+    if metric in ("rise", "freq", "rc", "rise1090"):
         def crossings(level):
             i = np.flatnonzero((y[:-1] < level) & (y[1:] >= level))
             return t[i] + (level-y[i])*(t[i+1]-t[i])/(y[i+1]-y[i])
+        if metric == "rise1090":
+            span = np.ptp(y)
+            lo, hi = (crossings(y.min() + frac*span) for frac in (.1, .9))
+            if not len(lo) or not len(hi) or hi[0] < lo[0]:
+                raise ValueError("Missing complete rising edge")
+            return float(hi[0] - lo[0])
         if metric == "rc":
             # First complete 30%-70% release after the line has been pulled low.
             lo, hi = crossings(.99), crossings(2.31)
@@ -90,11 +145,54 @@ def toy_ac(exe, src, frequencies):
 
 
 def run_case(plan, args):
-    name, mode, *signals = plan
+    """Each + starts another analysis of the same original circuit."""
+    name, *specs = plan
+    folder = args.output / name
+    folder.mkdir()
+    tests = " ".join(specs).split(" + ")
+    row = dict(id=name, analysis=" + ".join(t.split()[0] for t in tests), errors={}, results=[])
+    for i, test in enumerate(tests):
+        dest = folder
+        if len(tests) > 1:
+            dest = folder / f"run-{i+1}"
+            dest.mkdir()
+        mode, *signals = test.split()
+        run_experiment(name, mode, signals, args, dest, row, i)
+    (folder/"metrics.json").write_text(json.dumps(row, indent=2, allow_nan=False))
+    print(name, row["errors"] or "measured", flush=True)
+    return row
+
+
+def run_experiment(name, mode, signals, args, folder, row, experiment):
     src = args.decks / (name + ".cir")
     source = src.read_text(encoding="utf8")
     # A quiet tank without an excitation stays at equilibrium. Optional
     # capacitor precharge is an analysis condition on the disposable copy.
+    if signals[0] == "cold":
+        signals.pop(0)
+        source = ".option zero_inductors\n.option cold_start\n" + source
+    while signals[0].startswith(("without=", "pulse=", "set=")):
+        # A follow-up comparison requested by the exercise. Always measure
+        # the original first, and only change the named test fixture here.
+        if not experiment:
+            raise ValueError("Measure the original before changing the setup")
+        option, ref, *values = signals.pop(0).split("=")
+        pattern = rf"^{re.escape(ref)} \S+ \S+ "
+        if option == "set" and ref[0].upper() in "RLC" and len(values) == 1:
+            source = sweep_point(source, ref, values[0])
+            continue
+        if option == "without" and ref.upper().startswith("C") and not values:
+            source, count = re.subn(pattern + r"\S+$", "", source, flags=re.M)
+        elif option == "pulse" and ref.upper().startswith("V") and len(values) == 1:
+            pulse = " ".join(values[0].split(","))
+            if len(pulse.split()) != 7:
+                raise ValueError("Expected seven pulse parameters")
+            source, count = re.subn(f"({pattern})" + r"PULSE\([^)]+\)$",
+                                    lambda m: m[1] + f"PULSE({pulse})", source, flags=re.M)
+        else:
+            raise ValueError("Invalid comparison setup")
+        if count != 1:
+            raise ValueError(f"Expected one comparison target {ref}")
     if signals[0].startswith("ic="):
         _, ref, volts = signals.pop(0).split("=")
         if not re.search(r"^[VI]", source, re.M | re.I) and re.search(r"^L", source, re.M):
@@ -103,14 +201,19 @@ def run_case(plan, args):
                                 lambda m: m[0] + " IC=" + str(float(volts)), source, flags=re.M)
         if count != 1:
             raise ValueError(f"{name}: expected an uninitialized {ref}")
-    folder = args.output / name
-    folder.mkdir()
     duration, steps, frequencies = 0., 16000, None
+    noise = None
     knob, _, settings = mode.partition(":")
     points = [None]
     if settings:
         values = list(map(float, settings.split(",")))
-        if knob == "ac":
+        if knob.startswith("noise="):
+            if len(signals) != 1:
+                raise ValueError("Specify one noise output")
+            noise = (signals[0], knob.split("=")[1])
+            knob = "noise"
+            frequencies = values
+        elif knob == "ac":
             frequencies = values
         else:
             points = values
@@ -122,20 +225,29 @@ def run_case(plan, args):
     if knob == "code":
         duration = 1e-6
     nets = sorted(set(n.lower() for s in signals for n in s.split(":")[-1].split(",")))
-    row = dict(id=name, analysis=mode, errors={}, results=[])
+    if steps % 40 or not 2000 <= steps <= 1000000:
+        raise ValueError("Trace steps must be a multiple of 40 in 2000..1000000")
     for i, point in enumerate(points):
         setting = sweep_point(source, knob, point)
         path = folder / (name + (f"-{i}" if point is not None else "") + ".cir")
         path.write_text(setting, encoding="utf8")
         ref = folder / f"reference-{i}.cir"
-        record = dict(point=point)
+        record = dict(point=point, test=experiment+1)
         for engine in ("toy", "lt"):
             try:
                 if engine == "lt":
                     ref.write_text(review.direct_reference(path, nets, duration, steps=steps,
-                                   frequencies=frequencies, temperature=point if knob == "temp" else 25),
+                                   frequencies=frequencies, noise=noise, temperature=point if knob == "temp" else 25),
                                    encoding="ascii")
-                    data = review.ltspice(args.ltspice, ref, duration, ac=bool(frequencies))
+                    data = review.ltspice(args.ltspice, ref, duration, ac=bool(frequencies and not noise))
+                    if noise:
+                        data[signals[0].lower()] = data["onoise"]
+                elif noise:
+                    p = subprocess.run([args.exe, "--netlist-noise", path, signals[0], *map(str, frequencies)],
+                                       capture_output=True, check=True, text=True, timeout=60)
+                    values = {float(s[1]): float(s[3]) for s in map(str.split, p.stdout.splitlines())
+                              if s and s[0] == "NOISE"}
+                    data = {signals[0].lower(): values}
                 elif frequencies:
                     data = toy_ac(args.exe, path, frequencies)
                 elif knob == "temp":
@@ -162,16 +274,21 @@ def run_case(plan, args):
                             z = inputs[0] if len(inputs) == 1 else inputs[0] - inputs[1]
                         if not np.isfinite(z).all():
                             raise ValueError("Nonfinite " + signal)
-                        for f, v in zip(frequencies, z):
-                            record[engine][f"{signal}@{f:g}"] = float(abs(v))
+                        if signal.startswith("phase:"):
+                            reading = np.angle(z, deg=True)
+                        elif signal.startswith("psrr:"):
+                            reading = -20*np.log10(np.abs(z))
+                        else:
+                            reading = np.abs(z)
+                        for f, v in zip(frequencies, reading):
+                            key = ("noise:" if noise else "") + signal
+                            record[engine][f"{key}@{f:g}"] = float(v)
                 else:
                     record[engine] = {s: measure(data, s) for s in signals}
             except Exception as exc:
-                row["errors"][f"{engine}/{point}"] = str(exc)[-220:]
+                key = f"{engine}/{point}" + (f"/run-{experiment+1}" if experiment else "")
+                row["errors"][key] = str(exc)[-220:]
         row["results"].append(record)
-    (folder/"metrics.json").write_text(json.dumps(row, indent=2, allow_nan=False))
-    print(name, row["errors"] or "measured", flush=True)
-    return row
 
 
 LABELS = {"C": "Verified", "L": "Partial", "X": "Blocked", "!": "Review"}
@@ -220,7 +337,11 @@ def report(rows, index, criteria, revision):
                          "| Experiment | Result | Test and interpretation | Measurements |",
                          "| --- | --- | --- | --- |"])
         readings = []
+        last_test = None
         for sample in row["results"]:
+            if " + " in row["analysis"] and last_test != sample["test"]:
+                last_test = sample["test"]
+                readings.append(f"**Test {last_test}**")
             point = sample["point"]
             if point is not None:
                 readings.append(f"**{point:g}**")
@@ -258,15 +379,23 @@ def report(rows, index, criteria, revision):
         "This checks representative exercises, without certifying every variation, device rating or hardware design.", "",
         "## Tables needing attention", "", *exceptions, "",
         "## Reading the measurements", "",
-        "Each pair gives **Circuit Toy / LTspice**. Values are volts except source currents in amperes, "
-        "times in seconds, frequency in hertz, reflection magnitude (gamma) and the thermal analogue in °C. "
-        "Comma-separated nodes indicate subtraction. AC entries are magnitudes at the indicated frequency. "
-        "Sweep settings appear in bold in test order. A negative supply current means the source delivers current.", "",
+        "Each pair gives **Circuit Toy / LTspice**. Voltages are in V, currents in A, times in s, frequency in Hz "
+        "and temperature in °C. A negative supply current indicates delivery. Winding currents follow the listed "
+        "terminal order. Two voltage nodes indicate subtraction. AC entries give magnitude, phase in degrees, "
+        "PSRR in dB for a 1 V supply perturbation, or dimensionless reflection magnitude (gamma). "
+        "Noise is output spectral density in V/√Hz. Sweep settings appear in bold in test order.", "",
         "A decimal duration denotes a transient in seconds. A slash gives the integration step count "
         "(default 16,000). The measurements use the full window for mean, rms, pp, low and peak. "
-        "The final half supplies avg and amp (half the range). Cycle uses the last 24 µs. "
+        "The final half supplies avg and amp (half the range). Cycle and cyclepp use the last 24 µs. "
+        "Ripple is peak-to-peak in the last 5% and edgepp covers the first 10 ns. "
+        "Onmin is the minimum current while PWM exceeds 90% of peak in the second half. "
+        "Qmean uses base and emitter resistances in Ω to compute mean transistor power in W. "
         "The t prefix selects a time, rise is the first rising midpoint, rc is a 30–70% release on a "
-        "3.3 V bus, and freq uses midpoint crossings after the first fifth. Finite sampling can miss narrow peaks.", "",
+        "3.3 V bus, rise1090 measures a 10–90% transition and freq uses midpoint crossings after the first fifth. "
+        "Finite sampling can miss narrow peaks.", "",
+        "Clocks counts to the rising edge nearest the first data transition. Lag and lagspan are the mean and "
+        "range of phase in degrees to the next rising edge. Slips counts missing or extra edges in complete "
+        "late reference periods. A short test only establishes lock during that window.", "",
         "## Reproduce", "",
         "From a Circuit Toy checkout with a built template_smoke runner, Node, Python, NumPy 2 and LTspice "
         "installed, choose two unused output directories.", "",
@@ -278,7 +407,8 @@ def report(rows, index, criteria, revision):
         "The runner creates circuit copies, LTspice inputs, raw results, metrics, results.json and report.md "
         "under the output directory. Course files are read only. The plan gives a deck, analysis, probes, result class "
         "(C verified, L partial, X blocked) and inclusive bounds as one-based measurement index, low, high. "
-        "Values are numbered in display order. A dash leaves interpretation to the reviewer. The exit code flags "
+        "A plus sign separates tests. Values are numbered in display order across all tests of one deck. "
+        "A dash leaves interpretation to the reviewer. The exit code flags "
         "new measurement errors and missed bounds. Known partial and blocked examples remain visible even on a clean run.", "",
         "## Model and startup assumptions", "",
         "- LTspice uses separately translated components and [functional block models](../tools/ee_models.lib). "
@@ -286,9 +416,23 @@ def report(rows, index, criteria, revision):
         "Nominal temperature is 25 °C. Circuit Toy uses a linearized AC solve at each bias point.",
         "- Some experiments specify initial charge or clock phase in the prose. The multiplexer starts at address zero, "
         "the peak detector resets at 750 µs and the integrators start discharged. The zero-input oscillator tables "
-        "are flat at exact equilibrium. To measure their response we preset C2 to 2 V in the Colpitts tests, "
-        "C1 to 1 and 10 mV in the passive tanks (zero inductor current), C1 to 1 mV in the phase-shift test "
-        "and C2 to 1 mV in the Wien test. These are startup experiments, not evidence of spontaneous oscillation.",
+        "are flat at exact equilibrium. The Colpitts tests start with discharged capacitors and zero inductor "
+        "current. We preset C1 to 1 and 10 mV in the passive tanks (zero inductor current), C1 to 1 mV in "
+        "the phase-shift test and C2 to 1 mV in the Wien test. Ringing can decay even at the predicted frequency.",
+        "- Follow-up comparisons use disposable copies after the baseline. The SPI clock and data, amplifier load, "
+        "bias resistor, probe drive and return inductance vary only in the indicated extra tests. The plan "
+        "specifies these with `pulse`, `without` and `set`. Cold starts constrain stored energy in Circuit Toy and "
+        "use UIC in LTspice. The two solvers can differ at the first instant.",
+        "- The active-load pair and vintage amplifier use the course’s simplified Ebers–Moll parameters. "
+        "The vintage DC test uses 26.85 °C to match the stated thermal voltage. The PMOS example assumes 20 mΩ "
+        "at −5 V. For the generic low-resistance motor switches we assumed 10 mΩ at 12 V. These are nominal "
+        "channel resistances at low drain voltage, without a manufacturer model.",
+        "- The loaded amplifier tests use a 75 Ω output. The PSRR model assumes 90 dB output rejection at noise "
+        "gain two, a 10 kHz break and a 100 MHz high-frequency limit. The noise test sums uncorrelated Johnson "
+        "noise from resistors. It excludes semiconductor noise and treats explicit AC injections separately.",
+        "- The probe uses trapezoidal integration and ideal lead inductance. We disable LTspice’s automatic "
+        "inductor damping for this test. The fast runs also tighten its error tolerance. LTspice can shorten "
+        "steps adaptively while Circuit Toy uses the specified fixed step.",
         "- The real amplifier uses 1 MHz gain-bandwidth and 0.5 V/µs slew. The two wideband BJT lessons "
         "explicitly specify external capacitance only. The pump uses 50 mΩ contacts, and normalized 1 V PWM "
         "drives a 1 mΩ switch at 0.5 V. LTspice uses Gear for stiff power stages, 1 pF convergence shunts "

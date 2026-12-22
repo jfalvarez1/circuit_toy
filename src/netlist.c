@@ -96,12 +96,61 @@ static void nl_set_net(Circuit *c, Component *p, int term, const char *net) {
 
 #include "netlist_models.h"
 
+static bool nl_voltage_driver(ComponentType t) {
+    return t == COMP_DC_VOLTAGE || t == COMP_AC_VOLTAGE || t == COMP_PULSE_SOURCE ||
+           t == COMP_TRIANGLE_WAVE || t == COMP_PWL_SOURCE;
+}
+
+/* Warn on the first suspect connection without changing the written topology.
+   Terminal IDs are still distinct here, so compare the imported net names. */
+static void nl_check_connections(Circuit *c, int first, char *msg, size_t size) {
+    for (int i = first; i < c->num_components; i++) {
+        Component *p = c->components[i];
+        bool driver = nl_voltage_driver(p->type);
+        bool choke = p->type == COMP_INDUCTOR;
+        if (!driver && !choke && p->type != COMP_CRYSTAL) continue;
+        Node *a = circuit_get_node(c, p->node_ids[0]), *b = circuit_get_node(c, p->node_ids[1]);
+        if (!a || !b || !a->name[0] || !b->name[0]) continue;
+        for (int j = 0; j < c->num_components; j++) {
+            Component *q = c->components[j];
+            if (i == j) continue;
+            if (driver ? !nl_voltage_driver(q->type) :
+                (q->type != COMP_RESISTOR || q->props.resistor.resistance > 0.1)) continue;
+            Node *u = circuit_get_node(c, q->node_ids[0]), *v = circuit_get_node(c, q->node_ids[1]);
+            if (!u || !v) continue;
+            if ((!_stricmp(a->name, u->name) && !_stricmp(b->name, v->name)) ||
+                (!_stricmp(a->name, v->name) && !_stricmp(b->name, u->name))) {
+                if (driver)
+                    snprintf(msg, size, ", check parallel voltage sources %s and %s", p->label, q->label);
+                else
+                    snprintf(msg, size, ", check %s (%.4g ohm) across %s",
+                             q->label, q->props.resistor.resistance, p->label);
+                return;
+            }
+        }
+        if (choke) {
+            for (int t = 0; t < 2; t++) {
+                Node *n = t ? b : a;
+                if (nl_is_ground(n->name)) continue;
+                int j = 0;
+                for (; j < c->num_nodes; j++)
+                    if (&c->nodes[j] != n && !_stricmp(c->nodes[j].name, n->name)) break;
+                if (j == c->num_nodes) {
+                    snprintf(msg, size, ", check open end of %s at %s", p->label, n->name);
+                    return;
+                }
+            }
+        }
+    }
+}
+
 static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_size) {
     if (err && err_size) err[0] = 0;
     if (!circuit || !text) return -1;
 
     int placed = 0, skipped = 0, needs_ground = 0, approx = 0;
     bool electrical_only = false, external_bjt_caps = false, zero_inductors = false;
+    bool trapezoidal = false;
     bool cold_start = false, neutral_plates = false;
     char first_bad[64] = "";
     char first_approx[64] = "";
@@ -121,6 +170,8 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         if (!len || *start == '*' || *start == '#' || *start == ';') continue;
         if (*start == '.') {
             while (len && isspace((unsigned char)start[len - 1])) len--;
+            if (len == strlen(".option trapezoidal") &&
+                !_strnicmp(start, ".option trapezoidal", len)) trapezoidal = true;
             if (len == strlen(".option zero_inductors") &&
                 !_strnicmp(start, ".option zero_inductors", len)) zero_inductors = true;
             if (len == strlen(".option external_bjt_caps") &&
@@ -296,6 +347,14 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                 continue;
             }
             ty = COMP_AC_CURRENT;
+        }
+        double pulse_ac = 0;
+        if (kind == 'V' && model && !_stricmp(model, "PULSE") && nt > 11 &&
+            (nt != 13 || _stricmp(tok[11], "AC") || !nl_value(tok[12], &pulse_ac) ||
+             !isfinite(pulse_ac) || pulse_ac < 0)) {
+            skipped++;
+            if (!first_bad[0]) snprintf(first_bad, sizeof first_bad, "%s", tok[0]);
+            continue;
         }
         double pulse[7];
         if (kind == 'I' && model && !_stricmp(model, "PULSE")) {
@@ -493,6 +552,15 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                 break;
             case 'Q': case 'M': {
                 if (model) component_apply_part(p, model);   /* silently keeps the default if unknown */
+                /* Optional course Ebers-Moll models specify IS, BF and BR. */
+                if (kind == 'Q' && model && (!_stricmp(model, "EM_NPN") || !_stricmp(model, "EM_PNP") ||
+                    !_stricmp(model, "EM_2N3904") || !_stricmp(model, "EM_2N3906"))) {
+                    bool npn3904 = !_stricmp(model, "EM_2N3904"), pnp3906 = !_stricmp(model, "EM_2N3906");
+                    p->props.bjt.is = npn3904 ? 6.734e-15 : pnp3906 ? 1.41e-15 : 1e-14;
+                    p->props.bjt.bf = npn3904 ? 416.4 : pnp3906 ? 180.7 : 100;
+                    p->props.bjt.br = npn3904 ? .7371 : pnp3906 ? 4.977 : 1;
+                    p->props.bjt.ideal = true;
+                }
                 if (kind == 'Q' && model && !_stricmp(model, "Q2N2222")) {
                     /* Simplified Ebers-Moll parameters used in EE Review. */
                     p->props.bjt.is = 1.4e-14;
@@ -577,6 +645,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                     p->props.pulse_source.pulse_width = a[5];
                     p->props.pulse_source.period = a[6];
                     p->props.pulse_source.spice_timing = true;
+                    p->props.pulse_source.ac_magnitude = pulse_ac;
                 } else if (!_stricmp(w, "PWL") && nt >= 6) {
                     /* PWL(t0 v0 t1 v1 ...) - the form a course reaches for when it wants one
                        named edge at a named instant rather than a repeating waveform, which is
@@ -667,6 +736,12 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
     if (electrical_only)
         for (int i = circuit->num_components - placed; i < circuit->num_components; i++)
             circuit->components[i]->thermal.max_temperature = 0;
+    if (trapezoidal)
+        for (int i = circuit->num_components - placed; i < circuit->num_components; i++) {
+            Component *p = circuit->components[i];
+            if (p->type == COMP_INDUCTOR) p->props.inductor.trapezoidal = true;
+            if (p->type == COMP_CAPACITOR) p->props.capacitor.trapezoidal = true;
+        }
     if (zero_inductors)
         for (int i = circuit->num_components - placed; i < circuit->num_components; i++) {
             Component *p = circuit->components[i];
@@ -697,8 +772,10 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
            loud. A source whose waveform was thrown away still solves, and the operating point
            it gives is right - which is exactly why nobody would go looking for it. */
         if (approx && w > 0 && (size_t)w < err_size)
-            snprintf(err + w, err_size - (size_t)w, ", flattened %d source%s to DC (first: %s)",
+            w += snprintf(err + w, err_size - (size_t)w, ", flattened %d source%s to DC (first: %s)",
                      approx, approx == 1 ? "" : "s", first_approx);
+        if (placed && w > 0 && (size_t)w < err_size)
+            nl_check_connections(circuit, circuit->num_components - placed, err + w, err_size - (size_t)w);
     }
     return placed ? placed : -1;
 }

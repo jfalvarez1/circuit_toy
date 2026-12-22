@@ -19,6 +19,12 @@ static const NetModel net_models[] = {
         "X@lo $3 $2 @lo $6 SPDT_SWITCH\n"
         "X@hi $5 $4 @hi $6 SPDT_SWITCH\n"
         "X@sel @hi @lo $1 $7 SPDT_SWITCH\n"},
+    /* 90 dB output-referred at noise gain two, break at 10 kHz.
+       The lead network rolls off above 100 MHz to keep feedthrough finite. */
+    {"PSRR_90DB_10K", 4,
+        "V@bias @bias 0 DC 5\nE@rail @r 0 $4 @bias 0.158113883\n"
+        "R@series @r @e 9999\nC@lead @r @e 1.5917086n\nR@shunt @e 0 1\n"
+        "E@sum @err $1 @e 0 1\nE@amp $3 0 @err $2 100000\n"},
     {"OP_AMP_PSRR_MODELLED", 4,  /* 80 dB input-referred at nominal 5 V */
         "V@bias @bias 0 DC 5\n"
         "E@err @err $1 $4 @bias 100u\n"
@@ -196,6 +202,21 @@ static bool nl_expand_models(Circuit *c, const char *text, NetText *b, int *expa
             if (kind == 'L') {
                 NetWinding *w = nl_winding(coils, count, tok[0]);
                 if (w && w->uses) continue;
+            }
+            if (kind == 'M' && n == 5 && !_stricmp(tok[4], "NMOS_10M")) {
+                /* About 10 milliohm at 12 V gate drive. */
+                ok = nl_expand_block(b,
+                    "M@power $1 $2 $3 NMOS W=80m L=1u LAMBDA=0.04 VTO=0.7 KP=110u\n"
+                    "D@body $3 $1 DIODE\nC@oss $1 $3 100p\n", tok, prefix);
+                (*expanded)++;
+                continue;
+            }
+            if (kind == 'M' && n == 5 && !_stricmp(tok[4], "PMOS_20M")) {
+                ok = nl_expand_block(b,
+                    "M@pass $1 $2 $3 PMOS W=106m L=1u LAMBDA=0.04 VTO=0.7 KP=110u\n"
+                    "D@body $1 $3 DIODE\n", tok, prefix);
+                (*expanded)++;
+                continue;
             }
             if (kind == 'M' && n == 5 && !_stricmp(tok[4], "POWER_NMOS")) {
                 ok = nl_expand_block(b,
