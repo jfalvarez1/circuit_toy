@@ -1586,6 +1586,8 @@ static int preview_properties(const UIState *ui, SDL_Renderer *r, int x, int y, 
                  ui->preview_summary.unconverged_steps);
         y = preview_lines(r, warning, x, y, width);
     }
+    if (ui->preview_summary.between_samples)
+        y = preview_lines(r, "Ranges include peaks between samples. Shorten the capture to see them.", x, y, width);
     if (ui->preview_summary.accuracy_limited_steps)
         y = preview_lines(r, "Step size limit reached. Check fast peaks.", x, y, width);
     y = preview_lines(r, ui->preview_summary.overload, x, y, width);
@@ -3640,6 +3642,16 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                     ui_draw_text(renderer, buf, x + 100, prop_y + 2);
                     prop_y += 14;
 
+                    if (selected->props.opamp.i_source > 0 || selected->props.opamp.i_sink > 0) {
+                        char source[20] = "off", sink[20] = "off";
+                        if (selected->props.opamp.i_source > 0)
+                            format_engineering(selected->props.opamp.i_source, "A", source, sizeof source);
+                        if (selected->props.opamp.i_sink > 0)
+                            format_engineering(selected->props.opamp.i_sink, "A", sink, sizeof sink);
+                        snprintf(buf, sizeof buf, "Source %s  Sink %s", source, sink);
+                        ui_draw_text(renderer, buf, x + 10, prop_y + 2);
+                        prop_y += 14;
+                    }
                     snprintf(buf, sizeof(buf), "CMRR: %.0f dB", selected->props.opamp.cmrr);
                     ui_draw_text(renderer, buf, x + 10, prop_y + 2);
                 }
@@ -4029,7 +4041,8 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                     SDL_SetRenderDrawColor(renderer, SYNTH_TEXT_DIM, 0xff);
                     char ds[24];
                     format_engineering(selected->props.mosfet.cds, "F", ds, sizeof ds);
-                    snprintf(buf, sizeof buf, "Lambda %.3g  Cds %s", selected->props.mosfet.lambda, ds);
+                    snprintf(buf, sizeof buf, selected->props.mosfet.vds > 0 ?
+                             "Lambda %.3g  Cds min %s" : "Lambda %.3g  Cds %s", selected->props.mosfet.lambda, ds);
                     ui_draw_text(renderer, buf, x + 10, prop_y + 2);
                     prop_y += 14;
                     if (selected->props.mosfet.fixed_gate_caps) {

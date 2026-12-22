@@ -441,7 +441,7 @@ typedef struct {
 
     // Summary of a paused import, available while its record exists.
     struct {
-        bool active, coarse;
+        bool active, coarse, between_samples;
         unsigned long unconverged_steps, accuracy_limited_steps;
         double low[MAX_PROBES], high[MAX_PROBES];
         int bridge_overlap_steps;

@@ -106,6 +106,8 @@ typedef struct Circuit {
     Component *components[MAX_COMPONENTS];
     int num_components;
     bool adaptive_capture;  // Imported transient settings, reset with the drawing
+    bool zero_junctions;    // Start PN junctions without DC bias charge
+    bool resolve_startup;   // Resolve redistribution from explicit initial conditions
     int next_component_id;
 
     // Nodes

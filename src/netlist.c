@@ -20,7 +20,7 @@
    0.02", since '=' is a delimiter here. At the old cap of 12 the next parameter anyone added
    would have been dropped in silence, taking its default and answering a different question.
    Raised, and nl_split now REFUSES a line it could not finish rather than truncating it. */
-#define NL_MAX_TOK 24
+#define NL_MAX_TOK 48
 
 /* A value with a SPICE suffix.
 
@@ -74,7 +74,11 @@ static int nl_split(char *line, char *tok[NL_MAX_TOK]) {
     char *semi = strchr(line, ';');  if (semi) *semi = 0;
     int n = 0;
     char *p = line;
-    while (*p && n < NL_MAX_TOK) {
+    /* Full MOS geometry plus both charge curves needs more than
+       24 fields. Keep the existing bound for other input lines. */
+    while (*p == ' ') ++p;
+    int limit = toupper((unsigned char)*p) == 'M' ? NL_MAX_TOK : 24;
+    while (*p && n < limit) {
         while (*p == ' ') p++;
         if (!*p) break;
         tok[n++] = p;
@@ -352,7 +356,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
     int placed = 0, skipped = 0, needs_ground = 0, approx = 0;
     bool electrical_only = false, external_bjt_caps = false, zero_inductors = false;
     bool trapezoidal = false;
-    bool cold_start = false, neutral_plates = false;
+    bool cold_start = false, neutral_plates = false, zero_junctions = false;
     int adaptive = -1;
     char first_bad[64] = "";
     char first_approx[64] = "";
@@ -386,6 +390,8 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                 !_strnicmp(start, ".option fixed_step", len)) adaptive = 0;
             if (len == strlen(".option cold_start") &&
                 !_strnicmp(start, ".option cold_start", len)) cold_start = true;
+            if (len == strlen(".option zero_junctions") &&
+                !_strnicmp(start, ".option zero_junctions", len)) zero_junctions = true;
             if (len == strlen(".option neutral_plates") &&
                 !_strnicmp(start, ".option neutral_plates", len)) neutral_plates = true;
             continue;
@@ -418,7 +424,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         int nnodes = 0;
         bool open_drain = false, power_switch = false;
         double param = 0, gain = 0, xtal[4] = {0};
-        double rout = -1;
+        double rout = -1, isource = -1, isink = -1;
         switch (kind) {
             case 'R': ty = COMP_RESISTOR;  nnodes = 2; break;
             case 'C': ty = COMP_CAPACITOR; nnodes = 2; break;
@@ -470,13 +476,22 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                     nl_value(tok[6], &gain) && isfinite(gain)) {
                     ty = COMP_VCO; nnodes = 3; break;
                 }
-                if (nt >= 7 && !_stricmp(tok[4], "REAL_OPAMP") && !_stricmp(tok[nt-2], "ROUT")) {
-                    if (!nl_value(tok[nt-1], &rout) || !isfinite(rout) || rout < 0) {
+                if (nt >= 7 && !_stricmp(tok[4], "REAL_OPAMP")) {
+                    bool valid = true;
+                    while (valid && nt >= 7) {
+                        const char *key = tok[nt-2];
+                        double *field = !_stricmp(key, "ROUT") ? &rout : !_stricmp(key, "ISOURCE") ? &isource :
+                                        !_stricmp(key, "ISINK") ? &isink : NULL;
+                        if (!field) break;
+                        valid = *field < 0 && nl_value(tok[nt-1], field) && isfinite(*field) &&
+                                (*field > 0 || (field == &rout && *field == 0));
+                        nt -= 2;
+                    }
+                    if (!valid || (rout == 0 && (isource > 0 || isink > 0))) {
                         skipped++;
                         if (!first_bad[0]) snprintf(first_bad, sizeof first_bad, "%s", tok[0]);
                         continue;
                     }
-                    nt -= 2;
                 }
                 if (nt == 5 && (!_stricmp(tok[4], "OPAMP") || !_stricmp(tok[4], "REAL_OPAMP") ||
                                 !_stricmp(tok[4], "OPAMP_5V"))) { ty = COMP_OPAMP; nnodes = 3; break; }
@@ -681,6 +696,8 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
             if (param > 0) p->props.opamp.gbw = param;
             if (gain > 0) p->props.opamp.slew_rate = gain;  /* V/us */
             if (rout >= 0) p->props.opamp.r_out = rout;
+            if (isource > 0) p->props.opamp.i_source = isource;
+            if (isink > 0) p->props.opamp.i_sink = isink;
         } else if (ty == COMP_OPAMP && !_stricmp(tok[4], "OPAMP_5V")) {
             p->props.opamp.vmin = 0;
             p->props.opamp.vmax = 5;
@@ -908,10 +925,16 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                    "W = 90u" and "W 90u" read the same, which is free and harmless. */
                 bool bad_geom = false;
                 bool saw_cgs = false, saw_cgd = false, geometric_caps = false;
-                bool saw_cgd0 = false, saw_vgd = false;
+                bool saw_cgd0 = false, saw_vgd = false, saw_cds0 = false, saw_vds = false;
                 for (int t = 1 + nnodes; t < nt; t++) {
                     const char *a = tok[t];
                     if (!a || !a[0]) continue;
+                    if (!_stricmp(a, "GATECAPS")) {
+                        if (++t >= nt || _stricmp(tok[t], "EXTERNAL")) { bad_geom = true; break; }
+                        p->props.mosfet.external_gate_caps = true;
+                        p->props.mosfet.ideal = false;
+                        continue;
+                    }
                     bool is_w   = (a[0] == 'W' || a[0] == 'w') && !a[1];   /* single letter, so */
                     bool is_l   = (a[0] == 'L' || a[0] == 'l') && !a[1];   /* L is not LAMBDA */
                     bool is_lam = !_stricmp(a, "LAMBDA");
@@ -923,14 +946,18 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                     bool is_cgs = !_stricmp(a, "CGS");
                     bool is_cgd = !_stricmp(a, "CGD");
                     bool is_cds = !_stricmp(a, "CDS");
-                    if (!_stricmp(a, "CGD0") || !_stricmp(a, "VGD")) {
+                    if (!_stricmp(a, "CGD0") || !_stricmp(a, "VGD") ||
+                        !_stricmp(a, "CDS0") || !_stricmp(a, "VDS")) {
                         double value;
                         if (++t >= nt || !nl_value(tok[t], &value) || !isfinite(value) || value <= 0) {
                             bad_geom = true;
                             break;
                         }
                         if (!_stricmp(a, "CGD0")) { p->props.mosfet.cgd0 = value; saw_cgd0 = true; }
-                        else { p->props.mosfet.vgd = value; saw_vgd = true; }
+                        else if (!_stricmp(a, "VGD")) { p->props.mosfet.vgd = value; saw_vgd = true; }
+                        else if (!_stricmp(a, "CDS0")) { p->props.mosfet.cds0 = value; saw_cds0 = true; }
+                        else { p->props.mosfet.vds = value; saw_vds = true; }
+                        p->props.mosfet.ideal = false;
                         continue;
                     }
                     bool capacitance = is_cgs || is_cgd || is_cds || is_cgso || is_cgdo;
@@ -978,6 +1005,8 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                 if (saw_cgs || geometric_caps) p->props.mosfet.fixed_gate_caps = saw_cgs;
                 if (saw_cgd0 != saw_vgd || (saw_cgd0 && (!p->props.mosfet.fixed_gate_caps ||
                     p->props.mosfet.cgd0 < p->props.mosfet.cgd))) bad_geom = true;
+                if (saw_cds0 != saw_vds || (saw_cds0 && p->props.mosfet.cds0 < p->props.mosfet.cds))
+                    bad_geom = true;
                 if (bad_geom) {
                     circuit_delete_component(circuit, p->id);
                     skipped++;
@@ -1123,9 +1152,17 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
             p->props.bjt.tf = p->props.bjt.tr = p->props.bjt.cje = p->props.bjt.cjc = 0;
         }
     if (placed && placed == circuit->num_components) {
-        bool edges = false, analog = false;
+        bool edges = false, analog = false, stored = false, preset = false;
+        circuit->zero_junctions = zero_junctions || cold_start;
         for (int i = 0; i < placed; ++i) {
             Component *p = circuit->components[i];
+            if (p->type == COMP_CAPACITOR && (p->props.capacitor.voltage != 0 || p->props.capacitor.force_zero))
+                preset = true;
+            if ((p->type == COMP_NPN_BJT || p->type == COMP_PNP_BJT) &&
+                (p->props.bjt.tf > 0 || p->props.bjt.tr > 0 || p->props.bjt.cje > 0 || p->props.bjt.cjc > 0))
+                stored = true;
+            if ((p->type == COMP_DIODE || p->type == COMP_VARACTOR) && !p->props.diode.ideal &&
+                (p->props.diode.cjo > 0 || p->props.diode.tt > 0)) stored = true;
             switch (p->type) {
                 case COMP_PULSE_SOURCE: case COMP_PULSE_CURRENT: case COMP_PWL_SOURCE:
                     edges = true; break;
@@ -1136,7 +1173,8 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                 default: break;
             }
         }
-        circuit->adaptive_capture = adaptive < 0 ? edges && analog : adaptive != 0;
+        circuit->resolve_startup = stored && (circuit->zero_junctions || preset);
+        circuit->adaptive_capture = adaptive < 0 ? (edges && analog) || circuit->resolve_startup : adaptive != 0;
     }
     if (cold_start || neutral_plates) {
         for (int i = circuit->num_components - placed; i < circuit->num_components; i++) {

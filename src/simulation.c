@@ -892,6 +892,7 @@ bool simulation_dc_analysis(Simulation *sim) {
     bool converged = false;
     double start_leak = 0;
     int dc_limit = MAX_ITERATIONS;
+    double previous_correction = INFINITY;
     bool neutral_plates = false;
     for (int i = 0; i < circuit->num_components; i++) {
         Component *p = circuit->components[i];
@@ -1000,6 +1001,14 @@ bool simulation_dc_analysis(Simulation *sim) {
                 start_leak = start_leak > 1e-7 ? start_leak * 0.1 : 0;
             continue;
         }
+        /* Around cutoff the junction conductance floor can turn the
+           final corrections into a slowly shrinking sequence. Give a
+           decreasing, already small correction one bounded extension.
+           Require the same tolerance and limiter release as before. */
+        if (iter + 1 == MAX_ITERATIONS && dc_limit == MAX_ITERATIONS &&
+            max_diff < 1e-4 && max_diff < previous_correction)
+            dc_limit += MAX_ITERATIONS;
+        previous_correction = max_diff;
         /* An ideal source may have fixed all node voltages while the
            junction limiter is still approaching the actual bias. */
         if (!g_junction_limited && max_diff < CONVERGENCE_TOL) {
@@ -1376,6 +1385,31 @@ static double simulation_estimate_error(const Simulation *sim, const Vector *tri
         double err = fabs((c - b) - ratio * (b - a)) * dt / (dt + sim->last_step_dt);
         worst = fmax(worst, err / scale);
     }
+    /* A common-mode swing can hide a sharp change in Vbe or Vbc.
+       Measure the intrinsic base, behind any spreading resistance,
+       relative to each of its junctions on the thermal voltage scale. */
+    const Circuit *circuit = sim->circuit;
+    for (int i = 0; i < circuit->num_components; ++i) {
+        const Component *p = circuit->components[i];
+        if (p->type != COMP_NPN_BJT && p->type != COMP_PNP_BJT) continue;
+        if (p->props.bjt.tf <= 0 && p->props.bjt.tr <= 0 &&
+            p->props.bjt.cje <= 0 && p->props.bjt.cjc <= 0) continue;
+        if (p->node_ids[0] < 0) continue;
+        int base = p->props.bjt.rb > 0 && !p->props.bjt.ideal ?
+                   circuit->num_matrix_nodes + p->voltage_var_idx + 1 : circuit->node_map[p->node_ids[0]];
+        for (int j = 1; j <= 2; ++j) {
+            if (p->node_ids[j] < 0) continue;
+            int pin = circuit->node_map[p->node_ids[j]];
+            double a = (base > 0 ? sim->prev_step_solution->data[base-1] : 0) -
+                       (pin > 0 ? sim->prev_step_solution->data[pin-1] : 0);
+            double b = (base > 0 ? sim->solution->data[base-1] : 0) -
+                       (pin > 0 ? sim->solution->data[pin-1] : 0);
+            double c = (base > 0 ? trial->data[base-1] : 0) - (pin > 0 ? trial->data[pin-1] : 0);
+            double scale = 5e-5 + 2e-4 * fmax(fabs(b), fabs(c));
+            double err = fabs((c-b) - ratio*(b-a)) * dt / (dt + sim->last_step_dt);
+            worst = fmax(worst, err / scale);
+        }
+    }
     return worst;
 }
 
@@ -1384,7 +1418,7 @@ static double simulation_estimate_error(const Simulation *sim, const Vector *tri
    Ignore a boundary already reached to within roundoff. */
 static double adaptive_step_limit(const Simulation *sim, double limit) {
     double now = sim->time;
-    double eps = fmax(1e-6 * MIN_TIME_STEP, 16 * DBL_EPSILON * fabs(now));
+    double eps = fmax(1e-6 * MIN_INTERNAL_STEP, 16 * DBL_EPSILON * fabs(now));
     for (int i = 0; i < sim->circuit->num_components; ++i) {
         const Component *p = sim->circuit->components[i];
         if (p->type == COMP_PULSE_SOURCE || p->type == COMP_PULSE_CURRENT) {
@@ -1428,7 +1462,7 @@ static double adaptive_step_limit(const Simulation *sim, double limit) {
             }
         }
     }
-    return fmax(MIN_TIME_STEP, limit);
+    return fmax(MIN_INTERNAL_STEP, limit);
 }
 
 static const double bjt_power_rating = 0.625;  // Small-signal TO-92 assumption
@@ -1847,6 +1881,7 @@ void simulation_compute_terminal_currents(Simulation *sim) {
     double stamp_time = sim->prev_step_solution ? sim->time - dt : 0.0;
     if (!sim->prev_step_solution) dt = 1e9;      // DC operating point: storage elements idle
     g_stamp_prev_step = sim->prev_step_solution;
+    g_stamp_zero_junctions = circuit->zero_junctions && sim->prev_step_solution && sim->integration_steps == 1;
 
     for (int i = 0; i < circuit->num_components; i++) {
         Component *comp = circuit->components[i];
@@ -1945,6 +1980,7 @@ void simulation_compute_terminal_currents(Simulation *sim) {
     }
 
     g_stamp_prev_step = NULL;
+    g_stamp_zero_junctions = false;
     matrix_free(A);
     vector_free(b);
 }
@@ -1999,11 +2035,19 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
     double dt = sim->time_step;
     if (sim->adaptive_enabled) {
         double limit = adaptive_step_limit(sim, fmin(dt, sim->dt_actual));
+        /* A DC solution constrains the explicit capacitor terminals but
+           cannot resolve the first redistribution of stored PN charge. */
+        if (!sim->integration_steps && circuit->resolve_startup) {
+            /* A warm junction already holds its bias charge. Beginning
+               at the finest internal step there magnifies cancellation
+               in the small change of that charge divided by dt. */
+            limit = circuit->zero_junctions ? MIN_INTERNAL_STEP : fmin(limit, MIN_TIME_STEP);
+        }
         dt = fmin(limit, remaining);
         /* Avoid leaving a sliver below the supported time resolution. */
         if (remaining - dt <= 16 * DBL_EPSILON * fabs(deadline)) dt = remaining;
-        else if (remaining - dt < MIN_TIME_STEP)
-            dt = remaining >= 2 * MIN_TIME_STEP ? remaining * .5 : remaining;
+        else if (remaining - dt < MIN_INTERNAL_STEP)
+            dt = remaining >= 2 * MIN_INTERNAL_STEP ? remaining * .5 : remaining;
     }
     double dt_new = dt;
     int retries = 0;
@@ -2011,17 +2055,19 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
         /* The trial solver owns a separate vector. The accepted solution
            and storage history are advanced only after the step passes. */
         g_stamp_prev_step = sim->solution;
+        g_stamp_zero_junctions = circuit->zero_junctions && !sim->integration_steps;
         Vector *trial_solution = simulation_solve_step(sim, dt);
         g_stamp_prev_step = NULL;
+        g_stamp_zero_junctions = false;
         double error = sim->adaptive_enabled && trial_solution ?
                        simulation_estimate_error(sim, trial_solution, dt) : 0;
         sim->error_estimate = error;
         bool unstable = !trial_solution || !sim->converged;
         if (sim->adaptive_enabled && (unstable || error > 1) &&
-            dt >= 2 * MIN_TIME_STEP && retries < 16) {
+            dt >= 2 * MIN_INTERNAL_STEP && retries < 16) {
             if (trial_solution) vector_free(trial_solution);
             double shrink = unstable ? .5 : fmax(.2, .8 / sqrt(error));
-            dt = fmax(MIN_TIME_STEP, fmin(remaining - MIN_TIME_STEP, dt * shrink));
+            dt = fmax(MIN_INTERNAL_STEP, fmin(remaining - MIN_INTERNAL_STEP, dt * shrink));
             retries++;
             sim->step_rejections++;
             sim->total_step_rejections++;
@@ -2038,7 +2084,7 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
             /* A short last step just to meet the output clock is not
                evidence of a fast circuit. Preserve the useful step size. */
             if (error < .25 && dt == remaining && !retries) proposal = fmax(proposal, sim->dt_actual);
-            dt_new = CLAMP(proposal, MIN_TIME_STEP, sim->time_step);
+            dt_new = CLAMP(proposal, MIN_INTERNAL_STEP, sim->time_step);
         }
 
         /* An unloaded pulse can start at zero and pass the DC check. Test
@@ -2363,6 +2409,11 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
     // Update circuit voltages and meter readings (wire flow display is refreshed per frame)
     circuit_update_voltages(circuit, sim->solution);
     circuit_update_meter_readings(circuit);
+    for (int p = 0; p < circuit->num_probes; ++p) {
+        double v = circuit->probes[p].voltage;
+        sim->probe_min[p] = sim->integration_steps == 1 ? v : fmin(v, sim->probe_min[p]);
+        sim->probe_max[p] = sim->integration_steps == 1 ? v : fmax(v, sim->probe_max[p]);
+    }
 
     /* The parts whose dissipation can only come from a terminal current - transistors,
        MOSFETs, electrolytics, diodes - need those currents to be current. They are otherwise

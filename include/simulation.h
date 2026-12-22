@@ -16,7 +16,8 @@
    screen was five samples. The trace was a zigzag and the trigger point could only land on one
    of five places in a division, which reads as jitter. 10 ps lets a 5 ns/div screen have its
    twenty samples a division like every other circuit. */
-#define MIN_TIME_STEP 1e-11       // 10 picoseconds minimum
+#define MIN_TIME_STEP 1e-11       // 10 ps minimum output interval
+#define MIN_INTERNAL_STEP 1e-13   // 0.1 ps floor for adaptive integration
 #define MAX_TIME_STEP 0.01        // 10 milliseconds maximum
 #define MAX_ITERATIONS 50
 #define CONVERGENCE_TOL 1e-9
@@ -85,6 +86,7 @@ typedef struct Simulation {
     // stays uniformly sampled even when the drawing uses peak detection.
     double *preview;
     int preview_steps, preview_probes;
+    double probe_min[MAX_PROBES], probe_max[MAX_PROBES];  // Accepted steps, including between samples
     bool preview_coarse;
     HistoryPoint history[MAX_HISTORY];
     int history_count;

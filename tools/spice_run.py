@@ -299,6 +299,50 @@ def analysis_tests(exe, path):
         check(f"{kind} nonlinear Miller charge", len(ig) == 2000 and
               abs(sum(ig[:750])*20e-12 + sign*896e-12) < 1e-15 and abs(sum(ig)*20e-12) < 1e-15)
 
+    # A current-limited follower must leave regulation under heavy
+    # load and return to unity gain at a lighter operating point.
+    limits = "REAL_OPAMP ISOURCE=10m ROUT=75 ISINK=6m"
+    for sign, clipping in [(1, 5), (-1, -3)]:
+        for value, expected in [(sign, sign), (sign*8, clipping)]:
+            deck = f"Vin in 0 {value}\nX1 in out out {limits}\nR1 out 0 500\n"
+            check(f"limited feedback {value}", abs(volts(run(deck, "solve"), "out")-expected) < .0002)
+        loaded = (f"Vin in 0 PULSE(0 {sign} 1u 1n 1n 33u 100u)\nX1 in 0 out {limits}\n"
+                  "R1 out 0 500\nC1 out 0 10n\n")
+        vals = trace(loaded, "80e-6", "500", "out")
+        check(f"capacitive output limit {sign}", len(vals) == 20000 and
+              abs(vals[4999] - (4.797 if sign > 0 else -2.919)) < .01 and
+              abs(vals[-1]-clipping) < .002)
+        # Check the sign and magnitude of current through a near short.
+        overload = f"V1 in 0 {sign}\nX1 in 0 out {limits}\nR1 out 0 10\n"
+        check(f"output current polarity {sign}", abs(volts(run(overload, "solve"), "out")-clipping/50) < .0001)
+    released = ("Vin in 0 PWL(0 0 1u 0 2u 8 22u 8 23u 1 60u 1)\n"
+                f"X1 in out out {limits}\nR1 out 0 500\n")
+    vals = trace(released, "60e-6", "200", "out")
+    check("recovery after current limit", len(vals) == 8000 and abs(max(vals)-5) < .002 and abs(vals[-1]-1) < .002)
+    for kind, sign in [("NMOS", 1), ("PMOS", -1)]:
+        model = f"{kind} CGS=0 CGD=0 CDS=30p CDS0=180p VDS=2"
+        _, co, _, _ = fet_caps(model, sign)
+        check(f"{kind} output charge AC slope", abs(co - (30+150/13.5**2)) < .001)
+        drain = (f"Vd d 0 PWL(0 0 4n 0 12n {sign*8} 16n {sign*8} 24n 0)\n"
+                 f"M1 d 0 0 {model}\n")
+        current = trace(drain, "40e-9", "50", "i(Vd)")
+        check(f"{kind} output charge", len(current) == 2000 and
+              abs(sum(current[:750])*20e-12 + sign*480e-12) < 1e-15 and abs(sum(current)*20e-12) < 1e-15)
+    # The low-resistance switch aliases have no specified gate area.
+    for kind, sign in [("POWER_NMOS", 1), ("POWER_PMOS", -1)]:
+        cap = fet_caps(kind, sign)
+        check(f"{kind} explicit gate model", abs(cap[0]) < .001 and abs(cap[2]) < .001)
+    rc = "V1 in 0 PULSE(0 1 20.1n 20p 20p 200p 100n)\nR1 in out 1k\nC1 out 0 1p\n"
+    source = run(rc, "trace-steps", "2e-6", "50")
+    entries = source.split("time (s)")[-1].split("\n\n")[0].splitlines()[1:]
+    times = [float(r.split()[0]) for r in entries if r.strip()]
+    check("accepted step timestamps", len(times) > 2000 and abs(times[-1]-2e-6) < 1e-18 and
+          all(b > a for a, b in zip(times, times[1:])) and any(20.12e-9 < t < 20.32e-9 for t in times))
+    discharged = (".option zero_junctions\nV1 rail 0 5\nR1 rail out 1k\n"
+                  "D1 0 out DIODE CJO=10p M=0\n")
+    y = trace(discharged, "2e-6", "50", "out")
+    check("unbiased PN junction", len(y) == 2000 and .43 < y[0] < .50 and abs(y[-1]-5) < .001)
+
     # With a 0.2 V/ns ramp, a 10 pF gate and 2 pF reverse transfer
     # draw 2 mA at G and return 0.4 mA at D before the channel turns on.
     for model, sign in [("NMOS", 1), ("PMOS", -1)]:
@@ -483,6 +527,12 @@ def cli_test(exe):
         ("invalid compensation", "X1 in out out REAL_OPAMP ISLEW=10u CCOMP=0\n", False),
         ("invalid charging current", "X1 in out out REAL_OPAMP ISLEW=-1u CCOMP=200p\n", False),
         ("invalid Early voltage", "Q1 c b 0 EM_2N3904 VAF=-10\n", False),
+        ("negative sink", "X1 in 0 out REAL_OPAMP ISINK=-1m\n", False),
+        ("zero source limit", "X1 in 0 out REAL_OPAMP ISOURCE=0\n", False),
+        ("ambiguous source limit", "X1 in 0 out REAL_OPAMP ISOURCE=5m ISOURCE=4m\n", False),
+        ("zero limited output resistance", "X1 in 0 out REAL_OPAMP ISINK=1m ROUT=0\n", False),
+        ("bad output charge range", "M1 d 0 0 NMOS CDS=10p CDS0=1p VDS=1\n", False),
+        ("missing output voltage scale", "M1 d 0 0 NMOS CDS0=1p\n", False),
         ("invalid gain roll-off", "Q1 c b 0 EM_NPN IKF=0\n", False),
         ("missing Miller scale", "M1 d g 0 IRF540N CGD0=300p\n", False),
         ("negative Miller range", "M1 d g 0 NMOS CGS=8p CGD=2p CGD0=1p VGD=2\n", False),

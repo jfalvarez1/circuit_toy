@@ -654,7 +654,8 @@ static int netlist_bode(const char *path, double f0, double f1, int npoints,
  * for claiming a margin. The banner says so on every run rather than in documentation nobody
  * reads at the moment they need it.
  */
-static int netlist_trace(const char *path, double t_stop, int npoints, bool dense, const char *rser, bool external_caps) {
+static int netlist_trace(const char *path, double t_stop, int npoints, bool dense, bool internal,
+                         const char *rser, bool external_caps) {
     if (!path || !path[0]) { printf("netlist-trace: no file given\n"); return 2; }
     if (!(t_stop > 0)) { printf("netlist-trace: stop time must be positive\n"); return 2; }
     if (npoints < 2) npoints = 2;
@@ -829,7 +830,7 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
     NetlistBridges bridges;
     netlist_find_bridges(c, &bridges);
     for (int s = 0; s < steps; s++) {
-        bool emit = (s % every == 0 && s < steps - every) || s + 1 == steps;
+        bool emit = internal || (s % every == 0 && s < steps - every) || s + 1 == steps;
         double amps[TRACE_COLUMNS] = {0}, pin0[TRACE_COLUMNS] = {0}, pin1[TRACE_COLUMNS] = {0};
         double deadline = (s + 1) * dt;
         int substeps = 0;
@@ -845,7 +846,7 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
             if (emit) {
                 /* Report current averaged over the nominal integration
                    interval so summing consecutive samples gives charge. */
-                double weight = sim->last_step_dt / dt;
+                double weight = internal ? 1 : sim->last_step_dt / dt;
                 for (int j = 0; j < ni; ++j) amps[j] += weight * vector_get(sim->solution, currents[j]);
                 if (nb) simulation_compute_terminal_currents(sim);
                 for (int j = 0; j < nb; ++j) {
@@ -853,43 +854,48 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
                     pin1[j] += weight * branches[j]->terminal_current[1];
                 }
             }
-        } while (sim->adaptive_enabled && sim->time < deadline);
-        netlist_sample_bridges(&bridges);
-        for (int k = 0; k < ncol; k++) {
-            Node *n = circuit_get_node(c, col[k]);
-            double v = n ? n->voltage : 0.0;
-            if (!isfinite(v)) {
-                printf("  DIVERGED at t = %.6g s\n", sim->time);
-                simulation_free(sim);
-                circuit_free(c);
-                return 1;
-            }
-            /* A margin, so a flat line does not keep "peaking" on floating-point dust and
-               report its last sample as the moment it got there. */
-            if (v > vmax[k] + 1e-9) { vmax[k] = v; tpeak[k] = sim->time; }
-            else if (v > vmax[k]) vmax[k] = v;
-            if (v < vmin[k] - 1e-9) { vmin[k] = v; tmin[k] = sim->time; }
-            else if (v < vmin[k]) vmin[k] = v;
-            if (s >= steps - steps / 10) {
-                tail_lo[k] = fmin(tail_lo[k], v);
-                tail_hi[k] = fmax(tail_hi[k], v);
-            }
-            vfinal[k] = v;
-        }
-        if (emit) {
-            printf("  %-14.12g", sim->time);
             for (int k = 0; k < ncol; k++) {
                 Node *n = circuit_get_node(c, col[k]);
-                printf(" %16.11g", n ? n->voltage : 0.0);
+                double v = n ? n->voltage : 0.0;
+                if (!isfinite(v)) {
+                    printf("  DIVERGED at t = %.6g s\n", sim->time);
+                    simulation_free(sim);
+                    circuit_free(c);
+                    return 1;
+                }
+                /* A margin, so a flat line does not keep "peaking" on floating-point dust and
+                   report its last sample as the moment it got there. */
+                if (v > vmax[k] + 1e-9) { vmax[k] = v; tpeak[k] = sim->time; }
+                else if (v > vmax[k]) vmax[k] = v;
+                if (v < vmin[k] - 1e-9) { vmin[k] = v; tmin[k] = sim->time; }
+                else if (v < vmin[k]) vmin[k] = v;
+                if (s >= steps - steps / 10) {
+                    tail_lo[k] = fmin(tail_lo[k], v);
+                    tail_hi[k] = fmax(tail_hi[k], v);
+                }
+                vfinal[k] = v;
             }
-            for (int j = 0; j < ni; j++) printf(" %16.11g", amps[j]);
-            for (int j = 0; j < nb; j++) {
-                Component *p = branches[j];
-                if (p->type != COMP_RESISTOR) printf(" %16.11g", pin1[j]);
-                printf(" %16.11g", pin0[j]);
+            if (emit && (internal || !sim->adaptive_enabled || sim->time >= deadline)) {
+                printf("  %-14.12g", sim->time);
+                for (int k = 0; k < ncol; k++) {
+                    Node *n = circuit_get_node(c, col[k]);
+                    printf(" %16.11g", n ? n->voltage : 0.0);
+                }
+                for (int j = 0; j < ni; j++) printf(" %16.11g", amps[j]);
+                for (int j = 0; j < nb; j++) {
+                    Component *p = branches[j];
+                    if (p->type != COMP_RESISTOR) printf(" %16.11g", pin1[j]);
+                    printf(" %16.11g", pin0[j]);
+                }
+                printf("\n");
+                if (internal) {
+                    memset(amps, 0, sizeof amps);
+                    memset(pin0, 0, sizeof pin0);
+                    memset(pin1, 0, sizeof pin1);
+                }
             }
-            printf("\n");
-        }
+        } while (sim->adaptive_enabled && sim->time < deadline);
+        netlist_sample_bridges(&bridges);
     }
 
     printf("\n  %-12s %10s %10s %10s %10s %12s\n",
@@ -11516,8 +11522,10 @@ int main(int argc, char **argv) {
             double amp = (i + 6 < argc) ? atof(argv[i + 6]) : 0.0;
             return netlist_bode(f, lo, hi, np, nd, amp);
         }
-        else if ((!strcmp(argv[i], "--netlist-trace") || !strcmp(argv[i], "--netlist-trace-dense")) && i + 3 < argc) {
-            bool dense = !strcmp(argv[i], "--netlist-trace-dense");
+        else if ((!strcmp(argv[i], "--netlist-trace") || !strcmp(argv[i], "--netlist-trace-dense") ||
+                  !strcmp(argv[i], "--netlist-trace-steps")) && i + 3 < argc) {
+            bool internal = !strcmp(argv[i], "--netlist-trace-steps");
+            bool dense = internal || !strcmp(argv[i], "--netlist-trace-dense");
             const char *f = argv[++i]; double ts = atof(argv[++i]);
             int count = atoi(argv[++i]);
             const char *rser = NULL;
@@ -11527,7 +11535,7 @@ int main(int argc, char **argv) {
                 else if (!strcmp(argv[i], "--ac-rser") && i + 1 < argc) rser = argv[++i];
                 else return 2;
             }
-            return netlist_trace(f, ts, count, dense, rser, external_caps);
+            return netlist_trace(f, ts, count, dense, internal, rser, external_caps);
         }
         else if (!strcmp(argv[i], "--span-test")) return span_test();
         else if (!strcmp(argv[i], "--geom-test")) return geom_test();

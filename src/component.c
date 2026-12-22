@@ -12,6 +12,7 @@
 
 // Global environment state (affects LDR and thermistor components)
 Vector *g_stamp_prev_step = NULL;
+bool g_stamp_zero_junctions = false;
 /* Set while a component is being stamped only to read a current back out of it, not to advance
    the simulation. A stamp that remembers something - a MOSFET's gate-capacitor charge, say -
    must not remember anything from one of these: the display recovers terminal currents by
@@ -2780,6 +2781,8 @@ void tline_params(const Component *comp, double *R, double *L, double *C_end) {
 static int component_aux_count_depth(const Component *comp, int depth) {
     if (!comp) return 0;
     if (comp->type == COMP_SOURCE_3PH) return 3;
+    if ((comp->type == COMP_OPAMP || comp->type == COMP_OPAMP_FLIPPED) &&
+        (comp->props.opamp.i_source > 0 || comp->props.opamp.i_sink > 0)) return 2;
     if ((comp->type == COMP_NPN_BJT || comp->type == COMP_PNP_BJT) &&
         comp->props.bjt.rb > 0) return 1;
     /* one current per half-secondary: without them there is nothing to reflect into the
@@ -3440,14 +3443,40 @@ double sweep_get_value(const SweepConfig *sweep, double base_value, double time)
    algebraic answer is the right initial state for the integration. */
 static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *prev_solution,
                                 int plus_idx, int minus_idx, int out_idx, int volt_idx, double dt) {
-    if (!comp || comp->props.opamp.ideal) return false;
+    if (!comp) return false;
     double gain = comp->props.opamp.gain, gbw = comp->props.opamp.gbw;
-    if (gain <= 0 || gbw <= 0) return false;
+    bool limited = comp->props.opamp.i_source > 0 || comp->props.opamp.i_sink > 0;
+    if (comp->props.opamp.ideal || gain <= 0 || gbw <= 0) {
+        if (limited) matrix_add(A, volt_idx+1, volt_idx+1, 1);
+        return false;
+    }
     /* The input errors and the output resistance are there at DC as much as in the transient -
        an offset voltage is exactly what a DC amplifier gets wrong - so the operating point
        uses this path too. Only the pole and the slew limit are transient-only: neither means
        anything without a previous step. */
     bool trans = (g_stamp_prev_step != NULL) && dt > 0;
+    double rout = fmax(0, comp->props.opamp.r_out);
+    if (limited) {
+        /* Separate the pole and rail-limited drive from the output pin.
+           Its voltage remains a state even when the load is a short.
+           The active current region gives dI/dV = 0. Otherwise the
+           output stage stamps exactly the original series resistance. */
+        int drive = volt_idx + 2;   // node numbers start at 1
+        double g = 1 / fmax(1e-9, rout);
+        double vi = prev_solution ? vector_get(prev_solution, drive-1) : 0;
+        double vo = prev_solution && out_idx > 0 ? vector_get(prev_solution, out_idx-1) : 0;
+        double trial = g * (vi - vo), amps = trial;
+        if (comp->props.opamp.i_source > 0) amps = fmin(amps, comp->props.opamp.i_source);
+        if (comp->props.opamp.i_sink > 0) amps = fmax(amps, -comp->props.opamp.i_sink);
+        if (amps == trial) {
+            STAMP_CONDUCTANCE(drive, out_idx, g);
+        } else {
+            vector_add(b, drive-1, -amps);
+            if (out_idx > 0) vector_add(b, out_idx-1, amps);
+        }
+        out_idx = drive;
+        rout = 0;
+    }
 
     if (out_idx > 0) {
         matrix_add(A, volt_idx, out_idx-1, 1.0);
@@ -3456,7 +3485,6 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
 
     /* Slew and rail limits constrain the internal drive. Even when
        clamped, the external pin still sees the output resistance. */
-    double rout = fmax(0, comp->props.opamp.r_out);
     double prev = trans && out_idx > 0 ? vector_get(g_stamp_prev_step, out_idx-1) : 0;
     if (trans) prev -= rout * vector_get(g_stamp_prev_step, volt_idx);
     double k = trans ? (gain / (2.0 * M_PI * gbw)) / dt : 0.0;    /* tau / dt */
@@ -3810,7 +3838,6 @@ static double conductance_of(double R) {
 
 static void stamp_junction_cap(Component *comp, Matrix *A, Vector *b, const int *n,
                                double cjo, double dt) {
-    (void)comp;
     if (cjo <= 0 || dt <= 0 || !g_stamp_prev_step) return;   /* DC: a capacitor is an open */
     /* Backward Euler, and deliberately so. A trapezoidal companion needs the branch current from
        the last accepted step as well as its voltage, and that is state - state which is advanced
@@ -3819,7 +3846,7 @@ static void stamp_junction_cap(Component *comp, Matrix *A, Vector *b, const int 
        that exists to account for picoamp-scale charge rather than to shape a waveform. */
     double a_ = (n[0] > 0) ? vector_get(g_stamp_prev_step, n[0] - 1) : 0;
     double k_ = (n[1] > 0) ? vector_get(g_stamp_prev_step, n[1] - 1) : 0;
-    double v_prev = a_ - k_;
+    double v_prev = g_stamp_zero_junctions && comp->type == COMP_DIODE ? 0 : a_ - k_;
     double G = cjo / dt;
     double Ieq = G * v_prev;
     STAMP_CONDUCTANCE(n[0], n[1], G);
@@ -3843,15 +3870,15 @@ static void stamp_charge(Matrix *A, Vector *b, const int *n, double dt, double s
     if (n[1] > 0) vector_add(b, n[1]-1, -rhs);
 }
 
-/* Cgd falls from c0 at zero bias toward cmin in reverse bias.
+/* A terminal capacitance falls from c0 toward cmin in reverse bias.
    Integrating C = cmin + (c0-cmin)/(1-v/scale)^2 gives a continuous
    charge and derivative at zero. Above zero, C stays at c0. */
-static void stamp_miller(Matrix *A, Vector *b, const int *n, double dt, double sign,
+static void stamp_terminal_charge(Matrix *A, Vector *b, const int *n, double dt, double sign,
                          double v, double cmin, double c0, double scale) {
     if (!g_stamp_prev_step) return;
-    double gate = n[0] > 0 ? vector_get(g_stamp_prev_step, n[0]-1) : 0;
-    double drain = n[1] > 0 ? vector_get(g_stamp_prev_step, n[1]-1) : 0;
-    double prev = sign * (gate - drain);
+    double a = n[0] > 0 ? vector_get(g_stamp_prev_step, n[0]-1) : 0;
+    double b0 = n[1] > 0 ? vector_get(g_stamp_prev_step, n[1]-1) : 0;
+    double prev = sign * (a - b0);
     double u = 1 / (1 + fmax(0, -v) / scale);
     double old = 1 / (1 + fmax(0, -prev) / scale);
     double q = v * (cmin + (c0-cmin) * u);
@@ -3868,11 +3895,62 @@ static void stamp_diffusion(Matrix *A, Vector *b, const int *n, double transit,
     if (transit <= 0 || dt <= 0 || !g_stamp_prev_step) return;
     double a = n[0] > 0 ? vector_get(g_stamp_prev_step, n[0]-1) : 0;
     double k = n[1] > 0 ? vector_get(g_stamp_prev_step, n[1]-1) : 0;
-    double prev = sign * (a - k);
+    double prev = g_stamp_zero_junctions ? 0 : sign * (a - k);
     double lim = 40 + fmax(0, log(1e-14 / is));
     double q0 = transit * is * exp(fmin(prev / nvt, lim));
     double q = transit * is * exp(fmin(v / nvt, lim));
     stamp_charge(A, b, n, dt, sign, v, q / nvt, q - q0);
+}
+
+/* Forward Early modulation and gain roll-off change both collector
+   transport and the charge in transit. Use the same reciprocal base
+   charge and its two derivatives in DC, transient and AC analysis. */
+typedef struct {
+    double forward, reverse, factor, dbe, dbc;
+} BjtTransport;
+
+static BjtTransport bjt_transport(const Component *p, double is, double vf, double vr,
+                                  double be, double bc, double lim) {
+    double f = is * expm1(fmin(be / vf, lim));
+    double r = is * expm1(fmin(bc / vr, lim));
+    double ikf = p->props.bjt.ikf, ikr = p->props.bjt.ikr;
+    double hf = ikf > 0 ? fmax(0, f) / ikf : 0;
+    double hr = ikr > 0 ? fmax(0, r) / ikr : 0;
+    double root = sqrt(1 + 4 * (hf + hr)), q = .5 * (1 + root);
+    double vaf = p->props.bjt.ideal ? 0 : p->props.bjt.vaf;
+    double width = vaf > 0 ? 1 - bc / vaf : 1;
+    double factor = fmax(.1, width) / q;
+    double dbe = hf > 0 ? -factor * (f + is) / (vf * ikf * root * q) : 0;
+    double dbc = hr > 0 ? -factor * (r + is) / (vr * ikr * root * q) : 0;
+    if (vaf > 0 && width > .1) dbc -= 1 / (q * vaf);
+    return (BjtTransport){f, r, factor, dbe, dbc};
+}
+
+static void stamp_forward_storage(Matrix *A, Vector *b, const int *n, const Component *p,
+                                  double dt, double sign, double be, double bc,
+                                  double is, double vf, double vr, double lim, BjtTransport t) {
+    double tf = p->props.bjt.tf;
+    if (!g_stamp_prev_step || !(tf > 0) || !(dt > 0)) return;
+    double q0 = 0;
+    if (!g_stamp_zero_junctions) {
+        double base = n[0] > 0 ? vector_get(g_stamp_prev_step, n[0]-1) : 0;
+        double col = n[1] > 0 ? vector_get(g_stamp_prev_step, n[1]-1) : 0;
+        double emit = n[2] > 0 ? vector_get(g_stamp_prev_step, n[2]-1) : 0;
+        BjtTransport old = bjt_transport(p, is, vf, vr, sign * (base - emit), sign * (base - col), lim);
+        q0 = old.forward * old.factor;
+    }
+    double gbe = tf / dt * ((t.forward + is) / vf * t.factor + t.forward * t.dbe);
+    double gbc = tf / dt * t.forward * t.dbc;
+    double rhs = sign * (gbe * be + gbc * bc - tf / dt * (t.forward * t.factor - q0));
+    STAMP_CONDUCTANCE(n[0], n[2], gbe);
+    /* Cross derivative dQbe/dVbc drives a B-to-E current, not a B-to-C capacitor. */
+    for (int k = 0; k <= 2; k += 2) {
+        if (n[k] <= 0) continue;
+        double direction = k == 0 ? 1 : -1;
+        if (n[0] > 0) matrix_add(A, n[k]-1, n[0]-1, direction * gbc);
+        if (n[1] > 0) matrix_add(A, n[k]-1, n[1]-1, -direction * gbc);
+        vector_add(b, n[k]-1, direction * rhs);
+    }
 }
 
 /* Integrate Cj0/(1 - v/Vj)^m from zero bias. Continue C along its
@@ -3902,7 +3980,7 @@ static double stamp_depletion(Matrix *A, Vector *b, const int *n, double dt, dou
     if (g_stamp_prev_step && dt > 0) {
         double a = n[0] > 0 ? vector_get(g_stamp_prev_step, n[0]-1) : 0;
         double k = n[1] > 0 ? vector_get(g_stamp_prev_step, n[1]-1) : 0;
-        double q0 = junction_charge(cj0, vj, m, sign * (a - k), NULL);
+        double q0 = g_stamp_zero_junctions ? 0 : junction_charge(cj0, vj, m, sign * (a - k), NULL);
         stamp_charge(A, b, n, dt, sign, v, cap, q - q0);
     }
     return cap;
@@ -4339,7 +4417,6 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
         case COMP_PNP_BJT: {
             double bf = comp->props.bjt.bf;      // Forward beta
             double Is = comp->props.bjt.is;      // Saturation current
-            double Vaf = comp->props.bjt.vaf;    // Early voltage
             double nf = comp->props.bjt.nf;      // Emission coefficient
             bool ideal = comp->props.bjt.ideal;
 
@@ -4372,10 +4449,6 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
 
             double Vbe = 0.6 * sign;
             double Vbc = 0.0;
-            /* The junction voltages above are clamped to keep exp() finite, which caps Vbc at
-               about -0.13 V. The Early factor needs the REAL collector-emitter voltage, so it is
-               taken straight from the node voltages - reading it back out of the clamped Vbc
-               would cap V_CE near 0.8 V and shrink the effect to a tenth of its size. */
             double Vce_real = 0.2 * sign;
             /* The terminal voltages before the exp() clamps. The clamp holds a reverse-biased
                junction at about -0.13 V, which is fine for the exponential and useless for
@@ -4407,92 +4480,25 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 Vbc = CLAMP(Vbc, -5*nr*Vt, limit*nr*Vt);
             }
 
-            double Gbe, Gbc, Gm, Gmr, Ieq_be, Ieq_bc, Ieq_c;
-            double Go = 0.0;
-            double op_ic = 0, op_ib = 0;   /* for the operating point the panel reports */
-
-            if (ideal) {
-                // Ideal Ebers-Moll model (simplified)
-                double expBE = exp(Vbe / (nf * Vt));
-                double Ibe = (Is / bf) * (expBE - 1);
-                Gbe = (Is / (bf * nf * Vt)) * expBE + 1e-12;
-                Ieq_be = Ibe - Gbe * Vbe;
-
-                // Base-collector junction (reverse diode, beta_R = br): without it a saturated
-                // transistor keeps sinking beta_F x I_B and drags its collector below ground.
-                double br = comp->props.bjt.br > 0 ? comp->props.bjt.br : 1.0;
-                double expBC = exp(Vbc / (nf * Vt));
-                double Ibc = (Is / br) * (expBC - 1);
-                Gbc = (Is / (br * nf * Vt)) * expBC + 1e-12;
-                Ieq_bc = Ibc - Gbc * Vbc;
-
-                // Collector current (Ebers-Moll transport): forward minus reverse
-                double Ic = Is * (expBE - 1) - Is * (expBC - 1);
-                Gm = (Is / (nf * Vt)) * expBE;
-                Gmr = -(Is / (nf * Vt)) * expBC;
-                Ieq_c = Ic - Gm * Vbe - Gmr * Vbc;
-                op_ic = Ic; op_ib = Ibe + Ibc;
-            } else {
-                // Non-ideal Gummel-Poon model with Early effect
-                double br = comp->props.bjt.br;
-                double nr = comp->props.bjt.nr;
-                double ise = comp->props.bjt.ise;
-                double isc = comp->props.bjt.isc;
-
-                // Forward B-E diode
-                double expBE = exp(Vbe / (nf * Vt));
-                double Ibe_main = (Is / bf) * (expBE - 1);
-                double Ibe_leak = ise * (exp(Vbe / (2 * nf * Vt)) - 1);  // Low-level injection
-                double Ibe = Ibe_main + Ibe_leak;
-                Gbe = (Is / (bf * nf * Vt)) * expBE + (Ibe_leak + ise) / (2 * nf * Vt) + 1e-12;
-                Ieq_be = Ibe - Gbe * Vbe;
-
-                // Reverse B-C diode
-                double expBC = exp(Vbc / (nr * Vt));
-                double Ibc_main = (Is / br) * (expBC - 1);
-                double Ibc_leak = isc * (exp(Vbc / (2 * nr * Vt)) - 1);
-                double Ibc = Ibc_main + Ibc_leak;
-                Gbc = (Is / (br * nr * Vt)) * expBC + (Ibc_leak + isc) / (2 * nr * Vt) + 1e-12;
-                Ieq_bc = Ibc - Gbc * Vbc;
-
-                // Collector current with Early effect
-                double early_factor = 1.0;
-                if (Vaf > 0) {
-                    early_factor = 1.0 + Vce_real / Vaf;
-                    if (early_factor < 0.1) early_factor = 0.1;   /* never let it change sign */
-                }
-                double Ic_f = Is * (expBE - 1) * early_factor;
-                double Ic_r = Is * (expBC - 1);
-                double Ic = Ic_f - Ic_r;
-                /* The Early factor depends on the actual Vce as well as Vbe. Omitting
-                   its derivative turns Newton into a fixed-point iteration at a mirror's
-                   output, where this conductance is what determines the voltage. */
-                if (Vaf > 0 && 1.0 + Vce_real / Vaf > 0.1)
-                    Go = Is * (expBE - 1) / Vaf;
-                Gm = (Is / (nf * Vt)) * expBE * early_factor;       // dIc/dVbe
-                Gmr = -(Is / (nr * Vt)) * expBC;                     // dIc/dVbc
-                Ieq_c = Ic - Gm * Vbe - Gmr * Vbc - Go * Vce_real;
-                op_ic = Ic; op_ib = Ibe + Ibc;
-            }
-
-            /* Gummel-Poon high-injection correction on transport current.
-               Base diode currents remain unchanged. Differentiate both
-               terms of Ic/qb so AC gain uses the same roll-off as DC. */
-            double ikf = comp->props.bjt.ikf, ikr = comp->props.bjt.ikr;
-            if (ikf > 0 || ikr > 0) {
-                double nr = ideal ? nf : comp->props.bjt.nr;
-                double jf = Is * expm1(Vbe / (nf * Vt)), jr = Is * expm1(Vbc / (nr * Vt));
-                double f = ikf > 0 ? fmax(0, jf) / ikf : 0;
-                double r = ikr > 0 ? fmax(0, jr) / ikr : 0;
-                double root = sqrt(1 + 4 * (f + r)), qb = .5 * (1 + root);
-                double dqf = f > 0 ? (jf + Is) / (nf * Vt * ikf * root) : 0;
-                double dqr = r > 0 ? (jr + Is) / (nr * Vt * ikr * root) : 0;
-                op_ic /= qb;
-                Gm = (Gm - op_ic * dqf) / qb;
-                Gmr = (Gmr - op_ic * dqr) / qb;
-                Go /= qb;
-                Ieq_c = op_ic - Gm * Vbe - Gmr * Vbc - Go * Vce_real;
-            }
+            /* Retain actual reverse bias for the Early term even when
+               the exponential has become insignificant. */
+            double be = fmin(Vbe, Vbe_raw), bc = fmin(Vbc, Vbc_raw);
+            double vf = nf * Vt, vr = ideal ? vf : comp->props.bjt.nr * Vt;
+            double lim = 40 + fmax(0, log(comp->props.bjt.is / Is));
+            BjtTransport t = bjt_transport(comp, Is, vf, vr, be, bc, lim);
+            double br = comp->props.bjt.br > 0 ? comp->props.bjt.br : 1;
+            double ise = ideal ? 0 : comp->props.bjt.ise, isc = ideal ? 0 : comp->props.bjt.isc;
+            double leak_be = ise * expm1(be / (2 * vf));
+            double leak_bc = isc * expm1(bc / (2 * vr));
+            double Ibe = t.forward / bf + leak_be, Ibc = t.reverse / br + leak_bc;
+            double Gbe = (t.forward + Is) / (bf * vf) + (leak_be + ise) / (2 * vf) + 1e-12;
+            double Gbc = (t.reverse + Is) / (br * vr) + (leak_bc + isc) / (2 * vr) + 1e-12;
+            double Ieq_be = Ibe - Gbe * be, Ieq_bc = Ibc - Gbc * bc;
+            double transport = t.forward - t.reverse;
+            double op_ic = transport * t.factor, op_ib = Ibe + Ibc;
+            double Gm = (t.forward + Is) / vf * t.factor + transport * t.dbe;
+            double Gmr = -(t.reverse + Is) / vr * t.factor + transport * t.dbc;
+            double Ieq_c = op_ic - Gm * be - Gmr * bc;
 
             /* Which region the device is working in, by the state of its two junctions - the
                classification a textbook gives and the one a reader is taught to check first.
@@ -4549,7 +4555,6 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 if (n[2] > 0 && n[0] > 0) matrix_add(A, n[2]-1, n[0]-1, -Gmr);
                 if (n[2] > 0 && n[1] > 0) matrix_add(A, n[2]-1, n[1]-1, Gmr);
             }
-            STAMP_CONDUCTANCE(n[1], n[2], Go);
             // Newton equivalent current source for the collector current
             if (n[1] > 0) vector_add(b, n[1]-1, -Ieq_c);
             if (n[2] > 0) vector_add(b, n[2]-1, Ieq_c);
@@ -4574,9 +4579,8 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                        Using that floor for Cbc exaggerated Miller loading. */
                     int nbe[2] = { n[0], n[2] };
                     int nbc[2] = { n[0], n[1] };
-                    stamp_diffusion(A, b, nbe, tf, dt, sign, Vbe, nf * Vt, Is);
-                    double nr = comp->props.bjt.ideal ? nf : comp->props.bjt.nr;
-                    stamp_diffusion(A, b, nbc, tr, dt, sign, Vbc, nr * Vt, Is);
+                    stamp_forward_storage(A, b, n, comp, dt, sign, be, bc, Is, vf, vr, lim, t);
+                    stamp_diffusion(A, b, nbc, tr, dt, sign, bc, vr, Is);
                     stamp_depletion(A, b, nbe, dt, sign, fmin(Vbe, Vbe_raw), cje, comp->props.bjt.vje, 0.33);
                     stamp_depletion(A, b, nbc, dt, sign, fmin(Vbc, Vbc_raw), cjc, comp->props.bjt.vjc, 0.33);
                 }
@@ -4724,17 +4728,23 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
 
             // Keep DC modulation, diode paths and explicitly placed capacitors
             // when comparing against a model without intrinsic gate charge.
-            if (!ideal && g_stamp_prev_step && dt > 0 && comp->props.mosfet.cds > 0) {
+            if (!ideal && g_stamp_prev_step && dt > 0) {
                 int ds[] = {n[1], n[2]};
-                stamp_junction_cap(comp, A, b, ds, comp->props.mosfet.cds, dt);
+                /* The drain junction is reverse biased at positive
+                   normalized Vds, opposite the sign of gate bias. */
+                if (comp->props.mosfet.vds > 0 && comp->props.mosfet.cds0 > comp->props.mosfet.cds)
+                    stamp_terminal_charge(A, b, ds, dt, -sign, -Vds_terminal, comp->props.mosfet.cds,
+                                          comp->props.mosfet.cds0, comp->props.mosfet.vds);
+                else
+                    stamp_junction_cap(comp, A, b, ds, comp->props.mosfet.cds, dt);
             }
             if (!ideal && !comp->props.mosfet.external_gate_caps && dt > 0) {
                 if (comp->props.mosfet.fixed_gate_caps) {
                     int gs[] = {n[0], n[2]}, gd[] = {n[0], n[1]};
                     stamp_junction_cap(comp, A, b, gs, comp->props.mosfet.cgs, dt);
                     if (comp->props.mosfet.vgd > 0 && comp->props.mosfet.cgd0 > comp->props.mosfet.cgd)
-                        stamp_miller(A, b, gd, dt, sign, gate - Vds_terminal, comp->props.mosfet.cgd,
-                                     comp->props.mosfet.cgd0, comp->props.mosfet.vgd);
+                        stamp_terminal_charge(A, b, gd, dt, sign, gate - Vds_terminal, comp->props.mosfet.cgd,
+                                              comp->props.mosfet.cgd0, comp->props.mosfet.vgd);
                     else
                         stamp_junction_cap(comp, A, b, gd, comp->props.mosfet.cgd, dt);
                     break;

@@ -224,16 +224,20 @@ static bool nl_expand_models(Circuit *c, const char *text, NetText *b, int *expa
                 (*expanded)++;
                 continue;
             }
+            /* These two presets use W/L as a proxy for low on-resistance.
+               The P-channel width of 1 metre is not a measured gate area.
+               Keep the body paths and explicit output capacitance, and
+               let the user supply gate charge or enable the oxide model. */
             if (kind == 'M' && n == 5 && !_stricmp(tok[4], "POWER_NMOS")) {
                 ok = nl_expand_block(b,
-                    "$0 $1 $2 $3 NMOS W=10m L=1u LAMBDA=0.04 VTO=0.7 KP=110u\n"
+                    "$0 $1 $2 $3 NMOS W=10m L=1u LAMBDA=0.04 VTO=0.7 KP=110u GATECAPS=EXTERNAL\n"
                     "D@body $3 $1 DIODE\nC@oss $1 $3 100p\n", tok, prefix);
                 (*expanded)++;
                 continue;
             }
             if (kind == 'M' && n == 5 && !_stricmp(tok[4], "POWER_PMOS")) {
                 ok = nl_expand_block(b,
-                    "$0 $1 $2 $3 PMOS W=1 L=1u LAMBDA=0.04 VTO=0.7 KP=110u\n"
+                    "$0 $1 $2 $3 PMOS W=1 L=1u LAMBDA=0.04 VTO=0.7 KP=110u GATECAPS=EXTERNAL\n"
                     "D@body $1 $3 DIODE\n", tok, prefix);
                 (*expanded)++;
                 continue;

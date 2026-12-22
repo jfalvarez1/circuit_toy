@@ -278,7 +278,7 @@ for (const file of N.walk(lessons, []).sort()) {
                     'm09l01-5': '10m out', m09l03: '10u in out', m11l02: '500u steps=40000 out1 out2',
                     m12l12: '3u steps=30000 gate drain source', m14l06: '500u steps=50000 sw out',
                     'm14l07-tran': '100u in out', m17l04: '1m in int comp',
-                    m16l04: '11u sw filt', m17l02: '1m in sample hold out',
+                    m16l04: '2.2u steps=22000 gate_h gate_l sw filt', m17l02: '1m in sample hold out',
                     m20l08: '5u clk cs mosi miso', m22l04: '200u N2 N4',
                 }[id] || require('./ee_labs').scopes[id];
                 for (const option of startup[id]?.split(' ') || []) elements.push('.option ' + option);

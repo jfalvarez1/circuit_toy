@@ -2782,6 +2782,7 @@ static void preview_netlist(App *app, NetlistPreview preview, const char *import
     sim->preview_probes = probes;
     simulation_update_flow_display(sim);
     app->synced_time_div = ui->scope_time_div;
+    ui->preview_summary.between_samples = false;
     for (int ch = 0; ch < ui->scope_num_channels; ch++) {
         double *t = record, *v = simulation_preview_channel(sim, ui->scope_channels[ch].probe_idx);
         int n = steps;
@@ -2791,8 +2792,12 @@ static void preview_netlist(App *app, NetlistPreview preview, const char *import
             lo = fmin(lo, v[i]);
             hi = fmax(hi, v[i]);
         }
-        ui->preview_summary.low[ch] = lo;
-        ui->preview_summary.high[ch] = hi;
+        int p = ui->scope_channels[ch].probe_idx;
+        ui->preview_summary.low[ch] = sim->probe_min[p];
+        ui->preview_summary.high[ch] = sim->probe_max[p];
+        double margin = 1e-6 + .01 * (hi - lo);
+        if (sim->probe_min[p] < lo - margin || sim->probe_max[p] > hi + margin)
+            ui->preview_summary.between_samples = true;
         double peak = fmax(fabs(lo), fabs(hi));
         double scale = peak / 3;
         if (hi - lo > 1e-8) {

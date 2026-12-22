@@ -3111,8 +3111,12 @@ void app_write_state(App *app, const char *path) {
                 if (!samples || v > hi) hi = v;
                 samples++;
             }
-            fprintf(f, "%s{\"samples\":%d,\"visible\":%d,\"min\":%.9g,\"max\":%.9g,\"pixels\":%.6g}",
+            fprintf(f, "%s{\"samples\":%d,\"visible\":%d,\"min\":%.9g,\"max\":%.9g,\"pixels\":%.6g",
                     ch ? "," : "", samples, visible, lo, hi, (hi - lo) * u->scope_ch_scale[ch]);
+            if (app->simulation->preview)
+                fprintf(f, ",\"step_min\":%.9g,\"step_max\":%.9g",
+                        u->preview_summary.low[ch], u->preview_summary.high[ch]);
+            fprintf(f, "}");
         }
         fprintf(f, "]");
         fprintf(f, ", \"stack_button\": [%d,%d], \"cursor_button\": [%d,%d]}",

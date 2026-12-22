@@ -249,6 +249,7 @@ typedef union {
         double cgs, cgd, cds;   // Lumped terminal capacitances in F
         double op_vov;          // Channel overdrive after temperature and direction
         double cgd0, vgd;       // Zero-bias Cgd (F) and reverse voltage scale (V)
+        double cds0, vds;       // Zero-bias Cds (F) and drain voltage scale (V)
     } mosfet;
     /* Quartz crystal: the motional arm (Ls, Cs, Rs in series - the mechanical resonance seen
        electrically) in parallel with Cp, the capacitance of the plates and the holder. The
@@ -279,6 +280,7 @@ typedef union {
         bool ideal;             // Ideal mode (infinite gain, bandwidth, etc.)
         bool trapezoidal;       // Use both endpoint slopes for a well-resolved pole
         double prev_output;     // Previous output voltage (for GBW dynamics)
+        double i_source, i_sink; // Output current magnitudes in A, zero for unlimited
     } opamp;
     // Waveform generators
     struct {
@@ -1102,6 +1104,7 @@ int component_get_terminal_at(Component *comp, float px, float py, float thresho
 // The solver sets this before Newton iteration; prev_solution passed to component_stamp is
 // the current Newton iterate, which must NOT be used as the storage element's memory.
 extern Vector *g_stamp_prev_step;
+extern bool g_stamp_zero_junctions;
 /* True while a stamp is being taken apart for its currents rather than to advance time: a
    stateful device must not update its memory during one. */
 extern bool g_stamp_read_only;
