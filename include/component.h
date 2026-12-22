@@ -106,6 +106,7 @@ typedef union {
         double r_parallel;      // Parallel resistance for core losses (Ohm), default: 1e6
         double i_sat;           // Saturation current (A), default: 1.0
         bool ideal;             // Ideal mode (no DCR, no saturation)
+        bool zero_start;        // Force I(0) = 0 when precharging an LC tank
     } inductor;
 
     // Standard Diode
@@ -1086,6 +1087,7 @@ extern Vector *g_stamp_prev_step;
 /* True while a stamp is being taken apart for its currents rather than to advance time: a
    stateful device must not update its memory during one. */
 extern bool g_stamp_read_only;
+extern bool g_junction_limited;  // Newton must continue until every junction reaches its bias
 
 /* Delay line: what a port launched at time t, and the per-step record of both ports. */
 double delay_line_history(const Component *comp, int port, double t);

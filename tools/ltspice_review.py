@@ -51,9 +51,9 @@ CASES = {
 }
 
 
-def toy(exe, path, duration, points=400):
+def toy(exe, path, duration, points=400, *, dense=False):
     cmd = [exe, "--netlist-solve", path] if not duration else [
-        exe, "--netlist-trace", path, str(duration), str(points)]
+        exe, "--netlist-trace-dense" if dense else "--netlist-trace", path, str(duration), str(points)]
     result = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=90)
     text = result.stdout + result.stderr
     if result.returncode or re.search("skipped |flattened |KCL VIOLATED|FLOATING|IMPLAUSIBLE|NOT A SOLUTION|STEP FAILED", text):
@@ -78,6 +78,15 @@ def toy(exe, path, duration, points=400):
 def translate(line):
     ref, *pins = line.split()
     kind = ref[0].upper()
+    if kind == "V" and pins[2].startswith("TRI("):
+        a, b, offset, amplitude, frequency = pins
+        low = float(offset[4:]) - float(amplitude)
+        period = 1 / float(frequency.rstrip(")"))
+        return [f"{ref} {a} {b} PULSE({low} {low+2*float(amplitude)} 0 {period/2} {period/2} 0 {period})"]
+    if kind == "X" and pins[-1] == "CRYSTAL":
+        a, b, _ = pins
+        return [f"R{ref} {a} {ref}_r 200", f"L{ref} {ref}_r {ref}_l 100m Rser=0",
+                f"C{ref} {ref}_l {b} 25.33p", f"C{ref}p {a} {b} 33p"]
     if kind == "T":
         # LTspice derives both initial port levels from the DC operating point.
         a, b, z, td, *init = pins
@@ -92,7 +101,8 @@ def translate(line):
                 f".model mod{ref} {model}(level=1 {vto} {lam} {kp})"]
     if kind == "C" and "IC=" in line:
         a, b, value, ic = pins
-        assert b == "0"
+        if b != "0":
+            return [line]  # non-grounded capacitor initial voltage requires UIC
         return [f"{ref} {a} 0 {value}", f".ic V({a})={ic.split('=')[1]}"]
     if kind == "L":
         return [line + " Rser=0"]
@@ -104,12 +114,25 @@ def translate(line):
     if kind != "X":
         return [line]
     *p, model = pins
+    if model == "OPAMP_5V":
+        a, b, out = p
+        return [f"B{ref} {out} 0 V=limit(1e5*V({a},{b}),0,5)"]
+    if model == "REAL_OPAMP":
+        # 100 dB, 1 MHz, 0.5 V/us, bipolar output headroom of 1.5 V.
+        a, b, out = p
+        return [f"X{ref} {a} {b} {out} ee_real"]
+    if model == "PUMP_SWITCH":
+        a, b, ctl = p
+        return [f"S{ref} {a} {b} {ctl} 0 pump"]
     if model == "OPAMP":
         a, b, out = p
         return [f"B{ref} {out} 0 V=limit(1e5*V({a},{b}),-15,15)"]
     if model == "SPDT_SWITCH":
         a, b, c, ctrl = p
         return [f"S{ref}a {c} {a} {ctrl} 0 sp", f"S{ref}b {c} {b} 0 {ctrl} sn"]
+    if model == "LOGIC_POWER_SWITCH":
+        a, b, ctl, _ = pins
+        return [f"S{ref} {a} {b} {ctl} 0 lowlogic", ".model lowlogic SW(Ron=1m Roff=1G Vt=0.5)"]
     if model in ("PWM_DRIVEN_SWITCH", "IDEAL_SWITCH", "ANALOG_SWITCH"):
         a, b, ctl, *rest = p
         sw = "analog" if model == "ANALOG_SWITCH" else "power"
@@ -136,6 +159,15 @@ def translate(line):
 
 
 MODELS = """
+.subckt ee_real p n out
+Bdrive 0 x I=limit(6.2831853m*(V(p,n)+15.811u*(V(p)+V(n))),-500u,500u)
+Rdom x 0 15.915494MEG
+Cdom x 0 1n
+Bclamp x 0 I=V(x)-limit(V(x),-13.5,13.5)
+Ebuf y 0 x 0 1
+Rout y out 75
+.ends
+.model pump SW(Ron=50m Roff=1G Vt=2.5)
 .model diode D(IS=1e-14)
 .model 2N3904 NPN(IS=6.7f BF=200 VAF=74 RB=20 TF=301.2p TR=239.5n CJE=4.493p CJC=3.638p)
 .model 2N3906 PNP(IS=14f BF=180 VAF=100 RB=20 TF=179.3p TR=33.42n CJE=8.063p CJC=9.728p)
@@ -159,18 +191,26 @@ DIRECT.update({
 })
 
 
-def direct_reference(path, nodes, duration):
+def direct_reference(path, nodes, duration, *, steps=None, frequencies=None, temperature=None):
     """Use the same device lines as the app, with independent LTspice subcircuits."""
     lines = path.read_text(encoding="utf8").splitlines()
     library = Path(__file__).with_name("ee_models.lib").read_text(encoding="ascii")
     blocks = set(re.findall(r"^\.subckt (\S+)", library, re.M))
     body = ["* " + path.stem]
+    if temperature is not None:
+        body.extend([f".temp {temperature}", ".options tnom=25"])
+        if any(s.endswith((" ANALOG_SWITCH", " PUMP_SWITCH")) for s in lines) and ".option cold_start" in lines:
+            body.append(".options solver=alt")
+            if any(s.endswith(" PUMP_SWITCH") for s in lines):
+                body.append(".options cshunt=1f")
     for line in lines:
         if not line or line.startswith(("*", ".")):
             continue
         ref, *p = line.split()
         kind = ref[0].upper()
         if kind == "X" and p[-1] in blocks:
+            body.append(line)
+        elif kind == "C" and ".option zero_inductors" in lines:
             body.append(line)
         elif kind == "X" and p[-2] == "XOR_GATE":
             a, b, out, _, high = p
@@ -184,23 +224,40 @@ def direct_reference(path, nodes, duration):
             body.extend(translate(f"{ref} {d} {g} {s} {params[model]}"))
             if model == "POWER_NMOS":
                 body.append(f"C{ref}oss {d} {s} 100p")
-        elif kind == "V" and p[-2] == "AC" and len(p) in (4, 6):
+        elif kind == "D" and "ZENER" in line and sum(" ZENER " in s for s in lines) == 1:
+            a, b, _, bv, rz = p
+            body.extend([f"{ref} {a} {b} mod{ref}", f".model mod{ref} D({bv} IBV=1m RS={rz[3:]})"])
+        elif kind == "V" and not frequencies and p[-2] == "AC" and len(p) in (4, 6):
             offset = p[3] if len(p) == 6 else "0"
             body.append(f"{ref} {p[0]} {p[1]} SIN({offset} {p[-1]} 60) AC {p[-1]}")
         elif ref.upper() == "K":
             body.append("Kpair " + " ".join(p))
         else:
             body.extend(translate(line))
-    body.extend([MODELS, library])
-    save = ".save " + " ".join(f"V({n})" for n in nodes)
+    devices = MODELS
+    if ".option external_bjt_caps" in lines:
+        devices = re.sub(r" TF=[^)]*", "", devices)
+    body.extend([devices, library, ".model NPN NPN(IS=10f BF=100 VAF=100)",
+                 ".model PNP PNP(IS=10f BF=100 VAF=100)", ".model Q2N2222 NPN(IS=14f BF=200 BR=3)",
+                 ".model 1N4148 D(IS=2.52n N=1.752 BV=100)", ".model SCHOTTKY D(IS=31.7u N=1)"])
+    save = ".save " + " ".join(n if n.lower().startswith("i(") else f"V({n})" for n in nodes)
     if path.stem == "m05l11-5":
         save += " I(VEE)"
     if path.stem == "m22l04":
         save += " V(IN) V(N2) I(Rdamp)"
+    if temperature is not None and any(re.search(r" (IDEAL_SWITCH|POWER_NMOS|LOGIC_POWER_SWITCH)$", s) for s in lines):
+        body.append(".options method=gear reltol=0.0005")
+        # Avoid LTspice taking sub-attosecond steps at the instant an
+        # ideal switch opens into an inductor without a switch capacitance.
+        if any(re.search(r" (IDEAL_SWITCH|LOGIC_POWER_SWITCH)$", s) for s in lines):
+            body.append(".options cshunt=1p")
     body.append(save)
-    uic = any(s in lines for s in (".option cold_start", ".option neutral_plates"))
-    if duration:
-        steps = 20000 if path.stem == "m22l04" else 16000
+    uic = any(s in lines for s in (".option cold_start", ".option neutral_plates", ".option zero_inductors"))
+    uic |= any(s.startswith("C") and " IC=" in s and s.split()[2] != "0" for s in lines)
+    if frequencies:
+        body.append(f".ac dec 200 {min(frequencies)} {max(frequencies)}")
+    elif duration:
+        steps = steps or (20000 if path.stem == "m22l04" else 16000)
         body.append(f".tran 0 {duration} 0 {duration / steps}" + (" uic" if uic else ""))
     else:
         body.append(".op")
@@ -228,7 +285,7 @@ def reference(path, nodes, duration):
     return "\n".join(body + [".end", ""])
 
 
-def ltspice(lt, path, duration):
+def ltspice(lt, path, duration, *, ac=False):
     result = subprocess.run([lt, "-b", "-ascii", path], cwd=path.parent, capture_output=True,
                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), timeout=75)
     log = path.with_suffix(".log").read_text(errors="replace")
@@ -239,7 +296,11 @@ def ltspice(lt, path, duration):
     text = b.decode("utf-16-le" if b"\0" in b[:30] else "utf-8-sig").replace("\r\n", "\n")
     header, values = text.split("Values:\n")
     keys = [line.split()[1].lower() for line in header.split("Variables:\n")[1].splitlines() if line.strip()]
-    data = np.array([float(s.split()[-1]) for s in values.splitlines() if s.strip()]).reshape(-1, len(keys))
+    if ac:
+        data = np.array([complex(*map(float, s.split()[-1].strip("()").split(",")))
+                         for s in values.splitlines() if s.strip()]).reshape(-1, len(keys))
+    else:
+        data = np.array([float(s.split()[-1]) for s in values.splitlines() if s.strip()]).reshape(-1, len(keys))
     if duration and data[-1, 0] < .999 * duration:
         raise ValueError("Incomplete LTspice run: " + log[-300:])
     return {k[2:-1] if k.startswith("v(") else k: col for k, col in zip(keys, data.T)}

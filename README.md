@@ -63,7 +63,9 @@ variant solves at DC without omitted parts, flattened sources, floating nodes or
 Rejected decks give the runner a nonzero exit status. Check transient and frequency behavior
 separately. Lessons without build tables are outside this count.
 
-All 178 build tables (180 decks) passed DC initialization on course revision `ee31bb5`. The runner reports transistor overloads separately. In particular, the two-stage amplifier `m05l11-5` sits near the negative rail. See [the 30 LTspice comparisons and model limits](docs/EE_DIRECT.md). The original course files stay unchanged.
+All 178 build tables (180 decks) passed DC initialization on course revision `e1f3d74`. The runner reports transistor overloads separately. In particular, the two-stage amplifier `m05l11-5` sits near the negative rail.
+
+The [lesson-by-lesson behavior report](docs/EE_BEHAVIOR.md) compares Circuit Toy and LTspice against voltage, timing, frequency and current targets. It lists partial results and circuits that cannot demonstrate the intended behavior as drawn. The [30 focused comparisons](docs/EE_DIRECT.md) include scope previews and additional model limits. Both checks leave the original course files unchanged.
 
 The optional [32 lab experiments](docs/EE_LABS.md) include alternative wiring, extra parts or different stimuli where needed. Run them separately with `--labs`.
 

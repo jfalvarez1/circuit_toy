@@ -654,11 +654,11 @@ static int netlist_bode(const char *path, double f0, double f1, int npoints,
  * for claiming a margin. The banner says so on every run rather than in documentation nobody
  * reads at the moment they need it.
  */
-static int netlist_trace(const char *path, double t_stop, int npoints) {
+static int netlist_trace(const char *path, double t_stop, int npoints, bool dense) {
     if (!path || !path[0]) { printf("netlist-trace: no file given\n"); return 2; }
     if (!(t_stop > 0)) { printf("netlist-trace: stop time must be positive\n"); return 2; }
     if (npoints < 2) npoints = 2;
-    if (npoints > 10000) npoints = 10000;  // 40 integration steps per sample
+    if (npoints > 25000) npoints = 25000;  // Up to one million integration steps
 
     Circuit *c = circuit_create();
     if (!c) return 1;
@@ -675,7 +675,11 @@ static int netlist_trace(const char *path, double t_stop, int npoints) {
        its own delay, so step far finer than the points asked for and report every Nth. */
     int steps = npoints * 40;
     if (steps < 2000) steps = 2000;
-    if (steps > 400000) steps = 400000;
+    if (t_stop > steps * 1.0) {
+        printf("netlist-trace: request more samples for steps above one second\n");
+        circuit_free(c);
+        return 2;
+    }
     // For short captures respect the same dt floor as the solver. Otherwise
     // a requested 10 ns trace silently runs for 160 ns at the 10 ps floor.
     if (t_stop < steps * MIN_TIME_STEP) {
@@ -758,10 +762,16 @@ static int netlist_trace(const char *path, double t_stop, int npoints) {
 
     simulation_set_time_step(sim, dt);
     simulation_start(sim);
+    // Offline analysis can use seconds for battery and thermal networks.
+    // The interactive slider caps dt at 10 ms, silently truncating long runs.
+    if (dt > MAX_TIME_STEP) sim->time_step = dt;
     // This is a fixed-duration measurement. The display's live retuning
     // must not silently shorten it after the first 600 samples.
     sim->retune_done = 2;
     int every = steps / npoints; if (every < 1) every = 1;
+    /* A clock can have exactly 40 integration steps per cycle. Avoid
+       sampling only its rising edges in the offline measurement mode. */
+    if (dense) every = steps <= 50000 ? 1 : steps <= 150000 ? 3 : steps <= 350000 ? 7 : 19;
     for (int s = 0; s < steps; s++) {
         if (!simulation_step(sim)) {
             printf("  STEP FAILED at t = %.6g s - nothing after this line is a result\n", sim->time);
@@ -785,11 +795,11 @@ static int netlist_trace(const char *path, double t_stop, int npoints) {
             if (v < vmin[k]) vmin[k] = v;
             vfinal[k] = v;
         }
-        if (s % every == 0) {
-            printf("  %-14.6g", sim->time);
+        if ((s % every == 0 && s < steps - every) || s + 1 == steps) {
+            printf("  %-14.12g", sim->time);
             for (int k = 0; k < ncol; k++) {
                 Node *n = circuit_get_node(c, col[k]);
-                printf(" %12.5f", n ? n->voltage : 0.0);
+                printf(" %16.11g", n ? n->voltage : 0.0);
             }
             printf("\n");
         }
@@ -11164,6 +11174,8 @@ static int series_template(const char *filter, double t_end, int node_id) {
     return 1;
 }
 
+#include "netlist_ac.h"
+
 int main(int argc, char **argv) {
     /* Unbuffered: when a template crashes the run, the last line printed has to be the
        one that crashed. Block buffering hid it behind 4 KB of already-passed templates. */
@@ -11254,6 +11266,15 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--text-test")) return text_test();
         else if (!strcmp(argv[i], "--wire-test")) return wire_test();
         else if (!strcmp(argv[i], "--netlist-solve") && i + 1 < argc) return netlist_solve(argv[i + 1]);
+        else if (!strcmp(argv[i], "--netlist-ac") && i + 2 < argc)
+            return netlist_ac(argv[i+1], argc-i-2, argv+i+2);
+        else if (!strcmp(argv[i], "--netlist-temp") && i + 2 < argc) {
+            char *end;
+            double temp = strtod(argv[i+2], &end);
+            if (end == argv[i+2] || *end || !isfinite(temp) || temp < -100 || temp > 200) return 2;
+            g_environment.temperature = temp;
+            return netlist_solve(argv[i+1]);
+        }
         else if (!strcmp(argv[i], "--netlist-bode") && i + 5 < argc) {
             const char *f = argv[i + 1];
             double lo = atof(argv[i + 2]);
@@ -11263,8 +11284,10 @@ int main(int argc, char **argv) {
             double amp = (i + 6 < argc) ? atof(argv[i + 6]) : 0.0;
             return netlist_bode(f, lo, hi, np, nd, amp);
         }
-        else if (!strcmp(argv[i], "--netlist-trace") && i + 3 < argc) {
-            const char *f = argv[++i]; double ts = atof(argv[++i]); return netlist_trace(f, ts, atoi(argv[++i]));
+        else if ((!strcmp(argv[i], "--netlist-trace") || !strcmp(argv[i], "--netlist-trace-dense")) && i + 3 < argc) {
+            bool dense = !strcmp(argv[i], "--netlist-trace-dense");
+            const char *f = argv[++i]; double ts = atof(argv[++i]);
+            return netlist_trace(f, ts, atoi(argv[++i]), dense);
         }
         else if (!strcmp(argv[i], "--span-test")) return span_test();
         else if (!strcmp(argv[i], "--geom-test")) return geom_test();

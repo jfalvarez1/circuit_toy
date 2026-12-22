@@ -1,5 +1,7 @@
 # EE Review circuits with the original wiring
 
+See the [full lesson behavior report](EE_BEHAVIOR.md) for the latest comparison across all 178 tables. This page documents the original 30 focused checks and their earlier course revision.
+
 The default export reads the EE Review HTML build tables without writing to the course checkout. It preserves the listed components, connections, source timing and values. Circuit Toy supplies device models, initial conditions and scope settings. The [optional lab variants](EE_LABS.md) are separate and sometimes change the experiment.
 
 On Windows, EE Review revision `ee31bb5` produces **178 build tables and 180 decks**. Two tables have alternative AC and pulse sources. **All 178 tables pass DC initialization** for every variant, with no skipped parts. This checks the operating point. Each lesson still needs its own tests for gain, timing or other intended behavior.

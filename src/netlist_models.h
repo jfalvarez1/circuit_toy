@@ -43,12 +43,12 @@ static const NetModel net_models[] = {
         "V@lo @lo $2 DC 2.5\nV@hi @hi $2 DC 4.25\n"
         "E@uv @uv 0 @lo $1 10000\nE@ov @ov 0 $1 @hi 10000\n"
         "X@d $1 $2 $3 @uv SPDT_SWITCH\nX@c $1 $2 $4 @ov SPDT_SWITCH\n"},
-    {"LINE_DRIVER", 4, /* VCVS has 1 ohm source resistance */
-        "E@buf @buf $4 $1 $4 1\nR@out @buf $2 24\n"},
+    {"LINE_DRIVER", 4,
+        "E@buf @buf $4 $1 $4 1\nR@out @buf $2 25\n"},
     {"RS_485_DRIVER", 6,
         "E@inv @inv $5 $6 $1 1\nE@buf @buf $5 $1 $5 1\n"
         "X@ena @buf @a $2 0 IDEAL_SWITCH\nX@enb @inv @b $2 0 IDEAL_SWITCH\n"
-        "R@a @a $3 29\nR@b @b $4 29\n"},
+        "R@a @a $3 30\nR@b @b $4 30\n"},
     {"RS_485_RECEIVER", 6,
         "E@dif @dif 0 $1 $2 1000\n"
         "X@dec $6 $5 @dec @dif SPDT_SWITCH\nX@oe $5 @dec $4 $3 SPDT_SWITCH\n"},

@@ -18,6 +18,7 @@ Vector *g_stamp_prev_step = NULL;
    re-stamping every component once a frame, and that would overwrite the device's memory of the
    step that actually happened with values worked out from the linearisation. */
 bool g_stamp_read_only = false;
+bool g_junction_limited = false;
 
 EnvironmentState g_environment = {
     .light_level = 0.5,     // Default: medium light (0.0=dark to 1.0=bright)
@@ -3431,6 +3432,20 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
         STAMP_CONDUCTANCE(plus_idx, minus_idx, g_in);
     }
 
+    /* During DC iteration pin an overdriven output in the matrix itself.
+       Clipping it after the solve leaves the feedback divider and the
+       output branch current at the unconstrained solution. Wait until
+       both the last iterate and the commanded voltage hit the same rail. */
+    if (!trans && prev_solution && out_idx > 0 && vmax > vmin) {
+        double vp = plus_idx > 0 ? vector_get(prev_solution, plus_idx-1) : 0;
+        double vm = minus_idx > 0 ? vector_get(prev_solution, minus_idx-1) : 0;
+        double vo = vector_get(prev_solution, out_idx-1);
+        double command = gain * (vp - vm + comp->props.opamp.voffset) + 0.5 * acm * (vp + vm);
+        if ((vo >= vmax - 1e-8 && command > vmax) || (vo <= vmin + 1e-8 && command < vmin)) {
+            vector_add(b, volt_idx, command > vmax ? vmax : vmin);
+            return true;
+        }
+    }
     if (trans && !comp->slew_latch && prev_solution && out_idx > 0) {
         double vo_it = vector_get(prev_solution, out_idx-1);
         if (vo_it > hi) comp->slew_latch = 1;
@@ -3682,6 +3697,26 @@ static void stamp_junction_cap(Component *comp, Matrix *A, Vector *b, const int 
     if (n[1] > 0) vector_add(b, n[1] - 1, -Ieq);
 }
 
+/* For a transistor's diffusion charge, Q = transit time * junction
+   current. Linearize (Q(v) - Q(previous))/dt. Replacing this by
+   C(v)*(v - previous)/dt creates charge on large steps into saturation,
+   especially on the collector junction with its long reverse transit time. */
+static void stamp_diffusion(Matrix *A, Vector *b, const int *n, double transit,
+                            double dt, double sign, double v, double nvt, double is) {
+    if (transit <= 0 || dt <= 0 || !g_stamp_prev_step) return;
+    double a = n[0] > 0 ? vector_get(g_stamp_prev_step, n[0]-1) : 0;
+    double k = n[1] > 0 ? vector_get(g_stamp_prev_step, n[1]-1) : 0;
+    double prev = sign * (a - k);
+    double lim = 40 + fmax(0, log(1e-14 / is));
+    double q0 = transit * is * exp(fmin(prev / nvt, lim));
+    double q = transit * is * exp(fmin(v / nvt, lim));
+    double g = q / (nvt * dt);
+    double rhs = sign * (g * v - (q - q0) / dt);
+    STAMP_CONDUCTANCE(n[0], n[1], g);
+    if (n[0] > 0) vector_add(b, n[0]-1, rhs);
+    if (n[1] > 0) vector_add(b, n[1]-1, -rhs);
+}
+
 /* A junction's depletion capacitance at a given bias.
 
    Cj0 / (1 - V/Vj)^m is the textbook form and it is singular at V = Vj, which a forward-biased
@@ -3913,6 +3948,13 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
         case COMP_INDUCTOR: {
             double L = comp->props.inductor.inductance;
             int curr_idx = num_nodes + comp->voltage_var_idx;
+            if (comp->props.inductor.zero_start && !g_stamp_prev_step) {
+                /* An initial condition is a constraint on current. A DC
+                   short here would discharge the initial capacitor into
+                   an artificial, and sometimes enormous, branch current. */
+                matrix_add(A, curr_idx, curr_idx, 1);
+                break;
+            }
             // theta method (theta = 0.6, like the capacitor): backward Euler alone damps high-Q
             // LC resonators by ~(w dt)^2/2 per step, which killed crystal-class circuits.
             //   theta V_n + (1-theta) V_prev = L (I_n - I_prev)/dt
@@ -4139,6 +4181,13 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             // Vt = k*T/q where k/q = 8.617e-5 V/K, T must be in Kelvin
             double Vt = 8.617e-5 * (g_environment.temperature + 273.15);
 
+            /* IS is specified at room temperature. Holding it fixed while
+               varying VT reverses the sign of the VBE temperature slope.
+               Silicon approximation with EG = 1.11 eV and XTI = 3. */
+            double temp_ratio = (g_environment.temperature + 273.15) / 298.15;
+            if (!ideal && temp_ratio > 0)
+                Is *= pow(temp_ratio, 3) * exp(1.11 * (temp_ratio - 1) / Vt);
+
             // For PNP, invert voltage polarities
             double sign = (comp->type == COMP_PNP_BJT) ? -1.0 : 1.0;
 
@@ -4167,10 +4216,15 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                    a factor of 1.6e7 in current, and Newton rings instead of converging. */
                 Vbe = pn_limit(Vbe, comp->bjt_vbe_lin, nf * Vt, Is);
                 Vbc = pn_limit(Vbc, comp->bjt_vbc_lin, nf * Vt, Is);
+                if (!g_stamp_read_only && (Vbe != Vbe_raw || Vbc != Vbc_raw))
+                    g_junction_limited = true;
                 comp->bjt_vbe_lin = Vbe;
                 comp->bjt_vbc_lin = Vbc;
-                Vbe = CLAMP(Vbe, -5*nf*Vt, 40*nf*Vt);
-                Vbc = CLAMP(Vbc, -5*nf*Vt, 40*nf*Vt);
+                /* At low temperatures the smaller IS requires more thermal
+                   voltages for the same current. Keep the same current ceiling. */
+                double limit = 40 + fmax(0, log(comp->props.bjt.is / Is));
+                Vbe = CLAMP(Vbe, -5*nf*Vt, limit*nf*Vt);
+                Vbc = CLAMP(Vbc, -5*nf*Vt, limit*nf*Vt);
             }
 
             double Gbe, Gbc, Gm, Gmr, Ieq_be, Ieq_bc, Ieq_c;
@@ -4316,12 +4370,16 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 double tf = comp->props.bjt.tf, tr = comp->props.bjt.tr;
                 double cje = comp->props.bjt.cje, cjc = comp->props.bjt.cjc;
                 if (tf > 0 || tr > 0 || cje > 0 || cjc > 0) {
-                    /* Gbe and Gbc are dIb/dV; the charge in transit follows the TRANSPORT
-                       current, so the diffusion term uses the transconductances. */
-                    double cbe = tf * fabs(Gm) + junction_cj(cje, comp->props.bjt.vje, Vbe);
-                    double cbc = tr * fabs(Gmr) + junction_cj(cjc, comp->props.bjt.vjc, Vbc);
+                    /* A reverse-biased junction keeps widening well past
+                       the -5 VT floor used for the exponential current.
+                       Using that floor for Cbc exaggerated Miller loading. */
+                    double cbe = junction_cj(cje, comp->props.bjt.vje, fmin(Vbe, Vbe_raw));
+                    double cbc = junction_cj(cjc, comp->props.bjt.vjc, fmin(Vbc, Vbc_raw));
                     int nbe[2] = { n[0], n[2] };
                     int nbc[2] = { n[0], n[1] };
+                    stamp_diffusion(A, b, nbe, tf, dt, sign, Vbe, nf * Vt, Is);
+                    double nr = comp->props.bjt.ideal ? nf : comp->props.bjt.nr;
+                    stamp_diffusion(A, b, nbc, tr, dt, sign, Vbc, nr * Vt, Is);
                     stamp_junction_cap(comp, A, b, nbe, cbe, dt);
                     stamp_junction_cap(comp, A, b, nbc, cbc, dt);
                 }
@@ -4403,6 +4461,11 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             double Id = 0;
             double Ieq = 0;
 
+            /* In reverse mode the channel starts at the drawn drain. Evaluate
+               at Vgd and Vsd, then transform back to the drawn terminals. */
+            const bool reverse = Vds < 0;
+            const double gate = Vgs, drain = Vds;
+            if (reverse) { Vgs -= Vds; Vds = -Vds; }
             double Vov = Vgs - Vth_adj;  // Overdrive voltage
 
             if (Vov <= 0) {
@@ -4438,9 +4501,16 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             Gm = MAX(Gm, 0);
 
             // Cache the operating point for the properties panel (Vov <= 0 cutoff, Vds < Vov triode)
+            comp->props.mosfet.op_region = (Vov <= 0) ? 0 : (Vds < Vov ? 1 : 2);
+            if (reverse) {
+                Id = -Id;
+                Gds += Gm;
+                Gm = -Gm;
+                Vgs = gate;
+                Vds = drain;
+            }
             comp->props.mosfet.op_vgs = Vgs; comp->props.mosfet.op_vds = Vds_terminal;
             comp->props.mosfet.op_id = Id;   comp->props.mosfet.op_gm = Gm;
-            comp->props.mosfet.op_region = (Vov <= 0) ? 0 : (Vds < Vov ? 1 : 2);
 
             // Equivalent current source: Ieq = Id - Gm*Vgs - Gds*Vds
             Ieq = Id - Gm * Vgs - Gds * Vds;
@@ -5721,7 +5791,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
         case COMP_VCVS: {
             // Voltage-controlled voltage source
             double gain = comp->props.controlled_source.gain;
-            double G_src = 1.0;  // Source conductance
+            double G_src = comp->props.controlled_source.ideal ? 1e4 : 1.0;
 
             // Control input (n[0], n[1]) is high-impedance
             double G_in = 1e-12;

@@ -39,6 +39,42 @@ function emit([ref, what, value, connect]) {
     return spice.emit(row);
 }
 
+// Timing qualifiers occur in several orders in the build tables. In particular
+// "high 450-850 ns" is an interval with a shared unit, not a signed width.
+function pulseTiming(line, value) {
+    const pulse = /PULSE\(([^)]*)\)/.exec(line);
+    if (!pulse) return line;
+    const p = pulse[1].split(/\s+/);
+    if (p.length !== 7) throw Error('Expected seven pulse parameters: ' + line);
+    const time = s => N.magnitude(s.trim().replace(/s$/,''));
+    const range = /\bhigh\s+([\d.]+)-([\d.]+)\s*([munp]?s)\b/.exec(value);
+    const window = /\bhigh from ([\d.]+ *[munp]?s) to ([\d.]+ *[munp]?s)/.exec(value);
+    const low = /([\d.]+ *[munp]?s) low every ([\d.]+ *[munp]?s)/.exec(value);
+    const edge = /rise and fall ([\d.]+ *[munp]?s)/.exec(value);
+    const delay = /delay ([\d.]+ *[munp]?s)/.exec(value);
+    const width = /(?:width|high for) ([\d.]+ *[munp]?s)/.exec(value);
+    const period = /per ([\d.]+ *[munp]?s) period/.exec(value);
+    const plateau = /([\d.]+ *[munp]?s) (plateau|duration)\b/.exec(value);
+    const kick = /for ([\d.]+ *[munp]?s) at t = 0/.exec(value);
+    if (range || window) {
+        const start = window ? time(window[1]) : time(range[1]+range[3]);
+        const stop = window ? time(window[2]) : time(range[2]+range[3]);
+        p[2] = start;
+        p[5] = stop - start;
+    }
+    if (low) { p[5] = time(low[1]); p[6] = time(low[2]); }
+    if (edge) p[3] = p[4] = time(edge[1]);
+    if (delay) p[2] = time(delay[1]);
+    if (width) p[5] = time(width[1]);
+    if (period) p[6] = time(period[1]);
+    if (plateau) p[5] = time(plateau[1]);
+    if (kick) { p[5] = time(kick[1]); p[6] = 1; }
+    const seconds = p.slice(2).map(t => Number.isFinite(+t) ? +t : N.magnitude(t));
+    if (!seconds.every(t => Number.isFinite(t) && t >= 0) || !seconds[4])
+        throw Error('Invalid pulse timing: ' + value);
+    return line.replace(pulse[0], 'PULSE(' + p.map(t => typeof t === 'number' ? Number(t.toPrecision(12)) : t).join(' ') + ')');
+}
+
 // Preserve data the shared writer currently drops. These rules operate on
 // connection grammar and device descriptions, never on lesson numbers.
 function direct(row, parts) {
@@ -62,6 +98,11 @@ function direct(row, parts) {
             set([...tokens.slice(0,6), rise, rise, width, '1)'].join(' '));
         }
     }
+    if (/^(Voltage|Current) source$/i.test(what)) {
+        const peak = /^([\d.]+) V peak, ([\d.]+) Hz$/i.exec(value);
+        if (peak) set(tokens.slice(0,3).join(' ') + ' SIN(0 ' + peak[1] + ' ' + peak[2] + ')');
+        set(pulseTiming(result.lines[0], value));
+    }
     if (/^SR Latch$/i.test(what)) {
         const [,s,r,q] = /^S input\s+(\w+)\s*,\s*reset\s+(\w+)\s*,\s*output\s+(\w+)$/i.exec(connect);
         set(x([s,r,q]));
@@ -82,6 +123,13 @@ function direct(row, parts) {
         const [,base,slope] = /^([\d.]+) MHz at 0 V,\s*([\d.]+) MHz\/V$/i.exec(value);
         set(x([ctl,out,'0']) + ' ' + base + 'MEG ' + slope + 'MEG');
     }
+    if (tokens[4] === 'OPAMP' && /^Real Op-Amp$/i.test(value))
+        set([...tokens.slice(0,4), 'REAL_OPAMP'].join(' '));
+    else if (tokens[4] === 'OPAMP' && parts.some(p => /^VCC$/i.test(p[0]) && /^5 V DC$/i.test(p[2])) &&
+             parts.some(p => /^VEE$/i.test(p[0]) && /^0 V DC$/i.test(p[2])))
+        set([...tokens.slice(0,4), 'OPAMP_5V'].join(' '));
+    if (tokens[4] === 'ANALOG_SWITCH' && /\b(charge|pump) phase\b/i.test(value))
+        set([...tokens.slice(0,4), 'PUMP_SWITCH'].join(' '));
     // Named switching models supply device parameters when the author
     // specifies the MOSFET class but no geometry.
     if (tokens[4] === 'NMOS' && !/\bW\s*=/i.test(value)) {
@@ -91,6 +139,13 @@ function direct(row, parts) {
     if (tokens[4] === 'PMOS' && /^PMOS$/i.test(value) && parts.some(p =>
         /protection IC/i.test(p[1]) && p[3].split(/\s*,\s*/).slice(2,4).includes(tokens[2])))
         set([...tokens.slice(0,4), 'POWER_PMOS'].join(' '));
+    if (tokens[4] === 'PMOS' && /low Rds/i.test(what) && !/\bW\s*=/i.test(value))
+        set([...tokens.slice(0,4), 'POWER_PMOS'].join(' '));
+    // A normalized 0..1 PWM command never crosses the 5 V switch threshold.
+    if (tokens.at(-1) === 'ANALOG_SWITCH' && parts.some(p =>
+        /^Voltage source$/i.test(p[1]) && N.terminals(p[3]).nodes[0] === tokens[3] &&
+        /^pulse\s+0\s*V\s+to\s+1(?:\.0+)?\s*V\b/i.test(p[2])))
+        set([...tokens.slice(0,4), 'LOGIC_POWER_SWITCH'].join(' '));
     if (tokens.at(-1) === 'PWM_DRIVEN_SWITCH' && tokens[4] === '0')
         set([...tokens.slice(0,-1), 'PWM_POWER_SWITCH'].join(' '));
     // Seed each lossless line at its driver's common mode before the
@@ -113,9 +168,21 @@ function direct(row, parts) {
 
 // Transient setup, separate from the circuit. No stimulus or feedback changes.
 const startup = {
+    m05l15: 'external_bjt_caps', m05l24: 'external_bjt_caps',
     m08l07: 'cold_start', 'm13l01-3': 'cold_start', m17l02: 'cold_start',
     m17l17: 'neutral_plates', m22l04: 'electrical_only',
+    m01l03: 'cold_start', m08l09: 'cold_start', m08l10: 'cold_start',
+    m14l08: 'cold_start electrical_only', m17l18: 'cold_start',
+    m18l02: 'electrical_only', m24l03: 'cold_start',
 };
+
+// The run instructions specify the initial clock phase separately from
+// the part table. Preserve explicit delays and the specified pulse widths.
+function initialPhase(id, line) {
+    const delays = {m08l06: {va0: '5u', va1: '10u'}, m08l07: {vreset: '750u'}};
+    const delay = delays[id]?.[line.split(/\s/)[0].toLowerCase()];
+    return delay ? line.replace(/(PULSE\(\S+ \S+ )0 /, '$1' + delay + ' ') : line;
+}
 
 function variants(rows) {
     // A pulse and a sweep drive on the same two terminals are alternative experiments.
@@ -153,7 +220,7 @@ for (const file of N.walk(lessons, []).sort()) {
                     if (refs.has(ref) || /\b(?:undefined|NaN|Infinity)\b/.test(line))
                         throw Error(id + ' invalid or duplicate element ' + line);
                     refs.add(ref);
-                    lines.push(line);
+                    lines.push(mode ? line : initialPhase(id, line));
                 }
                 // X lines go to the reader, which reports the ones it cannot place.
                 for (const reason of result.unsupported)
@@ -165,7 +232,7 @@ for (const file of N.walk(lessons, []).sort()) {
             if (!mode) {
                 // Capture the surge's falling edge and recovery as well as the rise.
                 const scope = id === 'm22l04' ? '200u N2 N4' : require('./ee_labs').scopes[id];
-                if (startup[id]) elements.push('.option ' + startup[id]);
+                for (const option of startup[id]?.split(' ') || []) elements.push('.option ' + option);
                 // Bare AC magnitudes use the simulator's 60 Hz preview tone.
                 if (scope)
                     elements.push('.scope ' + (['m12l14','m22l05'].includes(id)

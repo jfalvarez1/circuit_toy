@@ -101,7 +101,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
     if (!circuit || !text) return -1;
 
     int placed = 0, skipped = 0, needs_ground = 0, approx = 0;
-    bool electrical_only = false;
+    bool electrical_only = false, external_bjt_caps = false, zero_inductors = false;
     bool cold_start = false, neutral_plates = false;
     char first_bad[64] = "";
     char first_approx[64] = "";
@@ -121,6 +121,10 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         if (!len || *start == '*' || *start == '#' || *start == ';') continue;
         if (*start == '.') {
             while (len && isspace((unsigned char)start[len - 1])) len--;
+            if (len == strlen(".option zero_inductors") &&
+                !_strnicmp(start, ".option zero_inductors", len)) zero_inductors = true;
+            if (len == strlen(".option external_bjt_caps") &&
+                !_strnicmp(start, ".option external_bjt_caps", len)) external_bjt_caps = true;
             if (len == strlen(".option electrical_only") &&
                 !_strnicmp(start, ".option electrical_only", len)) electrical_only = true;
             if (len == strlen(".option cold_start") &&
@@ -205,7 +209,8 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                     nl_value(tok[6], &gain) && isfinite(gain)) {
                     ty = COMP_VCO; nnodes = 3; break;
                 }
-                if (nt == 5 && !_stricmp(tok[4], "OPAMP")) { ty = COMP_OPAMP; nnodes = 3; break; }
+                if (nt == 5 && (!_stricmp(tok[4], "OPAMP") || !_stricmp(tok[4], "REAL_OPAMP") ||
+                                !_stricmp(tok[4], "OPAMP_5V"))) { ty = COMP_OPAMP; nnodes = 3; break; }
                 if (nt == 4 && !_stricmp(tok[3], "CRYSTAL")) { ty = COMP_CRYSTAL; nnodes = 2; break; }
                 if (nt == 4 && !_stricmp(tok[3], "NOT_GATE")) { ty = COMP_NOT_GATE; nnodes = 2; break; }
                 if (nt == 5 && !_stricmp(tok[4], "XOR_GATE")) { ty = COMP_XOR_GATE; nnodes = 3; break; }
@@ -216,6 +221,10 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                                            !_stricmp(tok[5], "PWM_DRIVEN_SWITCH")) && nl_is_ground(tok[4]);
                 if (open_drain || power_switch) { ty = COMP_ANALOG_SWITCH; nnodes = 3; break; }
                 if (nt == 5 && !_stricmp(tok[4], "ANALOG_SWITCH")) { ty = COMP_ANALOG_SWITCH; nnodes = 3; break; }
+                if (nt == 5 && (!_stricmp(tok[4], "LOGIC_POWER_SWITCH") ||
+                                !_stricmp(tok[4], "PUMP_SWITCH"))) {
+                    ty = COMP_ANALOG_SWITCH; nnodes = 3; break;
+                }
                 /* SPDT_SWITCH now has one: COMP_SPDT_DRIVEN, the driven changeover. Written
                    (A, B, common, control), where A is the contact a high control selects - the
                    course's DAC bit switches put vref there and ground on B. Stored (C, NC, NO,
@@ -280,6 +289,14 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
             }
             ty = tri ? COMP_TRIANGLE_WAVE : COMP_AC_VOLTAGE;
         }
+        if (kind == 'I' && model && !_stricmp(model, "AC")) {
+            if (nt != 5 || !nl_value(tok[4], &amplitude) || !isfinite(amplitude)) {
+                skipped++;
+                if (!first_bad[0]) snprintf(first_bad, sizeof first_bad, "%s", tok[0]);
+                continue;
+            }
+            ty = COMP_AC_CURRENT;
+        }
         double pulse[7];
         if (kind == 'I' && model && !_stricmp(model, "PULSE")) {
             bool valid = nt == 11;
@@ -307,8 +324,18 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
 
         if (ty == COMP_7805) {
             p->props.dc_voltage.voltage = 3.3;
+        } else if (ty == COMP_OPAMP && !_stricmp(tok[4], "REAL_OPAMP")) {
+            p->props.opamp.ideal = false;
+        } else if (ty == COMP_OPAMP && !_stricmp(tok[4], "OPAMP_5V")) {
+            p->props.opamp.vmin = 0;
+            p->props.opamp.vmax = 5;
+        } else if (ty == COMP_ANALOG_SWITCH && !_stricmp(tok[4], "PUMP_SWITCH")) {
+            p->props.analog_switch.r_on = 0.05;
         } else if (ty == COMP_ANALOG_SWITCH && !_stricmp(tok[4], "NPN_SWITCH")) {
             p->props.analog_switch.r_on = 10;
+        } else if (ty == COMP_ANALOG_SWITCH && !_stricmp(tok[4], "LOGIC_POWER_SWITCH")) {
+            p->props.analog_switch.v_on = 0.5;
+            p->props.analog_switch.r_on = 0.001;
         } else if (ty == COMP_XOR_GATE && param > 0) {
             p->props.logic_gate.v_high = param;
             p->props.logic_gate.v_threshold = param * 0.5;
@@ -434,10 +461,9 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                         p->props.dc_current.current = v;
                     approx++;
                     if (!first_approx[0]) snprintf(first_approx, sizeof first_approx, "%s", tok[0]);
-                } else if (!_stricmp(w, "AC")) {
-                    /* An AC-only source carries no operating-point current, so it is 0 A here
-                       rather than the 1 mA the part would otherwise keep. */
-                    p->props.dc_current.current = 0;
+                } else if (ty == COMP_AC_CURRENT) {
+                    p->props.ac_current.amplitude = amplitude;
+                    p->props.ac_current.offset = 0;
                 } else {
                     const char *val = !_stricmp(w, "DC") ? (nt > 4 ? tok[4] : NULL) : w;
                     if (nl_value(val, &v)) p->props.dc_current.current = v;
@@ -467,6 +493,13 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                 break;
             case 'Q': case 'M': {
                 if (model) component_apply_part(p, model);   /* silently keeps the default if unknown */
+                if (kind == 'Q' && model && !_stricmp(model, "Q2N2222")) {
+                    /* Simplified Ebers-Moll parameters used in EE Review. */
+                    p->props.bjt.is = 1.4e-14;
+                    p->props.bjt.bf = 200;
+                    p->props.bjt.br = 3;
+                    p->props.bjt.ideal = true;
+                }
                 if (kind != 'M') break;
                 /* W= and L= after the model, in either order, as every netlist writes them.
                  *
@@ -634,6 +667,17 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
     if (electrical_only)
         for (int i = circuit->num_components - placed; i < circuit->num_components; i++)
             circuit->components[i]->thermal.max_temperature = 0;
+    if (zero_inductors)
+        for (int i = circuit->num_components - placed; i < circuit->num_components; i++) {
+            Component *p = circuit->components[i];
+            if (p->type == COMP_INDUCTOR) p->props.inductor.zero_start = true;
+        }
+    if (external_bjt_caps)
+        for (int i = circuit->num_components - placed; i < circuit->num_components; i++) {
+            Component *p = circuit->components[i];
+            if (p->type != COMP_NPN_BJT && p->type != COMP_PNP_BJT) continue;
+            p->props.bjt.tf = p->props.bjt.tr = p->props.bjt.cje = p->props.bjt.cjc = 0;
+        }
     if (cold_start || neutral_plates) {
         for (int i = circuit->num_components - placed; i < circuit->num_components; i++) {
             Component *p = circuit->components[i];

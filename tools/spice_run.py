@@ -96,6 +96,80 @@ def self_test():
     return failures
 
 
+def analysis_tests(exe, path):
+    """Independent numerical checks that require neither course files nor LTspice."""
+    failures, checks = 0, 0
+
+    def run(source, analysis, *args):
+        path.write_text(source, encoding="utf8")
+        p = subprocess.run([str(Path(exe).resolve()), "--netlist-" + analysis, str(path), *args],
+                           cwd=path.parent, capture_output=True, text=True, timeout=30)
+        if p.returncode:
+            print(p.stdout[-250:], p.stderr[-250:])
+            return ""
+        return p.stdout
+
+    def check(name, ok):
+        nonlocal failures, checks
+        checks += 1
+        if not ok:
+            failures += 1
+            print("FAIL analysis", name)
+
+    def volts(output, name):
+        v = re.search(r"^\s+" + name + r"\s+(\S+) V", output, re.M)
+        return float(v[1]) if v else math.nan
+
+    def ac(output):
+        v = re.search(r"^AC \S+ out (\S+) (\S+)", output, re.M)
+        return complex(float(v[1]), float(v[2])) if v else complex(math.nan)
+
+    corner = str(1/(2*math.pi*1e-3))
+    rc = run("V1 in 0 AC 1\nR1 in out 1k\nC1 out 0 1u\n", "ac", corner)
+    check("RC complex response", abs(ac(rc) - complex(.5, -.5)) < 1e-5)
+    rl = run("I1 0 out AC 1m\nR1 out 0 1k\nL1 out 0 1\n", "ac", corner)
+    check("AC current and parallel RL", abs(ac(rl) - complex(.5, .5)) < 1e-5)
+    # The reverse-biased collector junction has less than its zero-bias Cjc.
+    # Check the measured response against the corresponding LTspice model.
+    ce = ("V1 rail 0 DC 12\nV2 in 0 AC 10m\nR1 rail b 47k\nR2 b 0 10k\n"
+          "R3 rail c 4.7k\nR4 e 0 1k\nC1 e 0 100u\nC2 in b 1u\nC3 c out 1u\n"
+          "R5 out 0 10k\nQ1 c b e 2N3904\n")
+    check("junction capacitance at reverse bias", .18 < abs(ac(run(ce, "ac", "1e8"))) < .21)
+    bias = ("V1 vcc 0 DC 12\nI1 0 base DC 10u\nR1 vcc col 4.7k\n"
+            "Q1 col base 0 2N3904\n")
+    cold, room, hot = [volts(run(bias, "temp", t), "base") for t in ("-40", "25", "125")]
+    check("BJT base temperature slope", .77 < cold < .8 and .66 < room < .70 and .49 < hot < .52)
+    check("BJT limiter completes", bool(run("V1 b 0 DC .8\nV2 c 0 DC 5\nQ1 c b 0 2N3904\n", "solve")))
+    reverse = ("V1 in 0 DC 12\nM1 in g out PMOS W=10m L=1u LAMBDA=.04 VTO=.7 KP=110u\n"
+               "R1 g 0 10k\nD1 g out ZENER BV=5.1 RZ=7\nR2 out 0 12\n")
+    check("reverse channel", 11.78 < volts(run(reverse, "solve"), "out") < 11.83)
+    check("reverse blocking", abs(volts(run(reverse.replace("DC 12", "DC -12"), "solve"), "out")) < .01)
+    sw = "V1 in 0 DC 12\nV2 en 0 DC 1\nX1 in out en LOGIC_POWER_SWITCH\nR1 out 0 5\n"
+    check("normalized PWM", 11.99 < volts(run(sw, "solve"), "out") <= 12)
+    amp = ("X1 in fb out REAL_OPAMP\nV1 in 0 DC -5\nR1 fb 0 10k\n"
+           "R2 out fb 90k\nR3 out 0 10k\n")
+    dc = run(amp, "solve")
+    check("rail-limited feedback", abs(volts(dc, "fb") + 1.35) < .001 and
+          abs(volts(dc, "out") + 13.5) < .001)
+
+    def trace(source, duration, count, signal):
+        output = run(source, "trace-dense", duration, count)
+        if "time (s)" not in output:
+            return [math.nan]
+        lines = output.split("time (s)")[1].split("\n\n")[0].splitlines()
+        col = lines[0].split().index(signal) + 1
+        return [float(s.split()[col]) for s in lines[1:] if s.strip()]
+
+    tank = ".option zero_inductors\nL1 out 0 10u\nC1 out 0 100p IC=.001\n"
+    y = trace(tank, "2e-6", "500", "out")
+    check("precharged LC energy", .00095 < max(y) <= .00101 and -.00101 <= min(y) < -.00095)
+    relay = ("V1 rail 0 DC 12\nV2 in 0 PULSE(0 5 0 1n 1n 250u 500u)\n"
+             "R1 in b 330\nQ1 c b 0 2N3904\nL1 rail a 100m\nR2 a c 100\nD1 c rail 1N4148\n")
+    y = trace(relay, ".003", "400", "c")
+    check("BJT flyback", 0 <= min(y) < .15 and 12.5 < max(y) < 13)
+    return checks, failures
+
+
 def cli_test(exe):
     """Check the real CLI, including diagnostics printed after a small residual."""
     cases = [
@@ -174,7 +248,9 @@ def cli_test(exe):
             if not ok:
                 print(f"FAIL netlist CLI {name}: {row['status']}, exit {result.returncode}\n{output}")
                 failures += 1
-    print(f"netlist CLI: {len(cases)} checks, {failures} failures")
+        extra, errors = analysis_tests(exe, path)
+        failures += errors
+    print(f"netlist CLI: {len(cases)+extra} checks, {failures} failures")
     return failures
 
 

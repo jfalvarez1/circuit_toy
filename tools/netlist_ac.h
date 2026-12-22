@@ -1,0 +1,123 @@
+/* Small-signal measurements for the netlist runner. Linearize at the DC
+   solution, including BJT storage on the internal side of RB. Restrict this
+   to stamps that are affine in 1/dt. Switches and delay lines need other
+   models. Keep the time-domain --netlist-bode for large-signal experiments. */
+static bool ac_supported(const Component *p) {
+    switch (p->type) {
+        case COMP_INDUCTOR: return !p->props.inductor.zero_start;
+        case COMP_GROUND: case COMP_RESISTOR:
+        case COMP_DC_VOLTAGE: case COMP_DC_CURRENT: case COMP_AC_VOLTAGE:
+        case COMP_AC_CURRENT: case COMP_NPN_BJT: case COMP_PNP_BJT:
+        case COMP_NMOS: case COMP_PMOS: case COMP_VCVS: case COMP_VCCS:
+        case COMP_TRANSFORMER:
+            return true;
+        case COMP_CAPACITOR: return p->props.capacitor.ideal;
+        case COMP_OPAMP: return true;
+        default: return false;
+    }
+}
+
+static Vector *ac_point(Simulation *sim, double hz) {
+    Circuit *c = sim->circuit;
+    int n = sim->solution_size, nn = c->num_matrix_nodes;
+    Matrix *g = matrix_create(n, n), *dynamic = matrix_create(n, n);
+    Matrix *block = matrix_create(2*n, 2*n);
+    Vector *scratch = vector_create(n), *drive = vector_create(2*n), *ans = NULL;
+    if (!g || !dynamic || !block || !scratch || !drive) goto done;
+    double omega = 2 * M_PI * hz;
+    bool driven = false;
+    for (int i = 0; i < c->num_components; i++) {
+        Component *p = c->components[i];
+        if (!ac_supported(p)) {
+            fprintf(stderr, "Unsupported AC model: %s\n", p->label);
+            goto done;
+        }
+        /* G is the DC Jacobian. In the second stamp set the coefficient
+           1/(theta*dt) to omega. The reactive block is the difference. */
+        double theta = (p->type == COMP_CAPACITOR || p->type == COMP_INDUCTOR) ? 0.6 : 1;
+        component_stamp(p, g, scratch, c->node_map, nn, 0, sim->solution, 1e30);
+        /* The small-signal pole is linear. A full-scale slew limit does
+           not belong in its Jacobian. Stamp a copy to leave state intact. */
+        Component small;
+        if (p->type == COMP_OPAMP && !p->props.opamp.ideal) {
+            small = *p;
+            small.props.opamp.slew_rate = 0;
+            small.slew_latch = 0;
+            p = &small;
+        }
+        g_stamp_prev_step = sim->solution;
+        component_stamp(p, dynamic, scratch, c->node_map, nn, 0, sim->solution, 1/(theta*omega));
+        g_stamp_prev_step = NULL;
+        if (p->type == COMP_AC_VOLTAGE) {
+            vector_add(drive, nn + p->voltage_var_idx, p->props.ac_voltage.amplitude);
+            driven = true;
+        } else if (p->type == COMP_AC_CURRENT) {
+            int a = c->node_map[p->node_ids[0]], b = c->node_map[p->node_ids[1]];
+            if (a > 0) vector_add(drive, a-1, -p->props.ac_current.amplitude);
+            if (b > 0) vector_add(drive, b-1, p->props.ac_current.amplitude);
+            driven = true;
+        }
+    }
+    if (!driven) goto done;
+    /* (G+jB)(x+jy) = u+jv in real arithmetic. */
+    for (int i = 0; i < n; i++) {
+        for (int j = 0; j < n; j++) {
+            double a = matrix_get(g, i, j), b = matrix_get(dynamic, i, j) - a;
+            matrix_set(block, i, j, a);
+            matrix_set(block, n+i, n+j, a);
+            matrix_set(block, i, n+j, -b);
+            matrix_set(block, n+i, j, b);
+        }
+    }
+    ans = linear_solve(block, drive);
+done:
+    matrix_free(g); matrix_free(dynamic); matrix_free(block);
+    vector_free(scratch); vector_free(drive);
+    return ans;
+}
+
+static int netlist_ac(const char *path, int count, char **freq) {
+    Circuit *c = circuit_create();
+    char err[256] = "";
+    int placed = c ? netlist_build_file(c, path, err, sizeof err) : 0;
+    Simulation *s = placed > 0 ? simulation_create(c) : NULL;
+    int rc = 1;
+    if (!s || strstr(err, "skipped") || strstr(err, "flattened") ||
+        !simulation_dc_analysis(s) || !s->dc_converged || s->dc_residual > 1e-6 ||
+        s->dc_floating_count) {
+        fprintf(stderr, "AC requires a complete import and a valid bias: %s\n", err);
+        goto done;
+    }
+    for (int f = 0; f < count; f++) {
+        char *end;
+        double hz = strtod(freq[f], &end);
+        if (*end || !(hz > 0) || !isfinite(hz)) goto done;
+        Vector *v = ac_point(s, hz);
+        if (!v) goto done;
+        int n = s->solution_size;
+        for (int i = 0; i < c->num_nodes; i++) {
+            Node *node = &c->nodes[i];
+            int j = c->node_map[node->id] - 1;
+            if (j < 0 || !node->name[0]) continue;
+            bool duplicate = false;
+            for (int k = 0; k < i; k++) {
+                Node *other = &c->nodes[k];
+                if (!_stricmp(other->name, node->name)) { duplicate = true; break; }
+            }
+            if (duplicate) continue;
+            printf("AC %.17g %s %.12g %.12g\n", hz, node->name, vector_get(v,j), vector_get(v,n+j));
+        }
+        for (int i = 0; i < c->num_components; i++) {
+            Component *p = c->components[i];
+            if (p->type != COMP_AC_VOLTAGE && p->type != COMP_DC_VOLTAGE) continue;
+            int j = c->num_matrix_nodes + p->voltage_var_idx;
+            printf("AC %.17g i(%s) %.12g %.12g\n", hz, p->label, vector_get(v,j), vector_get(v,n+j));
+        }
+        vector_free(v);
+    }
+    rc = 0;
+done:
+    if (s) simulation_free(s);
+    if (c) circuit_free(c);
+    return rc;
+}

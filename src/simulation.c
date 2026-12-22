@@ -858,6 +858,7 @@ bool simulation_dc_analysis(Simulation *sim) {
        row, on top of whatever voltage source or inductor owned it. */
     g_subcircuit_internal_node_offset = num_nodes + num_volt_vars + 1;
 
+        g_junction_limited = false;
         // Stamp all components
         // Use large dt for DC analysis so capacitors → open circuit, inductors → short circuit
         double dc_dt = 1e9;  // Very large dt for steady-state DC behavior
@@ -937,7 +938,9 @@ bool simulation_dc_analysis(Simulation *sim) {
                 start_leak = start_leak > 1e-7 ? start_leak * 0.1 : 0;
             continue;
         }
-        if (max_diff < CONVERGENCE_TOL) {
+        /* An ideal source may have fixed all node voltages while the
+           junction limiter is still approaching the actual bias. */
+        if (!g_junction_limited && max_diff < CONVERGENCE_TOL) {
             converged = true;
             break;
         }
@@ -1197,6 +1200,7 @@ static Vector *simulation_solve_step(Simulation *sim, double dt) {
        row, on top of whatever voltage source or inductor owned it. */
     g_subcircuit_internal_node_offset = num_nodes + num_volt_vars + 1;
 
+        g_junction_limited = false;
         // Stamp components
         for (int i = 0; i < circuit->num_components; i++) {
             component_stamp(circuit->components[i], A, b,
@@ -1231,7 +1235,7 @@ static Vector *simulation_solve_step(Simulation *sim, double dt) {
         sim->last_linearization = current_solution;
         current_solution = new_solution;
 
-        if (max_diff < CONVERGENCE_TOL) {
+        if (!g_junction_limited && max_diff < CONVERGENCE_TOL) {
             break;
         }
     }
@@ -1552,7 +1556,7 @@ static void simulation_clamp_opamps(Circuit *circuit, Vector *solution, double d
         if (out_idx - 1 >= solution->size) continue;
 
         double v_out_var = vector_get(solution, out_idx - 1);
-        // Clamp BOTH to the same rail value to keep them consistent
+        // The auxiliary unknown is current. Only the node is a voltage.
         double clamped_value = v_out_var;  // Use voltage variable as source of truth
         if (v_out_var > vmax) {
             clamped_value = vmax;
@@ -1562,11 +1566,7 @@ static void simulation_clamp_opamps(Circuit *circuit, Vector *solution, double d
 
         /* The slew-rate limit lives in the stamp (opamp_slew_pin), so the solved node and its
            branch currents stay consistent; here we only carry the output forward. */
-        // Apply clamping to BOTH the node and the voltage variable
-        if (clamped_value != v_out_var) {
-            vector_set(solution, volt_var_idx, clamped_value);
-            vector_set(solution, out_idx - 1, clamped_value);
-        }
+        if (clamped_value != v_out_var) vector_set(solution, out_idx - 1, clamped_value);
         comp->props.opamp.prev_output = clamped_value;   // one update per accepted solve; the stamp slews from it
         comp->slew_latch = 0;                            // the next step decides afresh
     }

@@ -1,0 +1,180 @@
+m01l02 5e-3 amp:out1 amp:out2 amp:vm1 amp:vm2 | C 1:.97:1.03,2:1.07:1.13,3:0:.001 | The two paths deliver 1 and 1.1 V peak. The inverting node stays near ground.
+m01l02-2 dc out vminus | C 1:3.98:4.02,2:.99:1.01 | A 1 V reference produces 4 V with negative feedback.
+m01l02-3 dc out vminus | C 1:-5.02:-4.98,2:-.001:.001 | Inversion gives −5 V with a virtual ground.
+m01l02-4 dc out vplus | C 1:7.45:7.55,2:1.49:1.51 | The divider halves the signal before the gain of five.
+m01l02-5 dc out sum | C 1:-3.02:-2.98,2:-.001:.001 | The summer holds its summing node near zero and delivers −3 V.
+m01l03 5e-3 amp:int_out amp:diff_out | C 1:.12:.13,2:3.9:4.1 | Settled swings are 0.25 V and 8 V peak to peak. Ignore the initial differentiation edge.
+m01l04-ac ac:1000,1e5,1e6,1e8 out | C 1:.99:1.01,2:.68:.73,3:.09:.11 | A 100 mV drive gives gain 10 and a 100 kHz corner with the 1 MHz model.
+m01l04-tran 50e-6 amp:out t1e-6:out t2e-6:out | C 1:.59:.66 | The 2.5 µs half-cycle allows about 1.25 V of travel at 0.5 V/µs.
+m01l05 VIN:-1,0,1 out | C 1:4.98:5.02,2:-.001:.001,3:-5.02:-4.98 | Source resistance makes the signal gain −5. Device offsets depend on the model.
+m01l06 ac:10,159,1e4,1e7 vsup | C 1:.98:1.01,2:.69:.72,4:0:.00002 | Supply ripple falls by 3 dB near 159 Hz.
+m02l01 5e-4 amp:out | C 1:.97:1.03 | At 10 kHz the output is about 1 V peak.
+m02l02 VIN_P:-.1,.01,.1 vout out1 out2 | C 4:4.48:4.55,5:1:1.02,6:-1.02:-1 | Buffer outputs near ±1.01 V give 4.52 V after adding the reference.
+m02l03 ac:10,1000,2000,1e4,1e5 out | C 1:.99:1.01,2:.69:.72,4:.009:.011 | Unity passband, 1 kHz corner and roughly 40 dB attenuation at 10 kHz.
+m02l04 .05 low:ref peak:ref pp:out | C 1:2.44:2.46,2:2.53:2.56,3:4.6:5 | Both hysteresis thresholds move with the output.
+m05l01 VBE:.5,.65,.71,.8 i(VCE) | C 2:-.0008:-.0006,3:-.008:-.006,4:-.17:-.12 | A 60 mV rise produces about ten times the collector current. Supply current is negative.
+m05l01-2 dc col base | C 1:8.4:8.8,2:.649:.651 | The fixed 650 mV base bias leaves the collector near 8.6 V.
+m05l01-3 temp:-40,25,125 base col | C 1:.77:.8,3:.66:.7,5:.49:.52 | Fixed base drive requires less base voltage as temperature rises.
+m05l03 ac:100,1e3,1e4,1e6,1e8 out | C 3:1.55:1.65,5:.18:.21 | A 10 mV drive gives about 44 dB gain at 10 kHz. The response falls to 0.19 V at 100 MHz.
+m05l05 .005 avg:col avg:base avg:emit amp:col | C 1:5.2:5.9,2:1.99:2.1,3:1.3:1.45 | Divider bias leaves collector headroom and a base-emitter drop near 0.67 V.
+m05l06 .005 avg:base avg:emit avg:col amp:out | C 1:1.2:1.3,2:.56:.64,3:5.7:6.4 | The loaded divider biases the emitter near 0.6 V and collector near mid-supply.
+m05l06-2 dc base emit col | C 1:2:2.1,2:1.3:1.45,3:5.2:5.9 | Common-emitter stage has a forward-biased junction and collector near 5.5 V.
+m05l06-3 .01 amp:col avg:col | C 1:.04:.05,2:5.2:5.9 | Emitter degeneration limits the AC swing to about 46 mV peak.
+m05l06-4 .01 amp:col avg:col | C 1:2:2.6,2:5.2:5.9 | Bypassing the emitter greatly increases AC gain at similar bias.
+m05l06-5 .005 low:col peak:col | C 1:1:2,2:11:12 | Overdrive reaches the emitter-side limit and approaches the positive rail.
+m05l06-6 dc base emit col | C 1:2.4:2.6,2:1.7:1.95,3:5.7:6.5 | Bias is near 2.5 V at the base and 6 V at the collector.
+m05l07 .005 amp:5 avg:3 avg:4 | C 1:.93:1.02 | The emitter follower reproduces nearly the input amplitude.
+m05l08 1e-5 amp:6 avg:3 | C 1:.87:1.02,2:8.5:9.3 | Common-base collector sits near 9 V and the coupled output approaches 1 V peak.
+m05l09 .003/120000 low:3 peak:3 t.000249:3a,3 | C 1:0:.15,2:12.5:12.95,3:2.5:2.75 | The 100 Ω winding reads about 26 mA before turn-off. The diode clamps near 12.7 V.
+m05l11 VIN1:-.1,0,.1 col1 col2 emit | C 1:11.6:12,4:9.3:9.7,5:9.3:9.7,8:11.6:12 | The two collectors balance near 9.5 V and trade current as input polarity reverses.
+m05l11-2 .01 amp:c1 amp:c2 | C 1:.01:.02,2:.1:.16 | Cascading gain stages increases the second collector swing.
+m05l11-3 .01 amp:e1 amp:c2 | C 1:.009:.011,2:.009:.011 | The input buffer tracks 10 mV. Equal collector and emitter resistors give little extra gain.
+m05l11-4 .005 pp:out avg:out | L - | The lesson cautions against relying on the active-load bias. A trace alone cannot establish its intended operating point.
+m05l11-5 .001 avg:out pp:out | X - | The second stage is pinned near the negative rail and overloaded. No useful signal gain.
+m05l11-6 VIN:0,1,2,3 out | C 1:-.001:.001,3:.75:.95,4:1.7:1.9 | Two junction drops separate input and output once the Darlington conducts.
+m05l15 ac:1000,1e5,481000,1e6,1e7 6 | C 2:60:75,3:42:54,5:2:5 | Miller roll-off occurs near half a MHz with only the explicit junction capacitors.
+m05l16 .01 amp:col avg:col | C 1:.32:.42,2:6.7:7.6 | Split emitter resistance allows substantial AC swing around a 7 V bias.
+m05l23 5e-6 pp:out peak:out | L 1:.39:.46 | Both predict about 0.43 V peak. A pulse alone cannot establish the high-frequency stability margin.
+m05l24 ac:1000,1e7,2e7,1e8 out | C 1:2.8:3.1,3:2.3:2.8,4:.3:.7 | With only the specified load capacitance, peaking preserves most gain through 20 MHz.
+m05l35 .1 peak:4 low:4 | L 1:3.5:4.2,2:-.01:.01 | The emitter switches a 10 Ω load. Electrical agreement alone cannot establish thermal survival.
+m06l01 VGS:0,.7,1.7,2.7,5,10 i(VDS) | C 1:-.00001:.00001,3:-.00072:-.0006,4:-.0028:-.0025 | Doubling overdrive from 1 to 2 V quadruples saturation current.
+m06l01-2 dc drain | C 1:3.1:3.4 | Gate bias puts the loaded drain near 3.2 V.
+m06l01-3 VGS:0,2,4,6 i(VDS) | C 1:-.00001:.00001,2:-.0013:-.001,4:-.020:-.017 | Transfer sweep moves from cutoff into strong conduction.
+m06l01-4 VDS:0,1,3,10 i(VDS) | C 1:-.00001:.00001,3:-.0035:-.003,4:-.0044:-.0038 | The output curve bends into saturation with finite slope.
+m06l01-5 .005 avg:drain amp:drain | C 1:6.4:7,2:.19:.23 | The drain amplifies around its DC bias without hitting a rail.
+m06l01-6 dc source | C 1:2.3:2.6 | Source follower sits below gate drive near 2.45 V.
+m06l07 VIN:0,2,3.3 s1 s2 | C 3:.4:.5,4:.4:.5,5:.88:.94,6:.88:.94 | The two three-terminal devices track together. Body effect must be calculated separately.
+m06l08 .005 mean:drain mean:source amp:drain | C 1:3.4:3.8,2:2:2.2,3:.02:.03 | Drain voltage plus four times source voltage reconstructs 12 V.
+m06l09 dc nout1 nout2 | C 1:.98:1.08,2:.98:1.02 | Cascode output is closer to 1 V than the simple mirror.
+m06l10 VIN:0,1.65,3.3 out | C 1:3.29:3.31,2:1.6:1.7,3:-.01:.01 | CMOS inverter reverses both rails through a symmetric midpoint.
+m06l11 30e-6 peak:4 low:4 | C 1:7.8:8.6,2:-.05:.05 | The high-side NMOS behaves as a source follower with a 10 V gate.
+m06l12 30e-6/300000 low:drain peak:drain | C 1:0:.25,2:11.9:12.1 | A driven gate switches the loaded drain from 12 V to near ground.
+m06l13 5e-6/100000 low:drain peak:gate | C 1:0:.25,2:9.9:10.1 | A 10 V pulse pulls the drain below 250 mV. The brief undershoot is step dependent.
+m06l17 50e-6/200000 low:drain peak:drain | C 1:.1:.35,2:11.9:12.1 | Switching spans almost the entire 12 V rail.
+m06l23 .02 peak:drain freq:gate | L 2:195:205 | The gate switches at 200 Hz. Default small-signal PMOS geometry barely drives the 5.98 Ω load.
+m07l01 .005 mean:out pp:out | C 1:5:5.4,2:5.8:6.2 | Class A output swings about 6 V peak to peak around 5.2 V.
+m07l02 .005 amp:out mean:out | L - | Both models fall short of the widget’s 9.9 V peak under load.
+m07l03 .005 low:out peak:out | C 1:-.01:.01,2:2.1:2.5 | The NMOS pulls low. The loaded PMOS falls short of the positive rail.
+m07l04 RLOAD:100,10,1,.1 out out,load | C 2:.1:.2,6:.65:.74,8:.65:.74 | The sense drop approaches one junction drop as the load resistance falls.
+m08l01 20e-6/40000 freq:vco avg:lf2 | L 1:19000000:21000000 | The VCO runs near 20 MHz. A short observation alone cannot prove phase lock.
+m08l02 dc d1,d2 vref | C 1:.058:.061,2:1.19:1.25 | A decade of current yields 59 mV difference and a reference near 1.22 V.
+m08l03 .008/32000 avg:output pp:demod | C 1:.97:1.03,2:.018:.022 | Chopping leaves about 20 mV ripple before filtering and 1 V at the output.
+m08l04 VIN:.001,.01,.1,1 vout | C 1:-.425:-.405,2:-.485:-.46,3:-.545:-.52,4:-.605:-.58 | The logarithmic output drops about 59 mV per decade.
+m08l05 40e-6/40000 low:hold peak:hold | C 1:.98:1.02,2:2.98:3.02 | Both tracking levels reach the hold capacitor.
+m08l06 40e-6/40000 t2e-6:out_buf t7e-6:out_buf t12e-6:out_buf t17e-6:out_buf | C 1:.99:1.01,2:1.99:2.01,3:2.99:3.01,4:3.99:4.01 | With both bits initially low the buffered slots read 1, 2, 3 and 4 V.
+m08l07 .012/120000 peak:cap t.000759:cap | C 1:1.94:2.05,2:-.01:.01 | The detector captures 2 V and resets near the negative crest at 0.75 ms.
+m08l08 1e-4/100000 freq:cap low:cap amp:cap | C 1:195000:247000,2:.87:1.05,3:.22:.34 | The capacitor cycles across the two thresholds below the 247 kHz charge-only ceiling.
+m08l09 .0002/40000 last:out peak:clk2 | C 1:6.55:6.61,2:4.99:5.01 | The nonoverlapping 900 ns clocks produce nearly twice 3.3 V with low-resistance contacts.
+m08l10 .05 pp:out t.001:out t.002:out | C 1:.24:.27,2:-.11:-.08,3:-.21:-.18 | The output falls 100 mV in 1 ms and spans about 250 mV.
+m09l01 1e-5/100000 ic=C2=2 pp:collector freq:collector | X - | The transistor tank stays near bias after a base-capacitor preset. No sustained 7.12 MHz output.
+m09l01-2 2e-6/20000 ic=C1=.001 pp:tank freq:tank | C 1:.0018:.0021,2:4950000:5150000 | The precharged 10 µH and 100 pF tank rings near 5.03 MHz.
+m09l01-3 5e-6/50000 ic=C2=2 pp:collector freq:collector | X - | The second Colpitts table has the same connections. Neither engine sustains the target oscillation.
+m09l01-4 5e-5/50000 ic=C1=.01 pp:tank1 freq:tank1 | C 1:.017:.021,2:480000:520000 | The series loss damps the 100 µH and 1 nF tank near 503 kHz.
+m09l01-5 .01 ic=C1=.001 pp:out freq:out | X - | The RC phase-shift stage loses its initial perturbation. No sustained oscillation.
+m09l01-6 .01 ic=C2=.001 pp:out freq:out | C 1:.007:.01,2:1550:1630 | With a small seed the Wien network rings at about 1.59 kHz.
+m09l02 .01/100000 pp:out freq:out | C 1:.0006:.001,2:1550:1630 | The explicit current kick excites the 1.59 kHz network. Amplitude stays small.
+m09l03 1e-5 pp:out freq:out | X - | The feedback resistor is 1 mΩ as written. No startup, and the generic crystal cannot establish the lesson frequency.
+m09l04 .01 freq:out low:ct peak:cb | C 1:440:500,2:3.32:3.35,3:1.65:1.68 | The 555 divider provides both one-third and two-thirds thresholds and a repeating output.
+m09l05 .01 pp:out freq:out low:fb peak:fb | C 1:4.99:5.01,2:980:1020,3:1.98:2.02,4:2.98:3.02 | The 5 V Schmitt stage switches once per cycle with 2 and 3 V thresholds despite noise.
+m11l01 5e-5 last:out1 last:out2 | C 1:.99:1.01,2:.99:1.01 | Both gain-of-ten paths settle to 1 V.
+m11l02 5e-4 pp:out1 pp:out2 | L 1:.19:.21,2:.19:.21 | Both amplifiers have identical specifications. Equal output swing says little about power trade-offs.
+m11l03 dc sensor | C 1:1.3:1.32 | A 1.1 kΩ sensor and 1 kΩ reference divide 2.5 V to about 1.31 V.
+m11l04 ac:1,1000,1e5 out1 out2 | L - | Signal transfer only. AC gain does not measure noise spectral density.
+m12l11 VIN:0,5 coll base | C 1:11.99:12.01,3:3.3:3.5,4:.65:.75 | The Q2N2222 collector moves from 12 V to about 3.4 V at 5 V drive.
+m12l12 3e-6/30000 pp:drain pp:source peak:gate | X - | The 48 V source fixes the drain and the load branch ends at an unconnected supply node. No drain transition.
+m12l13 ac:1,1e5,1e8 out | L 1:9.9:10.1 | An ideal op-amp has flat gain here. It cannot demonstrate real phase margin with a capacitive load.
+m12l14 ac:10,1e3,1e7 out | L 1:.00018:.00022 | The functional supply coupling gives −74 dB closed-loop feedthrough, with no frequency dependence.
+m12l15 .5 amp:adc_in amp:ina_out | C 1:2.04:2.06,2:.249:.251 | The revised sensor stages amplify 25 mV to 250 mV and then 2.048 V.
+m13l01 .0001 pp:vout | C 1:.035:.045 | A 400 mA step into a 0.1 Ω regulator model produces about 40 mV droop.
+m13l01-2 dc vout | C 1:4.98:5.02 | The regulated node is at 5 V.
+m13l01-3 .0002 last:vout | X - | The table contains only a pulsed current sink and capacitor. There is no regulator to sweep.
+m13l02 1e-4/200000 avg:vout pp:sw | C 1:4.5:6.5,2:10:13 | The half-duty buck steps 12 V down with reduced high-side headroom.
+m13l03 .0002/20000 avg:vout pp:sw | C 1:6:11,2:8:16 | The boost switch cycles and the output rises above its supply.
+m13l04 .0005/50000 avg:vout peak:drain | L 1:12:20 | Flyback transfers energy. The very high simulated drain spike needs a leakage and clamp model for stress estimates.
+m14l01 ac:1e3,1.59e6,5.03e6,15.9e6,1e8 i(VAC) | C 2:90:130,3:90:130,4:90:130 | Current maxima mark the low-impedance regions of the three bypass branches.
+m14l02 ac:1e3,1e6,1e9 fb_out | X - | The source drives in while the bead starts at in_filt. No AC path reaches fb_out.
+m14l03 ac:1e3,1e6,1e9 gnd_a split_a | C 1:.0009:.0011,4:.009:.011,6:60:65 | The split path develops much larger high-frequency ground voltage.
+m14l04 .0005/200000 avg:out pp:sw | C 1:6:10 | The output rises above 3.7 V. This window includes startup overshoot.
+m14l05 .001/200000 avg:out pp:sw | L - | Both engines give less than the ideal 3.3 V, differing by about 150 mV under load.
+m14l06 .0005 avg:out peak:sw | L 1:8:15 | Flyback output is near 11 V. The multi-kilovolt switch spike is sensitive to parasitics.
+m14l07-ac ac:100,5000,1e6,1e7 out | X - | Rl bridges the choke instead of being in series. It bypasses the intended high-frequency filter.
+m14l07-tran .0001 pp:out | X - | The same 20 mΩ bypass passes most of the 200 mV input ripple.
+m14l08 .03 t.005:ss last:ss last:out | C 1:.48:.52,2:1.59:1.66,3:7.65:7.95 | The 100 V/s soft-start ramp and 4.8× stage settle near 7.8 V.
+m14l09 .01 last:out | C 1:1.95:2.05 | Current limiting gives 1 A into 2 Ω.
+m14l10 .1 rise:v1 rise:v2 rise:v3 | C 2:.0065:.0073,3:.0134:.0143 | Later rails follow the first at approximately 6.9 ms intervals.
+m14l12 .1 t.0264:rail last:rail | C 1:.42:.46,2:.02:.04 | Passive discharge crosses one time constant at 26.4 ms.
+m14l12-2 .1 t.009:rail last:rail | C 1:1.19:1.21,2:.032:.048 | The rail holds before the gate pulse then discharges below 50 mV.
+m15l02 Ven1:0,5 cell1_pos,bal1_r pack_pos | C 1:-.01:.01,3:4:4.1,4:16.2:16.5 | Enabling the bleed applies about 4.04 V to the balancing resistor.
+m15l03 Vcell:2,3.7,4.5 gate_d gate_c cs | C 1:1.95:2.05,4:-.01:.01,5:-.01:.01,8:4.45:4.55 | The two protection outputs distinguish undervoltage, normal and overvoltage states.
+m15l04 7200/8000 last:bat last:bat_term | C 1:3.71:3.73,2:3.76:3.78 | Two hours of charging increase the cell voltage with 50 mV of terminal drop.
+m15l05 dc pos | C 1:3.7:3.73 | The 50 mΩ cell resistance drops the 3.9 V source to 3.714 V under load.
+m15l06 dc sense pack_minus fet_mid,sense | C 1:.033:.036,2:.086:.095,3:.026:.03 | The sense resistor and two protection devices account for the pack return drop.
+m15l07 Rload:4.62,2.31,1.54 term load | C 2:47:47.3,4:46:46.4,6:45:45.5 | The harness and cells lose more voltage at higher load current.
+m16l01 .01 amp:out | C 1:2:2.2 | The audio gain stage delivers about 2.1 V peak.
+m16l02 .005 amp:out | C 1:1.95:2.05 | The driver delivers 2 V peak in the specified load model.
+m16l03 .05/40000 amp:out | X - | Both engines reject simultaneous differential and common-mode ideal sources across the same pins.
+m16l04 .001/1000000 pp:sw pp:filt | X - | Complementary gate voltages turn both devices on together and then off together. No ±12 V bridge swing.
+m17l01 dc out vout | C 1:3.12:3.13,2:3.12:3.13 | Code 1010 gives 10/16 of 5 V before and after the buffer.
+m17l02 .001 pp:hold avg:out | L 1:2.9:3.3 | The sampling capacitor tracks. The open-loop amplifier compares against zero and remains high.
+m17l03 5e-5/500000 last:hold last:out | C 1:1.49:1.51,2:2.98:3.02 | The hold node stores 1.5 V and the gain-of-two buffer delivers 3 V.
+m17l04 .001 pp:comp pp:int | X - | The comparator and integrator settle at fixed levels. There is no delta-sigma bitstream.
+m17l15 4e-5 low:out peak:out | C 1:2.17:2.22,2:2.46:2.51 | The mismatched ladder still steps upward between codes 7 and 8.
+m17l16 dc t1 t2 t3 buf | C 1:.55:.56,2:1.38:1.4,3:1.93:1.96,4:1.38:1.4 | The oversized step is 0.833 V or 1.33 ideal LSBs.
+m17l17 code:0,7,8,15 vcm | C 1:-.001:.001,2:1.07:1.11,3:1.23:1.28,4:2.32:2.37 | Charge redistribution increases across the major carry and reaches 2.344 V at full code.
+m17l18 1 t.1:position last:position peak:position | C 1:1.55:1.6,2:2.48:2.52,3:2.48:2.52 | The position reaches 63% after 100 ms and settles without overshoot.
+m18l01 .1 mean:vbatt low:vbatt | C 1:2.991:2.994,2:2.92:2.93 | The additional 15 mA bursts produce 75 mV dips and about 1.5 mA mean load.
+m18l02 .25 peak:prot peak:filt2 | C 1:30:31,2:30:31 | The electrical clamp limits the regulator input to about 30.5 V during the load dump.
+m18l03 dc amp_out adc_in | C 1:1.08:1.11,2:1.08:1.11 | The sensor gain brings both output and loaded ADC input near 1.096 V.
+m18l04 .01 amp:hp_in | C 1:2.95:3.05 | AC coupling passes the gain-of-three output to the simulated headphone load.
+m18l05 40e-6 low:vcore peak:vcore | C 1:.93:.96,2:.99:1.01 | The 1 V core dips about 53 mV at the load step.
+m18l06 dc out sense_p,sense_n | C 1:1.38:1.39,2:.138:.139 | Four-wire sensing gives 138.5 mV and gain ten yields 1.385 V.
+m18l07 dc out vplus,vminus | C 1:1.22:1.27,2:.0122:.0127 | Bridge imbalance is about 12.4 mV before gain of 100.
+m18l08 1e-5 t1e-6:v_out | C 1:.097:.102 | The sense buffer reaches about 100 mV at 1 µs.
+m18l09 V_field:-.1,0,.1 out | C 1:1.99:2.01,2:2.49:2.51,3:2.99:3.01 | The Hall channel moves symmetrically around its 2.5 V zero.
+m18l10 V_accel:-.25,0,.25 out | C 1:.49:.51,2:2.49:2.51,3:4.49:4.51 | The MEMS interface maps ±0.25 V to 0.5 through 4.5 V.
+m20l01 1e-5 rc:scl rc:sda | C 1:3.8e-7:4.2e-7,2:3.8e-7:4.2e-7 | Both bus lines take about 398 ns to rise from 30% to 70%.
+m20l02 2e-7 peak:receiver_in pp:tline_in | C 1:3.2:3.4 | A terminated SPI line delivers the full 3.3 V logic level.
+m20l03 .02/200000 t.0041678:diff t.0041678:a_rcv_noisy t.0041678:b_rcv_noisy | C 1:.99:1.01,2:3.95:4.05,3:2.95:3.05 | At the positive plateau the two wires carry 4 and 3 V. Subtraction rejects common-mode noise.
+m20l04 .005 amp:amp_out amp:filt_out | C 1:1.38:1.42,2:1.35:1.4 | The filter preserves most of the amplified AC signal.
+m20l05 5e-5 pp:rxout pp:lineA_rx,lineB_rx | C 1:4.9:5.1,2:4.8:5.2 | The terminated pair reverses polarity and the receiver restores logic levels.
+m20l06 1e-5 pp:rxd2 pp:canh2,canl2 | C 1:4.95:5.05,2:1.85:2.1 | The receiver detects the roughly 2 V dominant differential swing.
+m20l07 1e-5 rc:sda_unbuf rc:sda_a rc:sda_b | C 1:7.3e-7:7.6e-7,2:1.8e-7:1.95e-7,3:5.4e-7:5.8e-7 | Splitting 400 pF into 100 and 300 pF shortens both rise times.
+m20l08 5e-6 rise:miso pp:miso | L 1:1.38e-6:1.42e-6,2:3.29:3.31 | The listed 45 ns clock and 95 ns data period disagree with the prose’s 50 and 100 ns. The first bit arrives early.
+m20l09 1e-8 pp:dp_rx,dn_rx pp:out | C 1:.68:.72,2:3.29:3.31 | A ±350 mV differential pair restores a 3.3 V output.
+m20l10 25e-6 rc:sda rc:scl | C 1:1.8e-7:1.95e-7,2:8.8e-8:9.8e-8 | The asymmetrical pull-ups give about 186 ns and 93 ns.
+m21l01 ac:1e8,433e6,1e9 gamma:input,drive out | C 2:.04:.055 | The 433 MHz match gives a reflection magnitude near 0.046 against 50 Ω.
+m21l02 ac:1e6,5.033e6,1e7 drive,in | C 1:.29:.33,2:.99:1.01,3:.71:.75 | The series branch reaches maximum current at the 5.03 MHz cancellation.
+m21l03 1e-6 rms:out | C 1:7.04:7.1 | About 7.07 V RMS into 50 Ω dissipates 1 W.
+m21l04 2e-6 amp:rf | C 1:.0099:.0101 | The matched termination halves 20 mV peak to 10 mV, giving 1 µW.
+m21l05 ac:1e6,1e8,2e8 node2 | C 1:.49:.51,2:.35:.36,3:.059:.065 | Normalized response is down 3 dB at 100 MHz.
+m21l06 ac:1e6,1e8,862e6,2e9 n0 n5 | C 1:.66:.67,3:.28:.4 | The five-cell ladder transforms the input near a quarter wavelength at 862 MHz.
+m22l04 .0002/20000 peak:n4 peak:n2 t30e-6:n3,n4 | C 1:680:740,2:1200:1300,3:180:205 | The pulse drives both clamps. Divide the differential drop by 0.5 Ω for damping current. No survival claim.
+m22l05 ac:1e3,1e6,1e8 n3 n3,n2 | C 1:.99:1.02,2:.08:.1,3:0:.00001 | The conducted-noise path passes low frequencies and strongly suppresses 100 MHz.
+m23l01 .04 t.00693:en t.01:en | C 1:1.63:1.67,2:2.06:2.11 | The enable node crosses half supply at 6.93 ms and 63% at 10 ms.
+m23l02 .15 t.11:out t.123:out | C 1:1.19:1.24,2:.31:.35 | Discharge leaves 37% after one time constant and 10% after 2.3.
+m23l03 5e-6 t1e-6:rst | C 1:2.06:2.11 | The reset node reaches 63% of 3.3 V in 1 µs.
+m23l04 dc vsense vfilt | C 1:2.99:3.01,2:2.96:2.98 | The 3 V shunt signal drops to about 2.97 V under ADC loading.
+m23l05 dc adc | C 1:1.24:1.27 | The unloaded sensing divider gives about 1.255 V.
+m23l06 2/20000 amp:out amp:cm amp:inap,inan | C 1:.097:.102,2:.027:.031,3:.00098:.00102 | The simulated channel amplifies 1 mV to 100 mV with about 29 mV common mode.
+m23l07 dc node | C 1:2.87:2.89 | Supply impedance drops the node to 2.88 V.
+m23l08 dc d1,d2 e4,out out | L - | The multiplier is near 1.5 V. Millivolts of bias error materially change idle current and output offset.
+m23l09 .00105/80000 t.001001:out t.001001:cap low:out | C 1:4.71:4.77,2:4.96:5,3:4.53:4.61 | The immediate gap across ESR is about 240 mV, followed by further droop.
+m23l10 2e-5 amp:n1,n2 | C 1:.69:.72 | The differential RC response is down 3 dB at the applied frequency.
+m24l01 VIN:-15,0,12,15 vout gate,vout | C 1:-.01:.01,5:11.78:11.83,6:-5.13:-5.06 | A 12 V input yields 11.8 V and a clamped −5.09 V gate bias. Channel model only.
+m24l02 .00012 peak:protected last:protected | C 1:17.8:18.5,2:11.9:12.1 | The clamp limits the transient and the protected node recovers to 12 V.
+m24l03 .05/50000 last:out last:gate,out peak:in,sense | C 1:11.9:12,2:9.8:10.1,3:.05:.07 | The gate ramps on, the sense drop peaks near 56 mV and the load reaches 11.95 V.
+m24l04 .001/100000 avg:vout avg:fb pp:sw | C 1:4.35:4.8,2:.72:.81 | The fixed duty gives slightly below 4.8 V and feedback at one sixth. Switch peaks disagree.
+m24l05 5e-5/50000 last:out | L 1:-.102:-.098 | The stage settles at −100 mV. An ideal amplifier does not establish stability margin.
+m24l06 .05/40000 amp:local amp:sig,local | C 1:.0098:.0102,2:.98:1.02 | The local reference moves by 10 mV under a roughly 1 V signal.
+m24l07 600/6000 last:junction last:case last:sink | C 1:94:96,2:74:76,3:64:66 | The 2 W thermal analogue settles near 95, 75 and 65 °C.
+m24l08 ac:1e4,1.59155e6,1e7 out | C 1:.98:1.01,2:4.8:5.1,3:.024:.028 | The LC network peaks near 1.59 MHz and attenuates 10 MHz.
+m24l09 3e-8 peak:src peak:load | C 1:2.8:3.1,2:3.2:3.6 | A mismatched line overshoots its 2.83 V settled voltage at the load.
+m24l11 5e-7/400000 peak:scope,gnd_ref pp:gnd_ref | L - | Ground-lead ringing is present. Peak amplitude depends on step size and integration damping.
+m24l12 12e-6/60000 t1.002e-6:out t11e-6:out | C 1:3.296:3.298,2:3.12:3.125 | The two ESR paths drop about 3.3 mV initially and about 177.5 mV after 10 µs.
+m24l13 3e-8 peak:src peak:load | C 1:3.4:3.9,2:5.3:6 | The nearly open receiver overshoots well above 3.3 V with a 10 Ω source.
+m24l14 dc fb | C 1:.099:.101 | The feedback test point measures 100 mV.
+m26l01 .002/120000 cycle:vs cycle:vmotor_mid,bemf low:vs | L 1:21:23,2:3.3:4.3 | Both give about 21.43 V and 6.87 A through 0.5 Ω, below the 7.9 A exercise estimate.
+m26l02 .01/200000 avg:vout pp:sw | C 1:28:31 | A 60% boost approaches 30 V or about 1 A into 30 Ω.
+m26l06 ac:1,79.58,144.69,1000 out vout adc_in | C 1:.063:.065,2:.044:.047,6:.038:.041,11:.021:.023 | The cascaded low-pass sections attenuate more than the first stage alone.
+m26l10 .25 t.05:bus t.15:bus | C 1:36:40,2:13:15 | The bus retains about 36.8% after 100 ms with diode isolation.
+m27l19 .05 amp:line amp:line,a | C 1:169:171,2:.83:.87 | In simulation the divider scales 170 V peak to 0.85 V.
