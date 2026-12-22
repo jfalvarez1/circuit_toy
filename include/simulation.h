@@ -81,6 +81,7 @@ typedef struct Simulation {
     // Convergence tracking
     int iteration_count;
     bool converged;
+    unsigned long unconverged_steps;  // Accepted transient steps that hit the iteration limit
 
     // History for oscilloscope
     // Finite .scope record, column-major time then probe voltages. It

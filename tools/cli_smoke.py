@@ -529,6 +529,17 @@ def c_netlist():
     if (len(traces) != 2 or abs(traces[0]["max"]-.5) > .001 or
             abs(traces[0]["min"]+.5) > .001 or abs(traces[1]["min"]-5) > .001):
         return "wrong scope override or AC series resistance " + str(traces)
+    # A stiff switch and a smoothing capacitor put very different
+    # conductances in the same matrix. Check the accepted steps too.
+    stiff = write("stiff.cir", "Vs vin 0 12\nVg gate 0 PULSE(0 12 0 1n 1n 50n 100n)\n"
+                  "M1 sw gate 0 NMOS W=10m L=1u LAMBDA=.04\nR1 vin sw 10\n"
+                  "L1 sw out 22u\nC1 out 0 1u\nR2 out 0 8\n"
+                  ".scope 200n steps=20000 sw out\n.end\n")
+    got = state_of(["--netlist", stiff], "stiff.json", frame=3)
+    scope = (got or {}).get("scope", {})
+    if (scope.get("unconverged_steps") != 0 or scope.get("solver_samples") != 20000 or
+            len(scope.get("traces", [])) != 2 or scope["traces"][0]["max"] < 4):
+        return "unsettled or missing switching trace " + str(scope)
     # Both short pulses fall between the old fixed-stride display samples.
     pulses = write("pulses.cir", "Vp pos 0 PULSE(0 5 20.031u 1n 1n 2n 200u)\n"
                    "Vn neg 0 PULSE(0 -3 71.012u 1n 1n 2n 200u)\n"

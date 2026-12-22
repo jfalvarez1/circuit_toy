@@ -2739,6 +2739,19 @@ bool input_apply_property_edit(InputState *input, Component *comp) {
                 comp->props.inductor.i_sat = value; applied = true;
             }
             break;
+        case PROP_VARACTOR_VJ:
+        case PROP_VARACTOR_M:
+            if (comp->type == COMP_VARACTOR && isfinite(value)) {
+                if (input->editing_prop_type == PROP_VARACTOR_VJ && value > 0) {
+                    comp->props.diode.vj = value;
+                    applied = true;
+                } else if (input->editing_prop_type == PROP_VARACTOR_M && value >= 0 && value < 1) {
+                    comp->props.diode.grading = value;
+                    applied = true;
+                }
+                if (applied) comp->varactor_cap = 0;
+            }
+            break;
         case PROP_CJO:
             /* They do NOT share the layout: the diode's struct carries bv and ibv before cjo and
                the Schottky's carries vf, so props.diode.cjo on a Schottky writes over
@@ -2751,6 +2764,11 @@ bool input_apply_property_edit(InputState *input, Component *comp) {
                 if (comp->type == COMP_DIODE || comp->type == COMP_TUNNEL_DIODE ||
                     comp->type == COMP_PHOTODIODE)    { comp->props.diode.cjo = value;    applied = true; }
                 else if (comp->type == COMP_SCHOTTKY) { comp->props.schottky.cjo = value; applied = true; }
+                else if (comp->type == COMP_VARACTOR && value > 0) {
+                    comp->props.diode.cjo = value;
+                    comp->varactor_cap = 0;
+                    applied = true;
+                }
             }
             break;
 

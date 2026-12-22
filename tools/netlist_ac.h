@@ -9,7 +9,7 @@ static bool ac_supported(const Component *p) {
         case COMP_DC_VOLTAGE: case COMP_DC_CURRENT: case COMP_AC_VOLTAGE:
         case COMP_AC_CURRENT: case COMP_NPN_BJT: case COMP_PNP_BJT:
         case COMP_NMOS: case COMP_PMOS: case COMP_VCVS: case COMP_VCCS:
-        case COMP_TRANSFORMER: case COMP_CRYSTAL:
+        case COMP_TRANSFORMER: case COMP_CRYSTAL: case COMP_VARACTOR:
             return true;
         case COMP_CAPACITOR: return p->props.capacitor.ideal;
         case COMP_OPAMP: return true;

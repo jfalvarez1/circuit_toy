@@ -1645,6 +1645,10 @@ void app_handle_events(App *app) {
                         }
                         else if (prop_type == PROP_ESL)   { snprintf(current_value, sizeof(current_value), "%.6g", c->props.capacitor.esl); }
                         else if (prop_type == PROP_I_SAT) { snprintf(current_value, sizeof(current_value), "%.6g", c->props.inductor.i_sat); }
+                        else if (prop_type == PROP_VARACTOR_VJ || prop_type == PROP_VARACTOR_M) {
+                            snprintf(current_value, sizeof current_value, "%.6g",
+                                     prop_type == PROP_VARACTOR_VJ ? c->props.diode.vj : c->props.diode.grading);
+                        }
                         else if (prop_type == PROP_CJO)   {
                             snprintf(current_value, sizeof(current_value), "%.6g",
                                      c->type == COMP_SCHOTTKY ? c->props.schottky.cjo : c->props.diode.cjo);
@@ -3083,6 +3087,7 @@ void app_write_state(App *app, const char *path) {
                     m.channel, m.near_trace ? "true" : "false", m.has_sample ? "true" : "false",
                     m.time, m.pointer_volts, m.has_sample ? m.trace_volts : 0.0, m.time_div, m.volt_div);
         else fprintf(f, "null");
+        fprintf(f, ", \"unconverged_steps\": %lu", app->simulation->unconverged_steps);
         if (app->simulation->preview)
             fprintf(f, ", \"solver_samples\": %d, \"edge_undersampled\": %s",
                     app->simulation->preview_steps, app->simulation->preview_coarse ? "true" : "false");

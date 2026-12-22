@@ -758,12 +758,15 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
     }
 
     double vmin[TRACE_COLUMNS], vmax[TRACE_COLUMNS], vfinal[TRACE_COLUMNS],
-           tpeak[TRACE_COLUMNS], vstart[TRACE_COLUMNS];
+           tpeak[TRACE_COLUMNS], tmin[TRACE_COLUMNS], vstart[TRACE_COLUMNS],
+           tail_lo[TRACE_COLUMNS], tail_hi[TRACE_COLUMNS];
     for (int k = 0; k < ncol; k++) {
         Node *n = circuit_get_node(c, col[k]);
         vstart[k] = n ? n->voltage : 0.0;
         vmin[k] = vmax[k] = vfinal[k] = vstart[k];
-        tpeak[k] = 0.0;
+        tpeak[k] = tmin[k] = 0.0;
+        tail_lo[k] = INFINITY;
+        tail_hi[k] = -INFINITY;
     }
 
     printf("\n  %-14s", "time (s)");
@@ -840,7 +843,12 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
                report its last sample as the moment it got there. */
             if (v > vmax[k] + 1e-9) { vmax[k] = v; tpeak[k] = sim->time; }
             else if (v > vmax[k]) vmax[k] = v;
-            if (v < vmin[k]) vmin[k] = v;
+            if (v < vmin[k] - 1e-9) { vmin[k] = v; tmin[k] = sim->time; }
+            else if (v < vmin[k]) vmin[k] = v;
+            if (s >= steps - steps / 10) {
+                tail_lo[k] = fmin(tail_lo[k], v);
+                tail_hi[k] = fmax(tail_hi[k], v);
+            }
             vfinal[k] = v;
         }
         if ((s % every == 0 && s < steps - every) || s + 1 == steps) {
@@ -865,18 +873,26 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
     for (int k = 0; k < ncol; k++) {
         Node *n = circuit_get_node(c, col[k]);
         double swing = vfinal[k] - vstart[k];
-        /* Overshoot only means something against a step that went somewhere. */
-        if (fabs(swing) > 1e-9) {
-            double over = (vmax[k] - vfinal[k]) / fabs(swing) * 100.0;
-            printf("  %-12s %10.5f %10.5f %10.5f %10.5f %10.1f %% (peak at %.4g s)\n",
+        /* A pulse returning to its baseline can leave a few microvolts
+           of drift. Using that as a step size gives absurd percentages.
+           Require a net step of at least 1% of the excursion and a final
+           tenth that stays within a 2% band of the step size. */
+        bool step = fabs(swing) > fmax(1e-9, 0.01 * (vmax[k] - vmin[k]));
+        bool settled = tail_hi[k] - tail_lo[k] <= 0.02 * fabs(swing);
+        if (step && settled) {
+            double excess = swing > 0 ? vmax[k] - vfinal[k] : vfinal[k] - vmin[k];
+            printf("  %-12s %10.5f %10.5f %10.5f %10.5f %10.1f %% (%s at %.4g s)\n",
                    n && n->name[0] ? n->name : "?", vstart[k], vfinal[k], vmax[k], vmin[k],
-                   over, tpeak[k]);
+                   100.0 * excess / fabs(swing), swing > 0 ? "peak" : "min", swing > 0 ? tpeak[k] : tmin[k]);
         } else {
             printf("  %-12s %10.5f %10.5f %10.5f %10.5f %12s\n",
                    n && n->name[0] ? n->name : "?", vstart[k], vfinal[k], vmax[k], vmin[k],
-                   "no step");
+                   step ? "unsettled" : "no step");
         }
     }
+    if (sim->unconverged_steps)
+        printf("  Warning: %lu transient steps reached the iteration limit. Check with a smaller step.\n",
+               sim->unconverged_steps);
     if (simulation_bjt_mean_overload(c, &power, warning, sizeof warning)) printf("  %s\n", warning);
     simulation_free(sim);
     circuit_free(c);
@@ -2704,7 +2720,7 @@ static int type_identity_test(void) {
 
 static int parts_file_test(void) {
     Circuit *a = circuit_create();
-    int placed = 0, uncreatable = 0;
+    int placed = 0, uncreatable = 0, migration_failures = 0;
     for (int t = COMP_NONE + 1; t < COMP_TYPE_COUNT; t++) {
         const ComponentTypeInfo *info = component_get_info((ComponentType)t);
         if (!info || !info->name || !info->name[0]) { uncreatable++; continue; }
@@ -2737,12 +2753,27 @@ static int parts_file_test(void) {
             double marker = 1.2345e-7;
             memcpy(&comp->props, &marker, sizeof marker);
             if (t == COMP_SHIFT8) comp->props.logic_gate.r_out = 47.0;
+            if (t == COMP_VARACTOR) {
+                ComponentProps stored = comp->props;
+                stored.diode.ideal = true;
+                stored.diode.vj = stored.diode.grading = 0;
+                stored.diode.cjo = 27e-12;
+                component_adopt_props(comp, &stored);
+                if (comp->props.diode.vj != 0.75 || comp->props.diode.grading != 0.5 ||
+                    comp->props.diode.cjo != 27e-12 || comp->props.diode.ideal) {
+                    printf("[FAIL] parts-file  legacy varactor parameters\n");
+                    migration_failures++;
+                }
+                /* A present Vj and a deliberately constant C must round trip. */
+                comp->props.diode.vj = 1.25;
+                comp->props.diode.grading = 0;
+            }
         }
         comp->rotation = (placed % 4) * 90;
         placed++;
     }
 
-    int fails = 0;
+    int fails = migration_failures;
     char why[240];
     roundtrip_leg(a, "parts_roundtrip.cpg", file_save_circuit, file_load_circuit, why, sizeof why);
     if (why[0]) { printf("[FAIL] parts-file  binary: %s\n", why); fails++; }

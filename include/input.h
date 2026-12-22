@@ -245,6 +245,8 @@ typedef enum {
     // Fuse reset
     PROP_RESET_FUSE,              // Reset blown fuse
 
+    PROP_VARACTOR_VJ,             // Built-in potential
+    PROP_VARACTOR_M,              // Junction grading coefficient
     PROP_TYPE_COUNT               /* so an audit can walk every property's action code */
 } PropertyType;
 

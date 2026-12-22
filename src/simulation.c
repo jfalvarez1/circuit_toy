@@ -395,6 +395,10 @@ void simulation_reset(Simulation *sim) {
 
     sim->has_short_circuit = sim->has_open_circuit = false;
     sim->short_circuit_count = sim->open_circuit_count = 0;
+    sim->iteration_count = 0;
+    sim->converged = false;
+    sim->unconverged_steps = 0;
+
     // Reset adaptive time-stepping state
     sim->last_step_dt = 0;
     sim->dt_actual = sim->time_step;
@@ -440,6 +444,7 @@ void simulation_reset(Simulation *sim) {
             comp->cap_vc = comp->cap_vc_solve = 0.0;
             comp->tline_ic_prev[0] = comp->tline_ic_prev[1] = 0.0;
             comp->sat_last_rail = comp->sat_flips = comp->slew_latch = 0;
+            comp->varactor_cap = 0;
             comp->mos_vds_lin = comp->bjt_vbe_lin = comp->bjt_vbc_lin = 0.0;
             switch (comp->type) {
                 case COMP_LED:
@@ -1208,6 +1213,8 @@ static Vector *simulation_solve_step(Simulation *sim, double dt) {
     int num_nodes = circuit->num_matrix_nodes;
     int matrix_size = sim->solution_size;
 
+    sim->converged = false;
+    sim->iteration_count = 0;
     Vector *current_solution = vector_clone(sim->solution);
     if (!current_solution) return NULL;
 
@@ -1216,7 +1223,8 @@ static Vector *simulation_solve_step(Simulation *sim, double dt) {
         circuit->components[i]->sat_flips = 0;
     }
 
-    for (int iter = 0; iter < MAX_ITERATIONS; iter++) {
+    int limit = MAX_ITERATIONS;
+    for (int iter = 0; iter < limit; iter++) {
         Matrix *A = matrix_create(matrix_size, matrix_size);
         Vector *b = vector_create(matrix_size);
 
@@ -1253,7 +1261,25 @@ static Vector *simulation_solve_step(Simulation *sim, double dt) {
             matrix_add(A, i, i, GMIN);
         }
 
+        /* On stiff networks solving directly for x loses small current
+           changes to cancellation. Once the operating point is close,
+           solve A*dx = b - A*x instead. The linearization and convergence
+           tolerance stay the same. */
+        bool increment = iter >= 3;
+        if (increment) {
+            for (int i = 0; i < matrix_size; i++) {
+                double rhs = b->data[i];
+                for (int j = 0; j < matrix_size; j++) {
+                    double a = A->data[i * matrix_size + j];
+                    if (a != 0) rhs = fma(-a, current_solution->data[j], rhs);
+                }
+                b->data[i] = rhs;
+            }
+        }
         Vector *new_solution = linear_solve(A, b);
+        if (increment && new_solution)
+            for (int i = 0; i < matrix_size; i++)
+                new_solution->data[i] += current_solution->data[i];
         matrix_free(A);
         vector_free(b);
 
@@ -1264,9 +1290,15 @@ static Vector *simulation_solve_step(Simulation *sim, double dt) {
 
         // Check convergence
         double max_diff = 0;
+        int worst = 0;
         for (int i = 0; i < matrix_size; i++) {
             double diff = fabs(vector_get(new_solution, i) - vector_get(current_solution, i));
-            if (diff > max_diff) max_diff = diff;
+            if (!isfinite(diff)) {
+                vector_free(new_solution);
+                vector_free(current_solution);
+                return NULL;
+            }
+            if (diff > max_diff) { max_diff = diff; worst = i; }
         }
 
         // Keep the linearization point of this solve: the display-side terminal currents
@@ -1275,9 +1307,23 @@ static Vector *simulation_solve_step(Simulation *sim, double dt) {
         sim->last_linearization = current_solution;
         current_solution = new_solution;
 
+        sim->iteration_count = iter + 1;
         if (!g_junction_limited && max_diff < CONVERGENCE_TOL) {
+            sim->converged = true;
             break;
         }
+        /* Strongly voltage-dependent charge can alternate either side
+           of the root. Give small stalled steps one bounded pass at
+           half relaxation. Judge convergence on the full correction,
+           and only ever return an undamped final linear solve. */
+        if (iter + 1 == MAX_ITERATIONS && max_diff < 1e-3) limit = 2 * MAX_ITERATIONS;
+        if (iter + 1 >= MAX_ITERATIONS && iter + 1 < limit) {
+            for (int i = 0; i < matrix_size; ++i)
+                current_solution->data[i] = 0.5 * (current_solution->data[i] + sim->last_linearization->data[i]);
+        }
+        if (iter + 1 == limit && newton_trace_on())
+            fprintf(stderr, "  transient t=%.12g dt=%.6g: iteration limit at %s %d (%.12g), last change %.6g\n",
+                    sim->time, dt, worst < num_nodes ? "node" : "aux", worst, vector_get(new_solution, worst), max_diff);
     }
 
     return current_solution;
@@ -1944,6 +1990,7 @@ bool simulation_step(Simulation *sim) {
             return false;
         }
 
+        if (!sim->converged) sim->unconverged_steps++;
         // Accept the step; keep the old solution as the previous-step state
         if (sim->prev_step_solution) vector_free(sim->prev_step_solution);
         sim->prev_step_solution = sim->solution;

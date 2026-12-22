@@ -393,9 +393,9 @@ static int prop_gap(void) {
     /* 72 before the AC current source, 71 before the seven logic gates, 64 before the three
        variants that share a struct with a part that already had a panel - the flipped op-amp,
        the tunnel diode and the photodiode - 61 before the lamp, 60 before the three thyristors,
-       57 before the antenna pair, and 55 before the analog switch. (The driven SPDT never
-       counted: it shares the driven DPDT's panel from the day it landed.) */
-    const int BASELINE = 54;
+       57 before the antenna pair, 55 before the analog switch and 54 before the varactor.
+       (The driven SPDT has always shared the driven DPDT's panel.) */
+    const int BASELINE = 53;
     if (empty > BASELINE) {
         printf("[FAIL] prop-gap %d parts now offer the panel nothing, up from %d.\n", empty, BASELINE);
         printf("       A new part needs its property rows, or this baseline needs a reason to move.\n");
@@ -2807,6 +2807,7 @@ static void preview_netlist(App *app, NetlistPreview preview, const char *import
     char warning[128], edge[120], status[256];
     bool coarse = netlist_edge_warning(app->circuit, span / steps, edge, sizeof edge);
     sim->preview_coarse = ui->preview_summary.coarse = coarse;
+    ui->preview_summary.unconverged_steps = sim->unconverged_steps;
     snprintf(ui->preview_summary.note, sizeof ui->preview_summary.note, "%s",
              import_warning ? import_warning : "");
     ui->preview_summary.overload[0] = 0;

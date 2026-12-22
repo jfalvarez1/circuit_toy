@@ -863,8 +863,9 @@ static const ComponentTypeInfo component_info[COMP_TYPE_COUNT] = {
             .is = 1e-14,
             .vt = 0.026,
             .n = 1.0,
-            .cjo = 50e-12,              // 50pF zero-bias capacitance
-            .ideal = true
+            .cjo = 50e-12,
+            .vj = 0.75, .grading = 0.5,
+            .ideal = false
         }}
     },
 
@@ -3078,6 +3079,21 @@ void component_adopt_props(Component *comp, const ComponentProps *p) {
         count = comp->props.delay_line.count;
     }
     comp->props = *p;
+    if (comp->type == COMP_VARACTOR) {
+        /* Older files have Cjo but no junction potential or grading.
+           A valid Vj distinguishes an intentional m=0 from those files. */
+        const ComponentProps *defaults = &component_get_info(COMP_VARACTOR)->default_props;
+        if (!(comp->props.diode.vj > 0) || !isfinite(comp->props.diode.vj)) {
+            comp->props.diode.vj = defaults->diode.vj;
+            comp->props.diode.grading = defaults->diode.grading;
+            comp->props.diode.ideal = false;
+        }
+        if (!(comp->props.diode.grading >= 0 && comp->props.diode.grading < 1))
+            comp->props.diode.grading = defaults->diode.grading;
+        if (!(comp->props.diode.cjo > 0 && comp->props.diode.cjo <= 1e-3))
+            comp->props.diode.cjo = defaults->diode.cjo;
+        comp->varactor_cap = 0;
+    }
     /* Older SPI registers saved an empty union and always drove Q through 10 ohms. */
     if (comp->type == COMP_SHIFT8 &&
         !(comp->props.logic_gate.r_out >= 1e-6 && comp->props.logic_gate.r_out <= 1e9))
@@ -3603,6 +3619,50 @@ static void mos_gate_partition(double vgs, double vds, double threshold, double 
     *gd += vds < 0 ? cs : cd;
 }
 
+/* Average the local gate capacitances along the voltage change. A
+   single fast edge can cross the entire depletion region even when
+   both endpoint capacitances are equal. Split where the channel changes
+   direction, the oxide changes regime or a channel end pinches off. */
+static void mos_gate_average(double g0, double d0, double g1, double d1,
+                             double threshold, double phi, double *gs, double *gd) {
+    double dg = g1 - g0, dd = d1 - d0;
+    if (fabs(dg) + fabs(dd) < 1e-6) {
+        mos_gate_partition(g0 + 0.5 * dg, d0 + 0.5 * dd, threshold, phi, gs, gd);
+        return;
+    }
+    // Sorted fractions along the step, at most 3 + 4 + 4 interior knots.
+    double knots[13] = {0, 1};
+    int n = 2;
+    const double drain_limits[] = {-0.025, 0, 0.025};
+    const double gate_limits[] = {-phi, -0.5 * phi, 0, 0.025};
+    for (int k = 0; k < 3; k++) {
+        double a = k == 0 ? d0 : g0 - threshold - (k == 2 ? d0 : 0);
+        double change = k == 0 ? dd : dg - (k == 2 ? dd : 0);
+        if (change == 0) continue;
+        for (int j = 0; j < (k == 0 ? 3 : 4); j++) {
+            double f = ((k == 0 ? drain_limits[j] : gate_limits[j]) - a) / change;
+            if (!(f > 0 && f < 1)) continue;
+            int pos = n;
+            while (knots[pos-1] > f) { knots[pos] = knots[pos-1]; pos--; }
+            knots[pos] = f;
+            n++;
+        }
+    }
+    // Two-point Gauss integration is exact on the linear depletion ramps.
+    *gs = *gd = 0;
+    for (int j = 1; j < n; j++) {
+        double h = 0.5 * (knots[j] - knots[j-1]);
+        if (h <= 0) continue;
+        for (int side = -1; side <= 1; side += 2) {
+            double f = knots[j-1] + h * (1 + side / sqrt(3.0));
+            double cs, cd;
+            mos_gate_partition(g0 + dg * f, d0 + dd * f, threshold, phi, &cs, &cd);
+            *gs += h * cs;
+            *gd += h * cd;
+        }
+    }
+}
+
 /* The same idea for a PN junction, where it matters far more, and where this program had only
    an overflow guard.
  *
@@ -3704,16 +3764,6 @@ CapCompanion component_cap_companion(const Component *comp, double dt, bool tran
     return cc;
 }
 
-/* A junction capacitance across a diode, integrated trapezoidally like any other capacitor.
-   Every diode in this program has carried a cjo in its properties - 1 pF for a signal diode,
-   5 pF for a Schottky, 50 pF for a varactor - and nothing has ever read it, so a reverse-biased
-   junction carried no displacement current at all. On a 60 Hz rectifier that is invisible; on a
-   switching node moving volts per nanosecond it is microamps that no terminal reported and that
-   the flow display then had to spread across the net.
-
-   The capacitance is taken at zero bias rather than as the usual Cjo/(1 - V/Vj)^m: the bias
-   dependence matters for a varactor's tuning and not for the charge that has to be accounted
-   for here, and a constant is one thing to be right about rather than three. */
 /* A conductance from a resistance, with a floor.
 
    Dividing straight by a resistance is how a zero a user typed reaches the matrix as an infinity,
@@ -3774,21 +3824,41 @@ static void stamp_diffusion(Matrix *A, Vector *b, const int *n, double transit,
     if (n[1] > 0) vector_add(b, n[1]-1, -rhs);
 }
 
-/* A junction's depletion capacitance at a given bias.
+/* Integrate Cj0/(1 - v/Vj)^m from zero bias. Continue C along its
+   tangent above Vj/2, so both charge and slope remain continuous.
+   log1p and expm1 preserve the small-signal limit near zero bias. */
+static double junction_charge(double cj0, double vj, double m, double v, double *cap) {
+    double knee = 0.5 * vj;
+    double l = log1p(-fmin(v, knee) / vj);
+    double q = -cj0 * vj * expm1((1 - m) * l) / (1 - m);
+    double c = cj0 * exp(-m * l);
+    double dv = fmax(0, v - knee);
+    double slope = 2 * m * c / vj;
+    if (cap) *cap = c + slope * dv;
+    return q + dv * (c + 0.5 * slope * dv);
+}
 
-   Cj0 / (1 - V/Vj)^m is the textbook form and it is singular at V = Vj, which a forward-biased
-   base-emitter junction sits very close to. SPICE linearises above FC*Vj (FC = 0.5) and so does
-   this: below that the exact expression, above it the tangent at the change-over, which is
-   finite, continuous and has a continuous derivative - the three things Newton needs. */
-static double junction_cj(double cj0, double vj, double v) {
-    if (cj0 <= 0) return 0.0;
-    if (vj <= 0) vj = 0.75;
-    const double m = 0.33, FC = 0.5;
-    if (v < FC * vj) return cj0 / pow(1.0 - v / vj, m);
-    /* tangent at v = FC*vj, extended upwards */
-    double f = pow(1.0 - FC, -m);                  /* value there, in units of cj0 */
-    double dfdv = (m / vj) * pow(1.0 - FC, -(m + 1.0));
-    return cj0 * (f + dfdv * (v - FC * vj));
+/* Newton linearization of I = (Q(v) - Q(previous))/dt. The derivative
+   belongs in the conductance, not in place of the charge difference.
+   'sign' maps the physical terminals to forward-positive junction bias. */
+static double stamp_depletion(Matrix *A, Vector *b, const int *n, double dt, double sign,
+                              double v, double cj0, double vj, double m) {
+    if (!(cj0 > 0)) return 0;
+    if (!(vj > 0)) vj = 0.75;
+    if (!(m >= 0 && m < 1)) m = 0.5;
+    double cap;
+    double q = junction_charge(cj0, vj, m, v, &cap);
+    if (g_stamp_prev_step && dt > 0) {
+        double a = n[0] > 0 ? vector_get(g_stamp_prev_step, n[0]-1) : 0;
+        double k = n[1] > 0 ? vector_get(g_stamp_prev_step, n[1]-1) : 0;
+        double q0 = junction_charge(cj0, vj, m, sign * (a - k), NULL);
+        double g = cap / dt;
+        double rhs = sign * (g * v - (q - q0) / dt);
+        STAMP_CONDUCTANCE(n[0], n[1], g);
+        if (n[0] > 0) vector_add(b, n[0]-1, rhs);
+        if (n[1] > 0) vector_add(b, n[1]-1, -rhs);
+    }
+    return cap;
 }
 
 /* A series regulator takes the delivered current from IN. Its OUT row
@@ -4430,15 +4500,13 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                     /* A reverse-biased junction keeps widening well past
                        the -5 VT floor used for the exponential current.
                        Using that floor for Cbc exaggerated Miller loading. */
-                    double cbe = junction_cj(cje, comp->props.bjt.vje, fmin(Vbe, Vbe_raw));
-                    double cbc = junction_cj(cjc, comp->props.bjt.vjc, fmin(Vbc, Vbc_raw));
                     int nbe[2] = { n[0], n[2] };
                     int nbc[2] = { n[0], n[1] };
                     stamp_diffusion(A, b, nbe, tf, dt, sign, Vbe, nf * Vt, Is);
                     double nr = comp->props.bjt.ideal ? nf : comp->props.bjt.nr;
                     stamp_diffusion(A, b, nbc, tr, dt, sign, Vbc, nr * Vt, Is);
-                    stamp_junction_cap(comp, A, b, nbe, cbe, dt);
-                    stamp_junction_cap(comp, A, b, nbc, cbc, dt);
+                    stamp_depletion(A, b, nbe, dt, sign, fmin(Vbe, Vbe_raw), cje, comp->props.bjt.vje, 0.33);
+                    stamp_depletion(A, b, nbc, dt, sign, fmin(Vbc, Vbc_raw), cjc, comp->props.bjt.vjc, 0.33);
                 }
             }
             break;
@@ -4627,15 +4695,11 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                     double pD = (n[1] > 0) ? vector_get(g_stamp_prev_step, n[1]-1) : 0;
                     double pS = (n[2] > 0) ? vector_get(g_stamp_prev_step, n[2]-1) : 0;
 
-                    /* Average the capacitance across the voltage step.
-                       Using only its final value charges the whole interval
-                       as if the device had already crossed threshold. */
-                    double gs, gd, old_gs, old_gd;
-                    double phi = comp->props.mosfet.phi;
-                    mos_gate_partition(gate, drain, Vth_adj, phi, &gs, &gd);
-                    mos_gate_partition(sign * (pG - pS), sign * (pD - pS), Vth_adj, phi, &old_gs, &old_gd);
-                    double Cgs = cgso * W + 0.5 * Cox * W * L * (gs + old_gs);
-                    double Cgd = cgdo * W + 0.5 * Cox * W * L * (gd + old_gd);
+                    double gs, gd;
+                    mos_gate_average(sign * (pG - pS), sign * (pD - pS), gate, drain,
+                                     Vth_adj, comp->props.mosfet.phi, &gs, &gd);
+                    double Cgs = cgso * W + Cox * W * L * gs;
+                    double Cgd = cgdo * W + Cox * W * L * gd;
                     double G_cgs = Cgs / dt;
                     double G_cgd = Cgd / dt;
                     double I_cgs_eq = G_cgs * (pG - pS);
@@ -5593,11 +5657,12 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             double nn = comp->props.diode.n;
             double nVt = nn * Vt;
 
-            double Vd = 0.6;
+            double Vd = 0.6, bias = 0;
             if (prev_solution) {
                 double v1 = (n[0] > 0) ? vector_get(prev_solution, n[0]-1) : 0;
                 double v2 = (n[1] > 0) ? vector_get(prev_solution, n[1]-1) : 0;
-                Vd = CLAMP(v1 - v2, -5*nVt, 40*nVt);
+                bias = v1 - v2;
+                Vd = CLAMP(bias, -100.0, 40*nVt);
             }
 
             double expTerm = exp(Vd / nVt);
@@ -5608,6 +5673,13 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             STAMP_CONDUCTANCE(n[0], n[1], Gd);
             if (n[0] > 0) vector_add(b, n[0]-1, -Ieq);
             if (n[1] > 0) vector_add(b, n[1]-1, Ieq);
+            if (comp->type == COMP_VARACTOR) {
+                double cap = stamp_depletion(A, b, n, dt, 1, bias, comp->props.diode.cjo,
+                                             comp->props.diode.vj, comp->props.diode.grading);
+                if (!g_stamp_read_only) comp->varactor_cap = cap;
+            } else {
+                stamp_junction_cap(comp, A, b, n, comp->props.diode.cjo, dt);
+            }
             break;
         }
 

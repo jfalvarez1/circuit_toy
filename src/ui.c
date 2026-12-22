@@ -1580,6 +1580,12 @@ static int preview_properties(const UIState *ui, SDL_Renderer *r, int x, int y, 
     ui_draw_text(r, "PAUSED CAPTURE", x, y);
     y += 18;
     SDL_SetRenderDrawColor(r, SYNTH_ORANGE, 0xff);
+    if (ui->preview_summary.unconverged_steps) {
+        char warning[96];
+        snprintf(warning, sizeof warning, "Iteration limit on %lu steps. Check with a smaller step.",
+                 ui->preview_summary.unconverged_steps);
+        y = preview_lines(r, warning, x, y, width);
+    }
     y = preview_lines(r, ui->preview_summary.overload, x, y, width);
     y = preview_lines(r, ui->preview_summary.note, x, y, width);
     if (ui->preview_summary.coarse)
@@ -3198,6 +3204,30 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                 break;
             }
 
+            case COMP_VARACTOR: {
+                const PropertyType fields[] = {PROP_CJO, PROP_VARACTOR_VJ, PROP_VARACTOR_M};
+                const char *names[] = {"C at 0 V", "Junction V", "Grading m"};
+                for (int i = 0; i < 3; i++) {
+                    bool edit = input && input->editing_property && input->editing_prop_type == fields[i];
+                    if (i == 0) format_engineering(selected->props.diode.cjo, "F", buf, sizeof buf);
+                    if (i == 1) format_engineering(selected->props.diode.vj, "V", buf, sizeof buf);
+                    if (i == 2) snprintf(buf, sizeof buf, "%.4g", selected->props.diode.grading);
+                    draw_property_field(renderer, x + 10, prop_y, prop_w, names[i], buf, edit, edit_buf, cursor);
+                    PropertyField *field = ui_prop_slot(ui);
+                    field->bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
+                    field->prop_type = fields[i];
+                    ui->num_properties++;
+                    prop_y += 18;
+                }
+                if (selected->varactor_cap > 0) {
+                    SDL_SetRenderDrawColor(renderer, SYNTH_CYAN, 0xff);
+                    format_engineering(selected->varactor_cap, "F", buf, sizeof buf);
+                    ui_draw_text(renderer, "Last C", x + 10, prop_y + 2);
+                    ui_draw_text(renderer, buf, x + 100, prop_y + 2);
+                    prop_y += 18;
+                }
+                break;
+            }
             /* Both of these are stamped from props.diode by the same code the plain diode uses -
                see the shared case in component_stamp - so they get the same rows. They had none,
                which meant a tunnel diode's saturation current and emission coefficient were

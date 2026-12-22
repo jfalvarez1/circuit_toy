@@ -122,6 +122,7 @@ typedef union {
         double ibv;             // Current at breakdown (A), default: 1e-10
         double cjo;             // Zero-bias junction capacitance (F), default: 1e-12
         bool ideal;             // Ideal mode (simple Vf drop)
+        double vj, grading;     // Varactor junction potential and grading coefficient
     } diode;
 
     // Zener Diode
@@ -908,6 +909,7 @@ typedef struct Component {
     bool needs_voltage_var;
     double terminal_current[MAX_TERMINALS];  // Current entering each terminal (A), from the last solve
     FlowState flow;                          // where its flow dots are; display only, never saved
+    double varactor_cap;                     // Differential capacitance at the last bias, never saved
     double trap_i_prev;
     /* What the companion state was when the current step's solve stamped it. Terminal currents
        are recovered after the step by re-stamping each device alone, and by then trap_i_prev and

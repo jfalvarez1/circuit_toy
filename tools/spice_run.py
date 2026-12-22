@@ -139,6 +139,11 @@ def analysis_tests(exe, path):
     quiet = "V1 out 0 SIN(0 3 1k) AC 0\nR1 out 0 1k\n"
     check("explicit zero AC drive", abs(ac(run(quiet, "ac", "10"))) < 1e-9)
     crystal = ("V1 in 0 AC 1\nX1 in out CRYSTAL 40 12.665147955m 20f 5p\nR1 out 0 1k\n")
+    # A reverse-biased varactor tunes the pole of an RC low-pass.
+    for bias, cap in [(0, 50e-12), (2.25, 25e-12), (6, 50e-12/3)]:
+        tank = (f"V1 in 0 DC {bias} AC 1\nR1 in out 1k\nD1 0 out VARACTOR\n")
+        f = 1/(2*math.pi*1000*cap)
+        check(f"varactor corner at {bias} V", abs(ac(run(tank, "ac", str(f))) - complex(.5, -.5)) < 1e-5)
     # At series resonance the motional arm reduces to 40 ohms. Cp is in parallel.
     admittance = 1/40 + 2j*math.pi*1e7*5e-12
     observed = ac(run(crystal, "ac", "1e7"))
@@ -228,6 +233,31 @@ def analysis_tests(exe, path):
                  "XU1 in out out REAL_OPAMP ISLEW=10u CCOMP=200p\n", "1e-4", "200", "out")
     check("current-limited slew", len(slew) == 8000 and .048 < slew[159] < .052 and
           .099 < slew[399] < .101)
+    # The peak of a falling step is its most negative excursion. A
+    # pulse returning to its starting level has no step overshoot.
+    for label, points, result in [
+            ("rising", "0 0 1u 6 2u 5", "20.0 % (peak"),
+            ("falling", "0 5 1u -1 2u 0", "20.0 % (min"),
+            ("return", "0 0 1u 5 2u 1u", "no step"),
+            ("ramp", "0 0 10u 5", "unsettled")]:
+        text = run(f"V1 out 0 PWL({points})\nR1 out 0 1k\n", "trace", "10e-6", "50")
+        check(f"step summary {label}", any(line.strip().startswith("out ") and result in line
+                                           for line in text.splitlines()))
+
+    # A complete reverse-bias excursion must recover the charge stored
+    # on the way up. Integrate the measured source current independently.
+    for name, part, c0, vj, m, swing in [
+            ("varactor", "D1 0 p VARACTOR", 50e-12, .75, .5, 6),
+            ("custom", "D1 0 p VARACTOR CJO=27p M=.33 VJ=1", 27e-12, 1, .33, 9),
+            ("NPN", "Q1 p 0 0 2N3904", 3.638e-12, .75, .33, 5),
+            ("PNP", "Q1 p 0 0 2N3906", 9.728e-12, .75, .33, -5)]:
+        deck = f"V1 p 0 PULSE(0 {swing} 10n 10n 10n 50n 200n)\n{part}\n"
+        amps = trace(deck, "100e-9", "50", "i(V1)")
+        q = c0*vj*((1+abs(swing)/vj)**(1-m)-1)/(1-m)
+        check(f"{name} stored charge", len(amps) == 2000 and
+              math.isclose(sum(amps[:1000])*50e-12, -math.copysign(q, swing), rel_tol=.0001))
+        check(f"{name} charge returned", len(amps) == 2000 and abs(sum(amps)*50e-12) < .0001*q)
+
     # With the body tied to the source, both full accumulation and
     # strong inversion at zero Vds charge the full oxide area. I = C*dV/dt.
     for bias, overlap in [(2, 0), (-1, 300e-12), (2, 300e-12)]:
@@ -237,6 +267,17 @@ def analysis_tests(exe, path):
         cgate = 1e-3 * (overlap + 3.9*8.854e-12*1e-6/20e-9)
         check(f"gate displacement {bias}V overlap={overlap:g}", len(current) == 2000 and
               math.isclose(current[399], -cgate*1e7, rel_tol=.001))
+
+    # At zero drain bias the depletion dip in Cgate spans phi and has
+    # area Cox*W*L*phi/4. A single step can cross the entire dip.
+    for sign, model in [(1, "NMOS"), (-1, "PMOS")]:
+        charge = 3.9*8.854e-12*1e-3*1e-6/10e-9 * (3 - .65/4)
+        for edge in ("10p", "10n"):
+            gate = (f"Vg g 0 PULSE({-sign} {2*sign} 2n {edge} {edge} 20n 100n)\n"
+                    f"M1 0 g 0 {model} W=1m L=1u VTO=.7 CGSO=0 CGDO=0\n")
+            current = trace(gate, "40e-9", "50", "i(Vg)")
+            check(f"{model} threshold sweep {edge}", len(current) == 2000 and
+                  math.isclose(sum(current[:900])*20e-12, -sign*charge, rel_tol=.0001))
 
     # A unity follower below the slew limit has 10-90% rise time ln(9)/(2*pi*GBW).
     follower = ("V1 in 0 PULSE(0 10m 1u 1n 1n 50u 100u)\n"
@@ -343,6 +384,9 @@ def cli_test(exe):
         ("invalid compensation", "X1 in out out REAL_OPAMP ISLEW=10u CCOMP=0\n", False),
         ("invalid charging current", "X1 in out out REAL_OPAMP ISLEW=-1u CCOMP=200p\n", False),
         ("invalid Early voltage", "Q1 c b 0 EM_2N3904 VAF=-10\n", False),
+        ("invalid grading", "D1 0 p VARACTOR M=1\n", False),
+        ("invalid potential", "D1 0 p VARACTOR VJ=0\n", False),
+        ("invalid capacitance", "D1 0 p VARACTOR CJO=-10p\n", False),
         ("zero gate oxide thickness", "M1 0 g 0 PMOS TOX=0\n", False),
         ("negative overlap", "M1 0 g 0 NMOS CGDO=-1p\n", False),
         ("missing ground", "R1 a b 1k\n", False),

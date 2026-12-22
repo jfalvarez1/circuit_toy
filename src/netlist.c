@@ -476,9 +476,24 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
             continue;
         }
         double bv = 5.1, rz = 7.0;
+        double cjo = 50e-12, vj = 0.75, grading = 0.5;
         if (kind == 'D' && model) {
             if (!_stricmp(model, "SCHOTTKY") || !_stricmp(model, "MBR1060")) ty = COMP_SCHOTTKY;
             if (!_stricmp(model, "1N4733A")) ty = COMP_ZENER;
+            if (!_stricmp(model, "VARACTOR")) {
+                ty = COMP_VARACTOR;
+                bool valid = true;
+                for (int k = 4; valid && k < nt; k += 2) {
+                    double *param = !_stricmp(tok[k], "CJO") ? &cjo : !_stricmp(tok[k], "VJ") ? &vj :
+                                    !_stricmp(tok[k], "M") ? &grading : NULL;
+                    valid = param && k + 1 < nt && nl_value(tok[k+1], param) && isfinite(*param);
+                }
+                if (!valid || cjo <= 0 || cjo > 1e-3 || vj <= 0 || grading < 0 || grading >= 1) {
+                    skipped++;
+                    if (!first_bad[0]) snprintf(first_bad, sizeof first_bad, "%s", tok[0]);
+                    continue;
+                }
+            }
             if (!_stricmp(model, "ZENER")) {
                 ty = COMP_ZENER;
                 bool valid = true;
@@ -718,7 +733,12 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                 break;
             case 'D':
                 if (!model) break;
-                if (ty == COMP_SCHOTTKY) {
+                if (ty == COMP_VARACTOR) {
+                    p->props.diode.cjo = cjo;
+                    p->props.diode.vj = vj;
+                    p->props.diode.grading = grading;
+                    p->varactor_cap = 0;
+                } else if (ty == COMP_SCHOTTKY) {
                     p->props.schottky.is = 3.17e-5;
                     p->props.schottky.n = 1.37;
                     p->props.schottky.ideal = false;
