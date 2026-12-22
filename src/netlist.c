@@ -167,6 +167,43 @@ static bool nl_unused_terminal(Circuit *c, const Node *n) {
     return true;
 }
 
+/* Only reason about rails whose voltage is explicit in the import. */
+static double nl_rail_voltage(Circuit *c, const Node *rail) {
+    if (!rail || !rail->name[0]) return NAN;
+    if (nl_is_ground(rail->name)) return 0;
+    for (int i = 0; i < c->num_components; i++) {
+        Component *p = c->components[i];
+        if (p->type != COMP_DC_VOLTAGE) continue;
+        Node *a = circuit_get_node(c, p->node_ids[0]), *b = circuit_get_node(c, p->node_ids[1]);
+        if (!a || !b) continue;
+        if (nl_is_ground(b->name) && !_stricmp(a->name, rail->name)) return p->props.dc_voltage.voltage;
+        if (nl_is_ground(a->name) && !_stricmp(b->name, rail->name)) return -p->props.dc_voltage.voltage;
+    }
+    return NAN;
+}
+
+/* A high-side PMOS normally has its source on the upper rail. A drain on
+   that rail can be intentional for reverse protection, so only flag a
+   complementary pair with the other end driving a low-side NMOS drain. */
+static bool nl_check_bridge(Circuit *c, Component *p, char *msg, size_t size) {
+    Node *d = circuit_get_node(c, p->node_ids[1]), *s = circuit_get_node(c, p->node_ids[2]);
+    double high = nl_rail_voltage(c, d);
+    if (!isfinite(high) || !s || !s->name[0] || isfinite(nl_rail_voltage(c, s))) return false;
+    for (int j = 0; j < c->num_components; j++) {
+        Component *n = c->components[j];
+        if (n->type != COMP_NMOS) continue;
+        Node *sw = circuit_get_node(c, n->node_ids[1]);
+        if (!sw || _stricmp(sw->name, s->name)) continue;
+        double low = nl_rail_voltage(c, circuit_get_node(c, n->node_ids[2]));
+        if (high > low) {
+            snprintf(msg, size, ", check PMOS %s: drain on upper rail %s, source at %s",
+                     p->label, d->name, s->name);
+            return true;
+        }
+    }
+    return false;
+}
+
 /* Warn on the first suspect connection without changing the written topology.
    Terminal IDs are still distinct here, so compare the imported net names. */
 static void nl_check_connections(Circuit *c, int first, char *msg, size_t size) {
@@ -174,6 +211,7 @@ static void nl_check_connections(Circuit *c, int first, char *msg, size_t size) 
         Component *p = c->components[i];
         bool driver = nl_voltage_driver(p->type);
         bool choke = p->type == COMP_INDUCTOR;
+        if (first == 0 && p->type == COMP_PMOS && nl_check_bridge(c, p, msg, size)) return;
         if (!driver && !choke && p->type != COMP_CRYSTAL) continue;
         Node *a = circuit_get_node(c, p->node_ids[0]), *b = circuit_get_node(c, p->node_ids[1]);
         if (!a || !b || !a->name[0] || !b->name[0]) continue;
@@ -328,6 +366,9 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                     ty = COMP_XOR_GATE; nnodes = 3; break;
                 }
                 if (nt == 5 && !_stricmp(tok[4], "SR_LATCH")) { ty = COMP_SR_LATCH; nnodes = 3; break; }
+                if (nt == 8 && !_stricmp(tok[7], "SHIFT_REGISTER")) {
+                    ty = COMP_SHIFT8; nnodes = 6; break;
+                }
                 if (nt == 7 && !_stricmp(tok[5], "SHIFT2") &&
                     nl_value(tok[6], &param) && isfinite(param) && param > 0) {
                     ty = COMP_SHIFT_REG; nnodes = 4; break;
@@ -347,6 +388,17 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                     nl_value(tok[5], &param) && isfinite(param) && param > 0 &&
                     nl_value(tok[6], &gain) && isfinite(gain) && gain > 0) {
                     ty = COMP_OPAMP; nnodes = 3; break;
+                }
+                if (nt == 9 && !_stricmp(tok[4], "REAL_OPAMP") &&
+                    !_stricmp(tok[5], "ISLEW") && !_stricmp(tok[7], "CCOMP")) {
+                    // Available charging current and dominant capacitance
+                    // set the slew limit. This is not input pin bias current.
+                    double current, cap;
+                    if (nl_value(tok[6], &current) && isfinite(current) && current > 0 &&
+                        nl_value(tok[8], &cap) && isfinite(cap) && cap > 0) {
+                        gain = current / cap * 1e-6;
+                        if (isfinite(gain) && gain > 0) { ty = COMP_OPAMP; nnodes = 3; break; }
+                    }
                 }
                 /* Optional series Rs, Ls, Cs and parallel holder Cp. Keep
                    the existing teaching crystal for the two-pin shorthand. */
@@ -396,6 +448,15 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         if (kind == 'M' && model && (strstr(model, "PMOS") || strstr(model, "pmos") || strstr(model, "9540")))
             ty = COMP_PMOS;
 
+        // Keep the named transistor's other parameters intact when the
+        // experiment specifies a forward Early voltage.
+        double early = 0;
+        if (kind == 'Q' && nt > 5 && !_stricmp(tok[5], "VAF") &&
+            (nt != 7 || !nl_value(tok[6], &early) || !(early > 0) || !isfinite(early))) {
+            skipped++;
+            if (!first_bad[0]) snprintf(first_bad, sizeof first_bad, "%s", tok[0]);
+            continue;
+        }
         double bv = 5.1, rz = 7.0;
         if (kind == 'D' && model) {
             if (!_stricmp(model, "SCHOTTKY") || !_stricmp(model, "MBR1060")) ty = COMP_SCHOTTKY;
@@ -484,10 +545,8 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
             p->props.crystal.cp = xtal[3];
         } else if (ty == COMP_OPAMP && !_stricmp(tok[4], "REAL_OPAMP")) {
             p->props.opamp.ideal = false;
-            if (nt == 7) {
-                p->props.opamp.gbw = param;
-                p->props.opamp.slew_rate = gain;  /* V/us */
-            }
+            if (nt == 7) p->props.opamp.gbw = param;
+            if (nt == 7 || nt == 9) p->props.opamp.slew_rate = gain;  /* V/us */
         } else if (ty == COMP_OPAMP && !_stricmp(tok[4], "OPAMP_5V")) {
             p->props.opamp.vmin = 0;
             p->props.opamp.vmax = 5;
@@ -670,6 +729,10 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                     p->props.bjt.bf = 200;
                     p->props.bjt.br = 3;
                     p->props.bjt.ideal = true;
+                }
+                if (kind == 'Q' && early > 0) {
+                    p->props.bjt.vaf = early;
+                    p->props.bjt.ideal = false;
                 }
                 if (kind != 'M') break;
                 /* W= and L= after the model, in either order, as every netlist writes them.

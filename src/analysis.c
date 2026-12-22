@@ -775,7 +775,8 @@ double analysis_measure_frequency(double *times, double *values, int count) {
 
     // Count rising zero crossings
     int crossings = 0;
-    double first_crossing = -1, last_crossing = -1;
+    double first_crossing = 0, second_crossing = 0, last_crossing = 0;
+    double min_period = DBL_MAX, max_period = 0;
 
     for (int i = 1; i < count; i++) {
         if (values[i-1] < midpoint && values[i] >= midpoint) {
@@ -784,8 +785,14 @@ double analysis_measure_frequency(double *times, double *values, int count) {
             double frac = (midpoint - values[i-1]) / (values[i] - values[i-1]);
             double crossing_time = times[i-1] + frac * (times[i] - times[i-1]);
 
-            if (first_crossing < 0) {
+            if (crossings == 0) {
                 first_crossing = crossing_time;
+            } else if (crossings == 1) {
+                second_crossing = crossing_time;
+            } else {
+                double period = crossing_time - last_crossing;
+                min_period = fmin(min_period, period);
+                max_period = fmax(max_period, period);
             }
             last_crossing = crossing_time;
             crossings++;
@@ -794,6 +801,14 @@ double analysis_measure_frequency(double *times, double *values, int count) {
 
     if (crossings < 2) return 0;
 
+    /* A charging transient can cross the mean long before ringing begins.
+       Exclude just that first gap when at least four subsequent periods
+       agree. Keep interior gaps, irregular clocks and short captures. */
+    if (crossings >= 6 && min_period > 0 && max_period <= 1.1 * min_period &&
+        second_crossing - first_crossing > 1.5 * max_period) {
+        first_crossing = second_crossing;
+        crossings--;
+    }
     // Frequency = (number of cycles) / (time span)
     double time_span = last_crossing - first_crossing;
     if (time_span <= 0) return 0;

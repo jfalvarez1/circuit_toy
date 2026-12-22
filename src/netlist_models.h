@@ -64,10 +64,6 @@ static const NetModel net_models[] = {
         "X@h @hi $3 @en 0 IDEAL_SWITCH\nX@l @lo $4 @en 0 IDEAL_SWITCH\n"
         "R@h @mid $3 30k\nR@l @mid $4 30k\n"
         "E@dif @dif 0 $3 $4 3\nX@rx $6 $5 $2 @dif SPDT_SWITCH\n"},
-    {"SHIFT_REGISTER", 6, /* 8-bit rising edge, active low select */
-        "X@clk $6 $3 @clk $4 SPDT_SWITCH\n"
-        "X@s1 $1 @clk @q1 @q2 SHIFT2 3.3\nX@s2 @q2 @clk @q3 @q4 SHIFT2 3.3\n"
-        "X@s3 @q4 @clk @q5 @q6 SHIFT2 3.3\nX@s4 @q6 @clk @q7 $2 SHIFT2 3.3\n"},
     {"LVDS_DRIVER", 5,
         "V@cm @cm $5 DC 1.2\nE@half @half $5 $4 $5 0.5\n"
         "G@tx $3 $2 $1 @half 0.00212121212\n"
@@ -211,31 +207,33 @@ static bool nl_expand_models(Circuit *c, const char *text, NetText *b, int *expa
                 NetWinding *w = nl_winding(coils, count, tok[0]);
                 if (w && w->uses) continue;
             }
+            /* Keep the user's MOSFET name ($0) in the drawing and warnings.
+               Only the added body diode and capacitance need private names. */
             if (kind == 'M' && n == 5 && !_stricmp(tok[4], "NMOS_10M")) {
                 /* About 10 milliohm at 12 V gate drive. */
                 ok = nl_expand_block(b,
-                    "M@power $1 $2 $3 NMOS W=80m L=1u LAMBDA=0.04 VTO=0.7 KP=110u\n"
+                    "$0 $1 $2 $3 NMOS W=80m L=1u LAMBDA=0.04 VTO=0.7 KP=110u\n"
                     "D@body $3 $1 DIODE\nC@oss $1 $3 100p\n", tok, prefix);
                 (*expanded)++;
                 continue;
             }
             if (kind == 'M' && n == 5 && !_stricmp(tok[4], "PMOS_20M")) {
                 ok = nl_expand_block(b,
-                    "M@pass $1 $2 $3 PMOS W=106m L=1u LAMBDA=0.04 VTO=0.7 KP=110u\n"
+                    "$0 $1 $2 $3 PMOS W=106m L=1u LAMBDA=0.04 VTO=0.7 KP=110u\n"
                     "D@body $1 $3 DIODE\n", tok, prefix);
                 (*expanded)++;
                 continue;
             }
             if (kind == 'M' && n == 5 && !_stricmp(tok[4], "POWER_NMOS")) {
                 ok = nl_expand_block(b,
-                    "M@power $1 $2 $3 NMOS W=10m L=1u LAMBDA=0.04 VTO=0.7 KP=110u\n"
+                    "$0 $1 $2 $3 NMOS W=10m L=1u LAMBDA=0.04 VTO=0.7 KP=110u\n"
                     "D@body $3 $1 DIODE\nC@oss $1 $3 100p\n", tok, prefix);
                 (*expanded)++;
                 continue;
             }
             if (kind == 'M' && n == 5 && !_stricmp(tok[4], "POWER_PMOS")) {
                 ok = nl_expand_block(b,
-                    "M@pass $1 $2 $3 PMOS W=1 L=1u LAMBDA=0.04 VTO=0.7 KP=110u\n"
+                    "$0 $1 $2 $3 PMOS W=1 L=1u LAMBDA=0.04 VTO=0.7 KP=110u\n"
                     "D@body $1 $3 DIODE\n", tok, prefix);
                 (*expanded)++;
                 continue;

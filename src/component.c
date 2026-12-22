@@ -1501,6 +1501,13 @@ static const ComponentTypeInfo component_info[COMP_TYPE_COUNT] = {
         }}
     },
 
+    [COMP_SHIFT8] = {
+        "8-bit Serial Shift Register", "U", 6,
+        {{ -60, -30, "D" }, { 60, -30, "Q" }, { -60, 0, "CLK" },
+         { -60, 30, "/CS" }, { 60, 0, "VCC" }, { 60, 30, "GND" }},
+        120, 100, {}
+    },
+
     [COMP_SHIFT_REG] = {
         "Shift Register", "SR", 4,
         {{ -40, -20, "DIN" }, { -40, 20, "CLK" }, { 40, -20, "Q0" }, { 40, 20, "Q1" }},
@@ -2043,6 +2050,7 @@ const char *component_search_keywords(ComponentType type) {
         case COMP_ARB_SOURCE:      return "arbitrary waveform table xy plot data";
         case COMP_DC_CURRENT: case COMP_AC_CURRENT: return "current source";
         case COMP_PULSE_CURRENT: return "current source pulsed load step";
+        case COMP_SHIFT8: return "spi serial shift register 8 bit daisy chain active low chip select";
         case COMP_GROUND:          return "ground gnd earth";
         case COMP_TRANSFORMER: case COMP_TRANSFORMER_CT: return "transformer xfmr coil";
         case COMP_TLINE:           return "transmission line power line tline";
@@ -2703,7 +2711,7 @@ static const char *const component_type_keys[COMP_TYPE_COUNT] = {
     [COMP_TOROID] = "toroid", [COMP_TLINE] = "tline", [COMP_DELAY_LINE] = "delay_line",
     [COMP_SOURCE_3PH] = "source_3ph", [COMP_LOAD_HP] = "load_hp", [COMP_ARB_SOURCE] = "arb_source",
     [COMP_MCU] = "mcu", [COMP_SPDT_DRIVEN] = "spdt_driven",
-    [COMP_PULSE_CURRENT] = "pulse_current",
+    [COMP_PULSE_CURRENT] = "pulse_current", [COMP_SHIFT8] = "shift8",
 };
 
 const char *component_type_key(ComponentType type) {
@@ -6258,6 +6266,15 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                     : v_high - V_out + v_low;
                 vector_add(b, n[out2]-1, G * other);
             }
+            break;
+        }
+
+        case COMP_SHIFT8: {
+            // The output draws from the chosen rail through a 10 ohm driver.
+            bool one = g_stamp_prev_step && comp->logic_state.outputs[7] == LOGIC_HIGH;
+            STAMP_CONDUCTANCE(n[1], n[one ? 4 : 5], 0.1);
+            for (int pin = 0; pin < 4; pin++)
+                if (pin != 1) STAMP_CONDUCTANCE(n[pin], n[5], 1e-12);
             break;
         }
 

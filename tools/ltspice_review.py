@@ -118,6 +118,11 @@ def translate(line):
     if model == "OPAMP_5V":
         a, b, out = p
         return [f"B{ref} {out} 0 V=limit(1e5*V({a},{b}),0,5)"]
+    if (len(pins) == 6 and pins[3] == "REAL_OPAMP" and
+            pins[4].startswith("ISLEW=") and pins[5].startswith("CCOMP=")):
+        a, b, out, _, current, cap = pins
+        # LTspice evaluates the I/C expression, including engineering suffixes.
+        return [f"X{ref} {a} {b} {out} ee_real params: sr={{{current[6:]}/{cap[6:]}/1e6}}"]
     if len(pins) == 6 and pins[3] == "REAL_OPAMP":
         a, b, out, _, bw, slew = pins
         return [f"X{ref} {a} {b} {out} ee_real params: bw={bw} sr={slew}"]
@@ -241,6 +246,13 @@ def direct_reference(path, nodes, duration, *, steps=None, frequencies=None, tem
         elif kind == "V" and not frequencies and p[-2] == "AC" and len(p) in (4, 6):
             offset = p[3] if len(p) == 6 else "0"
             body.append(f"{ref} {p[0]} {p[1]} SIN({offset} {p[-1]} 60) AC {p[-1]}")
+        elif kind == "Q" and len(p) == 5 and p[4].startswith("VAF="):
+            c, b, e, model, vaf = p
+            definition = re.search(rf"^\.model {re.escape(model)} (.+)\)$", MODELS, re.M)
+            if not definition:
+                raise ValueError(f"Unknown BJT model {model}")
+            params = re.sub(r" VAF=\S+", "", definition[1])
+            body.extend([f"{ref} {c} {b} {e} early{ref}", f".model early{ref} {params} {vaf})"])
         elif ref.upper() == "K":
             body.append("Kpair " + " ".join(p))
         else:

@@ -153,6 +153,11 @@ def measure(data, spec):
     if metric == "last":
         return float(y[-1])
     t = data["time"]
+    if metric == "envelope":
+        start_pp = np.ptp(y[t < .2*t[-1]])
+        if start_pp < 1e-12:
+            raise ValueError("Envelope ratio needs a nonzero initial swing")
+        return float(np.ptp(y[t > .8*t[-1]]) / start_pp)
     if metric == "edgepp":
         return float(np.ptp(y[t < 10e-9]))
     if metric == "cyclepp":
@@ -238,7 +243,7 @@ def run_experiment(name, mode, signals, args, folder, row, experiment):
     if signals[0] == "cold":
         signals.pop(0)
         source = ".option zero_inductors\n.option cold_start\n" + source
-    while signals[0].startswith(("without=", "pulse=", "set=")):
+    while signals[0].startswith(("without=", "pulse=", "set=", "vaf=", "slew=")):
         # A follow-up comparison requested by the exercise. Always measure
         # the original first, and only change the named test fixture here.
         if not experiment:
@@ -248,7 +253,18 @@ def run_experiment(name, mode, signals, args, folder, row, experiment):
         if option == "set" and ref[0].upper() in "RLC" and len(values) == 1:
             source = sweep_point(source, ref, values[0])
             continue
-        if option == "without" and ref.upper().startswith("C") and not values:
+        if option == "vaf" and not values:
+            # One shared model parameter for all the bipolar devices.
+            source, count = re.subn(r"^Q\S+ \S+ \S+ \S+ EM_\S+$",
+                                    lambda m: m[0] + " VAF=" + ref, source, flags=re.M)
+            if not count or count != len(re.findall(r"^Q", source, re.M)):
+                raise ValueError("Expected only course Ebers-Moll transistors")
+            continue
+        if option == "slew" and len(values) == 2:
+            source, count = re.subn(pattern + r"\S+ REAL_OPAMP$",
+                                    lambda m: m[0] + f" ISLEW={values[0]} CCOMP={values[1]}",
+                                    source, flags=re.M)
+        elif option == "without" and ref.upper().startswith("C") and not values:
             source, count = re.subn(pattern + r"\S+$", "", source, flags=re.M)
         elif option == "pulse" and ref.upper().startswith("V") and len(values) == 1:
             pulse = " ".join(values[0].split(","))
@@ -334,7 +350,11 @@ def run_experiment(name, mode, signals, args, folder, row, experiment):
                             else:
                                 x = np.array([data[n][f] for f in frequencies])
                             inputs.append(x)
-                        if signal.startswith("gamma:"):
+                        if signal.startswith("gain:"):
+                            if len(inputs) != 2 or np.any(abs(inputs[1]) < 1e-15):
+                                raise ValueError("AC gain needs a driven reference")
+                            z = inputs[0] / inputs[1]
+                        elif signal.startswith("gamma:"):
                             # Thevenin source resistance equals the reference impedance.
                             z = 2 * inputs[0] / inputs[1] - 1
                         else:
@@ -453,12 +473,13 @@ def report(rows, index, criteria, revision, *, examples=False):
         "Each pair gives **Circuit Toy / LTspice**. Voltages are in V, currents in A, times in s, frequency in Hz "
         "and temperature in °C. A negative supply current indicates delivery. Winding currents follow the listed "
         "terminal order. Two voltage nodes indicate subtraction. AC entries give magnitude, phase in degrees, "
-        "PSRR in dB for a 1 V supply perturbation, or dimensionless reflection magnitude (gamma). "
+        "PSRR in dB for a 1 V supply perturbation, gain as a voltage ratio, or dimensionless reflection magnitude (gamma). "
         "Noise is output spectral density in V/√Hz. Sweep settings appear in bold in test order.", "",
         "A decimal duration denotes a transient in seconds. A slash gives the integration step count "
         "(default 16,000). The measurements use the full window for mean, rms, pp, low and peak. "
         "The final half supplies avg and amp (half the range). Cycle and cyclepp use the last 24 µs. "
         "Ripple is peak-to-peak in the last 5% and edgepp covers the first 10 ns. "
+        "Envelope divides peak-to-peak swing in the last fifth of the capture by that in the first fifth. "
         "Onmin is the minimum current while PWM exceeds 90% of peak in the second half. "
         "Onavg and offavg are time-weighted means in the same half above 90% and below 10% of peak drive. "
         "Qmean uses base and emitter resistances in Ω to compute mean transistor power in W. "
@@ -500,14 +521,16 @@ def report(rows, index, criteria, revision, *, examples=False):
         "Nominal temperature is 25 °C. Circuit Toy uses a linearized AC solve at each bias point.",
         "- Some experiments specify initial charge or clock phase in the prose. The multiplexer starts at address zero, "
         "the peak detector resets at 750 µs and the integrators start discharged. The SPI clock starts at "
-        "25 ns as instructed, with the table’s 45 ns clock and 95 ns data periods. DC bias tests ignore "
+        "25 ns as instructed, with the table’s 45 ns clock and 95 ns data periods. An eight-bit stage samples on rising "
+        "edges while select is low and drives the stored bit through 10 Ω from its own rails. LTspice "
+        "uses eight flip-flops with feedback to hold data while deselected. DC bias tests ignore "
         "transient cold-start constraints. The zero-input oscillator tables "
         "are flat at exact equilibrium. The Colpitts tests start with discharged capacitors and zero inductor "
         "current. We preset C1 to 1 and 10 mV in the passive tanks (zero inductor current), C1 to 1 mV in "
         "the phase-shift test and C2 to 1 mV in the Wien test. Ringing can decay even at the predicted frequency.",
         "- Follow-up comparisons use disposable copies after the baseline. The SPI clock and data, amplifier load, "
         "bias resistor, probe drive and return inductance vary only in the indicated extra tests. The plan "
-        "specifies these with `pulse`, `without` and `set`. Cold starts constrain stored energy in Circuit Toy and "
+        "specifies these with `pulse`, `without` and `set`. Model comparisons use `vaf` and `slew`. Cold starts constrain stored energy in Circuit Toy and "
         "use UIC in LTspice. The two solvers can differ at the first instant.",
         "- The flyback table gives a coupling magnitude of 0.98 and lists two unpolarized windings. "
         "The figure explicitly calls for opposite dots. We use signed K = −0.98 in both solvers with the "
@@ -528,6 +551,10 @@ def report(rows, index, criteria, revision, *, examples=False):
         "- The probe uses trapezoidal integration and ideal lead inductance. We disable LTspice’s automatic "
         "inductor damping for this test. The fast runs also tighten its error tolerance. LTspice can shorten "
         "steps adaptively while Circuit Toy uses the specified fixed step.",
+        "- The differential pair follow-up sets forward Early voltage to 100 V on all four transistors. "
+        "The op-amp comparison assumes a 200 pF compensation capacitor so 100 µA reproduces the default "
+        "0.5 V/µs limit. Changing the available charging current sets the slew limit by I/C. Neither test "
+        "adds a supply path or measures quiescent current. The first runs use the original models.",
         "- The real amplifier uses 1 MHz gain-bandwidth and 0.5 V/µs slew. The two wideband BJT lessons "
         "explicitly specify external capacitance only. The pump uses 50 mΩ contacts, and normalized 1 V PWM "
         "drives a 1 mΩ switch at 0.5 V. LTspice uses Gear for stiff power stages, 1 pF convergence shunts "

@@ -104,16 +104,29 @@ Brcv rx g V=if(V(h,l)>0.8333333,0,V(vcc,g))
 .ends
 
 .subckt SHIFT_REGISTER d q clk cs vcc g
-Sh gated g cs 0 sp
-Sl gated clk 0 cs sn
-A1 d 0 gated 0 0 0 q1 0 DFLOP Vhigh=3.3 Ref=1.65 Td=0.1n
-A2 q1 0 gated 0 0 0 q2 0 DFLOP Vhigh=3.3 Ref=1.65 Td=0.1n
-A3 q2 0 gated 0 0 0 q3 0 DFLOP Vhigh=3.3 Ref=1.65 Td=0.1n
-A4 q3 0 gated 0 0 0 q4 0 DFLOP Vhigh=3.3 Ref=1.65 Td=0.1n
-A5 q4 0 gated 0 0 0 q5 0 DFLOP Vhigh=3.3 Ref=1.65 Td=0.1n
-A6 q5 0 gated 0 0 0 q6 0 DFLOP Vhigh=3.3 Ref=1.65 Td=0.1n
-A7 q6 0 gated 0 0 0 q7 0 DFLOP Vhigh=3.3 Ref=1.65 Td=0.1n
-A8 q7 0 gated 0 0 0 q 0 DFLOP Vhigh=3.3 Ref=1.65 Td=0.1n
+* Hold by recirculating each D input when deselected. Never gate the clock.
+Bclk clock 0 V=if(V(clk,g)>0.5*V(vcc,g),1,0)
+Breset reset 0 V=if(V(vcc,g)>0,0,1)
+Bd1 d1 0 V=if(V(cs,g)<0.5*V(vcc,g),if(V(d,g)>0.5*V(vcc,g),1,0),V(q1))
+A1 d1 0 clock 0 reset 0 q1 0 DFLOP Vhigh=1 Ref=0.5 Td=0.1n
+Bd2 d2 0 V=if(V(cs,g)<0.5*V(vcc,g),V(q1),V(q2))
+A2 d2 0 clock 0 reset 0 q2 0 DFLOP Vhigh=1 Ref=0.5 Td=0.1n
+Bd3 d3 0 V=if(V(cs,g)<0.5*V(vcc,g),V(q2),V(q3))
+A3 d3 0 clock 0 reset 0 q3 0 DFLOP Vhigh=1 Ref=0.5 Td=0.1n
+Bd4 d4 0 V=if(V(cs,g)<0.5*V(vcc,g),V(q3),V(q4))
+A4 d4 0 clock 0 reset 0 q4 0 DFLOP Vhigh=1 Ref=0.5 Td=0.1n
+Bd5 d5 0 V=if(V(cs,g)<0.5*V(vcc,g),V(q4),V(q5))
+A5 d5 0 clock 0 reset 0 q5 0 DFLOP Vhigh=1 Ref=0.5 Td=0.1n
+Bd6 d6 0 V=if(V(cs,g)<0.5*V(vcc,g),V(q5),V(q6))
+A6 d6 0 clock 0 reset 0 q6 0 DFLOP Vhigh=1 Ref=0.5 Td=0.1n
+Bd7 d7 0 V=if(V(cs,g)<0.5*V(vcc,g),V(q6),V(q7))
+A7 d7 0 clock 0 reset 0 q7 0 DFLOP Vhigh=1 Ref=0.5 Td=0.1n
+Bd8 d8 0 V=if(V(cs,g)<0.5*V(vcc,g),V(q7),V(q8))
+A8 d8 0 clock 0 reset 0 q8 0 DFLOP Vhigh=1 Ref=0.5 Td=0.1n
+Sdrive q vcc q8 0 srhigh
+Sreturn q g 0 q8 srlow
+.model srhigh SW(Ron=10 Roff=1T Vt=0.5)
+.model srlow SW(Ron=10 Roff=1T Vt=-0.5)
 .ends
 
 .subckt LVDS_DRIVER d p n vcc g

@@ -86,4 +86,4 @@ The [measurement key](EE_BEHAVIOR.md#reading-the-measurements) also applies here
 
 | Experiment | Result | Test and interpretation | Measurements |
 | --- | --- | --- | --- |
-| [m20l08](https://github.com/jfalvarez1/EE_Review/blob/6b3d6f62a83206d56b1e2820436516e2cb77d514/lessons/module-20/lesson-08.html)<br>`2e-6/8000` | Verified | Use the timing in the prose. Start the clock at 25 ns with a 50 ns period and alternate data every 50 ns. The first bit appears on edge 32 and select spans exactly 32 rising edges. | `rise:miso` 1.5754e-06 / 1.5751e-06<br>`pp:miso` 3.3 / 3.3<br>`clocks:clk,miso` 32 / 32<br>`selected:clk,cs` 32 / 32 |
+| [m20l08](https://github.com/jfalvarez1/EE_Review/blob/6b3d6f62a83206d56b1e2820436516e2cb77d514/lessons/module-20/lesson-08.html)<br>`2e-6/8000` | Verified | Use the timing in the prose. Start the clock at 25 ns with a 50 ns period and alternate data every 50 ns. The first bit appears on edge 32 and select spans exactly 32 rising edges. | `rise:miso` 1.5754e-06 / 1.5755e-06<br>`pp:miso` 3.3 / 3.3<br>`clocks:clk,miso` 32 / 32<br>`selected:clk,cs` 32 / 32 |

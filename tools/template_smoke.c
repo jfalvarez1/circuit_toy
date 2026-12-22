@@ -10355,8 +10355,22 @@ static int meas_test(void) {
         meas_check(mc->name, "f",    m.frequency,  mc->freq,     mc->tol_pct, 0.0,     &fails);
         meas_check(mc->name, "D",    m.duty_cycle, mc->duty_pct, mc->tol_pct, 0.0,     &fails);
     }
+    // A single long startup cycle followed by regular cycles. Keep the
+    // same gap if it occurs inside the train, including negative time bases.
+    for (int mode = 0; mode < 2; mode++) {
+        for (int i = 0; i < N; i++) {
+            ts[i] = (i - 2000) * 1e-9;
+            int phase = i % 200;
+            bool gap = mode ? (i >= 1000 && i < 1400) : (i >= 200 && i < 600);
+            vs[i] = !gap && phase >= 50 && phase < 150 ? 1 : 0;
+        }
+        double f = analysis_measure_frequency(ts, vs, N);
+        double expected = mode ? 5e6 * 17.0 / 19.0 : 5e6;
+        meas_check(mode ? "interior pause" : "startup pause", "f", f, expected, .01, 0, &fails);
+        checks++;
+    }
     printf("\nmeas-test: %d checks over %d synthetic waveforms, %d failed\n",
-           checks, (int)(sizeof meas_cases / sizeof meas_cases[0]), fails);
+           checks, (int)(sizeof meas_cases / sizeof meas_cases[0]) + 2, fails);
     return fails ? 1 : 0;
 }
 

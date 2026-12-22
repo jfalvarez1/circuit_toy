@@ -252,6 +252,7 @@ typedef enum {
        SPDT_SWITCH` in a netlist means. It shares the DPDT's properties. */
     COMP_SPDT_DRIVEN,       // Logic-driven SPDT changeover: C to NC below threshold, to NO above
     COMP_PULSE_CURRENT,     // I ... PULSE, positive current flows from + to -
+    COMP_SHIFT8,            // 8-bit serial shift register with active-low select and supply pins
 
     COMP_TYPE_COUNT
 } ComponentType;

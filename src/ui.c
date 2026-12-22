@@ -392,6 +392,7 @@ void ui_init(UIState *ui) {
     ADD_COMP(COMP_555_TIMER, "555");
     ADD_COMP(COMP_COUNTER, "Cntr");
     ADD_COMP(COMP_SHIFT_REG, "ShReg");
+    ADD_COMP(COMP_SHIFT8, "SPI 8");
     ADD_COMP(COMP_MUX_2TO1, "Mux");
     ADD_COMP(COMP_DECODER, "Decod");
     ADD_COMP(COMP_BCD_DECODER, "BCD");

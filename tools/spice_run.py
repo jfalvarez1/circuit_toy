@@ -170,6 +170,16 @@ def analysis_tests(exe, path):
           run("V1 in 0 DC 5\nL1 in out 10u\nR1 out IN 20m\nR2 out 0 5\n", "solve"))
     check("parallel source diagnostic", "parallel voltage sources" in
           run("V1 in 0 DC 0\nV2 0 IN AC 1\nR1 in 0 1k\n", "solve"))
+    bridge = ("V1 0 vdd DC -5\nV2 0 vss DC 5\nV3 gate 0 DC 5\n"
+              "M2 sw gate VSS NMOS\nR1 sw 0 1k\n")
+    check("reversed high-side PMOS", "drain on upper rail" in
+          run(bridge + "M1 VDD gate SW PMOS\n", "solve"))
+    check("expanded PMOS diagnostic retains name", "PMOS Mtop: drain on upper rail" in
+          run(bridge + "Mtop VDD gate SW POWER_PMOS\n", "solve"))
+    check("conventional high-side PMOS", "drain on upper rail" not in
+          run(bridge + "M1 SW gate vdd PMOS\n", "solve"))
+    check("single reverse protection PMOS", "drain on upper rail" not in
+          run("V1 in 0 DC 5\nM1 in 0 out PMOS\nR1 out 0 1k\n", "solve"))
     rl = run("I1 0 out AC 1m\nR1 out 0 1k\nL1 out 0 1\n", "ac", corner)
     check("AC current and parallel RL", abs(ac(rl) - complex(.5, .5)) < 1e-5)
     # The reverse-biased collector junction has less than its zero-bias Cjc.
@@ -202,6 +212,29 @@ def analysis_tests(exe, path):
         lines = output.split("time (s)")[1].split("\n\n")[0].splitlines()
         col = lines[0].split().index(signal) + 1
         return [float(s.split()[col]) for s in lines[1:] if s.strip()]
+
+    early = run("V1 rail 0 DC 10\nI1 0 b 10u\nR1 rail c 1k\nQ1 c b 0 EM_NPN VAF=100\n", "solve")
+    check("forward Early effect", 8.90 < volts(early, "c") < 8.93)
+    slew = trace("Vin in 0 PULSE(0 .1 1u 1n 1n 50u 100u)\n"
+                 "XU1 in out out REAL_OPAMP ISLEW=10u CCOMP=200p\n", "1e-4", "200", "out")
+    check("current-limited slew", len(slew) == 8000 and .048 < slew[159] < .052 and
+          .099 < slew[399] < .101)
+
+    # Selecting with CLK already high must not advance the register.
+    # The first selected rise is 3 us, the eighth is 17 us.
+    for supply in (3.3, 5):
+        register = (f"VCC rail 0 DC {supply}\nVclk clk 0 PULSE(0 {supply} 1u 1n 1n 1u 2u)\n"
+                    f"Vcs cs 0 PULSE({supply} 0 1.5u 1n 1n 20u 40u)\n"
+                    "X1 rail q clk cs rail 0 SHIFT_REGISTER\n")
+        q = trace(register, "2e-5", "200", "q")
+        check(f"selected shifts at {supply} V", len(q) == 8000 and max(q[:6700]) < .001 and
+              all(abs(v-supply) < .001 for v in q[6900:]))
+    cascade = ("VCC rail 0 DC 5\nVclk clk 0 PULSE(0 5 1u 1n 1n 1u 2u)\n"
+               "Vd data 0 PULSE(0 5 0 1n 1n 2u 100u)\n"
+               "X2 mid q clk 0 rail 0 SHIFT_REGISTER\nX1 data mid clk 0 rail 0 SHIFT_REGISTER\n")
+    q = trace(cascade, "4e-5", "200", "q")
+    check("reversed stage order and one-bit input", len(q) == 8000 and
+          max(q[:6100]) < .001 and min(q[6250:6550]) > 4.99 and max(q[6700:]) < .001)
 
     drawn = trace("V1 in 0 DC 5\nR1 in 0 1k\n", "1e-4", "100", "i(V1)")
     check("source current convention", math.isclose(drawn[-1], -.005, rel_tol=1e-5))
@@ -260,6 +293,9 @@ def cli_test(exe):
         ("invalid crystal capacitance", "X1 in 0 CRYSTAL 40 10m 0 5p\n", False),
         ("incomplete crystal", "X1 in 0 CRYSTAL 40 10m\n", False),
         ("invalid amplifier bandwidth", "X1 in out out REAL_OPAMP -1 0.5\n", False),
+        ("invalid compensation", "X1 in out out REAL_OPAMP ISLEW=10u CCOMP=0\n", False),
+        ("invalid charging current", "X1 in out out REAL_OPAMP ISLEW=-1u CCOMP=200p\n", False),
+        ("invalid Early voltage", "Q1 c b 0 EM_2N3904 VAF=-10\n", False),
         ("missing ground", "R1 a b 1k\n", False),
         ("overdriven diode", "V1 n 0 DC 2\nD1 n 0 1N4148\n", False),
         ("clamped BJT", "V1 b 0 DC 1.2\nV2 c 0 DC 0.1\nQ1 c b 0 NPN\n", False),

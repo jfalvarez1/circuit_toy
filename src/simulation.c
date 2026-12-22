@@ -456,6 +456,9 @@ void simulation_reset(Simulation *sim) {
                     comp->props.counter.wrapped = false;
                     logic_init_component(comp);
                     break;
+                case COMP_SHIFT8:
+                    logic_init_component(comp);
+                    break;
                 case COMP_SR_LATCH:
                 case COMP_SHIFT_REG:
                     comp->props.logic_gate.state = false;
@@ -733,6 +736,27 @@ static void stamp_neutral_plates(Circuit *c, Matrix *A) {
             if (b > 0) matrix_add(A, a-1, b-1, -w);
         }
     }
+}
+
+/* Sample the physical clock even when deselected. ANDing clock with
+   select would create an extra rising edge if CS falls while CLK is high.
+   Every stage sees the same solved pin voltages before the next stamp. */
+static void shift8_sample(Component *p, Circuit *circuit, Vector *solution, bool initial) {
+    double v[6];
+    for (int i = 0; i < 6; i++) {
+        int net = circuit->node_map[p->node_ids[i]];
+        v[i] = net > 0 ? vector_get(solution, net - 1) : 0;
+    }
+    LogicGateState *bits = &p->logic_state;
+    double threshold = (v[4] + v[5]) * 0.5;
+    bool high = v[2] >= threshold;
+    if (initial || v[4] <= v[5]) {
+        for (int i = 0; i < 8; i++) bits->outputs[i] = LOGIC_LOW;
+    } else if (high && bits->prev_inputs[2] == LOGIC_LOW && v[3] < threshold) {
+        for (int i = 7; i > 0; i--) bits->outputs[i] = bits->outputs[i-1];
+        bits->outputs[0] = v[0] >= threshold ? LOGIC_HIGH : LOGIC_LOW;
+    }
+    bits->prev_inputs[2] = high ? LOGIC_HIGH : LOGIC_LOW;
 }
 
 bool simulation_dc_analysis(Simulation *sim) {
@@ -1099,6 +1123,7 @@ bool simulation_dc_analysis(Simulation *sim) {
         if (circuit->components[i]->type == COMP_SPARK_GAP) circuit->components[i]->props.spark_gap.conducting = false;
         if (cc_->type == COMP_DELAY_LINE)
             cc_->props.delay_line.head = cc_->props.delay_line.count = 0;
+        if (cc_->type == COMP_SHIFT8) shift8_sample(cc_, circuit, solution, true);
         if (cc_->type == COMP_SR_LATCH || cc_->type == COMP_SHIFT_REG) {
             cc_->props.logic_gate.state = false;
             cc_->logic_state.outputs[1] = cc_->logic_state.prev_inputs[1] = LOGIC_LOW;
@@ -2028,6 +2053,7 @@ bool simulation_step(Simulation *sim) {
         // voltages, so an edge moves a bit one position regardless of component order.
         for (int i = 0; i < circuit->num_components; i++) {
             Component *comp = circuit->components[i];
+            if (comp->type == COMP_SHIFT8) shift8_sample(comp, circuit, sim->solution, false);
             if (comp->type == COMP_SHIFT_REG || comp->type == COMP_SR_LATCH || comp->type == COMP_VCO) {
                 int a = circuit->node_map[comp->node_ids[0]];
                 int b2 = circuit->node_map[comp->node_ids[comp->type == COMP_VCO ? 2 : 1]];

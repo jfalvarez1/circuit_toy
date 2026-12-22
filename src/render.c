@@ -1136,6 +1136,8 @@ float render_ui_scale(int device_h) {
     return s;
 }
 
+static void render_shift8(RenderContext *ctx, const Component *comp);
+
 void render_component(RenderContext *ctx, Component *comp) {
     if (!comp) return;
 
@@ -1768,6 +1770,9 @@ void render_component(RenderContext *ctx, Component *comp) {
         }
         case COMP_COUNTER:
             render_counter(ctx, comp->x, comp->y, comp->rotation, comp);
+            break;
+        case COMP_SHIFT8:
+            render_shift8(ctx, comp);
             break;
         case COMP_SHIFT_REG: {
             render_d_flipflop(ctx, comp->x, comp->y, comp->rotation);
@@ -4711,6 +4716,34 @@ void render_logic_output(RenderContext *ctx, float x, float y, int rotation, boo
             render_draw_circle(ctx, x, y, r);
         }
     }
+}
+
+static void render_shift8(RenderContext *ctx, const Component *comp) {
+    float x = comp->x, y = comp->y;
+    int r = comp->rotation;
+    for (int side = -1; side <= 1; side += 2) {
+        render_draw_line_rotated(ctx, x, y, side*45, -45, side*45, 45, r);
+        render_draw_line_rotated(ctx, x, y, -45, side*45, 45, side*45, r);
+        for (int dy = -30; dy <= 30; dy += 30)
+            render_draw_line_rotated(ctx, x, y, side*60, dy,
+                side < 0 && dy == 30 ? -53 : side*45, dy, r);
+    }
+    render_draw_circle_rotated(ctx, x, y, -49, 30, 4, r);
+    render_draw_line_rotated(ctx, x, y, -45, -5, -38, 0, r);
+    render_draw_line_rotated(ctx, x, y, -38, 0, -45, 5, r);
+    static const char *const names[] = {"D", "Q", "CK", "CS", "+", "-"};
+    int px = render_text_px(ctx, 1);
+    for (int i = 0; i < 6; i++) {
+        float dx, dy;
+        rotate_point(i == 0 || i == 2 || i == 3 ? -28 : 28,
+                     i < 2 ? -30 : i == 3 || i == 5 ? 30 : 0, r, &dx, &dy);
+        int sx, sy;
+        render_world_to_screen(ctx, x + dx, y + dy, &sx, &sy);
+        render_draw_text_small(ctx, names[i], sx - (int)strlen(names[i])*px/3, sy - px/2, COLOR_TEXT);
+    }
+    int sx, sy;
+    render_world_to_screen(ctx, x, y, &sx, &sy);
+    render_draw_text_small(ctx, "8", sx-px/3, sy-px/2, COLOR_ACCENT);
 }
 
 // D Flip-Flop
