@@ -11,10 +11,24 @@ static bool ac_supported(const Component *p) {
         case COMP_NMOS: case COMP_PMOS: case COMP_VCVS: case COMP_VCCS:
         case COMP_TRANSFORMER: case COMP_CRYSTAL: case COMP_VARACTOR: case COMP_DIODE:
             return true;
-        case COMP_CAPACITOR: return p->props.capacitor.ideal;
+        case COMP_CAPACITOR: return true;
         case COMP_OPAMP: return true;
         default: return false;
     }
+}
+
+/* Linearize dQ/dV at DC. ESR and ESL make the admittance nonlinear
+   in frequency. Its real part includes both dielectric leakage and ESR. */
+static bool capacitor_admittance(const Component *p, double omega, double *re, double *im) {
+    double cap = component_incremental_capacitance(p, p->cap_vc);
+    double r = fmax(0, p->props.capacitor.esr);
+    double x = omega * fmax(0, p->props.capacitor.esl) - 1/(omega * cap);
+    double z = hypot(r, x);
+    if (!(z > 0)) return false;
+    *re = (r/z)/z;
+    *im = -(x/z)/z;
+    if (p->props.capacitor.leakage > 0) *re += 1/p->props.capacitor.leakage;
+    return true;
 }
 
 static Vector *ac_point(Simulation *sim, double hz, int noise_node) {
@@ -31,6 +45,25 @@ static Vector *ac_point(Simulation *sim, double hz, int noise_node) {
         if (!ac_supported(p)) {
             fprintf(stderr, "Unsupported AC model: %s\n", p->label);
             goto done;
+        }
+        if (p->type == COMP_CAPACITOR && !p->props.capacitor.ideal) {
+            int port[] = {c->node_map[p->node_ids[0]]-1, c->node_map[p->node_ids[1]]-1};
+            double re, im;
+            if (!capacitor_admittance(p, omega, &re, &im)) {
+                fprintf(stderr, "Singular lossless series resonance at %s\n", p->label);
+                goto done;
+            }
+            for (int k = 0; k < 2; k++) {
+                int node = port[k], other = port[1-k];
+                if (node < 0) continue;
+                matrix_add(g, node, node, re);
+                matrix_add(dynamic, node, node, re + im);
+                if (other >= 0) {
+                    matrix_add(g, node, other, -re);
+                    matrix_add(dynamic, node, other, -re - im);
+                }
+            }
+            continue;
         }
         if (p->type == COMP_CRYSTAL) {
             /* The series arm has both omega and 1/omega terms. Stamp
@@ -116,20 +149,33 @@ done:
 
 /* Johnson noise only. Active parts determine the transfer, without
    additional device noise. Uncorrelated current variances add. */
-static double resistor_noise(Simulation *sim, Vector *v) {
+static double passive_noise(Simulation *sim, Vector *v, double hz) {
     Circuit *c = sim->circuit;
     int n = sim->solution_size;
     double variance = 0;
     for (int i = 0; i < c->num_components; i++) {
         Component *p = c->components[i];
-        if (p->type != COMP_RESISTOR) continue;
+        if (p->type == COMP_INDUCTOR && !p->props.inductor.ideal) {
+            /* Winding voltage noise enters the series branch equation. */
+            int j = c->num_matrix_nodes + p->voltage_var_idx;
+            double re = vector_get(v,j), im = vector_get(v,n+j);
+            variance += (re*re + im*im) * fmax(0, p->props.inductor.dcr);
+            continue;
+        }
+        double conductance;
+        if (p->type == COMP_CAPACITOR && !p->props.capacitor.ideal) {
+            double susceptance;
+            if (!capacitor_admittance(p, 2*M_PI*hz, &conductance, &susceptance)) return NAN;
+        } else if (p->type == COMP_RESISTOR) {
+            double r = p->props.resistor.resistance;
+            if (!p->props.resistor.ideal)
+                r *= 1 + 1e-6 * p->props.resistor.temp_coeff * (g_environment.temperature - 25);
+            conductance = 1 / fmax(r, .001);
+        } else continue;
         int a = c->node_map[p->node_ids[0]] - 1, b = c->node_map[p->node_ids[1]] - 1;
         double re = (a >= 0 ? vector_get(v,a) : 0) - (b >= 0 ? vector_get(v,b) : 0);
         double im = (a >= 0 ? vector_get(v,n+a) : 0) - (b >= 0 ? vector_get(v,n+b) : 0);
-        double r = p->props.resistor.resistance;
-        if (!p->props.resistor.ideal)
-            r *= 1 + 1e-6 * p->props.resistor.temp_coeff * (g_environment.temperature - 25);
-        variance += (re*re + im*im) / fmax(r, .001);
+        variance += (re*re + im*im) * conductance;
     }
     return sqrt(4 * 1.380649e-23 * (g_environment.temperature + 273.15) * variance);
 }
@@ -160,7 +206,7 @@ static int netlist_ac(const char *path, int count, char **freq, const char *nois
         Vector *v = ac_point(s, hz, noise_node);
         if (!v) goto done;
         if (noise_net) {
-            double density = resistor_noise(s, v);
+            double density = passive_noise(s, v, hz);
             vector_free(v);
             if (!isfinite(density)) goto done;
             printf("NOISE %.17g %s %.12g\n", hz, noise_net, density);

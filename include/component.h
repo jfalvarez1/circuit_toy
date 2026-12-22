@@ -89,6 +89,7 @@ typedef union {
         bool force_zero;        // Explicit zero initial voltage instead of free DC bias
         bool neutral_plates;    // Start isolated conductor at zero net charge
         bool trapezoidal;       // Optional lossless integration for high-Q networks
+        bool smooth_bias;       // Rounded knee, with the same half-capacitance voltage
     } capacitor;
 
     // Electrolytic Capacitor
@@ -107,10 +108,11 @@ typedef union {
         double current;         // Current (state variable)
         double dcr;             // DC resistance (Ohm), default: 0.1
         double r_parallel;      // Parallel resistance for core losses (Ohm), default: 1e6
-        double i_sat;           // Saturation current (A), default: 1.0
+        double i_sat;           // A at 30% loss of incremental L, zero disables saturation
         bool ideal;             // Ideal mode (no DCR, no saturation)
         bool zero_start;        // Force I(0) = 0 when precharging an LC tank
         bool trapezoidal;       // Same integration rule as the tank capacitor
+        double sat_floor;       // Fraction of L0 in deep saturation, 0 selects the generic curve
     } inductor;
 
     // Standard Diode
@@ -1094,10 +1096,12 @@ typedef struct {
     double G_leak;   // parallel leakage conductance (0 when ideal)
     double Geq;      // C / (theta dt): the ideal capacitor part alone
     double K;        // (1 - theta) / theta, 0 at the operating point
+    double vc;       // internal capacitor voltage at the trial terminal voltage
 } CapCompanion;
 
-// dt = step, trans = a previous step exists (transient); v_prev = terminal voltage last step
-CapCompanion component_cap_companion(const Component *comp, double dt, bool trans, double v_prev);
+double component_incremental_capacitance(const Component *comp, double bias);
+// v_prev and v_trial are the previous and trial terminal voltages, including series drops.
+CapCompanion component_cap_companion(const Component *comp, double dt, bool trans, double v_prev, double v_trial);
 double spark_gap_breakdown(const Component *comp);     // Volts, from props.spark_gap.gap_mm
 void tline_params(const Component *comp, double *R, double *L, double *C_end);   // lumped values from the per-mile data
 int component_aux_count(const Component *comp);        // number of MNA auxiliary (current) variables the component needs

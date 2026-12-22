@@ -161,6 +161,17 @@ def analysis_tests(exe, path):
     n = re.search(r"^NOISE \S+ out (\S+)", density, re.M)
     check("filtered Johnson noise", n and math.isclose(float(n[1]),
           math.sqrt(2*1.380649e-23*298.15*1000), rel_tol=1e-5))
+    # Passive one-port equilibrium noise must follow Re(Z) even when
+    # series and parallel losses contribute at different frequencies.
+    for hz in (1e3, 1e6):
+        w = 2*math.pi*hz
+        zc = 1/(1/200 + 1/(.05+1j*(w*2e-9-1/(w*1e-6))))
+        for part, z in [("C1 out 0 1u ESR=.05 ESL=2n RPAR=200", zc),
+                        ("L1 out 0 10u DCR=.43 ISAT=1.5", .43+1j*w*10e-6)]:
+            noise = run(part + "\n", "noise", "out", str(hz))
+            n = re.search(r"^NOISE \S+ out (\S+)", noise, re.M)
+            check(f"loss noise {part[:2]} at {hz}", n and math.isclose(float(n[1]),
+                  math.sqrt(4*1.380649e-23*298.15*z.real), rel_tol=1e-6))
     follower = ("V1 in 0 AC 1\nX1 in fb out REAL_OPAMP\nR1 out fb 9k\n"
                 "R2 fb 0 1k\nC1 out 0 100p\n")
     check("capacitive load beyond the amplifier pole",
@@ -278,6 +289,44 @@ def analysis_tests(exe, path):
         lines = output.split("time (s)")[1].split("\n\n")[0].splitlines()
         col = lines[0].split().index(signal) + 1
         return [float(s.split()[col]) for s in lines[1:] if s.strip()]
+
+    # A voltage step in one fixed time interval exposes freezing C at
+    # the previous bias. After settling the integrated source current
+    # must equal the full change of charge, including a zero crossing.
+    for mode, q in [("", 4*math.log(3)),
+                    (" BIAS=SMOOTH", .8 + 3.6*math.sqrt(.8)*math.atan(2/math.sqrt(.8)))]:
+        for loss in ("", " ESR=50m ESL=10n"):
+            cap = (".option fixed_step\nVs out 0 PWL(0 -4 100u -4 101u 4 1m 4)\n"
+                   f"C1 out 0 1u VHALF=2{mode}{loss}\n")
+            amps = trace(cap, ".002", "50", "i(Vs)")
+            check("ceramic charge" + mode + loss,
+                  len(amps) == 2000 and abs(-sum(amps) - q) < 1e-5)
+        # The DC-bias parameter refers to the differential value at bias.
+        biased = ("V1 rail 0 DC 2 AC 1\nR1 rail out 1k\n"
+                  f"C1 out 0 2u VHALF=2{mode}\n")
+        check("half capacitance" + mode, abs(ac(run(biased, "ac", corner)) - (.5-.5j)) < 1e-6)
+    for hz in (1e5, 2e6, 10e6):
+        w = 2*math.pi*hz
+        z = .004 + 1j*(w*.7e-9 - 1/(w*8.2e-6))
+        filt = "V1 in 0 AC 1\nC1 in out 8.2u ESR=4m ESL=.7n RPAR=200\nR1 out 0 1\n"
+        y = 1/z + .005
+        check(f"series resonance {hz}", abs(ac(run(filt, "ac", str(hz))) - y/(1+y)) < 1e-7)
+    for bias, relative in [(0, 1), (1.5, .7), (-1.5, .7), (3, .4)]:
+        coil = f"I1 0 out DC {bias} AC 1\nL1 out 0 10u DCR=430m ISAT=1.5\n"
+        expected = .43 + 1j*2*math.pi*relative
+        check(f"incremental L at {bias} A", abs(ac(run(coil, "ac", "100000")) - expected) < 1e-6)
+    for amps, relative in [(0, 1), (5.8, .9), (9.5, .8), (13.4, .7)]:
+        coil = f"I1 0 out DC {amps} AC 1\nL1 out 0 XAL1080-103\n"
+        z = ac(run(coil, "ac", "100000"))
+        check(f"XAL1080 biased winding {amps}", abs(z.real-.0107) < 1e-6
+              and abs(z.imag/(2*math.pi)-relative) < .01)
+    soft = "V1 in 0 DC 5.8 AC 1\nR1 in out 1k\nC1 out 0 X5R_soft\n"
+    check("soft X5R preset", abs(ac(run(soft, "ac", str(1/(2*math.pi*.0041)))) - (.5-.5j)) < 2e-5)
+    coil = (".option fixed_step\nI1 0 out PULSE(-2 2 100u 1u 1u 4m 10m)\n"
+            "L1 out 0 10u ISAT=1\n")
+    volts_l = trace(coil, ".002", "50", "out")
+    flux = 10*(.4 + 1.8*math.sqrt(2)*math.atan(math.sqrt(2)))
+    check("winding flux on reversal", len(volts_l) == 2000 and abs(sum(volts_l)-flux) < .001)
 
     # Isolate stored diode charge by overriding the three terminal
     # capacitances. A 0.2 V/ns ramp through 2 ohms gives ~100 A/us.
@@ -591,6 +640,11 @@ def cli_test(exe):
         ("neutral DAC", ".option neutral_plates\nV1 ref 0 DC 3\n"
          "C1 ref top 2p\nC2 top 0 1p\nXcmp top ref out OPAMP\n", True),
         ("explicit zero charge", "C1 n 0 10u IC=0\nI1 n 0 DC 1m\n", True),
+        ("zero charge with ESR", "C1 n 0 10u ESR=5m IC=0 VHALF=2\nI1 n 0 DC 1m\n", True),
+        ("invalid saturation", "L1 n 0 1m ISAT=-1\n", False),
+        ("invalid half bias", "C1 n 0 1u VHALF=nan\n", False),
+        ("incomplete bias curve", "C1 n 0 1u BIAS=SMOOTH\n", False),
+        ("conflicting ESR", "C1 n 0 1u RSER=1 ESR=2\n", False),
         ("coupled forward reference", "K1 l1 L2 0.9\nV1 input 0 DC 1\nR1 input a 100\n"
          "L1 a 0 1m\nL2 b 0 2m\nR2 b 0 20\n", True),
         ("reused winding", "K1 L1 L2 0.8\nK2 L2 L3 0.7\n"
@@ -658,8 +712,11 @@ def cli_test(exe):
             row = classify(output, result.returncode)
             ok = ((row["status"] == "solution") == accepted and
                   (result.returncode == 0) == accepted)
+            if accepted:
+                ok = ok and not row["skipped"]
             expected = {"two isolated drivers": {"out1": .5, "out2": 1.0},
-                        "neutral DAC": {"top": 2}, "explicit zero charge": {"n": 0}}
+                        "neutral DAC": {"top": 2}, "explicit zero charge": {"n": 0},
+                        "zero charge with ESR": {"n": 0}}
             if accepted and name in expected:
                 for net, value in expected[name].items():
                     v = re.search(r"^\s+" + net + r"\s+(\S+) V", output, re.M)

@@ -849,9 +849,12 @@ what is being left out:
   capacitor is, `+Ieq` at the anode; written the other way round it injects the charge instead of
   remembering it, and every conservation check in the suite still passes, because a terminal
   current is read back out of the same stamp that produced it.
-- **Capacitor** - ESR, ESL and leakage resistance, all in the solve: ESR puts the current square
-  straight onto the ripple, ESL sharpens the edges, leakage bleeds the charge away.
-- **Inductor** - winding resistance (DCR), saturation current.
+- **Capacitor** - ESR, ESL and leakage resistance affect ripple and settling. The solver
+  integrates charge as voltage changes. **Bias 1/2** sets the voltage where the incremental
+  capacitance falls to half its zero-bias value. Set it to zero for a constant capacitance.
+- **Inductor** - winding resistance (DCR) and current-dependent inductance. Set **I_sat**
+  to the current where incremental inductance drops by 30%. Zero disables saturation.
+  The solver integrates flux through positive and negative current swings.
 - **Source** - internal series resistance, so the terminal voltage sags with the load.
 - **Diode** - Shockley by default; ideal mode is the switch-behind-a-0.7 V-battery model.
 - **Op-amp** - open-loop gain, gain-bandwidth product, slew rate and rails. The GBW pole and the
@@ -906,9 +909,23 @@ Pick a device from the **Part** row to load its model and label the symbol on th
 | **MOSFETs** | 2N7000, 2N7002, IRF540N, IRLZ44N, BS250, IRF9540N |
 | **BJTs** | 2N3904, BC547B, 2N3906 |
 | **Diodes** | 1N4148, 1N4001, 1N4733A (5.1 V zener) |
-| **Capacitors** | X5R 10uF, C0G 10nF, Alu 100uF |
+| **Capacitors** | X5R 10uF, X5R soft, C0G 10nF, Alu 100uF |
+| **Inductors** | Power 10uH, XAL1080-103 |
 | **Op-amps** | LM358, LM741, TL072, MCP6001 |
 | **Regulators** | LM317, LM7805, TL431 |
+
+**X5R soft** represents a nominal 10 µF ceramic with 8.2 µF effective at zero bias and
+half that at 5.8 V. **Power 10uH** models a small winding with 430 mΩ DCR and a 1.5 A
+saturation current. The [Coilcraft XAL1080-103](https://www.coilcraft.com/en-us/products/power/high-voltage-inductors/xal/xal1080/xal1080-103/)
+preset uses typical 25 °C winding resistance and an approximate fit to the published
+inductance drop currents. These compact models omit hysteresis, frequency-dependent
+losses and self-heating. Use the inductor models below self-resonance.
+
+In a netlist, use an underscore for a space in a preset name, as in `C1 rail 0 X5R_soft`
+or `L1 sw out Power_10uH`. To specify values directly, use `C1 rail 0 8.2u VHALF=5.8 BIAS=SMOOTH ESR=4m ESL=.7n RPAR=100Meg`
+or `L1 sw out 10u DCR=.43 ISAT=1.5`. Omit `BIAS=SMOOTH` for the original reciprocal
+bias curve. Omitted parasitics are disabled. AC analysis uses the slope at the DC
+operating point. Noise analysis includes thermal noise from ESR, leakage and DCR.
 
 The named MOSFETs match the typical data sheet capacitances at 1 MHz, zero gate bias and a drain bias of 25 V in magnitude. The sources are [onsemi 2N7000 and 2N7002](https://www.onsemi.com/pdf/datasheet/nds7002a-d.pdf#page=3), [Vishay BS250](https://www.alldatasheet.com/html-pdf/86995/VISHAY/BS250/363/2/BS250.html), [IRF540N](https://www.infineon.com/assets/row/public/documents/24/49/infineon-irf540n-datasheet-en.pdf#page=2), [IRLZ44N](https://www.infineon.com/assets/row/public/documents/24/49/infineon-irlz44n-datasheet-en.pdf#page=2) and [IRF9540N](https://www.infineon.com/assets/row/public/documents/24/49/infineon-irf9540n-datasheet-en.pdf#page=2).
 

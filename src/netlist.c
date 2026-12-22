@@ -331,6 +331,64 @@ static void nl_check_connections(Circuit *c, int first, char *msg, size_t size) 
     }
 }
 
+/* Import only the parasitics the deck actually specifies. Editing a
+   fresh part in the GUI starts with typical values instead. */
+static bool nl_passive(Component *p, char **tok, int nt) {
+    bool cap = p->type == COMP_CAPACITOR;
+    if (nt == 4 && !isdigit((unsigned char)tok[3][0])) {
+        /* Underscores let a Part name occupy a single field. */
+        char name[sizeof p->part];
+        if (strlen(tok[3]) < sizeof name) {
+            snprintf(name, sizeof name, "%s", tok[3]);
+            for (char *s = name; *s; ++s) if (*s == '_') *s = ' ';
+            if (component_apply_part(p, name)) return true;
+        }
+    }
+    double value, series = -1, esl = -1, leak = -1, half = -1, sat = -1;
+    bool ic = false, smooth = false;
+    if (nt < 4 || nt % 2 || !nl_value(tok[3], &value) || !isfinite(value) || value <= 0)
+        return false;
+    if (cap) p->props.capacitor.capacitance = value;
+    else p->props.inductor.inductance = value;
+    for (int j = 4; j < nt; j += 2) {
+        const char *key = tok[j], *arg = tok[j+1];
+        if (cap && !_stricmp(key, "BIAS") && !_stricmp(arg, "SMOOTH") && !smooth) {
+            smooth = true;
+            continue;
+        }
+        if (!nl_value(arg, &value) || !isfinite(value)) return false;
+        if (cap && !_stricmp(key, "IC") && !ic) {
+            ic = true;
+            p->props.capacitor.voltage = value;
+            p->props.capacitor.force_zero = value == 0;
+            continue;
+        }
+        if (value < 0) return false;
+        double *field = NULL;
+        if (!_stricmp(key, "RSER") || !_stricmp(key, cap ? "ESR" : "DCR")) field = &series;
+        else if (cap && (!_stricmp(key, "ESL") || !_stricmp(key, "LSER"))) field = &esl;
+        else if (cap && !_stricmp(key, "RPAR") && value > 0) field = &leak;
+        else if (cap && !_stricmp(key, "VHALF")) field = &half;
+        else if (!cap && !_stricmp(key, "ISAT")) field = &sat;
+        if (!field || *field >= 0) return false;
+        *field = value;
+    }
+    if (smooth && !(half > 0)) return false;
+    if (cap && (series >= 0 || esl >= 0 || leak >= 0 || half >= 0)) {
+        p->props.capacitor.ideal = false;
+        p->props.capacitor.esr = fmax(0, series);
+        p->props.capacitor.esl = fmax(0, esl);
+        p->props.capacitor.leakage = fmax(0, leak);
+        p->props.capacitor.v_half = fmax(0, half);
+        p->props.capacitor.smooth_bias = smooth;
+    } else if (!cap && (series >= 0 || sat >= 0)) {
+        p->props.inductor.ideal = false;
+        p->props.inductor.dcr = fmax(0, series);
+        p->props.inductor.i_sat = fmax(0, sat);
+    }
+    return true;
+}
+
 /* With zero initial winding currents an LC startup is an energy-decay
    experiment. Numerical damping accumulates over thousands of cycles.
    Restrict automatic trapezoidal integration to autonomous RLC and BJT
@@ -687,14 +745,14 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
             ty = COMP_PULSE_CURRENT;
         }
 
-        if (kind == 'C' && nt > 4 && !_stricmp(tok[4], "IC") &&
-            (nt != 6 || !nl_value(tok[5], &param) || !isfinite(param))) {
+        Component *p = component_create(ty, px, py);
+        if (!p) { skipped++; continue; }
+        if ((kind == 'C' || kind == 'L') && !nl_passive(p, tok, nt)) {
+            component_free(p);
             skipped++;
             if (!first_bad[0]) snprintf(first_bad, sizeof first_bad, "%s", tok[0]);
             continue;
         }
-        Component *p = component_create(ty, px, py);
-        if (!p) { skipped++; continue; }
         if (circuit_add_component(circuit, p) < 0) { component_free(p); skipped++; continue; }
         snprintf(p->label, sizeof p->label, "%s", tok[0]);
 
@@ -737,9 +795,6 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         } else if (ty == COMP_VCO) {
             p->props.ac_voltage.frequency = param;
             p->props.ac_voltage.hz_per_volt = gain;
-        } else if (ty == COMP_CAPACITOR) {
-            p->props.capacitor.voltage = param;
-            p->props.capacitor.force_zero = nt == 6 && !_stricmp(tok[4], "IC") && param == 0;
         }
         if (open_drain || power_switch) {
             p->props.analog_switch.r_on = open_drain ? 10.0 : 1e-3;
@@ -791,7 +846,6 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                 if (nl_value(model, &v)) p->props.resistor.resistance = v;
                 p->props.resistor.power_rating = 1e9;   /* a written-down circuit has no package */
                 break;
-            case 'C': if (nl_value(model, &v)) p->props.capacitor.capacitance = v; break;
             case 'T': {
                 /* Z0 then the ONE-WAY delay. Both are required: a line with a default impedance
                    would answer a reflection question with a number the caller never supplied,
@@ -813,7 +867,6 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                 p->props.delay_line.ideal = true;
                 break;
             }
-            case 'L': if (nl_value(model, &v)) p->props.inductor.inductance = v; break;
             case 'I': {
                 /* The same forms V takes, and it should have taken them all along.
                  *

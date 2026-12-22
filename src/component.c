@@ -197,8 +197,9 @@ static const ComponentTypeInfo component_info[COMP_TYPE_COUNT] = {
             .current = 0.0,
             .dcr = 0.1,             // 100 mOhm DC resistance
             .r_parallel = 1e6,      // Core loss resistance
-            .i_sat = 1.0,           // 1A saturation current
-            .ideal = true
+            .i_sat = 0.0,           // DCR alone unless a saturation current is specified
+            .ideal = true,
+            .sat_floor = 0.1
         }}
     },
 
@@ -2237,7 +2238,34 @@ static void part_x5r_10u(Component *c) {
     c->props.capacitor.esl = 0.5e-9;
     c->props.capacitor.leakage = 1e8;
     c->props.capacitor.v_half = 2.0;          /* down to half its value near 2 V of bias */
+    c->props.capacitor.smooth_bias = false;
     c->props.capacitor.ideal = false;
+}
+/* Representative small-signal values. These compact presets have no
+   frequency-dependent loss or temperature model. */
+static void part_x5r_soft(Component *c) {
+    part_x5r_10u(c);
+    c->props.capacitor.capacitance = 8.2e-6;
+    c->props.capacitor.esr = 4e-3;
+    c->props.capacitor.esl = 0.7e-9;
+    c->props.capacitor.v_half = 5.8;
+    c->props.capacitor.smooth_bias = true;
+}
+static void part_power_10u(Component *c) {
+    c->props.inductor.inductance = 10e-6;
+    c->props.inductor.dcr = 0.43;
+    c->props.inductor.i_sat = 1.5;
+    c->props.inductor.sat_floor = 0.1;
+    c->props.inductor.ideal = false;
+}
+static void part_xal1080_103(Component *c) {
+    /* Coilcraft XAL1080-103MED, typical DCR at 25 C. Shape chosen
+       from the 20% and 30% incremental inductance drop currents. */
+    c->props.inductor.inductance = 10e-6;
+    c->props.inductor.dcr = 10.7e-3;
+    c->props.inductor.i_sat = 13.4;
+    c->props.inductor.sat_floor = 0.4;
+    c->props.inductor.ideal = false;
 }
 static void part_c0g_10n(Component *c) {
     c->props.capacitor.capacitance = 10e-9;   /* 10 nF C0G/NP0: class I, no bias loss */
@@ -2245,6 +2273,7 @@ static void part_c0g_10n(Component *c) {
     c->props.capacitor.esl = 0.4e-9;
     c->props.capacitor.leakage = 1e10;
     c->props.capacitor.v_half = 0.0;
+    c->props.capacitor.smooth_bias = false;
     c->props.capacitor.ideal = false;
 }
 static void part_alum_100u(Component *c) {
@@ -2386,6 +2415,9 @@ static const PartModel g_parts[] = {
     { "1N4733A", COMP_ZENER,   "5.1 V 1 W zener, Z_ZT 7 ohm at 49 mA",                        part_1n4733a },
     { "X5R 10uF", COMP_CAPACITOR, "10 uF 6.3 V X5R: 5 mohm ESR, and half its value at 2 V bias", part_x5r_10u },
     { "C0G 10nF", COMP_CAPACITOR, "10 nF C0G/NP0: class I, no capacitance lost to DC bias",      part_c0g_10n },
+    { "X5R soft", COMP_CAPACITOR, "10 uF nominal, 8.2 uF effective at zero bias, half at 5.8 V", part_x5r_soft },
+    { "Power 10uH", COMP_INDUCTOR, "10 uH, 430 mohm winding, 30% inductance loss at 1.5 A",       part_power_10u },
+    { "XAL1080-103", COMP_INDUCTOR, "10 uH, 10.7 mohm winding, 30% inductance loss at 13.4 A", part_xal1080_103 },
     { "Alu 100uF", COMP_CAPACITOR_ELEC, "100 uF 25 V aluminium, ESR 0.5 ohm",                    part_alum_100u },
     { "LM358",   COMP_OPAMP,   "0 to 5 V, 700 kHz, 0.3 V/us, V_os 3 mV, I_B -20 nA",         part_lm358 },
     { "LM741",   COMP_OPAMP,   "the classic, 1 MHz, 0.5 V/us, V_os 1 mV, I_B 80 nA",          part_lm741 },
@@ -3132,6 +3164,14 @@ void component_adopt_props(Component *comp, const ComponentProps *p) {
         count = comp->props.delay_line.count;
     }
     comp->props = *p;
+    if (comp->type == COMP_INDUCTOR && !(comp->props.inductor.sat_floor > 0 &&
+                                        comp->props.inductor.sat_floor < 0.7)) {
+        /* Older files had no saturation curve. Their untouched 1 A
+           placeholder must not saturate a DCR-only winding on reload.
+           New files carry a positive floor even for an explicit 1 A. */
+        if (comp->props.inductor.i_sat == 1.0) comp->props.inductor.i_sat = 0;
+        comp->props.inductor.sat_floor = 0.1;
+    }
     if (comp->type == COMP_VARACTOR) {
         /* Older files have Cjo but no junction potential or grading.
            A valid Vj distinguishes an intentional m=0 from those files. */
@@ -3828,6 +3868,38 @@ static double pn_limit(double vnew, double vold, double vt, double is) {
     return vnew;
 }
 
+/* A smooth incremental storage curve and its integral. A positive floor
+   keeps the tangent positive even far beyond the useful operating range.
+   Subtract angles with atan2 so a small ripple on a large DC bias keeps
+   its precision and a reversal through zero stays on the right branch. */
+static double storage_slope(double x, double knee, double base) {
+    double t = x / knee;
+    return base + (1 - base) / (1 + t*t);
+}
+
+static double storage_change(double x, double prev, double knee, double base) {
+    return base * (x - prev) + (1 - base) * knee * atan2(knee * (x - prev), knee*knee + x*prev);
+}
+
+double component_incremental_capacitance(const Component *comp, double bias) {
+    double c = comp->props.capacitor.capacitance, h = comp->props.capacitor.v_half;
+    if (comp->props.capacitor.ideal || !(h > 0)) return c;
+    if (comp->props.capacitor.smooth_bias) return c * storage_slope(bias, sqrt(0.8) * h, 0.1);
+    return c / (1 + fabs(bias) / h);
+}
+
+/* Integrate differential capacitance between the two internal voltages.
+   The reciprocal model has Q = C0 h sign(v) log(1 + |v|/h). */
+static double ceramic_delta_q(const Component *comp, double v, double prev) {
+    double c = comp->props.capacitor.capacitance, h = comp->props.capacitor.v_half;
+    if (comp->props.capacitor.smooth_bias)
+        return c * storage_change(v, prev, sqrt(0.8) * h, 0.1);
+    double a = fabs(v), b = fabs(prev);
+    if ((v < 0) != (prev < 0))
+        return copysign(c * h * (log1p(a/h) + log1p(b/h)), v - prev);
+    return copysign(c * h * log1p(fabs(v-prev)/(h + fmin(a,b))), v - prev);
+}
+
 /* Capacitor branch companion: theta-method C, plus ESR / ESL / leakage when the part is
    not in ideal mode. Derivation (i = terminal 0 -> 1, K = (1-theta)/theta):
 
@@ -3838,23 +3910,13 @@ static double pn_limit(double vnew, double vold, double vt, double is) {
 
    At the operating point there is no history, so K = 0 and v_C,prev is the terminal voltage:
    the expression collapses to the plain companion. */
-CapCompanion component_cap_companion(const Component *comp, double dt, bool trans, double v_prev) {
-    CapCompanion cc = { 0, 0, 0, 0, 0 };
+CapCompanion component_cap_companion(const Component *comp, double dt, bool trans, double v_prev, double v_trial) {
+    CapCompanion cc = {0};
     if (!comp || dt <= 0) return cc;
     double C = (comp->type == COMP_CAPACITOR)   ? comp->props.capacitor.capacitance :
                (comp->type == COMP_TOROID)      ? toroid_capacitance(comp)
                                                 : comp->props.capacitor_elec.capacitance;
     if (C <= 0) return cc;
-    /* DC bias. A class-II ceramic (X5R, X7R) loses capacitance as the voltage across it rises -
-       a 10 uF 6.3 V part can be down to a third of its marked value at 5 V, which is why a rail
-       decoupled with "22 uF" can ripple like 6 uF. The one parameter is the bias at which it has
-       halved. This is the effective capacitance at the operating point rather than a proper
-       Q(V) integration, so it is a teaching model, not a charge-conserving one; class-I parts
-       (C0G/NP0) leave v_half at 0 and are unaffected, as they are in life. */
-    if (comp->type == COMP_CAPACITOR && !comp->props.capacitor.ideal && comp->props.capacitor.v_half > 0) {
-        double vb = fabs(comp->cap_vc);
-        C = C / (1.0 + vb / comp->props.capacitor.v_half);
-    }
     const double THETA = comp->type == COMP_CAPACITOR && comp->props.capacitor.trapezoidal ? 0.5 : 0.6;
     cc.Geq = trans ? C / (THETA * dt) : C / dt;
     cc.K   = trans ? (1.0 - THETA) / THETA : 0.0;
@@ -3885,12 +3947,41 @@ CapCompanion component_cap_companion(const Component *comp, double dt, bool tran
     double st_vc = g_stamp_read_only ? comp->cap_vc_solve : comp->cap_vc;
     double i_prev = trans ? st_i : 0.0;
     double vc_prev = trans ? st_vc : v_prev;
+    cc.G_leak = (leak > 0) ? 1.0 / leak : 0.0;
+
+    if (trans && comp->type == COMP_CAPACITOR && !comp->props.capacitor.ideal &&
+        comp->props.capacitor.v_half > 0) {
+        /* Eliminate the series branch locally. Solve the monotone equation
+           dVc + R dQ/(theta dt) = drive without changing accepted history.
+           Its root lies between zero and drive, even on polarity reversal. */
+        double r = esr + R_L, step = THETA * dt;
+        double drive = (v_trial - vc_prev) + (R_L + r * cc.K) * i_prev;
+        double lo = fmin(0, drive), hi = fmax(0, drive);
+        double d = drive / (1 + r * component_incremental_capacitance(comp, vc_prev) / step);
+        for (int iter = 0; r > 0 && iter < 48; ++iter) {
+            double vc = vc_prev + d;
+            double f = d + r * ceramic_delta_q(comp, vc, vc_prev) / step - drive;
+            double next = d - f / (1 + r * component_incremental_capacitance(comp, vc) / step);
+            if (fabs(next - d) <= 1e-14 * (1 + fabs(vc))) break;
+            if (f < 0) lo = d; else hi = d;
+            d = (next > lo && next < hi) ? next : (lo + hi) * 0.5;
+        }
+        cc.vc = vc_prev + d;
+        cc.Geq = component_incremental_capacitance(comp, cc.vc) / step;
+        cc.G = cc.Geq / (1 + r * cc.Geq);
+        /* Use the better conditioned side of the series equation. */
+        double current = r * cc.Geq > 1
+            ? ((v_trial - vc_prev) - d + R_L * i_prev) / r
+            : ceramic_delta_q(comp, cc.vc, vc_prev) / step - cc.K * i_prev;
+        cc.Ieq = cc.G * v_trial - current;
+        return cc;
+    }
 
     double Rtot = 1.0 / cc.Geq + esr + R_L;
     double E = vc_prev + cc.K * i_prev / cc.Geq - R_L * i_prev;
     cc.G = 1.0 / Rtot;
     cc.Ieq = cc.G * E;
-    cc.G_leak = (leak > 0) ? 1.0 / leak : 0.0;
+    cc.vc = vc_prev + (cc.G * v_trial - cc.Ieq + cc.K * i_prev) / cc.Geq;
     return cc;
 }
 
@@ -4277,7 +4368,12 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             /* ESR / ESL / leakage are folded in here; in ideal mode (the default) this is the
                plain theta-method companion. (void)C keeps the shared type dispatch above. */
             (void)C;
-            CapCompanion cc = component_cap_companion(comp, dt, trap && mem, v_prev);
+            double trial = 0;
+            if (trap && prev_solution && comp->type == COMP_CAPACITOR && comp->props.capacitor.v_half > 0) {
+                trial = (n[0] > 0 ? vector_get(prev_solution, n[0]-1) : 0)
+                      - (n[1] > 0 ? vector_get(prev_solution, n[1]-1) : 0);
+            }
+            CapCompanion cc = component_cap_companion(comp, dt, trap && mem, v_prev, trial);
             /* No memory means no companion current - but the initial condition is not memory.
                It is a source of a value the circuit was built with, and component_cap_companion
                returns it as Ieq through the same field. Zeroing that turned a capacitor built at
@@ -4331,6 +4427,18 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                    spurious +K R I_prev to the row, which cancels part of the DCR: a branch set
                    to zeta = 0.30 then rings as if it were 0.21. */
                 Veq = -K * ((v0p - v1p) - Rdcr * Iprev) - Req * Iprev;
+                if (g_stamp_prev_step && prev_solution && !comp->props.inductor.ideal &&
+                    comp->props.inductor.i_sat > 0) {
+                    /* Integrate winding flux, then linearize at the trial
+                       current. Choose the knee to keep L(Isat) = 0.7 L0. */
+                    double trial = vector_get(prev_solution, curr_idx);
+                    double base = comp->props.inductor.sat_floor;
+                    if (!(base > 0 && base < 0.7)) base = 0.1;
+                    double knee = sqrt((0.7 - base) / 0.3) * comp->props.inductor.i_sat;
+                    double flux = L * storage_change(trial, Iprev, knee, base);
+                    Req *= storage_slope(trial, knee, base);
+                    Veq = -K * ((v0p - v1p) - Rdcr * Iprev) + flux / (TH * dt) - Req * trial;
+                }
             }
 
             if (n[0] > 0) {

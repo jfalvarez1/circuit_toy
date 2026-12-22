@@ -2788,6 +2788,23 @@ static int parts_file_test(void) {
             double marker = 1.2345e-7;
             memcpy(&comp->props, &marker, sizeof marker);
             if (t == COMP_SHIFT8) comp->props.logic_gate.r_out = 47.0;
+            if (t == COMP_INDUCTOR) {
+                ComponentProps old = comp->props;
+                old.inductor.ideal = false;
+                old.inductor.sat_floor = 0;
+                old.inductor.i_sat = 1;
+                component_adopt_props(comp, &old);
+                if (comp->props.inductor.i_sat != 0 || comp->props.inductor.sat_floor != .1) {
+                    printf("[FAIL] parts-file  legacy inductor saturation\n");
+                    migration_failures++;
+                }
+                comp->props.inductor.i_sat = 1;  /* now an explicit setting */
+            }
+            if (t == COMP_CAPACITOR) {
+                comp->props.capacitor.ideal = false;
+                comp->props.capacitor.smooth_bias = true;
+                comp->props.capacitor.v_half = 5.8;
+            }
             if (t == COMP_VARACTOR) {
                 ComponentProps stored = comp->props;
                 stored.diode.ideal = true;

@@ -2735,7 +2735,7 @@ bool input_apply_property_edit(InputState *input, Component *comp) {
             }
             break;
         case PROP_I_SAT:
-            if (comp->type == COMP_INDUCTOR && value > 0 && value <= 1e6) {
+            if (comp->type == COMP_INDUCTOR && value >= 0 && value <= 1e6) {
                 comp->props.inductor.i_sat = value; applied = true;
             }
             break;

@@ -2870,7 +2870,10 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                        read-only text. */
                 {
                     bool ed = input && input->editing_property && input->editing_prop_type == PROP_I_SAT;
-                    format_engineering(selected->props.inductor.i_sat, "A", buf, sizeof(buf));
+                    if (selected->props.inductor.i_sat > 0)
+                        format_engineering(selected->props.inductor.i_sat, "A", buf, sizeof(buf));
+                    else
+                        snprintf(buf, sizeof(buf), "off (0 A)");
                     draw_property_field(renderer, x + 10, prop_y, prop_w, "I_sat:", buf, ed, edit_buf, cursor);
                     (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
                     (*ui_prop_slot(ui)).prop_type = PROP_I_SAT;

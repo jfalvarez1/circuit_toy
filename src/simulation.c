@@ -43,6 +43,16 @@ static void advance_fuse(Component *p, const Vector *now, int a, int b, double d
     p->props.fuse.blow_time = end;
 }
 
+/* Commit storage once, after acceptance, including inside nested blocks. */
+static void advance_capacitor(Component *comp, const Vector *now, const Vector *prev,
+                              int n0, int n1, double dt) {
+    double vn = (n0 > 0 ? vector_get(now, n0 - 1) : 0) - (n1 > 0 ? vector_get(now, n1 - 1) : 0);
+    double vp = (n0 > 0 ? vector_get(prev, n0 - 1) : 0) - (n1 > 0 ? vector_get(prev, n1 - 1) : 0);
+    CapCompanion cc = component_cap_companion(comp, dt, true, vp, vn);
+    if (cc.Geq > 0) comp->cap_vc = cc.vc;
+    comp->trap_i_prev = cc.G * vn - cc.Ieq;
+}
+
 /* Advance the capacitors inside a block - and inside any block nested in it. Without the
    recursion a nested capacitor's stored voltage stays at zero, its companion source with it,
    and the part behaves as a near short: a vendor capacitor model instantiated twice measured
@@ -55,14 +65,7 @@ static void subcircuit_advance_storage(Component *blk, Vector *now, Vector *prev
         if (comp->type == COMP_SUBCIRCUIT) { subcircuit_advance_storage(comp, now, prev, dt, end); continue; }
         if (comp->type == COMP_FUSE) advance_fuse(comp, now, comp->node_ids[0], comp->node_ids[1], dt, end);
         if (comp->type != COMP_CAPACITOR && comp->type != COMP_CAPACITOR_ELEC) continue;
-        int n0 = comp->node_ids[0], n1 = comp->node_ids[1];
-        double vn = ((n0 > 0) ? vector_get(now, n0 - 1) : 0) - ((n1 > 0) ? vector_get(now, n1 - 1) : 0);
-        double vp = ((n0 > 0) ? vector_get(prev, n0 - 1) : 0) - ((n1 > 0) ? vector_get(prev, n1 - 1) : 0);
-        CapCompanion cc = component_cap_companion(comp, dt, true, vp);
-        double i_prev = comp->trap_i_prev;
-        double i_new = cc.G * vn - cc.Ieq;
-        if (cc.Geq > 0) comp->cap_vc += (i_new + cc.K * i_prev) / cc.Geq;
-        comp->trap_i_prev = i_new;
+        advance_capacitor(comp, now, prev, comp->node_ids[0], comp->node_ids[1], dt);
     }
 }
 
@@ -2361,21 +2364,8 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
         for (int i = 0; i < circuit->num_components; i++) {
             Component *comp = circuit->components[i];
             if (comp->type != COMP_CAPACITOR && comp->type != COMP_CAPACITOR_ELEC && comp->type != COMP_TOROID) continue;
-            double C = (comp->type == COMP_CAPACITOR) ? comp->props.capacitor.capacitance
-                     : (comp->type == COMP_TOROID) ? toroid_capacitance(comp)
-                                                      : comp->props.capacitor_elec.capacitance;
-            (void)C;
             int n0 = circuit->node_map[comp->node_ids[0]], n1 = (comp->type == COMP_TOROID) ? 0 : circuit->node_map[comp->node_ids[1]];
-            double vn = ((n0 > 0) ? vector_get(sim->solution, n0 - 1) : 0) - ((n1 > 0) ? vector_get(sim->solution, n1 - 1) : 0);
-            double vp = ((n0 > 0) ? vector_get(sim->prev_step_solution, n0 - 1) : 0) - ((n1 > 0) ? vector_get(sim->prev_step_solution, n1 - 1) : 0);
-            /* Same companion the stamp used, so the state and the matrix can never disagree.
-               i = G v - Ieq is the branch current; the capacitor's own voltage then follows from
-               the theta-method relation. In ideal mode this is the old one-liner exactly. */
-            CapCompanion cc = component_cap_companion(comp, dt, true, vp);
-            double i_prev = comp->trap_i_prev;
-            double i_new = cc.G * vn - cc.Ieq;
-            comp->cap_vc += (i_new + cc.K * i_prev) / cc.Geq;
-            comp->trap_i_prev = i_new;
+            advance_capacitor(comp, sim->solution, sim->prev_step_solution, n0, n1, dt);
         }
 
         // Apply post-solve clamping as safety net (valid approach for educational simulators)
