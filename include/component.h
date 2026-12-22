@@ -243,6 +243,9 @@ typedef union {
         bool ideal;        // Use ideal (simplified) model, default: true
         bool source_on_top; // Mirror the symbol vertically before rotation, preserving D/S pin IDs
         bool external_gate_caps; // Suppress intrinsic gate charge when only explicit caps are wanted
+        bool fixed_gate_caps;   // Fixed Cgs and Cgd instead of the geometry model
+        double cgs, cgd, cds;   // Lumped terminal capacitances in F
+        double op_vov;          // Channel overdrive after temperature and direction
     } mosfet;
     /* Quartz crystal: the motional arm (Ls, Cs, Rs in series - the mechanical resonance seen
        electrically) in parallel with Cp, the capacitance of the plates and the holder. The

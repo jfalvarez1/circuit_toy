@@ -2755,6 +2755,8 @@ static void preview_netlist(App *app, NetlistPreview preview, const char *import
     simulation_set_history_span(sim, span * 2);
     sim->retune_done = 2;
     BjtPowerWindow power = {0};
+    NetlistBridges bridges;
+    netlist_find_bridges(app->circuit, &bridges);
     int probes = app->circuit->num_probes;
     double *record = calloc((size_t)(probes + 1) * steps, sizeof *record);
     if (!record) {
@@ -2770,6 +2772,7 @@ static void preview_netlist(App *app, NetlistPreview preview, const char *import
             return;
         }
         simulation_record_bjt_power(sim, &power);
+        netlist_sample_bridges(&bridges);
         record[i] = sim->time;
         for (int p = 0; p < probes; p++)
             record[(p + 1) * steps + i] = app->circuit->probes[p].voltage;
@@ -2811,6 +2814,9 @@ static void preview_netlist(App *app, NetlistPreview preview, const char *import
     snprintf(ui->preview_summary.note, sizeof ui->preview_summary.note, "%s",
              import_warning ? import_warning : "");
     ui->preview_summary.overload[0] = 0;
+    ui->preview_summary.bridge_overlap_steps = netlist_bridge_overlap(
+        &bridges, ui->preview_summary.bridge, sizeof ui->preview_summary.bridge);
+    if (ui->preview_summary.bridge_overlap_steps) printf("%s\n", ui->preview_summary.bridge);
     if (coarse) printf("%s\n", edge);
     if (simulation_bjt_mean_overload(app->circuit, &power, warning, sizeof warning)) {
         snprintf(ui->preview_summary.overload, sizeof ui->preview_summary.overload, "%s", warning);

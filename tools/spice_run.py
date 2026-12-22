@@ -175,6 +175,35 @@ def analysis_tests(exe, path):
         current = re.search(r"^AC \S+ i\(Vd\) \S+ (\S+)", run(fet, "ac", "1e6"), re.M)
         check("pinch-off capacitance " + pins, current and
               .099e-12 < float(current[1])/(2*math.pi*1e6) < .102e-12)
+    # Recover input, output and reverse transfer capacitances from
+    # the quadrature currents with the other port AC grounded.
+    def fet_caps(model, polarity):
+        def currents(gate, drain):
+            deck = (f"Vg g 0 DC 0 AC {gate}\nVd d 0 DC {polarity * 25} AC {drain}\n"
+                    f"M1 d g 0 {model}\n")
+            raw = run(deck, "ac", "1e6")
+            return {k: float(i) * 1e12 / (2 * math.pi * 1e6) for k, i in
+                    re.findall(r"^AC \S+ i\(V([gd])\) \S+ (\S+)", raw, re.M)}
+        g, d = currents(1, 0), currents(0, 1)
+        return (-g.get("g", math.nan), -d.get("d", math.nan),
+                g.get("d", math.nan), d.get("g", math.nan))
+
+    for model, sign, ci, co, cr in [
+            ("2N7000", 1, 20, 11, 4), ("2N7002", 1, 20, 11, 4), ("BS250", -1, 15, 10, 3),
+            ("IRF540N", 1, 1960, 250, 40), ("IRLZ44N", 1, 1700, 400, 150),
+            ("IRF9540N", -1, 1300, 400, 240), ("NMOS CGS=12p CGD=2p CDS=5p", 1, 14, 7, 2),
+            ("IRF540N CDS=0 CGS=0 CGD=0", 1, 0, 0, 0)]:
+        check(f"terminal capacitance {model}", all(abs(a - b) < .001 for a, b in
+              zip(fet_caps(model, sign), (ci, co, cr, cr))))
+
+    for temp in ("-40", "25", "125"):
+        for sign, typ in [(1, "NMOS"), (-1, "PMOS")]:
+            deck = (f"Vg g 0 {sign * 1.2}\nVs rail 0 {sign * 12}\nR1 rail d 1k\n"
+                    f"M1 d g 0 {typ} W=10u L=1u VTO=.7 KP=110u LAMBDA=0\n")
+            mobility = (298.15 / (float(temp) + 273.15)) ** 1.5
+            overdrive = .5 + .002 * (float(temp) - 25)
+            vd = 12 - 1e3 * .5 * 110e-6 * 10 * mobility * overdrive**2
+            check(f"{typ} saturation at {temp} C", abs(volts(run(deck, "temp", temp), "d") - sign*vd) < 1e-4)
     check("open inductor diagnostic", "open end of L1 at free" in
           run("V1 in 0 DC 5\nR1 in n 10\nL1 n free 10u\n", "solve"))
     stage = "V1 vdd 0 DC 3.3\nV2 in 0 DC .1\nX1 in out out REAL_OPAMP\n"
@@ -226,6 +255,33 @@ def analysis_tests(exe, path):
         lines = output.split("time (s)")[1].split("\n\n")[0].splitlines()
         col = lines[0].split().index(signal) + 1
         return [float(s.split()[col]) for s in lines[1:] if s.strip()]
+
+    # With a 0.2 V/ns ramp, a 10 pF gate and 2 pF reverse transfer
+    # draw 2 mA at G and return 0.4 mA at D before the channel turns on.
+    for model, sign in [("NMOS", 1), ("PMOS", -1)]:
+        ramp = (f"Vd d 0 {sign * 5}\nVg g 0 PWL(0 0 1n 0 3n {sign * .4})\n"
+                f"M1 d g 0 {model} CGS=8p CGD=2p CDS=5p\n")
+        for signal, amps in [("ig(M1)", .002), ("id(M1)", -.0004)]:
+            current = trace(ramp, "40e-9", "50", signal)
+            check(f"{model} {signal}", len(current) == 2000 and abs(current[99] - sign*amps) < 1e-9)
+        current = trace(ramp, "40e-9", "50", "ig(M1)", "--external-mos-caps")
+        check(f"{model} external gate", len(current) == 2000 and abs(current[99]) < 1e-12)
+        drain = (f"Vd d 0 PWL(0 {sign*5} 1n {sign*5} 3n {sign*5.4})\nVg g 0 0\n"
+                 f"M1 d g 0 {model} CGS=8p CGD=2p CDS=5p\n")
+        current = trace(drain, "40e-9", "50", "id(M1)", "--external-mos-caps")
+        check(f"{model} external gate preserves CDS", len(current) == 2000 and
+              abs(current[99] - sign*.001) < 1e-9)
+
+    half = ("Vdd p 0 5\nMhi out high p PMOS\nMlo out low 0 NMOS\nR1 out 0 10k\n")
+    for label, drives, wanted in [
+            ("overlap", "Vh high 0 PULSE(0 5 10n 1n 1n 20n 50n)\n"
+                        "Vl low 0 PULSE(5 0 10n 1n 1n 20n 50n)\n", True),
+            ("dead time", "Vh high 0 PULSE(0 5 10n 1n 1n 25n 50n)\n"
+                          "Vl low 0 PULSE(0 5 15n 1n 1n 15n 50n)\n", False),
+            ("biased", "Vh high 0 2.5\nVl low 0 2.5\n", False)]:
+        result = run(half + drives, "trace", "100e-9", "50")
+        check("half bridge " + label, "time (s)" in result and
+              ("Mhi and Mlo both on" in result) == wanted)
 
     early = run("V1 rail 0 DC 10\nI1 0 b 10u\nR1 rail c 1k\nQ1 c b 0 EM_NPN VAF=100\n", "solve")
     check("forward Early effect", 8.90 < volts(early, "c") < 8.93)
@@ -384,6 +440,10 @@ def cli_test(exe):
         ("invalid compensation", "X1 in out out REAL_OPAMP ISLEW=10u CCOMP=0\n", False),
         ("invalid charging current", "X1 in out out REAL_OPAMP ISLEW=-1u CCOMP=200p\n", False),
         ("invalid Early voltage", "Q1 c b 0 EM_2N3904 VAF=-10\n", False),
+        ("partial gate pair", "M1 d g 0 NMOS CGS=1p\n", False),
+        ("conflicting gate models", "M1 d g 0 NMOS CGS=1p CGD=0 TOX=2n\n", False),
+        ("negative CDS", "M1 d g 0 PMOS CDS=-2p\n", False),
+        ("negative lambda", "M1 d g 0 NMOS LAMBDA=-.2\n", False),
         ("invalid grading", "D1 0 p VARACTOR M=1\n", False),
         ("invalid potential", "D1 0 p VARACTOR VJ=0\n", False),
         ("invalid capacitance", "D1 0 p VARACTOR CJO=-10p\n", False),

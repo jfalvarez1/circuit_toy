@@ -84,10 +84,12 @@ For amplifier experiments, `Q1 c b e EM_2N3904 VAF=100` sets forward Early volta
 - If a pulse rises or falls in fewer than four solver steps, the preview warns that a peak could be missed. Hover over **More** in the status bar for the full message. Increase `steps` or shorten the capture, then repeat at a finer step to check the peak.
 - `D1 0 out VARACTOR CJO=50p VJ=0.75 M=0.5` models a tunable diode. In reverse bias its capacitance is `CJO / (1 + Vreverse / VJ)^M`. The example falls from 50 pF at zero bias to 25 pF at 2.25 V reverse bias. Edit the parameters in **Properties** and read **Last C** after a simulation. The same model works in AC analysis and transient previews.
 - `M1 d g s NMOS W=1m L=1u TOX=20n CGSO=100p CGDO=200p` sets the oxide thickness in metres and the two gate overlaps in F/m. These options enable the non-ideal model. The body connects to the source, so the gate still draws charging current in accumulation.
+- `M1 d g s NMOS CGS=800p CGD=50p CDS=200p` sets fixed terminal capacitances. Specify both gate values together. They replace the geometry model and cannot be combined with `TOX`, `CGSO` or `CGDO`. You can set `CDS` independently. The gate capacitance switch leaves it active.
+- When the two channels of a complementary switch are on together, a paused capture reports the number of overlapping steps. The check looks for a PMOS above an NMOS between known DC rails, with each device reaching cutoff during the capture. It reports the pair with the most overlap. Check the gate timing and the pin order.
 - A transient preview reports how many steps reached the iteration limit, if any. If you see this warning, shorten the capture or increase the step count and check whether the result changes.
 - The trace summary measures rising overshoot from the maximum and falling overshoot from the minimum. It reports `no step` if the net change is at most 1% of the excursion or 1 nV, and `unsettled` if the final tenth varies by more than 2% of the net change.
 - For a non-ideal MOSFET, **Gate C** defaults to **Include model**. Choose **External only** when the schematic already supplies all gate capacitance. The switch keeps any capacitors you placed. Use `--external-mos-caps` with `--netlist` to apply the choice to all non-ideal MOSFETs in that session.
-- `template_smoke --netlist-trace-dense out/current/m07l02.cir 0.005 400` includes winding, source and resistor currents plus `ic(Q1)` and `ib(Q1)` for transistors with distinct pins. Positive current enters the named terminal. The capture reports mean BJT overload even if the last sample falls near idle.
+- `template_smoke --netlist-trace-dense out/current/m07l02.cir 0.005 400` includes winding, source and resistor currents plus `ic(Q1)` and `ib(Q1)` for BJTs and `id(M1)` and `ig(M1)` for MOSFETs with distinct pins. Positive current enters the named terminal. The capture reports mean BJT overload even if the last sample falls near idle.
 
 Two optional netlist forms let you specify the device model. The existing short forms keep their defaults.
 
@@ -888,24 +890,22 @@ parallel at 7.957 ohm against 7.96 - which also proves the nesting.
 
 ![Named parts](screenshots/auto/named_parts.png)
 
-A schematic says 2N7000, not "an NMOS with V_th = 2.1 V". Twenty real devices ship with their
-data sheet parameters, and picking one from the **Part** row in the properties panel loads the
-model and labels the symbol on the canvas:
+Pick a device from the **Part** row to load its model and label the symbol on the canvas. The library includes these parts.
 
 | | |
 |---|---|
-| **MOSFETs** | 2N7000, 2N7002, IRF540N, BS250 |
+| **MOSFETs** | 2N7000, 2N7002, IRF540N, IRLZ44N, BS250, IRF9540N |
 | **BJTs** | 2N3904, BC547B, 2N3906 |
 | **Diodes** | 1N4148, 1N4001, 1N4733A (5.1 V zener) |
 | **Capacitors** | X5R 10uF, C0G 10nF, Alu 100uF |
 | **Op-amps** | LM358, LM741, TL072, MCP6001 |
 | **Regulators** | LM317, LM7805, TL431 |
 
-`template_smoke --part-test` rebuilds each device's own data sheet test condition and checks the
-model reproduces the number - R_DS(on) at the stated V_GS, I_D(on) off the transfer curve, h_FE
-and V_BE at a forced base current, V_F at a forced forward current, V_Z at I_ZT, an op-amp's
-offset out of a unity buffer and its slew rate off a 5 V step, each regulator in its reference
-circuit. All 23 checks pass, and the panel shows the data sheet line each parameter came from.
+The named MOSFETs use fixed capacitances derived from typical data sheet values at 1 MHz, zero gate bias and a drain bias of 25 V in magnitude. The sources are [onsemi 2N7000 and 2N7002](https://www.onsemi.com/pdf/datasheet/nds7002a-d.pdf#page=3), [Vishay BS250](https://www.alldatasheet.com/html-pdf/86995/VISHAY/BS250/363/2/BS250.html), [IRF540N](https://www.infineon.com/assets/row/public/documents/24/49/infineon-irf540n-datasheet-en.pdf#page=2), [IRLZ44N](https://www.infineon.com/assets/row/public/documents/24/49/infineon-irlz44n-datasheet-en.pdf#page=2) and [IRF9540N](https://www.infineon.com/assets/row/public/documents/24/49/infineon-irf9540n-datasheet-en.pdf#page=2).
+
+The model uses `Cgd = Crss`, `Cgs = Ciss − Crss` and `Cds = Coss − Crss`. It approximates gate loading and drain coupling at other biases. It does not reproduce a device's full nonlinear gate-charge curve or reverse recovery. Older saved schematics retain their stored capacitances. Reselect the part to load the new values.
+
+`template_smoke --part-test` checks device behavior at specified bias points. The netlist tests also recover MOSFET capacitances from AC terminal currents and check transient charging currents.
 
 ### The Pop-Out Bench Scope
 

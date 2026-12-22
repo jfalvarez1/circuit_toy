@@ -47,4 +47,18 @@ bool netlist_external_mos_caps(Circuit *c);
 bool netlist_edge_warning(const Circuit *c, double dt, char *message, size_t size);
 bool netlist_scope(Circuit *c, const char *spec, NetlistPreview *preview);
 
+/* Monitor complementary stages during a fixed-step import preview. */
+typedef struct {
+    struct {
+        const Component *high, *low;
+        int both_on;
+        bool high_off, low_off;
+    } pairs[MAX_COMPONENTS];
+    int count, samples;
+} NetlistBridges;
+
+void netlist_find_bridges(Circuit *c, NetlistBridges *bridges);
+void netlist_sample_bridges(NetlistBridges *bridges);
+int netlist_bridge_overlap(const NetlistBridges *bridges, char *message, size_t size);
+
 #endif // NETLIST_H

@@ -444,7 +444,8 @@ typedef struct {
         bool active, coarse;
         unsigned long unconverged_steps;
         double low[MAX_PROBES], high[MAX_PROBES];
-        char note[340], overload[128];
+        int bridge_overlap_steps;
+        char note[340], overload[128], bridge[144];
     } preview_summary;
 
     // Display mode

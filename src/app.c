@@ -3089,8 +3089,9 @@ void app_write_state(App *app, const char *path) {
         else fprintf(f, "null");
         fprintf(f, ", \"unconverged_steps\": %lu", app->simulation->unconverged_steps);
         if (app->simulation->preview)
-            fprintf(f, ", \"solver_samples\": %d, \"edge_undersampled\": %s",
-                    app->simulation->preview_steps, app->simulation->preview_coarse ? "true" : "false");
+            fprintf(f, ", \"solver_samples\": %d, \"bridge_overlap_steps\": %d, \"edge_undersampled\": %s",
+                    app->simulation->preview_steps, u->preview_summary.bridge_overlap_steps,
+                    app->simulation->preview_coarse ? "true" : "false");
         fprintf(f, ", \"triggered\": %s, \"traces\": [", u->triggered ? "true" : "false");
         for (int ch = 0; ch < u->scope_num_channels; ch++) {
             int samples = 0, visible = 0;

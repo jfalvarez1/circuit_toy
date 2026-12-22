@@ -788,7 +788,7 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
         currents[ni++] = idx;
         printf(" i(%s)", p->label);
     }
-    /* Expose the actual resistor and collector currents requested by the
+    /* Expose the actual resistor and transistor currents requested by the
        lessons. A device with tied pins has a combined terminal residual,
        so do not label it as the current of one of those pins. */
     Component *branches[TRACE_COLUMNS];
@@ -796,15 +796,17 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
     if (dense) for (int i = 0; i < c->num_components && nb < TRACE_COLUMNS; i++) {
         Component *p = c->components[i];
         bool bjt = p->type == COMP_NPN_BJT || p->type == COMP_PNP_BJT;
-        if ((!bjt && p->type != COMP_RESISTOR) || !p->label[0]) continue;
+        bool mos = p->type == COMP_NMOS || p->type == COMP_PMOS;
+        if ((!bjt && !mos && p->type != COMP_RESISTOR) || !p->label[0]) continue;
         int a = circuit_node_net(c, p->node_ids[0]), b = circuit_node_net(c, p->node_ids[1]);
         if (a == b) continue;
-        if (bjt) {
+        if (bjt || mos) {
             int e = circuit_node_net(c, p->node_ids[2]);
             if (e == a || e == b) continue;
         }
         branches[nb++] = p;
         if (bjt) printf(" ic(%s) ib(%s)", p->label, p->label);
+        else if (mos) printf(" id(%s) ig(%s)", p->label, p->label);
         else printf(" i(%s)", p->label);
     }
     printf("\n");
@@ -822,6 +824,8 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
        sampling only its rising edges in the offline measurement mode. */
     if (dense) every = steps <= 50000 ? 1 : steps <= 150000 ? 3 : steps <= 350000 ? 7 : 19;
     BjtPowerWindow power = {0};
+    NetlistBridges bridges;
+    netlist_find_bridges(c, &bridges);
     for (int s = 0; s < steps; s++) {
         if (!simulation_step(sim)) {
             printf("  STEP FAILED at t = %.6g s - nothing after this line is a result\n", sim->time);
@@ -830,6 +834,7 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
             return 1;
         }
         simulation_record_bjt_power(sim, &power);
+        netlist_sample_bridges(&bridges);
         for (int k = 0; k < ncol; k++) {
             Node *n = circuit_get_node(c, col[k]);
             double v = n ? n->voltage : 0.0;
@@ -894,6 +899,8 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
         printf("  Warning: %lu transient steps reached the iteration limit. Check with a smaller step.\n",
                sim->unconverged_steps);
     if (simulation_bjt_mean_overload(c, &power, warning, sizeof warning)) printf("  %s\n", warning);
+    char overlap[144];
+    if (netlist_bridge_overlap(&bridges, overlap, sizeof overlap)) printf("  %s\n", overlap);
     simulation_free(sim);
     circuit_free(c);
     return 0;

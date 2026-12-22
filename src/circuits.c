@@ -12216,7 +12216,7 @@ int circuits_register_bmi_block(void) {
         if (spec[i].t == COMP_OPAMP) { p->props.opamp.ideal = true; p->props.opamp.gain = 1e5; }
         if (spec[i].t == COMP_PMOS) {
             component_apply_part(p, "IRF9540N");   /* the part the project specified */
-            p->props.mosfet.cgso = p->props.mosfet.cgdo = p->props.mosfet.cgbo = 0.0;
+            p->props.mosfet.external_gate_caps = true;
         }
         if (spec[i].t == COMP_RESISTOR) {
             p->props.resistor.resistance = (i == 1) ? 1000.0 : 3.2;   /* gate stopper, then sense */
@@ -12767,11 +12767,8 @@ static int place_iv_buck_nodes(Circuit *circuit, float x, float y) {
                                              small-signal device - R_DS(on) near 180 ohm - and it
                                              cannot switch an amp, which is the whole template. */
     m->props.mosfet.source_on_top = true;
-    m->props.mosfet.cgso = m->props.mosfet.cgdo = m->props.mosfet.cgbo = 0.0;
-    /* Gate charge off: the displacement current through C_gs and C_gd is not reported as a
-       terminal current, so leaving it on makes the gate net fail a KCL audit by the very
-       current the audit cannot see. The gate-charge story is in the notes; the waveforms this
-       template is about - switch node, inductor, output - do not depend on it. */
+    /* This preset isolates the power stage from gate-drive delays. */
+    m->props.mosfet.external_gate_caps = true;
     int gate = create_node_at(circuit, m, 0);
     int drain = create_node_at(circuit, m, 1);
     int source = create_node_at(circuit, m, 2);
@@ -13045,10 +13042,9 @@ static int place_iv_pullup_sizing(Circuit *circuit, float x, float y) {
         /* the open-drain device that pulls the bus down */
         Component *m = add_comp(circuit, COMP_NMOS, x + 460, py + 160, 0);  // G(440,160) D(480,140) S(480,180)
         component_apply_part(m, "2N7000");
-        m->props.mosfet.cgso = m->props.mosfet.cgdo = m->props.mosfet.cgbo = m->props.mosfet.cj = 0.0;
-        /* gate charge off: this template is about the pull-up, and the gate's displacement
-           current is not reported as a terminal current, so leaving it on makes the bus net
-           fail a KCL audit by exactly the current the audit cannot see */
+        /* Isolate the pull-up and the explicitly placed bus capacitance. */
+        m->props.mosfet.external_gate_caps = true;
+        m->props.mosfet.cds = 0;
         int gate = TN(x + 440, py + 160), drain = TN(x + 480, py + 140), srcn = TN(x + 480, py + 180);
         TW(TN(x + 320, py + 140), TN(x + 480, py + 140));   /* through the junction, not across it: a wire that passes over a node makes the flow display guess */
         m->node_ids[0] = gate; m->node_ids[1] = drain; m->node_ids[2] = srcn;

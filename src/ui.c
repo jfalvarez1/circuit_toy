@@ -1587,6 +1587,7 @@ static int preview_properties(const UIState *ui, SDL_Renderer *r, int x, int y, 
         y = preview_lines(r, warning, x, y, width);
     }
     y = preview_lines(r, ui->preview_summary.overload, x, y, width);
+    y = preview_lines(r, ui->preview_summary.bridge, x, y, width);
     y = preview_lines(r, ui->preview_summary.note, x, y, width);
     if (ui->preview_summary.coarse)
         y = preview_lines(r, "Fast input edge. Try a shorter capture.", x, y, width);
@@ -1699,9 +1700,7 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
         int prop_w = ui->properties_width - 20;
         char buf[64];
 
-                /* Named device. A schematic says 2N7000, not "an NMOS with V_th = 2.1 V", so
-           anything with datasheet models in the library gets a row to pick one; the
-           summary underneath is the line the parameters were taken from. */
+        /* Named devices have a part picker and a short data sheet summary. */
         if (component_parts_for(selected->type, NULL, 0) > 0) {
             SDL_SetRenderDrawColor(renderer, 0xff, 0xff, 0xff, 0xff);
             ui_draw_text(renderer, "Part:", x + 10, prop_y + 2);
@@ -1712,21 +1711,14 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
             ui->num_properties++;
             prop_y += 16;
             if (selected->part[0]) {
-                const char *sum = NULL;
                 for (int q = 0; q < component_part_count(); q++) {
-            const PartModel *m = component_part_at(q);
-            if (m && m->type == selected->type && !strcmp(m->part, selected->part)) { sum = m->summary; break; }
-                }
-                if (sum) {
-            SDL_SetRenderDrawColor(renderer, 0x80, 0x80, 0x80, 0xff);
-            char line[64];
-            int len = (int)strlen(sum), per = (prop_w - 16) / 6;
-            if (per < 8) per = 8;
-            for (int off = 0; off < len && off < 3 * per; off += per) {
-                snprintf(line, sizeof line, "%.*s", per, sum + off);
-                ui_draw_text(renderer, line, x + 10, prop_y + 2);
-                prop_y += 11;
-            }
+                    const PartModel *m = component_part_at(q);
+                    if (!m || m->type != selected->type || strcmp(m->part, selected->part)) continue;
+                    if (m->summary) {
+                        SDL_SetRenderDrawColor(renderer, SYNTH_TEXT_DIM, 0xff);
+                        prop_y = preview_lines(renderer, m->summary, x + 10, prop_y, prop_w - 8);
+                    }
+                    break;
                 }
             }
             prop_y += 4;
@@ -3998,9 +3990,7 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                     snprintf(buf, sizeof(buf), "Id %s  gm %s", v1, v2);
                     ui_draw_text(renderer, buf, x + 10, prop_y + 2);
                     prop_y += 16;
-                    double polarity = selected->type == COMP_PMOS ? -1.0 : 1.0;
-                    format_engineering(selected->props.mosfet.op_vgs - polarity * selected->props.mosfet.vth,
-                                       "V", v1, sizeof v1);
+                    format_engineering(selected->props.mosfet.op_vov, "V", v1, sizeof v1);
                     snprintf(buf, sizeof(buf), "Vov %s", v1);
                     ui_draw_text(renderer, buf, x + 10, prop_y + 2);
                     prop_y += 18;
@@ -4027,16 +4017,26 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                     ui_draw_text(renderer, "Gate C:", x + 10, prop_y + 2);
                     SDL_SetRenderDrawColor(renderer, 0x00, 0xd9, 0xff, 0xff);
                     ui_draw_text(renderer, selected->props.mosfet.external_gate_caps ?
-                                 "[External only]" : "[Include model]", x + 100, prop_y + 2);
+                                 "[External only]" : selected->props.mosfet.fixed_gate_caps ?
+                                 "[Fixed Cgs/Cgd]" : "[Include model]", x + 100, prop_y + 2);
                     (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
                     (*ui_prop_slot(ui)).prop_type = PROP_MOS_GATE_CAPS;
                     ui->num_properties++;
                     prop_y += 18;
-                    SDL_SetRenderDrawColor(renderer, 0x80, 0x80, 0x80, 0xff);
-                    snprintf(buf, sizeof(buf), "Lambda=%.3f", selected->props.mosfet.lambda);
+                    SDL_SetRenderDrawColor(renderer, SYNTH_TEXT_DIM, 0xff);
+                    char ds[24];
+                    format_engineering(selected->props.mosfet.cds, "F", ds, sizeof ds);
+                    snprintf(buf, sizeof buf, "Lambda %.3g  Cds %s", selected->props.mosfet.lambda, ds);
                     ui_draw_text(renderer, buf, x + 10, prop_y + 2);
                     prop_y += 14;
-                    snprintf(buf, sizeof(buf), "Gamma=%.2f Phi=%.2fV", selected->props.mosfet.gamma, selected->props.mosfet.phi);
+                    if (selected->props.mosfet.fixed_gate_caps) {
+                        char gs[24], gd[24];
+                        format_engineering(selected->props.mosfet.cgs, "F", gs, sizeof gs);
+                        format_engineering(selected->props.mosfet.cgd, "F", gd, sizeof gd);
+                        snprintf(buf, sizeof buf, "Cgs %s  Cgd %s", gs, gd);
+                    } else {
+                        snprintf(buf, sizeof buf, "Gamma %.2f  Phi %.2fV", selected->props.mosfet.gamma, selected->props.mosfet.phi);
+                    }
                     ui_draw_text(renderer, buf, x + 10, prop_y + 2);
                 }
                 break;

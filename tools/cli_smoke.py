@@ -529,6 +529,14 @@ def c_netlist():
     if (len(traces) != 2 or abs(traces[0]["max"]-.5) > .001 or
             abs(traces[0]["min"]+.5) > .001 or abs(traces[1]["min"]-5) > .001):
         return "wrong scope override or AC series resistance " + str(traces)
+    bridge = write("bridge.cir", "VDD rail 0 5\nM1 rail hi sw PMOS\nM2 sw lo 0 NMOS\n"
+                   "Vh hi 0 PULSE(0 5 20n 1n 1n 49n 100n)\n"
+                   "Vl lo 0 PULSE(5 0 20n 1n 1n 49n 100n)\n"
+                   "R1 sw 0 1k\n.scope 200n steps=2000 sw\n.end\n")
+    got = state_of(["--netlist", bridge], "bridge.json", frame=3)
+    scope = (got or {}).get("scope", {})
+    if not 950 <= scope.get("bridge_overlap_steps", 0) <= 1050:
+        return "missed simultaneous channel conduction " + str(scope)
     # A stiff switch and a smoothing capacitor put very different
     # conductances in the same matrix. Check the accepted steps too.
     stiff = write("stiff.cir", "Vs vin 0 12\nVg gate 0 PULSE(0 12 0 1n 1n 50n 100n)\n"

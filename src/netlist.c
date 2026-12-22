@@ -204,6 +204,70 @@ static bool nl_check_bridge(Circuit *c, Component *p, char *msg, size_t size) {
     return false;
 }
 
+/* Look for a PMOS and NMOS between known rails with a common switch
+   node. Include a reversed high side, which still conducts in reverse.
+   The operating regions are sampled after the solve so gate resistance,
+   stored charge and the moving source potential all count. */
+void netlist_find_bridges(Circuit *c, NetlistBridges *bridges) {
+    bridges->count = bridges->samples = 0;
+    for (int i = 0; i < c->num_components; ++i) {
+        Component *p = c->components[i];
+        if (p->type != COMP_PMOS) continue;
+        Node *d = circuit_get_node(c, p->node_ids[1]), *s = circuit_get_node(c, p->node_ids[2]);
+        double vd = nl_rail_voltage(c, d), vs = nl_rail_voltage(c, s);
+        if (isfinite(vd) == isfinite(vs)) continue;
+        double high = isfinite(vs) ? vs : vd;
+        Node *sw = isfinite(vs) ? d : s;
+        if (!sw || !sw->name[0]) continue;
+        for (int j = 0; j < c->num_components; ++j) {
+            Component *n = c->components[j];
+            if (n->type != COMP_NMOS) continue;
+            Node *other = circuit_get_node(c, n->node_ids[1]);
+            if (!other || _stricmp(sw->name, other->name)) continue;
+            double low = nl_rail_voltage(c, circuit_get_node(c, n->node_ids[2]));
+            if (!(low < high)) continue;
+            if (bridges->count >= MAX_COMPONENTS) return;
+            int k = bridges->count++;
+            bridges->pairs[k].high = p;
+            bridges->pairs[k].low = n;
+            bridges->pairs[k].both_on = 0;
+            bridges->pairs[k].high_off = bridges->pairs[k].low_off = false;
+        }
+    }
+}
+
+void netlist_sample_bridges(NetlistBridges *bridges) {
+    bridges->samples++;
+    for (int k = 0; k < bridges->count; ++k) {
+        bool high = bridges->pairs[k].high->props.mosfet.op_region != 0;
+        bool low = bridges->pairs[k].low->props.mosfet.op_region != 0;
+        if (!high) bridges->pairs[k].high_off = true;
+        if (!low) bridges->pairs[k].low_off = true;
+        if (high && low) bridges->pairs[k].both_on++;
+    }
+}
+
+int netlist_bridge_overlap(const NetlistBridges *bridges, char *message, size_t size) {
+    /* A continuously biased amplifier can have both channels on by
+       design. Report only switching pairs and show the largest overlap. */
+    int best = -1, count = 0;
+    for (int k = 0; k < bridges->count; ++k) {
+        if (bridges->pairs[k].high_off && bridges->pairs[k].low_off &&
+            bridges->pairs[k].both_on > count) {
+            best = k;
+            count = bridges->pairs[k].both_on;
+        }
+    }
+    if (best < 0) {
+        if (size) message[0] = 0;
+        return 0;
+    }
+    snprintf(message, size, "%s and %s both on for %d of %d steps. Check gate timing.",
+             bridges->pairs[best].high->label, bridges->pairs[best].low->label,
+             count, bridges->samples);
+    return count;
+}
+
 /* Warn on the first suspect connection without changing the written topology.
    Terminal IDs are still distinct here, so compare the imported net names. */
 static void nl_check_connections(Circuit *c, int first, char *msg, size_t size) {
@@ -463,7 +527,8 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         const char *model = (nt > 1 + nnodes) ? tok[1 + nnodes] : NULL;
         if (kind == 'Q' && model && (strstr(model, "3906") || strstr(model, "PNP") || strstr(model, "pnp")))
             ty = COMP_PNP_BJT;
-        if (kind == 'M' && model && (strstr(model, "PMOS") || strstr(model, "pmos") || strstr(model, "9540")))
+        if (kind == 'M' && model && (strstr(model, "PMOS") || strstr(model, "pmos") ||
+                                     strstr(model, "9540") || !_stricmp(model, "BS250")))
             ty = COMP_PMOS;
 
         // Keep the named transistor's other parameters intact when the
@@ -790,6 +855,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                    "90u" - the keyword and its value are never one string here. That also makes
                    "W = 90u" and "W 90u" read the same, which is free and harmless. */
                 bool bad_geom = false;
+                bool saw_cgs = false, saw_cgd = false, geometric_caps = false;
                 for (int t = 1 + nnodes; t < nt; t++) {
                     const char *a = tok[t];
                     if (!a || !a[0]) continue;
@@ -801,14 +867,26 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                     bool is_tox = !_stricmp(a, "TOX");
                     bool is_cgso = !_stricmp(a, "CGSO");
                     bool is_cgdo = !_stricmp(a, "CGDO");
-                    bool overlap = is_cgso || is_cgdo;
-                    if (!is_w && !is_l && !is_lam && !is_kp && !is_vto && !is_tox && !overlap) continue;
+                    bool is_cgs = !_stricmp(a, "CGS");
+                    bool is_cgd = !_stricmp(a, "CGD");
+                    bool is_cds = !_stricmp(a, "CDS");
+                    bool capacitance = is_cgs || is_cgd || is_cds || is_cgso || is_cgdo;
+                    if (!is_w && !is_l && !is_lam && !is_kp && !is_vto && !is_tox && !capacitance) continue;
                     double g = 0;
                     if (t + 1 >= nt || !nl_value(tok[t + 1], &g) || !isfinite(g) ||
-                        (!is_vto && (overlap ? g < 0 : g <= 0))) { bad_geom = true; break; }
+                        (!is_vto && (capacitance || is_lam ? g < 0 : g <= 0))) { bad_geom = true; break; }
+                    if (is_cgs || is_cgd || is_cds) {
+                        if (is_cgs) { p->props.mosfet.cgs = g; saw_cgs = true; }
+                        if (is_cgd) { p->props.mosfet.cgd = g; saw_cgd = true; }
+                        if (is_cds) p->props.mosfet.cds = g;
+                        p->props.mosfet.ideal = false;
+                        t++;
+                        continue;
+                    }
                     /* TOX sets intrinsic capacitance independently of the
                        specified KP. Overlap is per metre of channel width. */
-                    if (is_tox || overlap) {
+                    if (is_tox || is_cgso || is_cgdo) {
+                        geometric_caps = true;
                         if (is_tox) p->props.mosfet.tox = g;
                         if (is_cgso) p->props.mosfet.cgso = g;
                         if (is_cgdo) p->props.mosfet.cgdo = g;
@@ -831,6 +909,10 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                     }
                     t++;                                        /* the value is consumed */
                 }
+                /* A lumped gate needs both branches. Never add the oxide
+                   model on top of measured terminal capacitances. */
+                if (saw_cgs != saw_cgd || (saw_cgs && geometric_caps)) bad_geom = true;
+                if (saw_cgs || geometric_caps) p->props.mosfet.fixed_gate_caps = saw_cgs;
                 if (bad_geom) {
                     circuit_delete_component(circuit, p->id);
                     skipped++;

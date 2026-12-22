@@ -2081,7 +2081,18 @@ const char *component_search_keywords(ComponentType type) {
    the figure a design is built around: K = 1 / (R_DS(on) (V_GS,test - V_th)).  --part-test
    rebuilds each of these conditions and checks the model reproduces the number. */
 
+/* The W=L=1 um dimensions below normalize the fitted channel gain.
+   They do not describe the active gate area. Use the typical 1 MHz
+   off-state capacitances at |Vds|=25 V (data sheets in README). */
+static void mos_caps_pf(Component *c, double ciss, double coss, double crss) {
+    c->props.mosfet.fixed_gate_caps = true;
+    c->props.mosfet.cgs = (ciss - crss) * 1e-12;
+    c->props.mosfet.cgd = crss * 1e-12;
+    c->props.mosfet.cds = (coss - crss) * 1e-12;
+}
+
 static void part_2n7000(Component *c) {
+    mos_caps_pf(c, 20, 11, 4);
     c->props.mosfet.vth = 2.1;        /* V_GS(th) 0.8 - 3.0 V, 2.1 typ */
     c->props.mosfet.kp = 0.105;       /* R_DS(on) 1.2 ohm typ at V_GS = 10 V, I_D = 0.5 A */
     c->props.mosfet.w = 1e-6; c->props.mosfet.l = 1e-6;
@@ -2089,6 +2100,7 @@ static void part_2n7000(Component *c) {
     c->props.mosfet.ideal = false;
 }
 static void part_2n7002(Component *c) {
+    mos_caps_pf(c, 20, 11, 4);
     c->props.mosfet.vth = 1.6;        /* V_GS(th) 1.0 - 2.5 V */
     c->props.mosfet.kp = 0.060;       /* R_DS(on) 2 ohm typ at V_GS = 10 V */
     c->props.mosfet.w = 1e-6; c->props.mosfet.l = 1e-6;
@@ -2100,6 +2112,7 @@ static void part_2n7002(Component *c) {
    threshold alone is 4 V. The battery instrument's pass devices are all IRLZ44N for exactly
    that reason - the gate comes from a 74AHC1G08. */
 static void part_irlz44n(Component *c) {
+    mos_caps_pf(c, 1700, 400, 150);
     c->props.mosfet.vth = 1.5;        /* V_GS(th) 1.0 - 2.0 V */
     c->props.mosfet.kp = 13.0;        /* R_DS(on) 22 mohm max at V_GS = 5 V, I_D = 25 A */
     c->props.mosfet.w = 1e-6; c->props.mosfet.l = 1e-6;
@@ -2108,6 +2121,7 @@ static void part_irlz44n(Component *c) {
 }
 
 static void part_irf540n(Component *c) {
+    mos_caps_pf(c, 1960, 250, 40);
     c->props.mosfet.vth = 4.0;        /* V_GS(th) 2 - 4 V */
     c->props.mosfet.kp = 3.8;         /* R_DS(on) 44 mohm max at V_GS = 10 V, I_D = 17 A */
     c->props.mosfet.w = 1e-6; c->props.mosfet.l = 1e-6;
@@ -2115,6 +2129,7 @@ static void part_irf540n(Component *c) {
     c->props.mosfet.ideal = false;
 }
 static void part_bs250(Component *c) {
+    mos_caps_pf(c, 15, 10, 3);
     c->props.mosfet.vth = -3.0;       /* P-channel, V_GS(th) -1 to -3.5 V */
     c->props.mosfet.kp = 0.0143;      /* R_DS(on) 10 ohm typ at V_GS = -10 V (14 ohm max) */
     c->props.mosfet.w = 1e-6; c->props.mosfet.l = 1e-6;
@@ -2122,6 +2137,7 @@ static void part_bs250(Component *c) {
     c->props.mosfet.ideal = false;
 }
 static void part_irf9540n(Component *c) {
+    mos_caps_pf(c, 1300, 400, 240);
     c->props.mosfet.vth = -3.0;       /* P-channel, V_GS(th) -2 to -4 V */
     c->props.mosfet.kp = 0.71;        /* R_DS(on) 0.2 ohm max at V_GS = -10 V, I_D = -14 A */
     c->props.mosfet.w = 1e-6; c->props.mosfet.l = 1e-6;
@@ -2559,6 +2575,7 @@ void component_cycle_part(Component *c) {
     double op_vgs = c->props.mosfet.op_vgs, op_vds = c->props.mosfet.op_vds;
     double op_id = c->props.mosfet.op_id, op_gm = c->props.mosfet.op_gm;
     int op_region = c->props.mosfet.op_region;
+    double op_vov = c->props.mosfet.op_vov;
     bool is_mos = (c->type == COMP_NMOS || c->type == COMP_PMOS);
     double q_vbe = c->props.bjt.op_vbe, q_vce = c->props.bjt.op_vce;
     double q_ic = c->props.bjt.op_ic, q_ib = c->props.bjt.op_ib, q_gm = c->props.bjt.op_gm;
@@ -2577,6 +2594,7 @@ void component_cycle_part(Component *c) {
         c->props.mosfet.op_vgs = op_vgs; c->props.mosfet.op_vds = op_vds;
         c->props.mosfet.op_id = op_id;   c->props.mosfet.op_gm = op_gm;
         c->props.mosfet.op_region = op_region;
+        c->props.mosfet.op_vov = op_vov;
     }
     if (is_bjt) {
         c->props.bjt.op_vbe = q_vbe; c->props.bjt.op_vce = q_vce;
@@ -4515,7 +4533,10 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
         // MOSFET transistor stamps (Level 1 SPICE model)
         case COMP_NMOS:
         case COMP_PMOS: {
-            double Vth = comp->props.mosfet.vth;
+            double sign = (comp->type == COMP_PMOS) ? -1.0 : 1.0;
+            /* Apply the temperature coefficient in channel coordinates,
+               so both enhancement thresholds move toward zero as T rises. */
+            double Vth = sign * comp->props.mosfet.vth;
             double Kp = comp->props.mosfet.kp;
             double lambda = comp->props.mosfet.lambda;
             double W = comp->props.mosfet.w;
@@ -4539,49 +4560,30 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             // Effective transconductance: K = Kp * W / L
             double K = Kp * (W / L);
 
-            // Reverse the reference polarity for the P channel.
-            double sign = (comp->type == COMP_PMOS) ? -1.0 : 1.0;
-            // Signed in the channel's frame. A depletion device has negative
-            // threshold here and conducts with its gate tied to its source.
-            double Vth_eff = sign * Vth;
-
-            double Vgs = 0, Vds = 0, Vsb = 0, Vds_terminal = 0;
+            double Vgs = 0, Vds = 0, Vds_terminal = 0;
             if (prev_solution) {
                 double vG = (n[0] > 0) ? vector_get(prev_solution, n[0]-1) : 0;
                 double vD = (n[1] > 0) ? vector_get(prev_solution, n[1]-1) : 0;
                 double vS = (n[2] > 0) ? vector_get(prev_solution, n[2]-1) : 0;
 
-                if (comp->type == COMP_PMOS) {
-                    // For PMOS: Vsg, Vsd (source and drain swapped in equations)
-                    Vgs = vS - vG;
-                    Vds = vS - vD;
-                    Vsb = 0;  // Assume body tied to source
-                } else {
-                    Vgs = vG - vS;
-                    Vds = vD - vS;
-                    Vsb = 0;
-                }
+                Vgs = sign * (vG - vS);
+                Vds = sign * (vD - vS);
                 /* Limit only V_DS (see mos_limit). V_GS is almost always held by a source, and
                    limiting it stalls the solve instead: the device stays in cutoff while the
                    node voltages sit still, and the convergence test - which watches the node
                    voltages - calls that converged.
-                   The limiter remembers its own point: op_vds is what the properties panel
-                   shows, and it has to be the real terminal voltage. Feeding the panel the
-                   linearisation point instead made a device sitting in cutoff read 5 V when its
-                   drain was actually at 10 - the solve stops as soon as the nodes stop moving,
-                   which can be before the limiter has walked all the way out. */
+                   Keep iterating until the limited voltage reaches the
+                   terminal voltage, including on a stiff voltage drive. */
                 Vds_terminal = Vds;
                 Vds = mos_limit(Vds, comp->mos_vds_lin);
-                comp->mos_vds_lin = Vds;
+                if (!g_stamp_read_only) {
+                    if (Vds != Vds_terminal) g_junction_limited = true;
+                    comp->mos_vds_lin = Vds;
+                }
             }
 
-            // Body effect (non-ideal mode only)
-            double Vth_adj = Vth_eff;
-            if (!ideal && Vsb > 0) {
-                double gamma = comp->props.mosfet.gamma;
-                double phi = comp->props.mosfet.phi;
-                Vth_adj = Vth_eff + gamma * (sqrt(phi + Vsb) - sqrt(phi));
-            }
+            /* Three terminals, with the body tied to the drawn source. */
+            double Vth_adj = Vth;
 
             double Gds = 1e-12;  // Minimum conductance
             double Gm = 0;
@@ -4629,6 +4631,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
 
             // Cache the operating point for the properties panel (Vov <= 0 cutoff, Vds < Vov triode)
             comp->props.mosfet.op_region = (Vov <= 0) ? 0 : (Vds < Vov ? 1 : 2);
+            comp->props.mosfet.op_vov = Vov;
             if (reverse) {
                 Id = -Id;
                 Gds += Gm;
@@ -4636,8 +4639,12 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 Vgs = gate;
                 Vds = drain;
             }
-            comp->props.mosfet.op_vgs = Vgs; comp->props.mosfet.op_vds = Vds_terminal;
-            comp->props.mosfet.op_id = Id;   comp->props.mosfet.op_gm = Gm;
+            /* Report the voltage of each drawn terminal relative to S,
+               and positive current into D, even for P-channel devices. */
+            comp->props.mosfet.op_vgs = sign * Vgs;
+            comp->props.mosfet.op_vds = sign * Vds_terminal;
+            comp->props.mosfet.op_id = sign * Id;
+            comp->props.mosfet.op_gm = Gm;
 
             // Equivalent current source: Ieq = Id - Gm*Vgs - Gds*Vds
             Ieq = Id - Gm * Vgs - Gds * Vds;
@@ -4663,7 +4670,17 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
 
             // Keep DC modulation, diode paths and explicitly placed capacitors
             // when comparing against a model without intrinsic gate charge.
+            if (!ideal && g_stamp_prev_step && dt > 0 && comp->props.mosfet.cds > 0) {
+                int ds[] = {n[1], n[2]};
+                stamp_junction_cap(comp, A, b, ds, comp->props.mosfet.cds, dt);
+            }
             if (!ideal && !comp->props.mosfet.external_gate_caps && dt > 0) {
+                if (comp->props.mosfet.fixed_gate_caps) {
+                    int gs[] = {n[0], n[2]}, gd[] = {n[0], n[1]};
+                    stamp_junction_cap(comp, A, b, gs, comp->props.mosfet.cgs, dt);
+                    stamp_junction_cap(comp, A, b, gd, comp->props.mosfet.cgd, dt);
+                    break;
+                }
                 double cgso = comp->props.mosfet.cgso;
                 double cgdo = comp->props.mosfet.cgdo;
                 double tox = comp->props.mosfet.tox;
