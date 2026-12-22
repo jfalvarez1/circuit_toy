@@ -1357,7 +1357,9 @@ void app_handle_events(App *app) {
                                 snprintf(current_value, sizeof(current_value), "%.6g", c->props.capacitor.v_half);
                             }
                         } else if (prop_type == PROP_PART) {
+                            int old_aux = component_aux_count(c);
                             component_cycle_part(c);
+                            if (component_aux_count(c) != old_aux) app->circuit->topology_dirty = true;
                             if (c->part[0]) {
                                 char msg[96];
                                 snprintf(msg, sizeof msg, "Part: %s (datasheet model)", c->part);
@@ -3185,7 +3187,9 @@ void app_run_simulation(App *app) {
     }
 
     simulation_start(app->simulation);
-    ui_set_status(&app->ui, "Simulation running");
+    char warning[128];
+    ui_set_status(&app->ui, simulation_bjt_overload(app->circuit, warning, sizeof warning)
+                            ? warning : "Simulation running");
 }
 
 void app_pause_simulation(App *app) {

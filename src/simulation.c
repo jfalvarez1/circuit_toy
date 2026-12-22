@@ -1265,6 +1265,35 @@ static double simulation_estimate_error(Simulation *sim, Vector *new_solution) {
     return max_rel_change;
 }
 
+static const double bjt_power_rating = 0.625;  // Small-signal TO-92 assumption
+
+static double terminal_power(Circuit *circuit, const Component *c) {
+    double power = 0;
+    for (int k = 0; k < c->num_terminals; k++) {
+        Node *nk = circuit_get_node(circuit, c->node_ids[k]);
+        if (nk) power += nk->voltage * c->terminal_current[k];
+    }
+    return power;
+}
+
+bool simulation_bjt_overload(Circuit *circuit, char *msg, size_t size) {
+    double worst = bjt_power_rating;
+    const Component *part = NULL;
+    for (int i = 0; i < circuit->num_components; i++) {
+        const Component *c = circuit->components[i];
+        if (c->type != COMP_NPN_BJT && c->type != COMP_PNP_BJT) continue;
+        double power = terminal_power(circuit, c);
+        if (power > worst) {
+            worst = power;
+            part = c;
+        }
+    }
+    if (!part) return false;
+    snprintf(msg, size, "BJT OVERLOAD  %s %.3g W > %.3g W",
+             part->label[0] ? part->label : "transistor", worst, bjt_power_rating);
+    return true;
+}
+
 // Update thermal state for all components - calculates temperature rise and damage
 static void thermal_update_components(Circuit *circuit, double dt, double sim_time) {
     if (!circuit) return;
@@ -1315,11 +1344,7 @@ static void thermal_update_components(Circuit *circuit, double dt, double sim_ti
                how an electrolytic fails - could not get warm. Found by tools/thermal_wiring.py,
                which exists for exactly this. */
             case COMP_CAPACITOR_ELEC:
-                power = 0;
-                for (int k = 0; k < c->num_terminals; k++) {
-                    Node *nk = circuit_get_node(circuit, c->node_ids[k]);
-                    if (nk) power += nk->voltage * c->terminal_current[k];
-                }
+                power = terminal_power(circuit, c);
                 if (power < 0) power = 0;      /* a storage element returning energy is not heat */
                 break;
             case COMP_LED: {
@@ -1421,7 +1446,7 @@ static void thermal_update_components(Circuit *circuit, double dt, double sim_ti
                 break;
             case COMP_NPN_BJT:
             case COMP_PNP_BJT:
-                power_rating = 0.625;  // 625mW for small signal TO-92
+                power_rating = bjt_power_rating;
                 break;
             case COMP_LED:
                 power_rating = 0.1;  // 100mW typical LED

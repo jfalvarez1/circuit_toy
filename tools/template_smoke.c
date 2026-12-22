@@ -658,7 +658,7 @@ static int netlist_trace(const char *path, double t_stop, int npoints) {
     if (!path || !path[0]) { printf("netlist-trace: no file given\n"); return 2; }
     if (!(t_stop > 0)) { printf("netlist-trace: stop time must be positive\n"); return 2; }
     if (npoints < 2) npoints = 2;
-    if (npoints > 400) npoints = 400;
+    if (npoints > 10000) npoints = 10000;  // 40 integration steps per sample
 
     Circuit *c = circuit_create();
     if (!c) return 1;
@@ -699,6 +699,8 @@ static int netlist_trace(const char *path, double t_stop, int npoints) {
     // Apply the same gross current check as --netlist-solve before
     // presenting a plausible-looking transient from an impossible bias.
     simulation_update_flow_display(sim);
+    char warning[128];
+    if (simulation_bjt_overload(c, warning, sizeof warning)) printf("  %s\n", warning);
     for (int i = 0; i < c->num_components; i++) {
         Component *p = c->components[i];
         if (p && p->num_terminals >= 2 && fabs(p->terminal_current[0]) > 1e3) {
@@ -1004,6 +1006,8 @@ static int netlist_solve(const char *path) {
         printf("  below is the macromodel's open-loop gain, not the circuit. Do not quote it.\n");
     }
 
+    char warning[128];
+    if (simulation_bjt_overload(c, warning, sizeof warning)) printf("  %s\n", warning);
     if (worst > 1e3) {
         printf("  IMPLAUSIBLE - %s carries %.4g A. The solve converged, but not to anything\n",
                worst_at, worst);
@@ -6984,6 +6988,9 @@ static int bjt_early_jacobian_test(void) {
         Component *q = component_create(pnp ? COMP_PNP_BJT : COMP_NPN_BJT, 0, 0);
         if (!q) { fails++; continue; }
         component_apply_part(q, pnp ? "2N3906" : "2N3904");
+        /* Differentiate the intrinsic three-terminal model. The netlist tests
+           exercise the external base and its additional unknown separately. */
+        q->props.bjt.rb = 0;
         for (int i = 0; i < 3; i++) q->node_ids[i] = i + 1;
         double sign = pnp ? -1.0 : 1.0;
         bool ok = true;
@@ -7439,9 +7446,10 @@ static int netlist_test(void) {
         char err[160] = "";
         int placed = c ? netlist_build(c,
             "I1 0 out PULSE(-1m 3m 0.0009765625 0.001953125 0.001953125 0.001953125 0.0078125)\r\n"
+            "V1 vout 0 PULSE(-1 3 0.0009765625 0.001953125 0.001953125 0.001953125 0.0078125)\r\n"
             "R1 out 0 1k\r\nIbad 0 out PULSE(0 1 0 1n 1n 1u 0)\r\n",
             err, sizeof err) : 0;
-        Simulation *sim = placed == 3 ? simulation_create(c) : NULL;
+        Simulation *sim = placed == 4 ? simulation_create(c) : NULL;
         bool ok = sim && strstr(err, "skipped 1 line") && !strstr(err, "flattened") &&
                   simulation_dc_analysis(sim);
         Component *src = ok ? c->components[0] : NULL;
@@ -7453,13 +7461,15 @@ static int netlist_test(void) {
             if (step % 16) continue;
             int k = step / 16;
             Node *out = circuit_get_node(c, src->node_ids[1]);
-            ok = ok && out && fabs(out->voltage - volts[k % 8]) < 1e-6 &&
+            Node *vout = circuit_get_node(c, c->components[1]->node_ids[0]);
+            ok = ok && vout && fabs(vout->voltage - volts[k % 8]) < 1e-6 &&
+                 out && fabs(out->voltage - volts[k % 8]) < 1e-6 &&
                  fabs(src->terminal_current[0] * 1000 - volts[k % 8]) < 1e-6;
             if (!ok) printf("sample %d, time %.9g, out %.9g V, current %.9g A, expected %.9g V\n",
                             k, sim->time, out ? out->voltage : NAN, src->terminal_current[0], volts[k % 8]);
         }
         if (!ok) printf("pulse diagnostics: %s, I1 %.9g A\n", err, src ? src->terminal_current[0] : NAN);
-        printf("%s netlist current pulse: DC, delay, edges, width, repeat and invalid period\n",
+        printf("%s netlist current and voltage pulses: DC, delay, edges, width, repeat and invalid period\n",
                ok ? " OK " : "FAIL");
         if (!ok) fails++;
         if (sim) simulation_free(sim);
@@ -7551,7 +7561,7 @@ static int netlist_test(void) {
      *
      * This floating-input stress fixture is derived from the course circuit; unlike the
      * actual m05l11-5 corpus file it omits VINP. The full grounded-input circuit is checked
-     * separately by the CLI audit, which must reject its implausible source current.
+     * separately by the CLI audit for rail current, voltage and overload diagnostics.
      * This check establishes only the numerical residual for the floating-input variant.
      *
      * It takes a circuit of this size to show it, which is why it is here and not in the table

@@ -977,8 +977,8 @@ standing in for what the circuit does.
 
 `cli-smoke` now runs the corpus classifier's 13 checks and seven actual netlist CLI cases.
 `--netlist-test` has 30 checks. `cli_smoke.py --only version` reports one exercised option rather
-than claiming the whole option table ran. m05l11-5 remains a rejected, implausible operating
-point; its old C fixture omitted VINP and did not validate the actual corpus circuit.
+than claiming the whole option table ran. This historical run rejected m05l11-5. The current
+[direct checks](docs/EE_DIRECT.md) validate the full circuit including VINP and its overload.
 
 ### 3.58 BJT Early-effect Jacobian (2026-09-09, unreleased)
 
@@ -2133,10 +2133,21 @@ The rebuilt 3.33.0 executable passed all 77 local suites in 458 seconds.
 - Box-select a wireless transmitter and receiver with their probes, press Backspace,
   then repeat with Ctrl+A. Check for orphaned terminals and probes and verify undo.
 - Run the [unmodified course checks](docs/EE_DIRECT.md) and [alternate labs](docs/EE_LABS.md).
-  Confirm the surge warning and the rejected differential amplifier remain visible.
+  For current builds follow the updated checks below.
 - Extract the portable ZIP outside the checkout. Verify version, layout, a rendered
   Tesla Coil capture and a netlist preview. Require green CI on the final main commit
   before tagging. Repeat the launch check on the published asset after tagging.
+
+## 13. Original EE Review circuits after v3.35.0
+
+- Run `--netlist-test` and `python tools/spice_run.py --check-cli`. Check SPICE voltage and
+  current pulse timing over two periods, the unprotected generic BJT rejection, and finite
+  current with a named device. An isolated clamp pair must still report floating nodes.
+- Use [the direct export commands](docs/EE_DIRECT.md). Compare all component and source
+  lines with the previous export. All 180 variants must initialize, with no skipped parts.
+- Confirm Q5 overload in the app and CLI, about −339 mA through VEE and −14.32 V at out.
+  Check the 200 µs surge capture against LTspice, including the falling edge, recovery,
+  N2 and N4 peaks and current through the 0.5 Ω damping resistor.
 
 ## 13. v3.35.0 release checks
 

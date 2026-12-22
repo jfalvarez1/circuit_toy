@@ -6,7 +6,7 @@ The [direct import checks](EE_DIRECT.md) cover the current simulator with the or
 
 ## What was checked
 
-The course snapshot `cd891be` has 178 build tables in 149 of 423 lessons. Two tables use alternative drives, giving 180 files. On Windows, the direct export passed 148 tables at DC, up from 146. The MOS mirror and discrete regulator now work directly. The optional `--labs` export passes the DC initialization checks for all 180 files. That includes 30 tables with model, wiring or stimulus changes. Only use the expanded files to draw conclusions about the stated experiment.
+Course revision `ee31bb5` produces 178 build tables and 180 files including alternative drives. The optional `--labs` export includes 30 tables with model, wiring or stimulus changes. Only use these files to draw conclusions about the stated experiment.
 
 For each of the 32 previously flagged tables the runner opened the lab in the app, checked the named traces and compared one measurement with LTspice 26.2.1. All 32 were within the limits below. The reference uses the same modeling assumptions, native LTspice coupled inductors and transmission lines, and independent LTspice switches, logic and behavioral sources. Agreement checks the implementation of that model. It does not establish vendor accuracy, validate every waveform or cover the other lessons.
 
@@ -15,7 +15,7 @@ The CLI exports 400 samples from a transient and normally takes 40 solver steps 
 | Lab | Signal and measure | Window | Circuit Toy | LTspice | Allowed difference |
 |---|---|---:|---:|---:|---:|
 | `m02l04` | out peak to peak | 20 ms | 4.77406 V | 4.77406 V | 0.195481 V |
-| `m05l11-5` | out peak to peak | 1 ms | 0.68 mV | 0.675151 mV | 30.2545 µV |
+| `m05l11-5` | out peak to peak | 1 ms | 0.68 mV | 0.675149 mV | 30.2545 µV |
 | `m06l09` | nout2 DC | DC | 0.999984 V | 0.999984 V | 1.99998 mV |
 | `m08l01` | vco frequency | 4 µs | 19.3651 MHz | 19.3743 MHz | 968.715 kHz |
 | `m08l03` | output last sample | 4 ms | 1.00021 V | 1.00031 V | 30.0061 mV |
@@ -28,7 +28,7 @@ The CLI exports 400 samples from a transient and normally takes 40 solver steps 
 | `m13l01` | vout peak to peak | 100 µs | 39.58 mV | 39.5799 mV | 2.7916 mV |
 | `m13l01-2` | vout DC | DC | 4.99986 V | 4.99986 V | 5.99986 mV |
 | `m13l01-3` | vout peak to peak | 200 µs | 45 mV | 45 mV | 2.9 mV |
-| `m13l04` | vout last sample | 30 µs | 0.86319 V | 0.871487 V | 28.1446 mV |
+| `m13l04` | vout last sample | 30 µs | 0.86347 V | 0.871487 V | 28.1446 mV |
 | `m14l06` | out last sample | 45 µs | 1.62622 V | 1.6227 V | 50.6809 mV |
 | `m14l09` | out DC | DC | 2 V | 2 V | 3 mV |
 | `m14l10` | v3 first rise | 40 ms | 13.9 ms | 13.8629 ms | 158.629 µs |
@@ -54,7 +54,7 @@ The generator writes the assumptions into each deck and its manifest. Edits to a
 | Lab | Model or repair |
 |---|---|
 | `m02l04` | Inverting open collector with 10 ohm sink and the table feedback network. |
-| `m05l11-5` | Add 1 nF from the differential-stage output to ground. Without it LTspice shows oscillation. Modified experiment. Add 9.53k emitter degeneration to Q5 for about 1.5 mA, excite with a 1 kHz tone. Original DC point unverified. |
+| `m05l11-5` | Add 1 nF from the differential-stage output to ground. Without it LTspice shows oscillation. Modified experiment. Add 9.53k emitter degeneration to Q5 for about 1.5 mA, excite with a 1 kHz tone. The original circuit overloads Q5. |
 | `m06l09` | Original devices. The DC solver temporarily shunts an extreme initial voltage, removes the shunt, then verifies convergence. |
 | `m08l01` | Restore ref and lf2 pin names. Scale XOR input and output between 1 and 5 V. Square VCO, 15 MHz + 10 MHz/V. |
 | `m08l03` | Restore the input pin and Unicode minus on complementary gain. Each changeover is a pair of driven SPDT contacts. |
@@ -82,7 +82,7 @@ The generator writes the assumptions into each deck and its manifest. Edits to a
 | `m20l06` | Dominant 3.5/1.5 V drive. Recessive high impedance with weak 2.5 V bias and differential sensing. |
 | `m20l08` | Follow the written timing exercise (first rise 25 ns, 50 ns period, 32 clocks), overriding the 45 ns table. Four rising-edge 8-bit registers. |
 | `m20l09` | Steer +/-3.5 mA with weak 1.2 V common-mode bias into the written termination. Differential slicer. |
-| `m22l04` | Electrical response only. No pulse-energy or thermal ratings supplied for surge components. 100 Mohm leakage on the otherwise floating clamp midpoints. |
+| `m22l04` | Electrical response only. No pulse-energy or thermal ratings supplied for surge components. Extra 100 MΩ shunts from the clamp midpoints to ground in this variant. |
 | `m22l05` | Coupled pair via leakage and magnetizing inductors. K=0.99, primary 10m, secondary 10m. 10 kHz differential tone for a time-domain spot check. |
 | `m23l06` | Ideal unity-gain instrumentation amplifier. Common-mode rejection is ideal. |
 

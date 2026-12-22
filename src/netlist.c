@@ -543,6 +543,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                     p->props.pulse_source.fall_time = a[4];
                     p->props.pulse_source.pulse_width = a[5];
                     p->props.pulse_source.period = a[6];
+                    p->props.pulse_source.spice_timing = true;
                 } else if (!_stricmp(w, "PWL") && nt >= 6) {
                     /* PWL(t0 v0 t1 v1 ...) - the form a course reaches for when it wants one
                        named edge at a named instant rather than a repeating waveform, which is

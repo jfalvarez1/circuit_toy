@@ -199,6 +199,8 @@ void simulation_set_time_step(Simulation *sim, double dt);
 // last converged solution) and a per-net flow solve for the wires. Call once per frame.
 void simulation_compute_terminal_currents(Simulation *sim);
 void simulation_update_flow_display(Simulation *sim);
+// After a DC solve or flow refresh, report the most overloaded small-signal BJT.
+bool simulation_bjt_overload(Circuit *circuit, char *msg, size_t size);
 // Tell the recorder how many seconds of history the display needs (e.g. 20 x time/div).
 // Decimation is re-derived; history is only reset if the factor actually changes.
 void simulation_set_history_span(Simulation *sim, double span_seconds);

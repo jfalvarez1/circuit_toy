@@ -75,7 +75,7 @@ function prepare(id, lines, rows, magnitude) {
         change('Q5','s2out vee','s2out emit5');
         add('RE5 emit5 vee 9.53k');
         change('VINP','AC 1m','SIN(0 1m 1k) AC 1m');
-        note('Modified experiment. Add 9.53k emitter degeneration to Q5 for about 1.5 mA, excite with a 1 kHz tone. Original DC point unverified.');
+        note('Modified experiment. Add 9.53k emitter degeneration to Q5 for about 1.5 mA, excite with a 1 kHz tone. The original circuit overloads Q5.');
         break;
     case 'm08l01':
         replace('XOR1 s_ref vco pd_out XOR_GATE','Eref ref5 0 ref 0 5','Xpd ref5 vco pd5 XOR_GATE','Epd pd_out 0 pd5 0 0.2');
@@ -227,7 +227,7 @@ function prepare(id, lines, rows, magnitude) {
     case 'm22l04':
         add('.option electrical_only','Rmov mov_mid 0 100MEG','Rtvs tvs_mid 0 100MEG');
         note('Electrical response only. No pulse-energy or thermal ratings supplied for surge components.');
-        note('100 Mohm leakage on the otherwise floating clamp midpoints.');
+        note('Extra 100 Mohm shunts from the clamp midpoints to ground in this variant.');
         break;
     case 'm22l05':
         change('Vnoise','AC 1','SIN(0 1 10k) AC 1');

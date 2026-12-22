@@ -192,6 +192,7 @@ typedef union {
            off is not a small answer, it is a wrong one, and nothing in a waveform says so. */
         double op_vbe, op_vce, op_ic, op_ib, op_gm;
         int op_region;     // 0 cutoff, 1 active, 2 saturated, 3 reverse-active
+        double rb;         // Base spreading resistance in ohms, zero for a direct junction
 
         // Mode
         bool ideal;        // Use ideal (simplified) model, default: true
@@ -390,6 +391,7 @@ typedef union {
         double period;          // Period (s)
         double r_series;        // Output resistance
         bool ideal;             // Ideal mode
+        bool spice_timing;      // Imported PW is the flat interval after the rising edge
     } pulse_source;
 
     // PWM Source

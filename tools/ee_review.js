@@ -163,10 +163,11 @@ for (const file of N.walk(lessons, []).sort()) {
             const {notes, elements} = mode ? require('./ee_labs')(id, lines, parts, N.magnitude)
                                            : {notes: [], elements: lines};
             if (!mode) {
-                const scope = require('./ee_labs').scopes[id];
+                // Capture the surge's falling edge and recovery as well as the rise.
+                const scope = id === 'm22l04' ? '200u N2 N4' : require('./ee_labs').scopes[id];
                 if (startup[id]) elements.push('.option ' + startup[id]);
                 // Bare AC magnitudes use the simulator's 60 Hz preview tone.
-                if (scope && id !== 'm05l11-5')
+                if (scope)
                     elements.push('.scope ' + (['m12l14','m22l05'].includes(id)
                         ? scope.replace(/^\S+/, '33.333333m') : scope));
             }

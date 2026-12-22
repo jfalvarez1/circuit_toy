@@ -1,13 +1,11 @@
-"""Every part that stamps into a current row must be given one.
+"""Every part that stamps into an auxiliary row must be given one.
 
 Source-level, so it needs no binary and no circuit that happens to exercise the part.
 
-MNA gives some parts an extra unknown - the current through them - and the row for it lives at
-`num_nodes + comp->voltage_var_idx`. Those rows are handed out in simulation.c by
-component_aux_count, which returns 0 for any type that component_create did not put in its
-needs_voltage_var list. A type left off that list keeps whatever voltage_var_idx it was
-created with, which is 0, and its stamp lands on row num_nodes + 0 - the FIRST voltage source's
-current equation.
+MNA gives some parts an extra unknown, usually a branch current. The row for it lives at
+`num_nodes + comp->voltage_var_idx`. simulation.c allocates these rows via component_aux_count.
+Most parts request one through needs_voltage_var. A part that never requests its row keeps
+the initial index 0 and overwrites the first voltage source's current equation.
 
 Nothing about that fails loudly. The matrix is the right size, the solve converges, and the
 answer is wrong in a part of the circuit nowhere near the part at fault, because two elements
@@ -15,9 +13,9 @@ have been writing into one equation. COMP_PWL_SOURCE and COMP_EXPR_SOURCE both s
 way: two sources in the palette, each with a complete and correct stamp, neither of which ever
 owned the row it was writing to.
 
-The check is a law rather than a list of parts: read the stamp switch, collect every case whose
-body mentions voltage_var_idx, and require each one to appear in the needs_voltage_var
-expression. A part added tomorrow is covered the day it lands.
+Collect every case whose body mentions voltage_var_idx. Accept a conditional allocation
+only when the stamp uses the same test as the row count. For example, a BJT with a nonzero
+base resistance needs a private voltage unknown, while a generic BJT uses no extra row.
 
 One exemption, and it is in the source rather than here: COMP_SUBCIRCUIT is deliberately not
 gated on needs_voltage_var, because it needs as many rows as the definition inside it has -
@@ -82,6 +80,20 @@ def declared_types(src):
     return set(re.findall(r'COMP_[A-Z0-9_]+', m.group(1)))
 
 
+def conditional_rows(src):
+    """Find per-part auxiliary rows allocated for a positive model parameter."""
+    count = re.search(r'static int component_aux_count_depth\([^)]*\)\s*\{(.*?)\n\}', src, re.S)
+    rows = {}
+    if count:
+        for types, field in re.findall(
+                r'if\s*\(\(([^()]+)\)\s*&&\s*(comp->props\.\w+\.\w+)\s*>\s*0\)\s*return 1;',
+                count[1]):
+            terms = [re.fullmatch(r'\s*comp->type\s*==\s*(COMP_\w+)\s*', t) for t in types.split('||')]
+            if all(terms):
+                rows.update({term[1]: field for term in terms})
+    return rows
+
+
 def stamping_types(src):
     """The COMP_* whose case body in the stamp switch mentions voltage_var_idx.
 
@@ -89,7 +101,7 @@ def stamping_types(src):
     the next real body - `case COMP_A: case COMP_B: { ... }` must count for both.
     """
     labels = [(m.start(), m.group(1)) for m in re.finditer(r'case (COMP_[A-Z0-9_]+):', src)]
-    out = set()
+    out = {}
     for i, (pos, name) in enumerate(labels):
         for j in range(i, len(labels)):
             end = labels[j + 1][0] if j + 1 < len(labels) else len(src)
@@ -98,7 +110,7 @@ def stamping_types(src):
             if len(body.strip()) < 40 and j + 1 < len(labels):
                 continue
             if 'voltage_var_idx' in body:
-                out.add(name)
+                out[name] = body
             break
     return out
 
@@ -119,8 +131,16 @@ def main():
         return 1
 
     sim = open(os.path.join('src', 'simulation.c'), encoding='utf-8', errors='replace').read()
+    conditional = conditional_rows(src)
     problems = []
-    for t in sorted(stamping - declared):
+    for t in sorted(stamping.keys() - declared):
+        if t in conditional:
+            # Require the row lookup directly inside the matching guard.
+            guard = (r'if\s*\(\s*' + re.escape(conditional[t]) +
+                     r'\s*>\s*0\s*\)\s*\{\s*int \w+\s*=\s*num_nodes\s*\+\s*comp->voltage_var_idx')
+            if stamping[t].count('voltage_var_idx') != 1 or not re.search(guard, stamping[t]):
+                problems.append((t, "stamp does not match the conditional auxiliary row allocation"))
+            continue
         if t in EXEMPT:
             if EXEMPT_EVIDENCE not in sim:
                 problems.append((t, "is exempt here because simulation.c said it counts its own "
@@ -131,8 +151,8 @@ def main():
 
     for t, why in problems:
         print("[FAIL] stamp-wiring: %-22s %s" % (t, why))
-    print("\nstamp-wiring: %d part types stamp a current row, %d of them own one, %d wrong"
-          % (len(stamping), len(stamping & declared) + len(stamping & EXEMPT), len(problems)))
+    print("\nstamp-wiring: %d part types stamp an auxiliary row, %d of them own one, %d wrong"
+          % (len(stamping), len(stamping) - len(problems), len(problems)))
     return 1 if problems else 0
 
 

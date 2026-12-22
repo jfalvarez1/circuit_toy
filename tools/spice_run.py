@@ -114,17 +114,22 @@ def cli_test(exe):
         ("bad model arity", "X1 a b 0 LINE_DRIVER\n", False),
         ("missing ground", "R1 a b 1k\n", False),
         ("overdriven diode", "V1 n 0 DC 2\nD1 n 0 1N4148\n", False),
-        ("clamped BJT", "V1 b 0 DC 1.2\nV2 c 0 DC 0.1\nQ1 c b 0 2N3904\n", False),
+        ("clamped BJT", "V1 b 0 DC 1.2\nV2 c 0 DC 0.1\nQ1 c b 0 NPN\n", False),
+        ("finite base resistance", "V1 b 0 DC 1.2\nV2 c 0 DC 0.1\nQ1 c b 0 2N3904\n", True),
+        ("grounded clamp", "V1 a 0 DC 0\nD1 mid a ZENER BV=40 RZ=1.76\n"
+         "D2 mid 0 ZENER BV=40 RZ=1.76\n", True),
+        ("isolated clamp", "V1 ref 0 DC 1\nD1 mid a ZENER BV=40 RZ=1.76\n"
+         "D2 mid b ZENER BV=40 RZ=1.76\n", True),
         ("KCL across current scales",
          "Vbulk bulk 0 DC 100MEG\nRbulk bulk 0 1MEG\n"
-         "V1 b 0 DC 1.2\nV2 c 0 DC 0.1\nQ1 c b 0 2N3904\n", False),
+         "V1 b 0 DC 1.2\nV2 c 0 DC 0.1\nQ1 c b 0 NPN\n", False),
         ("grounded-input two-stage opamp",
          "VCC vcc 0 DC 15\nVEE 0 vee DC 15\nVINP inp 0 AC 1m\n"
          "Q1 c1 inm e12 2N3904\nQ2 s2out inp e12 2N3904\n"
          "Q3 c1 c1 vcc 2N3906\nQ4 s2out c1 vcc 2N3906\nITAIL1 e12 vee DC 100u\n"
          "Q5 s3in s2out vee 2N3904\nR5 vcc s3in 10k\nCC s2out s3in 30p\n"
          "Q6 vcc s3in out 2N3904\nQ7 vee s3in out 2N3906\n"
-         "RLOAD out 0 10k\nRF inm out 10k\nRI inp inm 10k\n", False),
+         "RLOAD out 0 10k\nRF inm out 10k\nRI inp inm 10k\n", True),
     ]
     failures = 0
     with tempfile.TemporaryDirectory(prefix="spice_cli_") as scratch:
@@ -146,10 +151,20 @@ def cli_test(exe):
                     ok = ok and v is not None and abs(float(v[1]) - value) < .0001
             if name in ("two isolated drivers", "coupled forward reference"):
                 ok = ok and not row["skipped"] and "functional model" in output
+            if name == "finite base resistance":
+                ib = re.search(r"^\s+Q1\s+(\S+) A through it", output, re.M)
+                ok = ok and ib is not None and .01 < float(ib[1]) < .03 and "OVERLOAD" not in output
+            if name in ("grounded clamp", "isolated clamp"):
+                ok = ok and ("FLOATING" in output) == (name == "isolated clamp")
             if name == "grounded-input two-stage opamp":
+                rail = re.search(r"^\s+VEE\s+(\S+) A through it", output, re.M)
+                out = re.search(r"^\s+out\s+(\S+) V", output, re.M)
+                ok = (ok and not dc_flags(dict(row, output=output), []) and "BJT OVERLOAD" in output
+                      and rail is not None and -.35 < float(rail[1]) < -.32
+                      and out is not None and -14.4 < float(out[1]) < -14.2)
                 trace = subprocess.run([str(Path(exe).resolve()), "--netlist-trace", str(path), ".001", "40"],
                                        cwd=scratch, capture_output=True, timeout=30)
-                ok = ok and trace.returncode != 0 and b"IMPLAUSIBLE" in trace.stdout
+                ok = ok and trace.returncode == 0 and b"BJT OVERLOAD" in trace.stdout
             if name == "AC current offset":
                 current = re.search(r"^\s+I1\s+(\S+) A through it", output, re.M)
                 ok = ok and current is not None and abs(float(current[1]) - .003) < 1e-9
@@ -208,8 +223,11 @@ def main():
     tables = {row["table"] for row in rows}
     incomplete = {row["table"] for row in rows if row["flags"]}
     complete = len(tables - incomplete)
-    print(f"{complete}/{len(tables)} tables have an unflagged DC result for every variant")
+    print(f"{complete}/{len(tables)} tables passed DC initialization for every variant")
     for row in rows:
+        for line in row["output"].splitlines():
+            if "BJT OVERLOAD" in line:
+                print(f"  {row['id']}: {line.strip()}")
         if row["status"] != "solution":
             print(f"  {row['id']}: {row['status']} (exit {row['returncode']})")
     if args.output:

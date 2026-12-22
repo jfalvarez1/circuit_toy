@@ -63,7 +63,7 @@ variant solves at DC without omitted parts, flattened sources, floating nodes or
 Rejected decks give the runner a nonzero exit status. Check transient and frequency behavior
 separately. Lessons without build tables are outside this count.
 
-See [direct circuit coverage and LTspice measurements](docs/EE_DIRECT.md) for the 30 previously flagged tables, startup settings and model limits. The original course files stay unchanged.
+All 178 build tables (180 decks) passed DC initialization on course revision `ee31bb5`. The runner reports transistor overloads separately. In particular, the two-stage amplifier `m05l11-5` sits near the negative rail. See [the 30 LTspice comparisons and model limits](docs/EE_DIRECT.md). The original course files stay unchanged.
 
 The optional [32 lab experiments](docs/EE_LABS.md) include alternative wiring, extra parts or different stimuli where needed. Run them separately with `--labs`.
 

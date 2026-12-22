@@ -2117,6 +2117,7 @@ static void part_irf9540n(Component *c) {
     c->props.mosfet.ideal = false;
 }
 static void part_2n3904(Component *c) {
+    c->props.bjt.rb = 20;
     c->props.bjt.bf = 200;            /* h_FE 100 - 300 at I_C = 10 mA */
     c->props.bjt.is = 6.7e-15;        /* gives V_BE ~ 0.66 V at 10 mA */
     c->props.bjt.vaf = 74;
@@ -2129,6 +2130,7 @@ static void part_2n3904(Component *c) {
     c->props.bjt.ideal = false;
 }
 static void part_bc547b(Component *c) {
+    c->props.bjt.rb = 0;
     c->props.bjt.bf = 290;            /* B grade: h_FE 200 - 450 at I_C = 2 mA */
     c->props.bjt.is = 7.0e-15;
     c->props.bjt.vaf = 63;
@@ -2141,6 +2143,7 @@ static void part_bc547b(Component *c) {
     c->props.bjt.ideal = false;
 }
 static void part_2n3906(Component *c) {
+    c->props.bjt.rb = 20;
     c->props.bjt.bf = 180;            /* h_FE 100 - 300 at I_C = 10 mA */
     c->props.bjt.is = 1.4e-14;
     c->props.bjt.vaf = 100;
@@ -2743,6 +2746,8 @@ void tline_params(const Component *comp, double *R, double *L, double *C_end) {
 static int component_aux_count_depth(const Component *comp, int depth) {
     if (!comp) return 0;
     if (comp->type == COMP_SOURCE_3PH) return 3;
+    if ((comp->type == COMP_NPN_BJT || comp->type == COMP_PNP_BJT) &&
+        comp->props.bjt.rb > 0) return 1;
     /* one current per half-secondary: without them there is nothing to reflect into the
        primary, and the winding is a free source - see the stamp */
     if (comp->type == COMP_TRANSFORMER_CT) return 2;
@@ -4034,7 +4039,10 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 double fwd = Is * exp(vf / nVt);
                 double gd = fwd / nVt + rev / (nVt + rz * rev);
                 double ieq = fwd - Is - rev - gd * vf;
-                STAMP_CONDUCTANCE(n[0], n[1], gd);
+                /* Approximate off-state leakage by 1 Gohm across each junction.
+                   An anti-series pair now has a finite midpoint impedance even
+                   at zero bias. A truly isolated pair still floats. */
+                STAMP_CONDUCTANCE(n[0], n[1], gd + 1e-9);
                 if (n[0] > 0) vector_add(b, n[0]-1, -ieq);
                 if (n[1] > 0) vector_add(b, n[1]-1, ieq);
                 break;
@@ -4113,6 +4121,19 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             double Vaf = comp->props.bjt.vaf;    // Early voltage
             double nf = comp->props.bjt.nf;      // Emission coefficient
             bool ideal = comp->props.bjt.ideal;
+
+            /* RB connects the external base to a private intrinsic base. Both
+               junctions and their stored charge use the intrinsic voltage. */
+            if (comp->props.bjt.rb > 0) {
+                int base = num_nodes + comp->voltage_var_idx + 1;
+                if (ideal) {
+                    /* Keep the row reserved when toggling ideal mode mid-run. */
+                    matrix_add(A, base - 1, base - 1, 1.0);
+                } else {
+                    STAMP_CONDUCTANCE(n[0], base, 1.0 / comp->props.bjt.rb);
+                    n[0] = base;
+                }
+            }
 
             // Calculate thermal voltage from global environment temperature
             // Vt = k*T/q where k/q = 8.617e-5 V/K, T must be in Kelvin
@@ -5289,13 +5310,20 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             double tf = comp->props.pulse_source.fall_time;
             if (tr < 0) tr = 0;
             if (tf < 0) tf = 0;
-            /* an edge can never eat its own half of the period, or a slow setting turns the
-               pulse into a triangle */
-            if (tr > pw * 0.5) tr = pw * 0.5;
-            if (period - pw > 0 && tf > (period - pw) * 0.5) tf = (period - pw) * 0.5;
+            bool spice = comp->props.pulse_source.spice_timing;
+            if (spice) {
+                /* SPICE specifies the plateau, so the fall starts at TR + PW.
+                   Preserve both edges even for a short or zero plateau. */
+                pw += tr;
+            } else {
+                /* The editor and built-in presets specify time to the falling
+                   edge. Keep their duty cycle and limit edges to half a phase. */
+                if (tr > pw * 0.5) tr = pw * 0.5;
+                if (period - pw > 0 && tf > (period - pw) * 0.5) tf = (period - pw) * 0.5;
+            }
 
             double V = v_low;
-            if (time >= delay) {
+            if (period > 0 && (spice ? time > delay : time >= delay)) {
                 double t_in_period = fmod(time - delay, period);
                 if (tr > 0 && t_in_period < tr)
                     V = v_low + (v_high - v_low) * (t_in_period / tr);

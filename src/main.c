@@ -2759,7 +2759,9 @@ static void preview_netlist(App *app, double span) {
         else ui->scope_volt_div = vd;
         analysis_measure_waveform(&app->analysis.measurements[ch], t, v, n);
     }
-    ui_set_status(ui, "Lab capture paused. Run to continue, Reset to start over.");
+    char warning[128];
+    ui_set_status(ui, simulation_bjt_overload(app->circuit, warning, sizeof warning)
+                      ? warning : "Lab capture paused. Run to continue, Reset to start over.");
 }
 
 int main(int argc, char *argv[]) {
