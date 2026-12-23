@@ -617,6 +617,26 @@ def c_netlist():
     return None
 
 
+def c_no_ac_preview():
+    # A bare AC magnitude gets a preview tone unless this option holds the source at its bias.
+    # An explicit waveform has to play either way.
+    deck = write("sweep.cir", "V1 out 0 DC 2 AC 1\nR1 out 0 1k\nV2 sine 0 SIN(0 3 1k)\n"
+                 "R2 sine 0 1k\n.end\n")
+    for name, opts, low, high in (("tone", [], 1, 3), ("bias", ["--no-ac-preview"], 2, 2)):
+        got = state_of(["--netlist", deck, "--scope", "20m steps=4000 out sine", *opts],
+                       "ac_%s.json" % name, frame=3)
+        traces = (got or {}).get("scope", {}).get("traces", [])
+        if len(traces) != 2:
+            return "%s: no paused capture %s" % (name, traces)
+        for trace, want in zip(traces, ((low, high), (-3, 3))):
+            if abs(trace["min"] - want[0]) > .01 or abs(trace["max"] - want[1]) > .01:
+                return "%s: expected %s V, got %s" % (name, want, trace)
+    p = app(["--no-ac-preview", "--exit", "--no-update-check"], timeout=60)
+    if not p or p.returncode != 2 or "require --netlist" not in p.stderr:
+        return "accepted without a netlist to apply it to"
+    return None
+
+
 def c_xy():
     f = write("xy.txt", "\n".join("%f %f" % (i / 50.0, (i % 20) / 10.0) for i in range(60)))
     out = shot(["--template", "X-Y", "--xy", f, "--size", "900x700", "--ui-scale", "1",
@@ -764,7 +784,7 @@ CASES = [
     ("--scroll", c_scroll), ("--record", c_record), ("--keys", c_keys),
     ("--click", c_click_drag), ("--drag", c_click_drag), ("--hover", c_scope_hover), ("--netlist", c_netlist),
     ("--scope", c_netlist), ("--ac-rser", c_netlist), ("--svg", c_svg),
-    ("--external-mos-caps", c_netlist),
+    ("--external-mos-caps", c_netlist), ("--no-ac-preview", c_no_ac_preview),
     ("--xy", c_xy), ("--sketch", c_sketch), ("--import-spice", c_import_spice),
     ("--inspect", c_inspect), ("--popout", c_popout), ("--dump-layout", c_dump_layout),
     ("--shard", c_shard), ("--no-update-check", c_no_update_check),

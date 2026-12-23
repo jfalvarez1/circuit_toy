@@ -94,6 +94,21 @@ def conditional_rows(src):
     return rows
 
 
+def inside_switch(body):
+    """Cut a case body at the brace that closes the switch around it.
+
+    The last COMP_* label of a switch has no next label to stop at. The LED's thermal defaults
+    end such a switch in component_create, and the text up to the next label in the file ran
+    through every helper in between, two of which read voltage_var_idx for other parts.
+    """
+    depth = 0
+    for m in re.finditer(r"'(?:\\.|[^'\\])'|\"(?:\\.|[^\"\\])*\"|[{}]", body):
+        depth += {'{': 1, '}': -1}.get(m.group(), 0)
+        if depth < 0:
+            return body[:m.start()]
+    return body
+
+
 def stamping_types(src):
     """The COMP_* whose case body in the stamp switch mentions voltage_var_idx.
 
@@ -105,9 +120,10 @@ def stamping_types(src):
     for i, (pos, name) in enumerate(labels):
         for j in range(i, len(labels)):
             end = labels[j + 1][0] if j + 1 < len(labels) else len(src)
-            body = src[labels[j][0]:end]
+            text = src[labels[j][0]:end]
+            body = inside_switch(text)
             # a bare fallthrough label is just "case COMP_X:" and a little whitespace
-            if len(body.strip()) < 40 and j + 1 < len(labels):
+            if len(body.strip()) < 40 and body == text and j + 1 < len(labels):
                 continue
             if 'voltage_var_idx' in body:
                 out[name] = body

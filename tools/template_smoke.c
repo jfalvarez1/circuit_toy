@@ -6606,6 +6606,7 @@ static int probe_audit(const char *filter) {
         const TemplateDemo *d = circuit_template_demo((CircuitTemplateType)t);
         int np = c->num_probes;
         double pmin[MAX_PROBES], pmax[MAX_PROBES], psum[MAX_PROBES]; long pn = 0;
+        double pfirst[MAX_PROBES] = {0}, plast[MAX_PROBES] = {0}, travel[MAX_PROBES] = {0};
         for (int i = 0; i < MAX_PROBES; i++) { pmin[i] = 1e300; pmax[i] = -1e300; psum[i] = 0; }
         int ok = simulation_dc_analysis(sim);
         double dt = (td > 0) ? simulation_scope_time_step(sim, td) : 1e-5;
@@ -6629,6 +6630,8 @@ static int probe_audit(const char *filter) {
                 Node *nd = circuit_get_node(c, c->probes[i].node_id);
                 double v = nd ? nd->voltage : 0;
                 if (v < pmin[i]) pmin[i] = v; if (v > pmax[i]) pmax[i] = v; psum[i] += v;
+                if (pn) travel[i] += fabs(v - plast[i]); else pfirst[i] = v;
+                plast[i] = v;
             }
             pn++;
         }
@@ -6671,10 +6674,15 @@ static int probe_audit(const char *filter) {
                instead. A converter's rail, the case this check exists for, is percent-level
                and nowhere near the floor. */
             int really_moves = amp > 1e-12 * fabs(peak);
-            if (ok && np >= 2 && vd > 0 && !ac_coupled && really_moves &&
+            /* And ripple turns round. A regulated rail whose pass MOSFET is warming up creeps by
+               nanovolts to microvolts in one direction for the whole screen, which is a real
+               drift and not something a finer scale would show anybody. `undone` is the travel
+               that was taken back: nothing for a drift, a full swing or more for one cycle. */
+            double undone = travel[oi] - fabs(plast[oi] - pfirst[oi]);
+            if (ok && np >= 2 && vd > 0 && !ac_coupled && really_moves && undone > amp &&
                 amp < 0.1 * vd && peak > 0.5 * vd)
                 strcat(flags, "RIPPLE ");
-            if (getenv("CT_SHOW_AMP")) printf("        amp=%.6g peak=%.6g vd=%g\n", amp, peak, vd);
+            if (getenv("CT_SHOW_AMP")) printf("        amp=%.6g peak=%.6g vd=%g undone=%.6g\n", amp, peak, vd, undone);
         }
         printf("[%s] %-26s td=%-7.3g vd=%-7.3g probes=%d  t=%.4g steps=%ld  %s\n", flags[0] ? "FLAG" : " OK ", ti->name, td, vd, np, sim->time, steps, flags);
         for (int i = 0; i < np && i < MAX_PROBES; i++) {
