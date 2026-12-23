@@ -2094,7 +2094,7 @@ static void mos_caps_pf(Component *c, double ciss, double coss, double crss) {
     c->props.mosfet.cds0 = c->props.mosfet.vds = 0;
     c->props.mosfet.rd = c->props.mosfet.rd_tc = 0;
     c->props.mosfet.body_rs = c->props.mosfet.body_tt = 0;
-    c->props.mosfet.rth = c->props.mosfet.cth = 0;
+    memset(c->props.mosfet.poles, 0, sizeof c->props.mosfet.poles);
 }
 
 /* Fit each differential capacitance through Fig. 5 at 1 V and
@@ -2116,9 +2116,18 @@ static void power_mos(Component *c, double gd1, double gd_knee, double ds1, doub
     c->props.mosfet.rd_tc = tc;
     c->props.mosfet.body_rs = rs;
     c->props.mosfet.body_tt = tt;
-    /* Free-air TO-220. The lumped heat capacity is illustrative. */
-    c->props.mosfet.rth = 62;
-    c->props.mosfet.cth = .05;
+}
+
+/* Approximate the single-pulse ZthJC curves (Fig. 11) with three
+   positive Foster terms. A slower illustrative mounting term brings
+   the steady-state free-air sum to 62 K/W. Times are in seconds. */
+static void power_thermal(Component *c, double r1, double t1, double r2, double t2,
+                          double r3, double t3) {
+    ThermalPole *p = c->props.mosfet.poles;
+    p[0] = (ThermalPole){r1, t1/r1};
+    p[1] = (ThermalPole){r2, t2/r2};
+    p[2] = (ThermalPole){r3, t3/r3};
+    p[3] = (ThermalPole){62-r1-r2-r3, .05};
 }
 
 static void part_2n7000(Component *c) {
@@ -2143,6 +2152,7 @@ static void part_2n7002(Component *c) {
 static void part_irlz44n(Component *c) {
     mos_caps_pf(c, 1700, 400, 150);
     power_mos(c, 730, 5.6, 870, 8.2, .014, .0058, .005, 65.5e-9);
+    power_thermal(c, .034, 11.6e-6, .284, .693e-3, 1.082, 9.62e-3);
     c->props.mosfet.vth = 1.99;
     c->props.mosfet.kp = 34;
     c->props.mosfet.w = 1e-6; c->props.mosfet.l = 1e-6;
@@ -2153,6 +2163,7 @@ static void part_irlz44n(Component *c) {
 static void part_irf540n(Component *c) {
     mos_caps_pf(c, 1960, 250, 40);
     power_mos(c, 780, 4.9, 970, 10.7, .033, .0078, .004, 111.3e-9);
+    power_thermal(c, .024, 11.5e-6, .210, .348e-3, .916, 4.39e-3);
     c->props.mosfet.vth = 3.3;
     c->props.mosfet.kp = 14;
     c->props.mosfet.w = 1e-6; c->props.mosfet.l = 1e-6;
@@ -2170,6 +2181,7 @@ static void part_bs250(Component *c) {
 static void part_irf9540n(Component *c) {
     mos_caps_pf(c, 1300, 400, 240);
     power_mos(c, 1550, 8.1, 650, 9.9, .060, .006, .007, 171.6e-9);
+    power_thermal(c, .030, 14.3e-6, .223, .566e-3, .847, 11.38e-3);
     c->props.mosfet.vth = -3.5;
     c->props.mosfet.kp = 3;
     c->props.mosfet.w = 1e-6; c->props.mosfet.l = 1e-6;
@@ -2263,6 +2275,7 @@ static void part_power_10u(Component *c) {
     c->props.inductor.inductance = 10e-6;
     c->props.inductor.dcr = 0.43;
     c->props.inductor.r_parallel = 900;  /* effective near 100 kHz */
+    c->props.inductor.i_coerc = 0;
     c->props.inductor.i_sat = 1.5;
     c->props.inductor.sat_floor = 0.1;
     c->props.inductor.ideal = false;
@@ -2273,8 +2286,19 @@ static void part_xal1080_103(Component *c) {
     c->props.inductor.inductance = 10e-6;
     c->props.inductor.dcr = 10.7e-3;
     c->props.inductor.r_parallel = 0;
+    c->props.inductor.i_coerc = 0;
     c->props.inductor.i_sat = 13.4;
     c->props.inductor.sat_floor = 0.4;
+    c->props.inductor.ideal = false;
+}
+static void part_loop_100u(Component *c) {
+    /* Illustrative winding for studying remanence and minor loops. */
+    c->props.inductor.inductance = 100e-6;
+    c->props.inductor.dcr = .1;
+    c->props.inductor.r_parallel = 0;
+    c->props.inductor.i_sat = 1;
+    c->props.inductor.sat_floor = .1;
+    c->props.inductor.i_coerc = .2;
     c->props.inductor.ideal = false;
 }
 static void part_c0g_10n(Component *c) {
@@ -2302,7 +2326,7 @@ static void part_lm358(Component *c) {
         .voffset = .003, .i_bias = -20e-9, .cmrr = 80, .r_in = 1e12,
         .head_hi = 1.36, .head_lo = .005, .r_out = 75, .trapezoidal = true,
         .i_source = .030, .i_sink = .020, .weak_sink = 30e-6,
-        .recovery = 2e-6   /* typical high-rail delay, TI SLOA277B section 6.3 */
+        .recovery = 2e-6, .recovery_cm = true   /* TI SLOA277B section 6.3 */
     }};
 }
 
@@ -2318,7 +2342,8 @@ static void part_lm741(Component *c) {
     c->props = (ComponentProps){ .opamp = {
         .vmin = -15, .vmax = 15, .gain = 2e5, .gbw = 1e6, .slew_rate = .5,
         .voffset = .001, .i_bias = 80e-9, .cmrr = 95, .r_in = 2e6,
-        .i_source = .025, .i_sink = .025, .trapezoidal = true
+        .i_source = .025, .i_sink = .025, .trapezoidal = true,
+        .recovery = 50e-9  /* estimated onset after removing the slew interval */
     }};
     fit_swing(c, 13, 14);
 }
@@ -2326,9 +2351,23 @@ static void part_tl072(Component *c) {
     c->props = (ComponentProps){ .opamp = {
         .vmin = -15, .vmax = 15, .gain = 2e5, .gbw = 4e6, .slew_rate = 16,
         .voffset = .003, .i_bias = 20e-12, .cmrr = 86, .r_in = 1e12,
-        .i_source = .040, .i_sink = .040, .trapezoidal = true
+        .i_source = .040, .i_sink = .040, .trapezoidal = true,
+        .recovery = 300e-9,  /* TI SLOS080W, TL07x switching characteristics */
+        .recovery_deep = 1.08e-6, .recovery_span = .75
     }};
     fit_swing(c, 12, 13.5);
+}
+/* OPA197 at +/-18 V, TI SBOS737C sections 6.7 and 7.3.8.
+   The output resistance approximates the 2k and 10k swing limits. */
+static void part_opa197(Component *c) {
+    c->props = (ComponentProps){ .opamp = {
+        .vmin = -18, .vmax = 18, .gain = 5e6, .gbw = 10e6, .slew_rate = 20,
+        .voffset = 25e-6, .i_bias = 5e-12, .cmrr = 140, .r_in = 100e6,
+        .c_diff = 1.6e-12, .c_cm = 6.4e-12, .rail_to_rail = true,
+        .head_hi = .005, .head_lo = .005, .r_out = 49, .trapezoidal = true,
+        .i_source = .065, .i_sink = .065, .recovery = 200e-9,
+        .recovery_knee = .05, .recovery_deep = 280e-9, .recovery_span = .4
+    }};
 }
 static void part_mcp6001(Component *c) {
     c->props = (ComponentProps){ .opamp = {
@@ -2431,11 +2470,13 @@ static const PartModel g_parts[] = {
     { "X5R soft", COMP_CAPACITOR, "10 uF nominal, 8.2 uF effective at zero bias, half at 5.8 V", part_x5r_soft },
     { "Power 10uH", COMP_INDUCTOR, "10 uH, 430 mohm winding, 30% inductance loss at 1.5 A",       part_power_10u },
     { "XAL1080-103", COMP_INDUCTOR, "10 uH, 10.7 mohm winding, 30% inductance loss at 13.4 A", part_xal1080_103 },
+    { "Loop 100uH", COMP_INDUCTOR, "Illustrative hysteretic core, 100 uH, 0.2 A play width", part_loop_100u },
     { "Alu 100uF", COMP_CAPACITOR_ELEC, "100 uF 25 V aluminium, ESR 0.5 ohm",                    part_alum_100u },
     { "LM358",   COMP_OPAMP,   "0 to 5 V, 700 kHz, 0.3 V/us, V_os 3 mV, I_B -20 nA",         part_lm358 },
     { "LM741",   COMP_OPAMP,   "the classic, 1 MHz, 0.5 V/us, V_os 1 mV, I_B 80 nA",          part_lm741 },
     { "TL072",   COMP_OPAMP,   "JFET input, +/-15 V, 4 MHz, 16 V/us, I_B 20 pA",              part_tl072 },
     { "MCP6001", COMP_OPAMP,   "rail-to-rail CMOS, 0 to 5.5 V, 1 MHz, 0.6 V/us",             part_mcp6001 },
+    { "OPA197",  COMP_OPAMP,   "rail-to-rail, +/-18 V, 10 MHz, 20 V/us, 200 ns recovery",    part_opa197 },
     { "LM317",   COMP_LM317,   "adjustable regulator, V_ref 1.25 V",                          part_lm317 },
     { "LM7805",  COMP_7805,    "fixed 5 V regulator, 4.8 - 5.2 V",                            part_lm7805 },
     { "TL431",   COMP_TL431,   "programmable shunt reference, V_ref 2.495 V",                 part_tl431 },
@@ -3543,13 +3584,24 @@ static void opamp_rails(const Component *comp, double *lo, double *hi) {
     }
 }
 
+/* Approximate TI SLOA277B Fig. 6-1 (30 V supply, 200 mV overdrive).
+   The stored delay is set by V+ during the low-rail overload. Hold
+   the endpoints outside the plotted range, without extrapolating. */
+static double lm358_low_recovery(double vplus) {
+    static const double us[] = {1.5, 12.5, 23, 34.5, 46, 59, 73.5, 93};
+    double x = CLAMP(vplus / 4, 0, 7);
+    int i = (int)fmin(x, 6);
+    return 1e-6 * (us[i] + (x-i)*(us[i+1]-us[i]));
+}
+
 /* Only an outward command at an internal rail stores overload.
    A slew-limited ramp or a loaded output pin alone does not. At DC use
    the settled state. Short visits cannot store more than their duration. */
 void component_opamp_accept(Component *c, const Vector *solution, const int *map, int nn, double dt) {
     if (c->type != COMP_OPAMP && c->type != COMP_OPAMP_FLIPPED) return;
     double limit = c->props.opamp.recovery;
-    if (c->props.opamp.ideal || !(limit > 0) || c->voltage_var_idx < 0) return;
+    if (c->props.opamp.ideal || c->voltage_var_idx < 0 ||
+        !(limit > 0 || c->props.opamp.separate_low || c->props.opamp.recovery_cm)) return;
     double pin[3], lo, hi;
     for (int j = 0; j < 3; ++j) {
         int node = c->node_ids[j];
@@ -3567,11 +3619,26 @@ void component_opamp_accept(Component *c, const Vector *solution, const int *map
     opamp_rails(c, &lo, &hi);
     /* Scale stored charge with excess differential voltage. A follower
        resting a few mV below its swing limit is barely overloaded.
-       The compact model assumes full storage by 100 mV overdrive. */
+       The nominal storage knee is 100 mV unless specified. */
     double excess = 0;
     if (hi > lo && drive >= hi-1e-8 && command > hi) excess = command-hi;
-    if (hi > lo && drive <= lo+1e-8 && command < lo) excess = lo-command;
-    double target = limit * fmin(1, excess / (.1 * c->props.opamp.gain));
+    if (hi > lo && drive <= lo+1e-8 && command < lo) {
+        excess = lo-command;
+        if (c->props.opamp.recovery_cm)
+            limit = lm358_low_recovery(pin[plus] - c->props.opamp.vmin);
+        else if (c->props.opamp.separate_low)
+            limit = c->props.opamp.recovery_low;
+    }
+    double knee = c->props.opamp.recovery_knee > 0 ? c->props.opamp.recovery_knee : .1;
+    double drive_v = excess / c->props.opamp.gain;
+    double target = limit * fmin(1, drive_v / knee);
+    /* An empirical bounded extension for deep saturation. The nominal
+       delay remains the value at the knee. Excess drive eventually
+       stops adding charge, even if the input keeps increasing. */
+    if (drive_v > knee && c->props.opamp.recovery_span > 0) {
+        double x = fmin(1, (drive_v-knee)/c->props.opamp.recovery_span);
+        target += (c->props.opamp.recovery_deep-limit) * x*(2-x);
+    }
     double old = c->history.hold;
     c->history.hold = dt > 0 ? CLAMP(target, old-dt, old+dt) : target;
 }
@@ -3645,8 +3712,7 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
        clamped, the external pin still sees the output resistance. */
     double prev = trans && out_idx > 0 ? vector_get(g_stamp_prev_step, out_idx-1) : 0;
     if (trans) prev -= rout * vector_get(g_stamp_prev_step, volt_idx);
-    double hold = trans && comp->props.opamp.recovery > 0 ?
-        (g_stamp_read_only ? comp->history_solve.hold : comp->history.hold) : 0;
+    double hold = trans ? (g_stamp_read_only ? comp->history_solve.hold : comp->history.hold) : 0;
     double free_dt = dt - hold;
     double k = trans && free_dt > 0 ? (gain / (2.0 * M_PI * gbw)) / free_dt : 0;
     double sr = trans ? comp->props.opamp.slew_rate : 0.0;
@@ -3954,7 +4020,64 @@ double component_incremental_inductance(const Component *comp, double current) {
     double l = comp->props.inductor.inductance, base;
     if (comp->props.inductor.ideal || !(comp->props.inductor.i_sat > 0)) return l;
     double knee = winding_knee(comp, &base);
-    return l * storage_slope(current, knee, base);
+    /* Infinitesimal closed excursions move only the reversible part.
+       A major-loop tangent would overestimate a small AC ripple. */
+    double slope = storage_slope(current, knee, base);
+    if (comp->props.inductor.i_coerc > 0) slope = base + .2 * (slope - base);
+    return l * slope;
+}
+
+/* Scalar play model. Each irreversible coordinate stays pinned until
+   the applied current crosses its own dead band. This gives return
+   point memory without retaining an unbounded stack of reversals.
+   Use the same monotone saturating curve for each contribution.
+   Integrate the change directly to retain small ripples on a DC bias. */
+static double core_change(const Component *c, const MagneticHistory *old, double i,
+                          MagneticHistory *next, double *tangent, double *work) {
+    static const double weight[] = {.2, .4, .2};
+    double base, knee = winding_knee(c, &base);
+    double l = c->props.inductor.inductance, scale = l * (1-base);
+    double delta = l*base*(i-old->current) + .2*scale*storage_change(i, old->current, knee, 0);
+    *tangent = l*base + .2*scale*storage_slope(i, knee, 0);
+    *work = 0;
+    for (int j = 0; j < 3; ++j) {
+        double h = (.5 + .5*j) * c->props.inductor.i_coerc;
+        double p = CLAMP(old->play[j], i-h, i+h);
+        next->play[j] = p;
+        double change = weight[j]*scale*storage_change(p, old->play[j], knee, 0);
+        delta += change;
+        if (p != old->play[j]) *tangent += weight[j]*scale*storage_slope(p, knee, 0);
+        /* During motion i = p +/- h. Only h |d(flux)| is heat.
+           The integral of p d(flux) is reversible stored energy. */
+        *work += h*fabs(change);
+    }
+    next->current = i;
+    next->flux = old->flux + delta;
+    return delta;
+}
+
+/* DC follows the initial magnetization curve from a demagnetized
+   core. Never count its initial stored energy as a transient loss. */
+void component_core_accept(Component *c, const Vector *solution, const int *map, int nn, double dt) {
+    if (c->type != COMP_INDUCTOR || c->props.inductor.ideal ||
+        !(c->props.inductor.i_coerc > 0 && c->props.inductor.i_sat > 0) || c->voltage_var_idx < 0) return;
+    double i = vector_get(solution, nn + c->voltage_var_idx);
+    double rp = c->props.inductor.r_parallel;
+    if (dt <= 0 && c->props.inductor.zero_start) i = 0;
+    else if (rp > 0) {
+        double vm = -i * fmax(0, c->props.inductor.dcr);
+        for (int j = 0; j < 2; ++j) {
+            int n = c->node_ids[j];
+            if (map && n > 0) n = map[n];
+            if (n > 0) vm += (j ? -1 : 1) * vector_get(solution, n-1);
+        }
+        i -= vm/rp;
+    }
+    MagneticHistory next;
+    double tangent, work;
+    core_change(c, &c->history.core, i, &next, &tangent, &work);
+    next.watts = dt > 0 ? work/dt : 0;
+    c->history.core = next;
 }
 
 double component_incremental_capacitance(const Component *comp, double bias) {
@@ -4159,11 +4282,18 @@ static void stamp_diffusion(Matrix *A, Vector *b, const int *n, double transit,
     stamp_charge(A, b, n, dt, sign, v, q / nvt, q - q0);
 }
 
+bool component_mos_self_heating(const Component *c) {
+    return (c->type == COMP_NMOS || c->type == COMP_PMOS) && !c->props.mosfet.ideal &&
+        c->props.mosfet.poles[0].r > 0 && c->props.mosfet.poles[0].c > 0 &&
+        c->thermal.max_temperature > 0;
+}
+
 static double mos_temperature(const Component *c) {
-    double rise = g_stamp_read_only ? c->history_solve.rise : c->history.rise;
-    return g_environment.temperature + (g_stamp_prev_step && c->props.mosfet.rth > 0 &&
-        c->props.mosfet.cth > 0 && c->thermal.max_temperature > 0 && !c->props.mosfet.ideal ?
-        fmin(rise, 300) : 0);  /* bound the electrical fit beyond thermal failure */
+    if (!g_stamp_prev_step || !component_mos_self_heating(c)) return g_environment.temperature;
+    const DeviceHistory *st = g_stamp_read_only ? &c->history_solve : &c->history;
+    double rise = 0;
+    for (int j = 0; j < THERMAL_POLES; ++j) rise += st->rise[j];
+    return g_environment.temperature + fmin(rise, 300);  /* bound the fit beyond failure */
 }
 
 /* Separate body junction and contact. With positive normalized Vds
@@ -4510,7 +4640,11 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             // LC resonators by ~(w dt)^2/2 per step, which killed crystal-class circuits.
             //   theta V_n + (1-theta) V_prev = L (I_n - I_prev)/dt
             //   -> V_n - (L/(theta dt)) I_n = -K V_prev - (L/(theta dt)) I_prev,  K = (1-theta)/theta
-            const double TH = comp->props.inductor.trapezoidal ? 0.5 : 0.6, K = (1.0 - TH) / TH;
+            /* Play boundaries can produce a finite jump in d(flux)/dt.
+               A one-sided difference avoids ringing on these jumps. */
+            bool play = !comp->props.inductor.ideal && comp->props.inductor.i_coerc > 0;
+            const double TH = play ? 1 : (comp->props.inductor.trapezoidal ? 0.5 : 0.6);
+            const double K = (1.0 - TH) / TH;
             Vector *mem = g_stamp_prev_step ? g_stamp_prev_step : prev_solution;
             bool trans = (mem != NULL) && curr_idx < (int)mem->size;
             double Req = trans ? L / (TH * dt) : L / dt;
@@ -4546,9 +4680,18 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                                  - (n[1] > 0 ? vector_get(prev_solution, n[1]-1) : 0);
                         trial -= (v - Rdcr * trial) / rp;
                     }
-                    double base, knee = winding_knee(comp, &base);
-                    double flux = L * storage_change(trial, Iprev, knee, base);
-                    Req *= storage_slope(trial, knee, base);
+                    double flux;
+                    if (comp->props.inductor.i_coerc > 0) {
+                        const DeviceHistory *st = g_stamp_read_only ? &comp->history_solve : &comp->history;
+                        MagneticHistory trial_state;
+                        double tangent, work;
+                        flux = core_change(comp, &st->core, trial, &trial_state, &tangent, &work);
+                        Req = tangent / (TH * dt);
+                    } else {
+                        double base, knee = winding_knee(comp, &base);
+                        flux = L * storage_change(trial, Iprev, knee, base);
+                        Req *= storage_slope(trial, knee, base);
+                    }
                     Veq = -K * vm + flux / (TH * dt) - Req * trial;
                 }
                 if (rp > 0) {

@@ -819,13 +819,24 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
     if (dense) for (int i = 0; i < c->num_components && nl < TRACE_COLUMNS; ++i) {
         Component *p = c->components[i];
         if (!p->label[0] || p->thermal.max_temperature <= 0) continue;
-        bool mos = p->type == COMP_NMOS || p->type == COMP_PMOS;
-        if (!((mos && !p->props.mosfet.ideal && p->props.mosfet.rth > 0 && p->props.mosfet.cth > 0) ||
+        bool mos = component_mos_self_heating(p);
+        if (!(mos ||
               (p->type == COMP_CAPACITOR && !p->props.capacitor.ideal) ||
               (p->type == COMP_INDUCTOR && !p->props.inductor.ideal))) continue;
         losses[nl++] = p;
         printf(" heat(%s)", p->label);
         if (mos) printf(" tj(%s)", p->label);
+    }
+    /* Flux and magnetizing current remain observable in electrical-only
+       runs, independently of the thermal failure model. */
+    Component *cores[TRACE_COLUMNS];
+    int ncore = 0;
+    if (dense) for (int i = 0; i < c->num_components && ncore < TRACE_COLUMNS; ++i) {
+        Component *p = c->components[i];
+        if (p->type != COMP_INDUCTOR || !p->label[0] || p->props.inductor.ideal ||
+            !(p->props.inductor.i_coerc > 0 && p->props.inductor.i_sat > 0)) continue;
+        cores[ncore++] = p;
+        printf(" im(%s) flux(%s) hyst(%s)", p->label, p->label, p->label);
     }
     printf("\n");
 
@@ -907,6 +918,10 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
                     printf(" %16.11g", p->thermal.power_dissipated);
                     if (p->type == COMP_NMOS || p->type == COMP_PMOS)
                         printf(" %16.11g", p->thermal.temperature);
+                }
+                for (int j = 0; j < ncore; ++j) {
+                    const MagneticHistory *h = &cores[j]->history.core;
+                    printf(" %16.11g %16.11g %16.11g", h->current, h->flux, h->watts);
                 }
                 printf("\n");
                 if (internal) {

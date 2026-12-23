@@ -362,6 +362,52 @@ def analysis_tests(exe, path):
     flux = 10*(.4 + 1.8*math.sqrt(2)*math.atan(math.sqrt(2)))
     check("winding flux on reversal", len(volts_l) == 2000 and abs(sum(volts_l)-flux) < .001)
 
+    # Independently check loop area, heat and Faraday's law over one
+    # closed cycle. Include every accepted interval, also after retries.
+    cycle = "I1 0 out PULSE(-2 2 1u 10u 10u 1u 22u)\n"
+    winding = "L1 out 0 100u DCR=.1 ISAT=1 ICOERC=.2"
+    for loss in ("", " RCORE=100"):
+        log = run(cycle+winding+loss+"\n", "trace-steps", "23e-6", "125")
+        check("loop convergence"+loss, "0 accuracy-limited steps" in log and
+              "iteration limit" not in log and "time (s)" in log)
+        if "time (s)" not in log:
+            continue
+        lines = log.split("time (s)")[1].split("\n\n")[0].splitlines()
+        fields = ["t"] + lines[0].split()
+        cols = [fields.index(key) for key in ("t", "im(L1)", "flux(L1)", "hyst(L1)",
+                                               "out", "i(L1)", "heat(L1)")]
+        samples = [[float(s.split()[k]) for k in cols] for s in lines[1:] if s.strip()]
+        area = joules = faraday = error = 0
+        for prev, sample in zip(samples, samples[1:]):
+            t, im, flux_now, watts, v, amps, heat = sample
+            dt, df = t-prev[0], flux_now-prev[2]
+            vm = v-.1*amps
+            area += .5*(prev[1]+im)*df
+            joules += watts*dt
+            faraday = max(faraday, abs(df-vm*dt))
+            other = .1*amps**2 + (vm**2/100 if loss else 0)
+            error = max(error, abs(heat-other-watts))
+        check("winding energy"+loss, faraday < 1e-11 and error < 1e-6 and
+              all(row[3] >= 0 for row in samples) and joules > 0)
+        if not loss:
+            check("closed loop loss", abs(area/joules-1) < 1e-4)
+            # The adaptive grid need not contain either zero-current point.
+            remanence = [a[2] - a[1]*(b[2]-a[2])/(b[1]-a[1])
+                         for a, b in zip(samples, samples[1:]) if a[1]*b[1] < 0]
+            check("remanence and symmetry", len(remanence) == 2 and
+                  remanence[0] < -1e-5 and abs(sum(remanence)) < 1e-10)
+    # Two nested reversals. Each return to a prior extremum must
+    # restore the linkage at that extremum, even with a smaller loop inside.
+    nested = ("I1 0 out PULSE(-2 2 1u 4u 4u 20u 40u)\n"
+              "I2 0 out PULSE(0 -1.5 6u 2u 2u 6u 40u)\n"
+              "I3 0 out PULSE(0 .8 9u 1u 1u 1u 40u)\nL1 out 0 Loop_100uH\n")
+    f = trace(nested, "20e-6", "100", "flux(L1)")
+    check("nested return points", len(f) == 4000 and f[1999] > f[1699]+1e-5 and
+          abs(f[1699]-f[2599]) < 1e-11 and abs(f[1099]-f[3399]) < 1e-11)
+    ac_loop = "I1 0 out AC 1\n"+winding+"\n"
+    check("reversible AC slope", abs(ac(run(ac_loop, "ac", "10000")) -
+                                    (.1+2j*math.pi*.28)) < 1e-6)
+
     # Isolate stored diode charge by overriding the three terminal
     # capacitances. A 0.2 V/ns ramp through 2 ohms gives ~100 A/us.
     for part, sign, amps, vf, target in [
@@ -472,6 +518,31 @@ def analysis_tests(exe, path):
         check("LM358 storage"+opt, len(y) == 4000 and
               abs(y[1199] - (3.64-delta)/1.0075) < .002 and
               abs(y[1999] - (3.34-2*delta)/1.0075) < .002)
+    # Measure delay separately from slew. Interpolate the low-rail
+    # characteristic at 6 V between its 4 V and 8 V points.
+    for vplus, delay in [(4, 12.5), (6, 17.75), (16, 46)]:
+        amp = (f"V1 p 0 {vplus}\nV2 m 0 PULSE({vplus+.2} {vplus-.2} 1u 2n 2n 80u 100u)\n"
+               "X1 p m out LM358 VS=30\nR1 out 0 10k\n")
+        y = trace(amp, "50e-6", "125", "out")
+        start = round((1+delay)*100)
+        check(f"LM358 low release at {vplus} V", len(y) == 5000 and
+              y[start-10] < .006 and abs(y[start+99]-.305/1.0075) < .004)
+    for model, drive, delay in [("TL072", .1, .3), ("TL072", 1, 1.08),
+                                ("OPA197", .05, .2), ("OPA197", .5, .28),
+                                ("OPA197 TREC=0", .5, 0), ("LM741", .5, .05)]:
+        amp = (f"V1 p 0 PULSE({drive} -.6 1u 1n 1n 8u 10u)\n"
+               f"X1 p 0 out {model}\nR1 out 0 10k\n")
+        y = trace(amp, "3e-6", "75", "out")
+        start = round((1+delay)*1000)
+        check(f"{model} high release at {drive} V", len(y) == 3000 and
+              abs(y[start-12]-y[99]) < 1e-4 and y[start+19] < y[99]-.005)
+    for sign, delay in [(-1, 2), (1, 0)]:
+        amp = (f"V1 p 0 PULSE({sign} {-sign} 1u 1n 1n 8u 10u)\n"
+               "X1 p 0 out REAL_OPAMP TRECLO=2u ROUT=0 TRECHI=0\nR1 out 0 10k\n")
+        y = trace(amp, "4e-6", "50", "out")
+        check(f"asymmetric rail {sign}", len(y) == 2000 and
+              abs(sign*y[-1]-(13.5-.5*(3-delay))) < .002)
+
     # DC bias starts at ambient. Equilibrium satisfies rise = Rth * P.
     # During the off interval the initial temperature excess decays
     # exponentially even though the transistor conducts no current.
@@ -497,6 +568,21 @@ def analysis_tests(exe, path):
         check(f"{part} self-heating", len(drain) == len(tj) == 2400 and
               sign*drain[-1] > 1.05*sign*drain[0] > 0 and
               abs(tj[-1]-25-62*current*sign*drain[-1]) < .5)
+
+    # Check the complete step response by convolving the sampled changes
+    # in dissipated power with the sum of four analytic thermal responses.
+    thermal = (".option fixed_step\nVd d 0 PULSE(1 0 25u 10n 10n 100u 200u)\nVg g 0 4\n"
+               "M1 d g 0 NMOS W=1u L=1u KP=.25 VTO=1 LAMBDA=0 CGS=0 CGD=0 CDS=0 "
+               "RTH=2 CTH=50n CTH2=100n RTH2=10 RTH3=20 CTH3=500n RTH4=40 CTH4=1u\n")
+    temp = trace(thermal, "100e-6", "125", "tj(M1)")
+    watts = trace(thermal, "100e-6", "125", "heat(M1)")
+    for count in (5, 50, 500, 1250, 1350, 2500, 5000):
+        steps = [(2, .1), (10, 1), (20, 10), (40, 40)]
+        expected = sum((p-(watts[j-1] if j else 0)) * r *
+                       -math.expm1(-(count-j)*.02/tau)
+                       for j, p in enumerate(watts[:count]) for r, tau in steps)
+        check(f"four thermal modes at {count} steps", len(temp) == len(watts) == 5000 and
+              abs(temp[count-1]-25-expected) < 1e-5)
 
     # A current-limited follower must leave regulation under heavy
     # load and return to unity gain at a lighter operating point.
@@ -718,6 +804,15 @@ def cli_test(exe):
         ("zero charge with ESR", "C1 n 0 10u ESR=5m IC=0 VHALF=2\nI1 n 0 DC 1m\n", True),
         ("invalid saturation", "L1 n 0 1m ISAT=-1\n", False),
         ("invalid core", "L1 n 0 1m RCORE=0\n", False),
+        ("missing hysteresis knee", "L1 n 0 1m ICOERC=.1\n", False),
+        ("negative play width", "L1 n 0 1m ICOERC=-.1 ISAT=1\n", False),
+        ("gap in poles", "M1 d g 0 NMOS RTH=5 CTH=1 RTH3=3 CTH3=4\n", False),
+        ("partial second pole", "M1 d g 0 NMOS RTH=5 CTH=1 CTH2=4\n", False),
+        ("unsupported pole", "M1 d g 0 NMOS RTH5=2 CTH5=3\n", False),
+        ("repeated first pole", "M1 d g 0 NMOS RTH=1 RTH1=1 CTH=2\n", False),
+        ("excess amplifier supply", "X1 p m out LM358 VS=31\n", False),
+        ("one recovery rail", "X1 p m out LM358 TRECHI=3u\n", False),
+        ("mixed recovery", "X1 p m out TL072 TRECHI=0 TRECLO=3u TREC=1u\n", False),
         ("incomplete loss", "C1 n 0 1u RLOSS=1\n", False),
         ("invalid pole", "C1 n 0 1u RLOSS=1 FLOSS=-1\n", False),
         ("duplicate pole", "C1 n 0 1u RLOSS=1 FLOSS=10k FLOSS=20k\n", False),

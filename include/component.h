@@ -11,6 +11,11 @@
 // Maximum terminals per component
 #define MAX_TERMINALS 16
 
+#define THERMAL_POLES 4
+typedef struct {
+    double r, c;      // Foster section (K/W, J/K), zero pair ends the chain
+} ThermalPole;
+
 /* The programmable block: fourteen I/O pins and a ground, which is fifteen terminals and fits
    MAX_TERMINALS. D2..D13 and A0..A1 - D0 and D1 are left off because on the board they are the
    serial port, and every sketch that uses Serial would fight whatever was wired to them. */
@@ -115,6 +120,7 @@ typedef union {
         bool trapezoidal;       // Same integration rule as the tank capacitor
         double sat_floor;       // Fraction of L0 in deep saturation, 0 selects the generic curve
         double r_parallel;      // Core loss resistance behind DCR (ohm), zero disables
+        double i_coerc;         // Central play half-width (A), zero disables hysteresis
     } inductor;
 
     // Standard Diode
@@ -256,7 +262,7 @@ typedef union {
         double cds0, vds;       // Zero-bias Cds (F) and drain voltage scale (V)
         double rd, rd_tc;       // Series drain resistance (ohm), temperature coefficient (1/K)
         double body_rs, body_tt; // Body diode series resistance (ohm) and transit time (s)
-        double rth, cth;        // Junction to ambient (K/W, J/K), both positive for self heating
+        ThermalPole poles[THERMAL_POLES]; // First pair keeps the original RTH/CTH file layout
     } mosfet;
     /* Quartz crystal: the motional arm (Ls, Cs, Rs in series - the mechanical resonance seen
        electrically) in parallel with Cp, the capacitance of the plates and the holder. The
@@ -294,6 +300,10 @@ typedef union {
         double i_bias_85, i_bias_125; // Optional high temperature bias magnitudes (A)
         double i_short_1v8;      // Low voltage point for a 1.8 to 5.5 V current fit
         double recovery;         // Maximum rail overload storage time (s)
+        double recovery_low;     // Optional separate delay from negative saturation
+        bool separate_low, recovery_cm; // Independent rails, LM358 common-mode curve
+        double recovery_knee;   // Differential overdrive at nominal delay (V), default .1
+        double recovery_deep, recovery_span; // Deep overload delay (s), extra drive to reach it (V)
     } opamp;
     // Waveform generators
     struct {
@@ -911,9 +921,16 @@ typedef union {
 #define MAX_CAPACITANCE 1e6
 #define MAX_INDUCTANCE  1e6
 
+typedef struct {
+    double play[3];          // Irreversible magnetization coordinates (A)
+    double current, flux;    // Magnetizing current (A) and flux linkage (Wb-turn)
+    double watts;            // Irreversible work per accepted interval (W)
+} MagneticHistory;
+
 typedef union {
+    MagneticHistory core;
     double loss_v[3];  // Voltage on each dielectric relaxation section
-    double rise;       // MOS junction temperature above ambient (K)
+    double rise[THERMAL_POLES]; // Contributions to junction temperature rise (K)
     double hold;       // Remaining op-amp overload delay (s)
 } DeviceHistory;
 
@@ -1113,6 +1130,8 @@ typedef struct {
 
 double component_incremental_capacitance(const Component *comp, double bias);
 double component_incremental_inductance(const Component *comp, double current);
+void component_core_accept(Component *comp, const Vector *solution, const int *map, int nn, double dt);
+bool component_mos_self_heating(const Component *comp);
 void component_opamp_accept(Component *comp, const Vector *solution, const int *map, int nn, double dt);
 // v_prev and v_trial are the previous and trial terminal voltages, including series drops.
 CapCompanion component_cap_companion(const Component *comp, double dt, bool trans, double v_prev, double v_trial);

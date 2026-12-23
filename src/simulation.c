@@ -57,23 +57,23 @@ static void advance_capacitor(Component *comp, const Vector *now, const Vector *
     }
 }
 
-/* One junction-to-ambient pole, driven by conduction through the
-   channel, drain contact and body path. Gate/displacement currents
-   store energy, so never rectify the instantaneous terminal power.
-   The exact constant-power update also works for dt >> Rth*Cth. */
-static bool mos_self_heating(const Component *c) {
-    return (c->type == COMP_NMOS || c->type == COMP_PMOS) && !c->props.mosfet.ideal &&
-        c->props.mosfet.rth > 0 && c->props.mosfet.cth > 0 && c->thermal.max_temperature > 0;
-}
-
+/* Every Foster section sees the same conduction power. Sum the
+   temperature rises, never the capacitances. Exact for constant
+   power even when the time step spans several fast time constants. */
 static void advance_junction(Component *c, double dt) {
-    double r = c->props.mosfet.rth, h = c->props.mosfet.cth;
     double power = fmax(0, c->props.mosfet.op_id * c->props.mosfet.op_vds);
-    c->history.rise += (power*r - c->history.rise) * -expm1(-dt/(r*h));
-    c->thermal.temperature = g_environment.temperature + c->history.rise;
+    double rise = 0, total_r = 0;
+    for (int j = 0; j < THERMAL_POLES; ++j) {
+        ThermalPole p = c->props.mosfet.poles[j];
+        if (!(p.r > 0 && p.c > 0)) break;
+        double *v = &c->history.rise[j];
+        *v += (power*p.r - *v) * -expm1(-dt/(p.r*p.c));
+        rise += *v;
+        total_r += p.r;
+    }
+    c->thermal.temperature = g_environment.temperature + rise;
     c->thermal.power_dissipated = power;
-    c->thermal.thermal_resistance = r;
-    c->thermal.thermal_mass = h;
+    c->thermal.thermal_resistance = total_r;
 }
 
 /* Advance the capacitors inside a block - and inside any block nested in it. Without the
@@ -87,7 +87,8 @@ static void subcircuit_advance_storage(Component *blk, Vector *now, Vector *prev
         Component *comp = &inner[i];
         if (comp->type == COMP_SUBCIRCUIT) { subcircuit_advance_storage(comp, now, prev, dt, end, nn); continue; }
         component_opamp_accept(comp, now, NULL, nn, dt);
-        if (mos_self_heating(comp)) advance_junction(comp, dt);
+        component_core_accept(comp, now, NULL, nn, dt);
+        if (component_mos_self_heating(comp)) advance_junction(comp, dt);
         if (comp->type == COMP_FUSE) advance_fuse(comp, now, comp->node_ids[0], comp->node_ids[1], dt, end);
         if (comp->type != COMP_CAPACITOR && comp->type != COMP_CAPACITOR_ELEC) continue;
         advance_capacitor(comp, now, prev, comp->node_ids[0], comp->node_ids[1], dt);
@@ -134,6 +135,7 @@ static void subcircuit_seed_state(Component *blk, Vector *solution, int nn) {
         if (comp->type == COMP_SUBCIRCUIT) { subcircuit_seed_state(comp, solution, nn); continue; }
         comp->history = comp->history_solve = (DeviceHistory){0};
         component_opamp_accept(comp, solution, NULL, nn, 0);
+        component_core_accept(comp, solution, NULL, nn, 0);
         if (comp->type == COMP_CAPACITOR || comp->type == COMP_CAPACITOR_ELEC) {
             int a2 = comp->node_ids[0], b2 = comp->node_ids[1];
             comp->cap_vc = ((a2 > 0) ? vector_get(solution, a2 - 1) : 0)
@@ -1203,6 +1205,7 @@ bool simulation_dc_analysis(Simulation *sim) {
         circuit->components[i]->tline_ic_prev[0] = circuit->components[i]->tline_ic_prev[1] = 0.0;
         cc_->history = cc_->history_solve = (DeviceHistory){0};
         component_opamp_accept(cc_, solution, circuit->node_map, circuit->num_matrix_nodes, 0);
+        component_core_accept(cc_, solution, circuit->node_map, circuit->num_matrix_nodes, 0);
         subcircuit_seed_state(cc_, solution, circuit->num_matrix_nodes);
         if (circuit->components[i]->type == COMP_SPARK_GAP) circuit->components[i]->props.spark_gap.conducting = false;
         if (cc_->type == COMP_DELAY_LINE)
@@ -1413,7 +1416,29 @@ static Vector *simulation_solve_step(Simulation *sim, double dt) {
     return current_solution;
 }
 
-// Estimate the local truncation error based on change in solution
+/* At a node shared only by an ideal current drive and one winding,
+   current is the prescribed state. The algebraic voltage can jump
+   at a slope change or a play boundary no matter how small dt is.
+   Never substitute current if another branch can shape that voltage. */
+static const Component *forced_winding(const Circuit *c, int row) {
+    const Component *coil = NULL;
+    bool driven = false;
+    for (int i = 0; i < c->num_components; ++i) {
+        const Component *p = c->components[i];
+        for (int t = 0; t < p->num_terminals; ++t) {
+            int id = p->node_ids[t];
+            if (id < 0 || id >= MAX_NODES || c->node_map[id] != row+1) continue;
+            if (p->type == COMP_INDUCTOR && !coil && p->voltage_var_idx >= 0 &&
+                !p->props.inductor.ideal && p->props.inductor.i_coerc > 0 && p->props.inductor.i_sat > 0 &&
+                !(p->props.inductor.r_parallel > 0)) coil = p;
+            else if (p->type == COMP_PULSE_CURRENT || p->type == COMP_AC_CURRENT ||
+                     (p->type == COMP_DC_CURRENT && p->props.dc_current.ideal)) driven = true;
+            else return NULL;
+        }
+    }
+    return driven ? coil : NULL;
+}
+
 /* Compare a trial voltage with the line through the last two accepted
    points. Scale the second divided difference to the proposed interval.
    A steady ramp and a zero crossing need no special treatment. */
@@ -1424,6 +1449,20 @@ static double simulation_estimate_error(const Simulation *sim, const Vector *tri
         double a = sim->prev_step_solution->data[i], b = sim->solution->data[i], c = trial->data[i];
         double scale = 1e-3 + 0.005 * fmax(fabs(b), fabs(c));
         double err = fabs((c - b) - ratio * (b - a)) * dt / (dt + sim->last_step_dt);
+        if (err > scale) {
+            const Component *coil = forced_winding(sim->circuit, i);
+            if (coil) {
+                int k = sim->circuit->num_matrix_nodes + coil->voltage_var_idx;
+                a = sim->prev_step_solution->data[k];
+                b = sim->solution->data[k];
+                c = trial->data[k];
+                double band = fmin(coil->props.inductor.i_coerc, coil->props.inductor.i_sat);
+                scale = .005 * (band + fmax(fabs(b), fabs(c)));
+                err = fabs((c-b) - ratio*(b-a)) * dt / (dt + sim->last_step_dt);
+                /* Still resolve the narrowest feature of the loop. */
+                err = fmax(err, scale * fabs(c-b) / (.1 * band));
+            }
+        }
         worst = fmax(worst, err / scale);
     }
     /* A common-mode swing can hide a sharp change in Vbe or Vbc.
@@ -1628,6 +1667,7 @@ static void thermal_update_components(Circuit *circuit, double dt, double sim_ti
                 double amps = c->terminal_current[0], r = fmax(0, c->props.inductor.dcr);
                 double vm = a->voltage - b->voltage - amps*r;
                 power = amps*amps*r;
+                if (c->props.inductor.i_coerc > 0) power += c->history.core.watts;
                 if (c->props.inductor.r_parallel > 0)
                     power += vm*vm/c->props.inductor.r_parallel;
                 /* No winding power rating is specified. Report copper
@@ -1700,7 +1740,7 @@ static void thermal_update_components(Circuit *circuit, double dt, double sim_ti
         // Use global environment temperature for ambient
         double ambient = g_environment.temperature;
 
-        bool self_heating = mos_self_heating(c);
+        bool self_heating = component_mos_self_heating(c);
         if (self_heating) {
             advance_junction(c, dt);
         } else if (thermal_mass > 0) {
@@ -2380,6 +2420,7 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
                 subcircuit_advance_storage(p, sim->solution, sim->prev_step_solution, dt, sim->time + dt,
                                            circuit->num_matrix_nodes);
             component_opamp_accept(p, sim->solution, circuit->node_map, circuit->num_matrix_nodes, dt);
+            component_core_accept(p, sim->solution, circuit->node_map, circuit->num_matrix_nodes, dt);
         }
 
         /* Delay line: record what each end launched into the cable this step. The far end

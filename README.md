@@ -911,8 +911,8 @@ Pick a device from the **Part** row to load its model and label the symbol on th
 | **BJTs** | 2N3904, BC547B, 2N3906 |
 | **Diodes** | 1N4148, 1N4001, 1N4733A (5.1 V zener) |
 | **Capacitors** | X5R 10uF, X5R soft, C0G 10nF, Alu 100uF |
-| **Inductors** | Power 10uH, XAL1080-103 |
-| **Op-amps** | LM358, LM741, TL072, MCP6001 |
+| **Inductors** | Power 10uH, XAL1080-103, Loop 100uH |
+| **Op-amps** | LM358, LM741, TL072, MCP6001, OPA197 |
 | **Regulators** | LM317, LM7805, TL431 |
 
 **X5R soft** represents a nominal 10 µF ceramic with 8.2 µF effective at zero bias and
@@ -930,7 +930,15 @@ operating point. Noise analysis includes the resistive losses at the requested f
 **Frequency-dependent losses**
 
 - `C1 out 0 1u ESR=.1 RLOSS=3 FLOSS=50k` adds a 3 Ω resistor bypassed by a capacitor with a 50 kHz corner. The pair sits in series with the main capacitor. Its impedance is `RLOSS / (1 + j f/FLOSS)`. The X5R soft preset uses three such sections to approximate room-temperature losses from 1 kHz to 1 MHz. The transient solver tracks the voltage of each section through charge and discharge.
-- `L1 sw out 10u DCR=.43 ISAT=1.5 RCORE=900` places a 900 Ω loss path across the magnetic winding, behind the copper resistance. Only the magnetizing current sets saturation. Heating includes copper and core losses. The Power 10uH preset uses this approximation near 100 kHz. A single resistance cannot reproduce a hysteresis loop or predict losses across all flux swings and frequencies.
+- `L1 sw out 10u DCR=.43 ISAT=1.5 RCORE=900` places a 900 Ω loss path across the magnetic winding, behind the copper resistance. Only the magnetizing current sets saturation. The Power 10uH preset uses this approximation near 100 kHz.
+
+**Magnetic hysteresis**
+
+Select **Loop 100uH** or enter `L1 out 0 100u DCR=.1 ISAT=1 ICOERC=.2`. Drive the winding with alternating current. In `--netlist-trace-steps`, plot `flux(L1)` (flux linkage in Wb-turn) against `im(L1)` (magnetizing current in A). At zero current the core retains flux, and reversing partway through a cycle traces a minor loop. The DC solve starts from a demagnetized core and follows the initial magnetization curve.
+
+- `ICOERC` sets the central half-width in amperes for three [magnetic play operators](https://www.mdpi.com/1996-1944/16/6/2422). Their thresholds are 0.5, 1 and 1.5 times that value. The measured coercive field depends on core geometry and the whole loop. `ISAT` sets the underlying saturation curve. Omitting `ICOERC` keeps the original reversible model.
+- `hyst(L1)` gives the irreversible work over each accepted interval divided by its duration, in watts. Integrate it over a closed cycle to recover the loop area in joules. `heat(L1)` also includes copper and optional `RCORE` losses. Avoid counting the same measured core loss twice.
+- The preset is illustrative. This scalar, rate-independent model describes one winding. Use the transient solver for finite excursions. Small-signal AC uses the reversible slope and cannot reproduce a loop.
 
 The named MOSFETs match the typical data sheet capacitances at 1 MHz, zero gate bias and a drain bias of 25 V in magnitude. The sources are [onsemi 2N7000 and 2N7002](https://www.onsemi.com/pdf/datasheet/nds7002a-d.pdf#page=3), [Vishay BS250](https://www.alldatasheet.com/html-pdf/86995/VISHAY/BS250/363/2/BS250.html), [IRF540N](https://www.infineon.com/assets/row/public/documents/24/49/infineon-irf540n-datasheet-en.pdf#page=2), [IRLZ44N](https://www.infineon.com/assets/row/public/documents/24/49/infineon-irlz44n-datasheet-en.pdf#page=2) and [IRF9540N](https://www.infineon.com/assets/row/public/documents/24/49/infineon-irf9540n-datasheet-en.pdf#page=2).
 
@@ -938,9 +946,11 @@ The 2N7000, 2N7002 and BS250 use constant terminal capacitances. The three power
 
 The power presets include a channel behind a series drain resistance and a separate body diode. Channel gain and threshold approximate the transfer knee. Series resistance and its temperature coefficient approximate the on-state curves. The diode stores diffusion charge, which briefly reverses current when the device switches off. Its transit time is fitted to typical reverse recovery charge at 25 °C and about 100 A/µs, with terminal capacitances disabled to isolate the diode.
 
-**MOSFET self-heating** starts at ambient after the DC solve. During a transient, channel and body conduction heat a single junction-to-ambient thermal network. Temperature affects threshold, mobility, drain resistance and the body junction on the next step. Gate and drain capacitance currents do not heat the junction directly.
+**MOSFET self-heating** starts at ambient after the DC solve. During a transient, channel and body conduction drive a Foster thermal network. Each stage receives the same power and the temperature rises add. Junction temperature affects threshold, mobility, drain resistance and the body junction on the next step. Gate and drain capacitance currents do not heat the junction directly.
 
-The three power presets use 62 K/W in free air and an illustrative heat capacity of 0.05 J/K. Override both together for a particular mounting arrangement, as in `M1 d g 0 IRF540N RTH=12 CTH=.2`. The time constant is `RTH × CTH` seconds. A single time constant only approximates package thermal behavior. DC and small-signal AC use ambient temperature.
+The three power presets use three fast stages fitted approximately to the single-pulse junction-to-case curves in Figure 11 of the linked data sheets. A fourth, illustrative mounting stage brings each free-air total to 62 K/W. The stage temperatures are mathematical contributions to the total rise. DC and small-signal AC use ambient temperature.
+
+Supply one to four consecutive pairs to replace the **entire** preset network. For example, `M1 d g 0 IRF540N RTH=2 CTH=.001 RTH2=10 CTH2=.2` has time constants of 2 ms and 2 s. Resistance is in K/W and thermal capacitance in J/K. Single-pair decks still use one stage.
 
 | Device | Gate drive magnitude | Drain current magnitude | Maximum on-resistance | Typical recovery charge |
 |---|---|---|---|---|
@@ -959,14 +969,17 @@ Use the **Part** control or enter a three-pin netlist call such as `X1 in out ou
 | [LM358](https://www.ti.com/lit/ds/symlink/lm358.pdf#page=10) | 0 to 5 V | 0.7 MHz | 0.3 V/µs | 30 mA source, 20 mA sink, weak pull-down near ground |
 | [LM741](https://www.ti.com/lit/ds/symlink/lm741.pdf#page=5) | ±15 V | 1 MHz | 0.5 V/µs | ±13 V into 2 kΩ, ±14 V into 10 kΩ, 25 mA limit |
 | [TL072](https://www.st.com/resource/en/datasheet/tl072.pdf#page=5) | ±15 V | 4 MHz | 16 V/µs | ±12 V into 2 kΩ, ±13.5 V into 10 kΩ, 40 mA limit |
+| [OPA197](https://www.ti.com/lit/ds/symlink/opa197.pdf#page=8) | ±18 V | 10 MHz | 20 V/µs | 5 mV unloaded headroom, 49 Ω effective, 65 mA limit |
 | [MCP6001](https://ww1.microchip.com/downloads/en/devicedoc/mcp6001-1r-1u-2-4-1-mhz-low-power-op-amp-ds20001733l.pdf#page=3) | 0 to 5.5 V | 1 MHz | 0.6 V/µs | 6 to 23 mA over 1.8 to 5.5 V |
 
 - The LM358 inputs source 20 nA each. A 30 µA pull-down models weak sinking near the negative rail. A second sink path starts about 0.55 V above it. The large-current limits use the 15 V test values as estimates.
-- The LM358 uses a 2 µs recovery estimate from [TI's overload discussion](https://www.ti.com/lit/an/sloa277b/sloa277b.pdf#page=24). The model uses the same delay at both rails and omits the low-rail common-mode dependence. Set the maximum with `X1 plus minus out REAL_OPAMP TREC=2u` or append `TREC=0` to a named amplifier to disable it. Stored delay builds while the internal drive is pinned and reaches the full value for sustained differential overdrive of 100 mV or more. Slew and output-current limits still apply after release.
+- The LM358 takes about 2 µs to recover from high saturation. After low saturation, the delay depends on the non-inverting input voltage. The fit uses [TI Figure 6-1](https://www.ti.com/lit/an/sloa277b/sloa277b.pdf#page=24), measured with a 30 V supply and 200 mV overdrive. Try `X1 plus minus out LM358 VS=30`. The same curve is an approximation at other supplies (3–30 V).
 - The LM741 and TL072 use effective output resistances fitted to the two load points. These resistances describe loaded swing and can differ from small-signal output impedance.
 - `X1 in out out MCP6001 VS=3.3` selects a 3.3 V supply. The model interpolates drive linearly and input leakage logarithmically between the listed temperature points of 1 pA at 25 °C, 19 pA at 85 °C and 1.1 nA at 125 °C. It uses a 4.5 mV offset magnitude at the specified limit, 3 pF between inputs and 6 pF from each input to ground. The solver also adds 1 pS per node to ground, which matters for picoamp measurements.
 
-These are compact, single-pole models. Input common-mode violations, detailed overload recovery, thermal foldback and device-to-device variation are outside the fit. The numerical limits are simulation assumptions.
+**Overload recovery** builds while the internal drive is pinned to a rail. Short visits store less delay. Slew and output-current limits still apply after release. The [TL072](https://www.ti.com/lit/ds/symlink/tl072.pdf#page=16) and [OPA197](https://www.ti.com/lit/ds/symlink/opa197.pdf#page=26) use nominal delays of 300 ns and 200 ns, with empirical extensions for deep saturation. The LM741 uses an estimated 50 ns storage delay. The MCP6001 has no added delay by default.
+
+Use `TREC=2u` for a common delay, `TREC=0` to disable storage, or specify both rails separately, as in `X1 plus minus out REAL_OPAMP TRECHI=200n TRECLO=2u`. These overrides replace the preset curve. The compact models omit input common-mode violations, thermal foldback and device-to-device variation.
 
 `template_smoke --part-test` checks device behavior at specified bias points. The netlist tests also recover MOSFET capacitances from AC terminal currents and check transient charging currents.
 
