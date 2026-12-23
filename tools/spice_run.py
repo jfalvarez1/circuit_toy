@@ -425,7 +425,8 @@ def analysis_tests(exe, path):
     # The internal voltage and current clamps must agree. A light load
     # must leave current limiting, even after an open-loop Newton step.
     for part, base, high2, high10, current in [
-            ("LM741", 0, 13, 14, .025), ("TL072", 0, 12, 13.5, .040),
+            ("LM741", 0, 13.74161, 13.91955, .025), ("LM741_DS", 0, 13, 14, .025),
+            ("TL072", 0, 12, 13.5, .040),
             ("MCP6001", 2.75, 5.4006, 5.4795, .023)]:
         for sign in (1, -1):
             for load, expected in [(2000, high2), (10000, high10), (10, base+10*current)]:
@@ -434,6 +435,17 @@ def analysis_tests(exe, path):
                 solved = run(circuit, "solve")
                 check(f"{part} loaded swing {sign} {load}", "NOT A SOLUTION" not in solved and
                       abs(volts(solved, "out") - (base + sign*(expected-base))) < .001)
+    # The small-signal output resistance changes at crossover and again
+    # near the current limit. Check the follower at its unity-gain frequency.
+    for bias in (0, .008, -.008, .020, -.020):
+        amp = ("V1 in 0 DC 0 AC 1\nX1 in out out LM741\nR1 out 0 2k\n"
+               f"I1 out 0 DC {bias}\n")
+        current = bias + .001/2000
+        r = (25 + .0257/math.hypot(current, 136e-6)
+             + 145e-12/.00098*math.cosh(current/.00098))
+        gain = 2e5 / (1 + 2e5j)
+        check(f"LM741 incremental output at {bias} A",
+              abs(ac(run(amp, "ac", "1e6")) - gain/(1 + r/2000 + gain)) < .0002)
     for drive, pull, load, expected in [(1, 0, 2000, 3.50843), (-1, .5, 10000, .2),
                                          (-1, 5, 2000, .708675), (-1, 5, 10, 4.8)]:
         deck = (f"Vp p 0 {1+drive}\nVm m 0 1\nVref ref 0 {pull}\n"
@@ -529,7 +541,8 @@ def analysis_tests(exe, path):
               y[start-10] < .006 and abs(y[start+99]-.305/1.0075) < .004)
     for model, drive, delay in [("TL072", .1, .3), ("TL072", 1, 1.08),
                                 ("OPA197", .05, .2), ("OPA197", .5, .28),
-                                ("OPA197 TREC=0", .5, 0), ("LM741", .5, .037)]:
+                                ("OPA197 TREC=0", .5, 0), ("LM741", .5, .035),
+                                ("LM741_DS", .5, .037)]:
         amp = (f"V1 p 0 PULSE({drive} -.6 1u 1n 1n 8u 10u)\n"
                f"X1 p 0 out {model}\nR1 out 0 10k\n")
         y = trace(amp, "3e-6", "75", "out")
@@ -539,7 +552,8 @@ def analysis_tests(exe, path):
     # A settled overload, then release toward mid-supply. Measure the
     # delay to first motion independently of the next microsecond's slope.
     for model, mid, high_us, low_us, falling, rising in [
-            ("LM741", 0, .037, .037, .3255, .3255),
+            ("LM741", 0, .035, .035, .32545, .32545),
+            ("LM741_DS", 0, .037, .037, .3255, .3255),
             ("MCP6001 VS=5", 2.5, 27.28, 23.7, .72, .61),
             ("MCP6001 VS=3.3", 1.65, 27.35, 27.57, .69, .55),
             ("MCP6001 VS=5 TREC=0", 2.5, 0, 0, .6, .6)]:
@@ -564,15 +578,33 @@ def analysis_tests(exe, path):
             half = next(((i+1)/edge for i,d in enumerate(delta) if d >= .5), 0)
             check(f"LM741 feedback release {sign} {drive} {count}", 1.59 < half < 1.64 and
                   -.014 < min(delta) < -.005 and .319 < delta[3*edge-1]-delta[2*edge-1] < .33)
+        # Include feedback current in the load. Measure both the first
+        # 0.5 V of recovery and the full ramp to zero from the same edge.
+        for drive, load, initial, half in [(1.55, 2000, 13.703, 1.615),
+                                           (2.30, 2000, 13.701, 1.625),
+                                           (1.55, 1000, 13.521, 1.633),
+                                           (1.55, 750, 13.383, 1.689)]:
+            amp = (f"V1 in 0 PULSE({-sign*drive} {sign*.5} 5u 20n 20n 100u 200u)\n"
+                   "R1 in m 1k\nR2 out m 10k\nX1 0 m out LM741\n"
+                   f"R3 out 0 {load}\n")
+            y = trace(amp, "55e-6", "275", "out")
+            start = sign*y[998] if len(y) == 11000 else math.nan
+            for level, target in [(start-.5, half), (0, 43.18)]:
+                elapsed = next(((i+1)*.005 for i,v in enumerate(y[1000:])
+                                if sign*v <= level), math.nan)
+                check(f"LM741 loaded release {sign} {drive} {load} to {level} V",
+                      abs(start-initial) < .005 and abs(elapsed-target) < .012)
         # A steady outward command must still settle to the DC swing
         # after a load step, even with the storage delay disabled.
-        for part in ("LM741", "LM741 TREC=0"):
+        for part in ("LM741", "LM741 TREC=0", "LM741_DS", "LM741_DS TREC=0"):
             amp = (f"V1 p 0 {sign*.5}\nX1 p 0 out {part}\nR1 out 0 10k\n"
                    f"I1 out 0 PULSE(0 {sign*.005} 1u 1n 1n 5u 10u)\n")
             y = trace(amp, "4e-6", "50", "out")
+            before, after = ((14, 14-.005*10000/52) if part.startswith("LM741_DS")
+                             else (13.91955, 13.75591))
             check(f"{part} clipped load step {sign}", len(y) == 2000 and
-                  abs(sign*y[498]-14) < .001 and 13.65 < sign*y[502] < 13.85 and
-                  abs(sign*y[-1]-(14-.005*10000/52)) < .001)
+                  abs(sign*y[498]-before) < .001 and 13.65 < sign*y[502] < 13.85 and
+                  abs(sign*y[-1]-after) < .001)
     for sign, delay in [(-1, 2), (1, 0)]:
         amp = (f"V1 p 0 PULSE({sign} {-sign} 1u 1n 1n 8u 10u)\n"
                "X1 p 0 out REAL_OPAMP TRECLO=2u ROUT=0 TRECHI=0\nR1 out 0 10k\n")

@@ -308,6 +308,7 @@ typedef union {
         bool recovery_supply;   // Supply-dependent CMOS recovery
         double recovery_slew;   // Effective slew during the first ramp off a saturated rail (V/us)
         double swing_r;         // Extra load-dependent headroom only at a swing limit (ohm)
+        double crossover_i;     // Class AB transition current (A), zero for a linear output
     } opamp;
     // Waveform generators
     struct {

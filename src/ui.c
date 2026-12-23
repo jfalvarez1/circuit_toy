@@ -3641,7 +3641,8 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                     prop_y += 14;
 
                     format_engineering(selected->props.opamp.r_out, "Ohm", buf, sizeof(buf));
-                    ui_draw_text(renderer, "Rout:", x + 10, prop_y + 2);
+                    ui_draw_text(renderer, selected->props.opamp.crossover_i > 0 ? "R series:" : "Rout:",
+                                 x + 10, prop_y + 2);
                     ui_draw_text(renderer, buf, x + 100, prop_y + 2);
                     prop_y += 14;
 

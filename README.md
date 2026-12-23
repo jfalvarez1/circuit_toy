@@ -915,7 +915,7 @@ Pick a device from the **Part** row to load its model and label the symbol on th
 | **Diodes** | 1N4148, 1N4001, 1N4733A (5.1 V zener) |
 | **Capacitors** | X5R 10uF, X5R soft, C0G 10nF, Alu 100uF |
 | **Inductors** | Power 10uH, XAL1080-103, Loop 100uH |
-| **Op-amps** | LM358, LM741, TL072, MCP6001, OPA197 |
+| **Op-amps** | LM358, LM741, LM741_DS, TL072, MCP6001, OPA197 |
 | **Regulators** | LM317, LM7805, TL431 |
 
 **X5R soft** represents a nominal 10 µF ceramic with 8.2 µF effective at zero bias and
@@ -970,19 +970,20 @@ Use the **Part** control or enter a three-pin netlist call such as `X1 in out ou
 | Preset and model source | Default rails | Bandwidth product | Slew rate | Output model |
 |---|---|---|---|---|
 | [LM358](https://www.ti.com/lit/ds/symlink/lm358.pdf#page=10) | 0 to 5 V | 0.7 MHz | 0.3 V/µs | 30 mA source, 20 mA sink, weak pull-down near ground |
-| [LM741](https://www.ti.com/lit/ds/symlink/lm741.pdf#page=5) | ±15 V | 1 MHz | 0.5 V/µs | ±13 V into 2 kΩ, ±14 V into 10 kΩ, 25 mA limit |
+| [LM741](https://www.ti.com/lit/ds/symlink/lm741.pdf#page=5) | ±15 V | 1 MHz | 0.5 V/µs | Class AB output, 25 Ω series resistance, 25 mA limit |
 | [TL072](https://www.st.com/resource/en/datasheet/tl072.pdf#page=5) | ±15 V | 4 MHz | 16 V/µs | ±12 V into 2 kΩ, ±13.5 V into 10 kΩ, 40 mA limit |
 | [OPA197](https://www.ti.com/lit/ds/symlink/opa197.pdf#page=8) | ±18 V | 10 MHz | 20 V/µs | 5 mV unloaded headroom, 49 Ω effective, 65 mA limit |
 | [MCP6001](https://ww1.microchip.com/downloads/en/devicedoc/mcp6001-1r-1u-2-4-1-mhz-low-power-op-amp-ds20001733l.pdf#page=3) | 0 to 5.5 V | 1 MHz | 0.6 V/µs | 6 to 23 mA over 1.8 to 5.5 V |
 
 - The LM358 inputs source 20 nA each. A 30 µA pull-down models weak sinking near the negative rail. A second sink path starts about 0.55 V above it. The large-current limits use the 15 V test values as estimates.
 - The LM358 takes about 2 µs to recover from high saturation. After low saturation, the delay depends on the non-inverting input voltage. The fit uses [TI Figure 6-1](https://www.ti.com/lit/an/sloa277b/sloa277b.pdf#page=24), measured with a 30 V supply and 200 mV overdrive. Try `X1 plus minus out LM358 VS=30`. The same curve is an approximation at other supplies (3–30 V).
-- The LM741 and TL072 use the two loaded swing points to estimate rail limits. The LM741 model separates an estimated 42 Ω incremental output resistance from the slower change in headroom under load. This lets current through the feedback network change the pin voltage during recovery.
+- The LM741 models a class AB output stage. The pin voltage depends on the total current through the external load and the feedback network. The incremental resistance rises near zero current and again as the current approaches ±25 mA. The **R series** field shows only the fixed 25 Ω contribution.
+- To reproduce the typical LM741 datasheet swing of ±13 V into 2 kΩ and ±14 V into 10 kΩ, select `LM741_DS` or use `X1 plus minus out LM741_DS`. This preset keeps the earlier two-point fit, 42 Ω incremental resistance and recovery settings. The TL072 also uses a two-point swing fit.
 - `X1 in out out MCP6001 VS=3.3` selects a 3.3 V supply. The model interpolates drive linearly and input leakage logarithmically between the listed temperature points of 1 pA at 25 °C, 19 pA at 85 °C and 1.1 nA at 125 °C. It uses a 4.5 mV offset magnitude at the specified limit, 3 pF between inputs and 6 pF from each input to ground. The solver also adds 1 pS per node to ground, which matters for picoamp measurements.
 
 **Overload recovery** builds while the internal drive is pinned to a rail. Short visits store less delay. Slew and output-current limits still apply after release. The [TL072](https://www.ti.com/lit/ds/symlink/tl072.pdf#page=16) and [OPA197](https://www.ti.com/lit/ds/symlink/opa197.pdf#page=26) use nominal delays of 300 ns and 200 ns, with empirical extensions for deep saturation.
 
-The LM741 estimates 37 ns of storage and a 0.3255 V/µs initial ramp after sustained clipping. The MCP6001 estimates separate high and low rail delays and ramp speeds across 1.8 to 5.5 V. At 5 V, allow about 27 µs after high saturation and 24 µs after low saturation. These are compact model estimates for a large step toward mid-supply at 25 °C. Normal slew rates resume after the first ramp. Actual devices can vary with overdrive, loading and temperature.
+The LM741 estimates 35 ns of storage and a 0.32545 V/µs initial ramp at the internal drive after sustained clipping. The load changes the slope at the pin. The MCP6001 estimates separate high and low rail delays and ramp speeds across 1.8 to 5.5 V. At 5 V, allow about 27 µs after high saturation and 24 µs after low saturation. These are compact model estimates for a large step toward mid-supply at 25 °C. Normal slew rates resume after the first ramp. Actual devices can vary with overdrive, loading and temperature.
 
 Use `TREC=2u` for a common delay, `TREC=0` to disable storage, or specify both rails separately, as in `X1 plus minus out REAL_OPAMP TRECHI=200n TRECLO=2u`. These overrides replace the preset curve. The compact models omit input common-mode violations, thermal foldback and device-to-device variation.
 

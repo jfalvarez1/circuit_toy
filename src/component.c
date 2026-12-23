@@ -2346,8 +2346,17 @@ static void part_lm741(Component *c) {
         .vmin = -15, .vmax = 15, .gain = 2e5, .gbw = 1e6, .slew_rate = .5,
         .voffset = .001, .i_bias = 80e-9, .cmrr = 95, .r_in = 2e6,
         .i_source = .025, .i_sink = .025, .trapezoidal = true,
-        .recovery = 37e-9, .recovery_knee = .04, .recovery_slew = .3255
+        .head_hi = .968, .head_lo = .968, .r_out = 25, .crossover_i = 136e-6,
+        .recovery = 35e-9, .recovery_knee = .04, .recovery_slew = .32545
     }};
+}
+/* Preserve the two typical datasheet swing points for exercises that
+   use them as exact limits. This is a separate fit of the same part. */
+static void part_lm741_ds(Component *c) {
+    part_lm741(c);
+    c->props.opamp.crossover_i = 0;
+    c->props.opamp.recovery = 37e-9;
+    c->props.opamp.recovery_slew = .3255;
     fit_swing(c, 13, 14);
     /* The slope between the two DC swing points includes headroom
        lost at the rail. Only the incremental output resistance couples
@@ -2482,13 +2491,14 @@ static const PartModel g_parts[] = {
     { "Loop 100uH", COMP_INDUCTOR, "Illustrative hysteretic core, 100 uH, 0.2 A play width", part_loop_100u },
     { "Alu 100uF", COMP_CAPACITOR_ELEC, "100 uF 25 V aluminium, ESR 0.5 ohm",                    part_alum_100u },
     { "LM358",   COMP_OPAMP,   "0 to 5 V, 700 kHz, 0.3 V/us, V_os 3 mV, I_B -20 nA",         part_lm358 },
-    { "LM741",   COMP_OPAMP,   "the classic, 1 MHz, 0.5 V/us, V_os 1 mV, I_B 80 nA",          part_lm741 },
+    { "LM741",   COMP_OPAMP,   "class AB output, 1 MHz, 0.5 V/us, V_os 1 mV, I_B 80 nA",    part_lm741 },
     { "TL072",   COMP_OPAMP,   "JFET input, +/-15 V, 4 MHz, 16 V/us, I_B 20 pA",              part_tl072 },
     { "MCP6001", COMP_OPAMP,   "rail-to-rail CMOS, 0 to 5.5 V, 1 MHz, 0.6 V/us",             part_mcp6001 },
     { "OPA197",  COMP_OPAMP,   "rail-to-rail, +/-18 V, 10 MHz, 20 V/us, 200 ns recovery",    part_opa197 },
     { "LM317",   COMP_LM317,   "adjustable regulator, V_ref 1.25 V",                          part_lm317 },
     { "LM7805",  COMP_7805,    "fixed 5 V regulator, 4.8 - 5.2 V",                            part_lm7805 },
     { "TL431",   COMP_TL431,   "programmable shunt reference, V_ref 2.495 V",                 part_tl431 },
+    { "LM741_DS",COMP_OPAMP,   "LM741 datasheet swing fit, +/-13 V at 2k, +/-14 V at 10k",  part_lm741_ds },
 };
 
 int component_part_count(void) { return (int)(sizeof g_parts / sizeof g_parts[0]); }
@@ -3691,6 +3701,20 @@ void component_opamp_accept(Component *c, const Vector *solution, const int *map
         c->history.release_dir = 0;
 }
 
+/* The LM741 output has a biased complementary pair in series with
+   Rout. Inverting I = Ik*sinh(Vj/Vt) gives a smooth crossover at zero.
+   A second, odd voltage drop models compression near current limit.
+   The room-temperature fit adds about 19 mV at 19 mA. Linearize in
+   branch current to get Vdrop = intercept + resistance * I. */
+static double lm741_output_tangent(double amps, double knee, double *resistance) {
+    const double vt = .0257, width = .00098, scale = 145e-12;
+    double x = amps / width;
+    double drop = vt * asinh(amps / knee) + scale * sinh(x);
+    double slope = vt / hypot(amps, knee) + scale * cosh(x) / width;
+    *resistance += slope;
+    return drop - amps * slope;
+}
+
 static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *prev_solution,
                                 int plus_idx, int minus_idx, int out_idx, int volt_idx, double dt) {
     if (!comp) return false;
@@ -3708,22 +3732,28 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
     double rout = fmax(0, comp->props.opamp.r_out);
     if (limited) {
         /* Separate the pole and rail-limited drive from the output pin.
-           Its voltage remains a state even when the load is a short.
-           The active current region gives dI/dV = 0. Otherwise the
-           output stage stamps exactly the original series resistance. */
+           Its voltage remains a state even when the load is a short. */
         int drive = volt_idx + 2;   // node numbers start at 1
-        double g = 1 / fmax(1e-9, rout);
         double vi = prev_solution ? vector_get(prev_solution, drive-1) : 0;
         double vo = prev_solution && out_idx > 0 ? vector_get(prev_solution, out_idx-1) : 0;
-        double trial = g * (vi - vo), amps = trial;
+        double delivered = prev_solution ? -vector_get(prev_solution, volt_idx) : 0;
+        double source_max, sink_max;
+        component_opamp_limits(comp, &source_max, &sink_max);
+        double intercept = 0;
+        double knee = comp->props.opamp.crossover_i;
+        if (knee > 0) {
+            /* Bound the linearization point even on large Newton trials.
+               The current limiter below still sees the original trial. */
+            double i = CLAMP(delivered, -sink_max, source_max);
+            intercept = lm741_output_tangent(i, knee, &rout);
+        }
+        double g = 1 / fmax(1e-9, rout);
+        double trial = g * (vi - vo - intercept), amps = trial;
         /* A flat current stamp can throw a light load past the opposite
            rail. Require both the last solved branch current and the
            proposed drop to demand the same limit. Otherwise re-solve
            with the finite output slope before switching regions.
            At a fixed point the branch current is exactly the limit. */
-        double delivered = prev_solution ? -vector_get(prev_solution, volt_idx) : 0;
-        double source_max, sink_max;
-        component_opamp_limits(comp, &source_max, &sink_max);
         if (source_max > 0 && (g_stamp_read_only || delivered >= source_max * (1 - 1e-9)))
             amps = fmin(amps, source_max);
         if (sink_max > 0 && (g_stamp_read_only || delivered <= -sink_max * (1 - 1e-9)))
@@ -3743,7 +3773,7 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
             }
         } else if (amps == trial) {
             STAMP_CONDUCTANCE(drive, out_idx, g);
-            amps = 0;
+            amps = -g * intercept;
         }
         vector_add(b, drive-1, -amps);
         if (out_idx > 0) vector_add(b, out_idx-1, amps);
