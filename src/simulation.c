@@ -184,6 +184,28 @@ static int newton_trace_on(void) {
     return g_newton_trace;
 }
 
+/* An ohm of series resistance beside a node that only leakage currents hold
+   leaves the KCL sum there with fewer digits than CONVERGENCE_TOL needs, and
+   Newton then wanders by nanovolts for ever. True when x already satisfies
+   every equation, freshly linearized at x itself, to within the rounding of
+   its own terms. No further iteration can improve on that. */
+static bool solved_to_rounding(const Matrix *A, const Vector *b, const Vector *x) {
+    int n = b->size;
+    for (int i = 0; i < n; i++) {
+        double sum = -b->data[i], size = fabs(sum);
+        for (int j = 0; j < n; j++) {
+            double term = A->data[i * n + j] * x->data[j];
+            sum += term;
+            size += fabs(term);
+        }
+        if (!(fabs(sum) <= 8 * DBL_EPSILON * size)) return false;
+    }
+    return true;
+}
+
+/* Rounding may only excuse a correction this small. */
+#define ROUNDING_STEP 1e-6
+
 // Forward declarations
 static void simulation_clamp_opamps(Circuit *circuit, Vector *solution, double dt);
 
@@ -975,6 +997,7 @@ bool simulation_dc_analysis(Simulation *sim) {
         }
 
         // Solve
+        bool rounding = iter > 0 && solved_to_rounding(A, b, solution);
         Vector *new_solution = linear_solve(A, b);
         matrix_free(A);
         vector_free(b);
@@ -1044,7 +1067,7 @@ bool simulation_dc_analysis(Simulation *sim) {
         previous_correction = max_diff;
         /* An ideal source may have fixed all node voltages while the
            junction limiter is still approaching the actual bias. */
-        if (!g_junction_limited && max_diff < CONVERGENCE_TOL) {
+        if (!g_junction_limited && max_diff < (rounding ? ROUNDING_STEP : CONVERGENCE_TOL)) {
             converged = true;
             break;
         }
@@ -1352,6 +1375,7 @@ static Vector *simulation_solve_step(Simulation *sim, double dt) {
             matrix_add(A, i, i, GMIN);
         }
 
+        bool rounding = iter > 0 && solved_to_rounding(A, b, current_solution);
         /* On stiff networks solving directly for x loses small current
            changes to cancellation. Once the operating point is close,
            solve A*dx = b - A*x instead. The linearization and convergence
@@ -1399,7 +1423,7 @@ static Vector *simulation_solve_step(Simulation *sim, double dt) {
         current_solution = new_solution;
 
         sim->iteration_count = iter + 1;
-        if (!g_junction_limited && max_diff < CONVERGENCE_TOL) {
+        if (!g_junction_limited && max_diff < (rounding ? ROUNDING_STEP : CONVERGENCE_TOL)) {
             sim->converged = true;
             break;
         }
@@ -1486,17 +1510,18 @@ static double simulation_estimate_error(const Simulation *sim, const Vector *tri
             worst = fmax(worst, fmax(err / (.005 * scale), fabs(c-b) / (.25 * scale)));
         }
         /* A common-mode swing can hide a sharp change in Vbe or Vbc.
-           Measure the intrinsic base, behind any spreading resistance,
-           relative to each of its junctions on the thermal voltage scale. */
+           Measure the intrinsic base and collector, behind any series
+           resistance, on the thermal voltage scale of each junction. */
         if (p->type != COMP_NPN_BJT && p->type != COMP_PNP_BJT) continue;
         if (p->props.bjt.tf <= 0 && p->props.bjt.tr <= 0 &&
             p->props.bjt.cje <= 0 && p->props.bjt.cjc <= 0) continue;
         if (p->node_ids[0] < 0) continue;
-        int base = p->props.bjt.rb > 0 && !p->props.bjt.ideal ?
-                   circuit->num_matrix_nodes + p->voltage_var_idx + 1 : circuit->node_map[p->node_ids[0]];
+        int inner = p->props.bjt.rb > 0 && !p->props.bjt.ideal ?
+                    circuit->num_matrix_nodes + p->voltage_var_idx + 1 : 0;
+        int base = inner ? inner : circuit->node_map[p->node_ids[0]];
         for (int j = 1; j <= 2; ++j) {
             if (p->node_ids[j] < 0) continue;
-            int pin = circuit->node_map[p->node_ids[j]];
+            int pin = j == 1 && inner && p->props.bjt.rc > 0 ? inner + 1 : circuit->node_map[p->node_ids[j]];
             double a = (base > 0 ? sim->prev_step_solution->data[base-1] : 0) -
                        (pin > 0 ? sim->prev_step_solution->data[pin-1] : 0);
             double b = (base > 0 ? sim->solution->data[base-1] : 0) -
@@ -1763,15 +1788,9 @@ static void thermal_update_components(Circuit *circuit, double dt, double sim_ti
             }
             case COMP_DIODE:
             case COMP_ZENER:
-            case COMP_SCHOTTKY: {
-                Node *a = circuit_get_node(circuit, c->node_ids[0]);
-                Node *b = circuit_get_node(circuit, c->node_ids[1]);
-                if (a && b) {
-                    power = (a->voltage - b->voltage) * c->terminal_current[0];
-                    if (power < 0) power = 0;  /* displacement current into a reverse junction */
-                }
+            case COMP_SCHOTTKY:
+                power = fmax(0, c->thermal.conduction);
                 break;
-            }
             default:
                 continue;  // No thermal model for this component
         }
@@ -2048,21 +2067,23 @@ static void clear_row(Matrix *A, Vector *b, int row) {
     vector_set(b, row, 0.0);
 }
 
-/* Only the resistive paths of a transistor make heat: the base spreading
-   resistance, both junction currents and the transport current. Stamp
-   those alone, at the linearization of the accepted step, and sum voltage
-   times residual over the device's rows including the intrinsic base.
+/* Only the resistive paths of a transistor or a diode make heat: the series
+   resistances, the junction currents and the transport current.
+   Stamp those alone, at the linearization of the accepted step, and sum
+   voltage times residual over the device's rows including the intrinsic nodes.
    Terminal power also carries junction charge. That energy can return,
    and between ideal sources its rate grows without limit as dt shrinks. */
-static void bjt_read_heat(const Simulation *sim, Component *c, Matrix *A, Vector *b, Vector *lin) {
+static void junction_read_heat(const Simulation *sim, Component *c, Matrix *A, Vector *b, Vector *lin) {
     Circuit *circuit = sim->circuit;
-    int nodes = circuit->num_matrix_nodes, row[4];   /* base, collector, emitter, intrinsic base */
+    bool diode = c->num_terminals == 2;
+    int nodes = circuit->num_matrix_nodes, row[5];   /* base, collector, emitter, intrinsic base and collector */
     for (int k = 0; k < 3; k++) {
-        int id = c->node_ids[k];
+        int id = k < c->num_terminals ? c->node_ids[k] : -1;
         row[k] = (id >= 0 && id < MAX_NODES) ? circuit->node_map[id] - 1 : -1;
     }
-    row[3] = component_aux_count(c) ? nodes + c->voltage_var_idx : -1;
-    for (int k = 0; k < 4; k++) clear_row(A, b, row[k]);
+    int inner = diode ? 0 : component_aux_count(c);
+    for (int k = 0; k < 2; k++) row[3+k] = k < inner ? nodes + c->voltage_var_idx + k : -1;
+    for (int k = 0; k < 5; k++) clear_row(A, b, row[k]);
     Vector *previous = g_stamp_prev_step;
     g_stamp_prev_step = NULL;    /* no stored charge, as at an operating point */
     g_stamp_read_only = true;
@@ -2070,8 +2091,8 @@ static void bjt_read_heat(const Simulation *sim, Component *c, Matrix *A, Vector
     g_stamp_read_only = false;
     g_stamp_prev_step = previous;
 
-    double v[4] = {0}, amps[4] = {0}, heat = 0, sum = 0;
-    for (int k = 0; k < 4; k++) {
+    double v[5] = {0}, amps[5] = {0}, heat = 0, sum = 0;
+    for (int k = 0; k < 5; k++) {
         if (row[k] < 0) continue;
         v[k] = vector_get(sim->solution, row[k]);
         bool shared = false;
@@ -2083,6 +2104,7 @@ static void bjt_read_heat(const Simulation *sim, Component *c, Matrix *A, Vector
         heat += v[k] * amps[k];
         sum += amps[k];
     }
+    if (diode) { c->thermal.conduction = heat; return; }
     c->props.bjt.op_heat = heat;
     /* A tied base shares its residual with the other pin. The combined
        current still gives correct total watts but not the base's part. */
@@ -2219,8 +2241,9 @@ void simulation_compute_terminal_currents(Simulation *sim) {
             /* Linearize the second stamp exactly like the first. */
             comp->bjt_vbe_lin = be_lin;
             comp->bjt_vbc_lin = bc_lin;
-            bjt_read_heat(sim, comp, A, b, lin);
-        }
+            junction_read_heat(sim, comp, A, b, lin);
+        } else if (comp->type == COMP_DIODE || comp->type == COMP_ZENER || comp->type == COMP_SCHOTTKY)
+            junction_read_heat(sim, comp, A, b, lin);
 
         for (int k = 0; k < nrows; k++) clear_row(A, b, rows[k]);
         for (int k = 0; k < naux; k++) {

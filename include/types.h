@@ -570,6 +570,7 @@ typedef struct {
     double temperature;           // Current temperature (°C)
     double ambient_temperature;   // Ambient temperature (°C), default 25
     double power_dissipated;      // Current power dissipation (W)
+    double conduction;            // Diode power apart from its junction charge (W)
     double thermal_mass;          // Thermal mass/capacity (J/°C)
     double thermal_resistance;    // Thermal resistance to ambient (°C/W)
     double max_temperature;       // Maximum safe temperature (°C)

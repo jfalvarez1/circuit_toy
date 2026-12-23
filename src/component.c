@@ -2190,16 +2190,26 @@ static void part_irf9540n(Component *c) {
 }
 static void part_2n3904(Component *c) {
     c->props.bjt.power_rating = .625;
-    c->props.bjt.rb = 20;
-    c->props.bjt.bf = 200;            /* h_FE 100 - 300 at I_C = 10 mA */
-    c->props.bjt.is = 6.7e-15;        /* gives V_BE ~ 0.66 V at 10 mA */
+    /* DC terms fitted to the typical 25 C curves of the ON Semi data sheet: h_FE, V_BE(on),
+       V_BE(sat) and V_CE(sat) from 0.1 to 100 mA. XTB and XTI come from h_FE and V_BE(on)
+       at -40 and 125 C. ISC also lands on the sheet's cut-off current, which was not fitted. */
+    c->props.bjt.rb = 9.2; c->props.bjt.rc = .92;
+    c->props.bjt.bf = 219;            /* h_FE 100 - 300 at I_C = 10 mA */
+    c->props.bjt.is = 4.67e-15;       /* V_BE(on) 0.73 V at 10 mA */
+    c->props.bjt.br = 4.8;
+    c->props.bjt.ikf = .22;           /* h_FE falls to 160 at 100 mA */
+    c->props.bjt.ise = 1.9e-14; c->props.bjt.isc = 2.6e-10;
+    c->props.bjt.xtb = 1.7; c->props.bjt.xti = 5;
     c->props.bjt.vaf = 74;
     c->props.bjt.nf = 1.0;
-    /* Charge storage, from the ON Semi SPICE model. f_T = 300 MHz min at I_C = 10 mA on the
-       data sheet; TF 301 ps with these depletion terms puts the model there. */
-    c->props.bjt.tf = 301.2e-12; c->props.bjt.tr = 239.5e-9;
-    c->props.bjt.cje = 4.493e-12; c->props.bjt.cjc = 3.638e-12;
+    /* Charge storage. f_T = 300 MHz min at I_C = 10 mA on the data sheet; TF 301 ps from the
+       ON Semi SPICE model with these depletion terms puts the model there. CJC and MJC follow
+       the C_obo curve. TR is set by storage time, 160 ns typical at 10 mA in the sheet's own
+       test circuit, and goes with this BR: the stored charge is TR times a current BR scales. */
+    c->props.bjt.tf = 301.2e-12; c->props.bjt.tr = 67e-9;
+    c->props.bjt.cje = 4.493e-12; c->props.bjt.cjc = 3.61e-12;
     c->props.bjt.vje = 0.75; c->props.bjt.vjc = 0.75;
+    c->props.bjt.mjc = .283;
     c->props.bjt.ideal = false;
 }
 static void part_bc547b(Component *c) {
@@ -2218,16 +2228,23 @@ static void part_bc547b(Component *c) {
 }
 static void part_2n3906(Component *c) {
     c->props.bjt.power_rating = .625;
-    c->props.bjt.rb = 20;
-    c->props.bjt.bf = 180;            /* h_FE 100 - 300 at I_C = 10 mA */
-    c->props.bjt.is = 1.4e-14;
+    /* Fitted like the 2N3904, to the Fairchild data sheet. h_FE peaks near 10 mA, so a stage
+       biased at 100 uA has a fifth less gain, and it has fallen to 90 at 100 mA. */
+    c->props.bjt.rb = 11; c->props.bjt.rc = 1.1;
+    c->props.bjt.bf = 150;            /* h_FE 100 - 300 at I_C = 10 mA */
+    c->props.bjt.is = 5.02e-15;
+    c->props.bjt.br = 6.5;
+    c->props.bjt.ikf = .16;
+    c->props.bjt.ise = 2.1e-12; c->props.bjt.isc = 2.2e-10;
+    c->props.bjt.xtb = 1.6; c->props.bjt.xti = 5.7;
     c->props.bjt.vaf = 100;
     c->props.bjt.nf = 1.0;
     /* ON Semi SPICE model. A PNP of this family is slower than its NPN complement and carries
        more junction capacitance, which is why a PNP output stage rolls off first. */
     c->props.bjt.tf = 179.3e-12; c->props.bjt.tr = 33.42e-9;
-    c->props.bjt.cje = 8.063e-12; c->props.bjt.cjc = 9.728e-12;
+    c->props.bjt.cje = 8.063e-12; c->props.bjt.cjc = 9.3e-12;
     c->props.bjt.vje = 0.75; c->props.bjt.vjc = 0.75;
+    c->props.bjt.mjc = .538;
     c->props.bjt.ideal = false;
 }
 static void part_1n4148(Component *c) {
@@ -2937,8 +2954,9 @@ static int component_aux_count_depth(const Component *comp, int depth) {
         comp->props.mosfet.rd > 0) return 2;
     if ((comp->type == COMP_OPAMP || comp->type == COMP_OPAMP_FLIPPED) &&
         (comp->props.opamp.i_source > 0 || comp->props.opamp.i_sink > 0)) return 2;
+    /* the intrinsic base and the intrinsic collector */
     if ((comp->type == COMP_NPN_BJT || comp->type == COMP_PNP_BJT) &&
-        comp->props.bjt.rb > 0) return 1;
+        comp->props.bjt.rb > 0) return 2;
     /* one current per half-secondary: without them there is nothing to reflect into the
        primary, and the winding is a free source - see the stamp */
     if (comp->type == COMP_TRANSFORMER_CT) return 2;
@@ -5080,7 +5098,10 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             if (prev_solution) {
                 double v1 = (n[0] > 0) ? vector_get(prev_solution, n[0]-1) : 0;
                 double v2 = (n[1] > 0) ? vector_get(prev_solution, n[1]-1) : 0;
-                Vd = CLAMP(v1 - v2, -5*nVt, 40*nVt);
+                /* Linearize at the actual reverse bias. The slope left at
+                   -5 nVt carried on to the terminal voltage and leaked
+                   several times IS at 20 V. */
+                Vd = CLAMP(v1 - v2, -100.0, 40*nVt);
             }
 
             double expTerm = exp(Vd / nVt);
@@ -5112,16 +5133,23 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             double nf = comp->props.bjt.nf;      // Emission coefficient
             bool ideal = comp->props.bjt.ideal;
 
-            /* RB connects the external base to a private intrinsic base. Both
-               junctions and their stored charge use the intrinsic voltage. */
+            /* RB and RC connect the external pins to a private intrinsic base
+               and collector. Both junctions and their stored charge use the
+               intrinsic voltages. RC is what makes V_CE(sat) rise with current. */
+            int pin_c = n[1];
             if (comp->props.bjt.rb > 0) {
                 int base = num_nodes + comp->voltage_var_idx + 1;
-                if (ideal) {
-                    /* Keep the row reserved when toggling ideal mode mid-run. */
-                    matrix_add(A, base - 1, base - 1, 1.0);
-                } else {
+                int collector = base + 1;
+                /* Keep both rows reserved when toggling ideal mode mid-run. */
+                if (ideal) matrix_add(A, base - 1, base - 1, 1.0);
+                else {
                     STAMP_CONDUCTANCE(n[0], base, 1.0 / comp->props.bjt.rb);
                     n[0] = base;
+                }
+                if (ideal || !(comp->props.bjt.rc > 0)) matrix_add(A, collector - 1, collector - 1, 1.0);
+                else {
+                    STAMP_CONDUCTANCE(n[1], collector, 1.0 / comp->props.bjt.rc);
+                    n[1] = collector;
                 }
             }
 
@@ -5132,10 +5160,19 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
 
             /* IS is specified at room temperature. Holding it fixed while
                varying VT reverses the sign of the VBE temperature slope.
-               Silicon approximation with EG = 1.11 eV and XTI = 3. */
+               Silicon approximation with EG = 1.11 eV and XTI = 3 unless the
+               part gives its own. Gain rises with temperature as XTB, and the
+               leakage currents follow both, as in SPICE. */
             double temp_ratio = (g_environment.temperature + 273.15) / 298.15;
-            if (!ideal && temp_ratio > 0)
-                Is *= pow(temp_ratio, 3) * exp(1.11 * (temp_ratio - 1) / Vt);
+            double gain = 1, leak = 1;
+            if (!ideal && temp_ratio > 0) {
+                double xti = comp->props.bjt.xti > 0 ? comp->props.bjt.xti : 3;
+                double grow = pow(temp_ratio, xti) * exp(1.11 * (temp_ratio - 1) / Vt);
+                Is *= grow;
+                gain = pow(temp_ratio, comp->props.bjt.xtb);
+                leak = sqrt(grow) / gain;       /* emission coefficient 2 */
+                bf *= gain;
+            }
 
             // For PNP, invert voltage polarities
             double sign = (comp->type == COMP_PNP_BJT) ? -1.0 : 1.0;
@@ -5154,7 +5191,8 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 double vE = (n[2] > 0) ? vector_get(prev_solution, n[2]-1) : 0;
                 Vbe = sign * (vB - vE);
                 Vbc = sign * (vB - vC);
-                Vce_real = sign * (vC - vE);
+                /* The reader measures V_CE at the pins, outside RC. */
+                Vce_real = sign * ((pin_c > 0 ? vector_get(prev_solution, pin_c-1) : 0) - vE);
                 Vbe_raw = Vbe; Vbc_raw = Vbc;
                 /* Limit BEFORE the clamp. The clamp is an overflow guard and always was; on its
                    own it lets a forward junction jump 0.6 -> 1.03 V in one iteration, which is
@@ -5179,8 +5217,8 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             double vf = nf * Vt, vr = ideal ? vf : comp->props.bjt.nr * Vt;
             double lim = 40 + fmax(0, log(comp->props.bjt.is / Is));
             BjtTransport t = bjt_transport(comp, Is, vf, vr, be, bc, lim);
-            double br = comp->props.bjt.br > 0 ? comp->props.bjt.br : 1;
-            double ise = ideal ? 0 : comp->props.bjt.ise, isc = ideal ? 0 : comp->props.bjt.isc;
+            double br = (comp->props.bjt.br > 0 ? comp->props.bjt.br : 1) * gain;
+            double ise = ideal ? 0 : comp->props.bjt.ise * leak, isc = ideal ? 0 : comp->props.bjt.isc * leak;
             double leak_be = ise * expm1(be / (2 * vf));
             double leak_bc = isc * expm1(bc / (2 * vr));
             double Ibe = t.forward / bf + leak_be, Ibc = t.reverse / br + leak_bc;
@@ -5275,7 +5313,8 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                     stamp_forward_storage(A, b, n, comp, dt, sign, be, bc, Is, vf, vr, lim, t);
                     stamp_diffusion(A, b, nbc, tr, dt, sign, bc, vr, Is);
                     stamp_depletion(A, b, nbe, dt, sign, fmin(Vbe, Vbe_raw), cje, comp->props.bjt.vje, 0.33);
-                    stamp_depletion(A, b, nbc, dt, sign, fmin(Vbc, Vbc_raw), cjc, comp->props.bjt.vjc, 0.33);
+                    stamp_depletion(A, b, nbc, dt, sign, fmin(Vbc, Vbc_raw), cjc, comp->props.bjt.vjc,
+                                    comp->props.bjt.mjc > 0 ? comp->props.bjt.mjc : 0.33);
                 }
             }
             break;

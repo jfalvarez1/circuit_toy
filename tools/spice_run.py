@@ -269,10 +269,11 @@ def analysis_tests(exe, path):
     check("AC current and parallel RL", abs(ac(rl) - complex(.5, .5)) < 1e-5)
     # The reverse-biased collector junction has less than its zero-bias Cjc.
     # Exercise the high-frequency response of a biased common-emitter stage.
+    # The nodal equations at 1.372 mA give 0.250 V, or 0.155 V at zero-bias Cjc.
     ce = ("V1 rail 0 DC 12\nV2 in 0 AC 10m\nR1 rail b 47k\nR2 b 0 10k\n"
           "R3 rail c 4.7k\nR4 e 0 1k\nC1 e 0 100u\nC2 in b 1u\nC3 c out 1u\n"
           "R5 out 0 10k\nQ1 c b e 2N3904\n")
-    check("junction capacitance at reverse bias", .18 < abs(ac(run(ce, "ac", "1e8"))) < .21)
+    check("junction capacitance at reverse bias", abs(abs(ac(run(ce, "ac", "1e8"))) - .25) < .003)
     bias = ("V1 vcc 0 DC 12\nI1 0 base DC 10u\nR1 vcc col 4.7k\n"
             "Q1 col base 0 2N3904\n")
     cold, room, hot = [volts(run(bias, "temp", t), "base") for t in ("-40", "25", "125")]
@@ -899,8 +900,8 @@ def analysis_tests(exe, path):
     for name, part, c0, vj, m, swing in [
             ("varactor", "D1 0 p VARACTOR", 50e-12, .75, .5, 6),
             ("custom", "D1 0 p VARACTOR CJO=27p M=.33 VJ=1", 27e-12, 1, .33, 9),
-            ("NPN", "Q1 p 0 0 2N3904", 3.638e-12, .75, .33, 5),
-            ("PNP", "Q1 p 0 0 2N3906", 9.728e-12, .75, .33, -5)]:
+            ("NPN", "Q1 p 0 0 2N3904", 3.61e-12, .75, .283, 5),
+            ("PNP", "Q1 p 0 0 2N3906", 9.3e-12, .75, .538, -5)]:
         deck = f"V1 p 0 PULSE(0 {swing} 10n 10n 10n 50n 200n)\n{part}\n"
         amps = trace(deck, "100e-9", "50", "i(V1)")
         q = c0*vj*((1+abs(swing)/vj)**(1-m)-1)/(1-m)
@@ -997,14 +998,15 @@ def analysis_tests(exe, path):
     report = run(rated, "trace", ".001", "100")
     check("average BJT overload", "W mean > 0.625 W" in report and "mean base" not in report)
     # Both transistor polarities can draw nearly all their power from
-    # the base. The mean must include the pulse even after it ends.
-    for part, sign in [("2N3904", 1), ("2N3906", -1)]:
+    # the base. The mean must include the pulse even after it ends. The base
+    # carries 717 and 600 mA for 0.4 ms of each 1 ms, plus the two edges.
+    for part, sign, mean in [("2N3904", 1, 287.6), ("2N3906", -1, 240.6)]:
         stress = (f"V1 b 0 PULSE(0 {sign*7.5} 0 1u 1u 400u 1m)\n"
                   f"Q1 0 b 0 {part}\n")
         report = run(stress, "trace", ".001", "100")
         base = re.search(r"mean base ([\d.]+) mA", report)
         check(f"{part} pulsed base overload", "BJT OVERLOAD" in report and
-              base is not None and 125 < float(base[1]) < 145)
+              base is not None and abs(float(base[1]) - mean) < .01*mean)
     check("power package", "BJT " not in run(rated.replace("625m", "10"), "trace", ".001", "100"))
     stage = "V1 rail 0 DC 10\nI1 0 b 500u\nQ1 rail b 0 NPN PMAX=625m\n"
     check("BJT nominal rating", "BJT OVERLOAD" not in run(stage, "solve"))
@@ -1053,10 +1055,10 @@ def analysis_tests(exe, path):
                 errors.append(abs(watts - ((vc-ve)*ic + (vb-ve)*ib)))
         check(f"signed terminal watts {part}", len(errors) >= 4000 and max(errors) < 1e-7)
 
-    def columns(source, duration, count):
+    def columns(source, duration, count, part="Q1"):
         output = run(source, "trace-steps", duration, count)
         lines = output.split("time (s)")[-1].split("\n\n")[0].splitlines()
-        if "time (s)" not in output or "heat(Q1)" not in lines[0].split():
+        if "time (s)" not in output or f"heat({part})" not in lines[0].split():
             return output, None
         rows = [[float(x) for x in s.split()] for s in lines[1:] if s.strip()]
         table = dict(zip(["time"] + lines[0].split(), map(list, zip(*rows))))
@@ -1066,17 +1068,19 @@ def analysis_tests(exe, path):
     def joules(table, name):
         return sum(w*dt for w, dt in zip(table[name], table["dt"]))
 
-    for part, sign in (("2N3904", 1), ("2N3906", -1)):
+    for part, sign, rb, rc, leak in (("2N3904", 1, 9.2, .92, 2.6e-10), ("2N3906", -1, 11, 1.1, 2.2e-10)):
         # An edge on the collector of a transistor held off only moves
-        # junction charge. All the heat is that current in the 20 ohm base,
-        # and a complete cycle returns everything the junctions stored.
+        # junction charge. All the heat is that current in the base and
+        # collector resistances, plus collector leakage at up to 23 V, and a
+        # complete cycle returns everything the junctions stored.
         edge = (f"V1 c 0 PULSE({sign} {sign*21} 1n 1n 1n 4n 40n)\n"
                 f"V2 b 0 {-sign*2}\nQ1 c b 0 {part}\n")
         _, y = columns(edge, "20e-9", "50")
         check(f"{part} displacement power is not heat", y is not None and
               max(y["p(Q1)"]) > .4 and min(y["p(Q1)"]) < -.4 and
               max(y["heat(Q1)"]) < .2*max(y["p(Q1)"]) and
-              max(abs(h - 20*i*i) for h, i in zip(y["heat(Q1)"], y["ib(Q1)"])) < 1e-9)
+              all(-1e-10 < h - rb*ib*ib - rc*ic*ic < 24*leak
+                  for h, ib, ic in zip(y["heat(Q1)"], y["ib(Q1)"], y["ic(Q1)"])))
         stored = sum(max(0, w)*dt for w, dt in zip(y["p(Q1)"], y["dt"])) if y else 0
         check(f"{part} reactive cycle energy", stored > 2e-10 and
               abs(joules(y, "p(Q1)") - joules(y, "heat(Q1)")) < .03*stored)
@@ -1093,23 +1097,95 @@ def analysis_tests(exe, path):
                   abs(float(peak[1]) - max(y["heat(Q1)"])) < .006 and
                   abs(joules(y, "p(Q1)") - joules(y, "heat(Q1)")) < .01*joules(y, "heat(Q1)"))
 
-    # Ideal rails charge empty junctions within the first step, so terminal
-    # watts there grow as the step shrinks. Heat must approach a limit and
-    # leave the sustained base overload and the electrical trace untouched.
+    # A blocking diode in a switching stage is charged and discharged every
+    # cycle, which costs the source current but heats the part only by its
+    # leakage. Terminal watts here peak near half a watt.
+    for part, leak in (("1N4148", 2.52e-9), ("SCHOTTKY", 3.17e-5)):
+        _, y = columns(f"V1 k 0 PULSE(0 20 1n 1n 1n 48n 100n)\nD1 0 k {part}\n",
+                       "1e-6", "100", "D1")
+        check(f"{part} junction charging is not heat", y is not None and
+              max(abs(i) for i in y["i(V1)"]) > .01 and
+              abs(max(y["heat(D1)"]) / (20*leak) - 1) < .01)
+        # Deep reverse current is IS whatever the voltage.
+        for bias in (2, 20, 80):
+            _, y = columns(f"V1 k 0 DC {bias}\nD1 0 k {part}\n", "1e-6", "20", "D1")
+            check(f"{part} leakage at {bias} V", y is not None and
+                  abs(abs(y["i(V1)"][-1]) / leak - 1) < .05)
+    # Reverse recovery hands stored charge back to the circuit, so terminal
+    # power goes negative. A full cycle ends where it began and the two
+    # energies have to agree.
+    _, y = columns("V1 a 0 PULSE(5 -10 100n 1n 1n 200n 2u)\nR1 a k 500\nD1 k 0 1N4148\n",
+                   "1.5e-6", "200", "D1")
+    if y:
+        y["p(D1)"] = [v*i for v, i in zip(y["k"], y["i(R1)"])]
+    check("diode recovery energy", y is not None and min(y["p(D1)"]) < -.01 and
+          min(y["heat(D1)"]) >= 0 and
+          abs(joules(y, "p(D1)") / joules(y, "heat(D1)") - 1) < .02)
+    # At DC nothing is stored: V = n VT ln(I/IS + 1), and heat is V times I.
+    _, y = columns("I1 0 k DC 10m\nD1 k 0 1N4148\n", "1e-6", "20", "D1")
+    check("diode conduction heat", y is not None and
+          abs(y["heat(D1)"][-1] - .01*1.752*8.617333e-5*298.15*math.log(.01/2.52e-9 + 1)) < 1e-6)
+
+    # A part with no series resistance is charged by an ideal rail within the
+    # first step, so terminal watts there double when the step halves. None
+    # of it is heat.
+    empty = "V1 c 0 DC 15\nV2 b 0 DC 0\nQ1 c b 0 BC547B\n.option cold_start\n"
+    _, y = columns(empty, "1e-6", "50")
+    fixed = [columns(empty + ".option fixed_step\n", span, "50")[1] for span in ("20e-9", "40e-9")]
+    check("cold-start impulse is not heat", y is not None and all(fixed) and
+          y["p(Q1)"][0] > 1000 and max(y["heat(Q1)"]) < 1e-6 and
+          1.8 < fixed[0]["p(Q1)"][0] / fixed[1]["p(Q1)"][0] < 2.2)
+    # Where the model has resistance, the charging current does heat it. With
+    # every junction and CC still at 0 V, each transistor is its RB and RC
+    # meeting at the emitter. That network puts 16.73 A in Q5's collector and
+    # 283.1 W in its resistances, an upper bound at any step size. It lasts
+    # picoseconds, so the reported mean is still the sustained base overload.
     text, y = columns(TWO_STAGE + ".option cold_start\n", ".001", "50")
-    peak = re.search(r"Q5 2\.51 W mean > 0\.625 W \(peak (\S+) W\)", text)
-    check("cold-start impulse is not heat", y is not None and peak is not None and
-          y["p(Q5)"][0] > 5000 and y["ic(Q5)"][0] > 300 and
-          abs(float(peak[1]) - max(y["heat(Q5)"])) < .06 and 25 < float(peak[1]) < 35 and
-          "Q2 2.5 W mean > 0.625 W" in text)
+    peak = re.search(r"Q5 4\.92 W mean > 0\.625 W \(peak (\S+) W\)", text)
+    check("cold-start charging current", y is not None and peak is not None and
+          .93 < y["ic(Q5)"][0] / 16.73 < 1 and 240 < max(y["heat(Q5)"]) < 283.2 and
+          abs(float(peak[1]) - max(y["heat(Q5)"])) < .6 and
+          "Q2 5.34 W mean > 0.625 W" in text)
     check("cold-start sustained overload", y is not None and all(
         abs(y[f"heat({q})"][-1] - watts) < .002 and abs(y[f"p({q})"][-1] - y[f"heat({q})"][-1]) < 1e-6
-        for q, watts in (("Q2", 2.503), ("Q5", 2.5077))))
-    fixed = [columns(TWO_STAGE + ".option cold_start\n.option fixed_step\n", span, "50")[1]
-             for span in ("20e-9", "40e-9")]
-    check("cold-start step sensitivity", all(fixed) and
-          fixed[0]["p(Q5)"][0] > 1.8*fixed[1]["p(Q5)"][0] and
-          abs(max(fixed[0]["heat(Q5)"]) / max(fixed[1]["heat(Q5)"]) - 1) < .25)
+        for q, watts in (("Q2", 5.3424), ("Q5", 4.9246))))
+
+    # Typical curves in the public data sheets, read at 25 C and both
+    # temperature extremes: h_FE and V_BE(on) at V_CE = 5 V (1 V for the
+    # PNP), then V_BE(sat) and V_CE(sat) with a tenth of I_C in the base.
+    curves = [("2N3904", 1, 5, {-40: [(1, 144, .791), (10, 139, .838), (100, 108, .895)],
+                                25: [(1, 230, .668), (10, 223, .727), (100, 159, .797)],
+                                125: [(1, 378, .471), (10, 351, .551)]},
+               [(10, .761, .047), (50, .844, .088), (100, .891, .135)]),
+              ("2N3906", -1, 1, {-40: [(1, 81.6, .795), (10, 90.5, .845)],
+                                 25: [(1, 126, .662), (10, 138, .727)],
+                                 125: [(1, 203, .464), (10, 211, .550)]},
+               [(10, .770, .051), (50, .858, .093), (100, .906, .150)])]
+    for part, sign, vce, active, saturated in curves:
+        for celsius, points in active.items():
+            deck = "".join(f"V{k} c{k} 0 DC {sign*vce}\nI{k} 0 b{k} DC {sign*ma*1e-3/gain}\nQ{k} c{k} b{k} 0 {part}\n"
+                           for k, (ma, gain, _) in enumerate(points, 1))
+            text = run(deck, "temp", str(celsius))
+            for k, (ma, gain, vbe) in enumerate(points, 1):
+                amps = re.search(rf"^\s+V{k}\s+(\S+) A through it", text, re.M)
+                check(f"{part} gain at {ma} mA, {celsius} C", amps is not None and
+                      abs(abs(float(amps[1])) / (ma*1e-3) - 1) < .1)
+                check(f"{part} V_BE at {ma} mA, {celsius} C", abs(sign*volts(text, f"b{k}") - vbe) < .01)
+        deck = "".join(f"I{k} 0 c{k} DC {sign*ma*1e-3}\nIB{k} 0 b{k} DC {sign*ma*1e-4}\nQ{k} c{k} b{k} 0 {part}\n"
+                       for k, (ma, _, _) in enumerate(saturated, 1))
+        text = run(deck, "solve")
+        for k, (ma, vbe, vce_sat) in enumerate(saturated, 1):
+            check(f"{part} saturation at {ma} mA", abs(sign*volts(text, f"b{k}") - vbe) < .02 and
+                  abs(sign*volts(text, f"c{k}") - vce_sat) < .008)
+    # The data sheet's storage time circuit at 10 mA: typically 160 and
+    # 110 ns from the input edge to a tenth of the collector swing.
+    for part, sign, typical in (("2N3904", 1, 160), ("2N3906", -1, 110)):
+        clamp = "D1 0 x 1N4148\nD2 x b 1N4148\n" if sign > 0 else "D1 x 0 1N4148\nD2 b x 1N4148\n"
+        _, y = columns(f"V1 in 0 PULSE({sign*10.9} {-sign*9.1} 5n 1n 1n 5u 10u)\nV2 vcc 0 {sign*3}\n"
+                       f"R1 in b 10k\nR2 vcc c 275\nQ1 c b 0 {part}\nC1 c 0 4p\n{clamp}", "4e-7", "50")
+        out = [sign*v for v in y["c"]] if y else []
+        off = next((t for t, v in zip(y["time"], out) if v > out[0] + .1*(3 - out[0])), 0) if y else 0
+        check(f"{part} storage time", abs((off - 5.1e-9) / (typical*1e-9) - 1) < .1)
     check("light BJT load", "BJT OVERLOAD" not in
           run(hot.replace("b1 b 1k", "b1 b 1MEG"), "trace", ".001", "100"))
     tank = ".option zero_inductors\nL1 out 0 10u\nC1 out 0 100p IC=.001\n"
@@ -1265,7 +1341,7 @@ def cli_test(exe):
                 ok = ok and not row["skipped"] and "functional model" in output
             if name == "finite base resistance":
                 ib = re.search(r"^\s+Q1\s+(\S+) A through it", output, re.M)
-                ok = ok and ib is not None and .01 < float(ib[1]) < .03 and "OVERLOAD" not in output
+                ok = ok and ib is not None and abs(float(ib[1]) - .04068) < 5e-5 and "OVERLOAD" not in output
             if name in ("grounded clamp", "isolated clamp"):
                 ok = ok and ("FLOATING" in output) == (name == "isolated clamp")
             if name == "grounded-input two-stage opamp":
@@ -1273,17 +1349,17 @@ def cli_test(exe):
                 out = re.search(r"^\s+out\s+(\S+) V", output, re.M)
                 ok = (ok and not dc_flags(dict(row, output=output), []) and "BJT OVERLOAD" in output
                       and output.count(" > 0.625 W") == 2
-                      and output.count("(base 334 mA)") == 2
-                      and output.count("2.23 W in Rb") == 2
-                      and rail is not None and -.35 < float(rail[1]) < -.32
-                      and out is not None and -14.4 < float(out[1]) < -14.2)
+                      and "(base 685 mA)" in output and "(base 684 mA)" in output
+                      and output.count("4.31 W in Rb") == 2
+                      and rail is not None and -.70 < float(rail[1]) < -.68
+                      and out is not None and abs(float(out[1]) + 14.287) < .001)
                 trace = subprocess.run([str(Path(exe).resolve()), "--netlist-trace", str(path),
                                         ".001", "40", "--no-ac-preview"],
                                        cwd=scratch, capture_output=True, timeout=30)
                 mean = next((line for line in trace.stdout.splitlines()
                              if b"BJT OVERLOAD" in line and b"W mean" in line), b"")
-                ok = (ok and trace.returncode == 0 and mean.count(b"(mean base 334 mA)") == 2
-                      and mean.count(b"2.23 W in Rb") == 2)
+                ok = (ok and trace.returncode == 0 and b"(mean base 685 mA)" in mean
+                      and b"(mean base 684 mA)" in mean and mean.count(b"4.31 W in Rb") == 2)
             if name == "AC current offset":
                 current = re.search(r"^\s+I1\s+(\S+) A through it", output, re.M)
                 ok = ok and current is not None and abs(float(current[1]) - .003) < 1e-9

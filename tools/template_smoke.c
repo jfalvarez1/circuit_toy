@@ -822,7 +822,8 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
         Component *p = c->components[i];
         if (!p->label[0] || p->thermal.max_temperature <= 0) continue;
         bool junction = component_mos_self_heating(p) || component_lm741_self_heating(p);
-        if (!(junction || p->type == COMP_NPN_BJT || p->type == COMP_PNP_BJT ||
+        bool diode = p->type == COMP_DIODE || p->type == COMP_ZENER || p->type == COMP_SCHOTTKY;
+        if (!(junction || diode || p->type == COMP_NPN_BJT || p->type == COMP_PNP_BJT ||
               (p->type == COMP_CAPACITOR && !p->props.capacitor.ideal) ||
               (p->type == COMP_INDUCTOR && !p->props.inductor.ideal))) continue;
         losses[nl++] = p;
@@ -1911,16 +1912,16 @@ static int ee_test(void) {
     /* EE_Review m05l07, the emitter follower. Probe order is in, out, base, emit - the first two
        are AC and sit at 0 V DC, so the operating point is what an oracle can hold.
        Derived from the bias equations rather than from this program: the 2N3904 model settles at
-       V_BE = 0.681 V with a beta near 220, and the Thevenin source (11k, 6 V) then gives
-       Ib = (6 - 0.681)/(11k + 221*2.2k) = 10.75 uA, Ie = 2.364 mA and VE = Ie*2.2k = 5.201 V.
+       V_BE = 0.6906 V with a beta of 234.5, and the Thevenin source (11k, 6 V) then gives
+       Ib = (6 - 0.6906)/(11k + 235.5*2.2k) = 10.04 uA, Ie = 2.363 mA and VE = Ie*2.2k = 5.199 V.
        The third row is the one that is a law rather than an arithmetic result: whatever beta
        turns out to be, the base has to sit exactly one junction drop above the emitter, and a
        follower whose V_BE came out at 0.3 V or 1.2 V would be a broken model rather than a
        different bias. */
     static const struct Expect emit_fol[] = {
-        { "V(base), the divider under load",      2, -1, 5.881466, 0.005, "V",  1.0    },
-        { "V(emit), one drop below it",           3, -1, 5.200721, 0.005, "V",  1.0    },
-        { "V_BE, base above emitter",             2,  3, 680.7,    3.0,   "mV", 1000.0 },
+        { "V(base), the divider under load",      2, -1, 5.889598, 0.005, "V",  1.0    },
+        { "V(emit), one drop below it",           3, -1, 5.199016, 0.005, "V",  1.0    },
+        { "V_BE, base above emitter",             2,  3, 690.6,    3.0,   "mV", 1000.0 },
     };
 
     struct Case {
@@ -2843,6 +2844,27 @@ static int parts_file_test(void) {
                     migration_failures++;
                 }
                 comp->props.inductor.i_sat = 1;  /* now an explicit setting */
+            }
+            if (t == COMP_NPN_BJT || t == COMP_PNP_BJT) {
+                /* What a v3.35.0 file holds for an ideal transistor: 21 doubles, the operating
+                   region, the ideal flag and zeros. Every other value is a number of its own. */
+                unsigned char image[sizeof(ComponentProps)] = {0};
+                double head[21];
+                for (int k = 0; k < 21; k++) head[k] = k + 1;
+                int region = 2;
+                memcpy(image, head, sizeof head);
+                memcpy(image + 168, &region, sizeof region);
+                image[172] = 1;
+                ComponentProps stored, now = comp->props;
+                memcpy(&stored, image, sizeof stored);
+                component_adopt_props(comp, &stored);
+                if (!comp->props.bjt.ideal || comp->props.bjt.op_region != 2 || comp->props.bjt.vjc != 15 ||
+                    comp->props.bjt.temp != 16 || comp->props.bjt.op_gm != 21 || comp->props.bjt.rb != 0 ||
+                    comp->props.bjt.rc != 0 || comp->props.bjt.mjc != 0 || comp->props.bjt.power_rating != 0) {
+                    printf("[FAIL] parts-file  released transistor layout\n");
+                    migration_failures++;
+                }
+                comp->props = now;
             }
             if (t == COMP_CAPACITOR) {
                 comp->props.capacitor.ideal = false;
@@ -5317,7 +5339,7 @@ static const ProbeCase probe_cases[] = {
     { CIRCUIT_IV_CAP_ENERGY,    COMP_CAPACITOR, 3, 0, "dc",  5.0,    0.04, 60e-3, "100 ohm: a hundred times slower, and exactly the same answer" },
     { CIRCUIT_IV_MILLER,        COMP_NMOS,      0, 1, "amp", 0.516,  0.10, 5e-6, "no C_gd: the stage's full gain at 1 MHz" },
     { CIRCUIT_IV_MILLER,        COMP_NMOS,      1, 1, "amp", 0.0723, 0.15, 5e-6, "10 pF of C_gd: 130 pF at the input rolls it off to a seventh" },
-    { CIRCUIT_IV_SWITCH_CHOICE, COMP_NPN_BJT,   0, 1, "dc",  0.072,  0.20, 1e-3, "2N3904 saturated: V_CE(sat), and it barely moves with current" },
+    { CIRCUIT_IV_SWITCH_CHOICE, COMP_NPN_BJT,   0, 1, "dc",  0.160,  0.10, 1e-3, "2N3904 saturated: 50 mV of junctions and 118 mA through 0.92 ohm" },
     { CIRCUIT_IV_SWITCH_CHOICE, COMP_NMOS,      0, 1, "dc",  0.406,  0.15, 1e-3, "2N7000 at V_GS = 5 V: I x R_DS(on), and R_DS(on) is not the data sheet's 1.2 ohm here" },
     { CIRCUIT_IV_INRUSH,        COMP_CAPACITOR, 0, 0, "max", 11.99,  0.02, 5e-2,  "straight in: it charges to the rail and stops. It read 12.65 V - an RC cannot overshoot, and that was the step stepping over the transient" },
     { CIRCUIT_IV_INRUSH,        COMP_CAPACITOR, 1, 0, "max", 11.46,  0.04, 60e-3, "through 4.7 ohm: no overshoot, and it settles at 12 x 100/104.7" },
@@ -7015,10 +7037,10 @@ static const PartCheck part_checks[] = {
     { "IRF9540N",PC_RDSON, -10.0, 0.117, 0.08, 0, "R_DS(on) 117 mohm max at V_GS = -10 V" },
     { "IRF9540N",PC_ID_MIN, -6.0, 1.0,   0,    0, "a power part: amps three volts past threshold" },
     /* --- BJTs: forced base current, at the data sheet's collector current --- */
-    { "2N3904",  PC_HFE,   50e-6, 200.0, 0.15, 0, "h_FE 100 - 300 at I_C = 10 mA" },
-    { "2N3904",  PC_VBE,   50e-6, 0.66,  0.12, 0, "V_BE(on) 0.65 V typ at I_C = 10 mA" },
+    { "2N3904",  PC_HFE,   50e-6, 223.0, 0.08, 0, "h_FE 223 typ at I_C = 10 mA, 100 - 300" },
+    { "2N3904",  PC_VBE,   50e-6, 0.727, 0.02, 0, "V_BE(on) 0.727 V typ at I_C = 10 mA" },
     { "BC547B",  PC_HFE,   10e-6, 290.0, 0.15, 0, "h_FE 200 - 450 (B grade)" },
-    { "2N3906",  PC_HFE,   50e-6, 180.0, 0.15, 0, "h_FE 100 - 300 at I_C = 10 mA" },
+    { "2N3906",  PC_HFE,   50e-6, 138.0, 0.08, 0, "h_FE 138 typ at I_C = 10 mA, 100 - 300" },
     /* f_T. The data sheet gives a minimum, the SPICE model is fitted to a typical part, so the
        expected value here is what the model asks for: gm / 2pi(C_be + C_bc) worked out by hand
        from the operating point and the TF/CJE/CJC the part carries. That is an arithmetic
@@ -7250,8 +7272,8 @@ static int bjt_early_jacobian_test(void) {
         if (!q) { fails++; continue; }
         component_apply_part(q, pnp ? "2N3906" : "2N3904");
         /* Differentiate the intrinsic three-terminal model. The netlist tests
-           exercise the external base and its additional unknown separately. */
-        q->props.bjt.rb = 0;
+           exercise the external pins and their additional unknowns separately. */
+        q->props.bjt.rb = q->props.bjt.rc = 0;
         for (int i = 0; i < 3; i++) q->node_ids[i] = i + 1;
         double sign = pnp ? -1.0 : 1.0;
         bool ok = true;
@@ -9020,8 +9042,8 @@ static const IvCase iv_cases[] = {
    "and the empty one meets it there - half the energy is gone" },
  { CIRCUIT_IV_MILLER,        IV_RATIO_PP, 340, 400, 340, 0, 0.1429, 0.12, 4e-6, 1e-8,
    "10 pF of C_gd against 10 k at 1 MHz: the second stage keeps a seventh of the first" },
- { CIRCUIT_IV_SWITCH_CHOICE, IV_LEVEL, 200, 120,  0,0,   0.072, 0.08, 5e-2,  5e-5,
-   "the 2N3904 saturates at 0.07 V, whatever the current" },
+ { CIRCUIT_IV_SWITCH_CHOICE, IV_LEVEL, 200, 120,  0,0,   0.160, 0.08, 5e-2,  5e-5,
+   "the 2N3904 saturates at 0.16 V, 0.11 V of it in 0.92 ohm of collector" },
  { CIRCUIT_IV_SWITCH_CHOICE, IV_LEVEL, 900, 120,  0,0,   0.406, 0.08, 5e-2,  5e-5,
    "the 2N7000 drops I x R_DS(on), and 5 V of gate is not 10 V" },
  { CIRCUIT_IV_INRUSH,        IV_MINV,    0,  20,  0,0,  10.020, 0.03, 5e-2,  0,

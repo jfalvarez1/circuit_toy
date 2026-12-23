@@ -7420,14 +7420,14 @@ static const char *const template_notes[CIRCUIT_TYPE_COUNT][TEMPLATE_NOTE_LINES]
                            "why gain and bandwidth trade against each other in one stage, and",
                            "why a cascode holds the drain still to stop it."},
     [CIRCUIT_IV_SWITCH_CHOICE] = {"BJT OR MOSFET AS A SWITCH: same 12 V, same 100 ohm load, same 5 V of",
-                                  "logic. The 2N3904 saturates at 0.07 V here whatever the current, and",
-                                  "costs 9 mA of base current for as long as it is on. The 2N7000 drops",
-                                  "I x R_DS(on), and at V_GS = 5 V that is about 3.4 ohm - 0.41 V, not",
-                                  "the 0.14 V the 1.2 ohm on the data sheet would suggest, because 1.2",
-                                  "ohm is quoted at V_GS = 10 V. So the BJT wins on drop here and loses",
-                                  "badly at high current, costs standby current and nothing per edge;",
-                                  "the MOSFET is the other way round. 'Logic level' is a specification,",
-                                  "and 5 V is not 10 V."},
+                                  "logic. The 2N3904 saturates at 0.16 V here, 0.11 V of it in its own",
+                                  "0.92 ohm of collector resistance, and costs 9 mA of base current for",
+                                  "as long as it is on. The 2N7000 drops I x R_DS(on), and at V_GS = 5 V",
+                                  "that is about 3.4 ohm - 0.41 V, not the 0.14 V the 1.2 ohm on the",
+                                  "data sheet would suggest, because 1.2 ohm is quoted at V_GS = 10 V.",
+                                  "So this BJT wins on drop and pays for it in standby current; the",
+                                  "MOSFET needs charge only at each edge. 'Logic level' is a",
+                                  "specification, and 5 V is not 10 V."},
     [CIRCUIT_IV_INRUSH] = {"HOT-PLUG INRUSH: an empty capacitor is a short circuit, and the only",
                            "thing between it and 12 V is whatever resistance exists. With 50",
                            "mohm of connector and the supply's own 10 mohm that is 200 A for the",
@@ -13428,13 +13428,13 @@ static int place_iv_switch_choice(Circuit *circuit, float x, float y) {
     (void)d1; (void)d2;
 
     add_label(circuit, x - 40, y - 100, "BJT OR MOSFET AS A SWITCH: the same 12 V, 100 ohm load, the same 5 V of logic to drive it");
-    add_label(circuit, x + 320, y + 360, "2N3904 saturated: V_CE(sat) about 0.2 V, so the load gets 11.8 V.");
+    add_label(circuit, x + 320, y + 360, "2N3904 saturated: V_CE(sat) about 0.16 V, so the load gets 11.8 V.");
     add_label(circuit, x + 320, y + 390, "It costs 9 mA of base current the whole time it is on, forever.");
     add_label(circuit, mx + 320, y + 180, "2N7000 at V_GS = 5 V: about 3.4 ohm, so 0.41 V. The data sheet's 1.2 ohm");
     add_label(circuit, mx + 320, y + 210, "is at V_GS = 10 V - and the gate takes current only while it changes.");
-    add_label(circuit, x - 40, y + 420, "The interview answer is not 'MOSFETs are better'. A saturated BJT holds a fixed 0.2 V whatever the current,");
-    add_label(circuit, x - 40, y + 450, "so at low current it wins on drop and at high current it loses badly - the MOSFET's drop is I x R_DS(on) and");
-    add_label(circuit, x - 40, y + 480, "falls with the current. The BJT costs continuous base current, which matters on a battery; the MOSFET costs");
+    add_label(circuit, x - 40, y + 420, "The interview answer is not 'MOSFETs are better'. A saturated BJT drops some 50 mV plus I x 0.9 ohm, this");
+    add_label(circuit, x - 40, y + 450, "MOSFET I x 3.4 ohm. With a tenth of the current in the base they tie near 15 mA: the BJT wins above, the MOSFET");
+    add_label(circuit, x - 40, y + 480, "below. The BJT costs continuous base current, which matters on a battery; the MOSFET costs");
     add_label(circuit, x - 40, y + 510, "gate charge per edge, which matters at 100 kHz. And 'logic level' is a real specification: a 2N7000 needs");
     add_label(circuit, x - 40, y + 540, "V_GS = 4.5 V to be properly on, and an IRF540N would still be half off at 5 V.");
     add_label(circuit, x - 40, y + 570, "ALSO SEE: Named Parts: MOSFET Switches, Low-side Switch + Flyback, Common Emitter.");
@@ -14563,11 +14563,11 @@ static int place_ee_strain_bridge(Circuit *circuit, float x, float y) {
 /* Emitter follower (EE_Review m05l07), the lesson's table exactly.
  *
  * Verified against the bias equations before it was written down, not against this program's
- * own output. With the 2N3904 model's beta of about 220 and V_BE = 0.681 V, the Thevenin bias
- * (11k, 6 V) gives Ib = 5.319/(11k + 221*2.2k) = 10.75 uA, Ie = 2.364 mA, VE = 5.201 V - and the
- * solver returns 10.776 uA, 2.364 mA, 5.201 V. The gain then falls out of r_e: 687.5/(687.5+11.0)
- * = 0.9843 against a measured 0.983, the 0.14 % being r_e moving across the cycle in a large
- * signal run where the small-signal figure holds it at the bias point.
+ * own output. With the 2N3904 model's beta of 234.5 at 7 V and V_BE = 0.6906 V, the Thevenin bias
+ * (11k, 6 V) gives Ib = 5.3094/(11k + 235.5*2.2k) = 10.04 uA, Ie = 2.363 mA, VE = 5.199 V, which
+ * is what the solver returns. The gain then falls out of r_e: 687.5/(687.5+10.9) = 0.984 against
+ * a measured 0.981, the difference being r_e moving across the cycle in a large signal run where
+ * the small-signal figure holds it at the bias point.
  */
 static int place_ee_emitter_follower(Circuit *circuit, float x, float y) {
     const float rail_y = y - 260;

@@ -208,15 +208,22 @@ typedef union {
            bias warning. A small-signal answer taken about a transistor that is saturated or cut
            off is not a small answer, it is a wrong one, and nothing in a waveform says so. */
         double op_vbe, op_vce, op_ic, op_ib, op_gm;
-        double op_heat, op_base_heat; // Resistive loss in the whole device and in its base path (W)
         int op_region;     // 0 cutoff, 1 active, 2 saturated, 3 reverse-active
-        double rb;         // Base spreading resistance in ohms, zero for a direct junction
 
         // Mode
         bool ideal;        // Use ideal (simplified) model, default: true
+
+        /* Saved circuits hold this struct as bytes. v3.35.0 files end here with zeros after,
+           so add new fields below, where zero must keep the earlier behaviour. */
+        double rb;         // Base spreading resistance in ohms, zero for a direct junction
         double ikf, ikr;   // Forward and reverse gain roll-off currents (A), zero disables
         double power_rating; // Watts at 25 C. Zero keeps the bench default, negative means no package.
         double fixed_vt;     // Thermal voltage of a simplified fixed-temperature model (V)
+        double op_heat, op_base_heat; // Resistive loss in the whole device and in its base path (W)
+        double rc;         // Collector resistance in ohms, used only with rb
+        double mjc;        // MJC - B-C grading coefficient, zero means 0.33
+        double xti;        // XTI - saturation current exponent, zero means 3
+        double xtb;        // XTB - current gain exponent, default: 0
     } bjt;
 
     // MOSFET transistor (NMOS/PMOS) - Level 1 SPICE model parameters
