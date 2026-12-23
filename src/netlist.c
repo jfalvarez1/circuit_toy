@@ -56,7 +56,7 @@ static bool nl_value(const char *s, double *out) {
     if (isdigit((unsigned char)*end)) {
         double frac = 0.0, scale = 0.1;
         while (isdigit((unsigned char)*end)) { frac += (*end - '0') * scale; scale *= 0.1; end++; }
-        v += frac * mult;
+        v += copysign(frac * mult, v);  /* e.g. VOS=-1m5 is -1.5 mV */
     }
     *out = v;
     return true;
@@ -74,10 +74,10 @@ static int nl_split(char *line, char *tok[NL_MAX_TOK]) {
     char *semi = strchr(line, ';');  if (semi) *semi = 0;
     int n = 0;
     char *p = line;
-    /* Full MOS geometry plus both charge curves needs more than
-       24 fields. Keep the existing bound for other input lines. */
+    /* MOS geometry and op-amp calibration can exceed 24 fields. */
     while (*p == ' ') ++p;
-    int limit = toupper((unsigned char)*p) == 'M' ? NL_MAX_TOK : 24;
+    int kind = toupper((unsigned char)*p);
+    int limit = kind == 'M' || kind == 'X' ? NL_MAX_TOK : 24;
     while (*p && n < limit) {
         while (*p == ' ') p++;
         if (!*p) break;
@@ -497,6 +497,8 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         double rout = -1, isource = -1, isink = -1, recovery = -1;
         double trec_hi = -1, trec_lo = -1, supply = -1;
         double tnom = -1, slew = -1;
+        double vos = NAN, tcvos = NAN, ibias = NAN, iq = NAN, tcisc = NAN;
+        double rth = NAN, cth = NAN;
         switch (kind) {
             case 'R': ty = COMP_RESISTOR;  nnodes = 2; break;
             case 'C': ty = COMP_CAPACITOR; nnodes = 2; break;
@@ -560,6 +562,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                 }
                 if (amp_part >= 0 || (nt >= 7 && !_stricmp(tok[4], "REAL_OPAMP"))) {
                     bool valid = true;
+                    bool lm741 = !_stricmp(tok[4], "LM741");
                     while (valid && nt >= 7) {
                         const char *key = tok[nt-2];
                         double *field = NULL;
@@ -567,15 +570,37 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                         else if (!_stricmp(key, "TRECHI")) field = &trec_hi;
                         else if (!_stricmp(key, "TRECLO")) field = &trec_lo;
                         else if (amp_part >= 0 && !_stricmp(key, "VS")) field = &supply;
-                        else if (!_stricmp(tok[4], "LM741") && !_stricmp(key, "TNOM")) field = &tnom;
-                        else if (!_stricmp(tok[4], "LM741") && !_stricmp(key, "SR")) field = &slew;
+                        else if (lm741 && !_stricmp(key, "TNOM")) field = &tnom;
+                        else if (lm741 && !_stricmp(key, "SR")) field = &slew;
                         else if (amp_part < 0 && !_stricmp(key, "ROUT")) field = &rout;
-                        else if (amp_part < 0 && !_stricmp(key, "ISOURCE")) field = &isource;
-                        else if (amp_part < 0 && !_stricmp(key, "ISINK")) field = &isink;
+                        else if ((amp_part < 0 || lm741) && !_stricmp(key, "ISOURCE")) field = &isource;
+                        else if ((amp_part < 0 || lm741) && !_stricmp(key, "ISINK")) field = &isink;
+                        else if (lm741) {
+                            /* Signed trims require a distinct unset value. These
+                               are model bounds, not production tolerances. */
+                            struct { const char *name; double *value, low, high; } trims[] = {
+                                {"VOS", &vos, -.02, .02}, {"TCVOS", &tcvos, -200e-6, 200e-6},
+                                {"IBIAS", &ibias, 0, 5e-6}, {"IQ", &iq, 1e-6, .02},
+                                {"TCISC", &tcisc, -.01, .01}, {"RTH", &rth, .01, 1e4},
+                                {"CTH", &cth, 1e-9, 1e3}
+                            };
+                            for (size_t j = 0; j < sizeof trims / sizeof *trims; ++j) {
+                                if (_stricmp(key, trims[j].name)) continue;
+                                field = trims[j].value;
+                                valid = isnan(*field) && nl_value(tok[nt-1], field) &&
+                                        *field >= trims[j].low && *field <= trims[j].high;
+                                break;
+                            }
+                            if (!field) break;
+                            nt -= 2;
+                            continue;
+                        }
                         if (!field) break;
                         valid = *field < 0 && nl_value(tok[nt-1], field) && isfinite(*field) && *field >= 0;
                         if (field == &isource || field == &isink || field == &slew)
                             valid = valid && *field > 0;
+                        if (lm741 && (field == &isource || field == &isink))
+                            valid = valid && *field >= .001 && *field <= .1;
                         if (field == &tnom) valid = valid && tnom >= 20 && tnom <= 30;
                         nt -= 2;
                     }
@@ -807,14 +832,21 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                 }
                 if (tnom >= 0) component_lm741_set_nominal(p, tnom);
                 if (slew > 0) p->props.opamp.slew_rate = slew;
+                if (!isnan(vos)) p->props.opamp.voffset = vos;
+                if (!isnan(tcvos)) p->props.opamp.offset_tc = tcvos;
+                if (!isnan(ibias)) p->props.opamp.i_bias = ibias;
+                if (!isnan(iq)) p->props.opamp.iq = iq;
+                if (!isnan(tcisc)) component_lm741_set_limit_tc(p, tcisc);
+                if (!isnan(rth)) p->props.opamp.package.r = rth;
+                if (!isnan(cth)) p->props.opamp.package.c = cth;
             } else {
                 p->props.opamp.ideal = false;
                 if (param > 0) p->props.opamp.gbw = param;
                 if (gain > 0) p->props.opamp.slew_rate = gain;  /* V/us */
                 if (rout >= 0) p->props.opamp.r_out = rout;
-                if (isource > 0) p->props.opamp.i_source = isource;
-                if (isink > 0) p->props.opamp.i_sink = isink;
             }
+            if (isource > 0) p->props.opamp.i_source = isource;
+            if (isink > 0) p->props.opamp.i_sink = isink;
             if (recovery >= 0 || trec_hi >= 0) {
                 p->props.opamp.recovery_cm = false;
                 p->props.opamp.recovery_supply = false;

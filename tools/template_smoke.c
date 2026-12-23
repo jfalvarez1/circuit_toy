@@ -820,13 +820,13 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
     if (dense) for (int i = 0; i < c->num_components && nl < TRACE_COLUMNS; ++i) {
         Component *p = c->components[i];
         if (!p->label[0] || p->thermal.max_temperature <= 0) continue;
-        bool mos = component_mos_self_heating(p);
-        if (!(mos ||
+        bool junction = component_mos_self_heating(p) || component_lm741_self_heating(p);
+        if (!(junction ||
               (p->type == COMP_CAPACITOR && !p->props.capacitor.ideal) ||
               (p->type == COMP_INDUCTOR && !p->props.inductor.ideal))) continue;
         losses[nl++] = p;
         printf(" heat(%s)", p->label);
-        if (mos) printf(" tj(%s)", p->label);
+        if (junction) printf(" tj(%s)", p->label);
     }
     /* Flux and magnetizing current remain observable in electrical-only
        runs, independently of the thermal failure model. */
@@ -917,7 +917,7 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
                 for (int j = 0; j < nl; ++j) {
                     Component *p = losses[j];
                     printf(" %16.11g", p->thermal.power_dissipated);
-                    if (p->type == COMP_NMOS || p->type == COMP_PMOS)
+                    if (component_mos_self_heating(p) || component_lm741_self_heating(p))
                         printf(" %16.11g", p->thermal.temperature);
                 }
                 for (int j = 0; j < ncore; ++j) {
@@ -11498,6 +11498,14 @@ static int series_template(const char *filter, double t_end, int node_id) {
 
 #include "netlist_ac.h"
 
+static bool set_ambient_c(const char *value) {
+    char *end;
+    double temp = strtod(value, &end);
+    if (end == value || *end || !isfinite(temp) || temp < -100 || temp > 200) return false;
+    g_environment.temperature = temp;
+    return true;
+}
+
 int main(int argc, char **argv) {
     /* Unbuffered: when a template crashes the run, the last line printed has to be the
        one that crashed. Block buffering hid it behind 4 KB of already-passed templates. */
@@ -11593,10 +11601,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--netlist-noise") && i + 3 < argc)
             return netlist_ac(argv[i+1], argc-i-3, argv+i+3, argv[i+2]);
         else if (!strcmp(argv[i], "--netlist-temp") && i + 2 < argc) {
-            char *end;
-            double temp = strtod(argv[i+2], &end);
-            if (end == argv[i+2] || *end || !isfinite(temp) || temp < -100 || temp > 200) return 2;
-            g_environment.temperature = temp;
+            if (!set_ambient_c(argv[i+2])) return 2;
             return netlist_solve(argv[i+1]);
         }
         else if (!strcmp(argv[i], "--netlist-bode") && i + 5 < argc) {
@@ -11619,6 +11624,9 @@ int main(int argc, char **argv) {
             while (++i < argc) {
                 if (!strcmp(argv[i], "--external-mos-caps")) external_caps = true;
                 else if (!strcmp(argv[i], "--no-ac-preview")) ac_preview = false;
+                else if (!strcmp(argv[i], "--temp") && i + 1 < argc) {
+                    if (!set_ambient_c(argv[++i])) return 2;
+                }
                 else if (!strcmp(argv[i], "--ac-rser") && i + 1 < argc) rser = argv[++i];
                 else return 2;
             }

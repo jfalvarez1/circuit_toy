@@ -1718,7 +1718,22 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                 for (int q = 0; q < component_part_count(); q++) {
                     const PartModel *m = component_part_at(q);
                     if (!m || m->type != selected->type || strcmp(m->part, selected->part)) continue;
-                    if (m->summary) {
+                    if (component_lm741_self_heating(selected)) {
+                        double temp = selected->thermal.temperature;
+                        SDL_SetRenderDrawColor(renderer, SYNTH_TEXT_DIM, 0xff);
+                        snprintf(buf, sizeof buf, "25 C: V_os %.3g mV, I_B %.3g nA",
+                                 1000 * selected->props.opamp.voffset, 1e9 * selected->props.opamp.i_bias);
+                        prop_y = preview_lines(renderer, buf, x + 10, prop_y, prop_w - 8);
+                        SDL_SetRenderDrawColor(renderer, 0x00, 0xd9, 0xff, 0xff);
+                        snprintf(buf, sizeof buf, "Est. junction %.1f C   Heat %.1f mW", temp,
+                                 1000 * selected->thermal.power_dissipated);
+                        prop_y = preview_lines(renderer, buf, x + 10, prop_y, prop_w - 8);
+                        if (temp < 0 || temp > 70) {
+                            SDL_SetRenderDrawColor(renderer, 0xff, 0xd7, 0x4a, 0xff);
+                            snprintf(buf, sizeof buf, "Electrical fit held at %d C", temp < 0 ? 0 : 70);
+                            prop_y = preview_lines(renderer, buf, x + 10, prop_y, prop_w - 8);
+                        }
+                    } else if (m->summary) {
                         SDL_SetRenderDrawColor(renderer, SYNTH_TEXT_DIM, 0xff);
                         prop_y = preview_lines(renderer, m->summary, x + 10, prop_y, prop_w - 8);
                     }

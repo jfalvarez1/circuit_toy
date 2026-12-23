@@ -486,6 +486,89 @@ def analysis_tests(exe, path):
                       swing*math.expm1((zero-t)/tau)) < .0005
                   for t,i in points if abs(t-zero) < 1.7e-6))
 
+    # The DC solve is cold. Each device retains its own signed trims.
+    for temp in (-20, 0, 25, 50, 70, 100):
+        delta = min(max(temp, 0), 70) - 25
+        follower = ("R1 p 0 10k\nX1 p out out LM741 VOS=-1m5 TCVOS=10u IBIAS=100n\n"
+                    "R2 out 0 10k\nX2 0 ref ref LM741 VOS=1m TCVOS=-4u\n")
+        dc = run(follower, "temp", str(temp))
+        offset = -.0015 + delta*10e-6
+        bias = 100e-9 * math.exp(-.005*delta)
+        rin = 2e6 * math.exp(.0095*delta)
+        check(f"LM741 input drift at {temp} C",
+              abs(volts(dc, "p") + 1e4*(bias-offset/rin)) < 1e-6 and
+              abs(volts(dc, "out") - volts(dc, "p") - offset) < 1.1e-6 and
+              abs(volts(dc, "ref") - (.001 - delta*4e-6)) < 1e-6)
+
+    # Grounded short, both polarities. Compare with a separate first-order
+    # estimate that includes the negative power slope of the hot device.
+    for sign, count in [(1, 50), (-1, 100), (1, 200)]:
+        short = f"V1 in 0 {sign*.5}\nX1 in 0 out LM741 TREC=0\nVs out 0 0\n"
+        current = trace(short, "60", str(count), "i(Vs)")
+        junction = trace(short, "60", str(count), "tj(X1)")
+        power = trace(short, "60", str(count), "heat(X1)")
+        cooling = 1/100 + .051*.002 + 15*.0254448*.00345
+        rise = .432672/cooling * (1 - math.exp(-60*cooling/.1))
+        check(f"LM741 sustained short {sign} at {count*40} steps",
+              abs(sign*current[0] - .0254448) < 1e-6 and
+              abs(sign*current[-1] - .0254448*(1-.00345*rise)) < 1e-5 and
+              abs(junction[-1] - (25 + rise)) < .03 and
+              abs(power[-1] - (.051*(1-.002*rise) + 15*abs(current[-1]))) < 1e-5)
+
+    for sign, ceiling in [(1, .031), (-1, .019)]:
+        # An externally forced pin reaches the ceiling. The thermal
+        # calculation includes the power received from that source.
+        forced = (f"Vin in 0 {sign*.5}\nVs out 0 {-sign*5}\n"
+                  "X1 in 0 out LM741 ISOURCE=31m ISINK=19m TCISC=-2m IQ=2m RTH=150 CTH=.05\n")
+        args = ("--temp", "50")
+        amps = trace(forced, "1", "50", "i(Vs)", *args)
+        watts = trace(forced, "1", "50", "heat(X1)", *args)
+        temp = trace(forced, "1", "50", "tj(X1)", *args)
+        p0 = (30*.002 + 20*ceiling)*.95
+        check(f"LM741 device limits and package {sign}",
+              abs(amps[0]*sign - ceiling*.95) < 1e-7 and abs(watts[0]-p0) < 1e-6 and
+              abs(temp[0] - 50 - p0*150*(-math.expm1(-.0005/7.5))) < 1e-6)
+
+    unloaded = ("V1 in 0 PWL(0 .5 60 .5 60.01 -.001 120 -.001)\n"
+                "X1 in 0 out LM741\nVs out 0 0\n")
+    cooling = trace(unloaded, "120", "100", "tj(X1)")
+    check("LM741 cools to quiescent dissipation", 62 < max(cooling) < 63 and 30 < cooling[-1] < 30.3)
+    loaded = "V1 in 0 7.5\nX1 in out out LM741\nR1 out 0 450\n"
+    watts = trace(loaded, "1e-6", "50", "heat(X1)")
+    check("LM741 excludes external load dissipation", abs(watts[0] - (.051 + 7.5**2/450)) < 5e-6)
+    for card in [".option electrical_only\n" + loaded, loaded.replace("LM741", "LM741_DS")]:
+        log = run(card, "trace-dense", "1e-6", "50")
+        check("no LM741 thermal state", "time (s)" in log and "tj(X1)" not in log and "heat(X1)" not in log)
+
+    # A hot amplifier still sees ambient in electrical-only mode.
+    # A second part on the same rail can have a different limit slope.
+    for ambient, expected in [(0, .027636), (70, .021500), (100, .021500)]:
+        circuit = (".option electrical_only\nV1 in 0 .5\n"
+                   "X1 in 0 out LM741\nVs out 0 0\n"
+                   "X2 in 0 pin LM741 TCISC=0\nVt pin 0 0\n")
+        args = ("--temp", str(ambient))
+        normal = trace(circuit, "60", "50", "i(Vs)", *args)
+        trimmed = trace(circuit, "60", "50", "i(Vt)", *args)
+        check(f"LM741 independent temperature slopes at {ambient} C",
+              abs(normal[0] - expected) < 2e-6 and abs(normal[-1] - normal[0]) < 1e-8 and
+              abs(trimmed[-1] - .025445) < 4e-6)
+
+    # Resolve a fast reversal with adaptive retries. Only accepted
+    # intervals may advance the package, even when reading back currents.
+    reversal = (".option adaptive\nV1 in 0 PULSE(.5 -.5 2u 20n 20n 150u 300u)\n"
+                "X1 in 0 out LM741 RTH=100 CTH=1u\nVs out 0 0\n")
+    log = run(reversal, "trace-steps", "100e-6", "50")
+    last, rise, worst = 0, 0, 0
+    if "time (s)" in log:
+        lines = log.split("time (s)")[1].split("\n\n")[0].splitlines()
+        heat, tj = [lines[0].split().index(col)+1 for col in ("heat(X1)", "tj(X1)")]
+        for row in (s.split() for s in lines[1:] if s.strip()):
+            t = float(row[0])
+            rise += (100*float(row[heat])-rise)*-math.expm1(-(t-last)/1e-4)
+            worst = max(worst, abs(25 + rise - float(row[tj])))
+            last = t
+    check("LM741 accepted thermal steps", abs(last-1e-4) < 1e-12 and rise > 15 and worst < 1e-6)
+
     for model, slope in [("LM741 VS=10", .5), ("LM741 VS=10 SR=.6", .6)]:
         amp = ("V1 in 0 PULSE(-3 3 5u 10n 10n 25u 60u)\n"
                f"X1 in out out {model}\nR1 out 0 1meg\n")
@@ -970,6 +1053,15 @@ def cli_test(exe):
         ("LM741 nominal out of range", "X1 p m out LM741 TNOM=19\n", False),
         ("duplicate nominal", "X1 p m out LM741 TNOM=25 TNOM=27\n", False),
         ("zero slew", "X1 p m out LM741 SR=0\n", False),
+        ("duplicate signed trim", "X1 p m out LM741 VOS=0 VOS=-1m\n", False),
+        ("invalid offset drift", "X1 p m out LM741 TCVOS=nan\n", False),
+        ("invalid limit slope", "X1 p m out LM741 TCISC=-.1\n", False),
+        ("invalid current ceiling", "X1 p m out LM741 ISOURCE=25\n", False),
+        ("negative nominal bias", "X1 p m out LM741 IBIAS=-1n\n", False),
+        ("no quiescent current", "X1 p m out LM741 IQ=0\n", False),
+        ("zero package resistance", "X1 p m out LM741 RTH=0\n", False),
+        ("negative heat capacity", "X1 p m out LM741 CTH=-1\n", False),
+        ("thermal trim on swing fit", "X1 p m out LM741_DS RTH=100\n", False),
         ("unsupported nominal", "X1 p m out LM358 TNOM=25\n", False),
         ("one recovery rail", "X1 p m out LM358 TRECHI=3u\n", False),
         ("mixed recovery", "X1 p m out TL072 TRECHI=0 TRECLO=3u TREC=1u\n", False),

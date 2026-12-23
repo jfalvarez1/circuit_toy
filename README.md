@@ -100,7 +100,7 @@ For amplifier experiments, `Q1 c b e EM_2N3904 VAF=100` sets forward Early volta
 - The trace summary measures rising overshoot from the maximum and falling overshoot from the minimum. It reports `no step` if the net change is at most 1% of the excursion or 1 nV, and `unsettled` if the final tenth varies by more than 2% of the net change.
 - For non-ideal MOSFETs other than the two generic power switches, **Gate C** defaults to **Include model**. Choose **External only** when the schematic already supplies all gate capacitance. The switch keeps any capacitors you placed. Use `--external-mos-caps` with `--netlist` to apply the choice to all non-ideal MOSFETs in that session.
 - `template_smoke --netlist-trace-dense out/current/m07l02.cir 0.005 400` includes winding, source and resistor currents plus `ic(Q1)` and `ib(Q1)` for BJTs and `id(M1)` and `ig(M1)` for MOSFETs with distinct pins. Positive current enters the named terminal. Each reported current averages one nominal interval. Above 50,000 nominal intervals, dense mode skips some rows. Use `--netlist-trace-steps` to integrate charge across a long trace. The capture reports mean BJT overload even if the last sample falls near idle.
-- Both detailed traces report instantaneous loss in watts as `heat(C1)` and `heat(L1)` for nonideal capacitors and inductors. Self-heating MOSFETs also report `heat(M1)` and junction temperature `tj(M1)` in °C. These columns use the end of each interval. The directive `.option electrical_only` disables thermal updates and hides these columns.
+- Both detailed traces report instantaneous loss in watts as `heat(C1)` and `heat(L1)` for nonideal capacitors and inductors. Self-heating MOSFETs and LM741s also report heat and estimated junction temperature in °C, for example `heat(X1)` and `tj(X1)`. These columns use the end of each interval. Add `--temp 50` to any trace command to start at 50 °C ambient. The directive `.option electrical_only` disables thermal updates and hides these columns.
 - `template_smoke --netlist-trace-steps example.cir 2.2e-6 550` prints every accepted step, including the first positive-time sample. The last argument sets the nominal sample count in groups of 40. Time spacing can vary. Multiply each current by its own step duration when calculating charge. The peak and minimum summary includes intermediate steps in all trace modes.
 
 Two optional netlist forms let you specify the device model. The existing short forms keep their defaults.
@@ -980,7 +980,7 @@ Use the **Part** control or enter a three-pin netlist call such as `X1 in out ou
 - The LM741 models a class AB output stage. The pin voltage depends on the total current through the external load and the feedback network. The incremental resistance rises near zero current and again under heavy load. The **R series** field shows only the fixed 25 Ω contribution.
 - `X1 in out out LM741 VS=10` sets symmetric ±10 V rails. The LM741 accepts 10 to 22 V per rail and defaults to ±15 V. To model a measured unity-gain slew rate, add `SR` in V/µs, for example `SR=0.55`. This sets the ordinary slew limit. The initial recovery from saturation has its own rate.
 - `TNOM` specifies the reference temperature for the LM741 output junction parameters in °C. It defaults to 27 and accepts 20 through 30. For parameters characterized at 25 °C, use `X1 plus minus out LM741 TNOM=25`. Changing this reference adjusts the crossover current and internal headroom together. The ambient temperature setting stays separate.
-- At ±15 V and 25 °C, the LM741 model delivers or sinks about 25.44 mA into a grounded short at full drive. Current approaches this value gradually as load resistance falls. An external source forcing the pin against the drive can reach the 25.5 mA ceiling. This estimate omits die heating during a sustained short.
+- At ±15 V and 25 °C, the LM741 model initially delivers or sinks about 25.44 mA into a grounded short at full drive. An external source forcing the pin against the drive can reach the 25.5 mA ceiling. Sustained loading warms the junction and changes the available current.
 - To reproduce the typical LM741 datasheet swing of ±13 V into 2 kΩ and ±14 V into 10 kΩ, select `LM741_DS` or use `X1 plus minus out LM741_DS`. This preset keeps the earlier two-point fit, 42 Ω incremental resistance and recovery settings. The TL072 also uses a two-point swing fit.
 - `X1 in out out MCP6001 VS=3.3` selects a 3.3 V supply. The model interpolates drive linearly and input leakage logarithmically between the listed temperature points of 1 pA at 25 °C, 19 pA at 85 °C and 1.1 nA at 125 °C. It uses a 4.5 mV offset magnitude at the specified limit, 3 pF between inputs and 6 pF from each input to ground. The solver also adds 1 pS per node to ground, which matters for picoamp measurements.
 
@@ -990,7 +990,25 @@ After sustained clipping, the LM741 estimates 19 ns of storage for a step on the
 
 The MCP6001 estimates separate high and low rail delays and ramp speeds across 1.8 to 5.5 V. At 5 V, allow about 27 µs after high saturation and 24 µs after low saturation. These are compact model estimates for a large step toward mid-supply at 25 °C. Normal slew rates resume after the first ramp. Actual devices can vary with overdrive, loading and temperature.
 
-Use `TREC=2u` for a common delay, `TREC=0` to disable storage, or specify both rails separately, as in `X1 plus minus out REAL_OPAMP TRECHI=200n TRECLO=2u`. These overrides replace the preset curve. The compact models omit input common-mode violations, thermal foldback and device-to-device variation.
+Use `TREC=2u` for a common delay, `TREC=0` to disable storage, or specify both rails separately, as in `X1 plus minus out REAL_OPAMP TRECHI=200n TRECLO=2u`. These overrides replace the preset curve. The compact models omit input common-mode violations and thermal shutdown.
+
+#### LM741 variation and self-heating
+
+Select the LM741 to see estimated junction temperature and internal dissipation in **Properties**. A DC solve starts at ambient. During a transient, the package heats from quiescent power plus the output current times the voltage dropped between the active rail and the pin. The external load dissipates its own power. With the load removed, the amplifier cools toward its idle temperature. `TREC=0` leaves heating active. Use `.option electrical_only` for fixed ambient operation.
+
+Each instance can have its own measurements. For example, `X1 in out out LM741 VOS=-1.5m TCVOS=10u IBIAS=100n ISOURCE=28m ISINK=22m RTH=150 CTH=0.08` describes one illustrative follower. The settings stay fixed across runs.
+
+| Parameter | Default | Meaning |
+|---|---:|---|
+| `VOS`, `TCVOS` | +1 mV, 0 V/K | Offset added to the differential input at 25 °C and signed drift |
+| `IBIAS`, `IQ` | 80 nA, 1.7 mA | Bias into each input and quiescent supply current at 25 °C |
+| `ISOURCE`, `ISINK` | 25.5 mA each | Positive magnitudes of the two current ceilings at 25 °C |
+| `TCISC` | −0.00345/K | Fractional drift of both ceilings and their compression curves |
+| `RTH`, `CTH` | 100 K/W, 0.1 J/K | Junction-to-ambient thermal resistance and estimated heat capacity |
+
+The defaults use [TI's PDIP thermal resistance and typical electrical values](https://www.ti.com/lit/ds/symlink/lm741.pdf#page=4). Approximate temperature trends for bias, input resistance, supply current and short-circuit current come from [Fairchild's LM741 curves, figures 3, 6, 7 and 10](https://www.eecs.umich.edu/courses/eecs311/f08/labs/lm741.pdf#page=5). The model uses junction temperature as a proxy for the temperature in those ambient sweeps. Electrical coefficients stop changing outside 0–70 °C. The temperature estimate continues and Properties flags the limit.
+
+The single thermal time constant is `RTH × CTH`. The default 10 s is an engineering estimate. Mounting and airflow affect both peak temperature and timing. Use measured package values when available. This model cannot predict damage or a safe short duration. `LM741_DS` retains the separate swing fit.
 
 `template_smoke --part-test` checks device behavior at specified bias points. The netlist tests also recover MOSFET capacitances from AC terminal currents and check transient charging currents.
 

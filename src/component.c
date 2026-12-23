@@ -2696,6 +2696,10 @@ bool component_apply_part_idx(Component *c, int idx) {
     if (!c || !m || m->type != c->type) return false;
     m->apply(c);
     c->history = c->history_solve = (DeviceHistory){0};
+    if (c->type == COMP_OPAMP || c->type == COMP_OPAMP_FLIPPED) {
+        c->thermal.temperature = c->thermal.ambient_temperature = g_environment.temperature;
+        c->thermal.power_dissipated = 0;
+    }
     snprintf(c->part, sizeof c->part, "%s", m->part);
     return true;
 }
@@ -3568,11 +3572,40 @@ double sweep_get_value(const SweepConfig *sweep, double base_value, double time)
     return result;
 }
 
-/* Use the same limits for the properties panel and the output stage.
-   Interpolate only inside the measured range of the low-voltage model. */
-void component_opamp_limits(const Component *c, double *source, double *sink) {
+/* The class AB fit identifies the LM741, including older saved parts.
+   Keep the separate two-point swing preset independent of this fit. */
+bool component_lm741_self_heating(const Component *c) {
+    return (c->type == COMP_OPAMP || c->type == COMP_OPAMP_FLIPPED) &&
+           !c->props.opamp.ideal && c->props.opamp.crossover_i > 0 &&
+           c->thermal.max_temperature > 0;
+}
+
+/* Approximate normalized slopes from Fairchild LM741 Rev 2, Figs.
+   3, 6, 7 and 10 at +/-15 V. Use the junction as a proxy for the
+   temperature of a uniformly warmed part. Hold the electrical fit
+   at the endpoints of the short-circuit plot, even if Tj goes higher. */
+static const double lm741_limit_tc = -.00345;
+
+void component_lm741_set_limit_tc(Component *c, double coefficient) {
+    c->props.opamp.limit_tc_delta = coefficient - lm741_limit_tc;
+}
+
+static double lm741_delta(const Component *c, const DeviceHistory *hist) {
+    if (c->props.opamp.crossover_i <= 0) return 0;
+    double rise = hist && component_lm741_self_heating(c) ? hist->junction_rise : 0;
+    return CLAMP(g_environment.temperature + rise, 0, 70) - 25;
+}
+
+/* The properties panel uses the latest temperature. A read-only
+   restamp needs the temperature at the beginning of that step. */
+static void opamp_limits_at(const Component *c, double delta, double *source, double *sink) {
     *source = c->props.opamp.i_source;
     *sink = c->props.opamp.i_sink;
+    if (delta != 0) {
+        double scale = 1 + (lm741_limit_tc + c->props.opamp.limit_tc_delta) * delta;
+        *source *= scale;
+        *sink *= scale;
+    }
     double low = c->props.opamp.i_short_1v8;
     if (low > 0) {
         double span = c->props.opamp.vmax - c->props.opamp.vmin;
@@ -3580,6 +3613,34 @@ void component_opamp_limits(const Component *c, double *source, double *sink) {
         *source = low + t * (*source - low);
         *sink = low + t * (*sink - low);
     }
+}
+
+void component_opamp_limits(const Component *c, double *source, double *sink) {
+    opamp_limits_at(c, lm741_delta(c, &c->history), source, sink);
+}
+
+/* Only the voltage dropped inside the output stage heats the package.
+   The implicit rails supply quiescent current even with the pin open.
+   DC starts at ambient. Advance one exact constant-power interval on
+   acceptance, including when overload recovery is disabled. */
+static void lm741_accept_heat(Component *c, double delta, double pin, double amps, double dt) {
+    double hi = c->props.opamp.vmax, lo = c->props.opamp.vmin;
+    double iq = c->props.opamp.iq > 0 ? c->props.opamp.iq : .0017;
+    double rail = amps >= 0 ? hi : lo;
+    double power = (hi - lo) * iq * (1 - .002 * delta) + fmax(0, (rail - pin) * amps);
+    ThermalPole package = c->props.opamp.package;
+    /* TI PDIP RthetaJA. The default heat capacity is an estimate.
+       Zero fields in older saved parts also select these defaults. */
+    double r = package.r > 0 ? package.r : 100;
+    double mass = package.c > 0 ? package.c : .1;
+    double rise = dt > 0 ? c->history.junction_rise : 0;
+    rise += (r * power - rise) * -expm1(-dt / (r * mass));
+    c->history.junction_rise = rise;
+    c->thermal.ambient_temperature = g_environment.temperature;
+    c->thermal.power_dissipated = power;
+    c->thermal.temperature = g_environment.temperature + rise;
+    c->thermal.thermal_resistance = r;
+    c->thermal.thermal_mass = mass;
 }
 
 static void stamp_junction_cap(Component *comp, Matrix *A, Vector *b, const int *n,
@@ -3664,18 +3725,23 @@ void component_opamp_accept(Component *c, const Vector *solution, const int *map
         SwingLoad load = opamp_swing_load(c, &c->history, dt);
         c->history.swing_drop = load.offset + load.r * vector_get(solution, branch);
     }
-    if (!(limit > 0 || c->props.opamp.separate_low || c->props.opamp.recovery_cm)) return;
+    bool recover = limit > 0 || c->props.opamp.separate_low || c->props.opamp.recovery_cm;
+    bool heat = component_lm741_self_heating(c);
+    if (!recover && !heat) return;
     double pin[3], lo, hi;
     for (int j = 0; j < 3; ++j) {
         int node = c->node_ids[j];
         if (map && node > 0) node = map[node];
         pin[j] = node > 0 ? vector_get(solution, node-1) : 0;
     }
+    double delta = lm741_delta(c, dt > 0 ? &c->history : NULL);
+    if (heat) lm741_accept_heat(c, delta, pin[2], -vector_get(solution, branch), dt);
+    if (!recover) return;
     bool limited = c->props.opamp.i_source > 0 || c->props.opamp.i_sink > 0;
     double drive = limited ? vector_get(solution, branch+1)
                            : pin[2] - fmax(0, c->props.opamp.r_out) * vector_get(solution, branch);
     int plus = c->type == COMP_OPAMP ? 1 : 0;
-    double error = pin[plus] - pin[1-plus] + c->props.opamp.voffset;
+    double error = pin[plus] - pin[1-plus] + c->props.opamp.voffset + delta * c->props.opamp.offset_tc;
     if (c->props.opamp.cmrr > 0) error += .5 * (pin[0]+pin[1]) / pow(10, c->props.opamp.cmrr/20);
     double command = error * c->props.opamp.gain;
     opamp_rails(c, &lo, &hi);
@@ -3737,8 +3803,14 @@ void component_opamp_accept(Component *c, const Vector *solution, const int *map
    Logarithmic softening preserves the initial sinh knee while keeping
    the incremental resistance finite at high current. Use the same
    derivative for the Newton tangent and the small-signal output. */
-static double lm741_output_tangent(double amps, double knee, double *resistance) {
-    const double vt = .0257, width = .000981, scale = 148e-12, bend = 245;
+static double lm741_output_tangent(double amps, double knee, double limit, double delta,
+                                   double *resistance) {
+    /* Move the soft knee along with the corresponding hard ceiling.
+       Moving just the ceiling leaves cold and high-current parts stuck
+       on the room-temperature compression curve. */
+    const double vt = .0257 * (1 + delta / 298.15);
+    const double width = .000981 * (limit > 0 ? limit / .0255 : 1);
+    const double scale = 148e-12, bend = 245;
     double x = fabs(amps) / width;
     double ratio = (scale / bend) * sinh(x);
     double drop = vt * asinh(amps / knee) + copysign(bend * log1p(ratio), amps);
@@ -3761,6 +3833,9 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
        uses this path too. Only the pole and the slew limit are transient-only: neither means
        anything without a previous step. */
     bool trans = (g_stamp_prev_step != NULL) && dt > 0;
+    const DeviceHistory *hist = g_stamp_read_only ? &comp->history_solve : &comp->history;
+    double delta = lm741_delta(comp, trans ? hist : NULL);
+    double offset = comp->props.opamp.voffset + delta * comp->props.opamp.offset_tc;
     double rout = fmax(0, comp->props.opamp.r_out);
     if (limited) {
         /* Separate the pole and rail-limited drive from the output pin.
@@ -3770,14 +3845,14 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
         double vo = prev_solution && out_idx > 0 ? vector_get(prev_solution, out_idx-1) : 0;
         double delivered = prev_solution ? -vector_get(prev_solution, volt_idx) : 0;
         double source_max, sink_max;
-        component_opamp_limits(comp, &source_max, &sink_max);
+        opamp_limits_at(comp, delta, &source_max, &sink_max);
         double intercept = 0;
         double knee = comp->props.opamp.crossover_i;
         if (knee > 0) {
             /* Bound the linearization point even on large Newton trials.
                The current limiter below still sees the original trial. */
             double i = CLAMP(delivered, -sink_max, source_max);
-            intercept = lm741_output_tangent(i, knee, &rout);
+            intercept = lm741_output_tangent(i, knee, i < 0 ? sink_max : source_max, delta, &rout);
         }
         double g = 1 / fmax(1e-9, rout);
         double trial = g * (vi - vo - intercept), amps = trial;
@@ -3822,7 +3897,6 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
        clamped, the external pin still sees the output resistance. */
     double prev = trans && out_idx > 0 ? vector_get(g_stamp_prev_step, out_idx-1) : 0;
     if (trans) prev -= rout * vector_get(g_stamp_prev_step, volt_idx);
-    const DeviceHistory *hist = g_stamp_read_only ? &comp->history_solve : &comp->history;
     double hold = trans ? hist->hold : 0;
     double free_dt = dt - hold;
     double k = trans && free_dt > 0 ? (gain / (2.0 * M_PI * gbw)) / free_dt : 0;
@@ -3877,6 +3951,7 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
         stamp_junction_cap(comp, A, b, minus, comp->props.opamp.c_cm, dt);
     }
     double ib = comp->props.opamp.i_bias;
+    if (delta != 0) ib *= exp(-.005 * delta);
     if (ib > 0 && comp->props.opamp.i_bias_85 > 0 && comp->props.opamp.i_bias_125 > 0) {
         /* Input leakage spans decades. Interpolate log current and
            hold the end values outside the characterized range. */
@@ -3891,6 +3966,7 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
     }
     if (comp->props.opamp.r_in > 0 && comp->props.opamp.r_in < 1e15) {
         double g_in = 1.0 / comp->props.opamp.r_in;
+        if (delta != 0) g_in *= exp(-.0095 * delta);
         STAMP_CONDUCTANCE(plus_idx, minus_idx, g_in);
     }
 
@@ -3903,7 +3979,7 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
         double vp = plus_idx > 0 ? vector_get(prev_solution, plus_idx-1) : 0;
         double vm = minus_idx > 0 ? vector_get(prev_solution, minus_idx-1) : 0;
         double vo = vector_get(prev_solution, out_idx-1) - rout * vector_get(prev_solution, volt_idx);
-        double command = gain * (vp - vm + comp->props.opamp.voffset) + 0.5 * acm * (vp + vm);
+        double command = gain * (vp - vm + offset) + 0.5 * acm * (vp + vm);
         bool high = command > upper && (held ? hist->release_dir < 0 : vo >= upper - 1e-8);
         bool low = command < lower && (held ? hist->release_dir > 0 : vo <= lower + 1e-8);
         if (high || low) {
@@ -3939,7 +4015,7 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
         (vmax <= vmin || (prev > vmin && prev < vmax))) {
         double vp = plus_idx > 0 ? vector_get(g_stamp_prev_step, plus_idx-1) : 0;
         double vm = minus_idx > 0 ? vector_get(g_stamp_prev_step, minus_idx-1) : 0;
-        double error = gain * (vp - vm + comp->props.opamp.voffset) + acm * (vp + vm) / 2 - prev;
+        double error = gain * (vp - vm + offset) + acm * (vp + vm) / 2 - prev;
         if (sr <= 0 || fabs(error) < k * dt * sr * 1e6) {
             k *= 2;
             history = error;
@@ -3957,7 +4033,7 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
            the extra phase lag of a capacitive load. */
         matrix_add(A, volt_idx, volt_idx, -(1 + k) * rout);
     }
-    vector_add(b, volt_idx, k * prev + history + gain * comp->props.opamp.voffset);
+    vector_add(b, volt_idx, k * prev + history + gain * offset);
     return true;
 }
 

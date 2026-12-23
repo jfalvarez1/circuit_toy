@@ -309,6 +309,10 @@ typedef union {
         double recovery_slew;   // Effective slew during the first ramp off a saturated rail (V/us)
         double swing_r;         // Extra load-dependent headroom only at a swing limit (ohm)
         double crossover_i;     // Class AB transition current (A), zero for a linear output
+        double offset_tc;       // Signed input offset drift (V/K)
+        double iq;              // Supply current at rest (A), zero selects the part default
+        ThermalPole package;    // Junction-to-ambient R (K/W) and C (J/K)
+        double limit_tc_delta;  // Adjustment to the typical fractional current limit drift (/K)
     } opamp;
     // Waveform generators
     struct {
@@ -940,6 +944,7 @@ typedef union {
         double hold;       // Remaining op-amp overload delay (s)
         double swing_drop; // Signed headroom change at the last accepted step (V)
         double last_plus, last_minus; // Input voltages at the last overloaded point
+        double junction_rise; // Op-amp package rise at the last accepted step (K)
         int release_dir;   // First slew after overload, zero in linear operation
         bool overloaded;
     };
@@ -1093,6 +1098,8 @@ int  component_parts_for(ComponentType type, int *idx, int n);
 // Apply by name (case-insensitive) or by table index. Returns false if it does not fit.
 bool component_apply_part(Component *c, const char *part);
 void component_opamp_limits(const Component *c, double *source, double *sink);
+bool component_lm741_self_heating(const Component *c);
+void component_lm741_set_limit_tc(Component *c, double coefficient);
 
 /* Battery chemistry. A pack derives its nominal voltage, capacity, cutoff and internal
    resistance from what it is made of and how it is wired - call component_battery_refresh after
