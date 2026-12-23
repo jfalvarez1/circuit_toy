@@ -331,24 +331,50 @@ static void nl_check_connections(Circuit *c, int first, char *msg, size_t size) 
     }
 }
 
-/* X1 a g k SCR or X1 mt2 g mt1 TRIAC, then any of VGT, IGT, IH and VF. X1 a b DIAC takes VBO
-   and VF. The part is ideal once it conducts unless VF gives it a drop. */
-static bool nl_thyristor(Component *p, char **tok, int nt) {
-    bool scr = p->type == COMP_SCR, diac = p->type == COMP_DIAC;
-    struct { const char *name; double *value; bool seen; } field[] = {
-        {"VF", diac ? &p->props.diac.vf : scr ? &p->props.scr.vf : &p->props.triac.vf, false},
-        {diac ? "VBO" : "VGT", diac ? &p->props.diac.vbo : scr ? &p->props.scr.vgt : &p->props.triac.vgt, false},
-        {"IGT", scr ? &p->props.scr.igt : &p->props.triac.igt, false},
-        {"IH", scr ? &p->props.scr.ih : &p->props.triac.ih, false},
-    };
-    int fields = diac ? 2 : 4;
-    for (int k = p->num_terminals + 2; k < nt; k += 2) {
+/* Name and value pairs from `first` on, each name at most once and each value positive. */
+typedef struct { const char *name; double *value; bool seen; } NlField;
+static bool nl_fields(char **tok, int nt, int first, NlField *field, int fields) {
+    for (int k = first; k < nt; k += 2) {
         int j = 0;
         while (j < fields && _stricmp(tok[k], field[j].name)) j++;
         if (j == fields || field[j].seen || k + 1 >= nt || !nl_value(tok[k+1], field[j].value) ||
             !isfinite(*field[j].value) || !(*field[j].value > 0)) return false;
         field[j].seen = true;
     }
+    return true;
+}
+
+/* X1 a b ctl ANALOG_SWITCH, then any of VON, VOFF, RON and ROFF. Without VOFF it opens at the level
+   it closed at. */
+static bool nl_switch(Component *p, char **tok, int nt) {
+    NlField field[] = {
+        {"VON", &p->props.analog_switch.v_on}, {"VOFF", &p->props.analog_switch.v_off},
+        {"RON", &p->props.analog_switch.r_on}, {"ROFF", &p->props.analog_switch.r_off},
+    };
+    if (!nl_fields(tok, nt, 5, field, 4)) return false;
+    if (!field[1].seen) p->props.analog_switch.v_off = p->props.analog_switch.v_on;
+    return p->props.analog_switch.v_off <= p->props.analog_switch.v_on;
+}
+
+/* X1 in out NOT_GATE or SCHMITT_INVERTER, then TPD. Without it the gate answers at once. */
+static bool nl_gate(Component *p, char **tok, int nt) {
+    NlField field[] = {{"TPD", &p->props.logic_gate.prop_delay}};
+    if (!nl_fields(tok, nt, 4, field, 1)) return false;
+    p->props.logic_gate.ideal = !field[0].seen;
+    return true;
+}
+
+/* X1 a g k SCR or X1 mt2 g mt1 TRIAC, then any of VGT, IGT, IH and VF. X1 a b DIAC takes VBO
+   and VF. The part is ideal once it conducts unless VF gives it a drop. */
+static bool nl_thyristor(Component *p, char **tok, int nt) {
+    bool scr = p->type == COMP_SCR, diac = p->type == COMP_DIAC;
+    NlField field[] = {
+        {"VF", diac ? &p->props.diac.vf : scr ? &p->props.scr.vf : &p->props.triac.vf, false},
+        {diac ? "VBO" : "VGT", diac ? &p->props.diac.vbo : scr ? &p->props.scr.vgt : &p->props.triac.vgt, false},
+        {"IGT", scr ? &p->props.scr.igt : &p->props.triac.igt, false},
+        {"IH", scr ? &p->props.scr.ih : &p->props.triac.ih, false},
+    };
+    if (!nl_fields(tok, nt, p->num_terminals + 2, field, diac ? 2 : 4)) return false;
     *(diac ? &p->props.diac.ideal : scr ? &p->props.scr.ideal : &p->props.triac.ideal) = !field[0].seen;
     return true;
 }
@@ -669,7 +695,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                             xtal[j] < 0 || ((j == 1 || j == 2) && xtal[j] == 0)) valid = false;
                     if (valid) { ty = COMP_CRYSTAL; nnodes = 2; break; }
                 }
-                if (nt == 4 && !_stricmp(tok[3], "NOT_GATE")) { ty = COMP_NOT_GATE; nnodes = 2; break; }
+                if (nt >= 4 && !_stricmp(tok[3], "NOT_GATE")) { ty = COMP_NOT_GATE; nnodes = 2; break; }
                 if (nt == 5 && !_stricmp(tok[4], "XOR_GATE")) { ty = COMP_XOR_GATE; nnodes = 3; break; }
                 /* An active-high open drain sinks to ground. A power switch is written
                    (a,b,ctl+,ctl-). Our control is single-ended, so reject floating returns. */
@@ -677,7 +703,9 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                 power_switch = nt == 6 && (!_stricmp(tok[5], "IDEAL_SWITCH") ||
                                            !_stricmp(tok[5], "PWM_DRIVEN_SWITCH")) && nl_is_ground(tok[4]);
                 if (open_drain || power_switch) { ty = COMP_ANALOG_SWITCH; nnodes = 3; break; }
-                if (nt == 5 && !_stricmp(tok[4], "ANALOG_SWITCH")) { ty = COMP_ANALOG_SWITCH; nnodes = 3; break; }
+                if (nt >= 5 && !_stricmp(tok[4], "ANALOG_SWITCH")) { ty = COMP_ANALOG_SWITCH; nnodes = 3; break; }
+                if (nt >= 4 && !_stricmp(tok[3], "SCHMITT_INVERTER")) { ty = COMP_SCHMITT_INV; nnodes = 2; break; }
+                if (nt == 7 && !_stricmp(tok[6], "TIMER_555")) { ty = COMP_555_TIMER; nnodes = 5; break; }
                 if (nt == 5 && (!_stricmp(tok[4], "LOGIC_POWER_SWITCH") ||
                                 !_stricmp(tok[4], "PUMP_SWITCH"))) {
                     ty = COMP_ANALOG_SWITCH; nnodes = 3; break;
@@ -833,6 +861,8 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         Component *p = component_create(ty, px, py);
         if (!p) { skipped++; continue; }
         if (((kind == 'C' || kind == 'L') && !nl_passive(p, tok, nt)) ||
+            (ty == COMP_ANALOG_SWITCH && !nl_switch(p, tok, _stricmp(tok[4], "ANALOG_SWITCH") ? 5 : nt)) ||
+            ((ty == COMP_NOT_GATE || ty == COMP_SCHMITT_INV) && !nl_gate(p, tok, nt)) ||
             ((ty == COMP_SCR || ty == COMP_TRIAC || ty == COMP_DIAC) && !nl_thyristor(p, tok, nt))) {
             component_free(p);
             skipped++;

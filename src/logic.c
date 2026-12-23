@@ -54,13 +54,13 @@ static const LogicLevels LOGIC_LEVELS_LVCMOS = {
     .r_out = 150.0
 };
 
-// Schmitt trigger levels (CMOS 5V with hysteresis)
+// Schmitt trigger levels (CMOS 5V with hysteresis), as the stamp switches: SCHMITT_HYSTERESIS
 static const LogicLevels LOGIC_LEVELS_SCHMITT = {
-    .v_il = 1.5,      // Low threshold
-    .v_ih = 3.5,      // High threshold
+    .v_il = 1.75,     // Goes low below this
+    .v_ih = 2.75,     // Goes high above this
     .v_ol = 0.0,
     .v_oh = 5.0,
-    .v_hyst = 0.8,    // Hysteresis amount
+    .v_hyst = 1.0,    // The distance between them
     .r_out = 100.0
 };
 

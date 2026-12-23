@@ -58,6 +58,10 @@ typedef struct Simulation {
     double before_last_dt;          // The accepted step before that one
     bool restart_storage;           // A thyristor has just switched, see component_storage_begin
     bool mid_sample;                // The last accepted step stopped short of the sample it was asked for
+    bool settle_switches;           // A part switched at the end of the last step, so the next one is an instant
+    double switch_by;               // A trial step has shown that some part switches before this time
+    double events_from;             // Switchings are placed exactly up to a number per sample, counted from here
+    int events;
     bool step_has_currents;         // Thermal update already recovered the accepted terminal currents
     double error_estimate;          // Estimated local truncation error
     int step_rejections;            // Number of rejected steps (for UI)

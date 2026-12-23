@@ -1500,9 +1500,10 @@ void app_handle_events(App *app) {
                                     break;
                                 case COMP_NOT_GATE:  case COMP_AND_GATE: case COMP_OR_GATE:
                                 case COMP_NAND_GATE: case COMP_NOR_GATE: case COMP_XOR_GATE:
-                                case COMP_XNOR_GATE:
+                                case COMP_XNOR_GATE: case COMP_BUFFER:
+                                case COMP_SCHMITT_INV: case COMP_SCHMITT_BUF:
                                     c->props.logic_gate.ideal = !c->props.logic_gate.ideal;
-                                    model_name = c->props.logic_gate.ideal ? "Ideal" : "Real (R_out, delay)";
+                                    model_name = c->props.logic_gate.ideal ? "Ideal" : "Real (propagation delay)";
                                     break;
                                 case COMP_RESISTOR:
                                     c->props.resistor.ideal = !c->props.resistor.ideal;
@@ -1640,8 +1641,21 @@ void app_handle_events(App *app) {
                         else if (prop_type == PROP_JFET_LAMBDA) { snprintf(current_value, sizeof(current_value), "%.4g", c->props.jfet.lambda); }
                         else if (prop_type == PROP_BATT_CAPACITY) { snprintf(current_value, sizeof(current_value), "%.6g", c->props.battery.capacity_mah); }
                         else if (prop_type == PROP_BATT_R)      { snprintf(current_value, sizeof(current_value), "%.6g", c->props.battery.internal_r); }
-                        else if (prop_type == PROP_R_ON)        { snprintf(current_value, sizeof(current_value), "%.6g", c->props.switch_spst.r_on); }
-                        else if (prop_type == PROP_R_OFF)       { snprintf(current_value, sizeof(current_value), "%.6g", c->props.switch_spst.r_off); }
+                        else if (prop_type == PROP_R_ON || prop_type == PROP_R_OFF) {
+                            bool on = prop_type == PROP_R_ON;
+                            double r = on ? c->props.switch_spst.r_on : c->props.switch_spst.r_off;
+                            if (c->type == COMP_ANALOG_SWITCH)
+                                r = on ? c->props.analog_switch.r_on : c->props.analog_switch.r_off;
+                            else if (c->type == COMP_DPDT_DRIVEN || c->type == COMP_SPDT_DRIVEN)
+                                r = on ? c->props.dpdt_driven.r_on : c->props.dpdt_driven.r_off;
+                            snprintf(current_value, sizeof(current_value), "%.6g", r);
+                        }
+                        else if (prop_type == PROP_V_THRESHOLD || prop_type == PROP_V_OFF) {
+                            double v = component_is_logic_gate(c->type) ? c->props.logic_gate.v_threshold :
+                                       c->type != COMP_ANALOG_SWITCH ? c->props.dpdt_driven.v_on :
+                                       prop_type == PROP_V_OFF ? c->props.analog_switch.v_off : c->props.analog_switch.v_on;
+                            snprintf(current_value, sizeof(current_value), "%.6g", v);
+                        }
                         else if (prop_type == PROP_LEAKAGE) {
                             if (c->type == COMP_CAPACITOR)           snprintf(current_value, sizeof(current_value), "%.6g", c->props.capacitor.leakage);
                             else if (c->type == COMP_CAPACITOR_ELEC) snprintf(current_value, sizeof(current_value), "%.6g", c->props.capacitor_elec.leakage);

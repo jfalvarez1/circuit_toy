@@ -1358,6 +1358,46 @@ def analysis_tests(exe, path):
     y = sweep(".option fixed_step\n" + line.format(rise="1n", delay="500n", load="1g"), 1e-6, 500)
     check("cable keeps a long record", y is not None and y["time"][-1] > .99e-6 and
           all(abs(v - (t > 5.01e-7)) < 1e-3 for t, v in zip(y["time"], y["b"]) if abs(t - 5.005e-7) > 1e-9))
+    # Oscillators that time themselves by crossing a level. The step here is 1/20 of a cycle or so,
+    # and finding each crossing only to within a step used to make them up to 10 % slow or fast.
+    def period(source, node, level, duration, count):
+        y = sweep(source, duration, count)
+        if y is None:
+            return 0
+        t, v = y["time"], y[node]
+        up = [a + (level - p) / (q - p) * (b - a) for a, b, p, q in zip(t, t[1:], v, v[1:]) if p < level <= q]
+        return (up[-1] - up[1]) / (len(up) - 2) if len(up) > 5 else 0
+    # Charge from 1/3 V towards 1 V through 1k, dump at 2/3 V into 1 ohm.
+    r, g = 1000, 1 / 1000 + 1 / 1
+    low = 1 / 1000 / g
+    want = r * 1e-6 * math.log(2) + 1e-6 / g * math.log((2/3 - low) / (1/3 - low))
+    got = period("V1 v 0 DC 1\nR1 v c 1k\nC1 c 0 1u IC=0\n"
+                 "X1 c 0 c ANALOG_SWITCH VON=0.6666666667 VOFF=0.3333333333 RON=1 ROFF=1t\n", "c", .5, .07, 50)
+    check("switch oscillator keeps time", abs(got / want - 1) < 2e-4)
+    got = period("V1 v 0 DC 5\nR1 v d 1k\nR2 d c 10k\nC1 c 0 1u IC=0\nX1 v 0 c c o TIMER_555\n"
+                 "X2 d 0 q ANALOG_SWITCH VON=2.5 RON=1m ROFF=1t\nX3 o q NOT_GATE\n", "c", 2.5, .2, 50)
+    want = 1e-6 * math.log(2) * (11e3 + 10e3)
+    check("555 oscillator keeps time", abs(got / want - 1) < 2e-3)
+    got = period("X1 c o SCHMITT_INVERTER\nR1 o c 10k\nC1 c 0 100n IC=0\n", "c", 2.5, .04, 50)
+    check("Schmitt inverter oscillates", 0 < got < 2e-3)
+    # Three inverters in a ring: each edge goes round twice a cycle, so six delays.
+    got = period("".join(f"X{k} {a} {b} NOT_GATE TPD=10n\n" for k, a, b in ((1, "a", "b"), (2, "b", "c"), (3, "c", "a"))) +
+                 "R1 a 0 1meg\nR2 b 0 1meg\nR3 c 0 1meg\n", "a", 2.5, 2e-6, 50)
+    check("ring of gates keeps time", abs(got / 60e-9 - 1) < 1e-4)
+    def crossings(pulse):
+        y = sweep(f"V1 a 0 PWL(0 0 100n 0 101n 5 {100 + pulse}n 5 {101 + pulse}n 0)\nX1 a b NOT_GATE TPD=20n\n"
+                  "R1 b 0 1meg\n", 4e-7, 50)
+        if y is None:
+            return None
+        t, v = y["time"], y["b"]
+        return [.5 * (a + b) for a, b, p, q in zip(t, t[1:], v, v[1:]) if (p < 2.5) != (q < 2.5)]
+    got = crossings(50)
+    check("gate delays a pulse whole", got is not None and len(got) == 2 and
+          abs(got[0] - 120.5e-9) < 1e-9 and abs(got[1] - 170.5e-9) < 1e-9)
+    check("gate swallows a pulse shorter than its delay", crossings(10) == [])
+    y = sweep("V1 v 0 DC 1\nR1 v c 1k\nC1 c 0 1u IC=0\n", 4e-3, 50)
+    check("a charged start has no lag", y is not None and
+          max(abs(v - (1 - math.exp(-t / 1e-3))) for t, v in zip(y["time"], y["c"])) < 1e-6)
     # Second order: half the step, a quarter of the error.
     def lag(groups):
         y = sweep(".option fixed_step\nV1 in 0 SIN(0 1 1k)\nR1 in a 1k\nC1 a 0 100n\n", 2e-3, groups)

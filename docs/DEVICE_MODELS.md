@@ -195,6 +195,13 @@ Not modeled:
 - The different gate sensitivity of a TRIAC in each quadrant
 - Heating
 
+### Switching levels
+
+- A Schmitt inverter or buffer switches 10% of its output swing above and below its **Midpoint**. The defaults are 2.75 V rising and 1.75 V falling with a 5 V swing. The width follows the typical 25 °C values in TI's [SN74HC14 data sheet](https://www.ti.com/lit/ds/symlink/sn74hc14.pdf), section 5.5: 0.9 V at 4.5 V and 1.3 V at 6 V. Set the levels from your own part's data sheet, since individual parts vary widely.
+- An analog switch closes above its **On above** level and opens below its **Off below** level. Set both to the same value for no hysteresis.
+- Other gates switch at a single **Threshold**.
+- With **Model** set to Real, a gate's output follows its input after **Prop delay**, the same for both edges. A pulse shorter than the delay does not get through. An Ideal gate answers at once.
+
 ### The 555
 
 ![A 555 astable circuit and its waveforms](../screenshots/auto/ne555.png)
@@ -280,7 +287,8 @@ Four pins each: `C+`/`C-` for a voltage input, `I+`/`I-` for a current input and
 
 ### Logic Gates
 
-- AND, OR, NOT, NAND, NOR, XOR, XNOR gates
+- AND, OR, NOT, NAND, NOR, XOR, XNOR gates and a buffer
+- Schmitt inverter and buffer, [with hysteresis](#switching-levels)
 - Adjustable logic levels (V_low, V_high, V_threshold)
 
 ### Digital

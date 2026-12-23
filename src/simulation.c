@@ -119,6 +119,7 @@ static void snapshot_companion_state(Component *comp) {
     comp->cap_vc_solve = comp->cap_vc;
     comp->history_solve = comp->history;
     comp->latch_solve = comp->latch;
+    component_switch_move(comp, SWITCH_BEGIN);
     if (comp->type == COMP_FUSE) comp->fuse_open_solve = comp->props.fuse.blown;
     if (comp->type == COMP_DC_MOTOR) {
         comp->state_w_solve = comp->props.dc_motor.omega;
@@ -500,7 +501,8 @@ void simulation_reset(Simulation *sim) {
 
     // Reset adaptive time-stepping state
     sim->last_step_dt = 0;
-    sim->restart_storage = sim->mid_sample = false;
+    sim->restart_storage = sim->mid_sample = sim->settle_switches = false;
+    sim->switch_by = sim->events_from = sim->events = 0;
     sim->before_last_dt = 0;
     sim->dt_actual = sim->time_step;
     sim->dt_target = sim->time_step;
@@ -923,8 +925,10 @@ bool simulation_dc_analysis(Simulation *sim) {
 
     /* A latch is history. The operating point starts without any and fires what its gates fire. */
     if (!sim->dc_thyristor_pass && !sim->dc_relay_pass && !sim->dc_mcu_pass)
-        for (int i = 0; i < circuit->num_components; i++)
+        for (int i = 0; i < circuit->num_components; i++) {
             thyristor_operating_point(circuit->components[i], NULL, NULL);
+            component_switch_move(circuit->components[i], SWITCH_OFF);
+        }
 
     // Check for short circuits before proceeding
     if (simulation_detect_short_circuit(sim)) {
@@ -1205,7 +1209,8 @@ bool simulation_dc_analysis(Simulation *sim) {
     if (sim->prev_step_solution) vector_free(sim->prev_step_solution);
     sim->prev_step_solution = NULL;
     sim->last_step_dt = 0;
-    sim->restart_storage = sim->mid_sample = false;
+    sim->restart_storage = sim->mid_sample = sim->settle_switches = false;
+    sim->switch_by = sim->events_from = sim->events = 0;
     sim->before_last_dt = 0;
 
     // Apply post-solve clamping as safety net
@@ -1262,6 +1267,8 @@ bool simulation_dc_analysis(Simulation *sim) {
     // Capacitors carry no current at the operating point; swept sources restart their phase
     for (int i = 0; i < circuit->num_components; i++) {
         Component *cc_ = circuit->components[i];
+        component_switch_throw(cc_, sim->solution, circuit->node_map, false, -1);
+        component_switch_move(cc_, SWITCH_ACCEPT);
         if (cc_->type == COMP_CAPACITOR || cc_->type == COMP_CAPACITOR_ELEC || cc_->type == COMP_TOROID) {
             /* with no current flowing, the capacitor holds the whole terminal voltage - unless
                it has been given an initial condition, which is what a converter template uses
@@ -1521,6 +1528,7 @@ static const Component *forced_winding(const Circuit *c, int row) {
 static double simulation_estimate_error(const Simulation *sim, const Vector *trial, double dt) {
     if (!sim->prev_step_solution || !(sim->last_step_dt > 0)) return 0;
     double worst = 0, ratio = dt / sim->last_step_dt;
+    if (ratio > 1e3) ratio = 0;      /* The last step was an instant, and its slope says nothing */
     for (int i = 0; i < sim->circuit->num_matrix_nodes; ++i) {
         double a = sim->prev_step_solution->data[i], b = sim->solution->data[i], c = trial->data[i];
         double scale = 1e-3 + 0.005 * fmax(fabs(b), fabs(c));
@@ -2343,6 +2351,39 @@ static bool damp_jumps(Simulation *sim) {
     return damped;
 }
 
+/* How closely the moment a part switches is placed, and how long the switching itself takes. */
+static double event_width(const Simulation *sim) {
+    return fmax(fmax(MIN_INTERNAL_STEP, 1e-5 * sim->time_step), 256 * DBL_EPSILON * fabs(sim->time));
+}
+
+/* A part with no hysteresis that switches itself straight back would do so for ever. After 16 of those
+   in one sample, the rest of the sample is left to switch at the ends of its steps. A gate with a delay
+   cannot do that, so its switchings count for less. */
+#define EVENTS_PER_SAMPLE 512
+#define PROMPT_EVENT 32
+/* Rounds for parts that switch each other to agree. The later ones move one part at a time, which is
+   what settles two gates that hold each other. */
+#define SETTLE_ROUNDS 96
+#define SETTLE_TOGETHER 32
+
+static int switch_crossings(const Simulation *sim, const Vector *trial, double *first) {
+    int found = 0;
+    for (int i = 0; i < sim->circuit->num_components; i++)
+        found += component_switch_crossings(sim->circuit->components[i], sim->solution, trial,
+                                            sim->circuit->node_map, first);
+    return found;
+}
+
+static void throw_switches(const Simulation *sim, const Vector *solution, bool one, double now) {
+    for (int i = 0; i < sim->circuit->num_components; i++)
+        if (component_switch_throw(sim->circuit->components[i], solution, sim->circuit->node_map, one, now) && one) return;
+}
+
+static void move_switches(const Simulation *sim, SwitchMove move) {
+    for (int i = 0; i < sim->circuit->num_components; i++)
+        component_switch_move(sim->circuit->components[i], move);
+}
+
 bool simulation_step_toward(Simulation *sim, double deadline) {
     if (!sim || !sim->circuit || !(deadline > sim->time)) return false;
     if (sim->preview) simulation_clear_preview(sim);
@@ -2385,17 +2426,46 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
         else if (remaining - dt < MIN_INTERNAL_STEP)
             dt = remaining >= 2 * MIN_INTERNAL_STEP ? remaining * .5 : remaining;
     }
+    /* End the step where a source turns a corner, or where a part is known to switch. Straight after a
+       part has switched, take an instant for the circuit to change over. The same at the start: a
+       capacitor given a voltage carries a current just after t = 0 that no operating point knows. */
+    double width = event_width(sim);
+    if (!(sim->time >= sim->events_from && sim->time < sim->events_from + sim->time_step)) {
+        sim->events_from = sim->time;
+        sim->events = 0;
+    }
+    bool place = split && sim->time_step > 16 * width;
+    bool starting = !sim->integration_steps && !circuit->resolve_startup && !circuit->zero_junctions;
+    bool settle = place && (sim->settle_switches || starting);
+    bool locate = place && sim->events < EVENTS_PER_SAMPLE;
+    bool cut = false, instant = false;
+    if (place) {
+        double stop = INFINITY;
+        for (int i = 0; i < circuit->num_components; i++)
+            stop = fmin(stop, component_next_edge(circuit->components[i], sim->time, sim->time_step, width));
+        for (int i = 0; locate && i < circuit->num_components; i++)
+            stop = fmin(stop, component_switch_due(circuit->components[i]));
+        if (locate && sim->switch_by > sim->time + .1 * width) stop = fmin(stop, sim->switch_by);
+        stop = settle ? fmin(stop - sim->time, width) : stop - sim->time;
+        if (stop < dt) {
+            dt = whole - stop < MIN_INTERNAL_STEP ? whole : fmax(stop, MIN_INTERNAL_STEP);
+            cut = true;
+            instant = dt <= 2 * width;
+        }
+    }
     double dt_new = dt;
-    int retries = 0;
+    int retries = 0, tries = 0, rounds = 0;
+    bool switching = false;     /* a part switches at the end of this step */
     double last_dt = sim->prev_step_solution ? sim->last_step_dt : 0;
     double begun = 0;           /* the dt the integration rules were chosen for */
     int jumps = 0;
     for (;;) {
         if (begun != dt) {
             for (int i = 0; i < circuit->num_components; i++)
-                component_storage_begin(circuit->components[i], dt, last_dt, sim->restart_storage);
+                component_storage_begin(circuit->components[i], dt, last_dt, sim->restart_storage || settle);
+            move_switches(sim, SWITCH_RESTORE);
             begun = dt;
-            jumps = 0;
+            jumps = rounds = 0;
         }
         /* The trial solver owns a separate vector. The accepted solution
            and storage history are advanced only after the step passes. */
@@ -2404,6 +2474,34 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
         Vector *trial_solution = simulation_solve_step(sim, dt);
         g_stamp_prev_step = NULL;
         g_stamp_zero_junctions = false;
+        /* The parts that switch were held as they were. If one should have switched, bring the end of
+           the step back to that moment, accept it, and switch the part there. The estimate assumes a
+           straight line, so a second look that is still far out cuts harder. */
+        double first = 1;
+        switching = false;
+        if (trial_solution && (sim->converged || !sim->adaptive_enabled) &&
+            switch_crossings(sim, trial_solution, &first)) {
+            if (locate && !settle) {
+                if (dt * (1 - first) > width) {
+                    sim->switch_by = sim->time + dt;
+                    dt = fmax(width, dt * first * (tries++ && first < .75 ? .125 : 1) + .5 * width);
+                    cut = true;
+                    vector_free(trial_solution);
+                    continue;
+                }
+                switching = true;
+            } else if (rounds < SETTLE_ROUNDS) {
+                /* No time passes here, or not enough to divide. Switch and solve the same step again. */
+                /* Logic with no operating point, a ring of inverters say, starts with everything settled
+                   but the last gate. Its delay begins here. */
+                bool lost = starting && !sim->dc_converged && rounds + 1 < SETTLE_ROUNDS;
+                throw_switches(sim, trial_solution, rounds++ >= SETTLE_TOGETHER,
+                               lost ? -1 : settle ? sim->time : sim->time + dt);
+                jumps = 0;
+                vector_free(trial_solution);
+                continue;
+            } else sim->events = EVENTS_PER_SAMPLE;     /* they chase each other: one round a step */
+        }
         /* Close in on a jump first, so that little is lost by not knowing where in the step it was.
            Then the parts that would swing take the step again, damped. That can uncover another, but
            never undoes one, so a few rounds settle it. */
@@ -2423,7 +2521,7 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
                 continue;
             }
         }
-        double error = sim->adaptive_enabled && trial_solution ?
+        double error = sim->adaptive_enabled && trial_solution && !instant ?
                        simulation_estimate_error(sim, trial_solution, dt) : 0;
         sim->error_estimate = error;
         bool unstable = !trial_solution || !sim->converged;
@@ -2447,7 +2545,8 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
             double proposal = dt * growth;
             /* A short last step just to meet the output clock is not
                evidence of a fast circuit. Preserve the useful step size. */
-            if (error < .25 && dt == remaining && !retries) proposal = fmax(proposal, sim->dt_actual);
+            if (instant || (error < .25 && (dt == remaining || cut) && !retries))
+                proposal = fmax(proposal, sim->dt_actual);
             dt_new = CLAMP(proposal, MIN_INTERNAL_STEP, sim->time_step);
         }
 
@@ -2676,7 +2775,15 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
             component_core_accept(p, sim->solution, circuit->node_map, circuit->num_matrix_nodes, dt);
             switched |= component_thyristor_accept(p, sim->solution, circuit->node_map, dt);
         }
-        sim->restart_storage = switched;
+        move_switches(sim, SWITCH_ACCEPT);
+        bool followed = false;
+        for (int i = 0; i < circuit->num_components; i++)
+            followed |= component_switch_follow(circuit->components[i], sim->time + dt, width);
+        if (switching) throw_switches(sim, sim->solution, false, sim->time + dt);
+        sim->events += switching ? PROMPT_EVENT : followed;
+        switching |= followed;
+        sim->settle_switches = switching;
+        sim->restart_storage = switched || switching;
 
         /* Delay line: record what each end launched into the cable this step. The far end
            will read it back one propagation delay from now, which is the whole model - so this

@@ -1026,6 +1026,10 @@ typedef struct Component {
     /* SCR, TRIAC and DIAC: the live state, never saved. latch_solve is the state the current step was
        solved with, for reading its currents back. */
     ThyristorLatch latch, latch_solve;
+    /* Gates, driven switches and the 555: on or off, held through a step. As it is now, as it was for
+       the last solve, and as it was when the step began. Never saved. */
+    bool switched, switched_solve, switched_start;
+    double switch_due, switch_due_start;     // When a gate with a delay will follow its input, 0 for nothing due
     double latch_gate_lin, latch_main_lin;   // Junction voltages the last stamp linearised at
     double mos_vds_lin;                      // MOSFETs: the V_DS the last stamp linearised at.
     double mos_body_lin;                     // Internal body diode Newton voltage (V)
@@ -1145,13 +1149,13 @@ double component_battery_nominal_cell(int chem);
    NOT the same thing: a full cell sits above its nominal and a flat one below. */
 double component_battery_open_circuit(const Component *c);
 
-/* The seven parts that share props.logic_gate. Written once here rather than as the same
-   seven-way || at each of the places that has to ask - the properties panel offers them one set
+/* The ten parts that share props.logic_gate. Written once here rather than as the same
+   ten-way || at each of the places that has to ask - the properties panel offers them one set
    of rows, and every row's apply case has to agree about who it applies to. */
 static inline bool component_is_logic_gate(ComponentType t) {
     return t == COMP_NOT_GATE || t == COMP_AND_GATE || t == COMP_OR_GATE ||
            t == COMP_NAND_GATE || t == COMP_NOR_GATE || t == COMP_XOR_GATE ||
-           t == COMP_XNOR_GATE;
+           t == COMP_XNOR_GATE || t == COMP_BUFFER || t == COMP_SCHMITT_INV || t == COMP_SCHMITT_BUF;
 }
 void   component_battery_set_open_circuit(Component *c, double v_target);
 double component_battery_charge_voltage(int chem);
@@ -1203,6 +1207,30 @@ void component_storage_accept(Component *comp, const Vector *now, const int *map
 /* Decide the latch from an accepted solution. dt = 0 is the operating point, which can only
    fire it. Returns true if the part turned on or off. */
 bool component_thyristor_accept(Component *comp, const Vector *solution, const int *map, double dt);
+
+/* A Schmitt gate's two levels are this fraction of its output swing apart. TI's SN74HC14 (SCLS085L,
+   section 5.5) gives 2.5 V rising and 1.6 V falling, 0.9 V apart, as typical at 4.5 V. */
+#define SCHMITT_HYSTERESIS 0.2
+
+/* Gates, driven switches and the 555 change state when an input crosses a level. Newton sees a fixed
+   state. The step is cut at the crossing, and the part switches there. */
+typedef enum { SWITCH_OFF, SWITCH_BEGIN, SWITCH_RESTORE, SWITCH_ACCEPT } SwitchMove;
+void component_switch_move(Component *comp, SwitchMove move);
+/* How many parts crossed between two solutions. Lowers *first to where in the step the earliest one
+   did, from 0 at its start to 1 at its end. */
+int component_switch_crossings(Component *comp, const Vector *from, const Vector *to, const int *map, double *first);
+/* Switch the parts whose input is past its level, or only the first of them. A gate with a delay is
+   only set to follow later. If its input comes back first, it never switches. A negative `now` means
+   there is no time to wait in, as at an operating point. */
+bool component_switch_throw(Component *comp, const Vector *solution, const int *map, bool one, double now);
+/* When the first delayed gate is due, or INFINITY. */
+double component_switch_due(Component *comp);
+/* Switch the gates whose time has come. */
+bool component_switch_follow(Component *comp, double now, double tol);
+/* Where a step should next end because a source turns a corner there, or INFINITY. A jump gets two
+   ends, `tol` before it and half that after, so that no longer step contains it. Skips a source too
+   fast for steps of `dt`. */
+double component_next_edge(Component *comp, double now, double dt, double tol);
 void component_lm741_set_nominal(Component *comp, double nominal_c);
 // v_prev and v_trial are the previous and trial terminal voltages, including series drops.
 CapCompanion component_cap_companion(const Component *comp, double dt, bool trans, double v_prev, double v_trial);

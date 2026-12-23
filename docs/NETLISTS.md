@@ -82,6 +82,9 @@ Three-pin op-amps have internal supplies, so a supply drawn elsewhere on the she
 - `K1 L1 L2 -0.98` couples two windings with opposite dots. In the flyback lesson, secondary current is strongest while the switch is off, and the 500 µs startup still shows a large switch spike.
 - `X1 in out CRYSTAL 40 12.665147955m 20f 5p` sets the motional resistance, inductance and capacitance, then the holder capacitance.
 - `X1 a g k SCR VGT=0.7 IGT=10m IH=10m VF=1.2` lists the anode, gate and cathode. A TRIAC is `X1 mt2 g mt1 TRIAC` with the same options, and a DIAC is `X1 a b DIAC VBO=30 VF=2`. Every option can be left out. Without `VF` the part is ideal once it conducts. [Thyristors](DEVICE_MODELS.md#thyristors) describes the model.
+- `X1 a b ctl ANALOG_SWITCH VON=0.6 VOFF=0.4 RON=1 ROFF=1T` closes above 0.6 V on `ctl` and opens below 0.4 V. Every option can be left out. Without `VOFF` it opens at the level it closed at.
+- `X1 in out NOT_GATE TPD=10n` answers 10 ns after its input. Without `TPD` it answers at once. `X1 in out SCHMITT_INVERTER` takes the same option.
+- `X1 vcc gnd trig thresh out TIMER_555` is the timer block. [Switching levels](DEVICE_MODELS.md#switching-levels) gives the Schmitt levels.
 - `X1 mosi miso clk cs vcc 0 SHIFT_REGISTER` is an eight-bit register. It shifts on rising clock edges while `cs` is low, holds its data otherwise, and always drives its output.
 - Use an underscore for a space in a preset name, as in `C1 rail 0 X5R_soft`. [Capacitor and inductor options](DEVICE_MODELS.md#capacitors-and-inductors) lists the loss and saturation terms.
 
@@ -144,6 +147,7 @@ Add `--temp 50` to any trace to start at 50 °C, or `--no-ac-preview` after the 
 - Capacitors, inductors and transmission lines use the trapezoidal rule. It adds no damping of its own, so a high-Q tank rings as long as it should, and halving the step cuts the error to a quarter.
 - After an edge, that rule can make a current swing either side of the right value. The solver works out which parts would do so, and only those take one damped step.
 - Without `.option adaptive`, a sample is one step unless a voltage or current jumps inside it. Then the solver closes in on the jump with shorter steps.
+- Logic gates, driven switches and the 555 change state at the moment their input crosses its level, to within 1/100,000 of a sample. Steps also end where a pulse, square, triangle, sawtooth or PWL source turns a corner. This stops after 16 switchings in one sample, or 512 for gates with a delay, and does not happen with `.option fixed_step`. Parts then switch at the end of a step.
 - RLC and bipolar oscillators started with `.option zero_inductors` turn on `.option trapezoidal`. Real op-amps use that rule for their dominant pole when the step resolves the response and the output is within its slew and rail limits.
 
 ## Vendor subcircuits

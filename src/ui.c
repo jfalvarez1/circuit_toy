@@ -382,6 +382,8 @@ void ui_init(UIState *ui) {
     ADD_COMP(COMP_XOR_GATE, "XOR");
     ADD_COMP(COMP_XNOR_GATE, "XNOR");
     ADD_COMP(COMP_BUFFER, "Buffer");
+    ADD_COMP(COMP_SCHMITT_INV, "SchInv");
+    ADD_COMP(COMP_SCHMITT_BUF, "SchBuf");
 
     // === DIGITAL ICS SECTION (index 69) ===
     NEW_SECTION(PCAT_DIGITAL);
@@ -1806,7 +1808,7 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                 break;
             }
 
-            /* One panel for the seven gates that share props.logic_gate.
+            /* One panel for the ten gates that share props.logic_gate.
              *
              * They had none at all: a gate was whatever logic family component_create happened to
              * pick, and a 5 V gate could not be made a 3.3 V one. What defines a family is three
@@ -1818,7 +1820,10 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
             case COMP_NAND_GATE:
             case COMP_NOR_GATE:
             case COMP_XOR_GATE:
-            case COMP_XNOR_GATE: {
+            case COMP_XNOR_GATE:
+            case COMP_BUFFER:
+            case COMP_SCHMITT_INV:
+            case COMP_SCHMITT_BUF: {
                 bool ed_vh = input && input->editing_property && input->editing_prop_type == PROP_V_HIGH;
                 snprintf(buf, sizeof(buf), "%.3g V", selected->props.logic_gate.v_high);
                 draw_property_field(renderer, x + 10, prop_y, prop_w, "V high:", buf, ed_vh, edit_buf, cursor);
@@ -1837,17 +1842,30 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
 
                 bool ed_vt = input && input->editing_property && input->editing_prop_type == PROP_V_THRESHOLD;
                 snprintf(buf, sizeof(buf), "%.3g V", selected->props.logic_gate.v_threshold);
-                draw_property_field(renderer, x + 10, prop_y, prop_w, "Threshold:", buf, ed_vt, edit_buf, cursor);
+                bool schmitt = selected->type == COMP_SCHMITT_INV || selected->type == COMP_SCHMITT_BUF;
+                draw_property_field(renderer, x + 10, prop_y, prop_w, schmitt ? "Midpoint:" : "Threshold:",
+                                    buf, ed_vt, edit_buf, cursor);
                 (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
                 (*ui_prop_slot(ui)).prop_type = PROP_V_THRESHOLD;
                 ui->num_properties++;
                 prop_y += 18;
+                if (schmitt) {
+                    double half = SCHMITT_HYSTERESIS / 2 *
+                                  (selected->props.logic_gate.v_high - selected->props.logic_gate.v_low);
+                    SDL_SetRenderDrawColor(renderer, 0xff, 0xff, 0xff, 0xff);
+                    ui_draw_text(renderer, "Switches:", x + 10, prop_y + 2);
+                    snprintf(buf, sizeof(buf), "up at %.3g V, down at %.3g V", selected->props.logic_gate.v_threshold + half,
+                             selected->props.logic_gate.v_threshold - half);
+                    SDL_SetRenderDrawColor(renderer, 0x00, 0xd9, 0xff, 0xff);
+                    ui_draw_text(renderer, buf, x + 100, prop_y + 2);
+                    prop_y += 18;
+                }
 
-                bool ed_td = input && input->editing_property && input->editing_prop_type == PROP_DELAY;
-                format_engineering(selected->props.logic_gate.prop_delay, "s", buf, sizeof(buf));
-                draw_property_field(renderer, x + 10, prop_y, prop_w, "Prop delay:", buf, ed_td, edit_buf, cursor);
+                bool ed_ro = input && input->editing_property && input->editing_prop_type == PROP_R_SERIES;
+                format_engineering(selected->props.logic_gate.r_out, "Ohm", buf, sizeof(buf));
+                draw_property_field(renderer, x + 10, prop_y, prop_w, "R_out:", buf, ed_ro, edit_buf, cursor);
                 (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
-                (*ui_prop_slot(ui)).prop_type = PROP_DELAY;
+                (*ui_prop_slot(ui)).prop_type = PROP_R_SERIES;
                 ui->num_properties++;
                 prop_y += 18;
 
@@ -1861,28 +1879,35 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                 prop_y += 18;
 
                 if (!selected->props.logic_gate.ideal) {
-                    bool ed_ro = input && input->editing_property && input->editing_prop_type == PROP_R_SERIES;
-                    format_engineering(selected->props.logic_gate.r_out, "Ohm", buf, sizeof(buf));
-                    draw_property_field(renderer, x + 10, prop_y, prop_w, "R_out:", buf, ed_ro, edit_buf, cursor);
+                    bool ed_td = input && input->editing_property && input->editing_prop_type == PROP_DELAY;
+                    format_engineering(selected->props.logic_gate.prop_delay, "s", buf, sizeof(buf));
+                    draw_property_field(renderer, x + 10, prop_y, prop_w, "Prop delay:", buf, ed_td, edit_buf, cursor);
                     (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
-                    (*ui_prop_slot(ui)).prop_type = PROP_R_SERIES;
+                    (*ui_prop_slot(ui)).prop_type = PROP_DELAY;
                     ui->num_properties++;
                     prop_y += 18;
                 }
                 break;
             }
 
-            /* The analog switch had no rows at all, so its threshold and both resistances - every
-               number its stamp reads - could only be set by a template builder. Its v_off is NOT
-               here: the stamp has no hysteresis and never reads it, and a row for a number that
-               changes nothing would be a row that lies. Nor is "ideal": the stamp uses r_on
-               whatever that flag says. */
+            /* The analog switch had no rows at all, so its levels and both resistances - every
+               number its stamp reads - could only be set by a template builder. "Ideal" is not
+               here: the stamp uses r_on whatever that flag says. */
             case COMP_ANALOG_SWITCH: {
                 bool ed_th = input && input->editing_property && input->editing_prop_type == PROP_V_THRESHOLD;
                 format_engineering(selected->props.analog_switch.v_on, "V", buf, sizeof(buf));
                 draw_property_field(renderer, x + 10, prop_y, prop_w, "On above:", buf, ed_th, edit_buf, cursor);
                 (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
                 (*ui_prop_slot(ui)).prop_type = PROP_V_THRESHOLD;
+                ui->num_properties++;
+                prop_y += 18;
+
+                bool ed_vo = input && input->editing_property && input->editing_prop_type == PROP_V_OFF;
+                format_engineering(fmin(selected->props.analog_switch.v_off, selected->props.analog_switch.v_on),
+                                   "V", buf, sizeof(buf));
+                draw_property_field(renderer, x + 10, prop_y, prop_w, "Off below:", buf, ed_vo, edit_buf, cursor);
+                (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
+                (*ui_prop_slot(ui)).prop_type = PROP_V_OFF;
                 ui->num_properties++;
                 prop_y += 18;
 

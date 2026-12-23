@@ -234,6 +234,7 @@ typedef enum {
     PROP_R_COIL,                  // Coil resistance
 
     // Switch
+    PROP_V_OFF,                   // Control voltage it opens below
     PROP_R_ON,                    // On-state resistance
     PROP_R_OFF,                   // Off-state resistance
     PROP_SWITCH_STATE,            // Switch state (toggle)

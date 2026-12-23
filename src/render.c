@@ -1801,13 +1801,19 @@ void render_component(RenderContext *ctx, Component *comp) {
             break;
         }
 
-        // Tristate and Schmitt - use buffer with indicator
+        // Tristate and Schmitt
         case COMP_TRISTATE_BUF:
             render_buffer(ctx, comp->x, comp->y, comp->rotation);
             break;
         case COMP_SCHMITT_INV:
         case COMP_SCHMITT_BUF:
-            render_buffer(ctx, comp->x, comp->y, comp->rotation);
+            if (comp->type == COMP_SCHMITT_INV) render_not_gate(ctx, comp->x, comp->y, comp->rotation);
+            else render_buffer(ctx, comp->x, comp->y, comp->rotation);
+            /* The hysteresis loop */
+            render_draw_line_rotated(ctx, comp->x, comp->y, -17, 4, -8, 4, comp->rotation);
+            render_draw_line_rotated(ctx, comp->x, comp->y, -8, 4, -8, -4, comp->rotation);
+            render_draw_line_rotated(ctx, comp->x, comp->y, -13, 4, -13, -4, comp->rotation);
+            render_draw_line_rotated(ctx, comp->x, comp->y, -13, -4, -4, -4, comp->rotation);
             break;
 
         // Digital ICs - use D flip-flop style box with label

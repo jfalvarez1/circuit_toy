@@ -6,6 +6,7 @@
 #include <string.h>
 #include <stdio.h>
 #include <math.h>
+#include <float.h>
 #include <ctype.h>   /* toupper, in component_apply_part */
 #include "component.h"
 #include "logic.h"   /* logic_init_component, for the counter */
@@ -1401,7 +1402,7 @@ static const ComponentTypeInfo component_info[COMP_TYPE_COUNT] = {
         { .logic_gate = {
             .v_low = 0.0,
             .v_high = 5.0,
-            .v_threshold = 2.5,         // Will use hysteresis in simulation
+            .v_threshold = 2.25,        // Midway between the two levels, see SCHMITT_HYSTERESIS
             .r_out = 100.0,
             .prop_delay = 15e-9,
             .num_inputs = 1,
@@ -1417,7 +1418,7 @@ static const ComponentTypeInfo component_info[COMP_TYPE_COUNT] = {
         { .logic_gate = {
             .v_low = 0.0,
             .v_high = 5.0,
-            .v_threshold = 2.5,
+            .v_threshold = 2.25,
             .r_out = 100.0,
             .prop_delay = 15e-9,
             .num_inputs = 1,
@@ -2069,8 +2070,10 @@ const char *component_search_keywords(ComponentType type) {
         case COMP_CRYSTAL:         return "crystal xtal quartz";
         case COMP_FUSE:            return "fuse";
         case COMP_THERMISTOR:      return "thermistor temperature ntc";
-        case COMP_NOT_GATE: case COMP_AND_GATE: case COMP_OR_GATE: case COMP_NAND_GATE: case COMP_NOR_GATE: case COMP_XOR_GATE: case COMP_XNOR_GATE:
+        case COMP_NOT_GATE: case COMP_AND_GATE: case COMP_OR_GATE: case COMP_NAND_GATE: case COMP_NOR_GATE: case COMP_XOR_GATE: case COMP_XNOR_GATE: case COMP_BUFFER:
                                    return "logic gate digital";
+        case COMP_SCHMITT_INV: case COMP_SCHMITT_BUF:
+                                   return "logic gate digital schmitt trigger hysteresis 74hc14";
         case COMP_VOLTMETER: case COMP_AMMETER: case COMP_WATTMETER: return "meter measure";
         default:                   return "";
     }
@@ -4402,6 +4405,267 @@ bool component_thyristor_accept(Component *c, const Vector *solution, const int 
     return changed;
 }
 
+/* ===== Parts that switch ===== */
+static bool switches(const Component *c) {
+    switch (c->type) {
+        case COMP_ANALOG_SWITCH: return !c->props.analog_switch.manual;
+        case COMP_SPDT_DRIVEN: case COMP_DPDT_DRIVEN: case COMP_555_TIMER:
+        case COMP_NOT_GATE: case COMP_BUFFER: case COMP_SCHMITT_INV: case COMP_SCHMITT_BUF:
+        case COMP_AND_GATE: case COMP_NAND_GATE: case COMP_OR_GATE: case COMP_NOR_GATE:
+        case COMP_XOR_GATE: case COMP_XNOR_GATE: return true;
+        default: return false;
+    }
+}
+
+static double switch_delay(const Component *c) {
+    return component_is_logic_gate(c->type) && !c->props.logic_gate.ideal ? fmax(0, c->props.logic_gate.prop_delay) : 0;
+}
+
+/* What the inputs last asked for. The output is still to follow while a change is due. */
+static bool switch_aim(const Component *c) {
+    return c->switched != (c->switch_due > 0);
+}
+
+/* How far the inputs are past the level that decides the part, negative for off. A part with
+   hysteresis moves its level once it is on. A gate is on when its AND, OR or XOR is true, before any
+   inversion at the output. */
+static double switch_level(const Component *c, const double *v) {
+    switch (c->type) {
+        case COMP_ANALOG_SWITCH: {
+            double on = c->props.analog_switch.v_on, off = c->props.analog_switch.v_off;
+            return v[2] - (switch_aim(c) && off < on ? off : on);
+        }
+        case COMP_SPDT_DRIVEN: return v[3] - c->props.dpdt_driven.v_on;
+        case COMP_DPDT_DRIVEN: return v[6] - c->props.dpdt_driven.v_on;
+        case COMP_555_TIMER: {
+            /* Set below a third of the supply, reset above two thirds. Reset wins. */
+            double vcc = v[0] - v[1];
+            if (vcc < 0.5) vcc = c->props.timer_555.vcc;
+            double reset = 2 * vcc / 3 - (v[3] - v[1]);
+            return switch_aim(c) ? reset : fmin(vcc / 3 - (v[2] - v[1]), reset);
+        }
+        default: break;
+    }
+    double a = v[0] - c->props.logic_gate.v_threshold, b = v[1] - c->props.logic_gate.v_threshold;
+    switch (c->type) {
+        case COMP_SCHMITT_INV: case COMP_SCHMITT_BUF: {
+            double half = SCHMITT_HYSTERESIS / 2 * (c->props.logic_gate.v_high - c->props.logic_gate.v_low);
+            return a + (switch_aim(c) ? half : -half);
+        }
+        case COMP_AND_GATE: case COMP_NAND_GATE: return fmin(a, b);
+        case COMP_OR_GATE: case COMP_NOR_GATE: return fmax(a, b);
+        case COMP_XOR_GATE: case COMP_XNOR_GATE: {
+            double nearest = fmax(fmin(fabs(a), fabs(b)), DBL_MIN);
+            return (a >= 0) != (b >= 0) ? nearest : -nearest;
+        }
+        default: return a;
+    }
+}
+
+static double switch_level_at(const Component *c, const Vector *x, const int *map) {
+    double v[MAX_TERMINALS] = {0};
+    for (int k = 0; k < c->num_terminals && k < MAX_TERMINALS; k++) {
+        int node = c->node_ids[k];
+        if (map && node > 0) node = map[node];
+        if (x && node > 0) v[k] = vector_get(x, node - 1);
+    }
+    return switch_level(c, v);
+}
+
+/* The state to stamp. An operating point has no history, so there Newton decides as it goes. */
+static bool switch_on(const Component *c, const Vector *x, const int *n) {
+    if (g_stamp_prev_step) return g_stamp_read_only ? c->switched_solve : c->switched;
+    double v[MAX_TERMINALS] = {0};
+    for (int k = 0; k < c->num_terminals && k < MAX_TERMINALS; k++)
+        if (x && n[k] > 0) v[k] = vector_get(x, n[k] - 1);
+    return switch_level(c, v) >= 0;
+}
+
+void component_switch_move(Component *c, SwitchMove move) {
+    if (c->type == COMP_SUBCIRCUIT) {
+        Component *inner = NULL;
+        int n = component_subcircuit_instance(c, &inner);
+        for (int i = 0; i < n; i++) component_switch_move(&inner[i], move);
+        return;
+    }
+    switch (move) {
+        case SWITCH_OFF:
+            c->switched = c->switched_solve = c->switched_start = false;
+            c->switch_due = c->switch_due_start = 0;
+            break;
+        case SWITCH_BEGIN: c->switched_start = c->switched; c->switch_due_start = c->switch_due; break;
+        case SWITCH_RESTORE: c->switched = c->switched_start; c->switch_due = c->switch_due_start; break;
+        case SWITCH_ACCEPT: c->switched_solve = c->switched; break;
+    }
+}
+
+int component_switch_crossings(Component *c, const Vector *from, const Vector *to, const int *map, double *first) {
+    if (c->type == COMP_SUBCIRCUIT) {
+        Component *inner = NULL;
+        int n = component_subcircuit_instance(c, &inner), found = 0;
+        for (int i = 0; i < n; i++) found += component_switch_crossings(&inner[i], from, to, NULL, first);
+        return found;
+    }
+    if (!switches(c)) return 0;
+    double b = switch_level_at(c, to, map);
+    if ((b >= 0) == switch_aim(c)) return 0;
+    double a = switch_level_at(c, from, map);
+    *first = fmin(*first, (a >= 0) == (b >= 0) ? 0 : a / (a - b));
+    return 1;
+}
+
+bool component_switch_throw(Component *c, const Vector *solution, const int *map, bool one, double now) {
+    if (c->type == COMP_SUBCIRCUIT) {
+        Component *inner = NULL;
+        int n = component_subcircuit_instance(c, &inner);
+        bool thrown = false;
+        for (int i = 0; i < n && !(one && thrown); i++)
+            thrown |= component_switch_throw(&inner[i], solution, NULL, one, now);
+        return thrown;
+    }
+    if (!switches(c)) return false;
+    bool on = switch_level_at(c, solution, map) >= 0;
+    if (on == switch_aim(c)) return false;
+    double delay = now < 0 ? 0 : switch_delay(c);
+    if (delay > 0) c->switch_due = c->switch_due > 0 ? 0 : now + delay;
+    else {
+        c->switched = on;
+        c->switch_due = 0;
+    }
+    return true;
+}
+
+double component_switch_due(Component *c) {
+    double due = c->switch_due > 0 ? c->switch_due : INFINITY;
+    if (c->type == COMP_SUBCIRCUIT) {
+        Component *inner = NULL;
+        int n = component_subcircuit_instance(c, &inner);
+        for (int i = 0; i < n; i++) due = fmin(due, component_switch_due(&inner[i]));
+    }
+    return due;
+}
+
+bool component_switch_follow(Component *c, double now, double tol) {
+    bool any = false;
+    if (c->type == COMP_SUBCIRCUIT) {
+        Component *inner = NULL;
+        int n = component_subcircuit_instance(c, &inner);
+        for (int i = 0; i < n; i++) any |= component_switch_follow(&inner[i], now, tol);
+    }
+    if (!(c->switch_due > 0) || now < c->switch_due - .1 * tol) return any;
+    c->switched = !c->switched;
+    c->switch_due = 0;
+    return true;
+}
+
+/* ===== Corners of the sources ===== */
+typedef struct { double at; bool jump; } Corner;
+
+/* How long until the next place to stop, for a source `at` into its cycle. */
+static double corner_wait(double at, double period, const Corner *c, int corners, double tol) {
+    double next = INFINITY;
+    for (int k = 0; k < corners; k++)
+        for (int side = 0; side < (c[k].jump ? 2 : 1); side++) {
+            double wait = c[k].at + (!c[k].jump ? 0 : side ? .5 * tol : -tol) - at;
+            while (wait <= .1 * tol) wait += period;
+            next = fmin(next, wait);
+        }
+    return next;
+}
+
+double component_next_edge(Component *c, double now, double dt, double tol) {
+    double period = 0, shift = 0;
+    Corner at[4] = {0};
+    int n = 0;
+    switch (c->type) {
+        case COMP_SUBCIRCUIT: {
+            Component *inner = NULL;
+            double next = INFINITY;
+            n = component_subcircuit_instance(c, &inner);
+            for (int i = 0; i < n; i++) next = fmin(next, component_next_edge(&inner[i], now, dt, tol));
+            return next;
+        }
+        case COMP_SQUARE_WAVE: {
+            if (c->props.square_wave.amplitude == 0 || c->props.square_wave.frequency_sweep.enabled) break;
+            period = 1 / c->props.square_wave.frequency;
+            shift = c->props.square_wave.phase / 360 * period;
+            double high = c->props.square_wave.duty * period;
+            double rise = fmin(fmax(0, c->props.square_wave.rise_time), high * .5);
+            double fall = fmin(fmax(0, c->props.square_wave.fall_time), (period - high) * .5);
+            bool up = rise <= .5 * tol, down = fall <= .5 * tol;
+            at[n++] = (Corner){0, up};
+            if (!up) at[n++] = (Corner){rise, false};
+            at[n++] = (Corner){high, down};
+            if (!down) at[n++] = (Corner){high + fall, false};
+            break;
+        }
+        case COMP_CLOCK:
+            period = 1 / c->props.clock.frequency;
+            at[n++] = (Corner){0, true};
+            at[n++] = (Corner){c->props.clock.duty * period, true};
+            break;
+        case COMP_TRIANGLE_WAVE:
+            if (c->props.triangle_wave.frequency_sweep.enabled) break;
+            period = 1 / c->props.triangle_wave.frequency;
+            shift = c->props.triangle_wave.phase / 360 * period;
+            at[n++] = (Corner){0, false};
+            at[n++] = (Corner){.5 * period, false};
+            break;
+        case COMP_SAWTOOTH_WAVE:
+            if (c->props.sawtooth_wave.frequency_sweep.enabled) break;
+            period = 1 / c->props.sawtooth_wave.frequency;
+            shift = c->props.sawtooth_wave.phase / 360 * period;
+            at[n++] = (Corner){0, true};
+            break;
+        case COMP_PULSE_SOURCE: case COMP_PULSE_CURRENT: {
+            if (c->props.pulse_source.v_high == c->props.pulse_source.v_low) break;
+            period = c->props.pulse_source.period;
+            shift = -c->props.pulse_source.delay;
+            double rise = fmax(0, c->props.pulse_source.rise_time), fall = fmax(0, c->props.pulse_source.fall_time);
+            double width = c->props.pulse_source.pulse_width;
+            if (c->type == COMP_PULSE_CURRENT || c->props.pulse_source.spice_timing) width += rise;
+            else {
+                rise = fmin(rise, width * .5);
+                if (period > width) fall = fmin(fall, (period - width) * .5);
+            }
+            bool up = rise <= .5 * tol, down = fall <= .5 * tol;
+            at[n++] = (Corner){0, up};
+            if (!up) at[n++] = (Corner){rise, false};
+            at[n++] = (Corner){width, down};
+            if (!down) at[n++] = (Corner){width + fall, false};
+            /* Nothing before the delay is up but the first edge. */
+            if (now + shift < -.1 * tol) {
+                double wait = -(now + shift) - (up ? tol : 0);
+                return now + (wait > .1 * tol ? wait : wait + 1.5 * tol);
+            }
+            break;
+        }
+        case COMP_PWL_SOURCE: {
+            int points = c->props.pwl_source.num_points;
+            const double *t = c->props.pwl_source.times;
+            double cycle = 0, base = 0, next = INFINITY;
+            if (points > 1 && c->props.pwl_source.repeat) {
+                cycle = c->props.pwl_source.repeat_period > 0 ? c->props.pwl_source.repeat_period : t[points-1];
+                if (!(cycle > 4 * dt)) break;
+                base = floor(now / cycle) * cycle;
+            }
+            for (int turn = 0; turn < (cycle > 0 ? 2 : 1); turn++, base += cycle)
+                for (int k = 0; k < points; k++) {
+                    bool jump = (k + 1 < points && t[k+1] - t[k] <= .5 * tol) || (cycle > 0 && k == 0);
+                    for (int side = 0; side < (jump ? 2 : 1); side++) {
+                        double stop = base + t[k] + (!jump ? 0 : side ? .5 * tol : -tol);
+                        if (stop > now + .1 * tol) next = fmin(next, stop);
+                    }
+                }
+            return next;
+        }
+        default: break;
+    }
+    if (!n || !isfinite(period) || !(period > 4 * dt)) return INFINITY;
+    double t = fmod(now + shift, period);
+    return now + corner_wait(t < 0 ? t + period : t, period, at, n, tol);
+}
+
 /* A smooth incremental storage curve and its integral. A positive floor
    keeps the tangent positive even far beyond the useful operating range.
    Subtract angles with atan2 so a small ripple on a large DC bias keeps
@@ -4775,6 +5039,9 @@ int component_storage_jumped(Component *comp, const Vector *now, const Vector *p
     double rate[3] = {0}, noise[3] = {0};
     int n = storage_rates(comp, now, prev, map, nn, dt, rate, noise, s->feed, s->hold);
     int known = last_dt > 0 ? (before_dt > 0 ? s->known : s->known > 2 ? 2 : s->known) : 1;
+    /* A slope over an instant is no guide to a step a thousand times longer. */
+    if (last_dt < 1e-3 * dt) known = 1;
+    else if (before_dt < 1e-3 * last_dt && known > 2) known = 2;
     for (int i = 0; i < n; i++) {
         /* Carry the smooth stretch forward, by a parabola once three points are known. */
         const double *r = s->rate[i];
@@ -7193,9 +7460,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                the same thing as far as the circuit is concerned. */
             bool two_pole = comp->type == COMP_DPDT_DRIVEN;
             int ctl = two_pole ? n[6] : n[3];
-            double v_ctl = 0;
-            if (prev_solution && ctl > 0) v_ctl = vector_get(prev_solution, ctl - 1);
-            bool thrown = v_ctl >= comp->props.dpdt_driven.v_on;
+            bool thrown = switch_on(comp, prev_solution, n);
             comp->props.dpdt_driven.thrown = thrown;      /* so the symbol draws where it is */
 
             double r_on  = comp->props.dpdt_driven.ideal ? 1e-6 : comp->props.dpdt_driven.r_on;
@@ -7218,13 +7483,8 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
 
         case COMP_ANALOG_SWITCH: {
             // Analog switch: controlled by voltage on control terminal
-            double v_ctl = 0;
-            if (prev_solution && n[2] > 0) {
-                v_ctl = vector_get(prev_solution, n[2]-1);
-            }
-
             bool on = comp->props.analog_switch.manual ? comp->props.analog_switch.state
-                                                       : (v_ctl >= comp->props.analog_switch.v_on);
+                                                       : switch_on(comp, prev_solution, n);
             comp->props.analog_switch.state = on;   // so a manual click starts from the state it is in
             double R = on ? comp->props.analog_switch.r_on : comp->props.analog_switch.r_off;
             STAMP_CONDUCTANCE(n[0], n[1], conductance_of(R));
@@ -7287,135 +7547,22 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             break;
         }
 
-        case COMP_NOT_GATE:
-        case COMP_BUFFER:
-        case COMP_SCHMITT_INV:
-        case COMP_SCHMITT_BUF: {
-            // Single-input logic gate
-            double v_th = comp->props.logic_gate.v_threshold;
-            double v_low = comp->props.logic_gate.v_low;
-            double v_high = comp->props.logic_gate.v_high;
-            double r_out = comp->props.logic_gate.r_out;
+        case COMP_NOT_GATE: case COMP_SCHMITT_INV: case COMP_BUFFER: case COMP_SCHMITT_BUF:
+        case COMP_AND_GATE: case COMP_NAND_GATE: case COMP_OR_GATE: case COMP_NOR_GATE:
+        case COMP_XOR_GATE: case COMP_XNOR_GATE: {
+            bool high = switch_on(comp, prev_solution, n);
+            if (comp->type == COMP_NOT_GATE || comp->type == COMP_SCHMITT_INV || comp->type == COMP_NAND_GATE ||
+                comp->type == COMP_NOR_GATE || comp->type == COMP_XNOR_GATE) high = !high;
+            double V_out = high ? comp->props.logic_gate.v_high : comp->props.logic_gate.v_low;
+            double G = conductance_of(comp->props.logic_gate.r_out);
 
-            double v_in = 0;
-            if (prev_solution && n[0] > 0) {
-                v_in = vector_get(prev_solution, n[0]-1);
-            }
-
-            bool input_high = v_in >= v_th;
-            bool output_high;
-
-            if (comp->type == COMP_NOT_GATE || comp->type == COMP_SCHMITT_INV) {
-                output_high = !input_high;
-            } else {
-                output_high = input_high;
-            }
-
-            double V_out = output_high ? v_high : v_low;
-            double G = 1.0 / r_out;
-
-            // High-impedance input
-            if (n[0] > 0) matrix_add(A, n[0]-1, n[0]-1, 1e-12);
-
-            // Output as voltage source with resistance
-            if (n[1] > 0) {
-                matrix_add(A, n[1]-1, n[1]-1, G);
-                vector_add(b, n[1]-1, G * V_out);
-            }
-            break;
-        }
-
-        case COMP_AND_GATE:
-        case COMP_NAND_GATE: {
-            double v_th = comp->props.logic_gate.v_threshold;
-            double v_low = comp->props.logic_gate.v_low;
-            double v_high = comp->props.logic_gate.v_high;
-            double r_out = comp->props.logic_gate.r_out;
-
-            double v_a = 0, v_b = 0;
-            if (prev_solution) {
-                if (n[0] > 0) v_a = vector_get(prev_solution, n[0]-1);
-                if (n[1] > 0) v_b = vector_get(prev_solution, n[1]-1);
-            }
-
-            bool a_high = v_a >= v_th;
-            bool b_high = v_b >= v_th;
-            bool result = a_high && b_high;
-            if (comp->type == COMP_NAND_GATE) result = !result;
-
-            double V_out = result ? v_high : v_low;
-            double G = 1.0 / r_out;
-
-            // High-impedance inputs
-            if (n[0] > 0) matrix_add(A, n[0]-1, n[0]-1, 1e-12);
-            if (n[1] > 0) matrix_add(A, n[1]-1, n[1]-1, 1e-12);
-
-            // Output
-            if (n[2] > 0) {
-                matrix_add(A, n[2]-1, n[2]-1, G);
-                vector_add(b, n[2]-1, G * V_out);
-            }
-            break;
-        }
-
-        case COMP_OR_GATE:
-        case COMP_NOR_GATE: {
-            double v_th = comp->props.logic_gate.v_threshold;
-            double v_low = comp->props.logic_gate.v_low;
-            double v_high = comp->props.logic_gate.v_high;
-            double r_out = comp->props.logic_gate.r_out;
-
-            double v_a = 0, v_b = 0;
-            if (prev_solution) {
-                if (n[0] > 0) v_a = vector_get(prev_solution, n[0]-1);
-                if (n[1] > 0) v_b = vector_get(prev_solution, n[1]-1);
-            }
-
-            bool a_high = v_a >= v_th;
-            bool b_high = v_b >= v_th;
-            bool result = a_high || b_high;
-            if (comp->type == COMP_NOR_GATE) result = !result;
-
-            double V_out = result ? v_high : v_low;
-            double G = 1.0 / r_out;
-
-            if (n[0] > 0) matrix_add(A, n[0]-1, n[0]-1, 1e-12);
-            if (n[1] > 0) matrix_add(A, n[1]-1, n[1]-1, 1e-12);
-
-            if (n[2] > 0) {
-                matrix_add(A, n[2]-1, n[2]-1, G);
-                vector_add(b, n[2]-1, G * V_out);
-            }
-            break;
-        }
-
-        case COMP_XOR_GATE:
-        case COMP_XNOR_GATE: {
-            double v_th = comp->props.logic_gate.v_threshold;
-            double v_low = comp->props.logic_gate.v_low;
-            double v_high = comp->props.logic_gate.v_high;
-            double r_out = comp->props.logic_gate.r_out;
-
-            double v_a = 0, v_b = 0;
-            if (prev_solution) {
-                if (n[0] > 0) v_a = vector_get(prev_solution, n[0]-1);
-                if (n[1] > 0) v_b = vector_get(prev_solution, n[1]-1);
-            }
-
-            bool a_high = v_a >= v_th;
-            bool b_high = v_b >= v_th;
-            bool result = a_high != b_high;  // XOR
-            if (comp->type == COMP_XNOR_GATE) result = !result;
-
-            double V_out = result ? v_high : v_low;
-            double G = 1.0 / r_out;
-
-            if (n[0] > 0) matrix_add(A, n[0]-1, n[0]-1, 1e-12);
-            if (n[1] > 0) matrix_add(A, n[1]-1, n[1]-1, 1e-12);
-
-            if (n[2] > 0) {
-                matrix_add(A, n[2]-1, n[2]-1, G);
-                vector_add(b, n[2]-1, G * V_out);
+            // High-impedance inputs, then the output as a voltage source with resistance
+            int out = comp->num_terminals - 1;
+            for (int k = 0; k < out; k++)
+                if (n[k] > 0) matrix_add(A, n[k]-1, n[k]-1, 1e-12);
+            if (n[out] > 0) {
+                matrix_add(A, n[out]-1, n[out]-1, G);
+                vector_add(b, n[out]-1, G * V_out);
             }
             break;
         }
@@ -7594,36 +7741,17 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             double G_out = 1.0 / r_out;
             double G_in = 1e-7;  // High impedance inputs (10M)
 
-            // Get voltages from solution vector (for state update)
-            double v_vcc = 0, v_gnd = 0, v_trig = 0, v_thresh = 0;
+            double v_vcc = 0, v_gnd = 0;
             if (prev_solution) {
                 if (n[0] > 0) v_vcc = vector_get(prev_solution, n[0] - 1);
                 if (n[1] > 0) v_gnd = vector_get(prev_solution, n[1] - 1);
-                if (n[2] > 0) v_trig = vector_get(prev_solution, n[2] - 1);
-                if (n[3] > 0) v_thresh = vector_get(prev_solution, n[3] - 1);
             }
 
             // Calculate supply voltage relative to GND
             double vcc = v_vcc - v_gnd;
             if (vcc < 0.5) vcc = comp->props.timer_555.vcc;  // Fallback
 
-            // 555 internal comparator thresholds
-            double v_trig_thresh = vcc / 3.0;    // Trigger threshold (1/3 VCC)
-            double v_upper_thresh = 2.0 * vcc / 3.0;  // Upper threshold (2/3 VCC)
-
-            // Relative voltages (referenced to GND)
-            double v_trig_rel = v_trig - v_gnd;
-            double v_thresh_rel = v_thresh - v_gnd;
-
-            // Update internal flip-flop state based on comparators
-            // TRIGGER < 1/3 VCC: SET output HIGH
-            // THRESHOLD > 2/3 VCC: RESET output LOW
-            if (v_trig_rel < v_trig_thresh) {
-                comp->props.timer_555.output = true;  // SET
-            }
-            if (v_thresh_rel > v_upper_thresh) {
-                comp->props.timer_555.output = false;  // RESET
-            }
+            comp->props.timer_555.output = switch_on(comp, prev_solution, n);
 
             // Output voltage based on flip-flop state
             double v_out = comp->props.timer_555.output ? (vcc - 0.3 + v_gnd) : (0.1 + v_gnd);

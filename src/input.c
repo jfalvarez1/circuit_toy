@@ -2302,7 +2302,7 @@ bool input_apply_property_edit(InputState *input, Component *comp) {
             break;
 
         /* The logic family, in the only three numbers that define it: what a 1 is, what a 0 is,
-           and where the input decides between them. Seven gate types share props.logic_gate and
+           and where the input decides between them. Ten gate types share props.logic_gate and
            not one of them offered a single row - a 5 V gate could not be made a 3.3 V gate. */
         case PROP_V_THRESHOLD:
             if (component_is_logic_gate(comp->type)) {
@@ -2313,6 +2313,13 @@ bool input_apply_property_edit(InputState *input, Component *comp) {
                 applied = true;
             } else if (comp->type == COMP_ANALOG_SWITCH && value > 0 && value <= 1000) {
                 comp->props.analog_switch.v_on = value;    /* where it closes */
+                applied = true;
+            }
+            break;
+
+        case PROP_V_OFF:
+            if (comp->type == COMP_ANALOG_SWITCH && value > 0 && value <= 1000) {
+                comp->props.analog_switch.v_off = value;   /* where it opens, at or below the level above */
                 applied = true;
             }
             break;
