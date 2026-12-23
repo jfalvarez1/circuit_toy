@@ -1,0 +1,153 @@
+# Building and testing
+
+[Build](#build) · [Run the tests](#run-the-tests) · [Suites](#suites) · [Script the app](#script-the-app) · [Source layout](#source-layout)
+
+## Build
+
+You need Meson 0.60 or newer, Ninja, a C11 compiler (MSVC, GCC or Clang) and SDL2. If SDL2 is missing, Meson builds the copy in `subprojects/`.
+
+```bash
+git clone https://github.com/jfalvarez1/circuit_toy.git
+cd circuit_toy
+meson setup build
+meson compile -C build
+```
+
+| System | Install first | Run |
+|---|---|---|
+| Windows x64 | Visual Studio Build Tools, Meson, Ninja | `./build/circuit-playground.exe` |
+| Ubuntu or Debian | `sudo apt-get install meson ninja-build libsdl2-dev` | `./build/circuit-playground` |
+| macOS | `brew install meson ninja sdl2` | `./build/circuit-playground` |
+
+CI builds and tests Windows only. The release is a static build, so it needs no Visual C++ runtime.
+
+## Run the tests
+
+```bash
+bash tools/run_audits.sh                # everything CI runs
+bash tools/run_audits.sh build-static   # the same against another build folder
+```
+
+The image checks need `pip install pillow numpy`. On a machine without a display, set `SDL_VIDEODRIVER=dummy`. Suites run side by side, and CI splits them across four jobs with `AUDIT_SHARD`.
+
+You can also run one suite at a time. `template_smoke` tests the simulator without a window, and `circuit-playground` tests the interface.
+
+```bash
+build/tools/template_smoke.exe --probe-test
+build/tools/template_smoke.exe --probe-test --only Pierce     # one circuit
+build/tools/template_smoke.exe --probe-test --probe-dt 1e-6   # a forced time step
+```
+
+If a value only matches at one time step, the step is producing the answer. `--probe-dt` is the quick way to find out.
+
+## Suites
+
+### Circuits (`template_smoke`)
+
+| Option | Checks |
+|---|---|
+| none, or `--verbose` | Every template solves at DC and runs without errors. `--verbose` adds bias voltages |
+| `--probe-test` | Template outputs against hand calculations |
+| `--demo-test` | Every template shows the behavior it is named for |
+| `--class-test` | Each circuit is static, periodic, one-shot or stepped, and stays that way at a finer step |
+| `--osc-test` | Oscillators oscillate |
+| `--knob-test` | Templates still converge with every value halved and doubled |
+| `--switch-test` | Every switch in both positions |
+| `--std-test` | Bus voltages against ERCOT, NERC, ANSI C84.1 and NEC limits |
+| `--ee-test` | Values shared with the EE Review course |
+| `--tesla-test` | Spark-gap firing, ring frequency and tuning |
+| `--burn-test` | No template runs a resistor or LED over its rating |
+| `--gallery-test` | Circuits loaded one after another into the same canvas |
+
+### Devices and solver (`template_smoke`)
+
+| Option | Checks |
+|---|---|
+| `--part-test` | Named parts at their data sheet conditions |
+| `--op-test` | Operating points shown in **Properties** |
+| `--netlist-test` | Netlist parsing and device options |
+| `--dvdt-test` | Stored charge against `C dv/dt` worked out outside the solver |
+| `--flow-test`, `--direction-test` | Current balances at every node, and passive parts never generate power |
+| `--restamp-test` | Reading a current does not change the circuit |
+| `--param-test` | Spark gap, line and transformer limits, and scope presets |
+| `--thermal-test`, `--battery-test` | Overload damage, battery packs and sag |
+| `--xtal-test`, `--ic-test`, `--line-test` | Crystal impedance, pre-charged capacitors and transmission line delay |
+| `--sub-test`, `--spice-test` | Subcircuit blocks and `.SUBCKT` import |
+| `--sketch-test`, `--mcu-test` | The Arduino-style interpreter and the programmable block |
+| `--pair-test` | Two circuits on one sheet do not affect each other |
+
+### Scope, drawing and files
+
+| Command | Checks |
+|---|---|
+| `template_smoke --meas-test`, `--fft-test` | Measurements and spectra against known signals |
+| `template_smoke --scope-test`, `--span-test`, `--view-test` | Time base, visible traces and clickable switches |
+| `template_smoke --geom-test`, `--wire-test`, `--label-test` | Wiring, crossings and probe names |
+| `template_smoke --undo-test`, `--parts-file-test` | Undo on every template, and every part type through both file formats |
+| `circuit-playground --layout-test` | No overlapping controls |
+| `circuit-playground --flowdir-test` | Current arrows with slow reversals, fast AC, DC bias and ripple |
+| `circuit-playground --autoset-test`, `--trig-test`, `--bounce-test` | Autoset, triggering and a steady trace |
+| `circuit-playground --place-test`, `--prop-test`, `--value-sweep` | Placing circuits and editing every property |
+| `python tools/svg_audit.py` | SVG exports are valid. `--app EXE --output DIR` checks the desktop export |
+| `python tools/gallery_outputs.py EXE --output FILE` | Every circuit draws a visible trace in a fresh window |
+| `python tools/fit_thermal.py FILE` | Not a test: [fits a thermal resistance and time constant](DEVICE_MODELS.md#fit-a-package) to a measurement |
+
+`--dvdt-test` exists because current-balance checks cannot see a wrong sign in a device's charge: the reported current comes from the same equations, so it always agrees with itself.
+
+### The app itself
+
+These launch the real program, press things and look at the result.
+
+```bash
+python tools/gui_smoke.py --quick        # 12 circuits. Leave out --quick for all of them
+python tools/gui_smoke.py --only Pierce  # match by name. Add --keep to keep the screenshots
+python tools/undo_gui.py build/circuit-playground.exe
+python tools/keys_gui.py build/circuit-playground.exe
+python tools/trace_stability.py build/circuit-playground.exe
+python tools/edge_gui.py build/circuit-playground.exe
+```
+
+`gui_smoke.py` checks that a schematic and a trace are drawn, then clicks zoom, fit, pan and a breaker.
+
+### Debugging a circuit
+
+```bash
+build/tools/template_smoke.exe --nodes "Wien"        # node numbers for one template
+build/tools/template_smoke.exe --trace "87 " 0.3     # each node's range over a run
+build/tools/template_smoke.exe --response "RC BP"    # amplitude against frequency
+NEWTON_TRACE=1 build/tools/template_smoke.exe --netlist-solve x.cir   # each solver pass
+```
+
+[Command-line traces](NETLISTS.md#command-line-traces) covers the netlist commands. [TEST_PLAN.md](../TEST_PLAN.md) is the manual test plan and [TEMPLATE_AUDIT.md](../TEMPLATE_AUDIT.md) has the hand calculations for each template.
+
+## Script the app
+
+```bash
+build/circuit-playground.exe --template Tesla --size 1400x900 --frame 300 --shot out.bmp --exit
+build/circuit-playground.exe --template LP --record frames 48 3 --exit      # 48 frames, one in every 3
+build/circuit-playground.exe --template LP --click 867,22,40 --shot z.bmp --exit
+build/circuit-playground.exe --template LP --drag 600,500,900,560,50 --shot p.bmp --exit
+build/circuit-playground.exe --keys "^mosfet|" 24 8 --record DIR 48 3 --exit
+build/circuit-playground.exe --help
+```
+
+- `--template` accepts a full name, a short name or any unique part of one. No match, or more than one, is an error with exit code 2.
+- In `--keys`, `^` opens search, `|` is Enter, `~z` is Ctrl+Z, `#` is Delete and `%` is Escape.
+- `--state-out FILE` writes the parts, wires, probes, tool, undo depth and scope settings as JSON.
+- `--shot` and `--record` advance by fixed steps instead of the clock, so the same command draws the same picture.
+- `tools/make_media.py` uses these options to produce the screenshots in this repository.
+
+## Source layout
+
+| Path | Contents |
+|---|---|
+| `src/simulation.c`, `src/matrix.c` | Solver and time stepping |
+| `src/component.c`, `src/logic.c` | Device models and logic parts |
+| `src/netlist.c`, `src/spice.c` | Netlist reader and `.SUBCKT` import |
+| `src/circuits.c` | Built-in circuits |
+| `src/analysis.c` | Bode plots and Monte Carlo |
+| `src/ui.c`, `src/input.c`, `src/render.c` | Interface, input and drawing |
+| `src/render_svg.c` | SVG export |
+| `src/file_io.c`, `src/settings.c` | Saved circuits and preferences |
+| `tools/` | Test runners and media scripts |
+| `include/` | Headers |

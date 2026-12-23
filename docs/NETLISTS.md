@@ -1,0 +1,155 @@
+# Netlists
+
+Circuit Playground opens SPICE-style netlists with one part per line. This page covers the part syntax, the solver options and the command-line traces.
+
+[Open a netlist](#open-a-netlist) · [Capture settings](#capture-settings) · [Part syntax](#part-syntax) · [Warnings](#warnings) · [Command-line traces](#command-line-traces) · [How the solver steps](#how-the-solver-steps) · [Vendor subcircuits](#vendor-subcircuits)
+
+## Open a netlist
+
+```powershell
+./build/circuit-playground.exe --netlist examples/ee-review/01.01-loaded.cir
+```
+
+The [four example files](../examples/ee-review) cover source loading, a jumper and phase lag. For the EE Review course circuits, see the [import guide](EE_DIRECT.md), the [32 lab experiments](EE_LABS.md) and the [18 companion experiments](EE_EXAMPLES.md).
+
+A file with a `.scope` line opens paused after the capture. Press **Run** to continue or **Reset** to start again.
+
+## Capture settings
+
+| Line or switch | Effect |
+|---|---|
+| `.scope 10u steps=100000 collector` | Captures 10 µs of the node `collector` at 100 ps per sample. Use 400 to 100,000 steps. Without a count it starts at 16,000 and can increase to resolve short pulse edges |
+| `.option adaptive` | Takes smaller internal steps at edges and where the waveform bends. On by default for netlists with `PULSE` or `PWL` and a reactive or semiconductor part |
+| `.option fixed_step` | Takes one step per sample, with the original start-of-step source timing |
+| `.option zero_inductors` | Starts an LC circuit from zero inductor current |
+| `.option electrical_only` | Turns off self-heating and hides the heat columns |
+| `--scope "5m steps=20000 in out"` | Overrides the `.scope` line |
+| `--no-ac-preview` | Runs the transient without the preview tone described below |
+| `--external-mos-caps` | Leaves out the built-in gate capacitance of every non-ideal MOSFET |
+
+**AC sources in a transient.** A source with only an AC magnitude plays a 60 Hz preview tone. With `--no-ac-preview`, a line such as `VIN in 0 DC 2 AC 1m` holds at 2 V and the 1 mV applies only to the AC sweep. `SIN` and `PULSE` waveforms play either way.
+
+## Part syntax
+
+### Diodes
+
+- `D1 a k DIODE IS=2.52n N=1.752 CJO=4p VJ=1 M=0.4 TT=20n` sets the junction current, depletion capacitance and forward transit time. `TT=0` turns off diffusion charge.
+- The `1N4148` preset uses those values. They come from a [published model example](https://leda.elfak.ni.ac.rs/education/PEK_Elektronika/literatura/predavanja%20EKS/2019-20/05/LTSpice%20-%20uputstvo.pdf#page=7), with an assumed 1 V junction potential. Series resistance and reverse breakdown are not modeled.
+- `D1 0 out VARACTOR CJO=50p VJ=0.75 M=0.5` is a tunable diode. Its reverse-bias capacitance is `CJO / (1 + Vreverse / VJ)^M`, so this one falls from 50 pF at 0 V to 25 pF at 2.25 V. Read **Last C** in **Properties** after a run.
+
+### Bipolar transistors
+
+| Parameter | Example | Meaning |
+|---|---|---|
+| `VAF` | `Q1 c b e EM_2N3904 VAF=100` | Forward Early voltage in volts |
+| `IKF`, `IKR` | `Q1 c b e EM_NPN IKF=50m IKR=0.5m` | Forward and reverse [high-current gain roll-off](https://www.mathworks.com/help/simscape-electrical/ref/spicenpn.html). Leave either out to keep that direction unchanged |
+| `PMAX` | `Q1 c b e NPN PMAX=5` | Power rating at 25 °C in watts, derated linearly to zero at 150 °C |
+
+- `2N3904` and `2N3906` follow the typical data sheet curves. [Device models](DEVICE_MODELS.md#bipolar-transistors) lists their limits.
+- `EM_NPN`, `EM_PNP`, `EM_2N3904` and `EM_2N3906` are the simplified models from the EE Review course. They use its fixed 25.852 mV thermal voltage, so choose another model for a temperature sweep.
+
+### MOSFETs
+
+Give the gate capacitance as a geometry or as lumped values, not both. The body connects to the source.
+
+| Form | Meaning |
+|---|---|
+| `M1 d g s NMOS W=1m L=1u TOX=20n CGSO=100p CGDO=200p` | Gate geometry: oxide thickness in metres and overlaps in F/m |
+| `M1 d g s NMOS CGS=800p CGD=50p CDS=200p` | Fixed terminal capacitances. `CGS` and `CGD` go together. `CDS` can be used alone |
+| `M1 d g s NMOS CGS=800p CGD=40p CGD0=400p VGD=2` | Gate-drain capacitance that falls with reverse bias `v`: `CGD + (CGD0 - CGD)/(1 + v/VGD)^2`. It stays at `CGD0` in forward bias |
+| `M1 d g s NMOS CDS=30p CDS0=180p VDS=2` | The same curve for drain-source capacitance. From 0 to 8 V this one holds 480 pC. Leave out the part already counted in `CGD` |
+| `M1 d g 0 IRF540N RTH=2 CTH=.001 RTH2=10 CTH2=.2` | [Self-heating network](DEVICE_MODELS.md#mosfet-self-heating) of one to four stages |
+
+- `POWER_NMOS` and `POWER_PMOS` are generic switches with an assumed width that sets the on-resistance. Their **Gate C** switch defaults to **External only**. For real gate charge, choose a named device.
+- Other non-ideal MOSFETs default to **Include model**. Choose **External only** if the schematic already supplies all the gate capacitance. Capacitors you placed stay either way.
+- Polarities reverse for PMOS.
+
+### Op-amps
+
+| Form | Meaning |
+|---|---|
+| `X1 in out out LM741` | Named part. Pins are non-inverting input, inverting input, output |
+| `X2 plus minus out REAL_OPAMP 100k 0.05` | Gain-bandwidth in Hz and slew rate in V/µs |
+| `X2 plus minus out REAL_OPAMP 100k 0.05 ROUT=100` | Adds 100 Ω of output resistance |
+| `XU1 in fb out REAL_OPAMP ISLEW=10u CCOMP=200p` | Slew limit from a charging current and a capacitance, here 0.05 V/µs |
+| `X3 in out out REAL_OPAMP ROUT=75 ISOURCE=10m ISINK=6m` | Output current limits. Into 500 Ω this follower stops at +5 V and −3 V. Use a positive `ROUT` with these |
+
+Three-pin op-amps have internal supplies, so a supply drawn elsewhere on the sheet cannot measure their power. The generic current limits have no thermal foldback and do not change with supply voltage. [Named op-amps](DEVICE_MODELS.md#named-op-amps) covers the remaining options.
+
+### Other parts
+
+- `K1 L1 L2 -0.98` couples two windings with opposite dots. In the flyback lesson, secondary current is strongest while the switch is off, and the 500 µs startup still shows a large switch spike.
+- `X1 in out CRYSTAL 40 12.665147955m 20f 5p` sets the motional resistance, inductance and capacitance, then the holder capacitance.
+- `X1 mosi miso clk cs vcc 0 SHIFT_REGISTER` is an eight-bit register. It shifts on rising clock edges while `cs` is low, holds its data otherwise, and always drives its output.
+- Use an underscore for a space in a preset name, as in `C1 rail 0 X5R_soft`. [Capacitor and inductor options](DEVICE_MODELS.md#capacitors-and-inductors) lists the loss and saturation terms.
+
+## Warnings
+
+Hover over **More** in the status bar to read a long warning in full. Deselect all parts to see probe ranges and warnings in **Properties**.
+
+| Warning | What to do |
+|---|---|
+| **BJT OVERLOAD** | DC or mean power is above the rating. Check the bias and the device choice |
+| **BJT DISSIPATION** | Reports up to two of the largest readings for parts with no known rating. It does not mean the part is safe |
+| Base current named in either report | More than half the power comes from the base path. Look for a low-resistance path through a forward-biased base junction, especially with the collector close to the emitter voltage |
+| A pulse edge spans fewer than four samples | A peak could be missed. Increase `steps` or shorten the capture, then repeat with a finer step |
+| Steps reached the iteration limit | Shorten the capture or add steps, and check whether the result changes |
+| Overlapping steps in a complementary switch | A PMOS and the NMOS below it conducted together. Check the gate timing and pin order |
+
+The importer also flags parallel voltage sources, open inductor ends, low-resistance shunts across coils or crystals, passive networks with no drive, current sinks with no DC path, unused op-amp supply rails, and a high-side PMOS wired with its drain on the upper rail.
+
+**What counts as BJT heat.** Power lost in the base and collector resistances, the junctions and the collector current. Charging a junction moves energy without dissipating it, so on a fast edge only the loss in those resistances counts. Capture summaries give the highest sampled value and the time-weighted mean. One peak cannot tell you whether a pulse is within a device's safe operating area.
+
+## Command-line traces
+
+`template_smoke` runs a netlist without a window and prints numbers.
+
+| Command | Output |
+|---|---|
+| `--netlist-solve x.cir` | DC operating point and residual |
+| `--netlist-trace x.cir 60e-9 20` | Transient waveform, peak and overshoot |
+| `--netlist-trace-dense x.cir 0.005 400` | Adds winding, source, resistor, BJT and MOSFET currents, averaged over each interval |
+| `--netlist-trace-steps x.cir 2.2e-6 550` | Every accepted step, including the first one after zero |
+| `--netlist-ac x.cir 0.1 10 10000` | AC phasors at the listed frequencies |
+| `--netlist-bode x.cir 100 5e6 31 out 0.001` | Midband gain, both −3 dB corners and phase |
+| `--netlist-noise x.cir out 100 1000` | Resistor noise in V/√Hz at 100 Hz and 1 kHz |
+
+Add `--temp 50` to any trace to start at 50 °C, or `--no-ac-preview` after the sample count.
+
+### Trace columns
+
+| Column | Meaning |
+|---|---|
+| `ic(Q1)`, `ib(Q1)`, `id(M1)`, `ig(M1)` | Terminal current. Positive current enters the named terminal |
+| `p(Q1)` | Signed terminal power, including energy stored in or returned by the device |
+| `heat(Q1)`, `heat(D1)`, `heat(C1)`, `heat(L1)` | Power lost as heat, in watts |
+| `heat(X1)`, `tj(X1)` | Heat and junction temperature in °C for self-heating MOSFETs and the LM741 |
+| `flux(L1)`, `im(L1)`, `hyst(L1)` | Flux linkage, magnetizing current and hysteresis loss |
+
+- Power, heat and temperature are values at the end of each interval.
+- Use `heat`, not `p`, for dissipation. From an uncharged start with ideal sources, the first `p` sample grows as the step shrinks.
+- In `--netlist-trace-steps` the last argument counts groups of 40 samples and the spacing varies. To get charge, multiply each current by its own step.
+- Above 50,000 intervals the dense trace skips rows. The step trace never does.
+- The peak and minimum in the summary include intermediate steps in every mode.
+- The summary prints `no step` if the net change is at most 1% of the excursion or 1 nV, and `unsettled` if the last tenth moves by more than 2% of the net change. Rising overshoot is measured from the maximum and falling overshoot from the minimum.
+
+## How the solver steps
+
+- The scope keeps an even sample interval of 10 ps or more. The solver can refine inside it down to 0.1 ps, up to 4096 internal steps per interval.
+- `--state-out` reports `integration_steps`, `step_retries` and `accuracy_limited_steps`. A paused capture also reports each probe's `step_min` and `step_max` over all accepted steps.
+- A paused capture keeps every sample for measurements, Autoset and triggering. On long traces the drawing keeps each channel's highs and lows aligned in time.
+- Rise and fall times use the first complete 10–90% or 90–10% transition. The frequency readout can ignore one long startup gap if at least four later periods agree.
+- RLC and bipolar oscillators started with `.option zero_inductors` use trapezoidal integration, which damps them less. Real op-amps use it for their dominant pole when the step resolves the response and the output is within its slew and rail limits.
+
+## Vendor subcircuits
+
+Manufacturers publish parts as SPICE subcircuits. Click **SPICE** on the toolbar to import a file, or use the command line:
+
+```powershell
+./build/circuit-playground.exe --import-spice GRM188R71H104.cir
+```
+
+Each `.SUBCKT` appears in the **Circuits** tab as a block you can place.
+
+- **Supported:** R, L and C, `X` calls to other subcircuits in the same file, `+` continuation lines, `*` and `;` comments, and value suffixes. As in SPICE, `M` is milli and `MEG` is mega.
+- **Not supported:** `.MODEL` cards, semiconductors, `.PARAM` expressions and parameterized subcircuits. The import summary names every line it skipped.

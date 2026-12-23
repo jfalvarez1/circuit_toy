@@ -1,6 +1,6 @@
 # Circuit Toy schematics
 
-Open any of the 211 vector drawings below. In the [Windows app](../README.md), choose **Circuits** and look for the same name to run it. A labeled test point marks where the scope connects. The drawing includes the circuit notes and component values. [The recordings](../README.md#gallery) show the live outputs.
+Open any of the 211 vector drawings below. In the [Windows app](../README.md), choose **Circuits** and look for the same name to run it. A labeled test point marks where the scope connects. The drawing includes the circuit notes and component values. [The recordings](CIRCUITS.md#screenshots) show the live outputs.
 
 **Start here** · [RC low pass](schematics/001-rc-low-pass.svg) · [Wien oscillator](schematics/033-wien-oscillator.svg) · [Tesla coil](schematics/061-tesla-coil.svg) · [Three-phase Y](schematics/073-3-phase-y-balanced.svg) · [SPI lines](schematics/105-spi-lines.svg)
 

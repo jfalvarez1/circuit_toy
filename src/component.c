@@ -2078,12 +2078,12 @@ const char *component_search_keywords(ComponentType type) {
 
 
 /* ======================= Named part models =======================
-   Compact fits to the data sheet conditions in README. The fitted
+   Compact fits to the data sheets in docs/DEVICE_MODELS.md. The fitted
    parameters are estimates, not guaranteed manufacturing limits. */
 
 /* The W=L=1 um dimensions below normalize the fitted channel gain.
    They do not describe the active gate area. Use the typical 1 MHz
-   off-state capacitances at |Vds|=25 V (data sheets in README). */
+   off-state capacitances at |Vds|=25 V (sources in docs/DEVICE_MODELS.md). */
 static void mos_caps_pf(Component *c, double ciss, double coss, double crss) {
     c->props.mosfet.fixed_gate_caps = true;
     c->props.mosfet.cgs = (ciss - crss) * 1e-12;

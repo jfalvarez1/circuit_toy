@@ -1,0 +1,307 @@
+# Device models
+
+What each part simulates, where its numbers come from and where the model stops being accurate.
+
+[Editable parameters](#editable-parameters) · [Named parts](#named-parts) · [Bipolar transistors](#bipolar-transistors) · [Capacitors and inductors](#capacitors-and-inductors) · [MOSFETs](#mosfets) · [Named op-amps](#named-op-amps) · [LM741 variation and self-heating](#lm741-variation-and-self-heating) · [Equations](#equations) · [Component list](#component-list)
+
+## Editable parameters
+
+![Ideal and real MOSFETs compared](../screenshots/auto/id_mosfet.png)
+
+Select a part to edit its parameters. Most parts also have an **Ideal** switch that turns off the second-order effects.
+
+| Part | Parameters | Ideal mode |
+|---|---|---|
+| **MOSFET** | `u*Cox`, `W`, `L`, `Kn = u*Cox(W/L)`, `lambda`, `tox`. Changing one updates the others. **Type** switches between enhancement and depletion. The panel shows the region, Vgs, Vds, Id, gm and Vov | No channel-length modulation, temperature effects or device capacitance |
+| **BJT** | Beta, Is, Early voltage, emission coefficients and leakage | Transport model with no Early effect |
+| **Diode** | Is, emission coefficient, reverse breakdown and junction capacitance | A switch with a 0.7 V drop |
+| **Schottky** | Is, emission coefficient and junction capacitance | No effect: always uses the exponential model |
+| **Capacitor** | ESR, ESL and leakage. **Bias 1/2** is the voltage where the capacitance halves. Zero keeps it constant | No parasitics |
+| **Inductor** | Winding resistance. **I_sat** is the current where the inductance drops by 30%. Zero turns saturation off | No parasitics |
+| **Source** | Series resistance | No sag |
+| **Op-amp** | Gain, gain-bandwidth, slew rate and rails | Unlimited bandwidth and slew rate |
+
+The solver integrates capacitor charge and inductor flux, so nonlinear parts conserve both. The **Ideal vs real models** circuits put each pair side by side on the scope.
+
+## Named parts
+
+![Three named MOSFETs in the same switch circuit](../screenshots/auto/named_parts.png)
+
+Pick a device from the **Part** row to load its model and label the symbol.
+
+| | |
+|---|---|
+| **MOSFETs** | 2N7000, 2N7002, IRF540N, IRLZ44N, BS250, IRF9540N |
+| **BJTs** | 2N3904, BC547B, 2N3906 |
+| **Diodes** | 1N4148, 1N4001, 1N4733A (5.1 V zener) |
+| **Capacitors** | X5R 10uF, X5R soft, C0G 10nF, Alu 100uF |
+| **Inductors** | Power 10uH, XAL1080-103, Loop 100uH |
+| **Op-amps** | LM358, LM741, LM741_DS, TL072, MCP6001, OPA197 |
+| **Regulators** | LM317, LM7805, TL431 |
+
+`template_smoke --part-test` checks these parts at their data sheet conditions.
+
+## Bipolar transistors
+
+The [2N3904](https://www.onsemi.com/download/data-sheet/pdf/2n3904-d.pdf) and [2N3906](https://www.onsemi.com/pdf/datasheet/2n3906-d.pdf) follow the typical curves in their data sheets from 0.1 to 100 mA. Gain falls at high and low current. Saturation voltage rises with collector current through a series collector resistance. Gain, base-emitter voltage and leakage change with ambient temperature. Both are rated 625 mW at 25 °C, derated to zero at 150 °C.
+
+Known limits:
+
+- Gain at 125 °C reads too high above 50 mA.
+- Storage time at 100 mA reads two to three times too long.
+- A real 2N3904 can have a gain anywhere from 100 to 300 at 10 mA.
+- Ambient temperature changes the curves, but a transistor's own heat does not feed back into them.
+
+## Capacitors and inductors
+
+**X5R soft** represents a nominal 10 µF ceramic with 8.2 µF effective at zero bias and
+half that at 5.8 V. **Power 10uH** models a small winding with 430 mΩ DCR and a 1.5 A
+saturation current. The [Coilcraft XAL1080-103](https://www.coilcraft.com/en-us/products/power/high-voltage-inductors/xal/xal1080/xal1080-103/)
+preset uses typical 25 °C winding resistance and an approximate fit to the published
+inductance drop currents. Use the inductor models below self-resonance.
+
+In a netlist, use an underscore for a space in a preset name, as in `C1 rail 0 X5R_soft`
+or `L1 sw out Power_10uH`. To specify values directly, use `C1 rail 0 8.2u VHALF=5.8 BIAS=SMOOTH ESR=4m ESL=.7n RPAR=100Meg`
+or `L1 sw out 10u DCR=.43 ISAT=1.5`. Omit `BIAS=SMOOTH` for the original reciprocal
+bias curve. Omitted parasitics are disabled. AC analysis uses the slope at the DC
+operating point. Noise analysis includes the resistive losses at the requested frequency.
+
+### Frequency-dependent losses
+
+- `C1 out 0 1u ESR=.1 RLOSS=3 FLOSS=50k` adds a 3 Ω resistor bypassed by a capacitor with a 50 kHz corner. The pair sits in series with the main capacitor. Its impedance is `RLOSS / (1 + j f/FLOSS)`. The X5R soft preset uses three such sections to approximate room-temperature losses from 1 kHz to 1 MHz. The transient solver tracks the voltage of each section through charge and discharge.
+- `L1 sw out 10u DCR=.43 ISAT=1.5 RCORE=900` places a 900 Ω loss path across the magnetic winding, behind the copper resistance. Only the magnetizing current sets saturation. The Power 10uH preset uses this approximation near 100 kHz.
+
+### Magnetic hysteresis
+
+Select **Loop 100uH** or enter `L1 out 0 100u DCR=.1 ISAT=1 ICOERC=.2`. Drive the winding with alternating current. In `--netlist-trace-steps`, plot `flux(L1)` (flux linkage in Wb-turn) against `im(L1)` (magnetizing current in A). At zero current the core retains flux, and reversing partway through a cycle traces a minor loop. The DC solve starts from a demagnetized core and follows the initial magnetization curve.
+
+- `ICOERC` sets the central half-width in amperes for three [magnetic play operators](https://www.mdpi.com/1996-1944/16/6/2422). Their thresholds are 0.5, 1 and 1.5 times that value. The measured coercive field depends on core geometry and the whole loop. `ISAT` sets the underlying saturation curve. Omitting `ICOERC` keeps the original reversible model.
+- `hyst(L1)` gives the irreversible work over each accepted interval divided by its duration, in watts. Integrate it over a closed cycle to recover the loop area in joules. `heat(L1)` also includes copper and optional `RCORE` losses. Avoid counting the same measured core loss twice.
+- The preset is illustrative. This scalar, rate-independent model describes one winding. Use the transient solver for finite excursions. Small-signal AC uses the reversible slope and cannot reproduce a loop.
+
+## MOSFETs
+
+The named MOSFETs match the typical data sheet capacitances at 1 MHz, zero gate bias and a drain bias of 25 V in magnitude. The sources are [onsemi 2N7000 and 2N7002](https://www.onsemi.com/pdf/datasheet/nds7002a-d.pdf#page=3), [Vishay BS250](https://www.alldatasheet.com/html-pdf/86995/VISHAY/BS250/363/2/BS250.html), [IRF540N](https://www.infineon.com/assets/row/public/documents/24/49/infineon-irf540n-datasheet-en.pdf#page=2), [IRLZ44N](https://www.infineon.com/assets/row/public/documents/24/49/infineon-irlz44n-datasheet-en.pdf#page=2) and [IRF9540N](https://www.infineon.com/assets/row/public/documents/24/49/infineon-irf9540n-datasheet-en.pdf#page=2).
+
+The 2N7000, 2N7002 and BS250 use constant terminal capacitances. The three power devices use voltage-dependent `Cgd` and `Cds`. At zero gate bias, `Cgd = Crss` and `Cds = Coss − Crss`. The curves pass through the table values at 25 V and approximate readings at 1 V from Figure 5. The knee fits the curve near 10 V. `Cgs` stays at the 25 V estimate of `Ciss − Crss`. Entering a constant capacitance replaces that branch's fitted curve.
+
+The power presets include a channel behind a series drain resistance and a separate body diode. Channel gain and threshold approximate the transfer knee. Series resistance and its temperature coefficient approximate the on-state curves. The diode stores diffusion charge, which briefly reverses current when the device switches off. Its transit time is fitted to typical reverse recovery charge at 25 °C and about 100 A/µs, with terminal capacitances disabled to isolate the diode.
+
+### MOSFET self-heating
+
+Self-heating starts at ambient after the DC solve. During a transient, channel and body conduction drive a Foster thermal network. Each stage receives the same power and the temperature rises add. Junction temperature affects threshold, mobility, drain resistance and the body junction on the next step. Gate and drain capacitance currents do not heat the junction directly.
+
+The three power presets use three fast stages fitted approximately to the single-pulse junction-to-case curves in Figure 11 of the linked data sheets. A fourth, illustrative mounting stage brings each free-air total to 62 K/W. The stage temperatures are mathematical contributions to the total rise. DC and small-signal AC use ambient temperature.
+
+Supply one to four consecutive pairs to replace the **entire** preset network. For example, `M1 d g 0 IRF540N RTH=2 CTH=.001 RTH2=10 CTH2=.2` has time constants of 2 ms and 2 s. Resistance is in K/W and thermal capacitance in J/K. Single-pair decks still use one stage.
+
+### Power MOSFET fits
+
+| Device | Gate drive magnitude | Drain current magnitude | Maximum on-resistance | Typical recovery charge |
+|---|---|---|---|---|
+| IRF540N | 10 V | 16 A | 44 mΩ | 505 nC |
+| IRLZ44N | 4 / 5 / 10 V | 21 / 25 / 25 A | 35 / 25 / 22 mΩ | 210 nC at 25 A |
+| IRF9540N | 10 V | 11 A | 117 mΩ | 830 nC |
+
+The fits do not predict avalanche, internal temperature gradients, process spread or the full gate-charge plateau. Saved binary schematics keep their stored parameters. Reselect the named part to load a revised fit.
+
+## Named op-amps
+
+Use the **Part** control or enter a three-pin netlist call such as `X1 in out out LM741` for a follower. The inputs are non-inverting then inverting, followed by the output. Each part has internal supplies. Output swing depends on load, with separate source and sink limits. A supply symbol elsewhere on the sheet cannot measure the amplifier's power.
+
+| Preset and model source | Default rails | Bandwidth product | Slew rate | Output model |
+|---|---|---|---|---|
+| [LM358](https://www.ti.com/lit/ds/symlink/lm358.pdf#page=10) | 0 to 5 V | 0.7 MHz | 0.3 V/µs | 30 mA source, 20 mA sink, weak pull-down near ground |
+| [LM741](https://www.ti.com/lit/ds/symlink/lm741.pdf#page=5) | ±15 V | 1 MHz | 0.5 V/µs | Class AB output, 25 Ω series resistance, 25.5 mA ceiling |
+| [TL072](https://www.st.com/resource/en/datasheet/tl072.pdf#page=5) | ±15 V | 4 MHz | 16 V/µs | ±12 V into 2 kΩ, ±13.5 V into 10 kΩ, 40 mA limit |
+| [OPA197](https://www.ti.com/lit/ds/symlink/opa197.pdf#page=8) | ±18 V | 10 MHz | 20 V/µs | 5 mV unloaded headroom, 49 Ω effective, 65 mA limit |
+| [MCP6001](https://ww1.microchip.com/downloads/en/devicedoc/mcp6001-1r-1u-2-4-1-mhz-low-power-op-amp-ds20001733l.pdf#page=3) | 0 to 5.5 V | 1 MHz | 0.6 V/µs | 6 to 23 mA over 1.8 to 5.5 V |
+
+- The LM358 inputs source 20 nA each. A 30 µA pull-down models weak sinking near the negative rail. A second sink path starts about 0.55 V above it. The large-current limits use the 15 V test values as estimates.
+- The LM358 takes about 2 µs to recover from high saturation. After low saturation, the delay depends on the non-inverting input voltage. The fit uses [TI Figure 6-1](https://www.ti.com/lit/an/sloa277b/sloa277b.pdf#page=24), measured with a 30 V supply and 200 mV overdrive. Try `X1 plus minus out LM358 VS=30`. The same curve is an approximation at other supplies (3–30 V).
+- The LM741 models a class AB output stage. The pin voltage depends on the total current through the external load and the feedback network. The incremental resistance rises near zero current and again under heavy load. The **R series** field shows only the fixed 25 Ω contribution.
+- `X1 in out out LM741 VS=10` sets symmetric ±10 V rails. The LM741 accepts 10 to 22 V per rail and defaults to ±15 V. To model a measured unity-gain slew rate, add `SR` in V/µs, for example `SR=0.55`. This sets the ordinary slew limit. The initial recovery from saturation has its own rate.
+- `TNOM` specifies the reference temperature for the LM741 output junction parameters in °C. It defaults to 27 and accepts 20 through 30. For parameters characterized at 25 °C, use `X1 plus minus out LM741 TNOM=25`. Changing this reference adjusts the crossover current and internal headroom together. The ambient temperature setting stays separate.
+- At ±15 V and 25 °C, the LM741 model initially delivers or sinks about 25.44 mA into a grounded short at full drive. An external source forcing the pin against the drive can reach the 25.5 mA ceiling. Sustained loading warms the junction and changes the available current.
+- To reproduce the typical LM741 datasheet swing of ±13 V into 2 kΩ and ±14 V into 10 kΩ, select `LM741_DS` or use `X1 plus minus out LM741_DS`. This preset keeps the earlier two-point fit, 42 Ω incremental resistance and recovery settings. The TL072 also uses a two-point swing fit.
+- `X1 in out out MCP6001 VS=3.3` selects a 3.3 V supply. The model interpolates drive linearly and input leakage logarithmically between the listed temperature points of 1 pA at 25 °C, 19 pA at 85 °C and 1.1 nA at 125 °C. It uses a 4.5 mV offset magnitude at the specified limit, 3 pF between inputs and 6 pF from each input to ground. The solver also adds 1 pS per node to ground, which matters for picoamp measurements.
+
+### Overload recovery
+
+Recovery delay builds while the internal drive is pinned to a rail. Short visits store less delay. Slew and output-current limits still apply after release. The [TL072](https://www.ti.com/lit/ds/symlink/tl072.pdf#page=16) and [OPA197](https://www.ti.com/lit/ds/symlink/opa197.pdf#page=26) use nominal delays of 300 ns and 200 ns, with empirical extensions for deep saturation.
+
+After sustained clipping, the LM741 estimates 19 ns of storage for a step on the non-inverting input and 36 ns for a step on the inverting input. The internal drive recovers at about 0.325 V/µs near mid-supply. The solver integrates the dominant pole over the part of each step remaining after storage. Adaptive stepping tracks the output current as well as node voltages, so it can resolve a current reversal even when the pin voltage stays at zero.
+
+The MCP6001 estimates separate high and low rail delays and ramp speeds across 1.8 to 5.5 V. At 5 V, allow about 27 µs after high saturation and 24 µs after low saturation. These are compact model estimates for a large step toward mid-supply at 25 °C. Normal slew rates resume after the first ramp. Actual devices can vary with overdrive, loading and temperature.
+
+Use `TREC=2u` for a common delay, `TREC=0` to disable storage, or specify both rails separately, as in `X1 plus minus out REAL_OPAMP TRECHI=200n TRECLO=2u`. These overrides replace the preset curve. The compact models omit input common-mode violations and thermal shutdown.
+
+## LM741 variation and self-heating
+
+Select the LM741 to see estimated junction temperature and internal dissipation in **Properties**. A DC solve starts at ambient. During a transient, the package heats from quiescent power plus the output current times the voltage dropped between the active rail and the pin. The external load dissipates its own power. With the load removed, the amplifier cools toward its idle temperature. `TREC=0` leaves heating active. Use `.option electrical_only` for fixed ambient operation.
+
+Each instance can have its own measurements. For example, `X1 in out out LM741 VOS=-1.5m TCVOS=10u IBIAS=100n ISOURCE=28m ISINK=22m RTH=150 CTH=0.08` describes one illustrative follower. The settings stay fixed across runs.
+
+| Parameter | Default | Meaning |
+|---|---:|---|
+| `VOS`, `TCVOS` | +1 mV, 0 V/K | Offset added to the differential input at 25 °C and signed drift |
+| `IBIAS`, `IQ` | 80 nA, 1.7 mA | Bias into each input and quiescent supply current at 25 °C |
+| `ISOURCE`, `ISINK` | 25.5 mA each | Positive magnitudes of the two current ceilings at 25 °C |
+| `TCISC` | −0.00345/K | Fractional drift of both ceilings and their compression curves |
+| `RTH`, `CTH` | 100 K/W, 0.1 J/K | Junction-to-ambient thermal resistance and estimated heat capacity |
+
+The defaults use [TI's PDIP thermal resistance and typical electrical values](https://www.ti.com/lit/ds/symlink/lm741.pdf#page=4). Approximate temperature trends for bias, input resistance, supply current and short-circuit current come from [Fairchild's LM741 curves, figures 3, 6, 7 and 10](https://www.eecs.umich.edu/courses/eecs311/f08/labs/lm741.pdf#page=5). The model uses junction temperature as a proxy for the temperature in those ambient sweeps. Electrical coefficients stop changing outside 0–70 °C. The temperature estimate continues and Properties flags the limit.
+
+The single thermal time constant is `RTH × CTH`. The default 10 s is an engineering estimate. Mounting and airflow affect both peak temperature and timing. A steady temperature rise at known power determines thermal resistance alone. This model cannot predict damage or a safe short duration. `LM741_DS` retains the separate swing fit.
+
+### Fit a package
+
+Use a CSV with `time_s,junction_c` columns. Start at equilibrium at constant ambient. The first row marks a single step in **internal dissipation**. Hold that power constant for the rest of the record. Use at least eight readings in increasing time order, with three in the first time constant and coverage of at least two time constants. For a 0.15 W increase, run `python tools/fit_thermal.py warmup.csv --step-w 0.15`. Use a negative step for cooling. If thermal resistance is known independently, use `--rth 100` instead of the power change.
+
+For a calibrated on-chip diode or transistor, supply `time_s,sensor_v` and the signed voltage slope at the measurement bias. For example, add `--sensor-v-per-k -0.002` only if the measured slope is −2 mV/K. A differential reading against a stable reference also works if calibrated as a pair. Keep the sensing current fixed and stay within the linear calibration range. A fixed voltage offset cancels.
+
+The tool fits a baseline, temperature change and time constant. It prints the RMS error and `RTH` and `CTH` values for the part line. It rejects poorly resolved records and fits with RMS error above 3% of the fitted temperature change. A changing load, an external surface sensor or an ambient air step can give a different time constant from a junction measurement.
+
+## Equations
+
+The solver uses modified nodal analysis. Each part adds its terms to one matrix, and Newton-Raphson iteration handles the nonlinear parts. Capacitors and inductors use backward Euler steps, or trapezoidal steps [where noted](NETLISTS.md#how-the-solver-steps).
+
+| Part | Model |
+|---|---|
+| **Diode** | Shockley: $I = I_s \left( e^{V / nV_t} - 1 \right)$ |
+| **LED** | Diode with a forward drop set by its color |
+| **Zener** | Reverse breakdown with a knee resistance $R_z$ |
+| **BJT** | Gummel-Poon transport with Early effect, high-current roll-off, leakage, junction charge and series base and collector resistance |
+| **MOSFET** | Square law with cutoff, triode and saturation regions |
+| **JFET** | Shockley's square law with $I_{DSS}$ and $V_P$ |
+| **Op-amp** | Voltage-controlled source with finite gain, bandwidth, slew rate and rails. The limits apply inside the solve |
+| **SCR, TRIAC** | Placeholder. They stay off, because gate triggering is not modeled yet |
+| **DIAC** | Conducts above its breakover voltage. No holding current |
+| **UJT** | Placeholder. A fixed 1 kΩ between the bases |
+| **Lamp** | Fixed at its cold resistance |
+| **Transmission line** | `COMP_DELAY_LINE` is a lossless signal line with exact delay (Bergeron's method). `COMP_TLINE` is a 60 Hz power line with per-mile R, X and B |
+
+### The 555
+
+![A 555 astable circuit and its waveforms](../screenshots/auto/ne555.png)
+
+The 555 block contains the actual circuit: three 5 kΩ resistors, two comparators, a latch and a discharge transistor. With the default parts it runs at 4818 Hz, against 4800 Hz from 1.44/((R_A + 2 R_B) C).
+
+## Component list
+
+### Sources
+
+- Ground reference
+- DC Voltage Source (adjustable voltage, internal resistance)
+- AC Voltage Source (amplitude, frequency, phase, DC offset, frequency sweep)
+- DC Current Source (adjustable current)
+- Square Wave Generator (frequency, duty cycle, rise/fall time)
+- Triangle Wave Generator (frequency, amplitude)
+- Sawtooth Wave Generator (frequency, amplitude)
+- Noise Source (white noise)
+- Arbitrary waveform source (`ARB`) - replays a sample table; load your own x/y coordinate list and the scope draws it in X-Y mode
+
+### Passive Components
+
+- Resistor (with optional temperature coefficient)
+- Capacitor (with ESR, ESL, leakage resistance models)
+- Inductor (with DCR, saturation current models)
+- Potentiometer (adjustable wiper position 0-100%)
+- Photoresistor (light-dependent resistance)
+- Thermistor (NTC with beta model)
+- Fuse (with current rating, blow state)
+- Transformer (primary/secondary turns ratio)
+
+### Diodes
+
+- Standard Diode (Shockley equation model)
+- LED (multiple colors: red, green, blue, yellow, white)
+- Zener Diode (adjustable Vz, Rz)
+- Schottky Diode (lower forward voltage)
+- Photodiode (light-sensitive)
+- Varactor (voltage-variable capacitance)
+
+### Transistors - BJT
+
+- NPN BJT (Gummel-Poon model, adjustable beta, Is, VAF)
+- PNP BJT (complementary to NPN)
+- Darlington NPN/PNP pairs
+
+### Transistors - FET
+
+- N-Channel MOSFET (square-law model, Vth, Kn, lambda)
+- P-Channel MOSFET (complementary)
+- N-Channel JFET (IDSS, VP parameters)
+- P-Channel JFET (complementary)
+- N-Channel Enhancement MOSFET
+- P-Channel Enhancement MOSFET
+
+### Thyristors
+
+- SCR (Silicon Controlled Rectifier)
+- TRIAC (bidirectional thyristor)
+- DIAC (trigger diode)
+
+### Op-Amps
+
+- Ideal Op-Amp (adjustable gain, GBW, slew rate)
+- Real Op-Amp model (input/output impedance, rail voltages)
+- Rail-to-rail option
+
+### Controlled Sources
+
+Four pins each: `C+`/`C-` for a voltage input, `I+`/`I-` for a current input and `+`/`-` for the output.
+
+- VCVS (Voltage Controlled Voltage Source)
+- VCCS (Voltage Controlled Current Source)
+- CCVS (Current Controlled Voltage Source)
+- CCCS (Current Controlled Current Source)
+
+### Switches
+
+- SPST Switch (single pole, single throw)
+- SPDT Switch (single pole, double throw)
+- Push Button (momentary)
+- Relay (with coil voltage and resistance)
+
+### Logic Gates
+
+- AND, OR, NOT, NAND, NOR, XOR, XNOR gates
+- Adjustable logic levels (V_low, V_high, V_threshold)
+
+### Digital
+
+- 555 Timer IC (astable/monostable modes)
+- 7-Segment Display - every segment lights from its own current, decimal point included
+- BCD to 7-segment decoder (7447)
+- Counter - four bits, a reset and a carry-out, with a settable modulus
+- Flip-Flops
+
+### Wireless
+
+- Antenna TX - publishes the voltage across itself on a channel number
+- Antenna RX - set to the same channel, becomes a source of that voltage (both 50 ohm)
+
+### Display & Measurement
+
+- LED indicators (multiple colors)
+- Lamp (power/voltage ratings)
+- Voltmeter (virtual)
+- Ammeter (virtual)
+
+### Regulators
+
+- 7805 (5V fixed regulator with IN/OUT/GND terminal labels)
+- 7812 (12V fixed regulator)
+- LM317 (adjustable regulator with IN/OUT/ADJ terminal labels)
+- TL431 (programmable shunt reference with K/A/REF terminal labels)
+
+### Subcircuits
+
+- Pin Marker (mark nodes as subcircuit pins with customizable names)
+- IC Block (user-defined subcircuit/integrated circuit)
+
+### Other
+
+- Text Annotation (with font size, bold, italic, underline options)
+- Voltage Probe (connect to oscilloscope)
