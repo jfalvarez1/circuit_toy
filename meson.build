@@ -79,6 +79,7 @@ src_files = files(
   'src/crashlog.c',
   'src/spice.c',
   'src/blocks.c',
+  'src/bsim3.c',
   'src/netlist.c',
   'src/sketch.c'
 )

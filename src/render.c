@@ -1395,6 +1395,9 @@ void render_component(RenderContext *ctx, Component *comp) {
         case COMP_PMOS:
             render_mosfet(ctx, comp->x, comp->y, comp->rotation, true, comp->props.mosfet.source_on_top, comp->part[0] ? comp->part : "PMOS");
             break;
+        case COMP_MOS_BSIM3:
+            render_mosfet4(ctx, comp->x, comp->y, comp->rotation, comp->props.bsim3.pmos, comp->part[0] ? comp->part : comp->props.bsim3.gate_only ? "GATE" : "BSIM3");
+            break;
         case COMP_OPAMP:
             render_opamp(ctx, comp->x, comp->y, comp->rotation, comp->props.opamp.ideal);
             break;
@@ -2323,6 +2326,13 @@ void render_circuit(RenderContext *ctx, Circuit *circuit) {
         const SubCircuitDef *def = block->type == COMP_SUBCIRCUIT ? subcircuit_find_def(block->props.subcircuit.def_id) : NULL;
         for (int t = 0; def && t < block->num_terminals && t < def->num_pins; t++)
             if (block->node_ids[t] > 0 && block->node_ids[t] < MAX_NODES) side[block->node_ids[t]] = (unsigned char)def->pins[t].side;
+        if (block->type == COMP_MOS_BSIM3) {
+            /* Its body pin is right below its drain. Clockwise from the left, and the quarter turns of each pin. */
+            static const unsigned char around[4] = {0, 2, 1, 3}, turns[4] = {0, 1, 3, 2};
+            for (int t = 0; t < 4; t++)
+                if (block->node_ids[t] > 0 && block->node_ids[t] < MAX_NODES)
+                    side[block->node_ids[t]] = around[(turns[t] + (block->rotation / 90 % 4 + 4)) % 4];
+        }
     }
     for (int i = 0; i < circuit->num_nodes; i++) {
         int id = circuit->nodes[i].id;
@@ -2633,7 +2643,23 @@ void render_bjt(RenderContext *ctx, float x, float y, int rotation, bool is_pnp,
     }
 }
 
+static void mosfet_body(RenderContext *ctx, float x, float y, int rotation, bool is_pmos, const char *label);
+
 void render_mosfet(RenderContext *ctx, float x, float y, int rotation, bool is_pmos, bool source_on_top, const char *label) {
+    mosfet_body(ctx, x, y, rotation, is_pmos, label);
+    render_draw_line_rotated(ctx, x, y, 12, 0, 12, source_on_top ? -8 : 8, rotation);
+}
+
+/* The body has a pin of its own. */
+void render_mosfet4(RenderContext *ctx, float x, float y, int rotation, bool is_pmos, const char *label) {
+    mosfet_body(ctx, x, y, rotation, is_pmos, NULL);
+    render_draw_line_rotated(ctx, x, y, 12, 0, 20, 0, rotation);
+    int sx, sy;
+    render_world_to_screen(ctx, x - 12, y - 24, &sx, &sy);
+    render_draw_text_small(ctx, label, sx - text_wide(ctx, label), sy, (Color){0x00, 0xff, 0xff, 0xff});
+}
+
+static void mosfet_body(RenderContext *ctx, float x, float y, int rotation, bool is_pmos, const char *label) {
     // The leads are symmetric. Only the body tie changes with source orientation.
     render_draw_line_rotated(ctx, x, y, -20, 0, -8, 0, rotation);
     render_draw_line_rotated(ctx, x, y, -8, -10, -8, 10, rotation);
@@ -2649,7 +2675,6 @@ void render_mosfet(RenderContext *ctx, float x, float y, int rotation, bool is_p
 
     // Body connection line
     render_draw_line_rotated(ctx, x, y, -3, 0, 12, 0, rotation);
-    render_draw_line_rotated(ctx, x, y, 12, 0, 12, source_on_top ? -8 : 8, rotation);
 
     // Arrow on body to distinguish NMOS/PMOS
     if (is_pmos) {
@@ -5277,6 +5302,7 @@ void render_heatmap_overlay(RenderContext *ctx, Component *comp) {
         case COMP_PNP_BJT:
         case COMP_NMOS:
         case COMP_PMOS:
+        case COMP_MOS_BSIM3:
             size = 35.0f;
             break;
         case COMP_OPAMP:

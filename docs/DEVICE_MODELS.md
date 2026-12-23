@@ -87,6 +87,12 @@ The 2N7000, 2N7002 and BS250 use constant terminal capacitances. The three power
 
 The power presets include a channel behind a series drain resistance and a separate body diode. Channel gain and threshold approximate the transfer knee. Series resistance and its temperature coefficient approximate the on-state curves. The diode stores diffusion charge, which briefly reverses current when the device switches off. Its transit time is fitted to typical reverse recovery charge at 25 °C and about 100 A/µs, with terminal capacitances disabled to isolate the diode.
 
+### BSIM3 transistors
+
+This part takes the values of a BSIM3 model card and has a fourth pin for the body. Place it from **Parts**, or [import a file](NETLISTS.md#spice-files) that contains a card. The panel edits width, length, the number in parallel and the channel type, and shows the operating point. Values the card leaves out take BSIM3's defaults.
+
+Not modeled: noise, the delay of the channel itself (`NQSMOD`), and self-heating.
+
 ### MOSFET self-heating
 
 Self-heating starts at ambient after the DC solve. During a transient, channel and body conduction drive a Foster thermal network. Each stage receives the same power and the temperature rises add. Junction temperature affects threshold, mobility, drain resistance and the body junction on the next step. Gate and drain capacitance currents do not heat the junction directly.
@@ -173,6 +179,7 @@ The solver uses modified nodal analysis. Each part adds its terms to one matrix,
 | **Zener** | Reverse breakdown with a knee resistance $R_z$ |
 | **BJT** | Gummel-Poon transport with Early effect, high-current roll-off, leakage, junction charge and series base and collector resistance |
 | **MOSFET** | Square law with cutoff, triode and saturation regions |
+| **MOSFET (BSIM3)** | BSIM3 version 3 with its charge model. See [BSIM3 transistors](#bsim3-transistors) |
 | **JFET** | Shockley's square law with $I_{DSS}$ and $V_P$. A part from a model card uses its `BETA` and `VTO` instead, so it can also be off at rest |
 | **Op-amp** | Voltage-controlled source with finite gain, bandwidth, slew rate and rails. The limits apply inside the solve |
 | **SCR, TRIAC** | Fired by gate current and latched until the main current falls below the holding current. See [Thyristors](#thyristors) |

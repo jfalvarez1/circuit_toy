@@ -331,6 +331,7 @@ void ui_init(UIState *ui) {
     NEW_SECTION(PCAT_FET);
     ADD_COMP(COMP_NMOS, "NMOS");
     ADD_COMP(COMP_PMOS, "PMOS");
+    ADD_COMP(COMP_MOS_BSIM3, "BSIM3");
     ADD_COMP(COMP_NJFET, "NJFET");
     ADD_COMP(COMP_PJFET, "PJFET");
 
@@ -1708,7 +1709,8 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
         const ComponentTypeInfo *info = component_get_info(selected->type);
         if (info && info->name) {
             SDL_SetRenderDrawColor(renderer, 0xc0, 0xc0, 0xc0, 0xff);
-            ui_draw_text(renderer, info->name, x + 100, content_y + 35);
+            bool gate = selected->type == COMP_MOS_BSIM3 && selected->props.bsim3.gate_only;
+            ui_draw_text(renderer, gate ? "Gate of a MOSFET" : info->name, x + 100, content_y + 35);
         }
 
         // Store property bounds for later reference
@@ -3969,6 +3971,64 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                         ui_draw_text(renderer, "meaningless. Fix the bias first.", x + 10, prop_y + 2);
                         prop_y += 14;
                     }
+                }
+                break;
+            }
+
+            case COMP_MOS_BSIM3: {
+                static const struct { const char *name, *unit; int prop; } field[] = {
+                    {"W:", "m", PROP_MOS_W}, {"L:", "m", PROP_MOS_L}, {"Parallel:", "", PROP_MOS_MANY}};
+                double value[] = {selected->props.bsim3.w, selected->props.bsim3.l, selected->props.bsim3.many};
+                for (int k = 0; k < 3; k++) {
+                    bool typing = input && input->editing_property && (int)input->editing_prop_type == field[k].prop;
+                    if (*field[k].unit) format_engineering(value[k], field[k].unit, buf, sizeof buf);
+                    else snprintf(buf, sizeof buf, "%.6g", value[k]);
+                    draw_property_field(renderer, x + 10, prop_y, prop_w, field[k].name, buf, typing, edit_buf, cursor);
+                    (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
+                    (*ui_prop_slot(ui)).prop_type = field[k].prop;
+                    ui->num_properties++;
+                    prop_y += 18;
+                }
+                SDL_SetRenderDrawColor(renderer, 0xff, 0xff, 0xff, 0xff);
+                ui_draw_text(renderer, "Channel:", x + 10, prop_y + 2);
+                SDL_SetRenderDrawColor(renderer, 0x00, 0xff, 0x88, 0xff);
+                ui_draw_text(renderer, selected->props.bsim3.pmos ? "[P]" : "[N]", x + 100, prop_y + 2);
+                (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
+                (*ui_prop_slot(ui)).prop_type = PROP_MOS_TYPE;
+                ui->num_properties++;
+                prop_y += 20;
+
+                if (selected->props.bsim3.gate_only) {
+                    SDL_SetRenderDrawColor(renderer, 0x80, 0x80, 0x80, 0xff);
+                    ui_draw_text(renderer, "Only its charge, no channel", x + 10, prop_y + 2);
+                    SDL_SetRenderDrawColor(renderer, 0x00, 0xcc, 0xff, 0xff);
+                    snprintf(buf, sizeof buf, "Vth %.4g V  Gamma %.4g  Phi %.4g V", selected->props.bsim3.gate_vto,
+                             selected->props.bsim3.gate_gamma, selected->props.bsim3.gate_phi);
+                    ui_draw_text(renderer, buf, x + 10, prop_y + 18);
+                    prop_y += 32;
+                    break;
+                }
+
+                static const char *const region[] = {"CUTOFF", "TRIODE", "SATURATION"};
+                int at = CLAMP(selected->props.bsim3.op_region, 0, 2);
+                SDL_SetRenderDrawColor(renderer, 0x80, 0x80, 0x80, 0xff);
+                ui_draw_text(renderer, "Operating point", x + 10, prop_y + 2);
+                prop_y += 16;
+                SDL_SetRenderDrawColor(renderer, at == 2 ? 0x00 : 0xff, at == 2 ? 0xff : 0xc0, 0x66, 0xff);
+                ui_draw_text(renderer, region[at], x + 10, prop_y + 2);
+                prop_y += 16;
+                SDL_SetRenderDrawColor(renderer, 0x00, 0xcc, 0xff, 0xff);
+                const struct { const char *name, *unit; double value; } reading[] = {
+                    {"Vgs", "V", selected->props.bsim3.op_vgs}, {"Vds", "V", selected->props.bsim3.op_vds},
+                    {"Vbs", "V", selected->props.bsim3.op_vbs}, {"Vth", "V", selected->props.bsim3.op_vth},
+                    {"Id", "A", selected->props.bsim3.op_id}, {"gm", "A/V", selected->props.bsim3.op_gm}};
+                for (int k = 0; k < 6; k += 2) {
+                    char one[24], two[24];
+                    format_engineering(reading[k].value, reading[k].unit, one, sizeof one);
+                    format_engineering(reading[k+1].value, reading[k+1].unit, two, sizeof two);
+                    snprintf(buf, sizeof buf, "%s %s  %s %s", reading[k].name, one, reading[k+1].name, two);
+                    ui_draw_text(renderer, buf, x + 10, prop_y + 2);
+                    prop_y += 16;
                 }
                 break;
             }

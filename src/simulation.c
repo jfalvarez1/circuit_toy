@@ -1083,12 +1083,64 @@ static bool starts_give_way(const Simulation *sim, const Vector *x) {
     return any;
 }
 
+/* The pins between which this part leaks when it blocks, as many pairs as it returns */
+static int leaky_pins(const Component *p, int pair[2][2]) {
+    int from = 0;
+    switch (p->type) {
+        case COMP_NPN_BJT: case COMP_PNP_BJT:
+            pair[0][0] = pair[1][0] = 0;
+            pair[0][1] = 1;
+            pair[1][1] = 2;
+            return 2;
+        case COMP_NMOS: case COMP_PMOS: case COMP_MOS_BSIM3: case COMP_NJFET: case COMP_PJFET:
+            if (p->type == COMP_MOS_BSIM3 && p->props.bsim3.gate_only) return 0;
+            from = 1;       /* not the gate */
+            break;
+        case COMP_DIODE: case COMP_ZENER: case COMP_SCHOTTKY: case COMP_LED: case COMP_VARACTOR: case COMP_TUNNEL_DIODE:
+        case COMP_PHOTODIODE:
+            if (p->thermal.failed) return 0;
+            break;
+        default: return 0;
+    }
+    pair[0][0] = from;
+    pair[0][1] = from + 1;
+    return 1;
+}
+
+static int pin_row(const Circuit *c, const Component *p, int pin) {
+    int id = p->node_ids[pin];
+    return id > 0 && id < MAX_NODES ? c->node_map[id] - 1 : -1;
+}
+
+/* sim->sealed: held by the circuit, held by nothing but leakage, taken elsewhere by that leakage */
+enum { SEAL_HELD = 1, SEAL_LEAKAGE = 2, SEAL_MOVED = 4, SEAL_PACED = 8 };
+
+/* Reverse current grows a little with the voltage. Without that, two equal diodes that block in a row could
+   divide the voltage between them in any way at all. */
+#define SHARE 1e-15
+
 /* Every node leaks to ground through GMIN, so that one nothing else reaches has an answer. At a sealed node the
-   leak only steadies Newton and carries no current. */
-static void stamp_leak(const Simulation *sim, Matrix *A, Vector *b, const Vector *x, int nodes, double leak) {
+   leak only steadies Newton and carries no current. Where only leakage holds the node that would take Newton a
+   volt at a time, and as time runs the node is held to where the step began instead. */
+static void stamp_leak(const Simulation *sim, Matrix *A, Vector *b, const Vector *x, const Vector *was, int nodes,
+                       double leak) {
     for (int i = 0; i < nodes; i++) {
         matrix_add(A, i, i, leak);
-        if (sim->seals && x && sim->sealed[i]) vector_add(b, i, GMIN * vector_get((Vector *)x, i));
+        if (sim->seals && x && sim->sealed[i])
+            vector_add(b, i, GMIN * vector_get((Vector *)(sim->sealed[i] & SEAL_LEAKAGE ? was : x), i));
+    }
+    for (int k = 0; sim->seals && x && k < sim->num_parts; k++) {
+        const Component *p = sim->parts[k].part;
+        int pair[2][2];
+        for (int j = leaky_pins(p, pair) - 1; j >= 0; j--) {
+            int one = pin_row(sim->circuit, p, pair[j][0]), two = pin_row(sim->circuit, p, pair[j][1]);
+            if (one >= 0) matrix_add(A, one, one, SHARE);
+            if (two >= 0) matrix_add(A, two, two, SHARE);
+            if (one >= 0 && two >= 0) {
+                matrix_add(A, one, two, -SHARE);
+                matrix_add(A, two, one, -SHARE);
+            }
+        }
     }
 }
 
@@ -1102,20 +1154,22 @@ static bool stamp_operating_point(const Settling *w, Matrix *A, Vector *b, Vecto
         component_stamp(sim->parts[i].part, A, b, c->node_map, w->nodes, 0, x, 1e9);
     if (w->neutral) stamp_neutral_plates(sim, A);
     stamp_starts(sim, A, b);
-    stamp_leak(sim, A, b, x, w->nodes, GMIN);
+    stamp_leak(sim, A, b, x, x, w->nodes, GMIN);
     return true;
 }
 
-/* Newton from *x, held to `was` by g. Returns the iterations it took, or 0. */
-static int settle_newton(Settling *w, Vector **x, const Vector *was, double g, bool fresh, int limit) {
+/* Newton from *x, held to `was` by g. Returns the iterations it took, or 0. A net that only leakage holds takes up
+   to `reach` corrections at a time: as many as it needs if they go on shrinking the way they did. */
+static int settle_newton(Settling *w, Vector **x, const Vector *was, double g, bool fresh, int limit, double reach) {
     Simulation *sim = w->sim;
     for (int i = 0; i < sim->num_parts; i++) reset_trial_limits(sim->parts[i].part);
     component_solve_begin();
     Dither dither = {0};
     Vector *push = vector_create(w->size);      /* the correction before this one */
+    Vector *pace = reach > 1 ? vector_create(w->size) : NULL, *moved = vector_create(w->size);
     double stride = 1;
     int took = 0;
-    for (int iter = 1; push && iter <= limit && !took; iter++) {
+    for (int iter = 1; push && moved && iter <= limit && !took; iter++) {
         component_iteration_begin();
         Matrix *A = matrix_create(w->size, w->size);
         Vector *b = vector_create(w->size), *next = NULL;
@@ -1149,14 +1203,23 @@ static int settle_newton(Settling *w, Vector **x, const Vector *was, double g, b
         double now = vector_get(next, worst) - vector_get(*x, worst), then = vector_get(push, worst);
         stride = now * then < 0 && fabs(now) > .5 * fabs(then) ? fmax(stride / 2, 1. / 64) : fmin(1, 1.5 * stride);
         for (int i = 0; i < w->size; i++) {
-            double from = vector_get(*x, i), d = vector_get(next, i) - from;
+            double from = vector_get(*x, i), d = vector_get(next, i) - from, before = vector_get(push, i), go = stride;
+            if (pace && i < w->nodes && sim->sealed[i] & (SEAL_LEAKAGE | SEAL_PACED) && iter > 1) {
+                double had = fmax(1, vector_get(pace, i)), by = vector_get(moved, i), less = before - d;
+                double most = d * before < 0 ? fmax(1, had / 2) : fmin(reach, 4 * had);
+                go = less * by > 0 ? CLAMP(by / less, 1, most) : most;
+                vector_set(pace, i, go);
+            }
             vector_set(push, i, d);
-            if (!took && stride < 1) vector_set(next, i, from + stride * d);
+            if (!took && go != 1) vector_set(next, i, from + go * d);
+            vector_set(moved, i, vector_get(next, i) - from);
         }
         vector_free(*x);
         *x = next;
     }
     vector_free(push);
+    vector_free(pace);
+    vector_free(moved);
     vector_free(dither.from);
     return took;
 }
@@ -1178,24 +1241,55 @@ static bool balanced_on_its_tip(const Settling *w, Vector *x) {
     return sign[0] * sign[1] < 0;
 }
 
-/* How far does the leak at every node move each of them? A node that moves with it is held by nothing else and
-   keeps it. Between two gigohms it is a quarter of a percent, and it goes. */
+/* How far does the leak at every node move each of them, and how far would it if they were at 1 V? A node that
+   moves with it is held by nothing else and keeps it. Between two gigohms it is a quarter of a percent, and it
+   goes. Next to a junction it goes too, however far it moves the node: reverse currents of picoamps settle where
+   that node is, and the leak would drown them. If there is no such place, a current source into a diode that
+   blocks for example, the leak stays there after all. It also stays at a capacitor that only leakage reaches.
+   Picoamps would take hours or years to charge that, so it starts empty. */
 static void seal_nodes(Settling *w, Vector **solution) {
     Simulation *sim = w->sim;
     Matrix *A = matrix_create(w->size, w->size);
-    Vector *b = vector_create(w->size), *leak = vector_create(w->size), *shift = NULL;
+    Vector *b = vector_create(w->size), *leak = vector_create(w->size), *shift = NULL, *unit = NULL;
     if (leak && stamp_operating_point(w, A, b, *solution)) {
         for (int i = 0; i < w->nodes; i++) vector_set(leak, i, GMIN * vector_get(*solution, i));
         shift = linear_solve(A, leak);
+        for (int i = 0; i < w->nodes; i++) vector_set(leak, i, GMIN);
+        unit = linear_solve(A, leak);
     }
-    for (int i = 0; shift && i < w->nodes; i++) {
-        double by = fabs(vector_get(shift, i)), v = fabs(vector_get(*solution, i));
-        sim->sealed[i] = by < .25 * v;
-        sim->seals |= sim->sealed[i] && by > 1e-5 * v + 1e-9;
+    memset(sim->sealed, 0, sizeof sim->sealed);
+    for (int k = 0; shift && unit && k < sim->num_parts; k++) {
+        int pair[2][2];
+        for (int j = 2 * leaky_pins(sim->parts[k].part, pair) - 1; j >= 0; j--) {
+            int row = pin_row(sim->circuit, sim->parts[k].part, pair[j / 2][j % 2]);
+            if (row >= 0) sim->sealed[row] = SEAL_LEAKAGE;
+        }
     }
-    if (sim->seals) {
+    for (int k = 0; k < sim->num_parts; k++) {
+        const Component *p = sim->parts[k].part;
+        if (p->type != COMP_CAPACITOR && p->type != COMP_CAPACITOR_ELEC) continue;
+        for (int j = 0; j < 2; j++) {
+            int row = pin_row(sim->circuit, p, j);
+            if (row >= 0) sim->sealed[row] = 0;
+        }
+    }
+    bool leakage = false, held = false;
+    for (int i = 0; shift && unit && i < w->nodes; i++) {
+        double by = fabs(vector_get(shift, i)), v = fabs(vector_get(*solution, i)), one = fabs(vector_get(unit, i));
+        bool shows = by > 1e-5 * v + 1e-9 || one > 1e-5;
+        if (by < .25 * v || one < .25) sim->sealed[i] = SEAL_HELD | (sim->sealed[i] ? SEAL_PACED : 0);
+        held |= shows && sim->sealed[i] & SEAL_HELD;
+        leakage |= shows && sim->sealed[i] == SEAL_LEAKAGE;
+    }
+    for (int all = 1; all >= 0 && !sim->seals; all--) {
+        if (!(all ? leakage : held)) continue;
+        for (int i = 0; !all && i < w->nodes; i++) sim->sealed[i] &= SEAL_HELD | SEAL_PACED;
+        sim->seals = true;
         Vector *x = vector_clone(*solution);
-        if (x && settle_newton(w, &x, NULL, 0, false, 2 * MAX_ITERATIONS)) {
+        if (x && settle_newton(w, &x, NULL, 0, false, 2 * MAX_ITERATIONS, 1e4)) {
+            for (int i = 0; i < w->nodes; i++)
+                if (sim->sealed[i] == SEAL_LEAKAGE && fabs(vector_get(x, i) - vector_get(*solution, i)) > 1e-3)
+                    sim->sealed[i] |= SEAL_MOVED;
             vector_free(*solution);
             *solution = x;
         } else {
@@ -1207,6 +1301,7 @@ static void seal_nodes(Settling *w, Vector **solution) {
     vector_free(b);
     vector_free(leak);
     vector_free(shift);
+    vector_free(unit);
 }
 
 static bool settle_operating_point(Settling *w, Vector **solution, bool leash) {
@@ -1218,7 +1313,7 @@ static bool settle_operating_point(Settling *w, Vector **solution, bool leash) {
     w->spent = 0;
     w->budget = (int)CLAMP(3e5 / w->size, 400, 3000);
     while (x && was && held && !found && w->spent < w->budget && g < 1e9 && lost < 40) {
-        int took = settle_newton(w, &x, leash ? held : was, g, fresh, 25);
+        int took = settle_newton(w, &x, leash ? held : was, g, fresh, 25, 1);
         if (newton_trace_on()) fprintf(stderr, "  settling: g %8.3g %s after %d\n", g, took ? "held" : "lost", w->spent);
         if (!took) {
             for (int i = 0; i < w->size; i++) vector_set(x, i, vector_get(was, i));
@@ -1241,7 +1336,7 @@ static bool settle_operating_point(Settling *w, Vector **solution, bool leash) {
         if ((moved < 1e-3 || g < 1e-9) && g < tried / 30) {
             tried = g;
             Vector *last = vector_clone(x);
-            found = last && settle_newton(w, &last, NULL, 0, false, 2 * MAX_ITERATIONS) && !balanced_on_its_tip(w, last);
+            found = last && settle_newton(w, &last, NULL, 0, false, 2 * MAX_ITERATIONS, 1) && !balanced_on_its_tip(w, last);
             if (found) {
                 vector_free(*solution);
                 *solution = last;
@@ -1398,7 +1493,7 @@ bool simulation_dc_analysis(Simulation *sim) {
 
         // Add GMIN (minimum conductance) from each node to ground
         // This stabilizes floating nodes and prevents singular matrices
-        stamp_leak(sim, A, b, NULL, num_nodes, GMIN + start_leak);
+        stamp_leak(sim, A, b, NULL, NULL, num_nodes, GMIN + start_leak);
 
         // Solve
         bool rounding = iter > 0 && solved_to_rounding(A, b, solution);
@@ -1527,7 +1622,7 @@ bool simulation_dc_analysis(Simulation *sim) {
                                 0, solution, dc_dt);
             if (neutral_plates) stamp_neutral_plates(sim, A);
             stamp_starts(sim, A, b);
-            stamp_leak(sim, A, b, solution, num_nodes, GMIN);
+            stamp_leak(sim, A, b, solution, solution, num_nodes, GMIN);
             for (int r = 0; r < num_nodes; r++) {          /* node rows: these are Kirchhoff */
                 double acc = 0.0;
                 for (int cc = 0; cc < matrix_size; cc++) {
@@ -1548,7 +1643,8 @@ bool simulation_dc_analysis(Simulation *sim) {
                way is the line, which is a node held through more than about 330 Gohm: nothing
                a measurement could tell from open. An open switch contact, its 1 Tohm splitting
                the volt with GMIN's 1 Tohm, is over it, and for any purpose a reader has an
-               open contact is floating. */
+               open contact is floating. A node whose junctions' own leakage took it somewhere
+               else once GMIN's was lifted is not. */
             sim->dc_floating_count = 0;
             memset(sim->dc_floating, 0, sizeof sim->dc_floating);
             if (sim->want_floating) {
@@ -1563,7 +1659,7 @@ bool simulation_dc_analysis(Simulation *sim) {
                 if (x1) {
                     for (int r = 0; r < num_nodes && r + 1 < MAX_NODES; r++) {
                         double moved = vector_get(x1, r) - vector_get(x0, r);
-                        if (!(fabs(moved) < 0.25)) {
+                        if (!(fabs(moved) < 0.25) && !(sim->seals && sim->sealed[r] & SEAL_MOVED)) {
                             sim->dc_floating[r + 1] = 1;
                             sim->dc_floating_count++;
                         }
@@ -1795,7 +1891,7 @@ static Vector *simulation_solve_step(Simulation *sim, double dt) {
                            sim->time + dt, current_solution, dt);
         }
 
-        stamp_leak(sim, A, b, current_solution, num_nodes, GMIN);
+        stamp_leak(sim, A, b, current_solution, sim->solution, num_nodes, GMIN);
 
         bool rounding = iter > 0 && solved_to_rounding(A, b, current_solution);
         /* On stiff networks solving directly for x loses small current
@@ -1903,6 +1999,7 @@ static const Component *forced_winding(const Simulation *sim, int row) {
 typedef struct {
     double dt, last, before;    /* lengths of the trial step and of the two before it */
     bool smooth;                /* nothing has jumped over the last three points */
+    bool damped;                /* the trial step is backward Euler */
 } StepHistory;
 
 /* Some unknown's error over the trial step, in units of what is allowed. A line through the last two points
@@ -1910,6 +2007,9 @@ typedef struct {
    The second is the smaller of the two, so it is held to a fifth of the scale. It grows with the cube of the
    step where the first grows with the square, and the power makes the two alike for choosing the next step. */
 #define SUDDEN 20       /* times the error allowed, a tenth of the level at a node */
+/* For a damped step the line shows the error itself. Damped steps can come one after the other where a
+   transistor turns on, and all their errors point the same way, so each gets only this much of the scale. */
+#define DAMPED_SHARE .05
 static double step_error(const Simulation *sim, const StepHistory *h, double trial, int k, int minus, double scale) {
     const Vector *back[3] = {sim->solution, sim->prev_step_solution, h->smooth ? sim->older_solution : NULL};
     double v[4] = {trial};
@@ -1918,6 +2018,7 @@ static double step_error(const Simulation *sim, const StepHistory *h, double tri
     double ratio = h->dt / h->last;
     if (ratio > 1e3) ratio = 0;      /* The last step was an instant, and its slope says nothing */
     double line = fabs((v[0] - v[1]) - ratio * (v[1] - v[2])) * h->dt / (h->dt + h->last) / scale;
+    if (h->damped && ratio > 0) return line / DAMPED_SHARE;
     if (!h->smooth) return line;
     double now = (v[0] - v[1]) / h->dt, then = (v[1] - v[2]) / h->last, first = (v[2] - v[3]) / h->before;
     double bend = fabs((now - then) / (h->dt + h->last) - (then - first) / (h->last + h->before)) /
@@ -1929,10 +2030,10 @@ static double step_error(const Simulation *sim, const StepHistory *h, double tri
     return line <= 1 ? line : fmin(line, pow(4. / 3 * bend * h->dt * h->dt * h->dt / (.2 * scale), 2. / 3));
 }
 
-static double simulation_estimate_error(const Simulation *sim, const Vector *trial, double dt) {
+static double simulation_estimate_error(const Simulation *sim, const Vector *trial, double dt, bool damped) {
     if (!sim->prev_step_solution || !(sim->last_step_dt > 0)) return 0;
     StepHistory h = {dt, sim->last_step_dt, sim->before_last_dt,
-                     sim->older_solution && sim->smooth_steps >= 2 && sim->before_last_dt > 0};
+                     sim->older_solution && sim->smooth_steps >= 2 && sim->before_last_dt > 0, damped};
     double worst = 0;
     for (int i = 0; i < sim->circuit->num_matrix_nodes; ++i) {
         double b = sim->solution->data[i], c = trial->data[i];
@@ -2196,6 +2297,9 @@ static void thermal_update_components(Circuit *circuit, double dt, double sim_ti
             case COMP_NMOS:
             case COMP_PMOS:
                 power = fmax(0, c->props.mosfet.op_id * c->props.mosfet.op_vds);
+                break;
+            case COMP_MOS_BSIM3:
+                power = fmax(0, c->props.bsim3.op_heat);
                 break;
             case COMP_CAPACITOR:
             case COMP_CAPACITOR_ELEC: {
@@ -2979,9 +3083,11 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
             bool closer = narrow && (jumped & (sim->adaptive_enabled ? STORAGE_WAS_SMOOTH : STORAGE_LOUD));
             bool rings = jumped && !damped && damp_jumps(sim);
             if (closer || rings) {
+                double cost = rings && split && control ? simulation_estimate_error(sim, trial_solution, dt, true) : 0;
                 vector_free(trial_solution);
                 jumps++;
                 if (closer || narrow) dt /= 8;
+                else if (cost > 1) dt = fmax(fmin(dt, MIN_INTERNAL_STEP), dt * fmax(.125, .8 / sqrt(cost)));
                 if (rings && split) {
                     damped = true;
                     begun = 0;
@@ -2989,7 +3095,7 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
                 continue;
             }
         }
-        double error = control && trial_solution && !instant ? simulation_estimate_error(sim, trial_solution, dt) : 0;
+        double error = control && trial_solution && !instant ? simulation_estimate_error(sim, trial_solution, dt, damped) : 0;
         /* What still jumps in a step this short jumps in any. Take it, and go on from the other side. */
         bool leapt = place && error > 1 && dt <= 2 * width;
         if (leapt) {

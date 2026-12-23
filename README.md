@@ -90,7 +90,7 @@ These pages describe the `main` branch. Some features, such as SVG export and th
 ## Known limits
 
 - UJTs can be placed, but they do not trigger yet.
-- Encrypted vendor models and BSIM3 MOSFET models can't be read. The import message names every line it leaves out.
+- Encrypted vendor models, BSIM4 MOSFET models and `LAPLACE` sources can't be read. The import message names every line it leaves out.
 - Long power lines are modeled at 60 Hz, and signal cables are lossless. Neither shows dispersion.
 - A buck converter with an ideal switch can run away when both the switch and the diode are off. The [roadmap](docs/ROADMAP.md) has the details.
 - Device models follow typical data sheet values. A real part can differ from them by a wide margin.

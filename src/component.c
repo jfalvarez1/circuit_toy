@@ -864,6 +864,20 @@ static const ComponentTypeInfo component_info[COMP_TYPE_COUNT] = {
         }}
     },
 
+    [COMP_MOS_BSIM3] = {
+        "MOSFET (BSIM3)", "M", 4,
+        {{ -20, 0, "G" }, { 20, -20, "D" }, { 20, 20, "S" }, { 20, 0, "B" }},
+        60, 60,
+        { .bsim3 = {
+            .w = 10e-6, .l = 1e-6, .many = 1,
+            .card = {
+#define X(name, value) .name = value,
+                BSIM3_VALUES(X)
+#undef X
+            }
+        }}
+    },
+
     // === ADDITIONAL DIODES ===
 
     [COMP_VARACTOR] = {
@@ -2058,6 +2072,7 @@ const char *component_search_keywords(ComponentType type) {
         case COMP_PNP_BJT:         return "transistor bjt pnp bipolar";
         case COMP_NMOS:            return "transistor mosfet fet nmos n-channel 2n7000 2n7002 irf540n";
         case COMP_PMOS:            return "transistor mosfet fet pmos p-channel";
+        case COMP_MOS_BSIM3:       return "transistor mosfet fet nmos pmos bsim bsim3 body substrate cmos vlsi level 8 49";
         case COMP_OPAMP: case COMP_OPAMP_FLIPPED: return "opamp op-amp amplifier operational";
         case COMP_DC_VOLTAGE:      return "battery dc voltage source supply";
         case COMP_AC_VOLTAGE:      return "ac voltage source sine generator";
@@ -2917,7 +2932,7 @@ static const char *const component_type_keys[COMP_TYPE_COUNT] = {
     [COMP_SOURCE_3PH] = "source_3ph", [COMP_LOAD_HP] = "load_hp", [COMP_ARB_SOURCE] = "arb_source",
     [COMP_MCU] = "mcu", [COMP_SPDT_DRIVEN] = "spdt_driven",
     [COMP_PULSE_CURRENT] = "pulse_current", [COMP_SHIFT8] = "shift8",
-    [COMP_EXPR_CURRENT] = "expr_current",
+    [COMP_EXPR_CURRENT] = "expr_current", [COMP_MOS_BSIM3] = "mos_bsim3",
 };
 
 const char *component_type_key(ComponentType type) {
@@ -3189,6 +3204,7 @@ Component *component_create(ComponentType type, float x, float y) {
             break;
         case COMP_NMOS:
         case COMP_PMOS:
+        case COMP_MOS_BSIM3:
             comp->thermal.max_temperature = 175.0;
             comp->thermal.thermal_mass = 0.05;
             comp->thermal.thermal_resistance = 150.0;
@@ -4194,16 +4210,18 @@ static double mos_limit(double vnew, double vold) {
 }
 
 /* Intrinsic Meyer gate capacitances in fractions of total oxide
-   capacitance. The body remains connected to the drawn source even
-   when the channel conducts in reverse. */
+   capacitance, to the source, the drain and the body. With no phi the
+   channel appears within GATE_FADE of the threshold, and what the body
+   has below it is the caller's. */
+#define GATE_FADE .01
 static void mos_gate_partition(double vgs, double vds, double threshold, double phi,
-                               double *gs, double *gd) {
+                               double *gs, double *gd, double *gb) {
     double overdrive = vgs - fmin(0, vds) - threshold;
     double body = phi > 0 ? CLAMP(-overdrive / phi, 0.0, 1.0) : 0.0;
-    *gs = body;
-    *gd = 0;
+    *gb = body;
+    *gs = *gd = 0;
     // Accumulation charges the oxide even with no conducting channel.
-    double inversion = phi > 0 ? fmax(0, 1.0 - 2.0 * body) : (overdrive > 0 ? 1.0 : 0.0);
+    double inversion = phi > 0 ? fmax(0, 1.0 - 2.0 * body) : CLAMP(.5 + .5 * overdrive / GATE_FADE, 0, 1);
     if (inversion <= 0) return;
     // Share the channel equally at zero Vds, then pinch off at the drain.
     // A thermal voltage keeps the partition finite near threshold.
@@ -4221,17 +4239,17 @@ static void mos_gate_partition(double vgs, double vds, double threshold, double 
    both endpoint capacitances are equal. Split where the channel changes
    direction, the oxide changes regime or a channel end pinches off. */
 static void mos_gate_average(double g0, double d0, double g1, double d1,
-                             double threshold, double phi, double *gs, double *gd) {
+                             double threshold, double phi, double *gs, double *gd, double *gb) {
     double dg = g1 - g0, dd = d1 - d0;
     if (fabs(dg) + fabs(dd) < 1e-6) {
-        mos_gate_partition(g0 + 0.5 * dg, d0 + 0.5 * dd, threshold, phi, gs, gd);
+        mos_gate_partition(g0 + 0.5 * dg, d0 + 0.5 * dd, threshold, phi, gs, gd, gb);
         return;
     }
     // Sorted fractions along the step, at most 3 + 4 + 4 interior knots.
     double knots[13] = {0, 1};
     int n = 2;
     const double drain_limits[] = {-0.025, 0, 0.025};
-    const double gate_limits[] = {-phi, -0.5 * phi, 0, 0.025};
+    const double gate_limits[] = {phi > 0 ? -phi : -GATE_FADE, phi > 0 ? -0.5 * phi : GATE_FADE, 0, 0.025};
     for (int k = 0; k < 3; k++) {
         double a = k == 0 ? d0 : g0 - threshold - (k == 2 ? d0 : 0);
         double change = k == 0 ? dd : dg - (k == 2 ? dd : 0);
@@ -4246,16 +4264,17 @@ static void mos_gate_average(double g0, double d0, double g1, double d1,
         }
     }
     // Two-point Gauss integration is exact on the linear depletion ramps.
-    *gs = *gd = 0;
+    *gs = *gd = *gb = 0;
     for (int j = 1; j < n; j++) {
         double h = 0.5 * (knots[j] - knots[j-1]);
         if (h <= 0) continue;
         for (int side = -1; side <= 1; side += 2) {
             double f = knots[j-1] + h * (1 + side / sqrt(3.0));
-            double cs, cd;
-            mos_gate_partition(g0 + dg * f, d0 + dd * f, threshold, phi, &cs, &cd);
+            double cs, cd, cb;
+            mos_gate_partition(g0 + dg * f, d0 + dd * f, threshold, phi, &cs, &cd, &cb);
             *gs += h * cs;
             *gd += h * cd;
+            *gb += h * cb;
         }
     }
 }
@@ -5070,12 +5089,14 @@ static int storage_rates(const Component *comp, const Vector *now, const Vector 
     double pb = prev && b > 0 ? vector_get((Vector *)prev, b-1) : 0;
     for (int i = 0; i < comp->charges; i++) {
         const DeviceCharge *q = &comp->charge[i];
-        const int far[] = {q->a, q->c}, across[] = {q->a, q->b};
+        const int far[] = {q->a, q->c}, farther[] = {q->a, q->d}, across[] = {q->a, q->b};
         double most = fmax(q->a > 0 ? fabs(vector_get(now, q->a-1)) : 0, q->b > 0 ? fabs(vector_get(now, q->b-1)) : 0);
-        rate[i] = q->g * volts_across(now, across) + q->gx * volts_across(now, far) - q->eq;
-        noise[i] = q->g * 1e-6 * (1 + most);
+        rate[i] = q->g * volts_across(now, across) + q->gx * volts_across(now, far) + q->gy * volts_across(now, farther) - q->eq;
+        /* What a junction stores while it is off grows a thousandfold a step, from next to nothing. A
+           femtoamp moves even a gigohm by no more than that microvolt. */
+        noise[i] = (fabs(q->g) + fabs(q->gy)) * 1e-6 * (1 + most) + 1e-15;
         feed[i] = 1;
-        hold[i] = q->g;
+        hold[i] = q->gy ? q->g + q->gx + q->gy : q->g;
     }
     if (comp->charges) return comp->charges;
     switch (comp->type) {
@@ -5269,6 +5290,14 @@ static double conductance_of(double R) {
     return 1.0 / R;
 }
 
+/* A current from a to b that grows by g for every volt of c over d */
+static void stamp_slope(Matrix *A, int a, int b, int c, int d, double g) {
+    if (a > 0 && c > 0) matrix_add(A, a-1, c-1, g);
+    if (a > 0 && d > 0) matrix_add(A, a-1, d-1, -g);
+    if (b > 0 && c > 0) matrix_add(A, b-1, c-1, -g);
+    if (b > 0 && d > 0) matrix_add(A, b-1, d-1, g);
+}
+
 /* Add a charge's current to the circuit: g times the voltage from n[0] to n[1], less rhs. The step may
    also count the current the charge had when the step began, and that is all it needs to remember. The
    rest comes from voltages at accepted steps, so Newton cannot advance it once per iteration by mistake.
@@ -5281,7 +5310,7 @@ static DeviceCharge *add_charge(Component *comp, Matrix *A, Vector *b, int k, co
         double th = storage_theta(comp);
         g_charges_met |= 1u << k;
         rhs += (1 - th) / th * (g_stamp_read_only ? comp->charge_solve[k] : comp->storage.rate[k][0]);
-        *q = (DeviceCharge){.a = n[0], .b = n[1], .c = n[1]};
+        *q = (DeviceCharge){.a = n[0], .b = n[1], .c = n[1], .d = n[1]};
     }
     q->g += g;
     q->eq += rhs;
@@ -5356,6 +5385,7 @@ bool component_mos_self_heating(const Component *c) {
 }
 
 static double mos_temperature(const Component *c) {
+    if (c->props.mosfet.t_abs > 0) return c->props.mosfet.t_abs - 273.15;
     if (!g_stamp_prev_step || !component_mos_self_heating(c)) return g_environment.temperature;
     const DeviceHistory *st = g_stamp_read_only ? &c->history_solve : &c->history;
     double rise = 0;
@@ -5404,17 +5434,21 @@ typedef struct {
    the solution stays finite. */
 typedef struct { double i, g, vt, is, stored, dstored; } DiodePoint;     /* stored: the current that leaves charge */
 
+static double diode_kelvin(const Component *c) {
+    return c->props.diode.t_abs > 0 ? c->props.diode.t_abs : g_environment.temperature + 273.15;
+}
+
 /* Breakdown at the present temperature: its voltage, and the volts for a factor of e in current */
 typedef struct { double v, slope; } Breakdown;
 static Breakdown diode_breakdown(const Component *c, double vt) {
-    double off = g_environment.temperature + 273.15 - c->props.diode.tnom;
+    double off = diode_kelvin(c) - c->props.diode.tnom;
     double v = c->props.diode.vbr * (1 + off * (c->props.diode.tbv1 + off * c->props.diode.tbv2));
     return (Breakdown){fmax(0, v), (c->props.diode.nbr > 0 ? c->props.diode.nbr : 1) * vt};
 }
 
 /* The same limit on Newton's steps for both ends of such a diode, conducting and in breakdown */
 static double diode_limit(Component *c, double raw) {
-    double vt = 8.617333262e-5 * (g_environment.temperature + 273.15), last = c->mos_body_lin, v;
+    double vt = 8.617333262e-5 * diode_kelvin(c), last = c->mos_body_lin, v;
     Breakdown w = diode_breakdown(c, vt);
     if (g_stamp_read_only) return raw;
     if (!(c->props.diode.is > 0)) return c->mos_body_lin = raw;
@@ -5428,7 +5462,7 @@ static double diode_limit(Component *c, double raw) {
 
 static DiodePoint diode_point(const Component *c, double v) {
     if (!(c->props.diode.is > 0)) return (DiodePoint){.i = 1e-12 * v, .g = 1e-12, .vt = 0.026};
-    double temp = g_environment.temperature + 273.15, vt = 8.617333262e-5 * temp;
+    double temp = diode_kelvin(c), vt = 8.617333262e-5 * temp;
     double n = c->props.diode.n, is = c->props.diode.is, isr = c->props.diode.isr;
     double nr = c->props.diode.nr > 0 ? c->props.diode.nr : 2, ratio = temp / c->props.diode.tnom;
     double grow = c->props.diode.xti * log(ratio) + (ratio - 1) * c->props.diode.eg / vt;
@@ -5542,12 +5576,7 @@ static void stamp_forward_storage(Matrix *A, Vector *b, const int *n, Component 
         q->gx += gbc;
     }
     /* Cross derivative dQbe/dVbc drives a B-to-E current, not a B-to-C capacitor. */
-    for (int k = 0; k <= 2; k += 2) {
-        if (n[k] <= 0) continue;
-        double direction = k == 0 ? 1 : -1;
-        if (n[0] > 0) matrix_add(A, n[k]-1, n[0]-1, direction * gbc);
-        if (n[1] > 0) matrix_add(A, n[k]-1, n[1]-1, -direction * gbc);
-    }
+    stamp_slope(A, n[0], n[2], n[0], n[1], gbc);
 }
 
 /* Integrate Cj0/(1 - v/Vj)^m from zero bias. Continue C along its
@@ -5630,6 +5659,197 @@ static int formula_tangent(const Component *comp, const Vector *last, double tim
     if (!sound) *rest = 0, inputs = 0;
     for (int k = 0; k < inputs; k++) *rest -= slope[k] * x[k];
     return inputs;
+}
+
+bool bsim3_resize(Component *c, double w, double l) {
+    Bsim3Point o;
+    if (!(w > 0) || !(l > 0)) return false;
+    if (!c->props.bsim3.gate_only && !bsim3_point(&c->props.bsim3.card, c->props.bsim3.pmos, w, l, 300.15, 0, 0, 0, &o)) return false;
+    c->props.bsim3.w = w;
+    c->props.bsim3.l = l;
+    return true;
+}
+
+/* What the body under a gate holds, per oxide capacitance, at u above its flat-band voltage: all of the voltage while
+   holes gather under the oxide, then only what a depletion layer in series with it leaves. */
+static double depletion_charge(double u, double gamma) {
+    if (u <= 0) return u;
+    return gamma > 0 ? 2 * u / (1 + sqrt(1 + 4 * u / (gamma * gamma))) : 0;
+}
+
+/* The square root in the body effect, for a body `back` below the source. Above the source LEVEL 1 goes on along a
+   straight line down to 0, and LEVEL 3 along a hyperbola. A square root would end there with an endless slope. */
+static double body_root(double phi, double back, bool third, double *slope) {
+    double root = sqrt(phi);
+    if (back >= 0) {
+        *slope = .5 / sqrt(phi + back);
+        return sqrt(phi + back);
+    }
+    if (third) {
+        double under = 1 - .5 * back / phi;
+        *slope = .5 / (root * under * under);
+        return root / under;
+    }
+    *slope = back > -2 * phi ? .5 / root : 0;
+    return fmax(0, root + .5 * back / root);
+}
+
+typedef struct {
+    bool third;
+    double sign, vto, gamma, phi, feedback;
+    double oxide, over[3];      /* the capacitance of the oxide, and what overlaps the source, the drain and the body (F) */
+} GateOxide;
+
+/* What moves from the source, the drain and the body to the gate while the voltages there go from v[0] to v[1].
+   Until there is a channel all of the charge is on the body. Then the body keeps what it had at the threshold, which
+   moves with the voltage between the body and the lower end of the channel, and the rest is Meyer's, summed along
+   the way. What the body holds follows from the voltages alone. The channel appears over 20 mV, because a body that
+   floats can turn its own transistor on and off and has to settle there. */
+static void gate_charge_moved(const GateOxide *g, double v[2][3], double *moved) {
+    double on[2], drain[2], raised[2], body[2];
+    for (int now = 0; now < 2; now++) {
+        double skip, start = sqrt(g->phi);
+        drain[now] = v[now][0] - v[now][1];
+        raised[now] = g->gamma * (body_root(g->phi, v[now][2] - v[now][0] + fmin(0, drain[now]), g->third, &skip) - start);
+        on[now] = v[now][0] - g->vto - raised[now] + g->feedback * fabs(drain[now]);
+        double lead = on[now] - fmin(0, drain[now]), part = lead + GATE_FADE;
+        double channel = lead > GATE_FADE ? lead : part > 0 ? part * part / (4 * GATE_FADE) : 0;
+        body[now] = depletion_charge(v[now][2] - (g->vto - g->phi - g->gamma * start) - channel, g->gamma);
+    }
+    double part[3], skip;
+    mos_gate_average(on[0], drain[0], on[1], drain[1], 0, 0, &part[0], &part[1], &skip);
+    for (int k = 0; k < 3; k++) {
+        double way = v[1][k] - v[0][k];
+        moved[k] = g->over[k] * way + g->oxide * (k == 2 ? body[1] - body[0] : part[k] * (way - (raised[1] - raised[0])));
+    }
+}
+
+/* The charge between the gate, n[0], and the drain, the source and the body, the pins after it. Each share of it
+   depends on all three voltages, and Newton creeps near the threshold unless it knows all nine slopes. */
+static void stamp_gate_oxide(Component *comp, Matrix *A, Vector *b, const int *n, const GateOxide *g, const Vector *trial,
+                             double dt) {
+    if (!g_stamp_prev_step || !(dt > 0)) return;
+    const int to[] = {n[2], n[1], n[3]};
+    const double nudge = 1e-6;
+    double v[2][3], moved[3], by[3][3], rate = 1 / (storage_theta(comp) * dt);
+    for (int now = 0; now < 2; now++)
+        for (int k = 0; k < 3; k++) {
+            const int ends[] = {n[0], to[k]};
+            v[now][k] = g->sign * volts_across(now && trial ? trial : g_stamp_prev_step, ends);
+        }
+    gate_charge_moved(g, v, moved);
+    for (int j = 0; j < 3; j++) {
+        double at = v[1][j], then[3];
+        v[1][j] = at + nudge;
+        gate_charge_moved(g, v, then);
+        for (int k = 0; k < 3; k++) by[k][j] = (then[k] - moved[k]) / (v[1][j] - at);
+        v[1][j] = at;
+    }
+    int ends = 3;
+    if (to[2] == to[0]) {               /* the body is on the source */
+        ends = 2;
+        moved[0] += moved[2];
+        for (int j = 0; j < 3; j++) by[0][j] += by[2][j];
+        for (int k = 0; k < 2; k++) by[k][0] += by[k][2];
+    }
+    for (int k = 0; k < ends; k++) {
+        const int pair[] = {n[0], to[k]}, j = k == 0 ? 1 : 0, m = ends == 2 ? j : k == 2 ? 1 : 2;
+        double rhs = by[k][k] * v[1][k] - moved[k], gx = ends == 2 ? 0 : rate * by[k][j], gy = rate * by[k][m];
+        for (int i = 0; i < ends; i++) if (i != k) rhs += by[k][i] * v[1][i];
+        DeviceCharge *q = add_charge(comp, A, b, k, pair, rate * by[k][k], g->sign * rate * rhs);
+        stamp_slope(A, pair[0], pair[1], n[0], to[j], gx);
+        stamp_slope(A, pair[0], pair[1], n[0], to[m], gy);
+        if (q) {
+            q->c = to[j];
+            q->gx = gx;
+            q->d = to[m];
+            q->gy = gy;
+        }
+    }
+}
+
+static void stamp_gate_only(Component *comp, Matrix *A, Vector *b, const int *n, const Vector *trial, double dt) {
+    const Bsim3Card *card = &comp->props.bsim3.card;
+    double w = comp->props.bsim3.w, l = comp->props.bsim3.l, many = comp->props.bsim3.many;
+    double sign = comp->props.bsim3.pmos ? -1 : 1;
+    GateOxide g = {.sign = sign, .vto = sign * comp->props.bsim3.gate_vto, .gamma = comp->props.bsim3.gate_gamma,
+                   .phi = comp->props.bsim3.gate_phi, .oxide = many * 3.9 * 8.854e-12 / card->TOX * w * l,
+                   .over = {many * card->CGSO * w, many * card->CGDO * w, many * card->CGBO * l}};
+    stamp_gate_oxide(comp, A, b, n, &g, trial, dt);
+}
+
+/* The channel, and the charge of the gate, the drain and the body against the source. Each of the three
+   depends on all three voltages. */
+static void stamp_bsim3(Component *comp, Matrix *A, Vector *b, const int *n, const Vector *trial, double dt) {
+    enum { G, D, S, B };
+    static const int pin[3] = {G, D, B};
+    if (comp->props.bsim3.gate_only) { stamp_gate_only(comp, A, b, n, trial, dt); return; }
+    double sign = comp->props.bsim3.pmos ? -1 : 1, many = comp->props.bsim3.many;
+    double kelvin = g_environment.temperature + 273.15, x[3] = {0};
+    for (int j = 0; j < 3 && trial; j++) {
+        const int to_source[] = {n[pin[j]], n[S]};
+        x[j] = sign * volts_across(trial, to_source);
+    }
+    double vds = x[1];
+    if (trial) {
+        x[1] = mos_limit(vds, comp->mos_vds_lin);
+        if (!g_stamp_read_only) {
+            if (x[1] != vds) g_junction_limited = true;
+            comp->mos_vds_lin = x[1];
+        }
+    }
+    Bsim3Point o;
+    if (!bsim3_point(&comp->props.bsim3.card, comp->props.bsim3.pmos, comp->props.bsim3.w, comp->props.bsim3.l,
+                     kelvin, x[0], x[1], x[2], &o)) return;
+
+    /* What is heated by impact ionization flows from the higher end of the channel into the body. */
+    int high = n[o.reversed ? S : D];
+    double id = many * o.id, ib = many * o.ib;
+    for (int j = 0; j < 3; j++) {
+        stamp_slope(A, n[D], n[S], n[pin[j]], n[S], many * o.id_by[j]);
+        stamp_slope(A, high, n[B], n[pin[j]], n[S], many * o.ib_by[j]);
+        id -= many * o.id_by[j] * x[j];
+        ib -= many * o.ib_by[j] * x[j];
+    }
+    if (n[D] > 0) vector_add(b, n[D]-1, -sign * id);
+    if (n[S] > 0) vector_add(b, n[S]-1, sign * id);
+    if (high > 0) vector_add(b, high-1, -sign * ib);
+    if (n[B] > 0) vector_add(b, n[B]-1, sign * ib);
+
+    double on = o.reversed ? x[0] - x[1] : x[0];
+    comp->props.bsim3.op_vgs = sign * x[0];
+    comp->props.bsim3.op_vds = sign * vds;
+    comp->props.bsim3.op_vbs = sign * x[2];
+    comp->props.bsim3.op_id = sign * many * (o.id + (o.reversed ? 0 : o.ib));
+    comp->props.bsim3.op_gm = many * o.id_by[0];
+    comp->props.bsim3.op_vth = sign * o.vth;
+    comp->props.bsim3.op_region = on < o.vth ? 0 : fabs(x[1]) < o.vdsat ? 1 : 2;
+    comp->props.bsim3.op_heat = many * (o.id * x[1] + o.ib * (o.reversed ? -x[2] : x[1] - x[2]));
+
+    if (!g_stamp_prev_step || !(dt > 0)) return;
+    double was[3], rate = many / (storage_theta(comp) * dt);
+    for (int j = 0; j < 3; j++) {
+        const int to_source[] = {n[pin[j]], n[S]};
+        was[j] = sign * volts_across(g_stamp_prev_step, to_source);
+    }
+    Bsim3Point before;
+    bsim3_point(&comp->props.bsim3.card, comp->props.bsim3.pmos, comp->props.bsim3.w, comp->props.bsim3.l,
+                kelvin, was[0], was[1], was[2], &before);
+    for (int k = 0; k < 3; k++) {
+        const int ends[] = {n[pin[k]], n[S]}, j = k == 0 ? 1 : 0, m = k == 2 ? 1 : 2;
+        const double *by = o.q_by[k];
+        double all = rate * (by[0] + by[1] + by[2]);
+        double rhs = rate * (by[0] * x[0] + by[1] * x[1] + by[2] * x[2] - (o.q[k] - before.q[k]));
+        DeviceCharge *q = add_charge(comp, A, b, k, ends, all, sign * rhs);
+        stamp_slope(A, ends[0], ends[1], ends[0], n[pin[j]], -rate * by[j]);
+        stamp_slope(A, ends[0], ends[1], ends[0], n[pin[m]], -rate * by[m]);
+        if (q) {
+            q->c = n[pin[j]];
+            q->gx = -rate * by[j];
+            q->d = n[pin[m]];
+            q->gy = -rate * by[m];
+        }
+    }
 }
 
 void component_stamp(Component *comp, Matrix *A, Vector *b,
@@ -6335,6 +6555,10 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
         }
 
         // MOSFET transistor stamps (Level 1 SPICE model)
+        case COMP_MOS_BSIM3:
+            stamp_bsim3(comp, A, b, n, prev_solution, dt);
+            break;
+
         case COMP_NMOS:
         case COMP_PMOS: {
             double sign = (comp->type == COMP_PMOS) ? -1.0 : 1.0;
@@ -6418,7 +6642,14 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             const bool reverse = Vds < 0;
             const double gate = Vgs, drain = Vds;
             if (reverse) { Vgs -= Vds; Vds = -Vds; }
-            double Vov = Vgs - Vth_adj;  // Overdrive voltage
+            double pull = ideal ? 0 : comp->props.mosfet.feedback;
+            double Vov = Vgs - Vth_adj + pull * Vds;  // Overdrive voltage
+            if (reverse && !ideal && comp->props.mosfet.depletes) {
+                /* The body is on the drawn source, so it is Vds above the end where the channel starts. */
+                double gamma = comp->props.mosfet.gamma, phi = comp->props.mosfet.phi, slope;
+                Vov -= gamma * (body_root(phi, -Vds, comp->props.mosfet.body_factor > 0, &slope) - sqrt(phi));
+                pull += gamma * slope;
+            }
             double open = 1;             // How fast the channel follows the gate, below 1 where it fades out
             if (!ideal && comp->props.mosfet.soft > 0) {
                 double fade = comp->props.mosfet.soft, x = Vov / fade;
@@ -6429,11 +6660,33 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             double tired = ideal || Vov <= 0 ? 0 : comp->props.mosfet.theta / (1 + comp->props.mosfet.theta * Vov);
             K *= 1 - tired * Vov;           /* 1 / (1 + theta Vov) */
 
+            double vsat = ideal ? 0 : comp->props.mosfet.v_sat;
+            double fall = ideal ? 1 : 1 + comp->props.mosfet.body_factor;
+            bool level3 = vsat > 0 || fall > 1;
+
             if (Vov <= 0) {
                 // Cutoff region
                 Gds = 1e-12;
                 Gm = 0;
                 Id = 0;
+            } else if (level3) {
+                /* SPICE LEVEL 3: the channel charge falls faster than the voltage along it, and carriers near
+                   their top speed add 1 + V_DS/vc. x is V_DS up to where the current stops rising. */
+                double theta = comp->props.mosfet.theta, slow = 1 + theta * Vov;
+                double vc = vsat * slow, dvc = vsat * theta, edge = Vov / fall, dedge = 1 / fall;
+                if (vsat > 0) {
+                    double root = hypot(edge, vc);
+                    dedge += dvc - (edge * dedge + vc * dvc) / root;
+                    edge = 2 * edge * vc / (edge + vc + root);      /* edge + vc - root without losing digits */
+                }
+                bool triode = Vds < edge;
+                double x = triode ? Vds : edge, charge = (Vov - .5 * fall * x) * x;
+                double speed = vsat > 0 ? vc / (vc + x) : 1;
+                double dspeed_x = vsat > 0 ? -speed / (vc + x) : 0, dspeed_v = vsat > 0 ? dvc * x / ((vc + x) * (vc + x)) : 0;
+                double along = K * ((Vov - fall * x) * speed + charge * dspeed_x), more = 1 + lambda * Vds;
+                Id = K * charge * speed * more;
+                Gm = (K * (x * speed + charge * dspeed_v) + (triode ? 0 : along * dedge)) * more * open;
+                Gds = (triode ? along * more : 0) + K * charge * speed * lambda;
             } else if (wide * Vds < Vov) {
                 // Triode (linear) region
                 // Id = K * (Vov * Vds - Vds²/2) * (1 + lambda * Vds)
@@ -6459,13 +6712,16 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             }
 
             Gm -= Id * tired * open;
+            Gds += pull * Gm;
 
             // Ensure minimum conductance
             Gds = MAX(Gds, 1e-12);
             Gm = MAX(Gm, 0);
 
             // Cache the operating point for the properties panel (Vov <= 0 cutoff, Vds < Vov triode)
-            comp->props.mosfet.op_region = Vov <= 0 || open < .5 ? 0 : (wide * Vds < Vov ? 1 : 2);
+            double limit = vsat * (1 + comp->props.mosfet.theta * fmax(0, Vov));
+            double pinched = !level3 ? Vov : vsat > 0 ? Vov / fall + limit - hypot(Vov / fall, limit) : Vov / fall;
+            comp->props.mosfet.op_region = Vov <= 0 || open < .5 ? 0 : (wide * Vds < pinched ? 1 : 2);
             comp->props.mosfet.op_vov = Vov;
             if (reverse) {
                 Id = -Id;
@@ -6541,6 +6797,16 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 const double epsilon_ox = 3.9 * 8.854e-12;  // F/m
                 double Cox = epsilon_ox / tox;  // F/m²
 
+                if (comp->props.mosfet.depletes) {
+                    const int pins[] = {n[0], n[1], n[2], n[2]};
+                    GateOxide g = {.third = comp->props.mosfet.body_factor > 0, .sign = sign, .vto = Vth_adj,
+                                   .gamma = comp->props.mosfet.gamma,
+                                   .phi = comp->props.mosfet.phi, .feedback = comp->props.mosfet.feedback,
+                                   .oxide = Cox * W * L, .over = {cgso * W, cgdo * W, 0}};
+                    stamp_gate_oxide(comp, A, b, pins, &g, prev_solution, dt);
+                    break;
+                }
+
                 /* The same rule as the diode's junction capacitance, against accepted steps only,
                    and for the same reason.
 
@@ -6562,10 +6828,11 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                     double pD = (n[1] > 0) ? vector_get(g_stamp_prev_step, n[1]-1) : 0;
                     double pS = (n[2] > 0) ? vector_get(g_stamp_prev_step, n[2]-1) : 0;
 
-                    double gs, gd;
+                    /* The body is tied to the drawn source, even when the channel conducts in reverse. */
+                    double gs, gd, gb;
                     mos_gate_average(sign * (pG - pS), sign * (pD - pS), gate, Vds_terminal,
-                                     Vth_adj, comp->props.mosfet.phi, &gs, &gd);
-                    double Cgs = cgso * W + Cox * W * L * gs;
+                                     Vth_adj, comp->props.mosfet.phi, &gs, &gd, &gb);
+                    double Cgs = cgso * W + Cox * W * L * (gs + gb);
                     double Cgd = cgdo * W + Cox * W * L * gd;
                     int gate_source[] = {n[0], n[2]}, gate_drain[] = {n[0], n[1]};
                     stamp_junction_cap(comp, A, b, 0, gate_source, Cgs, dt);

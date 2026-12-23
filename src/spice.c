@@ -79,6 +79,7 @@ static int import_one(SpiceFile *file, int k, const SpiceBlock *b, Message *why,
     int id = 0;
     if (!plain || !c) say(why, "there is no memory for it");
     else if (parts <= 0) say(why, "%s", deck.left_out[0] ? deck.left_out : "there are no parts in it");
+    else if (c->num_components >= MAX_COMPONENTS) say(why, "it has more than the %d parts there is room for", MAX_COMPONENTS);
     else {
         snprintf(def.name, sizeof def.name, "%s", b->name);
         snprintf(def.description, sizeof def.description, "SPICE model");

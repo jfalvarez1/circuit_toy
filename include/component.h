@@ -6,6 +6,7 @@
 #define COMPONENT_H
 
 #include "types.h"
+#include "bsim3.h"
 #include "matrix.h"
 #include "formula.h"
 
@@ -144,6 +145,7 @@ typedef union {
         double tnom;            // TNOM - temperature the values were taken at (K), zero: IS holds at any
         double ibl, nbl;        // IBVL, NBVL - a second, softer breakdown below the first (A, slope)
         double tbv1, tbv2;      // TBV1, TBV2 - how BV moves with temperature (1/K, 1/K^2)
+        double t_abs;           // T_ABS - stays at this temperature (K), zero: at the circuit's
     } diode;
 
     // Zener Diode
@@ -299,7 +301,26 @@ typedef union {
         double cgd_a;           // A - Cgd follows tanh and atan of A V_GD between CGD and CGD0 (1/V), zero: it does not
         double vth_tc;          // VTOTC, less the usual -2 mV/K (V/K)
         double theta;           // THETA - KP falls to KP / (1 + THETA Vov) (1/V)
+        double t_abs;           // T_ABS - stays at this temperature (K), zero: at the circuit's
+        double v_sat;           // VSATL - carriers reach their top speed with this across the channel (V), zero: never
+        double body_factor;     // FBODY - the channel charge falls by 1 + this along the channel, in LEVEL 3
+        double feedback;        // SIGMA - VTH falls by this per volt of V_DS
+        bool depletes;          // GAMMA was given - below threshold the gate charges the depletion layer it stands for
     } mosfet;
+
+    // MOSFET with a BSIM3 model card
+    struct {
+        double w, l;            // Channel as drawn (m)
+        double many;            // This many side by side
+        bool pmos;
+        int op_region;          // 0 cutoff, 1 triode, 2 saturation
+        double op_vgs, op_vds, op_vbs, op_id, op_gm, op_vth; // Refreshed every solve, for the properties panel
+        double op_heat;         // What the channel turns into heat (W)
+        Bsim3Card card;
+        /* The gate charge of an older model instead, with no channel: that belongs to another part */
+        bool gate_only;
+        double gate_vto, gate_gamma, gate_phi;
+    } bsim3;
     /* Quartz crystal: the motional arm (Ls, Cs, Rs in series - the mechanical resonance seen
        electrically) in parallel with Cp, the capacitance of the plates and the holder. The
        series resonance is 1/(2 pi sqrt(Ls Cs)) and the Q is 2 pi f Ls / Rs, which for a real
@@ -999,11 +1020,12 @@ typedef struct {
 } ThyristorLatch;
 
 /* The charge a device keeps between two of its nodes, as the last solve saw it. Its current out of a is
-   g (va - vb) + gx (va - vc) - eq. A MOSFET has the most, to the gate twice, the drain and the body. */
+   g (va - vb) + gx (va - vc) + gy (va - vd) - eq. A MOSFET has the most, to the gate twice, the drain and
+   the body. */
 enum { DEVICE_CHARGES = 4 };
 typedef struct {
-    int a, b, c;
-    double g, gx, eq;
+    int a, b, c, d;
+    double g, gx, gy, eq;
 } DeviceCharge;
 
 /* How a part that stores energy crosses the present step. Its rate is what the step integrates: a
@@ -1249,6 +1271,8 @@ double component_incremental_inductance(const Component *comp, double current);
 void component_core_accept(Component *comp, const Vector *solution, const int *map, int nn, double dt);
 bool component_mos_self_heating(const Component *comp);
 double component_resistance(const Component *c);
+/* Give a BSIM3 transistor a new size. False, and nothing changes, if its card leaves no channel then. */
+bool bsim3_resize(Component *c, double w, double l);
 void component_opamp_accept(Component *comp, const Vector *solution, const int *map, int nn, double dt);
 void component_thyristor_reset(Component *comp);
 /* Choose the integration rule for a trial step of dt, given the accepted step before it. restart

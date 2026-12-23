@@ -380,6 +380,7 @@ bool render_component_value_label(const Component *comp, char *out, size_t outn,
         case COMP_BUFFER: case COMP_SCHMITT_INV: case COMP_SCHMITT_BUF:
         case COMP_OPAMP: case COMP_OPAMP_FLIPPED: case COMP_DPDT_SWITCH:
         case COMP_DIODE: case COMP_SCHOTTKY: case COMP_NPN_BJT: case COMP_PNP_BJT: case COMP_NMOS: case COMP_PMOS:
+        case COMP_MOS_BSIM3:
             return false;
         /* Switches say what state they are in. A closed switch is a straight line between two
            small circles, which on a busy schematic is a wire - and then a template that says

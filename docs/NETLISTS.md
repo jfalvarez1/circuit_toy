@@ -23,11 +23,12 @@ A circuit file written for LTspice, PSpice or ngspice opens the same way. Every 
 | Commands | `.param`, `.func`, `.subckt` with parameters and nesting, `.model` including `AKO`, `.include`, `.lib`, `.global`, `.temp`, `.ic`, `.tran` with `uic`, and `temp` and `tnom` from `.options` |
 | Parts | `R C L K V I E G F H B D Q M J S W T X` |
 | Sources | `DC`, `AC`, `SIN`, `PULSE`, `PWL`, `EXP`, `SFFM`, and formulas as `VALUE`, `TABLE`, `POLY` or `V=...` on a `B` line |
-| Models | `D`, `NPN`, `PNP`, `NJF`, `PJF`, `VDMOS`, `NMOS` and `PMOS` of level 1 to 3, `SW`, `CSW`, `VSWITCH`, `ISWITCH` |
+| Models | `D`, `NPN`, `PNP`, `NJF`, `PJF`, `VDMOS`, `NMOS` and `PMOS` of level 1 to 3 and BSIM3 (level 7, 49 or 53, and 8 up to version 3), `SW`, `CSW`, `VSWITCH`, `ISWITCH` |
 
 The message after opening names whatever was left out. Not supported:
 
-- Encrypted models, and MOSFET models above level 3 such as BSIM3
+- Encrypted models, and other MOSFET models such as level 6 and BSIM4
+- For level 3, the junction depth, narrow channel and weak inversion terms (`XJ`, `DELTA`, `NFS`), and how the bend of the curve changes when the body is away from the source
 - Sources given by a frequency response: `LAPLACE` and `FREQ`
 - Capacitors and inductors given as a formula
 - Coupling of more than two windings with a factor below 1
@@ -76,7 +77,7 @@ The message after opening names whatever was left out. Not supported:
 
 ### MOSFETs
 
-Give the gate capacitance as a geometry or as lumped values, not both. The body connects to the source.
+Give the gate capacitance as a geometry or as lumped values, not both. The body connects to the source, except in the last two forms.
 
 | Form | Meaning |
 |---|---|
@@ -85,6 +86,9 @@ Give the gate capacitance as a geometry or as lumped values, not both. The body 
 | `M1 d g s NMOS CGS=800p CGD=40p CGD0=400p VGD=2` | Gate-drain capacitance that falls with reverse bias `v`: `CGD + (CGD0 - CGD)/(1 + v/VGD)^2`. It stays at `CGD0` in forward bias |
 | `M1 d g s NMOS CDS=30p CDS0=180p VDS=2` | The same curve for drain-source capacitance. From 0 to 8 V this one holds 480 pC. Leave out the part already counted in `CGD` |
 | `M1 d g 0 IRF540N RTH=2 CTH=.001 RTH2=10 CTH2=.2` | [Self-heating network](DEVICE_MODELS.md#mosfet-self-heating) of one to four stages |
+| `M1 d g s NMOS W=1m L=1u TOX=20n GAMMA=.6 PHI=.7` | With `GAMMA`, a gate below threshold charges the depletion layer under it, and the threshold falls when current runs backwards, because the body is then above the end that acts as the source. Without, the gate-body capacitance falls in a straight line |
+| `M1 d g s b BSIM3N W 10u L 1u M 2 VTH0 .5` | [BSIM3 transistor](DEVICE_MODELS.md#bsim3-transistors) with its body on a pin of its own, and any values of the model card. `BSIM3P` is the P channel |
+| `M1 d g s b GATEN W 10u L 1u TOX 20n VTO 1 GAMMA .6 PHI .7` | Only the gate charge of a transistor, with no channel current. The body keeps its charge under a channel and trades it with the source and drain. Imported level 1 to 3 transistors use it when the body has its own net. `GATEP` is the P channel |
 
 - `POWER_NMOS` and `POWER_PMOS` are generic switches with an assumed width that sets the on-resistance. Their **Gate C** switch defaults to **External only**. For real gate charge, choose a named device.
 - Other non-ideal MOSFETs default to **Include model**. Choose **External only** if the schematic already supplies all the gate capacitance. Capacitors you placed stay either way.
@@ -190,7 +194,7 @@ Add `--temp 50` to any trace to start at 50 °C, or `--no-ac-preview` after the 
 - No step is longer than a twelfth of any source's cycle, so a signal that repeats once per sample does not look like a steady level.
 - Capacitors, inductors, transmission lines and the charge stored inside semiconductors all use the trapezoidal rule. It adds no damping of its own, so a high-Q tank rings as long as it should, and halving the step cuts the error to a quarter. Because they share one rule, a node that only charge can reach keeps its charge.
 - A run starts from the operating point, where every current balances. If Newton's method does not reach it from zero, the solver lets the circuit settle through time with a capacitor on each net. If that fails too, it ties every net to ground through a conductance and lets go in stages, going back half a stage whenever one is lost.
-- A net that nothing holds at DC, such as the far plate of a capacitor, is kept near 0 V by a 1 pS leak and reported as floating. Nets that the circuit does hold are solved without that leak, so two 1 GΩ resistors divide a voltage exactly in half.
+- A net that nothing holds at DC, such as the far plate of a capacitor, is kept near 0 V by a 1 pS leak and reported as floating. Nets that the circuit does hold are solved without that leak, so two 1 GΩ resistors divide a voltage exactly in half. The same goes for a net between two reverse-biased junctions: their leakage currents set its voltage.
 - After a jump, that rule can make a current swing either side of the right value. The solver works out when that would happen and takes one short, damped step instead. With `.option fixed_step`, only the parts that would swing are damped.
 - Logic gates, driven switches and the 555 change state at the moment their input crosses its level, to within 1/100,000 of a sample. Steps also end where a pulse, square, triangle, sawtooth or PWL source turns a corner. In one sample this stops after 512 switchings, or after 16 that follow straight on from each other. It does not happen with `.option fixed_step`. Parts then switch at the end of a step.
 - RLC and bipolar oscillators started with `.option zero_inductors` turn on `.option trapezoidal`. Real op-amps use that rule for their dominant pole when the step resolves the response and the output is within its slew and rail limits.

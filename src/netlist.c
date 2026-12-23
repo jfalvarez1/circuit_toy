@@ -24,8 +24,8 @@
    0.02", since '=' is a delimiter here. At the old cap of 12 the next parameter anyone added
    would have been dropped in silence, taking its default and answering a different question.
    Raised, and nl_split now REFUSES a line it could not finish rather than truncating it. */
-#define NL_MAX_TOK 96
-#define NL_LINE 2048
+#define NL_MAX_TOK 320     /* a whole BSIM3 card is about 250 */
+#define NL_LINE 8192
 
 /* A value with a SPICE suffix.
 
@@ -578,6 +578,33 @@ static bool nl_jfet(Component *p, char **tok, int nt) {
     return p->props.jfet.idss > 0 && p->props.jfet.lambda >= 0 && p->props.jfet.vp != 0 && p->props.jfet.gain >= 0;
 }
 
+static bool nl_mos4(const char *kind) {
+    return !_stricmp(kind, "BSIM3N") || !_stricmp(kind, "BSIM3P") || !_stricmp(kind, "GATEN") || !_stricmp(kind, "GATEP");
+}
+
+/* M1 d g s b BSIM3N W 10u L 1u M 2 VTH0 .5 ... with any values of the card
+   M2 d g s b GATEN W 10u L 1u TOX 20n VTO 1 GAMMA .5 PHI .7 ... for the charge of a gate alone */
+static bool nl_bsim3(Component *p, char **tok, int nt) {
+    p->props.bsim3.pmos = !_stricmp(tok[5], "BSIM3P") || !_stricmp(tok[5], "GATEP");
+    bool gate = p->props.bsim3.gate_only = !_strnicmp(tok[5], "GATE", 4);
+    if (gate) {
+        p->props.bsim3.gate_phi = .6;
+        p->props.bsim3.card.CGSO = p->props.bsim3.card.CGDO = p->props.bsim3.card.CGBO = 0;
+    }
+    for (int k = 6; k < nt; k += 2) {
+        double *field = !_stricmp(tok[k], "W") ? &p->props.bsim3.w : !_stricmp(tok[k], "L") ? &p->props.bsim3.l :
+                        !_stricmp(tok[k], "M") ? &p->props.bsim3.many :
+                        gate && !_stricmp(tok[k], "VTO") ? &p->props.bsim3.gate_vto :
+                        gate && !_stricmp(tok[k], "GAMMA") ? &p->props.bsim3.gate_gamma :
+                        gate && !_stricmp(tok[k], "PHI") ? &p->props.bsim3.gate_phi :
+                        bsim3_value(&p->props.bsim3.card, tok[k]);
+        if (!field || k + 1 >= nt || !nl_value(tok[k+1], field) || !isfinite(*field)) return false;
+    }
+    if (gate) return p->props.bsim3.many > 0 && p->props.bsim3.w > 0 && p->props.bsim3.l > 0 &&
+                     p->props.bsim3.card.TOX > 0 && p->props.bsim3.gate_phi > 0 && p->props.bsim3.gate_gamma >= 0;
+    return p->props.bsim3.many > 0 && bsim3_resize(p, p->props.bsim3.w, p->props.bsim3.l);
+}
+
 /* Where a .ic line starts the net of this pin. 0 if there is none. */
 static double nl_start(Circuit *c, const Component *p, int term) {
     Node *n = circuit_get_node(c, p->node_ids[term]);
@@ -728,7 +755,11 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
             case 'D': ty = COMP_DIODE;     nnodes = 2; break;
             case 'V': ty = COMP_DC_VOLTAGE; nnodes = 2; break;   /* may become AC or pulse */
             case 'Q': ty = COMP_NPN_BJT;   nnodes = 3; break;
-            case 'M': ty = COMP_NMOS;      nnodes = 3; break;
+            case 'M': ty = COMP_NMOS;      nnodes = 3;
+                if (nt > 5 && nl_mos4(tok[5])) {
+                    ty = COMP_MOS_BSIM3; nnodes = 4;
+                }
+                break;
             case 'J': ty = COMP_NJFET;     nnodes = 3; break;
             case 'E': ty = COMP_VCVS;      nnodes = 4; break;
             case 'G': ty = COMP_VCCS;      nnodes = 4; break;
@@ -1048,6 +1079,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         }
         if (((kind == 'C' || kind == 'L') && !nl_passive(p, tok, nt)) ||
             (gummel && !nl_gummel(p, tok, nt)) || (kind == 'J' && !nl_jfet(p, tok, nt)) ||
+            (ty == COMP_MOS_BSIM3 && !nl_bsim3(p, tok, nt)) ||
             (ty == COMP_ANALOG_SWITCH && !nl_switch(p, tok, _stricmp(tok[4], "ANALOG_SWITCH") ? 5 : nt)) ||
             ((ty == COMP_NOT_GATE || ty == COMP_SCHMITT_INV) && !nl_gate(p, tok, nt)) ||
             (logic && !nl_logic(p, tok, nt)) ||
@@ -1144,7 +1176,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
          * reference that check this kind of thing came out exactly right and the error only
          * showed on the first device whose gate went somewhere else. */
         static const int bjt_order[3] = { 1, 0, 2 };    /* C B E written -> B C E stored */
-        static const int fet_order[3] = { 1, 0, 2 };    /* D G S written -> G D S stored */
+        static const int fet_order[4] = { 1, 0, 2, 3 }; /* D G S (B) written -> G D S (B) stored */
         /* And once more for the op-amp, whose terminals are stored minus-first. An X line
            writes the non-inverting input first; handing that straight across would build an
            inverting amplifier out of a non-inverting one and still solve. */
@@ -1261,7 +1293,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                 }
                 if (ty == COMP_DIODE && nt > 4) {
                     bool valid = true;
-                    double celsius = NAN;
+                    double celsius = NAN, held = NAN;
                     for (int k = 4; valid && k < nt; k += 2) {
                         const char *a = tok[k];
                         if (p->props.diode.vj == 0 && (!_stricmp(a, "CJO") || !_stricmp(a, "VJ") || !_stricmp(a, "M"))) {
@@ -1286,16 +1318,17 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                                         !_stricmp(a, "NR") ? &p->props.diode.nr :
                                         !_stricmp(a, "EG") ? &p->props.diode.eg :
                                         !_stricmp(a, "XTI") ? &p->props.diode.xti :
-                                        !_stricmp(a, "TNOM") ? &celsius : NULL;
+                                        !_stricmp(a, "TNOM") ? &celsius :
+                                        !_stricmp(a, "T_ABS") ? &held : NULL;
                         valid = param && k+1 < nt && nl_value(tok[k+1], param) && isfinite(*param) &&
-                                (*param >= 0 || param == &celsius || !_strnicmp(a, "TBV", 3)) &&
+                                (*param >= 0 || param == &celsius || param == &held || !_strnicmp(a, "TBV", 3)) &&
                                 (_stricmp(a, "M") || *param < 1) &&
                                 (*param > 0 || !_stricmp(a, "M") || !_stricmp(a, "TT") || !_stricmp(a, "CJO") ||
                                  !_stricmp(a, "IS") ||
-                                 param == &celsius || !_strnicmp(a, "TBV", 3));
+                                 param == &celsius || param == &held || !_strnicmp(a, "TBV", 3));
                     }
                     /* Any of the settings only a model card has makes it one, taken at 27 C unless it says. */
-                    bool card = !isnan(celsius) || p->props.diode.vbr > 0 || p->props.diode.ikf > 0 ||
+                    bool card = !isnan(celsius) || !isnan(held) || p->props.diode.vbr > 0 || p->props.diode.ikf > 0 ||
                                 p->props.diode.isr > 0 || p->props.diode.eg > 0 || p->props.diode.xti > 0;
                     if (card) {
                         p->props.diode.tnom = (isnan(celsius) ? 27 : celsius) + 273.15;
@@ -1303,7 +1336,8 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                         if (!(p->props.diode.xti > 0)) p->props.diode.xti = 3;
                         if (!(p->props.diode.vj > 0)) p->props.diode.vj = 1;
                         if (p->props.diode.vbr > 0 && !(p->props.diode.ibr > 0)) p->props.diode.ibr = 1e-10;
-                        valid = valid && p->props.diode.tnom > 0;
+                        if (!isnan(held)) p->props.diode.t_abs = held + 273.15;
+                        valid = valid && p->props.diode.tnom > 0 && (isnan(held) || held > -273);
                     }
                     if (!valid) {
                         circuit_delete_component(circuit, p->id);
@@ -1314,6 +1348,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                 }
                 break;
             case 'Q': case 'M': {
+                if (ty == COMP_MOS_BSIM3) break;
                 if (model && !gummel) component_apply_part(p, model);   /* silently keeps the default if unknown */
                 /* Optional course Ebers-Moll models specify IS, BF and BR. */
                 if (kind == 'Q' && model && (!_stricmp(model, "EM_NPN") || !_stricmp(model, "EM_PNP") ||
@@ -1390,7 +1425,9 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                     bool is_kp = !_stricmp(a, "KP");
                     if (!_stricmp(a, "VTH") || !_stricmp(a, "TNOM") ||     /* with its sign, from a model card */
                         !_stricmp(a, "KSUBTHRES") || !_stricmp(a, "MTRIODE") || !_stricmp(a, "ACGD") ||
-                        !_stricmp(a, "VTOTC") || !_stricmp(a, "THETA")) {
+                        !_stricmp(a, "VTOTC") || !_stricmp(a, "THETA") || !_stricmp(a, "T_ABS") ||
+                        !_stricmp(a, "VSATL") || !_stricmp(a, "FBODY") || !_stricmp(a, "SIGMA") ||
+                        !_stricmp(a, "GAMMA") || !_stricmp(a, "PHI")) {
                         double value;
                         if (++t >= nt || !nl_value(tok[t], &value) || !isfinite(value)) { bad_geom = true; break; }
                         if (!_stricmp(a, "VTH")) p->props.mosfet.vth = value;
@@ -1399,6 +1436,12 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                         else if (!_stricmp(a, "ACGD")) p->props.mosfet.cgd_a = fmax(0, value);
                         else if (!_stricmp(a, "VTOTC")) p->props.mosfet.vth_tc = value + .002;
                         else if (!_stricmp(a, "THETA")) p->props.mosfet.theta = fmax(0, value);
+                        else if (!_stricmp(a, "T_ABS")) p->props.mosfet.t_abs = fmax(1, value + 273.15);
+                        else if (!_stricmp(a, "VSATL")) p->props.mosfet.v_sat = fmax(0, value);
+                        else if (!_stricmp(a, "FBODY")) p->props.mosfet.body_factor = fmax(0, value);
+                        else if (!_stricmp(a, "GAMMA")) p->props.mosfet.gamma = fmax(0, value), p->props.mosfet.depletes = true;
+                        else if (!_stricmp(a, "PHI")) p->props.mosfet.phi = fmax(.01, value);
+                        else if (!_stricmp(a, "SIGMA")) p->props.mosfet.feedback = fmax(0, value);
                         else p->props.mosfet.tnom = value + 273.15;
                         p->props.mosfet.ideal = false;
                         continue;
@@ -1625,7 +1668,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                 case COMP_PULSE_SOURCE: case COMP_PULSE_CURRENT: case COMP_PWL_SOURCE:
                     edges = true; break;
                 case COMP_CAPACITOR: case COMP_INDUCTOR: case COMP_NPN_BJT: case COMP_PNP_BJT:
-                case COMP_NMOS: case COMP_PMOS: case COMP_DIODE: case COMP_VARACTOR:
+                case COMP_NMOS: case COMP_PMOS: case COMP_DIODE: case COMP_VARACTOR: case COMP_MOS_BSIM3:
                 case COMP_OPAMP: case COMP_OPAMP_FLIPPED: case COMP_SCR: case COMP_TRIAC:
                 case COMP_DIAC:
                     analog = true; break;

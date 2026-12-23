@@ -56,7 +56,7 @@ static int is_active_device(ComponentType t) {
     switch (t) {
         case COMP_NPN_BJT: case COMP_PNP_BJT:
         case COMP_NPN_DARLINGTON: case COMP_PNP_DARLINGTON:
-        case COMP_NMOS: case COMP_PMOS: case COMP_NJFET: case COMP_PJFET:
+        case COMP_NMOS: case COMP_PMOS: case COMP_NJFET: case COMP_PJFET: case COMP_MOS_BSIM3:
         case COMP_OPAMP: case COMP_OPAMP_FLIPPED: case COMP_OPAMP_REAL:
         case COMP_LM317: case COMP_7805: case COMP_TL431:
         case COMP_DIODE: case COMP_ZENER: case COMP_LED:
@@ -7712,9 +7712,10 @@ static int netlist_test(void) {
 
     {
         /* An oversized line must not resume parsing in the middle. */
-        char deck[2400], err[160] = "";
-        memset(deck, 'R', 2048);
-        strcpy(deck + 2048, "Rphantom bus 0 1k\r\n\r\n"
+        static char deck[8600];
+        char err[160] = "";
+        memset(deck, 'R', 8192);
+        strcpy(deck + 8192, "Rphantom bus 0 1k\r\n\r\n"
                "X1 a b CRYSTAL\r\nX2 a 0 ctl floating IDEAL_SWITCH\r\n"
                "X3 a 0 ctl 0 IDEAL_SWITCH\r\n");
         Circuit *c = circuit_create();
@@ -11838,6 +11839,22 @@ static int spice_test(void) {
 
     g_subcircuit_library.count = 0; g_subcircuit_library.next_id = 0;
     char msg[256] = "";
+    /* 17 blocks of 17 blocks of 17 resistors are too many for one circuit. The block after them still comes in. */
+    char *huge = malloc(65536);
+    size_t size = (size_t)snprintf(huge, 65536, ".subckt huge a b\n");
+    for (int i = 0; i < 17; i++) size += (size_t)snprintf(huge + size, 65536 - size, "X%d a b tens\n", i);
+    size += (size_t)snprintf(huge + size, 65536 - size, ".subckt tens a b\n");
+    for (int i = 0; i < 17; i++) size += (size_t)snprintf(huge + size, 65536 - size, "X%d a b ones\n", i);
+    size += (size_t)snprintf(huge + size, 65536 - size, ".ends\n.subckt ones a b\n");
+    for (int i = 0; i < 17; i++) size += (size_t)snprintf(huge + size, 65536 - size, "R%d a b 1k\n", i);
+    snprintf(huge + size, 65536 - size, ".ends\n.ends\n.subckt small a b\nR1 a b 1k\n.ends\n");
+    int came = spice_import_text(huge, msg, sizeof msg);
+    free(huge);
+    bool right = came == 1 && !strcmp(g_subcircuit_library.defs[0].name, "small") && strstr(msg, "parts there is room for");
+    total++; fails += !right;
+    printf("%s a block with too many parts: %d came in, %s\n", right ? " OK " : "FAIL", came, msg);
+    g_subcircuit_library.count = 0; g_subcircuit_library.next_id = 0;
+
     int n = spice_import_text(SPICE_NETLIST, msg, sizeof msg);
     total++;
     int pass = (n == 2);

@@ -5,10 +5,10 @@
 static bool ac_supported(const Component *p) {
     switch (p->type) {
         case COMP_INDUCTOR: return !p->props.inductor.zero_start;
-        case COMP_GROUND: case COMP_RESISTOR: case COMP_PULSE_SOURCE:
+        case COMP_GROUND: case COMP_RESISTOR: case COMP_PULSE_SOURCE: case COMP_PULSE_CURRENT: case COMP_PWL_SOURCE:
         case COMP_DC_VOLTAGE: case COMP_DC_CURRENT: case COMP_AC_VOLTAGE:
         case COMP_AC_CURRENT: case COMP_NPN_BJT: case COMP_PNP_BJT:
-        case COMP_NMOS: case COMP_PMOS: case COMP_VCVS: case COMP_VCCS:
+        case COMP_NMOS: case COMP_PMOS: case COMP_MOS_BSIM3: case COMP_VCVS: case COMP_VCCS:
         case COMP_EXPR_SOURCE: case COMP_EXPR_CURRENT:
         case COMP_TRANSFORMER: case COMP_CRYSTAL: case COMP_VARACTOR: case COMP_DIODE:
             return true;

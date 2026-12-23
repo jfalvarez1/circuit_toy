@@ -2426,7 +2426,15 @@ bool input_apply_property_edit(InputState *input, Component *comp) {
             }
             break;
 
+        case PROP_MOS_MANY:
+            if (comp->type == COMP_MOS_BSIM3 && value > 0 && value <= 1e9) {
+                comp->props.bsim3.many = value;
+                applied = true;
+            }
+            break;
+
         case PROP_MOS_W:
+            if (comp->type == COMP_MOS_BSIM3) applied = bsim3_resize(comp, value, comp->props.bsim3.l);
             if ((comp->type == COMP_NMOS || comp->type == COMP_PMOS) && value > 0 && value <= 1) {
                 comp->props.mosfet.w = value;
                 applied = true;
@@ -2434,6 +2442,7 @@ bool input_apply_property_edit(InputState *input, Component *comp) {
             break;
 
         case PROP_MOS_L:
+            if (comp->type == COMP_MOS_BSIM3) applied = bsim3_resize(comp, comp->props.bsim3.w, value);
             if ((comp->type == COMP_NMOS || comp->type == COMP_PMOS) && value > 0 && value <= 1) {
                 comp->props.mosfet.l = value;
                 applied = true;

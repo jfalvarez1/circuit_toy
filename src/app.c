@@ -1298,10 +1298,16 @@ void app_handle_events(App *app) {
                             if (c->type == COMP_NMOS || c->type == COMP_PMOS) {
                                 snprintf(current_value, sizeof(current_value), "%.6g", c->props.mosfet.w);
                             }
+                            if (c->type == COMP_MOS_BSIM3)
+                                snprintf(current_value, sizeof(current_value), "%.6g", c->props.bsim3.w);
                         } else if (prop_type == PROP_MOS_L) {
                             if (c->type == COMP_NMOS || c->type == COMP_PMOS) {
                                 snprintf(current_value, sizeof(current_value), "%.6g", c->props.mosfet.l);
                             }
+                            if (c->type == COMP_MOS_BSIM3)
+                                snprintf(current_value, sizeof(current_value), "%.6g", c->props.bsim3.l);
+                        } else if (prop_type == PROP_MOS_MANY) {
+                            snprintf(current_value, sizeof(current_value), "%.6g", c->props.bsim3.many);
                         } else if (prop_type == PROP_MOS_WL) {
                             if (c->type == COMP_NMOS || c->type == COMP_PMOS) {
                                 snprintf(current_value, sizeof(current_value), "%.6g", c->props.mosfet.w / c->props.mosfet.l);
@@ -1362,6 +1368,12 @@ void app_handle_events(App *app) {
                             app->input.pending_ui_action = UI_ACTION_NONE;
                             break;
                         } else if (prop_type == PROP_MOS_TYPE) {
+                            if (c->type == COMP_MOS_BSIM3) {        /* N channel or P channel */
+                                c->props.bsim3.pmos = !c->props.bsim3.pmos;
+                                if (c->props.bsim3.card.VTH0 != BSIM3_UNSET) c->props.bsim3.card.VTH0 *= -1;
+                                c->props.bsim3.gate_vto *= -1;
+                                ui_set_status(&app->ui, c->props.bsim3.pmos ? "P channel" : "N channel");
+                            }
                             // Enhancement <-> depletion: flip the sign of the threshold
                             if (c->type == COMP_NMOS || c->type == COMP_PMOS) {
                                 c->props.mosfet.vth = -c->props.mosfet.vth;

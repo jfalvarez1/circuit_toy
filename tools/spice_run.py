@@ -622,9 +622,7 @@ def analysis_tests(exe, path):
                   - supply/2 - sign*ma*.01) < 1e-5)
     for temp, pa in [(25, 1), (85, 19), (125, 1100)]:
         cmos = "Vin src 0 2\nR1 src p 10meg\nX1 p out out MCP6001\nR2 out 0 10k\n"
-        # The DC solver adds 1 pS to ground per node, comparable with
-        # the 25 C input current here. Include it in the KCL calculation.
-        expected = (2 - pa*1e-5) / (1 + 10e6*1e-12)
+        expected = 2 - pa*1e-5
         check(f"MCP6001 input at {temp} C",
               abs(volts(run(cmos, "temp", str(temp)), "p") - expected) < 1e-6)
     # The inverting input is connected to the output. Its differential
@@ -1495,6 +1493,22 @@ def analysis_tests(exe, path):
     rc = "V1 in 0 SIN(0 1 1k)\nR1 in a 1k\nC1 a 0 100n\n"
     check("error control is the default", "Adaptive:" in run(rc, "trace-dense", "2e-3", "5") and
           "Adaptive:" not in run(".option fixed_step\n" + rc, "trace-dense", "2e-3", "5"))
+    # The charge under a gate starts to flow quickly when the channel forms. Steps damped for that lose
+    # accuracy, and have to be short enough to make up for it. This used to be 27 mV off.
+    fet = "KP=1m LAMBDA=0.01 W=2m L=2u TOX=20n CGSO=100p CGDO=200p"
+    gate = (f"Vdd vdd 0 5\nVin in 0 PULSE(0 5 1u 250n 250n 4u 12u)\nMP out in vdd PMOS VTH=-1 {fet}\n"
+            f"MN out in 0 NMOS VTH=1 {fet}\nCL out 0 100p\n")
+    rough, fine = (sweep(gate, 8e-6, n, "trace-steps") for n in (10, 1000))
+    worst = 1
+    if rough is not None and fine is not None:
+        k, worst = 0, 0
+        for t, v in zip(rough["time"], rough["out"]):
+            while k + 2 < len(fine["time"]) and fine["time"][k+1] < t:
+                k += 1
+            a, b = fine["time"][k:k+2]
+            p, q = fine["out"][k:k+2]
+            worst = max(worst, abs(v - p - (q - p)*(t - a)/(b - a)))
+    check("a transistor turning on is followed closely", worst < 6e-3)
     # A comparator with feedback to its + input meets its balance point exactly. It has to flip there.
     y = sweep(".option adaptive\nV1 in 0 SIN(2.5 1.5 1k)\nX1 p in out OPAMP_5V\nR1 out p 40k\nR2 p r 10k\n"
               "V2 r 0 DC 2.5\nC1 out 0 1p\n", 1e-3, 50, "trace-steps")
@@ -1549,6 +1563,9 @@ def analysis_tests(exe, path):
         v = re.search(r"^\s+" + re.escape(name) + r"\s+(\S+) A through it", output, re.M)
         return float(v[1]) if v else math.nan
 
+    def volts_of(output, name):
+        return volts(output, name) if "met its step tolerance" in output else math.nan
+
     def near(output, name, value, part=1e-5):
         return "met its step tolerance" in output and abs(volts(output, name) - value) <= part*abs(value)
 
@@ -1557,12 +1574,31 @@ def analysis_tests(exe, path):
     block = ("* block\n.param rl=2k\n.subckt gain in out GND params: k=2 ro={100/2}\nE1 x GND VALUE={k*V(in,GND)}\n"
              "R1 x out {ro}\n.ends gain\nV1 a 0 3\nV2 g 0 1\nX1 a b g gain params: k=4\nRL b 0 {rl-50*39}\n.end\n")
     check("a SPICE block with parameters", near(run(block, "solve"), "b", 4.5))
+    commas = ("* commas\n.param rl=2k, half=.5\n.subckt gain in out PARAMS:k=2, ro=75\nE1 x 0 VALUE={k*V(in)}\n"
+              "R1 x out {ro}\n.ends\nV1 a 0 3\nX1 a b gain PARAMS:k=4, ro={100*half}\nRL b 0 {rl-39*50}\n.end\n")
+    check("parameters with commas between them", near(run(commas, "solve"), "b", 6))
+    # Longer than a part can hold, with brackets to take out and without.
+    terms = [(k, k/64) for k in range(1, 41)]
+    long = "+".join(f"{k}*max(V(a)-{x},0)*V(b,0)" for k, x in terms)
+    flat = "-".join(f"{k}*V(a)*V(b,0)" for k, _ in terms)
+    many = "abs(" + "+".join(f"V(a,n{k})" for k in range(30)) + ")"
+    for name, text, want in (("in brackets", long, 2*sum(k*max(.5 - x, 0) for k, x in terms)),
+                             ("without brackets", flat, 1 - sum(k for k, _ in terms[1:])),
+                             ("inside a condition", f"if({flat}<-817,{long},7)", 2*sum(k*max(.5 - x, 0) for k, x in terms)),
+                             ("with 31 voltages in it", many, 30*.25)):
+        text = (f"* long\nV1 a 0 .5\nV2 b 0 2\nE1 o 0 VALUE={{{text}}}\nR1 o 0 1k\nV3 c 0 .25\n" +
+                "".join(f"R1{k} c n{k} 1k\n" for k in range(30)) + ".end\n")
+        check("a formula too long for one part, " + name, near(run(text, "solve"), "o", want))
     poly = "* poly\nV1 a 0 1\nV2 b 0 2\nE1 o 0 POLY(2) a 0 b 0 1 2 3 4 5 6\nR1 o 0 1k\n.end\n"
     check("a POLY source of two voltages", near(run(poly, "solve"), "o", 47))
     points = " ".join(f"({x},{x*x})" for x in range(60))
     table = f"* table\nV1 a 0 10.5\nE1 o 0 TABLE {{V(a)}} = {points}\nR1 o 0 1k\n.end\n"
     check("a long TABLE is followed to its end", near(run(table, "solve"), "o", 110.5) and
           near(run(table.replace("10.5", "57.5"), "solve"), "o", 57*58 + .5))
+    for name, wave in (("pulse", "PULSE(0 1 1u 1n 1n 1u 5u)"), ("ramp", "PWL(0 0 1m 1)"), ("swell", "EXP(0 1 1u 1u 2u 1u)")):
+        for deck in (f"I1 0 out DC 0 AC 2 0 {wave}\nR1 out 0 1k\n", f"V1 in 0 DC 0 AC 2000 {wave}\nR1 in out 1k\nR2 out 0 1T\n"):
+            drive = run("* ac\n.param x=1\n" + deck + ".end\n", "ac", "10")
+            check(f"an AC size beside a {name}", drive and abs(abs(ac(drive)) - 2000) < .01)
     missing = run("* gone\nV1 a 0 1\nE1 o 0 VALUE={V(nowhere)}\nR1 o 0 1k\nR2 a 0 1k\n.end\n", "solve")
     check("a formula that names an unknown net is refused", "met its step tolerance" not in missing)
     # The B form, with time in it.
@@ -1574,6 +1610,39 @@ def analysis_tests(exe, path):
     vt = 8.617333262e-5*300.15
     diode = run("* d\n.model DM D(IS=1e-14 N=1 RS=10)\nI1 0 a 1m\nD1 a 0 DM\n.end\n", "solve")
     check("a diode card", near(diode, "a", .01 + vt*math.log(1 + 1e11), 2e-6))
+    # Held at 77 C while the circuit stays at 27, and a transistor held at 27 while the circuit is at 77
+    hot = 350.15/300.15
+    warm = run("* d\n.model DM D(IS=1e-14 N=1 T_ABS=77)\nI1 0 a 1m\nD1 a 0 DM\n.end\n", "solve")
+    check("a diode at a temperature of its own", near(
+        warm, "a", vt*hot*math.log(1 + 1e11/(hot**3*math.exp((hot - 1)*1.11/(vt*hot)))), 1e-5))
+    cool = run("* m\n.temp 77\n.model MM NMOS(LEVEL=1 VTO=1 KP=1e-4 T_ABS=27)\nVD d 0 5\nVG g 0 3\n"
+               "M1 d g 0 0 MM W=10u L=1u\n.end\n", "solve")
+    check("a MOSFET at a temperature of its own", abs(abs(amps(cool, "VD")) - 2e-3) < 2e-8)
+    # The doping sets how far a body below the source raises the threshold.
+    doped = run("* m\n.model MM NMOS(LEVEL=1 VTO=1 KP=1e-4 TOX=20n NSUB=1e16)\nVD d 0 5\nVG g 0 3\nVB b 0 -2\n"
+                "M1 d g 0 b MM W=10u L=1u\n.end\n", "solve")
+    phi = 2*vt*math.log(1e16/1.45e10)
+    gamma = math.sqrt(2*11.7*8.854214871e-12*1.6021918e-19*1e22)/(3.9*8.854214871e-12/20e-9)
+    shift = gamma*(math.sqrt(phi + 2) - math.sqrt(phi))
+    check("a body effect from the doping", abs(abs(amps(doped, "VD")) - .5e-3*(2 - shift)**2) < 1e-5*1.5e-3)
+
+    # A BSIM3 card says the same whichever program numbered it, and as a part of its own.
+    values = "TOX=9n NCH=2e17 VTH0=.6 U0=450 VSAT=9e4 K1=.6 RDSW=600 CGSO=2e-10 CGDO=2e-10 JS=0 IS=0 CJ=0 CJSW=0"
+    line = "VD d 0 {}\nVG g 0 {}\nVB b 0 -1\nM1 d g 0 b {} W=10u L=.5u\n.end\n"
+    def drain(model, card, vd, vg):
+        return amps(run(f"* b\n{card}" + line.format(vd, vg, model), "solve"), "VD")
+    for vd, vg in ((3, 2.5), (.1, 2.5), (3, .5)):
+        currents = [drain("MM", f".model MM NMOS(LEVEL={level} VERSION=3.2 {values})\n", vd, vg) for level in (7, 8, 49, 53)]
+        own = run("* own\n.temp 27\nVD d 0 {}\nVG g 0 {}\nVB b 0 -1\nM1 d g 0 b BSIM3N W 10u L .5u TNOM 27 {}\n.end\n".format(
+            vd, vg, values.split(" JS=")[0].replace("=", " ")), "solve")
+        check(f"a BSIM3 card at {vd} V and {vg} V", all(1e-13 < abs(i) < .1 and abs(i/currents[0] - 1) < 1e-5
+                                                       for i in currents + [amps(own, "VD")]))
+    bins = drain("MM", f".model MM NMOS(LEVEL=7 {values} LVTH0=.02 WVTH0=-.1 PVTH0=.004)\n", 3, 1.5)
+    moved = drain("MM", f".model MM NMOS(LEVEL=7 {values.replace('VTH0=.6', 'VTH0=.6308')})\n", 3, 1.5)
+    check("a BSIM3 card for a range of sizes", abs(bins/moved - 1) < 1e-6)
+    refused = run("* b\n.model MM NMOS(LEVEL=54 TOXE=2n)\n" + line.format(3, 2, "MM"), "solve")
+    check("a BSIM4 card is refused", "met its step tolerance" not in refused or math.isnan(amps(refused, "VD")) or
+          abs(amps(refused, "VD")) < 1e-9)
     npn = run("* q\n.model QM NPN(IS=1e-15 BF=100 VAF=50)\nI1 0 b 10u\nVC c 0 5\nQ1 c b 0 QM\n.end\n", "solve")
     vbe = vt*math.log(1 + 1e12)
     check("a transistor card", near(npn, "b", vbe, 2e-6) and
@@ -1581,6 +1650,22 @@ def analysis_tests(exe, path):
     level3 = run("* m\n.model MM NMOS(LEVEL=3 VTO=1 KP=1e-4 THETA=0.1)\nVD d 0 5\nVG g 0 3\nM1 d g 0 0 MM W=10u L=1u\n"
                  ".end\n", "solve")
     check("a level 3 card with mobility loss", abs(abs(amps(level3, "VD")) - .5e-3*4/1.2) < 2e-8)
+    # LEVEL 3 in full: the charge factor 1 + GAMMA/(4 sqrt(PHI)), and carriers that near their top speed.
+    def level_three(vds, vov, k, theta, gamma, phi, vmax, uo, length):
+        fall = 1 + gamma/(4*math.sqrt(phi))
+        vc = vmax*length/(uo*1e-4)*(1 + theta*vov)
+        x = min(vds, vov/fall + vc - math.hypot(vov/fall, vc))
+        return k/(1 + theta*vov)*(vov - fall*x/2)*x/(1 + x/vc)
+    for vds in (.3, 1, 5):
+        deck = (f"* m\n.model MM NMOS(LEVEL=3 VTO=1 KP=1e-4 THETA=.1 VMAX=5e4 UO=500 GAMMA=.8 PHI=.7)\nVD d 0 {vds}\n"
+                "VG g 0 3\nM1 d g 0 0 MM W=10u L=2u\n.end\n")
+        want = level_three(vds, 2, 5e-4, .1, .8, .7, 5e4, 500, 2e-6)
+        check(f"a level 3 card with a velocity limit at {vds} V", abs(abs(amps(run(deck, "solve"), "VD")) - want) < 1e-5*want)
+    spare = run("* b\nI1 0 a 1m\nD1 a 0 Dbreak\nR1 a b 1k\nR2 b 0 Rbreak 1k\n.end\n", "solve")
+    drop = volts(spare, "a")
+    check("break-out parts need no card", abs(drop - (.1*(1e-3 - drop/2e3) + vt*math.log(1 + (1e-3 - drop/2e3)/1e-14))) < 5e-6)
+    spread = run("* b\n.model RT RES(R=2 DEV/GAUSS 0.1/0.1% TC1=0)\nV1 a 0 3\nR1 a b RT 1k\nR2 b 0 1k\n.end\n", "solve")
+    check("a tolerance leaves the value alone", near(spread, "b", 1) and "Left out" not in spread)
     fet = ("* j\n.model JN NJF(VTO=-2 BETA=1m)\n.model JP PJF(VTO=-2 BETA=1m)\n.model JE NJF(VTO=.3 BETA=1m)\n"
            "V1 a 0 5\nV2 b 0 -5\nV3 c 0 5\nVG g 0 .4\nVP h 0 1\nJ1 a 0 0 JN\nJ2 b h 0 JP\nJ3 c g 0 JE\n.end\n")
     fet = run(fet, "solve")
@@ -1621,11 +1706,86 @@ def analysis_tests(exe, path):
     ladder = "V1 n0 0 DC 10\n" + "".join(f"R{k} n{k} {f'n{k+1}' if k < 1499 else '0'} 1k\n" for k in range(1500))
     ladder = run(ladder, "solve")
     check("1500 parts in a row", near(ladder, "n750", 5) and near(ladder, "n1125", 2.5))
+    # A body above the source lowers the threshold. The square root goes on as a straight line in LEVEL 1, down to 0,
+    # and as sqrt(PHI)/(1 + V/(2 PHI)) in LEVEL 3, which also divides by 1 + GAMMA/(4 root).
+    raised = ("* f\nVs s 0 {}\nVg g 0 3\nVb b 0 {}\nR1 s d 10\nM1 d g 0 b MX W=10m L=100u\n"
+              ".model MX NMOS(LEVEL={} VTO=1 KP=1e-4 GAMMA=.6 PHI=.7 IS=1e-30)\n.end\n")
+    for up in (-.5, .4, .9, 1.7):
+        root = math.sqrt(.7 - up) if up < 0 else max(0, math.sqrt(.7) - up/2/math.sqrt(.7))
+        check(f"LEVEL 1 with its body {up} V above its source", near(run(raised.format(6, up, 1), "solve"), "d",
+              6 - .05*(2 - .6*(root - math.sqrt(.7)))**2))
+    for up in (.4, .9):                 # 10 mV across it, where the divisor hardly matters
+        root = math.sqrt(.7)/(1 + up/1.4)
+        slope = 1 + .1*(2 - .6*(root - math.sqrt(.7)))
+        check(f"LEVEL 3 with its body {up} V above its source", near(run(raised.format(.01, up, 3), "solve"), "d",
+              .01/slope + .05*(1 + .15/root)*(.01/slope)**2/slope, 2e-4))
+    # The same transistor with its body on its source, and its drain below both: the body is above the end that works
+    # as the source.
+    out = run("* f\nVs s 0 -.4\nVg g 0 .7\nR1 s d 100\nM1 d g 0 0 MX W=10m L=100u\n"
+              ".model MX NMOS(LEVEL=1 VTO=1 KP=1e-4 GAMMA=.6 PHI=.7 IS=1e-30)\n.end\n", "solve")
+    v = -volts_of(out, "d")
+    over = .7 + v - 1 + .6*v/2/math.sqrt(.7)
+    check("current that flows backwards has the body effect too", v > 0 and
+          abs((.4 - v)/100 - 1e-2*(over*v - v*v/2 if v < over else over*over/2)) < 1e-9)
+    # The gate of a transistor that is off faces its body. Here that is a net of its own, which moves by the share
+    # of a capacitive divider. Once there is a channel the body no longer sees the gate.
+    oxide = 3.9*8.854187817e-12/20e-9*1e-3*50e-6
+    body = (f"* f\nVg g 0 PULSE(-5 -3 .1u 10n 10n 1 2)\nM1 0 g 0 b MN W=1m L=50u\nCb b 0 {2*oxide:.9g}\n"
+            "Rb b n 1G\nVn n 0 -3\n.model MN NMOS(LEVEL=1 VTO=1 TOX=20n)\n.end\n")
+    y = sweep(body, 5e-7, 5)
+    check("the gate charges a body with a net of its own", y is not None and abs(y["b"][0] + 3) < 1e-4 and
+          abs(y["b"][-1] + 3 - 2/3) < 1e-3)
+    y = sweep(body.replace("-5 -3 ", "5 7 "), 5e-7, 5)
+    check("and a channel screens it", y is not None and max(abs(v + 3) for v in y["b"]) < 1e-4)
+    # In between the depletion layer is in series with the oxide. The charge from flat band up is
+    # G^2/2 (sqrt(1 + 4 U/G^2) - 1) for a card with GAMMA=G, at U above flat band. The gate gets it through 1 kohm.
+    def bulk(u):
+        return u if u < 0 else .18*(math.sqrt(1 + 4*u/.36) - 1)
+    depleted = ("* f\nVg s 0 PULSE(-6 {} .1u 100n 10n 1 2)\nRg s g 1k\nM1 0 g 0 b MN W=1m L=50u\nCb b 0 1u\n"
+                "Rb b n 1G\nVn n 0 -3\n.model MN NMOS(LEVEL=1 VTO=1 TOX=20n GAMMA=.6 PHI=.7{})\n.end\n")
+    flat = 1 - .7 - .6*math.sqrt(.7)
+    for top, inverted in ((-2, 0), (.5, 0), (3, 3 - 1 - .6*(math.sqrt(3.7) - math.sqrt(.7)))):
+        y = sweep(depleted.format(top, ""), 1e-6, 25)
+        on = bulk((top - inverted) + 3 - flat) + inverted
+        moved = y and sum((b - a)*(i + j)/2 for a, b, i, j in zip(y["time"], y["time"][1:], y["i(Rg)"], y["i(Rg)"][1:]))
+        check(f"the gate charge up to {top} V", y is not None and
+              abs(moved/(oxide*(on - bulk(-6 + 3 - flat))) - 1) < 2e-3)
+    # 40 uA pulls a floating body down while the gate rises. What the body holds under a channel is G sqrt(PHI + V) of
+    # the oxide, and at the start G^2/2 (sqrt(1 + 4U/G^2) - 1). The rest of the charge is on 20 pF.
+    slide = ("* f\nVg g 0 PWL(0 0 3u 3)\nM1 0 g 0 b MN W=1m L=50u\nCb b 0 20p\nRb b 0 1G\nI1 b 0 PWL(0 0 10n 40u)\n"
+             ".model MN NMOS(LEVEL=1 VTO=1 TOX=20n GAMMA=2 PHI=.7 IS=1e-30)\n.end\n")
+    y = sweep(slide, 3e-6, 30)
+    flat2 = 2*(math.sqrt(1 - .3 + 2*math.sqrt(.7)) - 1)
+    check("a floating body gives its charge to the channel", y is not None and all(
+        abs(20e-12*v - oxide*(2*math.sqrt(.7 - v) - flat2) + 40e-6*(t - 5e-9)) < 2e-14
+        for t, g, v in zip(y["time"], y["g"], y["b"]) if g > 1.2) and
+        "iteration limit" not in run(slide, "trace-dense", "3e-6", "30"))
     # The solver's own leak from every node must not load the circuit, at rest or later.
     giga = "V1 a 0 DC 10\nR1 a b 1G\nR2 b 0 1G\n"
     y = sweep(giga, 1e-3, 5)
     check("two gigohms halve the voltage", near(run(giga, "solve"), "b", 5) and y is not None and
           max(abs(v - 5) for v in y["b"]) < 1e-6)
+    y = sweep(giga.replace("DC 10", "PULSE(0 10 .1m 1u 1u 1 2)"), 1e-3, 5)
+    check("and do so when the supply starts at zero", y is not None and
+          all(abs(v - a/2) < 1e-6 for v, a in zip(y["b"], y["a"])) and max(y["a"]) == 10)
+    # The leakier of two reverse-biased diodes in a row leaves nearly all of the voltage to the other.
+    pair = ("* f\nV1 a 0 10\nD1 0 b DA\nD2 b a DB\n.model DA D(IS=8e-14)\n.model DB D(IS=1e-12)\n.end\n")
+    out = run(pair, "solve")
+    check("the leakier of two diodes in a row blocks almost nothing",
+          near(out, "b", 10 + .0258649*math.log(1 - .08 - .01), 1e-6) and "FLOATING" not in out)
+    check("two equal ones share it", near(run(pair.replace("b a DB", "b a DA"), "solve"), "b", 5))
+    out = run(pair.replace("a 0 10", "a 0 600").replace("D2 b", "D3 c a DB\nD2 b").replace("D2 b a DB", "D2 b c DA"), "solve")
+    check("the two better ones of three share 600 V", near(out, "c", 600, 1e-4) and near(out, "b", 300, 1e-4))
+    out = run("V1 a 0 10\nD1 b a DIODE IS=1e-14\nC1 b 0 1u\n", "solve")
+    check("a capacitor behind a blocking diode starts empty", near(out, "b", .01) and "FLOATING" in out)
+    out = run("V1 a 0 10\nI1 0 b DC 1n\nD1 0 b DIODE IS=1e-14\nD2 b a DIODE IS=1e-14\n", "solve")
+    check("a current with nowhere to go still has an answer", "met its step tolerance" in out)
+    # A gate net 30 V above the middle of two equal diodes must not load it, however slowly n settles elsewhere.
+    middle = ("* f\nV1 top 0 1.2\nV2 low 0 .75\nD1 top mid DD\nD2 mid low DD\nE1 gate mid one 0 30\nV3 one 0 1\n"
+              "M1 0 gate 0 0 MN\nV4 c 0 2.127\nV5 b 0 1.191\nD3 c n DD\nQ1 n b top QN\n"
+              ".model DD D\n.model QN NPN\n.model MN NMOS(VTO=50)\n.end\n")
+    out = run(middle, "solve")
+    check("a gate net high above two diodes does not load them", near(out, "mid", .975, 1e-6))
     # Two latched amplifiers that drive each other through dividers. Newton alone goes round in circles here.
     check("amplifiers that swing to their rails have an operating point",
           "met its step tolerance" in run(amp, "solve"))

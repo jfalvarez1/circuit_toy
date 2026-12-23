@@ -883,7 +883,7 @@ bool circuit_component_reading(Circuit *circuit, const Component *comp, Componen
             a = 1; b = 2;
             *reading = (ComponentReading){0, 0, "Vce", "Ic"};
             break;
-        case COMP_NMOS: case COMP_PMOS: case COMP_NJFET: case COMP_PJFET:
+        case COMP_NMOS: case COMP_PMOS: case COMP_NJFET: case COMP_PJFET: case COMP_MOS_BSIM3:
             a = 1; b = 2;
             *reading = (ComponentReading){0, 0, "Vds", "Id"};
             break;

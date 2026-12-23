@@ -255,6 +255,7 @@ typedef enum {
     COMP_PULSE_CURRENT,     // I ... PULSE, positive current flows from + to -
     COMP_SHIFT8,            // 8-bit serial shift register with active-low select and supply pins
     COMP_EXPR_CURRENT,      // Current that is a formula of voltages, currents and time (see formula.h)
+    COMP_MOS_BSIM3,         // MOSFET with a body pin and a BSIM3 model card (see bsim3.h)
 
     COMP_TYPE_COUNT
 } ComponentType;

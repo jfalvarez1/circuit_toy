@@ -1100,6 +1100,7 @@ static const char* svg_component_name(ComponentType type) {
         case COMP_NPN_BJT: return "NPN BJT";
         case COMP_PNP_BJT: return "PNP BJT";
         case COMP_NMOS: return "NMOS";
+        case COMP_MOS_BSIM3: return "BSIM3";
         case COMP_PMOS: return "PMOS";
         case COMP_OPAMP: return "Op-Amp";
         case COMP_OPAMP_REAL: return "Op-Amp (real)";
@@ -1437,6 +1438,7 @@ static void svg_render_component(FILE *f, Component *comp) {
         case COMP_PNP_BJT:
             svg_render_pnp_bjt(f, x, y, rot);
             break;
+        case COMP_MOS_BSIM3:
         case COMP_NMOS:
             svg_render_nmos(f, x, y, rot);
             break;
