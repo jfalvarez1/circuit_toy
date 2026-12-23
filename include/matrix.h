@@ -7,17 +7,22 @@
 
 #include "types.h"
 
+/* `low` holds what rounding dropped from each entry as contributions were added, so data + low is
+   the sum to about twice the precision. Only the extended solve reads it. */
 // Matrix structure
 typedef struct {
     int rows;
     int cols;
     double *data;
+    double *low;
+    bool extended;      // linear_solve had to use extended precision for this one
 } Matrix;
 
 // Vector structure
 typedef struct {
     int size;
     double *data;
+    double *low;
 } Vector;
 
 // Matrix functions
@@ -41,5 +46,7 @@ double vector_norm(Vector *v);
 
 // Linear solver - solves Ax = b, returns x
 Vector *linear_solve(Matrix *A, Vector *b);
+// Replace b with b - Ax, keeping the digits that cancel
+void matrix_residual(const Matrix *A, Vector *b, const Vector *x);
 
 #endif // MATRIX_H

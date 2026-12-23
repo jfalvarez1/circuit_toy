@@ -1307,6 +1307,21 @@ def analysis_tests(exe, path):
     end = max([t for t, i in zip(y["time"], y["i(L1)"]) if i > .02] or [0]) if y else math.nan
     check("SCR inductive extinction angle", abs(end*2*math.pi*hz - low) < .01)
     check("SCR inductive turn-off voltage", y is not None and max(abs(v) for v in y["a"]) < 1.2*peak)
+
+    # A charged capacitor held up only by leakage. The matrix carries its
+    # 1.7e7 S beside 1e-9 S, and nothing moves, whatever the step.
+    y = sweep(".option fixed_step\nV1 v 0 DC 5\nR1 v p 1G\nR2 p 0 3G\nR3 v n 3G\nR4 n 0 1G\nC1 p n 100u\n", 4e-9, 10)
+    check("floating capacitor keeps its level", y is not None and
+          max(abs(v - y[k][0]) for k in "pn" for v in y[k]) < 1e-6 and
+          abs(y["p"][-1] - 3.75) < .01 and abs(y["n"][-1] - 1.25) < .01)
+    # A doubler. Both switch pairs are open between phases, and each cycle
+    # shares C1 at twice the input with C2. Leakage gives C2 a small start.
+    y = sweep("V1 in 0 DC 5\nVa pa 0 PULSE(0 5 0 1n 1n 400n 1u)\nVb pb 0 PULSE(0 5 500n 1n 1n 400n 1u)\n"
+              "XS1 in p pa PUMP_SWITCH\nXS2 n 0 pa PUMP_SWITCH\nXS3 in n pb PUMP_SWITCH\nXS4 p out pb PUMP_SWITCH\n"
+              "C1 p n 100n\nC2 out 0 1u\nR1 out 0 10meg\n", 8e-6, 50)
+    ends = [between(y, "out", k*1e-6 + .95e-6, k*1e-6 + 1e-6)[-1] for k in range(8)] if y else [0]
+    check("charge pump output each cycle", y is not None and
+          all(abs(v - 10 + (10 - y["out"][0]) * 1.1**-(k + 1)) < .002 for k, v in enumerate(ends)))
     return checks, failures
 
 

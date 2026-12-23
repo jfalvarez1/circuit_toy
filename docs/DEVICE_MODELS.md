@@ -164,7 +164,7 @@ The tool fits a baseline, temperature change and time constant. It prints the RM
 
 ## Equations
 
-The solver uses modified nodal analysis. Each part adds its terms to one matrix, and Newton-Raphson iteration handles the nonlinear parts. Capacitors and inductors use backward Euler steps, or trapezoidal steps [where noted](NETLISTS.md#how-the-solver-steps).
+The solver uses modified nodal analysis. Each part adds its terms to one matrix, and Newton-Raphson iteration handles the nonlinear parts. Capacitors and inductors use backward Euler steps, or trapezoidal steps [where noted](NETLISTS.md#how-the-solver-steps). If rounding would swamp the leakage that sets a floating node's voltage, as in a charge pump between clock phases, that solve is repeated with about twice the digits.
 
 | Part | Model |
 |---|---|

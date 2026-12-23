@@ -7,18 +7,27 @@
 #include <math.h>
 #include "matrix.h"
 
+/* Add val to *sum and keep what rounding drops from the total in *low. */
+static void add_exact(double *sum, double *low, double val) {
+    double a = *sum, s = a + val, part = s - a;
+    *low += (a - (s - part)) + (val - part);
+    *sum = s;
+}
+
 Matrix *matrix_create(int rows, int cols) {
     Matrix *m = malloc(sizeof(Matrix));
     if (!m) return NULL;
 
     m->rows = rows;
     m->cols = cols;
-    m->data = calloc(rows * cols, sizeof(double));
+    m->extended = false;
+    m->data = calloc(2 * (size_t)(rows * cols), sizeof(double));
 
     if (!m->data) {
         free(m);
         return NULL;
     }
+    m->low = m->data + rows * cols;
 
     return m;
 }
@@ -32,7 +41,7 @@ void matrix_free(Matrix *m) {
 
 void matrix_zero(Matrix *m) {
     if (m && m->data) {
-        memset(m->data, 0, m->rows * m->cols * sizeof(double));
+        memset(m->data, 0, 2 * (size_t)(m->rows * m->cols) * sizeof(double));
     }
 }
 
@@ -46,12 +55,13 @@ double matrix_get(Matrix *m, int row, int col) {
 void matrix_set(Matrix *m, int row, int col, double val) {
     if (m && row >= 0 && row < m->rows && col >= 0 && col < m->cols) {
         m->data[row * m->cols + col] = val;
+        m->low[row * m->cols + col] = 0;
     }
 }
 
 void matrix_add(Matrix *m, int row, int col, double val) {
     if (m && row >= 0 && row < m->rows && col >= 0 && col < m->cols) {
-        m->data[row * m->cols + col] += val;
+        add_exact(&m->data[row * m->cols + col], &m->low[row * m->cols + col], val);
     }
 }
 
@@ -60,7 +70,7 @@ Matrix *matrix_clone(Matrix *m) {
 
     Matrix *clone = matrix_create(m->rows, m->cols);
     if (clone) {
-        memcpy(clone->data, m->data, m->rows * m->cols * sizeof(double));
+        memcpy(clone->data, m->data, 2 * (size_t)(m->rows * m->cols) * sizeof(double));
     }
     return clone;
 }
@@ -70,12 +80,13 @@ Vector *vector_create(int size) {
     if (!v) return NULL;
 
     v->size = size;
-    v->data = calloc(size, sizeof(double));
+    v->data = calloc(2 * (size_t)size, sizeof(double));
 
     if (!v->data) {
         free(v);
         return NULL;
     }
+    v->low = v->data + size;
 
     return v;
 }
@@ -89,7 +100,7 @@ void vector_free(Vector *v) {
 
 void vector_zero(Vector *v) {
     if (v && v->data) {
-        memset(v->data, 0, v->size * sizeof(double));
+        memset(v->data, 0, 2 * (size_t)v->size * sizeof(double));
     }
 }
 
@@ -103,12 +114,13 @@ double vector_get(Vector *v, int idx) {
 void vector_set(Vector *v, int idx, double val) {
     if (v && idx >= 0 && idx < v->size) {
         v->data[idx] = val;
+        v->low[idx] = 0;
     }
 }
 
 void vector_add(Vector *v, int idx, double val) {
     if (v && idx >= 0 && idx < v->size) {
-        v->data[idx] += val;
+        add_exact(&v->data[idx], &v->low[idx], val);
     }
 }
 
@@ -117,7 +129,7 @@ Vector *vector_clone(Vector *v) {
 
     Vector *clone = vector_create(v->size);
     if (clone) {
-        memcpy(clone->data, v->data, v->size * sizeof(double));
+        memcpy(clone->data, v->data, 2 * (size_t)v->size * sizeof(double));
     }
     return clone;
 }
@@ -130,6 +142,107 @@ double vector_norm(Vector *v) {
         sum += v->data[i] * v->data[i];
     }
     return sqrt(sum);
+}
+
+/* ---- Extended precision ----
+   A capacitor of C stands in the matrix as C/dt. Float it on leakage alone and its two rows are
+   that number and its negative, with the leakage in the last few digits: at 1 uF and 0.1 ps it is
+   1.7e7 S beside 1e-9 S, which is all sixteen. The difference across the capacitor still comes out
+   right, but the level of the pair is decided by digits that are gone. It came out as -2 V, and the
+   step control took the noise for a fast signal and shortened the step, which made it worse.
+
+   So entries keep their rounding error as they are summed, and a solve that finds a pivot nearly
+   cancelled is done again with pairs of doubles, good for about 31 digits. */
+typedef struct { double hi, lo; } Pair;
+
+/* A pivot this small beside the entries of its own column has kept five digits at most. */
+#define PIVOT_CANCELLED 1e-11
+
+static Pair pair(double hi, double lo) {
+    double s = hi + lo;
+    return (Pair){ s, lo - (s - hi) };
+}
+
+/* a - f * b */
+static Pair pair_less_product(Pair a, Pair f, Pair b) {
+    double p = f.hi * b.hi, e = fma(f.hi, b.hi, -p) + (f.hi * b.lo + f.lo * b.hi);
+    double s = a.hi - p, part = s - a.hi;
+    return pair(s, (a.hi - (s - part)) - (p + part) + (a.lo - e));
+}
+
+static Pair pair_divide(Pair a, Pair b) {
+    double q = a.hi / b.hi;
+    Pair left = pair_less_product(a, (Pair){ q, 0 }, b);
+    return pair(q, left.hi / b.hi);
+}
+
+void matrix_residual(const Matrix *A, Vector *b, const Vector *x) {
+    for (int i = 0; i < A->rows; i++) {
+        Pair r = { b->data[i], b->low[i] };
+        for (int j = 0; j < A->cols; j++) {
+            int k = i * A->cols + j;
+            if (A->data[k] != 0 || A->low[k] != 0)
+                r = pair_less_product(r, (Pair){ A->data[k], A->low[k] }, (Pair){ x->data[j], 0 });
+        }
+        b->data[i] = r.hi;
+        b->low[i] = r.lo;
+    }
+}
+
+/* The same elimination as linear_solve, with the same treatment of a row that decides nothing. */
+static Vector *linear_solve_extended(const Matrix *A, const Vector *b) {
+    int n = A->rows, w = n + 1;
+    Pair *aug = malloc((size_t)n * w * sizeof(Pair));
+    Vector *x = vector_create(n);
+    if (!aug || !x) {
+        free(aug);
+        vector_free(x);
+        return NULL;
+    }
+    for (int i = 0; i < n; i++) {
+        for (int j = 0; j < n; j++) aug[i * w + j] = pair(A->data[i * n + j], A->low[i * n + j]);
+        aug[i * w + n] = pair(b->data[i], b->low[i]);
+    }
+    for (int col = 0; col < n; col++) {
+        int best = col;
+        for (int row = col + 1; row < n; row++)
+            if (fabs(aug[row * w + col].hi) > fabs(aug[best * w + col].hi)) best = row;
+        if (best != col)
+            for (int j = 0; j <= n; j++) {
+                Pair t = aug[col * w + j];
+                aug[col * w + j] = aug[best * w + j];
+                aug[best * w + j] = t;
+            }
+        Pair pivot = aug[col * w + col];
+        if (fabs(pivot.hi) < 1e-15) {
+            if (fabs(aug[col * w + n].hi) > 1e-9) {
+                free(aug);
+                vector_free(x);
+                return NULL;
+            }
+            aug[col * w + col] = (Pair){ 1, 0 };
+            aug[col * w + n] = (Pair){ 0, 0 };
+            continue;
+        }
+        for (int row = col + 1; row < n; row++) {
+            if (aug[row * w + col].hi == 0) continue;
+            Pair factor = pair_divide(aug[row * w + col], pivot);
+            for (int j = col + 1; j <= n; j++)
+                if (aug[col * w + j].hi != 0)
+                    aug[row * w + j] = pair_less_product(aug[row * w + j], factor, aug[col * w + j]);
+            aug[row * w + col] = (Pair){ 0, 0 };
+        }
+    }
+    /* Keep both halves of each answer until every row above has used it. */
+    for (int i = n - 1; i >= 0; i--) {
+        Pair sum = aug[i * w + n];
+        for (int j = i + 1; j < n; j++)
+            if (aug[i * w + j].hi != 0) sum = pair_less_product(sum, aug[i * w + j], aug[j * w + n]);
+        aug[i * w + n] = pair_divide(sum, aug[i * w + i]);
+        x->data[i] = aug[i * w + n].hi;
+    }
+    free(aug);
+    return x;
 }
 
 /**
@@ -177,8 +290,15 @@ Vector *linear_solve(Matrix *A, Vector *b) {
             }
         }
 
+        double pivot = aug[col * (n + 1) + col], peak = 0;
+        for (int row = 0; row < n; row++) peak = fmax(peak, fabs(A->data[row * n + col]));
+        if (fabs(pivot) < PIVOT_CANCELLED * peak) {
+            free(aug);
+            A->extended = true;
+            return linear_solve_extended(A, b);
+        }
+
         // Check for singular matrix
-        double pivot = aug[col * (n + 1) + col];
         if (fabs(pivot) < 1e-15) {
             /* The column is all zero after pivoting, so this variable is not determined by the
                system. That happens constantly and harmlessly in an editor - a terminal nobody has

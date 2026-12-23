@@ -1387,6 +1387,7 @@ static Vector *simulation_solve_step(Simulation *sim, double dt) {
         reset_trial_limits(circuit->components[i]);
 
     int limit = MAX_ITERATIONS;
+    bool extended = false;      /* the last iteration needed extended precision */
     for (int iter = 0; iter < limit; iter++) {
         Matrix *A = matrix_create(matrix_size, matrix_size);
         Vector *b = vector_create(matrix_size);
@@ -1430,20 +1431,23 @@ static Vector *simulation_solve_step(Simulation *sim, double dt) {
            solve A*dx = b - A*x instead. The linearization and convergence
            tolerance stay the same. */
         bool increment = iter >= 3;
-        if (increment) {
+        if (increment && extended)
+            matrix_residual(A, b, current_solution);
+        else if (increment) {
             for (int i = 0; i < matrix_size; i++) {
                 double rhs = b->data[i];
                 for (int j = 0; j < matrix_size; j++) {
                     double a = A->data[i * matrix_size + j];
                     if (a != 0) rhs = fma(-a, current_solution->data[j], rhs);
                 }
-                b->data[i] = rhs;
+                vector_set(b, i, rhs);
             }
         }
         Vector *new_solution = linear_solve(A, b);
         if (increment && new_solution)
             for (int i = 0; i < matrix_size; i++)
                 new_solution->data[i] += current_solution->data[i];
+        extended = A->extended;
         matrix_free(A);
         vector_free(b);
 
