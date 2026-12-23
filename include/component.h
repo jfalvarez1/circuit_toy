@@ -10,7 +10,7 @@
 #include "formula.h"
 
 // Maximum terminals per component
-#define MAX_TERMINALS 16
+#define MAX_TERMINALS 40
 
 #define THERMAL_POLES 4
 typedef struct {
@@ -1040,6 +1040,7 @@ typedef struct Component {
     int voltage_var_idx;
     bool needs_voltage_var;
     double terminal_current[MAX_TERMINALS];  // Current entering each terminal (A), from the last solve
+    bool start_overruled;                       // A label whose .ic an ideal source contradicts
     FlowState flow;                          // where its flow dots are; display only, never saved
     double varactor_cap;                     // Differential capacitance at the last bias, never saved
     double trap_i_prev;
@@ -1157,12 +1158,14 @@ void component_get_terminal_pos(Component *comp, int terminal_idx, float *x, flo
 double toroid_capacitance(const Component *comp);      // Farads, from props.toroid dimensions
 #define SUBCIRCUIT_MAX_DEPTH 8   /* blocks inside blocks: deep enough for real hierarchy, and a
                                     stop for a definition that manages to contain itself */
-extern int g_subcircuit_depth;
 SubCircuitDef *subcircuit_find_def(int def_id);        // NULL if the id is not in the library
 void subcircuit_release_instance(Component *comp);     // free a block's live copies, not the block
-/* The live internal components of a placed subcircuit, after it has been stamped at least
-   once: their node_ids hold MATRIX INDICES, not circuit node ids, and their state (capacitor
-   charge, inductor current) belongs to this block. Returns the count, 0 if there is none. */
+void component_disown(Component *copy);                // a byte copy of a part must not free or use the original's memory
+/* Give a placed block live copies of its definition's parts, unless it has them. Their state (capacitor
+   charge, inductor current) belongs to this block. False if there is no memory. */
+bool component_open_block(Component *comp, const SubCircuitDef *def);
+/* Those copies, once the circuit has been solved: they stand on net numbers of the circuit, those without a
+   pin on numbers no node on the sheet has. Returns the count, 0 if there is none. */
 int component_subcircuit_instance(Component *comp, Component **out);
 
 /* ---------------------------------------------------------------------------------------

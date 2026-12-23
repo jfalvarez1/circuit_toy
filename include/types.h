@@ -59,6 +59,7 @@
 #define MAX_WIRES 2048
 #define MAX_PROBES 8
 #define MAX_LABEL_LEN 32
+#define NET_NAME_MAX 16
 #define MAX_HISTORY 10000
 
 // Component types
@@ -509,11 +510,8 @@ typedef struct {
 // SUB-CIRCUIT / IC DEFINITION
 // ============================================================================
 
-// Maximum components/wires in a sub-circuit
-#define MAX_SUBCIRCUIT_COMPONENTS 64
-#define MAX_SUBCIRCUIT_WIRES 128
-#define MAX_SUBCIRCUIT_PINS 16
-#define MAX_SUBCIRCUIT_DEFS 32
+#define MAX_SUBCIRCUIT_PINS 40
+#define MAX_SUBCIRCUIT_DEFS 128
 
 // Pin definition for a sub-circuit (external connection point)
 typedef struct {
@@ -556,9 +554,10 @@ typedef struct {
     float block_width;
     float block_height;
 
-    // Number of unique internal nodes (for matrix sizing during simulation)
-    // This is the count of internal nodes EXCLUDING those exposed as pins
-    int num_internal_nodes;
+    /* What the nets inside are called, by the number they have in component_data. NULL if none has a
+       name. Formulas in the block go by these, and its inside is drawn with them. */
+    char (*net_names)[NET_NAME_MAX];
+    int num_nets;               // Entries in net_names, the unused one for net 0 included
 } SubCircuitDef;
 
 // Global sub-circuit library

@@ -203,7 +203,12 @@ Manufacturers publish parts as SPICE subcircuits. Click **SPICE** on the toolbar
 ./build/circuit-playground.exe --import-spice GRM188R71H104.cir
 ```
 
-Each `.SUBCKT` appears in the **Circuits** tab as a block you can place.
+Each `.SUBCKT` appears under **My Circuits** in the **Circuits** tab as a block you can place. Everything listed under [SPICE files](#spice-files) can be inside it: transistors, op-amp and converter models, formulas, `.param`, and files it includes. The block is solved as the parts inside it, so it gives the same result as the same lines in a netlist. Double-click a placed block to see them.
 
-- **Supported:** R, L and C, `X` calls to other subcircuits in the same file, `+` continuation lines, `*` and `;` comments, and value suffixes. As in SPICE, `M` is milli and `MEG` is mega.
-- **Not supported:** `.MODEL` cards, semiconductors, `.PARAM` expressions and parameterized subcircuits. The import summary names every line it skipped.
+- A file with more than eight subcircuits usually brings its own helpers. You then get the one named like the file, or if there is none, those that no other subcircuit uses.
+- A block has up to 40 pins. My Circuits holds 128 blocks.
+- Saving a circuit saves the blocks in it. Whoever opens the file does not need the vendor's.
+- The parameters of a block keep the values the file gives them.
+- The import message names every line that was left out. Without those lines the block is not the vendor's model, so read it before trusting the block.
+
+A netlist can use imported blocks as well: with `--import-spice opa.lib --netlist test.cir`, an `X` line in `test.cir` finds the block by name.

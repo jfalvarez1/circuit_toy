@@ -18,6 +18,7 @@
 #include "logic.h"
 #include "formula.h"
 #include "spice_deck.h"
+#include "blocks.h"
 
 /* A MOSFET carrying W, L and LAMBDA is already 11 tokens - "M1C n1 n1 0 NMOS W 90u L 1u LAMBDA
    0.02", since '=' is a delimiter here. At the old cap of 12 the next parameter anyone added
@@ -589,7 +590,7 @@ static double nl_start(Circuit *c, const Component *p, int term) {
     return 0;
 }
 
-static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_size, bool ac_preview) {
+static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_size, bool ac_preview, bool whole) {
     if (err && err_size) err[0] = 0;
     if (!circuit || !text) return -1;
 
@@ -602,8 +603,14 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
     char first_approx[64] = "";
     /* below anything already on the sheet, so a paste does not land on top of it */
     float base_y = 0;
-    for (int i = 0; i < circuit->num_components; i++)
-        if (circuit->components[i]->y + 200.0f > base_y) base_y = circuit->components[i]->y + 200.0f;
+    for (int i = 0; i < circuit->num_components; i++) {
+        const Component *p = circuit->components[i];
+        const SubCircuitDef *def = p->type == COMP_SUBCIRCUIT ? subcircuit_find_def(p->props.subcircuit.def_id) : NULL;
+        float end = p->y + (def ? def->block_height / 2 : 0) + 200.0f;
+        if (end > base_y) base_y = end;
+    }
+    /* Blocks come in all sizes, and stand one below the other to the left of the rest. */
+    float block_y = base_y + 60.0f;
 
     const char *cur = text;
     char line[NL_LINE];
@@ -705,6 +712,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         int nnodes = 0;
         bool open_drain = false, power_switch = false;
         ComponentType logic = COMP_NONE;
+        const SubCircuitDef *block = NULL;
         int amp_part = -1;
         double param = 0, gain = 0, xtal[4] = {0};
         double rout = -1, isource = -1, isink = -1, recovery = -1;
@@ -883,6 +891,8 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                    course's DAC bit switches put vref there and ground on B. Stored (C, NC, NO,
                    CTL), so the order is remapped below. */
                 if (nt == 6 && !_stricmp(tok[5], "SPDT_SWITCH")) { ty = COMP_SPDT_DRIVEN; nnodes = 4; break; }
+                block = nt >= 3 ? block_called(tok[nt-1]) : NULL;       /* one from My Circuits */
+                if (block && block->num_pins == nt - 2) { ty = COMP_SUBCIRCUIT; nnodes = nt - 2; break; }
                 skipped++;
                 if (!first_bad[0]) snprintf(first_bad, sizeof first_bad, "%s", tok[0]);
                 continue;
@@ -1030,6 +1040,12 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
 
         Component *p = component_create(ty, px, py);
         if (!p) { skipped++; continue; }
+        if (ty == COMP_SUBCIRCUIT) {
+            block_become(p, block);
+            p->x = -80.0f - block->block_width / 2;
+            p->y = block_y + block->block_height / 2;
+            block_y += block->block_height + 80.0f;
+        }
         if (((kind == 'C' || kind == 'L') && !nl_passive(p, tok, nt)) ||
             (gummel && !nl_gummel(p, tok, nt)) || (kind == 'J' && !nl_jfet(p, tok, nt)) ||
             (ty == COMP_ANALOG_SWITCH && !nl_switch(p, tok, _stricmp(tok[4], "ANALOG_SWITCH") ? 5 : nt)) ||
@@ -1645,7 +1661,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         if (approx && w > 0 && (size_t)w < err_size)
             w += snprintf(err + w, err_size - (size_t)w, ", flattened %d source%s to DC (first: %s)",
                      approx, approx == 1 ? "" : "s", first_approx);
-        if (placed && w > 0 && (size_t)w < err_size)
+        if (whole && placed && w > 0 && (size_t)w < err_size)
             nl_check_connections(circuit, circuit->num_components - placed, err + w, err_size - (size_t)w);
     }
     return placed ? placed : -1;
@@ -1657,35 +1673,39 @@ static void nl_remark(char *err, size_t size, const char *form, const char *what
     if (err && n + 1 < size) snprintf(err + n, size - n, form, what);
 }
 
+static int nl_plain(Circuit *circuit, const char *text, char *err, size_t err_size, bool ac_preview, bool whole) {
+    NetText b = {0};
+    int expanded = 0, n = -1;
+    if (nl_expand_models(circuit, text, &b, &expanded)) {
+        n = nl_place(circuit, expanded ? b.data : text, err, err_size, ac_preview, whole);
+        if (expanded && err && strlen(err) < err_size) {
+            size_t len = strlen(err);
+            snprintf(err + len, err_size - len, ", %d functional model(s)", expanded);
+        }
+    } else if (err && err_size) snprintf(err, err_size, "model expansion failed or winding reused");
+    free(b.data);
+    return n;
+}
+
 /* `folder` holds the files that the text includes. It is NULL for text from the clipboard, which may not
    reach for any. */
 static int nl_build(Circuit *circuit, const char *text, char *err, size_t err_size, bool ac_preview,
                     const char *folder, SpiceDeck *deck) {
     if (!circuit || !text) return -1;
     char *plain = spice_deck_read(text, folder, deck);
-    if (plain) text = plain;
-    NetText b = {0};
-    int expanded = 0;
-    if (!nl_expand_models(circuit, text, &b, &expanded)) {
-        free(b.data);
-        free(plain);
-        if (err && err_size) snprintf(err, err_size, "model expansion failed or winding reused");
-        return -1;
-    }
-    int n = nl_place(circuit, expanded ? b.data : text, err, err_size, ac_preview);
-    if (expanded && err && err_size && strlen(err) < err_size) {
-        size_t len = strlen(err);
-        snprintf(err + len, err_size - len, ", %d functional model(s)", expanded);
-    }
+    int n = nl_plain(circuit, plain ? plain : text, err, err_size, ac_preview, true);
     if (plain && n > 0 && fabs(g_environment.temperature - deck->celsius) > .05) {
         char warm[24];
         snprintf(warm, sizeof warm, "%.4g", deck->celsius);
         nl_remark(err, err_size, ", written for %s C", warm);
     }
-    if (plain && deck->left_out[0]) nl_remark(err, err_size, ". Left out: %s", deck->left_out);
-    free(b.data);
+    if (plain && n > 0 && deck->left_out[0]) nl_remark(err, err_size, ". Left out: %s", deck->left_out);
     free(plain);
     return n;
+}
+
+int netlist_build_inside(Circuit *circuit, const char *plain, char *err, size_t err_size) {
+    return nl_plain(circuit, plain, err, err_size, false, false);
 }
 
 int netlist_build(Circuit *circuit, const char *text, char *err, size_t err_size) {

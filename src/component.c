@@ -2789,7 +2789,8 @@ void component_cycle_part(Component *c) {
     }
 }
 
-int g_subcircuit_depth = 0;      /* how deep the current stamp is inside nested blocks */
+static void delay_line_alloc(Component *comp);
+static void delay_line_release(Component *comp);
 
 SubCircuitDef *subcircuit_find_def(int def_id) {
     for (int i = 0; i < g_subcircuit_library.count; i++)
@@ -2797,41 +2798,36 @@ SubCircuitDef *subcircuit_find_def(int def_id) {
     return NULL;
 }
 
-/* Give this instance its own copies of the definition's components, so their state (a
-   capacitor's charge, an inductor's current) belongs to the block rather than to the template
-   every block shares. Rebuilt only when the definition behind the block changes. */
-static Component *subcircuit_instance(Component *comp, SubCircuitDef *def, int *count) {
+/* A byte copy of a part owns nothing: the memory its pointers name belongs to the original. */
+void component_disown(Component *copy) {
+    if (copy->type == COMP_DELAY_LINE) {
+        copy->props.delay_line.hist = copy->props.delay_line.hist_t = NULL;
+        copy->props.delay_line.cap = copy->props.delay_line.head = copy->props.delay_line.count = 0;
+    } else if (copy->type == COMP_SUBCIRCUIT) {
+        copy->props.subcircuit.inst_data = NULL;
+        copy->props.subcircuit.inst_count = copy->props.subcircuit.inst_def_id = 0;
+    }
+}
+
+/* Give this block its own copies of the definition's parts, so that their state (a capacitor's charge, an
+   inductor's current) belongs to the block and not to the template every such block shares. */
+bool component_open_block(Component *comp, const SubCircuitDef *def) {
     if (comp->props.subcircuit.inst_data && comp->props.subcircuit.inst_def_id == def->id &&
-        comp->props.subcircuit.inst_count == def->num_components) {
-        *count = comp->props.subcircuit.inst_count;
-        return (Component *)comp->props.subcircuit.inst_data;
-    }
+        comp->props.subcircuit.inst_count == def->num_components) return true;
     subcircuit_release_instance(comp);
-    comp->props.subcircuit.inst_data = malloc((size_t)def->num_components * sizeof(Component));
-    if (!comp->props.subcircuit.inst_data) { *count = 0; return NULL; }
-    memcpy(comp->props.subcircuit.inst_data, def->component_data,
-           (size_t)def->num_components * sizeof(Component));
-    Component *arr = (Component *)comp->props.subcircuit.inst_data;
+    Component *arr = malloc((size_t)def->num_components * sizeof(Component));
+    if (!arr) return false;
+    memcpy(arr, def->component_data, (size_t)def->num_components * sizeof(Component));
+    static int inner_id;        /* counts down, so that no part on the sheet has the same */
     for (int i = 0; i < def->num_components; i++) {
-        arr[i].trap_i_prev = 0; arr[i].cap_vc = 0;
-        arr[i].history = arr[i].history_solve = (DeviceHistory){0};
-        arr[i].tline_ic_prev[0] = arr[i].tline_ic_prev[1] = 0;
-        arr[i].sat_last_rail = arr[i].sat_flips = arr[i].sat_left = arr[i].sat_left_at = arr[i].slew_latch = 0;
-        arr[i].mos_vds_lin = arr[i].mos_body_lin = 0;
-        arr[i].bjt_vbe_lin = 0; arr[i].bjt_vbc_lin = 0;
-        component_thyristor_reset(&arr[i]);
-        if (arr[i].type == COMP_SUBCIRCUIT) {
-            /* never share the template's pointer - the nested block builds its own copies the
-               first time it is stamped, so its state belongs to this instance too */
-            arr[i].props.subcircuit.inst_data = NULL;
-            arr[i].props.subcircuit.inst_count = 0;
-            arr[i].props.subcircuit.inst_def_id = 0;
-        }
+        arr[i].id = --inner_id;
+        component_disown(&arr[i]);
+        delay_line_alloc(&arr[i]);
     }
+    comp->props.subcircuit.inst_data = arr;
     comp->props.subcircuit.inst_count = def->num_components;
     comp->props.subcircuit.inst_def_id = def->id;
-    *count = def->num_components;
-    return arr;
+    return true;
 }
 
 int component_subcircuit_instance(Component *comp, Component **out) {
@@ -2962,7 +2958,7 @@ void tline_params(const Component *comp, double *R, double *L, double *C_end) {
    of its own, or it stamps into somebody else's and reads as 0 V. */
 /* A block inside a block is counted too, so nesting reserves the rows the whole tree needs.
    `depth` stops a definition that somehow contains itself from recursing for ever. */
-static int component_aux_count_depth(const Component *comp, int depth) {
+int component_aux_count(const Component *comp) {
     if (!comp) return 0;
     if (comp->type == COMP_SOURCE_3PH) return 3;
     if ((comp->type == COMP_NMOS || comp->type == COMP_PMOS) &&
@@ -2975,31 +2971,12 @@ static int component_aux_count_depth(const Component *comp, int depth) {
     /* one current per half-secondary: without them there is nothing to reflect into the
        primary, and the winding is a free source - see the stamp */
     if (comp->type == COMP_TRANSFORMER_CT) return 2;
-    if (comp->type == COMP_SUBCIRCUIT) {
-        if (depth >= SUBCIRCUIT_MAX_DEPTH) return 0;
-        SubCircuitDef *def = subcircuit_find_def(comp->props.subcircuit.def_id);
-        if (!def || !def->component_data) return 0;
-        const Component *arr = (const Component *)def->component_data;
-        int n = 0;
-        for (int i = 0; i < def->num_components; i++) {
-            if (arr[i].type == COMP_PIN || arr[i].type == COMP_LABEL ||
-                arr[i].type == COMP_TEST_POINT) continue;
-            n += component_aux_count_depth(&arr[i], depth + 1);
-        }
-        return n;
-    }
     return comp->needs_voltage_var ? 1 : 0;
-}
-
-int component_aux_count(const Component *comp) {
-    return component_aux_count_depth(comp, 0);
 }
 
 double spark_gap_breakdown(const Component *comp) {
     return 3000.0 * comp->props.spark_gap.gap_mm;   // ~30 kV/cm in air at 1 atm
 }
-
-static void delay_line_alloc(Component *comp);   /* defined with component_free, below */
 
 /* What gets through a cable that has settled: i0 = own v0 - through v1, and the same from the other end.
    With no loss it is a wire, here of a fraction of a microohm. */
@@ -3276,8 +3253,10 @@ void component_update_led_color(Component *comp) {
 void subcircuit_release_instance(Component *comp) {
     if (!comp || comp->type != COMP_SUBCIRCUIT || !comp->props.subcircuit.inst_data) return;
     Component *inner = (Component *)comp->props.subcircuit.inst_data;
-    for (int i = 0; i < comp->props.subcircuit.inst_count; i++)
+    for (int i = 0; i < comp->props.subcircuit.inst_count; i++) {
         subcircuit_release_instance(&inner[i]);          /* frees the tree, not the array */
+        delay_line_release(&inner[i]);
+    }
     free(comp->props.subcircuit.inst_data);
     comp->props.subcircuit.inst_data = NULL;
     comp->props.subcircuit.inst_count = 0;
@@ -3289,8 +3268,6 @@ void subcircuit_release_instance(Component *comp) {
    a subcircuit instance, so it gets the same treatment: allocated on create, freed on free,
    and a clone starts with its own empty one rather than sharing. */
 #define DELAY_LINE_CAP 8192
-static void delay_line_alloc(Component *comp);
-static void delay_line_release(Component *comp);
 
 static void delay_line_alloc(Component *comp) {
     if (!comp || comp->type != COMP_DELAY_LINE) return;
@@ -3396,13 +3373,8 @@ Component *component_clone(Component *comp) {
     clone->id = next_component_id++;
     clone->selected = false;
     clone->highlighted = false;
-    if (clone->type == COMP_DELAY_LINE) delay_line_alloc(clone);   /* its own history, not the original's */
-    if (clone->type == COMP_SUBCIRCUIT) {
-        /* the copy must not share the original's instance array, or both would free it */
-        clone->props.subcircuit.inst_data = NULL;
-        clone->props.subcircuit.inst_count = 0;
-        clone->props.subcircuit.inst_def_id = 0;
-    }
+    component_disown(clone);
+    delay_line_alloc(clone);    /* its own history, not the original's */
 
     // Clear node connections
     for (int i = 0; i < MAX_TERMINALS; i++) {
@@ -4567,12 +4539,6 @@ static void logic_show(Component *c) {
 }
 
 void component_switch_move(Component *c, SwitchMove move) {
-    if (c->type == COMP_SUBCIRCUIT) {
-        Component *inner = NULL;
-        int n = component_subcircuit_instance(c, &inner);
-        for (int i = 0; i < n; i++) component_switch_move(&inner[i], move);
-        return;
-    }
     switch (move) {
         case SWITCH_OFF:
             c->switched = c->switched_solve = c->switched_start = false;
@@ -4605,12 +4571,6 @@ static double crossing_at(double a, double b) {
 }
 
 int component_switch_crossings(Component *c, const Vector *from, const Vector *to, const int *map, double *first) {
-    if (c->type == COMP_SUBCIRCUIT) {
-        Component *inner = NULL;
-        int n = component_subcircuit_instance(c, &inner), found = 0;
-        for (int i = 0; i < n; i++) found += component_switch_crossings(&inner[i], from, to, NULL, first);
-        return found;
-    }
     int inputs = logic_pins(c->type)->inputs;
     if (inputs) {
         double a[MAX_TERMINALS], b[MAX_TERMINALS];
@@ -4631,14 +4591,6 @@ int component_switch_crossings(Component *c, const Vector *from, const Vector *t
 }
 
 bool component_switch_throw(Component *c, const Vector *solution, const int *map, bool clocked, bool one, double now) {
-    if (c->type == COMP_SUBCIRCUIT) {
-        Component *inner = NULL;
-        int n = component_subcircuit_instance(c, &inner);
-        bool thrown = false;
-        for (int i = 0; i < n && !(one && thrown); i++)
-            thrown |= component_switch_throw(&inner[i], solution, NULL, clocked, one, now);
-        return thrown;
-    }
     if (logic_clocked(c->type) != clocked) return false;
     if (logic_pins(c->type)->inputs) {
         double v[MAX_TERMINALS];
@@ -4666,21 +4618,11 @@ bool component_switch_throw(Component *c, const Vector *solution, const int *map
 
 double component_switch_due(Component *c) {
     double due = c->switch_due > 0 ? c->switch_due : INFINITY;
-    if (c->type == COMP_SUBCIRCUIT) {
-        Component *inner = NULL;
-        int n = component_subcircuit_instance(c, &inner);
-        for (int i = 0; i < n; i++) due = fmin(due, component_switch_due(&inner[i]));
-    }
     return due;
 }
 
 bool component_switch_follow(Component *c, double now, double tol) {
     bool any = false;
-    if (c->type == COMP_SUBCIRCUIT) {
-        Component *inner = NULL;
-        int n = component_subcircuit_instance(c, &inner);
-        for (int i = 0; i < n; i++) any |= component_switch_follow(&inner[i], now, tol);
-    }
     if (!(c->switch_due > 0) || now < c->switch_due - .1 * tol) return any;
     if (c->type == COMP_MONOSTABLE) c->logic.bits = 0;
     else c->switched = !c->switched;
@@ -4699,11 +4641,6 @@ static void vco_frequency(const Component *c, const Vector *from, const Vector *
 
 double component_phase_edge(Component *c, const Vector *from, const Vector *to, const int *map, double dt) {
     double first = INFINITY;
-    if (c->type == COMP_SUBCIRCUIT) {
-        Component *inner = NULL;
-        int n = component_subcircuit_instance(c, &inner);
-        for (int i = 0; i < n; i++) first = fmin(first, component_phase_edge(&inner[i], from, to, NULL, dt));
-    }
     if (c->type != COMP_VCO) return first;
     double f[2];
     vco_frequency(c, from, to, map, f);
@@ -4713,11 +4650,6 @@ double component_phase_edge(Component *c, const Vector *from, const Vector *to, 
 }
 
 void component_phase_accept(Component *c, const Vector *from, const Vector *to, const int *map, double dt) {
-    if (c->type == COMP_SUBCIRCUIT) {
-        Component *inner = NULL;
-        int n = component_subcircuit_instance(c, &inner);
-        for (int i = 0; i < n; i++) component_phase_accept(&inner[i], from, to, NULL, dt);
-    }
     if (c->type != COMP_VCO) return;
     double f[2];
     vco_frequency(c, from, to, map, f);
@@ -4761,13 +4693,6 @@ static const Formula *formula_of(const Component *comp) {
 double component_longest_step(Component *c, double now) {
     double f = 0;
     switch (c->type) {
-        case COMP_SUBCIRCUIT: {
-            Component *inner = NULL;
-            double longest = INFINITY;
-            int n = component_subcircuit_instance(c, &inner);
-            for (int i = 0; i < n; i++) longest = fmin(longest, component_longest_step(&inner[i], now));
-            return longest;
-        }
         case COMP_AC_VOLTAGE:
             if (c->props.ac_voltage.amplitude == 0 && !c->props.ac_voltage.amplitude_sweep.enabled) break;
             f = sweep_get_value(&c->props.ac_voltage.frequency_sweep, c->props.ac_voltage.frequency, now);
@@ -4813,13 +4738,6 @@ double component_next_edge(Component *c, double now, double dt, double tol) {
     Corner at[4] = {0};
     int n = 0;
     switch (c->type) {
-        case COMP_SUBCIRCUIT: {
-            Component *inner = NULL;
-            double next = INFINITY;
-            n = component_subcircuit_instance(c, &inner);
-            for (int i = 0; i < n; i++) next = fmin(next, component_next_edge(&inner[i], now, dt, tol));
-            return next;
-        }
         case COMP_SQUARE_WAVE: {
             if (c->props.square_wave.amplitude == 0 || c->props.square_wave.frequency_sweep.enabled) break;
             period = 1 / c->props.square_wave.frequency;
@@ -5251,12 +5169,6 @@ static double storage_echo(const Component *comp, int i, const int *map, int nn,
 }
 
 void component_storage_feed(const Component *comp, const int *map, int nn, Vector *rhs) {
-    if (comp->type == COMP_SUBCIRCUIT) {
-        Component *inner = NULL;
-        int n = component_subcircuit_instance((Component *)comp, &inner);
-        for (int i = 0; i < n; i++) component_storage_feed(&inner[i], NULL, nn, rhs);
-        return;
-    }
     if (comp->storage.broken)
         for (int i = 0; i < DEVICE_CHARGES; i++)
             if (comp->storage.jump[i] != 0) storage_echo(comp, i, map, nn, rhs, NULL);
@@ -5264,12 +5176,6 @@ void component_storage_feed(const Component *comp, const int *map, int nn, Vecto
 
 bool component_storage_damp(Component *comp, const int *map, int nn, const Vector *response) {
     bool damped = false;
-    if (comp->type == COMP_SUBCIRCUIT) {
-        Component *inner = NULL;
-        int n = component_subcircuit_instance(comp, &inner);
-        for (int i = 0; i < n; i++) if (component_storage_damp(&inner[i], NULL, nn, response)) damped = true;
-        return damped;
-    }
     StorageRule *s = &comp->storage;
     if (!s->broken || s->theta == 1) return false;
     /* Half of it or less dies out by itself. */
@@ -5285,12 +5191,6 @@ static bool storage_lossless(const Component *comp) {
 }
 
 void component_storage_begin(Component *comp, double dt, double last_dt, bool restart) {
-    if (comp->type == COMP_SUBCIRCUIT) {
-        Component *inner = NULL;
-        int n = component_subcircuit_instance(comp, &inner);
-        for (int i = 0; i < n; i++) component_storage_begin(&inner[i], dt, last_dt, restart);
-        return;
-    }
     StorageRule *s = &comp->storage;
     s->theta = restart ? 1 : s->mean && last_dt > 0 ? (last_dt + dt) / (last_dt + 2 * dt) : .5;
     if (storage_lossless(comp)) s->theta = .5;
@@ -5299,14 +5199,6 @@ void component_storage_begin(Component *comp, double dt, double last_dt, bool re
 
 int component_storage_jumped(Component *comp, const Vector *now, const Vector *prev, const int *map, int nn,
                               double dt, double last_dt, double before_dt) {
-    if (comp->type == COMP_SUBCIRCUIT) {
-        Component *inner = NULL;
-        int n = component_subcircuit_instance(comp, &inner);
-        int jumped = 0;
-        for (int i = 0; i < n; i++)
-            jumped |= component_storage_jumped(&inner[i], now, prev, NULL, nn, dt, last_dt, before_dt);
-        return jumped;
-    }
     StorageRule *s = &comp->storage;
     if (s->theta == 1 || storage_lossless(comp)) return 0;
     s->broken = false;
@@ -5348,12 +5240,6 @@ int component_storage_jumped(Component *comp, const Vector *now, const Vector *p
 }
 
 void component_storage_accept(Component *comp, const Vector *now, const int *map, int nn) {
-    if (comp->type == COMP_SUBCIRCUIT) {
-        Component *inner = NULL;
-        int n = component_subcircuit_instance(comp, &inner);
-        for (int i = 0; i < n; i++) component_storage_accept(&inner[i], now, NULL, nn);
-        return;
-    }
     StorageRule *s = &comp->storage;
     double rate[DEVICE_CHARGES] = {0}, unused[3][DEVICE_CHARGES];
     int n = storage_rates(comp, now, NULL, map, nn, 1, rate, unused[0], unused[1], unused[2]);
@@ -8675,107 +8561,8 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             break;
         }
 
-        case COMP_SUBCIRCUIT: {
-            // Subcircuit: expand and stamp internal components
-            // Find the subcircuit definition
-            SubCircuitDef *def = NULL;
-            for (int i = 0; i < g_subcircuit_library.count; i++) {
-                if (g_subcircuit_library.defs[i].id == comp->props.subcircuit.def_id) {
-                    def = &g_subcircuit_library.defs[i];
-                    break;
-                }
-            }
-
-            if (!def || !def->component_data || def->num_components == 0) {
-                break;  // No definition found or empty
-            }
-
-            // External global counter for allocating subcircuit internal node indices
-            extern int g_subcircuit_internal_node_offset;
-
-            // Create node remapping table: internal_node_id -> matrix index
-            // -1 means not yet assigned, 0 means ground
-            int node_remap[MAX_NODES];
-            for (int i = 0; i < MAX_NODES; i++) {
-                node_remap[i] = -1;  // Not yet assigned
-            }
-
-            // First, map pin internal nodes to external circuit nodes
-            for (int i = 0; i < def->num_pins && i < comp->num_terminals; i++) {
-                int internal_id = def->pins[i].internal_node_id;
-                int external_id = comp->node_ids[i];
-                if (internal_id <= 0 || internal_id >= MAX_NODES) continue;
-                /* external_id 0 is ground, and a pin tied to ground means the internal node IS
-                   ground - index 0. Skipping it left the node unmapped, so the loop below gave
-                   it a fresh internal index and the inside of the block floated: a divider
-                   inside another block came out at the supply rail instead of a third of it. */
-                node_remap[internal_id] = (external_id > 0) ? node_map[external_id] : 0;
-            }
-
-            // Then, allocate matrix indices for non-pin internal nodes
-            // Collect all internal node IDs used by components
-            Component *internal_comps = (Component *)def->component_data;
-            for (int c_idx = 0; c_idx < def->num_components; c_idx++) {
-                Component *ic = &internal_comps[c_idx];
-                for (int t = 0; t < ic->num_terminals && t < MAX_TERMINALS; t++) {
-                    int orig_node = ic->node_ids[t];
-                    if (orig_node > 0 && orig_node < MAX_NODES && node_remap[orig_node] == -1) {
-                        // This internal node hasn't been assigned yet - allocate new index
-                        node_remap[orig_node] = g_subcircuit_internal_node_offset++;
-                    }
-                }
-            }
-
-            /* Stamp this instance's own components. They keep their state between steps, and
-               each one that needs an auxiliary row gets one out of the block reserved for this
-               block (component_aux_count told the solver how many to set aside). */
-            int inst_n = 0;
-            Component *inst = subcircuit_instance(comp, def, &inst_n);
-            if (!inst) break;
-
-            int dummy_node_map[MAX_NODES];
-            for (int i = 0; i < MAX_NODES; i++) dummy_node_map[i] = i;   /* identity: already indices */
-
-            int aux_used = 0;
-            for (int c_idx = 0; c_idx < inst_n; c_idx++) {
-                Component *ic = &inst[c_idx];
-                const Component *src_ic = &internal_comps[c_idx];
-
-                /* A block inside a block is stamped like anything else: this case expands it,
-                   and its pins arrive already carrying matrix indices, which is exactly what
-                   the identity node map below hands back. */
-                if (ic->type == COMP_PIN || ic->type == COMP_LABEL ||
-                    ic->type == COMP_TEST_POINT) {
-                    continue;
-                }
-                if (ic->type == COMP_SUBCIRCUIT && g_subcircuit_depth >= SUBCIRCUIT_MAX_DEPTH) {
-                    continue;                      /* a definition that contains itself */
-                }
-
-                /* remap from the DEFINITION's node ids (the instance's were overwritten with
-                   matrix indices on the previous pass, and the indices move every solve) */
-                for (int t = 0; t < ic->num_terminals && t < MAX_TERMINALS; t++) {
-                    int orig_node = src_ic->node_ids[t];
-                    if (orig_node > 0 && orig_node < MAX_NODES) {
-                        int mapped = node_remap[orig_node];
-                        ic->node_ids[t] = (mapped >= 0) ? mapped : 0;
-                    } else {
-                        ic->node_ids[t] = 0;   // Ground
-                    }
-                }
-
-                int need = component_aux_count(ic);   /* a nested block asks for its whole tree */
-                if (need > 0) {
-                    ic->voltage_var_idx = comp->voltage_var_idx + aux_used;
-                    aux_used += need;
-                }
-
-                g_subcircuit_depth++;
-                component_stamp(ic, A, b, dummy_node_map, num_nodes, time, prev_solution, dt);
-                g_subcircuit_depth--;
-            }
+        case COMP_SUBCIRCUIT:       /* solved as the parts inside it, see open_block */
             break;
-        }
 
         default:
             break;

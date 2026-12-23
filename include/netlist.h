@@ -29,7 +29,11 @@
    could be. `err` gets a line naming what was skipped and why. */
 int netlist_build(Circuit *circuit, const char *text, char *err, size_t err_size);
 
-/* The same, reading the text from a file. */
+/* For the inside of a block: `plain` comes from the SPICE reader and is taken as it is, and `err` says
+   nothing about loose ends, which its pins are. */
+int netlist_build_inside(Circuit *circuit, const char *plain, char *err, size_t err_size);
+
+/* The same as netlist_build, reading the text from a file. */
 int netlist_build_file(Circuit *circuit, const char *path, char *err, size_t err_size);
 
 /* CLI only. A .scope DURATION [steps=N] NET ... line requests a finite

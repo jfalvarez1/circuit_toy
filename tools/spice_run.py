@@ -1593,6 +1593,20 @@ def analysis_tests(exe, path):
     check("a net starts where .ic puts it", y is not None and
           max(abs(v - 2*math.exp(-t/1e-3)) for t, v in zip(y["time"], y["n"])) < 1e-5)
 
+    # While a net is held at its start, the hold delivers what the parts there draw.
+    held = run("* ic\n.ic V(n)=2\nC1 n 0 1u\nR1 n 0 1k\n.end\n", "solve")
+    check("the current that holds a start is counted", near(held, "n", 2) and "KCL" not in held)
+    # An ideal source does not let go of its net. The start gives way, and the source delivers only its load.
+    for start in ("", "C1 m n 1n\n"):
+        over = run(f"* ic\n.ic V(n)=0\nV1 n 0 5\nR1 n m 1k\nR2 m 0 1k\n{start}.end\n", "solve")
+        check("a start that a source contradicts", near(over, "m", 2.5) and abs(abs(amps(over, "V1")) - 2.5e-3) < 1e-9)
+    # A model may move any current inside itself. A part on the sheet may not.
+    inside = ".subckt big a\nE1 x 0 VALUE={V(a)}\nR1 x 0 1u\nG1 a 0 VALUE={V(x)*1m}\n.ends\nV1 s 0 1\nR2 s a 1k\n"
+    inside_ok = run("* in\n" + inside + "X1 a big\n.end\n", "solve")
+    check("a large current inside a model", near(inside_ok, "a", .5) and
+          sweep("* in\n" + inside + "X1 a big\n.end\n", 1e-6, 2) is not None)
+    check("a large current on the sheet is refused", not run("* out\nV1 a 0 1\nR1 a 0 1u\n.end\n", "solve"))
+
     # At rest a cable is a wire, and it has been one for ever when time begins.
     cable = "V1 a 0 DC 3\nR1 a b 50\nT1 b c 75 10n\nR2 c 0 100\n"
     y = sweep(cable, 2e-7, 5)

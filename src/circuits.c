@@ -141,6 +141,7 @@
 #include "circuits.h"
 #include "label.h"   /* label_wrap: the notes are laid out at the width they are drawn */
 #include "component.h"
+#include "blocks.h"
 
 // Circuit template info table
 static const CircuitTemplateInfo template_info[] = {
@@ -12111,10 +12112,6 @@ static int place_cap_dcbias(Circuit *circuit, float x, float y) {
    Internal node ids: 1 VCC, 2 TRIG, 3 THRES, 5 DISCH, 6 GND, 7 = 2/3 V+, 8 = 1/3 V+,
    9 SET, 10 RESET, 11 Q (this is the OUT pin), 12 QBAR (drives the discharge transistor). */
 static int ne555_def_id(void) {
-    for (int i = 0; i < g_subcircuit_library.count; i++)
-        if (!strcmp(g_subcircuit_library.defs[i].name, "NE555")) return g_subcircuit_library.defs[i].id;
-    if (g_subcircuit_library.count >= MAX_SUBCIRCUIT_DEFS) return 0;
-
     static const struct { ComponentType t; float x, y; int a, b, c2; } spec[8] = {
         { COMP_RESISTOR, 100, 60,  1, 7, -1 },      /* R1  V+ -> 2/3 */
         { COMP_RESISTOR, 100, 180, 7, 8, -1 },      /* R2  2/3 -> 1/3 */
@@ -12127,8 +12124,7 @@ static int ne555_def_id(void) {
     };
     const int NPARTS = 8;
 
-    SubCircuitDef *def = &g_subcircuit_library.defs[g_subcircuit_library.count];
-    memset(def, 0, sizeof *def);
+    SubCircuitDef one = {0}, *def = &one;
     def->component_data = calloc((size_t)NPARTS, sizeof(Component));
     if (!def->component_data) return 0;
     Component *parts = (Component *)def->component_data;
@@ -12157,7 +12153,6 @@ static int ne555_def_id(void) {
                  (spec[i].t == COMP_NOR_GATE) ? 'G' : 'M', i + 1);
     }
 
-    def->id = ++g_subcircuit_library.next_id;
     snprintf(def->name, sizeof def->name, "NE555");
     def->component_data_size = (size_t)NPARTS * sizeof(Component);
     def->num_components = NPARTS;
@@ -12188,7 +12183,6 @@ static int ne555_def_id(void) {
         def->pins[i].side = pins[i].side;
         def->pins[i].position = pins[i].pos;
     }
-    def->num_internal_nodes = 6;          /* 7, 8, 9, 10, 11, 12 */
     def->internal_width = 760; def->internal_height = 400;
     /* Wide enough for its own pin names. THRES and DISCH are five characters each and the label
        text is a fixed size on SCREEN, so it does not shrink with the block: at the zoom this
@@ -12196,8 +12190,7 @@ static int ne555_def_id(void) {
        as one word. Nothing is drawn to these pins - the template assigns the block's node_ids
        directly - so the width is free to follow the labels. */
     def->block_width = 168; def->block_height = 120;
-    g_subcircuit_library.count++;
-    return def->id;
+    return block_keep(def);
 }
 
 /* ===================================================================================
@@ -12218,10 +12211,6 @@ static int ne555_def_id(void) {
  * Internal nodes: 1 BAT, 2 GND, 3 VREF, 4 SENSE, 5 op-amp output, 6 gate.
  * =================================================================================== */
 int circuits_register_bmi_block(void) {
-    for (int i = 0; i < g_subcircuit_library.count; i++)
-        if (!strcmp(g_subcircuit_library.defs[i].name, "BMI")) return g_subcircuit_library.defs[i].id;
-    if (g_subcircuit_library.count >= MAX_SUBCIRCUIT_DEFS) return 0;
-
     static const struct { ComponentType t; float x, y; int a, b, c2; } spec[4] = {
         { COMP_OPAMP,    260, 120,  4, 3, 5 },   /* -(sense) +(vref) out - as drawn */
         { COMP_RESISTOR, 440, 120,  5, 6, -1 },  /* R1, 1k into the gate */
@@ -12230,8 +12219,7 @@ int circuits_register_bmi_block(void) {
     };
     const int NPARTS = 4;
 
-    SubCircuitDef *def = &g_subcircuit_library.defs[g_subcircuit_library.count];
-    memset(def, 0, sizeof *def);
+    SubCircuitDef one = {0}, *def = &one;
     def->component_data = calloc((size_t)NPARTS, sizeof(Component));
     if (!def->component_data) return 0;
     Component *parts = (Component *)def->component_data;
@@ -12258,7 +12246,6 @@ int circuits_register_bmi_block(void) {
                  (spec[i].t == COMP_RESISTOR) ? 'R' : (spec[i].t == COMP_OPAMP) ? 'U' : 'M', i + 1);
     }
 
-    def->id = ++g_subcircuit_library.next_id;
     snprintf(def->name, sizeof def->name, "BMI");
     def->component_data_size = (size_t)NPARTS * sizeof(Component);
     def->num_components = NPARTS;
@@ -12273,11 +12260,13 @@ int circuits_register_bmi_block(void) {
         def->pins[i].side = (i < 2) ? 0 : 1;
         def->pins[i].position = i % 2;
     }
-    def->num_internal_nodes = 2;          /* 5 and 6 */
     def->internal_width = 760; def->internal_height = 480;
     def->block_width = 120; def->block_height = 100;
-    g_subcircuit_library.count++;
-    return def->id;
+    return block_keep(def);
+}
+
+int circuits_builtin_block(const char *name) {
+    return !strcmp(name, "NE555") ? ne555_def_id() : !strcmp(name, "BMI") ? circuits_register_bmi_block() : 0;
 }
 
 // 11. The classic astable, with the 555 as a block that really contains a 555

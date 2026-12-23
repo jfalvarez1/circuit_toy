@@ -7,6 +7,7 @@
 #include <string.h>
 #include <ctype.h>
 #include "file_io.h"
+#include "blocks.h"
 
 static char error_message[256] = "";
 
@@ -18,6 +19,12 @@ static void set_error(const char *msg) {
     strncpy(error_message, msg, sizeof(error_message) - 1);
     error_message[sizeof(error_message) - 1] = '\0';
 }
+
+/* The binary file has room for this many terminals with each part. Only blocks have more, and the rest of
+   theirs follow after everything else. */
+#define FILE_TERMINALS 16
+#define BLOCKS_MARK "BLKS"
+#define PINS_MARK "PINS"
 
 bool file_save_circuit(Circuit *circuit, const char *filename) {
     if (!circuit || !filename) {
@@ -52,7 +59,7 @@ bool file_save_circuit(Circuit *circuit, const char *filename) {
         /* which node each terminal is on (format 2). Without this the connections that are not
            re-derivable from where the terminals sit are simply lost. */
         fwrite(&comp->num_terminals, sizeof(int), 1, f);
-        fwrite(comp->node_ids, sizeof(int), MAX_TERMINALS, f);
+        fwrite(comp->node_ids, sizeof(int), FILE_TERMINALS, f);
         fwrite(comp->part, sizeof comp->part, 1, f);   /* the named device, if one was applied */
     }
 
@@ -94,6 +101,22 @@ bool file_save_circuit(Circuit *circuit, const char *filename) {
         fwrite(&probe->y, sizeof(float), 1, f);
         fwrite(&probe->channel_num, sizeof(int), 1, f);
         fwrite(probe->label, 8, 1, f);  // Label is char[8]
+    }
+
+    /* What is inside its blocks. Last, where a version that knows nothing of it stops reading. */
+    char *blocks = blocks_save(circuit);
+    if (blocks) {
+        uint32_t size = (uint32_t)strlen(blocks);
+        fwrite(BLOCKS_MARK, 1, 4, f);
+        fwrite(&size, sizeof size, 1, f);
+        fwrite(blocks, 1, size, f);
+        free(blocks);
+    }
+    fwrite(PINS_MARK, 1, 4, f);
+    for (int i = 0; i < circuit->num_components; i++) {
+        const Component *comp = circuit->components[i];
+        if (comp->num_terminals > FILE_TERMINALS)
+            fwrite(comp->node_ids + FILE_TERMINALS, sizeof(int), (size_t)(comp->num_terminals - FILE_TERMINALS), f);
     }
 
     fclose(f);
@@ -161,12 +184,12 @@ bool file_load_circuit(Circuit *circuit, const char *filename) {
         fread(&props, sizeof(ComponentProps), 1, f);
 
         int saved_terminals = 0;
-        int saved_nodes[MAX_TERMINALS];
-        for (int k = 0; k < MAX_TERMINALS; k++) saved_nodes[k] = -1;
+        int saved_nodes[FILE_TERMINALS];
+        for (int k = 0; k < FILE_TERMINALS; k++) saved_nodes[k] = -1;
         char part[16] = "";
         if (version >= 2) {
             fread(&saved_terminals, sizeof(int), 1, f);
-            fread(saved_nodes, sizeof(int), MAX_TERMINALS, f);
+            fread(saved_nodes, sizeof(int), FILE_TERMINALS, f);
             fread(part, sizeof part, 1, f);
             part[sizeof part - 1] = 0;
         }
@@ -189,7 +212,7 @@ bool file_load_circuit(Circuit *circuit, const char *filename) {
                node table read below is the one these ids refer to. */
             if (version >= 2) {
                 int n = saved_terminals < comp->num_terminals ? saved_terminals : comp->num_terminals;
-                for (int k = 0; k < n; k++) comp->node_ids[k] = saved_nodes[k];
+                for (int k = 0; k < n && k < FILE_TERMINALS; k++) comp->node_ids[k] = saved_nodes[k];
             }
         }
     }
@@ -278,6 +301,29 @@ bool file_load_circuit(Circuit *circuit, const char *filename) {
             probe->selected = false;
             circuit->num_probes++;
         }
+    }
+
+    char mark[4] = "", *blocks = NULL;
+    uint32_t size = 0;
+    bool more = fread(mark, 1, 4, f) == 4;
+    if (more && !memcmp(mark, BLOCKS_MARK, 4)) {
+        if (fread(&size, sizeof size, 1, f) == 1 && size < 256u * 1024 * 1024 && (blocks = malloc((size_t)size + 1)) != NULL)
+            blocks[fread(blocks, 1, size, f)] = 0;
+        more = fread(mark, 1, 4, f) == 4;
+    }
+    if (more && !memcmp(mark, PINS_MARK, 4))
+        for (int i = 0; i < circuit->num_components; i++)
+            for (int k = FILE_TERMINALS; k < circuit->components[i]->num_terminals; k++) {
+                int id;
+                if (fread(&id, sizeof id, 1, f) == 1 && id >= 0 && id < MAX_NODES) circuit->components[i]->node_ids[k] = id;
+                else more = false;
+            }
+    blocks_load(circuit, blocks);
+    free(blocks);
+    if (!more && !memcmp(mark, PINS_MARK, 4)) {
+        set_error("Circuit file is corrupt: a block's pins are missing");
+        fclose(f);
+        return false;
     }
 
     fclose(f);
@@ -480,7 +526,20 @@ bool file_export_json(Circuit *circuit, const char *filename) {
                 probe->channel_num, probe->label,
                 i < circuit->num_probes - 1 ? "," : "");
     }
-    fprintf(f, "  ]\n");
+    fprintf(f, "  ]");
+
+    /* What is inside its blocks, a string to a line. They come last and hold no "key": of their own, since
+       older versions look for those from the top of the file to its end. */
+    char *blocks = blocks_save(circuit);
+    if (blocks) fprintf(f, ",\n  \"blocks\": [\n");
+    for (char *line = blocks, *end; line && *line; line = end + 1) {
+        end = strchr(line, '\n');
+        *end = 0;
+        fprintf(f, "    \"%s\"%s\n", line, end[1] ? "," : "");
+    }
+    if (blocks) fprintf(f, "  ]");
+    free(blocks);
+    fprintf(f, "\n");
 
     fprintf(f, "}\n");
 
@@ -977,6 +1036,18 @@ bool file_import_json(Circuit *circuit, const char *filename) {
             ptr++;
         }
     }
+
+    /* The strings of the list, turned back into lines where they stand */
+    char *blocks = strstr(buffer, "\"blocks\": [");
+    if (blocks) {
+        char *from = blocks + strlen("\"blocks\": ["), *to = blocks;
+        for (bool inside = false; *from && (inside || *from != ']'); from++) {
+            if (*from == '"') { if (inside) *to++ = '\n'; inside = !inside; }
+            else if (inside) *to++ = *from;
+        }
+        *to = 0;
+    }
+    blocks_load(circuit, blocks);
 
     free(buffer);
 

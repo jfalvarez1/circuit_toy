@@ -18,6 +18,7 @@
 
 #include "app.h"
 #include "spice.h"
+#include "blocks.h"
 #include "netlist.h"
 #include "sketch.h"
 
@@ -436,14 +437,11 @@ void app_handle_events(App *app) {
                     ui_set_status(&app->ui, "Import cancelled");
                     break;
                 }
-                char msg[192] = "";
+                char msg[256] = "";
                 int n = spice_import_file(picked, msg, sizeof msg);
                 if (n > 0) {
                     ui_update_layout(&app->ui);          /* the new subcircuits go in the palette */
-                    char done[256];
-                    snprintf(done, sizeof done, "Imported %d subcircuit%s%s%s", n, n == 1 ? "" : "s",
-                             msg[0] ? " - " : "", msg);
-                    ui_set_status(&app->ui, done);
+                    ui_set_status(&app->ui, msg);
                 } else {
                     char fail[256];
                     snprintf(fail, sizeof fail, "Nothing imported%s%s", msg[0] ? ": " : "", msg);
@@ -1006,21 +1004,13 @@ void app_handle_events(App *app) {
                         break;
                     }
 
-                    // Get new definition slot
-                    SubCircuitDef *def = &g_subcircuit_library.defs[g_subcircuit_library.count];
-                    memset(def, 0, sizeof(SubCircuitDef));
-
-                    // Set ID and name
-                    def->id = g_subcircuit_library.next_id++;
-                    strncpy(def->name, app->ui.subcircuit_name, sizeof(def->name) - 1);
-                    def->name[sizeof(def->name) - 1] = '\0';
+                    SubCircuitDef one = {0}, *def = &one;
+                    snprintf(def->name, sizeof(def->name), "%s", app->ui.subcircuit_name);
                     snprintf(def->description, sizeof(def->description), "User-created subcircuit");
 
                     // Count selected components and pins
                     int num_selected = 0;
                     int num_pins = 0;
-                    float min_x = 1e9, min_y = 1e9, max_x = -1e9, max_y = -1e9;
-
                     for (int i = 0; i < app->circuit->num_components; i++) {
                         Component *c = app->circuit->components[i];
                         if (c && c->selected) {
@@ -1037,18 +1027,11 @@ void app_handle_events(App *app) {
                                     }
                                     def->pins[num_pins].name[sizeof(def->pins[num_pins].name) - 1] = '\0';
                                     def->pins[num_pins].internal_node_id = c->node_ids[0];
-                                    def->pins[num_pins].side = (num_pins < 8) ? 0 : 1;  // left or right
-                                    def->pins[num_pins].position = num_pins % 8;
                                     num_pins++;
                                 }
                             } else {
                                 num_selected++;
                             }
-                            // Update bounding box
-                            if (c->x < min_x) min_x = c->x;
-                            if (c->y < min_y) min_y = c->y;
-                            if (c->x > max_x) max_x = c->x;
-                            if (c->y > max_y) max_y = c->y;
                         }
                     }
 
@@ -1064,8 +1047,6 @@ void app_handle_events(App *app) {
                         for (int p = 0; p < 4 && p < MAX_SUBCIRCUIT_PINS; p++) {
                             snprintf(def->pins[p].name, sizeof(def->pins[p].name), "%d", p + 1);
                             def->pins[p].internal_node_id = -1;  // Not connected internally
-                            def->pins[p].side = (p < 2) ? 0 : 1;  // First 2 on left, next 2 on right
-                            def->pins[p].position = p % 2;
                         }
                         num_pins = 4;
                     }
@@ -1079,44 +1060,22 @@ void app_handle_events(App *app) {
                         }
                     }
 
-                    def->num_components = num_selected;
                     def->num_pins = num_pins;
-                    def->internal_width = (max_x - min_x) + 80;
-                    def->internal_height = (max_y - min_y) + 80;
-                    def->block_width = 80 + num_pins * 10;
-                    def->block_height = 60 + num_pins * 10;
-
-                    // Serialize selected components (simplified - store component pointers for now)
-                    // In a full implementation, we'd serialize component data to allow save/load
-                    size_t comp_size = num_selected * sizeof(Component);
-                    def->component_data = malloc(comp_size);
-                    def->component_data_size = comp_size;
-
-                    if (def->component_data) {
-                        Component *comp_arr = (Component *)def->component_data;
-                        int idx = 0;
-                        for (int i = 0; i < app->circuit->num_components && idx < num_selected; i++) {
-                            Component *c = app->circuit->components[i];
-                            if (c && c->selected && c->type != COMP_PIN) {
-                                // Copy component data (excluding pointers)
-                                memcpy(&comp_arr[idx], c, sizeof(Component));
-                                // Offset positions relative to min corner
-                                comp_arr[idx].x -= min_x - 40;
-                                comp_arr[idx].y -= min_y - 40;
-                                idx++;
-                            }
-                        }
+                    char name[sizeof(def->name)];
+                    snprintf(name, sizeof(name), "%s", def->name);
+                    block_lay_out(def);
+                    if (!block_define(def, app->circuit, true) || !block_keep(def)) {
+                        ui_set_status(&app->ui, "There was no room for the subcircuit");
+                        ui_subcircuit_dialog_close(&app->ui);
+                        break;
                     }
-
-                    // Increment library count
-                    g_subcircuit_library.count++;
 
                     // Close dialog and show status
                     ui_subcircuit_dialog_close(&app->ui);
 
                     char msg[128];
                     snprintf(msg, sizeof(msg), "Created subcircuit '%s' with %d components, %d pins",
-                             def->name, num_selected, num_pins);
+                             name, num_selected, num_pins);
                     ui_set_status(&app->ui, msg);
                 }
                 break;
@@ -2261,13 +2220,22 @@ void app_update(App *app) {
         long sampled = 0;
         double observed = 0;
         long done = 0;
-        unsigned long checked = app->simulation->integration_steps;
         unsigned long limited = app->simulation->accuracy_limited_steps;
-        for (long i = 0; i < target; i++) {
-            if (!simulation_step(app->simulation)) {
+        while (done < target) {
+            if (!simulation_step_part(app->simulation)) {
                 simulation_pause(app->simulation);
                 ui_set_status(&app->ui, simulation_get_error(app->simulation));
                 break;
+            }
+            /* Interactive runs give up when the frame's time is gone, and a sample that takes many steps goes on
+               in the next frame. Scripted ones cannot: a wall-clock budget makes the result depend on how busy
+               the machine is, and a screenshot nobody can reproduce cannot be compared with anything. They take
+               a fixed number of samples a frame instead - bounded above, so a nanosecond-scale template still
+               finishes, and identical from one run to the next. */
+            bool late = !scripted && SDL_GetPerformanceCounter() - t0 > budget;
+            if (app->simulation->mid_sample) {
+                if (late) break;
+                continue;
             }
             done++;
             if (show_flow && done == sample && done < target) {
@@ -2291,15 +2259,7 @@ void app_update(App *app) {
                 if (ui_scope_find_trigger(&app->ui, t, v, n, 10 * app->ui.scope_time_div,
                                           app->ui.trigger_level) >= 0) break;
             }
-            /* Interactive runs give up when the frame's time is gone. Scripted ones cannot: a
-               wall-clock budget makes the result depend on how busy the machine is, and a
-               screenshot nobody can reproduce cannot be compared with anything. They take a
-               fixed number of steps a frame instead - bounded above, so a nanosecond-scale
-               template still finishes, and identical from one run to the next. */
-            if (!scripted && app->simulation->integration_steps - checked >= 64) {   /* a sample may take many */
-                checked = app->simulation->integration_steps;
-                if (SDL_GetPerformanceCounter() - t0 > budget) break;
-            }
+            if (late) break;
         }
         if (!limited && app->simulation->accuracy_limited_steps && !app->simulation->has_error)
             ui_set_status(&app->ui, "Step size limit reached. Use a shorter time step to see fast detail.");

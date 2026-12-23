@@ -17,10 +17,6 @@ Collect every case whose body mentions voltage_var_idx. Accept a conditional all
 only when the stamp uses the same test as the row count. For example, a BJT with a nonzero
 base resistance needs a private voltage unknown, while a generic BJT uses no extra row.
 
-One exemption, and it is in the source rather than here: COMP_SUBCIRCUIT is deliberately not
-gated on needs_voltage_var, because it needs as many rows as the definition inside it has -
-component_aux_count answers for it separately. simulation.c says so on the line that skips it.
-
 Exit 1 and name the type if any part stamps a row it was never given.
 """
 import os
@@ -30,11 +26,6 @@ import sys
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 
 SRC = os.path.join('src', 'component.c')
-
-# Rows for this one are counted by component_aux_count from the definition it points at, not by
-# the flag. The reason lives in simulation.c; this guard checks that the reason is still there.
-EXEMPT = {'COMP_SUBCIRCUIT'}
-EXEMPT_EVIDENCE = 'not gated on needs_voltage_var'
 
 
 def strip_comments(src):
@@ -82,7 +73,7 @@ def declared_types(src):
 
 def conditional_rows(src):
     """Find per-part auxiliary rows allocated for a positive model parameter."""
-    count = re.search(r'static int component_aux_count_depth\([^)]*\)\s*\{(.*?)\n\}', src, re.S)
+    count = re.search(r'int component_aux_count\([^)]*\)\s*\{(.*?)\n\}', src, re.S)
     rows = {}
     if count:
         for types, field, size in re.findall(
@@ -146,7 +137,6 @@ def main():
               "reading the wrong file or the wrong shape")
         return 1
 
-    sim = open(os.path.join('src', 'simulation.c'), encoding='utf-8', errors='replace').read()
     conditional = conditional_rows(src)
     problems = []
     for t in sorted(stamping.keys() - declared):
@@ -162,11 +152,6 @@ def main():
             if (stamping[t].count('voltage_var_idx') != 1 or not re.search(guard, stamping[t])
                     or bool(re.search(guard + pair, stamping[t])) != (size == 2)):
                 problems.append((t, "stamp does not match the conditional auxiliary row allocation"))
-            continue
-        if t in EXEMPT:
-            if EXEMPT_EVIDENCE not in sim:
-                problems.append((t, "is exempt here because simulation.c said it counts its own "
-                                    "rows, and simulation.c no longer says that"))
             continue
         problems.append((t, "stamps num_nodes + voltage_var_idx and is not in needs_voltage_var, "
                             "so it writes into the first voltage source's row"))

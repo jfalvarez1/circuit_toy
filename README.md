@@ -19,7 +19,7 @@ A free circuit simulator for Windows. Draw a schematic, put probes on it and wat
 - **Measure it.** The scope has 8 channels, triggering, cursors, FFT and an X-Y mode. It also pops out into its own window.
 - **Use real parts.** Choose a 2N3904, IRF540N, LM741 or LM317 and get its gain, limits and speed. Parts overheat when you overload them.
 - **Analyze it.** Run Bode plots and Monte Carlo tolerance checks, or change the temperature and light level.
-- **Bring in a netlist.** Open a SPICE `.cir` file, or import a vendor `.SUBCKT` made of resistors, capacitors and inductors.
+- **Bring in a netlist.** Open a SPICE `.cir` file, or import a vendor's model as a block you can place and save with the circuit.
 - **Experiment freely.** Ctrl+Z takes back any edit, including replacing the whole circuit.
 
 ## Quick start
@@ -90,7 +90,7 @@ These pages describe the `main` branch. Some features, such as SVG export and th
 ## Known limits
 
 - UJTs can be placed, but they do not trigger yet.
-- Vendor `.SUBCKT` import handles R, L, C and nested subcircuits. It lists any line it skips.
+- Encrypted vendor models and BSIM3 MOSFET models can't be read. The import message names every line it leaves out.
 - Long power lines are modeled at 60 Hz, and signal cables are lossless. Neither shows dispersion.
 - A buck converter with an ideal switch can run away when both the switch and the diode are off. The [roadmap](docs/ROADMAP.md) has the details.
 - Device models follow typical data sheet values. A real part can differ from them by a wide margin.

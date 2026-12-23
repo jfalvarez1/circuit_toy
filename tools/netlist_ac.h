@@ -59,8 +59,8 @@ static Vector *ac_point(Simulation *sim, double hz, int noise_node) {
     if (!g || !dynamic || !block || !scratch || !drive) goto done;
     double omega = 2 * M_PI * hz;
     bool driven = false;
-    for (int i = 0; i < c->num_components; i++) {
-        Component *p = c->components[i];
+    for (int i = 0; i < sim->num_parts; i++) {
+        Component *p = sim->parts[i].part;
         if (!ac_supported(p)) {
             fprintf(stderr, "Unsupported AC model: %s\n", p->label);
             goto done;
@@ -179,8 +179,8 @@ static double passive_noise(Simulation *sim, Vector *v, double hz) {
     Circuit *c = sim->circuit;
     int n = sim->solution_size;
     double variance = 0;
-    for (int i = 0; i < c->num_components; i++) {
-        Component *p = c->components[i];
+    for (int i = 0; i < sim->num_parts; i++) {
+        Component *p = sim->parts[i].part;
         if (p->type == COMP_INDUCTOR && !p->props.inductor.ideal) {
             /* Winding voltage noise enters the series branch equation. */
             int j = c->num_matrix_nodes + p->voltage_var_idx;

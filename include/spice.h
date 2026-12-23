@@ -1,30 +1,25 @@
 #ifndef SPICE_H
 #define SPICE_H
 
+#include <stdbool.h>
 #include <stddef.h>
 
 /* ---------------------------------------------------------------------------------------
-   SPICE .SUBCKT import.
+   Part makers' SPICE models as blocks.
 
-   Manufacturers publish their parts as SPICE subcircuits - a Murata capacitor model is an
-   R-L-C ladder, a Wurth inductor model adds the core loss resistor - and those are the models
-   a design is actually checked against. This reads the passive subset of that format and turns
-   each .SUBCKT into an entry in the subcircuit library, so an imported model is placed and
-   solved like any block built with Ctrl+G.
-
-   Supported: .SUBCKT / .ENDS with a port list, R / L / C instances, X instances of another
-   .SUBCKT in the same file (nested, expanded up to SUBCIRCUIT_MAX_DEPTH), `+` continuation
-   lines, `*` and `;` comments, and the usual value suffixes (T G MEG K M U N P F, and the
-   trap that M is milli while MEG is mega). Anything else on a line is reported and skipped
-   rather than guessed at.
+   A maker publishes a part as a subcircuit: a capacitor is a ladder of R, L and C, an op-amp
+   some fifty parts with formulas among them. Each .subckt of a file becomes a block in My
+   Circuits, placed and solved like any made with Ctrl+G. What the reader understands is the
+   same as for a whole circuit file, see spice_deck.h and docs/NETLISTS.md. What it does not
+   understand it names.
    --------------------------------------------------------------------------------------- */
 
-// Import every .SUBCKT in `path` into the subcircuit library. Returns how many were added,
-// or -1 on a file error. `err` receives a message: the reason on failure, or a summary of
-// what was imported and what was skipped.
+/* Make blocks of the subcircuits in a file. In a file of more than a few, those that only serve
+   the others are left out: each block holds its own copy of them. Returns how many blocks came of
+   it, or -1 if the file could not be read. `err` receives what to tell the user in either case. */
 int spice_import_file(const char *path, char *err, size_t err_size);
 
-// Same, from a netlist already in memory (used by the tests).
+// Same, from a netlist already in memory.
 int spice_import_text(const char *text, char *err, size_t err_size);
 
 // Parse one SPICE value with its suffix ("4.7u", "1MEG", "10n", "1e-9"). Returns false if the

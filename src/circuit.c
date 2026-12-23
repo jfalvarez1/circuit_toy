@@ -610,6 +610,26 @@ void circuit_build_node_map(Circuit *circuit) {
         }
     }
 
+    /* A block that joins two of its pins inside joins what they are wired to, and one with a ground symbol on
+       a pin grounds it. */
+    for (int i = 0; i < circuit->num_components; i++) {
+        const Component *block = circuit->components[i];
+        const SubCircuitDef *def = block && block->type == COMP_SUBCIRCUIT
+                                 ? subcircuit_find_def(block->props.subcircuit.def_id) : NULL;
+        int pins = !def ? 0 : def->num_pins < block->num_terminals ? def->num_pins : block->num_terminals;
+        for (int p = 0; p < pins; p++) {
+            int inside = def->pins[p].internal_node_id, outside = block->node_ids[p];
+            if (inside <= 0 || outside <= 0 || outside >= MAX_NODES) continue;
+            for (int q = 0; q < p; q++)
+                if (def->pins[q].internal_node_id == inside && block->node_ids[q] > 0 && block->node_ids[q] < MAX_NODES)
+                    uf_union(parent, block->node_ids[q], outside);
+            const Component *part = def->component_data;
+            for (int j = 0; part && j < def->num_components && first_ground_node >= 0; j++)
+                if (part[j].type == COMP_GROUND && part[j].node_ids[0] == inside)
+                    uf_union(parent, first_ground_node, outside);
+        }
+    }
+
     // Build node index map
     memset(circuit->node_map, 0, sizeof(circuit->node_map));
     int next_idx = 1;  // 0 is reserved for ground
@@ -2236,31 +2256,34 @@ Circuit *circuit_from_subcircuit_def(int def_id, char *name_out, size_t name_siz
     const Component *src = (const Component *)def->component_data;
     /* The last terminal seen on each net, so a net of three parts is drawn as a chain of short
        hops rather than as three long ones back to whichever terminal happened to come first. */
-    enum { VIEW_MAX_NET = 256 };
-    int last_node[VIEW_MAX_NET];
-    float last_x[VIEW_MAX_NET], last_y[VIEW_MAX_NET];
-    for (int i = 0; i < VIEW_MAX_NET; i++) last_node[i] = 0;
+    static int last_node[MAX_NODES];
+    static float last_x[MAX_NODES], last_y[MAX_NODES];
+    memset(last_node, 0, sizeof last_node);
 
     for (int i = 0; i < def->num_components; i++) {
         Component *p = component_create(src[i].type, src[i].x, src[i].y);
         if (!p) continue;
-        p->props = src[i].props;
+        component_adopt_props(p, &src[i].props);
+        if (p->type == COMP_SUBCIRCUIT) component_disown(p);
         /* rotation before the add: circuit_add_component makes the nodes from the terminal
            positions, and those depend on it */
         p->rotation = src[i].rotation;
         p->num_terminals = src[i].num_terminals;
         snprintf(p->label, sizeof p->label, "%s", src[i].label);
         snprintf(p->part, sizeof p->part, "%s", src[i].part);
-        if (p->type == COMP_SUBCIRCUIT) {          /* a block inside a block keeps no instance */
-            p->props.subcircuit.inst_data = NULL;
-            p->props.subcircuit.inst_count = 0;
-            p->props.subcircuit.inst_def_id = 0;
-        }
         if (circuit_add_component(c, p) < 0) { free(p); continue; }
         for (int t = 0; t < p->num_terminals && t < MAX_TERMINALS; t++) {
             int internal = src[i].node_ids[t];
-            if (internal <= 0 || internal >= VIEW_MAX_NET) continue;
+            if (internal >= MAX_NODES) continue;
             int nid = p->node_ids[t];
+            /* A net with a name came from a written-down circuit, and is drawn the way those are. */
+            const char *called = internal <= 0 ? "0" : internal < def->num_nets ? def->net_names[internal] : "";
+            Node *node = circuit_get_node(c, nid);
+            if (node && called[0]) { snprintf(node->name, sizeof node->name, "%s", called); continue; }
+            if (internal <= 0) continue;
+            for (int k = 0; node && !last_node[internal] && k < def->num_pins; k++)
+                if (def->pins[k].internal_node_id == internal)
+                    snprintf(node->name, sizeof node->name, "%s", def->pins[k].name);
             float tx, ty;
             component_get_terminal_pos(p, t, &tx, &ty);
             if (last_node[internal] == 0) {

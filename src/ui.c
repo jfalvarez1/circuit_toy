@@ -7343,7 +7343,7 @@ void ui_subcircuit_dialog_open_edit(UIState *ui, int def_id) {
     ui->subcircuit_name_cursor = (int)strlen(ui->subcircuit_name);
 
     // Copy pin count and names from definition
-    ui->subcircuit_num_pins = def->num_pins;
+    ui->subcircuit_num_pins = MIN(def->num_pins, 16);       /* as many names as the dialog has room for */
     for (int i = 0; i < def->num_pins && i < 16; i++) {
         strncpy(ui->subcircuit_pin_names[i], def->pins[i].name, sizeof(ui->subcircuit_pin_names[i]) - 1);
         ui->subcircuit_pin_names[i][sizeof(ui->subcircuit_pin_names[i]) - 1] = '\0';

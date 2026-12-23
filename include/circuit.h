@@ -9,8 +9,6 @@
 #include "component.h"
 
 // Circuit node
-#define NET_NAME_MAX 16
-
 typedef struct {
     int id;
     float x, y;

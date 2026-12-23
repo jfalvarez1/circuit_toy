@@ -763,6 +763,9 @@ void render_draw_text(RenderContext *ctx, const char *text, int x, int y, Color 
     }
 }
 
+/* How far render_draw_text_small gets with this text, in pixels */
+static int text_wide(RenderContext *ctx, const char *text) { return (int)strlen(text) * render_text_px(ctx, 1); }
+
 void render_draw_text_small(RenderContext *ctx, const char *text, int x, int y, Color color) {
     // Use same font for now (could scale down if needed)
     render_draw_text(ctx, text, x, y, color);
@@ -1140,7 +1143,7 @@ static void render_package_label(RenderContext *ctx, float wx, float wy, const c
        number lands on top of "IN". 34 clears the heat tab at full zoom and clears the pin
        row - which sits at -12 - at every zoom below it. */
     render_world_to_screen(ctx, wx, wy, &sx, &sy);
-    render_draw_text_small(ctx, name, sx - (int)strlen(name) * 4, sy - 34, COLOR_TEXT);
+    render_draw_text_small(ctx, name, sx - text_wide(ctx, name) / 2, sy - 34, COLOR_TEXT);
 }
 
 static void render_package_pins(RenderContext *ctx, float wx, float wy,
@@ -1149,9 +1152,9 @@ static void render_package_pins(RenderContext *ctx, float wx, float wy,
     int sx, sy;
     render_world_to_screen(ctx, wx, wy, &sx, &sy);
     int hw = (int)(REG_HALF_W * ctx->zoom), hh = (int)(REG_HALF_H * ctx->zoom);
-    render_draw_text_small(ctx, left,  sx - hw - (int)strlen(left) * 8 - 2, sy - 12, COLOR_ACCENT);
+    render_draw_text_small(ctx, left,  sx - hw - text_wide(ctx, left) - 2, sy - 12, COLOR_ACCENT);
     render_draw_text_small(ctx, right, sx + hw + 3, sy - 12, COLOR_ACCENT);
-    render_draw_text_small(ctx, bottom, sx - (int)strlen(bottom) * 4, sy + hh + 14, COLOR_ACCENT);
+    render_draw_text_small(ctx, bottom, sx - text_wide(ctx, bottom) / 2, sy + hh + 14, COLOR_ACCENT);
 }
 
 /* How many components have been drawn with no symbol of their own since the counter was last
@@ -1780,7 +1783,7 @@ void render_component(RenderContext *ctx, Component *comp) {
             render_world_to_screen(ctx, comp->x, comp->y, &sx, &sy);
             if (ctx->zoom >= 0.3f) {
                 const char *title = comp->props.mcu.compiled ? "CODE" : "NO CODE";
-                render_draw_text_small(ctx, title, sx - (int)strlen(title) * 4, sy - 8, COLOR_TEXT);
+                render_draw_text_small(ctx, title, sx - text_wide(ctx, title) / 2, sy - 8, COLOR_TEXT);
                 for (int k = 0; k < MCU_PINS && ci && k < ci->num_terminals; k++) {
                     const char *nm = ci->terminals[k].name;
                     if (!nm || !nm[0]) continue;
@@ -1788,8 +1791,8 @@ void render_component(RenderContext *ctx, Component *comp) {
                     render_world_to_screen(ctx, comp->x + ci->terminals[k].dx,
                                            comp->y + ci->terminals[k].dy, &tx, &ty);
                     if (ci->terminals[k].dx < 0)      tx += 6;
-                    else if (ci->terminals[k].dx > 0) tx -= (int)strlen(nm) * 8 + 6;
-                    else                              tx -= (int)strlen(nm) * 4;
+                    else if (ci->terminals[k].dx > 0) tx -= text_wide(ctx, nm) + 6;
+                    else                              tx -= text_wide(ctx, nm) / 2;
                     render_draw_text_small(ctx, nm, tx, ty - 4, COLOR_ACCENT);
                 }
             }
@@ -1870,7 +1873,7 @@ void render_component(RenderContext *ctx, Component *comp) {
             else render_voltage_source(ctx, comp->x, comp->y, comp->rotation, false);
             int sx, sy; render_world_to_screen(ctx, comp->x, comp->y, &sx, &sy);
             const char *tag = (comp->type == COMP_PWL_SOURCE) ? "PWL" : "f(t)";
-            render_draw_text_small(ctx, tag, sx - (int)strlen(tag) * 4, sy - 34, COLOR_TEXT);
+            render_draw_text_small(ctx, tag, sx - text_wide(ctx, tag) / 2, sy - 34, COLOR_TEXT);
             break;
         }
 
@@ -2019,7 +2022,7 @@ void render_wire(RenderContext *ctx, Wire *wire, Circuit *circuit) {
                        start->x, start->y, end->x, end->y, false);
 }
 
-void render_node(RenderContext *ctx, Node *node, bool show_voltage) {
+void render_node(RenderContext *ctx, Node *node, bool show_voltage, int side) {
     if (!node) return;
 
     if (node->is_ground) {
@@ -2047,20 +2050,27 @@ void render_node(RenderContext *ctx, Node *node, bool show_voltage) {
 
            Above the terminal rather than beside it. Beside puts it straight through the body of
            anything lying horizontally, which is most things - the label for a resistor's left
-           end landed across its own zigzag. */
+           end landed across its own zigzag. The pins of a block stand close below each other, so
+           there the tags point away from the block. */
         int px = render_text_px(ctx, 1);
-        int tw = (int)strlen(node->name) * px;
-        int h = px + 5;
-        int y1 = sy - 9, y0 = y1 - h;
-        int x0 = sx - tw / 2 - 4, x1 = sx + tw / 2 + 4;
+        int tw = text_wide(ctx, node->name);
+        int h = side < 2 ? px + 3 : px + 5;
+        int y1 = sy - 9, x0 = sx - tw / 2 - 4;
+        if (side == 3) y1 = sy + 9 + h;
+        if (side < 2) {
+            y1 = sy + h / 2;
+            x0 = side ? sx + 9 : sx - 9 - tw - 8;
+        }
+        int y0 = y1 - h, x1 = x0 + tw + 8;
         Color c = { 0xc8, 0x9a, 0x50, 0xff };
         render_set_color(ctx, c);
-        render_line_dev(ctx, (float)sx, (float)sy, (float)sx, (float)y1);
+        render_line_dev(ctx, (float)sx, (float)sy, (float)(side == 0 ? x1 : side == 1 ? x0 : sx),
+                        (float)(side < 2 ? sy : side == 3 ? y0 : y1));
         render_line_dev(ctx, (float)x0, (float)y0, (float)x1, (float)y0);
         render_line_dev(ctx, (float)x0, (float)y1, (float)x1, (float)y1);
         render_line_dev(ctx, (float)x0, (float)y0, (float)x0, (float)y1);
         render_line_dev(ctx, (float)x1, (float)y0, (float)x1, (float)y1);
-        render_draw_text_small(ctx, node->name, sx - tw / 2, y0 + 3, c);
+        render_draw_text_small(ctx, node->name, x0 + 4, y0 + (h - px + 1) / 2, c);
     }
 }
 
@@ -2305,8 +2315,18 @@ void render_circuit(RenderContext *ctx, Circuit *circuit) {
     }
 
     // Draw nodes
+    /* Which side of a block a node is on. 2, above, is where the tags of all other nodes go. */
+    static unsigned char side[MAX_NODES];
+    memset(side, 2, sizeof side);
+    for (int i = 0; i < circuit->num_components; i++) {
+        const Component *block = circuit->components[i];
+        const SubCircuitDef *def = block->type == COMP_SUBCIRCUIT ? subcircuit_find_def(block->props.subcircuit.def_id) : NULL;
+        for (int t = 0; def && t < block->num_terminals && t < def->num_pins; t++)
+            if (block->node_ids[t] > 0 && block->node_ids[t] < MAX_NODES) side[block->node_ids[t]] = (unsigned char)def->pins[t].side;
+    }
     for (int i = 0; i < circuit->num_nodes; i++) {
-        render_node(ctx, &circuit->nodes[i], ctx->show_voltages);
+        int id = circuit->nodes[i].id;
+        render_node(ctx, &circuit->nodes[i], ctx->show_voltages, id > 0 && id < MAX_NODES ? side[id] : 2);
     }
 
     // Draw components
@@ -5096,6 +5116,8 @@ void render_subcircuit(RenderContext *ctx, float x, float y, int rotation, int d
     if (def) {
         render_set_color(ctx, pin_color);
         int sx, sy;
+        /* The names grow and shrink with the sheet, so what they keep clear of the edge does too. */
+        int half = render_text_px(ctx, 1) / 2, pad = 2 + (int)(6 * ctx->zoom);
 
         for (int i = 0; i < def->num_pins; i++) {
             SubCircuitPin *pin = &def->pins[i];
@@ -5106,13 +5128,8 @@ void render_subcircuit(RenderContext *ctx, float x, float y, int rotation, int d
                     px = x - half_w;
                     py = y - half_h + 20 + pin->position * 20;
                     render_draw_line(ctx, px - 10, py, px + 5, py);
-                    /* Padded in SCREEN pixels off the body edge, not in world units.
-                       The text is a fixed size on screen whatever the zoom, but a world-unit
-                       padding shrinks with the box - so at the 0.76 zoom this template opens at,
-                       TRIG and DISCH met in the middle and read as one word. Anything sized
-                       against fixed-size text has to be measured in the same space as the text. */
                     render_world_to_screen(ctx, px, py, &sx, &sy);
-                    render_draw_text_small(ctx, pin->name, sx + 7, sy - 4, label_color);
+                    render_draw_text_small(ctx, pin->name, sx + pad, sy - half, label_color);
                     break;
                 case 1:  // Right
                     px = x + half_w;
@@ -5124,7 +5141,7 @@ void render_subcircuit(RenderContext *ctx, float x, float y, int rotation, int d
                        555 both did. */
                     render_world_to_screen(ctx, px, py, &sx, &sy);
                     render_draw_text_small(ctx, pin->name,
-                                           sx - (int)strlen(pin->name) * 8 - 7, sy - 4, label_color);
+                                           sx - text_wide(ctx, pin->name) - pad, sy - half, label_color);
                     break;
                 case 2:  // Top
                     px = x - half_w + 20 + pin->position * 20;
@@ -5134,7 +5151,7 @@ void render_subcircuit(RenderContext *ctx, float x, float y, int rotation, int d
                        straddling the border - V+ sat half in and half out of the block. */
                     render_world_to_screen(ctx, px, py + 20, &sx, &sy);
                     render_draw_text_small(ctx, pin->name,
-                                           sx - (int)strlen(pin->name) * 4, sy - 4, label_color);
+                                           sx - text_wide(ctx, pin->name) / 2, sy - half, label_color);
                     break;
                 case 3:  // Bottom
                     px = x - half_w + 20 + pin->position * 20;
@@ -5143,7 +5160,7 @@ void render_subcircuit(RenderContext *ctx, float x, float y, int rotation, int d
                     // Draw label inside the body (above pin), centred on the pin
                     render_world_to_screen(ctx, px, py - 12, &sx, &sy);
                     render_draw_text_small(ctx, pin->name,
-                                           sx - (int)strlen(pin->name) * 4, sy - 4, label_color);
+                                           sx - text_wide(ctx, pin->name) / 2, sy - half, label_color);
                     break;
             }
         }
@@ -5183,7 +5200,7 @@ void render_subcircuit(RenderContext *ctx, float x, float y, int rotation, int d
     Color title_color = (def && def->name[0]) || (name && name[0])
                       ? label_color : (Color){150, 150, 170, 255};
     render_world_to_screen(ctx, x, y + half_h - 5, &sx, &sy);
-    render_draw_text_small(ctx, title, sx - (int)strlen(title) * 4, sy + 6, title_color);
+    render_draw_text_small(ctx, title, sx - text_wide(ctx, title) / 2, sy + 6, title_color);
 }
 
 // Convert temperature to heatmap color (blue -> cyan -> green -> yellow -> red)

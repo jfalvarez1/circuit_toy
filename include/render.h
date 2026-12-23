@@ -112,7 +112,8 @@ float render_ui_scale(int device_h);
 /* Travel in dot spacings. Rapid reversals use stationary paired arrows. */
 float render_flow_offset(FlowState *fs, double current, double dt);
 void render_wire(RenderContext *ctx, Wire *wire, Circuit *circuit);
-void render_node(RenderContext *ctx, Node *node, bool show_voltage);
+/* The tag with the net's name goes above the node, or on the `side` of a block that its pin is on, as in SubCircuitPin. */
+void render_node(RenderContext *ctx, Node *node, bool show_voltage, int side);
 void render_probe(RenderContext *ctx, Circuit *circuit, Probe *probe, int index);
 void render_circuit(RenderContext *ctx, Circuit *circuit);
 bool render_export_svg(Circuit *circuit, const char *filename);

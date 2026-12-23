@@ -318,6 +318,8 @@ int circuit_place_template(Circuit *circuit, CircuitTemplateType type, float x, 
 /* Registers the "BMI" block in My Circuits: the senior-design discharge stage transcribed
    without correction, positive feedback and all. Returns its definition id, or 0. */
 int circuits_register_bmi_block(void);
+/* The id of the block of that name that the templates use, NE555 or BMI. 0 for any other name. */
+int circuits_builtin_block(const char *name);
 
 // Suggested scope time/div for a template (0 = no preference)
 double circuit_template_scope_time_div(CircuitTemplateType type);

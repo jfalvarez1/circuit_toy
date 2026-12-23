@@ -66,6 +66,7 @@ typedef struct Def {
     Func *funcs;
     Model *models;
     Line *first, *last;
+    bool used;                          /* by another at the outermost level */
 } Def;
 
 typedef struct NetName { struct NetName *next; const char *name, *full; } NetName;
@@ -1526,10 +1527,16 @@ static void line_line(const Row *r) {
 
 static void expand(Deck *d, const Env *e);
 
+/* The word after the name of the subcircuit that an X line uses */
+static int block_word(const char **w, int n) {
+    int end = 1;
+    while (end < n && !same(w[end], "params:") && !(end + 1 < n && !strcmp(w[end + 1], "="))) end++;
+    return end;
+}
+
 static void block_line(const Row *r) {
     Deck *d = r->d;
-    int end = 1;
-    while (end < r->n && !same(r->w[end], "params:") && !(end + 1 < r->n && !strcmp(r->w[end + 1], "="))) end++;
+    int end = block_word(r->w, r->n);
     if (end < 3) { refuse(r, "which names no subcircuit"); return; }
     const char *called = r->w[end - 1];
     const Def *def = NULL;
@@ -1612,7 +1619,7 @@ static void expand(Deck *d, const Env *e) {
         Row r = {d, e, l->text, w, n, part(d, e, w[0])};
         int kind = toupper((unsigned char)w[0][0]);
         if (kind == '.') { d->parts--; start_line(&r); continue; }
-        if (n < (kind == 'B' || kind == 'V' || kind == 'I' ? 3 : 4)) { refuse(&r, "a line that is cut short"); continue; }
+        if (n < (kind == 'B' || kind == 'V' || kind == 'I' || kind == 'X' ? 3 : 4)) { refuse(&r, "a line that is cut short"); continue; }
         switch (kind) {
             case 'R': resistor_line(&r); break;
             case 'C': case 'L': storage_line(&r); break;
@@ -1684,21 +1691,20 @@ static bool translate(const char *text) {
     return false;
 }
 
-char *spice_deck_read(const char *text, const char *folder, SpiceDeck *deck) {
-    memset(deck, 0, sizeof *deck);
-    if (!text || !translate(text)) return NULL;
+static Deck *deck_open(const char *text, const char *folder) {
     Deck *d = calloc(1, sizeof *d);
     if (!d) return NULL;
     d->celsius = d->nominal = 27;
     Def *at = &d->root;
     read_text(d, text, folder, &at, 0);
     if (at != &d->root) leave(d, "an .ends for %s", at->name);
-    Env top = {.def = &d->root, .params = d->root.params, .path = ""};
-    if (d->maybe_title && !is_part(d, &top, d->maybe_title)) d->title = d->maybe_title;
-    if (d->uic) deck_put(d, ".option cold_start\n.option zero_inductors\n");
-    expand(d, &top);
-    deck_put(d, "\n");
+    return d;
+}
 
+/* Hands over what was written, and says what was not. */
+static char *deck_take(Deck *d, SpiceDeck *deck) {
+    deck_put(d, "\n");
+    memset(deck, 0, sizeof *deck);
     deck->celsius = d->celsius;
     deck->span = d->span;
     size_t n = 0;
@@ -1707,9 +1713,118 @@ char *spice_deck_read(const char *text, const char *folder, SpiceDeck *deck) {
         if (strlen(d->left[k]) + 8 > room) { snprintf(deck->left_out + n, room, "; ..."); break; }
         n += (size_t)snprintf(deck->left_out + n, room, "%s%s", k ? "; " : "", d->left[k]);
     }
-    char *out = d->failed ? NULL : d->out;
-    if (d->failed) free(d->out);
+    char *out = d->out;
+    if (d->failed) { free(out); out = NULL; }
+    d->out = NULL;
+    d->out_size = d->out_room = 0;
+    return out;
+}
+
+static void deck_close(Deck *d) {
+    free(d->out);
     for (Chunk *c = d->chunks; c; ) { Chunk *next = c->next; free(c); c = next; }
     free(d);
+}
+
+char *spice_deck_read(const char *text, const char *folder, SpiceDeck *deck) {
+    memset(deck, 0, sizeof *deck);
+    Deck *d = text && translate(text) ? deck_open(text, folder) : NULL;
+    if (!d) return NULL;
+    Env top = {.def = &d->root, .params = d->root.params, .path = ""};
+    if (d->maybe_title && !is_part(d, &top, d->maybe_title)) d->title = d->maybe_title;
+    if (d->uic) deck_put(d, ".option cold_start\n.option zero_inductors\n");
+    expand(d, &top);
+    char *out = deck_take(d, deck);
+    deck_close(d);
     return out;
+}
+
+/* ---- one subcircuit of a file -------------------------------------------------------------- */
+
+struct SpiceFile {
+    Deck *deck;
+    const Def **block;                  /* the outermost ones, in the order of the file */
+    int blocks, lefts;
+};
+
+static void mark_used(Deck *d, const Def *in, const Def *outer) {
+    for (const Line *l = in->first; l; l = l->next) {
+        const char *w[96];
+        int n = toupper((unsigned char)l->text[0]) == 'X' ? words(d, l->text, w, 96) : 0, end = block_word(w, n);
+        if (end < 3) continue;
+        for (Def *s = d->root.subs; s; s = s->next) if (s != outer && same(s->name, w[end - 1])) s->used = true;
+    }
+    for (const Def *s = in->subs; s; s = s->next) mark_used(d, s, outer);
+}
+
+SpiceFile *spice_file_open(const char *text, const char *folder) {
+    SpiceFile *f = calloc(1, sizeof *f);
+    if (!f || !(f->deck = deck_open(text, folder))) { free(f); return NULL; }
+    Deck *d = f->deck;
+    for (const Def *s = d->root.subs; s; s = s->next) f->blocks++;
+    f->block = calloc((size_t)f->blocks + 1, sizeof *f->block);
+    if (!f->block) { spice_file_close(f); return NULL; }
+    int k = f->blocks;                  /* the last one read is the first in the list */
+    for (const Def *s = d->root.subs; s; s = s->next) { f->block[--k] = s; mark_used(d, s, s); }
+    f->lefts = d->lefts;
+    return f;
+}
+
+void spice_file_close(SpiceFile *f) {
+    if (!f) return;
+    deck_close(f->deck);
+    free((void *)f->block);
+    free(f);
+}
+
+static bool mentions(const Def *def, const char *name) {
+    size_t n = strlen(name);
+    for (const Line *l = def->first; l; l = l->next)
+        for (const char *s = l->text; *s; s++) if (!_strnicmp(s, name, n)) return true;
+    return false;
+}
+
+/* The net of a pin is named after it. A pin called GND is not the ground, and gets a name that is not the
+   ground's. */
+static const char *pin_net(Deck *d, const Def *def, int k) {
+    const char *name = def->port[k];
+    if (!strcmp(name, "0") || (!ground(name) && strlen(name) < NET_NAME_MAX)) return name;
+    name = deck_text(d, "pin%d", k + 1);
+    while (mentions(def, name) && strlen(name) + 1 < NET_NAME_MAX) name = deck_text(d, "%s_", name);
+    return name;
+}
+
+bool spice_file_block(SpiceFile *f, int k, SpiceBlock *b) {
+    memset(b, 0, sizeof *b);
+    if (k < 0 || k >= f->blocks) return false;
+    const Def *def = f->block[k];
+    snprintf(b->name, sizeof b->name, "%s", def->name);
+    b->used = def->used;
+    b->pins = def->ports;
+    for (int i = 0; i < def->ports && i < MAX_SUBCIRCUIT_PINS; i++) {
+        snprintf(b->pin[i], sizeof b->pin[i], "%s", def->port[i]);
+        snprintf(b->net[i], sizeof b->net[i], "%s", pin_net(f->deck, def, i));
+    }
+    return true;
+}
+
+char *spice_file_inside(SpiceFile *f, int k, SpiceDeck *deck) {
+    Deck *d = f->deck;
+    const Def *def = f->block[k];
+    Env file = {.def = &d->root, .params = d->root.params, .path = ""};
+    Env in = {.home = &file, .def = def, .path = ""};
+    for (int i = 0; i < def->ports; i++) {
+        NetName *p = deck_new(d, sizeof *p);
+        if (!p) break;
+        p->name = def->port[i];
+        p->full = pin_net(d, def, i);
+        p->next = in.ports;
+        in.ports = p;
+    }
+    for (const Param *p = def->params; p; p = p->next) add_param(d, &in.params, NULL, p->name, p->text);
+    d->lefts = f->lefts;                /* what the file as a whole lacks, and not what the last block did */
+    d->parts = 0;
+    d->out_size = 0;
+    expand(d, &in);
+    return deck_take(d, deck);
 }

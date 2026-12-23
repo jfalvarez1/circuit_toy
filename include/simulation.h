@@ -66,6 +66,7 @@ typedef struct Simulation {
     int events;
     double last_event;
     int sample_steps;               // Steps accepted so far in this sample
+    double sample_end;              // and where the sample ends
     bool stuck;                     // The last step was accepted without converging
     bool step_has_currents;         // Thermal update already recovered the accepted terminal currents
     double error_estimate;          // Estimated local truncation error
@@ -199,6 +200,10 @@ typedef struct Simulation {
     unsigned char sealed[MAX_NODES];        /* by matrix row: held by the circuit, so its GMIN leak is taken out */
     bool seals;                             /* somewhere that leak would show */
     int dc_floating_count;
+    /* What is solved: the parts on the sheet, with the parts inside it in place of every block. `block` is
+       the block a part is in, or NULL, and `face` the part of the sheet that shows it. */
+    struct { Component *part, *block, *face; } *parts;
+    int num_parts, parts_size;
 } Simulation;
 
 // Create/destroy simulation
@@ -216,6 +221,9 @@ bool simulation_dc_analysis(Simulation *sim);
 
 // Run single time step
 bool simulation_step(Simulation *sim);
+/* The same, one accepted solver step at a time. While sim->mid_sample is set there is more of the sample to do,
+   and simulation_step does the rest of it. */
+bool simulation_step_part(Simulation *sim);
 /* One accepted solver step, bounded by the next output time. */
 bool simulation_step_toward(Simulation *sim, double deadline);
 

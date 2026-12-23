@@ -33,6 +33,7 @@
 #include "component.h"
 #include "circuit.h"
 #include "circuits.h"
+#include "blocks.h"
 #include "spice.h"
 #include "netlist.h"
 #include "sketch.h"
@@ -639,6 +640,9 @@ static int netlist_bode(const char *path, double f0, double f1, int npoints,
     return 0;
 }
 
+/* Parts of a subcircuit are called PART.X1. The sources of a model are its arithmetic, and may carry any current. */
+static bool inside_model(const Component *p) { return strchr(p->label, '.') != NULL; }
+
 /* --netlist-trace FILE TSTOP NPOINTS: a transient on a written-down circuit, reported as numbers.
  *
  * --netlist-solve answers a DC question and the templates answer their own; there was no way to
@@ -723,7 +727,7 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
     if (simulation_bjt_unrated(c, NULL, warning, sizeof warning)) printf("  %s\n", warning);
     for (int i = 0; i < c->num_components; i++) {
         Component *p = c->components[i];
-        if (p && p->num_terminals >= 2 && fabs(p->terminal_current[0]) > 1e3) {
+        if (p && p->num_terminals >= 2 && !inside_model(p) && fabs(p->terminal_current[0]) > 1e3) {
             printf("netlist-trace: IMPLAUSIBLE initial current through %s: %.4g A\n",
                    p->label, p->terminal_current[0]);
             simulation_free(sim);
@@ -1063,7 +1067,7 @@ static int netlist_solve(const char *path) {
         if (!p || p->num_terminals < 2) continue;
         if (p->type == COMP_GROUND || p->type == COMP_TEXT || p->type == COMP_LABEL) continue;
         double amps = p->terminal_current[0];
-        if (fabs(amps) > worst) { worst = fabs(amps); worst_at = p->label; }
+        if (fabs(amps) > worst && !inside_model(p)) { worst = fabs(amps); worst_at = p->label; }
         printf("  %-16s %12.6g A through it\n", p->label, amps);
     }
     /* Converging is not the same as being right.
@@ -10085,24 +10089,29 @@ static int load_test(void) {
         remove(path);
     }
 
-    /* ---- 2. a netlist with more nets than the table holds ------------------------------------ */
+    /* ---- 2. a subcircuit of 401 nets ----
+       The importer once had room for 256 and tied the rest to ground without a word. */
     {
-        static char net[200000];
-        int n = snprintf(net, sizeof net, "* more nets than the table holds\n.SUBCKT BIG in out\n");
-        for (int i = 0; i < 400 && n < (int)sizeof net - 64; i++)
-            n += snprintf(net + n, sizeof net - n, "R%d n%d n%d 1k\n", i, i, i + 1);
+        static char net[20000];
+        int n = snprintf(net, sizeof net, ".SUBCKT BIG n0 n400\n");
+        for (int i = 0; i < 400; i++) n += snprintf(net + n, sizeof net - n, "R%d n%d n%d 1k\n", i, i, i + 1);
         snprintf(net + n, sizeof net - n, ".ENDS\n.END\n");
 
         char err[256] = "";
         int imported = spice_import_text(net, err, sizeof err);
+        Circuit *c = circuit_create();
+        netlist_build(c, "V1 a 0 401\nR1 a b 1k\nX1 b 0 BIG\n", net, sizeof net);
+        Simulation *sim = simulation_create(c);
+        double volts = 0;
+        if (imported == 1 && simulation_dc_analysis(sim))
+            for (int i = 0; i < c->num_nodes; i++) if (!strcmp(c->nodes[i].name, "b")) volts = c->nodes[i].voltage;
         checks++;
-        if (imported > 0) {
-            printf("[FAIL] load  a %d-net netlist imported as %d subcircuit(s); everything past "
-                   "node %d was tied to ground\n", 401, imported, 256);
-            fails++;
-        } else {
-            printf("[ OK ] load  a 400-net netlist is refused: %s\n", err[0] ? err : "(no message)");
-        }
+        bool ok = fabs(volts - 400) < 1e-6;
+        if (!ok) fails++;
+        printf("[%s] load  400 resistors of 1k in a block and one outside share 401 V: %.6f V on the block (%s)\n",
+               ok ? " OK " : "FAIL", volts, err);
+        simulation_free(sim);
+        circuit_free(c);
     }
 
     /* ---- 3. a circuit with no solution at all ------------------------------------------------
@@ -10968,40 +10977,13 @@ static SubCircuitDef *sub_new_def(const char *name) {
 
 /* Copy a built circuit's components into a definition and expose `npins` nodes as pins. */
 static void sub_fill_def(SubCircuitDef *def, Circuit *inner, const int *pin_nodes, const char **pin_names, int npins) {
-    int n = 0;
-    for (int i = 0; i < inner->num_components; i++)
-        if (inner->components[i]->type != COMP_PIN) n++;
-    def->component_data = malloc((size_t)n * sizeof(Component));
-    def->component_data_size = (size_t)n * sizeof(Component);
-    Component *arr = (Component *)def->component_data;
-    int idx = 0;
-    for (int i = 0; i < inner->num_components; i++) {
-        Component *c = inner->components[i];
-        if (c->type == COMP_PIN) continue;
-        memcpy(&arr[idx++], c, sizeof(Component));
-    }
-    def->num_components = n;
     def->num_pins = npins;
     for (int i = 0; i < npins; i++) {
         snprintf(def->pins[i].name, sizeof def->pins[i].name, "%s", pin_names[i]);
         def->pins[i].internal_node_id = pin_nodes[i];
-        def->pins[i].side = (i < 2) ? 0 : 1;
-        def->pins[i].position = i % 2;
     }
-    /* internal nodes that are not pins */
-    int seen[MAX_NODES]; memset(seen, 0, sizeof seen);
-    int internal = 0;
-    for (int i = 0; i < n; i++) {
-        for (int t = 0; t < arr[i].num_terminals && t < MAX_TERMINALS; t++) {
-            int id = arr[i].node_ids[t];
-            if (id <= 0 || id >= MAX_NODES || seen[id]) continue;
-            seen[id] = 1;
-            int is_pin = 0;
-            for (int q = 0; q < npins; q++) if (pin_nodes[q] == id) is_pin = 1;
-            if (!is_pin) internal++;
-        }
-    }
-    def->num_internal_nodes = internal;
+    block_lay_out(def);
+    block_define(def, inner, false);
     g_subcircuit_library.count++;
 }
 
@@ -11050,6 +11032,227 @@ static double sub_drive_i(SubCircuitDef *def, int npins, int *ok, double t_end, 
     if (sim) simulation_free(sim);
     circuit_free(c);
     return vout;
+}
+
+/* ---- blocks against the same parts written out ---- */
+
+static double net_volts(const Circuit *c, const char *net) {
+    for (int i = 0; i < c->num_nodes; i++) if (!_stricmp(c->nodes[i].name, net)) return c->nodes[i].voltage;
+    return NAN;
+}
+
+#define RUN_POINTS 41
+/* A net's voltage at the start and at 40 later times. False with the reason if it does not run. */
+static bool net_run(Circuit *c, const char *net, double span, double *volts, char *why, size_t size) {
+    Simulation *sim = simulation_create(c);
+    bool ok = sim && simulation_dc_analysis(sim);
+    if (ok) simulation_set_time_step(sim, span / 4000);
+    for (int k = 0; k < RUN_POINTS && ok; k++) {
+        double at = span * k / (RUN_POINTS - 1);
+        while (ok && sim->time < at * (1 - 1e-12)) ok = simulation_step_toward(sim, at);
+        volts[k] = ok ? net_volts(c, net) : NAN;
+        ok = ok && isfinite(volts[k]);
+    }
+    if (!ok) snprintf(why, size, "%s", sim ? simulation_get_error(sim) : "no memory");
+    if (sim) simulation_free(sim);
+    return ok;
+}
+
+static double run_gap(const double *a, const double *b) {
+    double gap = 0;
+    for (int k = 0; k < RUN_POINTS; k++) gap = fmax(gap, fabs(a[k] - b[k]));
+    return gap;
+}
+
+/* A block of parts written as a netlist, on whose nets the pins are */
+static int block_of(const char *name, const char *parts, const char *const *pin, int pins) {
+    Circuit *c = circuit_create();
+    char msg[200];
+    SubCircuitDef def = {0};
+    snprintf(def.name, sizeof def.name, "%s", name);
+    def.num_pins = pins;
+    netlist_build_inside(c, parts, msg, sizeof msg);
+    for (int i = 0; i < pins; i++) {
+        snprintf(def.pins[i].name, sizeof def.pins[i].name, "%s", pin[i]);
+        for (int k = 0; k < c->num_nodes; k++)
+            if (!_stricmp(c->nodes[k].name, pin[i])) def.pins[i].internal_node_id = c->nodes[k].id;
+    }
+    block_lay_out(&def);
+    int id = block_define(&def, c, false) ? block_keep(&def) : 0;
+    circuit_free(c);
+    return id;
+}
+
+/* An empty library, but for a block that takes the first number */
+static void other_library(void) {
+    g_subcircuit_library.count = g_subcircuit_library.next_id = 0;
+    circuits_register_bmi_block();
+}
+
+/* An amplifier with what makers use: parameters, formulas that are all there is on a pin, a pin called GND
+   that is not at ground, model cards, and a subcircuit inside. */
+static const char *AMP_BENCH =
+    "* bench\nVP p 0 5\nVN n 0 -5\nVS s 0 SIN(0 0.5 2k)\nX1 s fb p n out AMP\n"
+    "R1 out fb 10k\nR2 fb 0 10k\nRL out 0 1k\n";
+static const char *AMP_MODEL =
+    ".SUBCKT AMP INP INN VCC GND OUT PARAMS: GAIN=1e4 RO=50\n"
+    ".PARAM POLE=1k\n"
+    "EGAIN 1 0 VALUE={LIMIT(GAIN*V(INP,INN),-20,20)}\n"
+    "RP 1 2 10k\n"
+    "CP 2 0 {1/(6.28318530718*POLE*10k)}\n"
+    "XOUT 2 VCC GND 3 FOLLOW\n"
+    "ROUT 3 OUT {RO}\n"
+    "D1 GND OUT DCLAMP\n"
+    ".MODEL DCLAMP D(IS=1e-14 N=1 RS=1 CJO=2p)\n"
+    ".SUBCKT FOLLOW A P M Y\n"
+    "Q1 P A Y QN\n"
+    "Q2 M A Y QP\n"
+    ".MODEL QN NPN(IS=1e-15 BF=200 CJE=5p CJC=2p TF=0.4n)\n"
+    ".MODEL QP PNP(IS=1e-15 BF=150 CJE=5p CJC=3p TF=0.6n)\n"
+    ".ENDS FOLLOW\n"
+    ".ENDS AMP\n";
+
+static const struct { const char *name, *bench, *model; double span; const char *what; } BLOCK_CASE[] = {
+    {"AMP", NULL, NULL, 1e-3, "formulas, models, a subcircuit, GND at -5 V"},
+    {"LINE", "* bench\nVS s 0 PULSE(0 1 10n 1n 1n 200n 1u)\nRS s a 50\nX1 a out LINE\nRL out 0 200\n",
+     ".SUBCKT LINE IN OUT\nT1 IN 0 m 0 Z0=50 TD=20n\nL1 m 0 10u\nL2 OUT 0 40u\nK1 L1 L2 0.98\nC1 OUT 0 100p\n.ENDS\n",
+     1e-6, "a cable and coupled windings"},
+    {"HOLD", "* bench\nX1 out HOLD\nRL out 0 1k\n",
+     ".SUBCKT HOLD OUT\nC1 k 0 1u\nR1 k OUT 1k\n.IC V(k)=3\n.ENDS\n", 5e-3, "a starting voltage"},
+};
+
+/* Built with the subcircuit in the text, so as loose parts, and as a block from the library */
+static int block_test(int *total) {
+    int fails = 0;
+    double loose[RUN_POINTS], boxed[RUN_POINTS], again[RUN_POINTS];
+    char msg[400], why[300], text[4000], path[600];
+    const char *tmp = getenv("TEMP");
+    char other[600];
+    snprintf(path, sizeof path, "%s\\ct_block.ckt", tmp ? tmp : ".");
+    snprintf(other, sizeof other, "%s\\ct_block.json", tmp ? tmp : ".");
+    for (size_t k = 0; k < sizeof BLOCK_CASE / sizeof *BLOCK_CASE; k++) {
+        const char *bench = k ? BLOCK_CASE[k].bench : AMP_BENCH, *model = k ? BLOCK_CASE[k].model : AMP_MODEL;
+        double span = BLOCK_CASE[k].span;
+        why[0] = 0;
+        Circuit *a = circuit_create(), *b = circuit_create();
+        g_subcircuit_library.count = g_subcircuit_library.next_id = 0;
+        snprintf(text, sizeof text, "%s%s", bench, model);
+        bool ok = netlist_build(a, text, msg, sizeof msg) > 0 && net_run(a, "out", span, loose, why, sizeof why);
+        int made = spice_import_text(model, msg, sizeof msg);
+        ok = ok && made == 1 && netlist_build(b, bench, msg, sizeof msg) > 0 && b->num_components < a->num_components &&
+             net_run(b, "out", span, boxed, why, sizeof why);
+        double most = 0, gap = ok ? run_gap(loose, boxed) : NAN;
+        for (int i = 0; i < RUN_POINTS && ok; i++) most = fmax(most, fabs(loose[i]));
+        ok = ok && most > .1 && gap < 1e-6;
+        (*total)++; fails += !ok;
+        printf("%s block %-5s matches the same parts loose to %.2g V of %.3g  (%s)%s%s\n", ok ? " OK " : "FAIL",
+               BLOCK_CASE[k].name, gap, most, BLOCK_CASE[k].what, why[0] ? ": " : "", why);
+        if (k == 2 && ok) {
+            double off = 0;
+            for (int i = 0; i < RUN_POINTS; i++)
+                off = fmax(off, fabs(boxed[i] - 1.5 * exp(-span * i / (RUN_POINTS - 1) / 2e-3)));
+            (*total)++; fails += off > 2e-5;
+            printf("%s block HOLD  decays from 1.5 V as it should, within %.2g V\n", off > 2e-5 ? "FAIL" : " OK ", off);
+        }
+        bool saved = file_save_circuit(b, path) && file_export_json(b, other);
+        for (int json = 0; json < 2 && ok; json++) {
+            other_library();
+            Circuit *c = circuit_create();
+            why[0] = 0;
+            bool back = saved && (json ? file_import_json(c, other) : file_load_circuit(c, path)) &&
+                        net_run(c, "out", span, again, why, sizeof why) && g_subcircuit_library.count == 2;
+            gap = back ? run_gap(boxed, again) : NAN;
+            back = back && gap < 1e-9;
+            (*total)++; fails += !back;
+            printf("%s block %-5s opens in a program that never saw it, %s file, %.2g V apart%s%s\n", back ? " OK " : "FAIL",
+                   BLOCK_CASE[k].name, json ? "JSON" : "binary", gap, why[0] ? ": " : "", why);
+            circuit_free(c);
+        }
+        circuit_free(a);
+        circuit_free(b);
+    }
+
+    /* A file whose definition cannot be read must not run as if the block were empty. */
+    {
+        g_subcircuit_library.count = g_subcircuit_library.next_id = 0;
+        spice_import_text(BLOCK_CASE[2].model, msg, sizeof msg);
+        Circuit *c = circuit_create();
+        netlist_build(c, BLOCK_CASE[2].bench, msg, sizeof msg);
+        char *lines = blocks_save(c), *kind = lines ? strstr(lines, "part capacitor") : NULL;
+        if (kind) memcpy(kind + 5, "nosuchpart", 9);
+        other_library();
+        blocks_load(c, lines);
+        why[0] = 0;
+        bool ran = net_run(c, "out", 1e-3, again, why, sizeof why), ok = kind && !ran && strstr(why, "HOLD");
+        (*total)++; fails += !ok;
+        printf("%s block with a part this version does not know: %s\n", ok ? " OK " : "FAIL", ran ? "it ran anyway" : why);
+        free(lines);
+        circuit_free(c);
+    }
+
+    /* Files from before the definitions were saved: the number is another program's, the name is right. */
+    {
+        other_library();
+        Circuit *c = circuit_create();
+        int parts = circuit_place_template(c, CIRCUIT_NE555_ASTABLE, 0, 0);
+        Component *ic = NULL;
+        for (int i = 0; i < c->num_components; i++) if (c->components[i]->type == COMP_SUBCIRCUIT) ic = c->components[i];
+        other_library();
+        blocks_load(c, NULL);
+        const SubCircuitDef *def = ic ? subcircuit_find_def(ic->props.subcircuit.def_id) : NULL;
+        bool ok = parts > 0 && def && !strcmp(def->name, "NE555");
+        (*total)++; fails += !ok;
+        printf("%s block of an older file is found by its name: %s\n", ok ? " OK " : "FAIL", def ? def->name : "nothing");
+        circuit_free(c);
+    }
+
+    /* What gets into the palette */
+    {
+        g_subcircuit_library.count = g_subcircuit_library.next_id = 0;
+        size_t n = (size_t)snprintf(text, sizeof text, ".SUBCKT TOP a b\n");
+        for (int i = 0; i < 9; i++) n += (size_t)snprintf(text + n, sizeof text - n, "X%d a b H%d\n", i, i);
+        n += (size_t)snprintf(text + n, sizeof text - n, ".ENDS\n");
+        for (int i = 0; i < 9; i++) n += (size_t)snprintf(text + n, sizeof text - n, ".SUBCKT H%d a b\nR1 a b 9k\n.ENDS\n", i);
+        int first = spice_import_text(text, msg, sizeof msg), again = spice_import_text(text, why, sizeof why);
+        bool ok = first == 1 && again == 1 && g_subcircuit_library.count == 1 && block_called("top");
+        (*total)++; fails += !ok;
+        printf("%s block of nine helpers is one block, also the second time: %s, %d in the library\n", ok ? " OK " : "FAIL",
+               msg, g_subcircuit_library.count);
+
+        /* A maker's file often has a stock of helpers that its part does not use. */
+        FILE *file = fopen(other, "wb");
+        if (file) {
+            fprintf(file, ".SUBCKT CT_BLOCK a b\nX1 a b H1\n.ENDS\n%s", strstr(text, ".SUBCKT H0"));
+            fclose(file);
+        }
+        first = file ? spice_import_file(other, msg, sizeof msg) : 0;
+        ok = first == 1 && block_called("CT_BLOCK") && !block_called("H0") && g_subcircuit_library.count == 2 && strstr(msg, "8 more");
+        (*total)++; fails += !ok;
+        printf("%s block named like its file comes without the helpers it does not use: %s\n", ok ? " OK " : "FAIL", msg);
+
+        n = (size_t)snprintf(text, sizeof text, ".SUBCKT WIDE");
+        for (int i = 0; i <= MAX_SUBCIRCUIT_PINS; i++) n += (size_t)snprintf(text + n, sizeof text - n, " p%d", i);
+        snprintf(text + n, sizeof text - n, "\nR1 p0 p1 1k\n.ENDS\n");
+        first = spice_import_text(text, msg, sizeof msg);
+        snprintf(why, sizeof why, "%d pins", MAX_SUBCIRCUIT_PINS + 1);
+        ok = first == 0 && strstr(msg, why) && !block_called("WIDE");
+        (*total)++; fails += !ok;
+        printf("%s block with a pin too many is refused: %s\n", ok ? " OK " : "FAIL", msg);
+
+        first = spice_import_text("* a circuit\nV1 a 0 1\nR1 a 0 1k\n", msg, sizeof msg);
+        ok = first == 0 && strstr(msg, ".subckt");
+        (*total)++; fails += !ok;
+        printf("%s a file without a subcircuit says so: %s\n", ok ? " OK " : "FAIL", msg);
+
+        first = spice_import_text(".SUBCKT PART a b\nR1 a b 1k\nX1 a b ELSEWHERE\n.ENDS\n", msg, sizeof msg);
+        ok = first == 1 && strstr(msg, "X1");
+        (*total)++; fails += !ok;
+        printf("%s a part that is missing from a block is named: %s\n", ok ? " OK " : "FAIL", msg);
+    }
+    remove(path);
+    remove(other);
+    g_subcircuit_library.count = g_subcircuit_library.next_id = 0;
+    return fails;
 }
 
 static int sub_test(void) {
@@ -11119,7 +11322,7 @@ static int sub_test(void) {
         vref->node_ids[0] = ntap; vref->node_ids[1] = ngnd;
         r->node_ids[0] = ntap; r->node_ids[1] = nout;
         SubCircuitDef *def = sub_new_def("REF");
-        int pins[3] = { ngnd, nout, ngnd };            /* IN unused; OUT is the reference */
+        int pins[3] = { -1, nout, ngnd };              /* IN goes nowhere; OUT is the reference */
         const char *names[3] = { "IN", "OUT", "GND" };
         sub_fill_def(def, inner, pins, names, 3);
         circuit_free(inner);
@@ -11393,6 +11596,154 @@ static int sub_test(void) {
         if (v) circuit_free(v);
     }
 
+    /* ---- how a block is joined to the sheet ---- */
+    {
+        static const struct { const char *name, *parts, *pin[3]; int pins; const char *sheet; double x, y; const char *what; } join[] = {
+            {"JOINED", "R1 a g 1k", {"a", "a", "g"}, 3, "V1 s 0 9\nR1 s x 1k\nX1 x y 0 JOINED\nR2 y 0 1k\n", 3, 3,
+             "two pins on one net inside"},
+            {"EARTHED", "R1 a 0 1k", {"a", "0"}, 2, "V1 s 0 9\nR1 s x 1k\nR2 s y 1k\nX1 x y EARTHED\n", 4.5, 0,
+             "a pin on the ground inside"},
+            {"FLOATING", "R1 a b 1k", {"a", "b"}, 2, "V1 s 0 9\nR1 s x 1k\nX1 x y FLOATING\nR2 y 0 1k\n", 6, 3,
+             "no ground inside"},
+        };
+        for (size_t k = 0; k < sizeof join / sizeof *join; k++) {
+            char msg[300] = "";
+            int id = block_of(join[k].name, join[k].parts, join[k].pin, join[k].pins);
+            Circuit *c = circuit_create();
+            int placed = netlist_build(c, join[k].sheet, msg, sizeof msg);
+            Simulation *sim = simulation_create(c);
+            bool ok = id && placed > 0 && simulation_dc_analysis(sim);
+            double x = ok ? net_volts(c, "x") : NAN, y = ok ? net_volts(c, "y") : NAN;
+            ok = ok && fabs(x - join[k].x) < 1e-6 && fabs(y - join[k].y) < 1e-6;
+            total++; fails += !ok;
+            printf("%s sub  %-26s x = %.4g V, y = %.4g V  expect %.4g and %.4g %s\n", ok ? " OK " : "FAIL",
+                   join[k].what, x, y, join[k].x, join[k].y, ok ? "" : simulation_get_error(sim));
+            simulation_free(sim);
+            circuit_free(c);
+        }
+    }
+    /* ---- a block with many pins among other parts: every pin has a voltage of its own ---- */
+    for (int k = 0; k < 3; k++) {
+        const int pins = k == 0 ? 12 : k == 1 ? 29 : 40;
+        static char model[4000], sheet[8000];
+        char msg[300] = "", path[600], why[200] = "";
+        const char *tmp = getenv("TEMP");
+        size_t m = (size_t)snprintf(model, sizeof model, ".SUBCKT COMB%d", pins), n;
+        for (int i = 0; i < pins; i++) m += (size_t)snprintf(model + m, sizeof model - m, " T%d", i);
+        for (int i = 0; i < pins; i++) m += (size_t)snprintf(model + m, sizeof model - m, "\nR%d T%d 0 %dk", i, i, i + 1);
+        snprintf(model + m, sizeof model - m, "\n.ENDS\n");
+        n = (size_t)snprintf(sheet, sizeof sheet, "V1 s 0 10\n");
+        for (int i = 0; i < pins / 2; i++) n += (size_t)snprintf(sheet + n, sizeof sheet - n, "R%d s p%d 1k\n", i, i);
+        n += (size_t)snprintf(sheet + n, sizeof sheet - n, "X1");
+        for (int i = 0; i < pins; i++) n += (size_t)snprintf(sheet + n, sizeof sheet - n, " p%d", i);
+        n += (size_t)snprintf(sheet + n, sizeof sheet - n, " COMB%d\n", pins);
+        for (int i = pins / 2; i < pins; i++) n += (size_t)snprintf(sheet + n, sizeof sheet - n, "R%d s p%d 1k\n", i, i);
+        int made = spice_import_text(model, msg, sizeof msg);
+        Circuit *c = circuit_create();
+        if (made == 1) netlist_build(c, sheet, msg, sizeof msg);
+        for (int form = 0; form < 3; form++) {
+            if (form) {
+                Circuit *back = circuit_create();
+                snprintf(path, sizeof path, "%s\\ct_comb.%s", tmp ? tmp : ".", form == 1 ? "ckt" : "json");
+                if (!(form == 1 ? file_save_circuit(c, path) && file_load_circuit(back, path)
+                                : file_export_json(c, path) && file_import_json(back, path)))
+                    snprintf(why, sizeof why, "%s", file_get_error());
+                remove(path);
+                circuit_free(c);
+                c = back;
+            }
+            Simulation *sim = simulation_create(c);
+            bool ran = made == 1 && simulation_dc_analysis(sim);
+            double gap = 0;
+            for (int i = 0; i < pins && ran; i++) {
+                char net[16];
+                snprintf(net, sizeof net, "p%d", i);
+                gap = fmax(gap, fabs(net_volts(c, net) - 10.0 * (i + 1) / (i + 2)));
+            }
+            bool ok = ran && gap < 1e-7;             /* the leak alone is 1e-12 S */
+            total++; fails += !ok;
+            printf("%s sub  %d pins among other parts%s, off by %.2g V at most %s\n", ok ? " OK " : "FAIL", pins,
+                   form == 0 ? "" : form == 1 ? ", saved and opened" : ", as JSON", gap, ran ? why : msg);
+            simulation_free(sim);
+        }
+        circuit_free(c);
+    }
+    /* ---- parts read from text stand clear of each other, whatever the size of a block. Terminals that
+       touch are joined, so each must have a node to itself. ---- */
+    {
+        int touching = 0, first = 0;
+        for (int pins = 2; pins <= MAX_SUBCIRCUIT_PINS; pins++)
+            for (int at = 0; at < 9; at++) {
+                static const char *const word[] = {"VCC", "GND", "IN", "OUT", "EN", "AGND", "VDD", "SW", "PGND"};
+                char model[1000], sheet[2000], msg[300];
+                size_t m = (size_t)snprintf(model, sizeof model, ".SUBCKT BOX"), n = 0;
+                /* Names of up to 15 letters, for blocks of all widths */
+                for (int i = 0; i < pins; i++)
+                    m += (size_t)snprintf(model + m, sizeof model - m, " %s%d%.*s", word[i % 9], i, i > 1 ? at : 0, "_ENABLED");
+                snprintf(model + m, sizeof model - m, "\nR1 VCC0 GND1 1k\n.ENDS\n");
+                for (int i = 0; i < 20; i++) {
+                    n += (size_t)snprintf(sheet + n, sizeof sheet - n, "R%d a%d b%d 1k\n", i, i, i);
+                    if (i != at && i != at + 1) continue;
+                    n += (size_t)snprintf(sheet + n, sizeof sheet - n, "X%d", i);
+                    for (int k = 0; k < pins; k++) n += (size_t)snprintf(sheet + n, sizeof sheet - n, " p%d", k);
+                    n += (size_t)snprintf(sheet + n, sizeof sheet - n, " BOX\n");
+                }
+                g_subcircuit_library.count = g_subcircuit_library.next_id = 0;
+                Circuit *c = circuit_create();
+                int terminals = 0;
+                if (spice_import_text(model, msg, sizeof msg) == 1 && netlist_build(c, sheet, msg, sizeof msg) == 22)
+                    for (int i = 0; i < c->num_components; i++) terminals += c->components[i]->num_terminals;
+                if (terminals != 40 + 2 * pins || c->num_nodes != terminals) { if (!touching++) first = pins; }
+                circuit_free(c);
+            }
+        total++; fails += touching > 0;
+        printf("%s sub  blocks of 2 to %d pins stand clear of other parts", touching ? "FAIL" : " OK ", MAX_SUBCIRCUIT_PINS);
+        if (touching) printf(": %d of 351 sheets do not, the first with %d pins", touching, first);
+        printf("\n");
+    }
+    /* ---- blocks that cannot be solved say why ---- */
+    for (int k = 0; k < 2; k++) {
+        static const char *const pin[] = {"a", "b"};
+        int id = block_of("LOOP", "R1 a b 1k", pin, 2);
+        Circuit *c = circuit_create();
+        char msg[300] = "";
+        netlist_build(c, "V1 s 0 9\nX1 s 0 LOOP\n", msg, sizeof msg);
+        for (int i = 0; i < c->num_components && !k; i++)
+            if (c->components[i]->type == COMP_SUBCIRCUIT) c->components[i]->props.subcircuit.def_id = 4242;
+        if (k) {
+            Component *inside = subcircuit_find_def(id)->component_data;
+            block_become(inside, subcircuit_find_def(id));
+            inside->type = COMP_SUBCIRCUIT;
+        }
+        Simulation *sim = simulation_create(c);
+        bool ran = simulation_dc_analysis(sim), ok = !ran && strstr(simulation_get_error(sim), "LOOP");
+        total++; fails += !ok;
+        printf("%s sub  %-26s %s\n", ok ? " OK " : "FAIL", k ? "a block inside itself" : "a block nobody knows",
+               ran ? "was solved" : simulation_get_error(sim));
+        simulation_free(sim);
+        circuit_free(c);
+    }
+    /* ---- Ctrl+G: only what is selected, with the wires between ---- */
+    {
+        Circuit *c = circuit_create();
+        char msg[300] = "";
+        netlist_build(c, "R1 a m 1k\nR2 n b 2k\nR3 b 0 3k\n", msg, sizeof msg);
+        Component *r1 = c->components[0], *r2 = c->components[1], *r3 = c->components[2];
+        circuit_add_wire(c, r1->node_ids[1], r2->node_ids[0]);
+        r1->selected = r2->selected = true;
+        SubCircuitDef def = {.num_pins = 2, .pins = {{"IN", r1->node_ids[0]}, {"END", r3->node_ids[1]}}};
+        bool ok = block_define(&def, c, true) && def.num_components == 2;
+        const Component *part = def.component_data;
+        ok = ok && part[0].node_ids[1] == part[1].node_ids[0] && part[0].node_ids[1] > 0 &&
+             def.pins[0].internal_node_id == part[0].node_ids[0] && def.pins[1].internal_node_id > 0 &&
+             def.pins[1].internal_node_id != part[1].node_ids[1];
+        total++; fails += !ok;
+        printf("%s sub  a selection keeps its wires and leaves out the rest\n", ok ? " OK " : "FAIL");
+        free(def.component_data);
+        free(def.net_names);
+        circuit_free(c);
+    }
+
     printf("\nsub-test: %d checks, %d failed\n", total, fails);
     return fails ? 1 : 0;
 }
@@ -11534,6 +11885,8 @@ static int spice_test(void) {
                p2 ? " OK " : "FAIL", z, ok ? "" : "  [simulation failed]");
     }
 
+    fails += block_test(&total);
+
     printf("\nspice-test: %d checks, %d failed\n", total, fails);
     return fails ? 1 : 0;
 }
@@ -11587,6 +11940,53 @@ static double xtal_z(double freq, int *ok) {
     if (sim) simulation_free(sim);
     circuit_free(c);
     return z;
+}
+
+/* A sample done in parts, as the app does when a frame runs out of time, is the same sample. */
+static int part_step_test(void) {
+    static const char *const NET[] = {
+        "V1 in 0 PULSE(0 5 0 1n 1n 5u 10u)\nR1 in a 10\nL1 a b 1u\nD1 b 0 DMOD\nC1 b 0 100p\n.model DMOD D(IS=1e-14 CJO=20p)\n",
+        "V1 in 0 SIN(0 10 50k)\nD1 in out DMOD\nC1 out 0 1u\nR1 out 0 1k\n.model DMOD D(IS=1e-14)\n",
+    };
+    int fails = 0, total = 0;
+    for (int k = 0; k < 2; k++)
+        for (int way = 0; way < 3; way++) {
+            char msg[200] = "";
+            Circuit *c[2] = {circuit_create(), circuit_create()};
+            Simulation *s[2];
+            for (int i = 0; i < 2; i++) {
+                netlist_build(c[i], NET[k], msg, sizeof msg);
+                s[i] = simulation_create(c[i]);
+                simulation_set_time_step(s[i], 1e-6);
+                s[i]->adaptive_enabled = way != 2;
+            }
+            bool ok = simulation_dc_analysis(s[0]) && simulation_dc_analysis(s[1]);
+            int samples = 0, parts = 0, most = 0;
+            double gap = 0;
+            for (; ok && samples < 200; samples++) {
+                ok = simulation_step(s[0]);
+                int n = 0;
+                do {
+                    unsigned long before = s[1]->integration_steps;
+                    ok = ok && simulation_step_part(s[1]);
+                    most = MAX(most, (int)(s[1]->integration_steps - before));
+                    parts++;
+                    /* The second way leaves the rest to simulation_step, as the Step button would. */
+                    if (ok && way == 1 && s[1]->mid_sample && ++n == 3) ok = simulation_step(s[1]);
+                } while (ok && s[1]->mid_sample);
+                ok = ok && s[0]->time == s[1]->time && s[0]->integration_steps == s[1]->integration_steps;
+                for (int i = 0; ok && i < s[0]->solution_size; i++)
+                    gap = fmax(gap, fabs(vector_get(s[0]->solution, i) - vector_get(s[1]->solution, i)));
+            }
+            ok = ok && gap == 0 && most == 1 && (way == 2 || parts > samples);
+            total++; fails += !ok;
+            printf("%s part circuit %d, %s: %d samples in %d parts, %d step%s at most in one, off by %.2g\n", ok ? " OK " : "FAIL", k,
+                   way == 0 ? "in parts" : way == 1 ? "finished at once" : "fixed steps", samples, parts, most,
+                   most == 1 ? "" : "s", gap);
+            for (int i = 0; i < 2; i++) { simulation_free(s[i]); circuit_free(c[i]); }
+        }
+    printf("part-step-test: %d checks, %d failed\n", total, fails);
+    return fails != 0;
 }
 
 static int xtal_test(void) {
@@ -11731,6 +12131,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--netlist-test")) return netlist_test();
         else if (!strcmp(argv[i], "--spice-test")) return spice_test();
         else if (!strcmp(argv[i], "--xtal-test")) return xtal_test();
+        else if (!strcmp(argv[i], "--part-step-test")) return part_step_test();
         else if (!strcmp(argv[i], "--osc-dt") && i + 1 < argc) g_osc_dt_forced = atof(argv[++i]);
         else if (!strcmp(argv[i], "--probe-dt") && i + 1 < argc) g_probe_dt = atof(argv[++i]);
         else if (!strcmp(argv[i], "--only") && i + 1 < argc) g_only = argv[++i];
@@ -11759,6 +12160,12 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--pin-test")) return pin_test();
         else if (!strcmp(argv[i], "--text-test")) return text_test();
         else if (!strcmp(argv[i], "--wire-test")) return wire_test();
+        else if (!strcmp(argv[i], "--import-spice") && i + 1 < argc) {      /* before the netlist that uses it */
+            char msg[400];
+            int n = spice_import_file(argv[++i], msg, sizeof msg);
+            printf("import-spice: %s\n", msg);
+            if (n <= 0) return 1;
+        }
         else if (!strcmp(argv[i], "--netlist-solve") && i + 1 < argc) return netlist_solve(argv[i + 1]);
         else if (!strcmp(argv[i], "--netlist-ac") && i + 2 < argc)
             return netlist_ac(argv[i+1], argc-i-2, argv+i+2, NULL);

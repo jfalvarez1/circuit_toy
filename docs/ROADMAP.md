@@ -605,9 +605,11 @@ measures its impedance across three decades against the hand calculation: **15.9
 **0.442 ohm at 100 MHz** (inductive), plus two of them in parallel at **7.957 ohm** against
 7.96. That is the vendor-curve comparison this entry asked for, as a regression test.
 
-Still to do from the original scope: `.PARAM` expressions and parameterised subcircuits, a
-"Import model..." button in the properties panel (it is CLI-only for now), semiconductor
-`.MODEL` cards, and S-parameter (`.s2p`) import.
+Since then the whole SPICE reader stands behind the import, so a block can hold semiconductors with
+their `.MODEL` cards, formulas, `.PARAM` and parameterised subcircuits, and the **SPICE** button on the
+toolbar opens a file. [NETLISTS.md](NETLISTS.md#vendor-subcircuits) says what is read. Still to do:
+S-parameter (`.s2p`) import, BSIM3, `LAPLACE` sources, and a way to change a block's parameters after
+importing it.
 
 ## Original scope (2026-08-24)
 
