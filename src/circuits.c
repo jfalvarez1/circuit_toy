@@ -11159,6 +11159,23 @@ static Component *out_stage(Circuit *circuit, float x, float y, int n, double c_
     return r;
 }
 
+/* What decides how the switch node rings once a coil has run dry. The diodes placed since `from` get the
+   17 pF at 4 V of a 1 A fast rectifier (Vishay UF4001), and the coils a core that loses what the Power 10uH
+   part loses, which goes with the inductance. */
+static void power_parts(Circuit *circuit, int from) {
+    for (int i = from; i < circuit->num_components; i++) {
+        Component *c = circuit->components[i];
+        if (c->type == COMP_DIODE) {
+            c->props.diode.vj = 0.75;
+            c->props.diode.grading = 0.5;
+            c->props.diode.cjo = 17e-12 * sqrt(1 + 4 / 0.75);
+        } else if (c->type == COMP_INDUCTOR) {
+            c->props.inductor.r_parallel = 900 * c->props.inductor.inductance / 10e-6;
+            c->props.inductor.ideal = false;
+        }
+    }
+}
+
 /* Freewheel path from ground to the switch node. Rotate the actual diode
    so its cathode faces up, including when a user moves it after placement. */
 static bool buck_catch_diode(Circuit *circuit, float x, float y, int sw) {
@@ -11172,6 +11189,7 @@ static bool buck_catch_diode(Circuit *circuit, float x, float y, int sw) {
 
 // 1. Buck: switch chops Vin, the diode freewheels, L-C averages. Vout = D Vin
 static int place_hw_buck(Circuit *circuit, float x, float y) {
+    int from = circuit->num_components;
     Component *vin = dc_rail(circuit, x, y, 12.0); if (!vin) return 0;      // +(x,y)
     int in = TN(x, y);
     Component *sw = pwm_switch(circuit, x + 140, y, 100e3, 0.5);
@@ -11187,6 +11205,7 @@ static int place_hw_buck(Circuit *circuit, float x, float y) {
     add_label(circuit, x - 40, y - 80, "BUCK CONVERTER. At 50% duty, 12 V in gives 6 V ideally. Expect about 5.44 V across the 6 ohm load.");
     add_label(circuit, x - 40, y + 220, "Ideal peak-to-peak ripple at 100 kHz is 1.36 A in the inductor and 36 mV at the output.");
     add_label(circuit, x - 40, y + 250, "Try lowering the inductance from 22 uH to 10 uH. Watch for the current to reach zero between pulses.");
+    power_parts(circuit, from);
     return 16;
 }
 
@@ -11213,6 +11232,7 @@ static int place_hw_buck(Circuit *circuit, float x, float y) {
  * of the stamp corrections since.
  */
 static int place_hw_ccm_dcm(Circuit *circuit, float x, float y) {
+    int from = circuit->num_components;
     for (int half = 0; half < 2; half++) {
         float yy = y + half * 320.0f;
         double rload = half ? 30.0 : 6.0;
@@ -11243,11 +11263,13 @@ static int place_hw_ccm_dcm(Circuit *circuit, float x, float y) {
     add_label(circuit, x - 40, y + 760, "stops conducting, and for the rest of the period neither device carries anything - a third interval that CCM does not have.");
     add_label(circuit, x - 40, y + 790, "Nothing holds the output down through it, so it drifts up toward Vin: 30 ohm gives 8.4 V, 120 ohm 10.6 V, 2 k almost 12 V.");
     add_label(circuit, x - 40, y + 820, "ALSO SEE: Buck Converter for one converter on its own, and Discrete Buck, Node by Node for the same thing built from real parts.");
+    power_parts(circuit, from);
     return 32;
 }
 
 // 2. Boost: Vout = Vin / (1 - D)
 static int place_hw_boost(Circuit *circuit, float x, float y) {
+    int from = circuit->num_components;
     Component *vin = dc_rail(circuit, x, y, 5.0); if (!vin) return 0;
     int in = TN(x, y);
     Component *l = hind(circuit, x + 100, y, 22e-6);                       // (60,y)-(140,y)
@@ -11268,11 +11290,13 @@ static int place_hw_boost(Circuit *circuit, float x, float y) {
     add_label(circuit, x - 40, y - 80, "BOOST CONVERTER: Vout = Vin / (1 - D) = 5 / 0.5 = 10 V. The switch charges L from the input, then L dumps into the output through the diode");
     add_label(circuit, x - 40, y + 320, "The output can only ever be ABOVE the input, and the input current is continuous while the output current is not -");
     add_label(circuit, x - 40, y + 350, "which is why a boost needs far more output capacitance than a buck. TRY: duty 0.5 -> 0.75 gives 20 V.");
+    power_parts(circuit, from);
     return 16;
 }
 
 // 3. Buck-boost: Vout = -D/(1-D) Vin
 static int place_hw_buckboost(Circuit *circuit, float x, float y) {
+    int from = circuit->num_components;
     Component *vin = dc_rail(circuit, x, y, 12.0); if (!vin) return 0;
     int in = TN(x, y);
     Component *sw = pwm_switch(circuit, x + 140, y, 100e3, 0.5);
@@ -11293,11 +11317,13 @@ static int place_hw_buckboost(Circuit *circuit, float x, float y) {
     add_label(circuit, x - 40, y - 80, "BUCK-BOOST: Vout = -D/(1-D) x Vin = -12 V at D = 0.5. The output is INVERTED, and can be above or below the input");
     add_label(circuit, x - 40, y + 220, "The inductor is the only energy path: it charges from the input, then discharges into the output with the opposite");
     add_label(circuit, x - 40, y + 250, "polarity. Neither the input nor the output current is continuous. TRY: D 0.5 -> 0.67 gives -24 V.");
+    power_parts(circuit, from);
     return 16;
 }
 
 // 4. Cuk: capacitive energy transfer, both currents continuous, inverted output
 static int place_hw_cuk(Circuit *circuit, float x, float y) {
+    int from = circuit->num_components;
     Component *vin = dc_rail(circuit, x, y, 12.0); if (!vin) return 0;
     int in = TN(x, y);
     Component *l1 = hind(circuit, x + 100, y, 47e-6);
@@ -11338,11 +11364,13 @@ static int place_hw_cuk(Circuit *circuit, float x, float y) {
     add_label(circuit, x - 40, y - 80, "CUK CONVERTER: energy moves through the 47 uF transfer capacitor instead of an inductor, so BOTH the input and");
     add_label(circuit, x - 40, y - 50, "output currents are continuous - the quietest of the basic topologies. Vout = -D/(1-D) x Vin = -12 V at D = 0.5.");
     add_label(circuit, x - 40, y + 300, "The 0.5 ohm with C1 is its ESR; with no real loss the C1-L2 loop rings away at start-up. TRY: C1 -> 1 uF.");
+    power_parts(circuit, from);
     return 22;
 }
 
 // 5. Two-phase interleaved buck: the ripple the CLVR idea is built on
 static int place_hw_interleaved(Circuit *circuit, float x, float y) {
+    int from = circuit->num_components;
     Component *vin = dc_rail(circuit, x, y - 120, 12.0); if (!vin) return 0;
     int in = TN(x, y - 120);
     int out = TN(x + 520, y);
@@ -11370,6 +11398,7 @@ static int place_hw_interleaved(Circuit *circuit, float x, float y) {
     add_label(circuit, x - 40, y + 460, "Each phase carries half the current, and their ripples partly cancel, so the output ripple is far smaller than one");
     add_label(circuit, x - 40, y + 490, "phase alone would give at 200 kHz effective. Coupling the two inductors (a CLVR) cancels more still and shrinks them.");
     add_label(circuit, x - 40, y + 520, "TRY: set phase B's pulse delay to 0 so both switch together - the ripple doubles.");
+    power_parts(circuit, from);
     return 26;
 }
 
