@@ -309,7 +309,10 @@ def analysis_tests(exe, path):
     for mode, q in [("", 4*math.log(3)),
                     (" BIAS=SMOOTH", .8 + 3.6*math.sqrt(.8)*math.atan(2/math.sqrt(.8)))]:
         for loss in ("", " ESR=50m ESL=10n", " RLOSS=2 FLOSS=10k ESR=.1 ESL=10n"):
-            cap = (".option fixed_step\nVs out 0 PWL(0 -4 100u -4 101u 4 1m 4)\n"
+            # With losses the current fades over steps of mixed weight, so give
+            # every step the same one and the sum is exact again.
+            rule = ".option trapezoidal\n" if loss else ""
+            cap = (rule + ".option fixed_step\nVs out 0 PWL(0 -4 100u -4 101u 4 1m 4)\n"
                    f"C1 out 0 1u VHALF=2{mode}{loss}\n")
             amps = trace(cap, ".002", "50", "i(Vs)")
             check("ceramic charge" + mode + loss,
@@ -1322,6 +1325,46 @@ def analysis_tests(exe, path):
     ends = [between(y, "out", k*1e-6 + .95e-6, k*1e-6 + 1e-6)[-1] for k in range(8)] if y else [0]
     check("charge pump output each cycle", y is not None and
           all(abs(v - 10 + (10 - y["out"][0]) * 1.1**-(k + 1)) < .002 for k, v in enumerate(ends)))
+
+    # A tank with a Q of 1000 loses 14.5 % of its swing in 50 cycles.
+    # Anything more is the integration method's own damping.
+    tank = 2*math.pi*math.sqrt(1e-3*1e-9)
+    y = sweep(".option fixed_step\nV1 in 0 PULSE(0 1 0 1n 1n 1 2)\nR1 in a 1\nL1 a b 1m\nC1 b 0 1n\n", 50*tank, 125)
+    swing = max(between(y, "b", 49*tank, 50*tank)) - 1 if y else 0
+    check("high-Q tank keeps its swing", abs(swing / math.exp(-math.pi*49.5/1000) - 1) < .01)
+    # A ramp through 1 kohm into 1 uH: the coil's voltage is a flat 1 V, then
+    # 0.9 V or -1 V from the corner on. It settles in 1 ns, a tenth of a step.
+    for name, slope in (("small", .9), ("full", -1)):
+        y = sweep(f".option fixed_step\nV1 s 0 PWL(0 0 1u 1k 2u {1000 + 1000*slope})\nR1 s a 1k\nL1 a 0 1u\n", 1.9e-6, 5)
+        check(f"coil voltage does not ring after a {name} corner", y is not None and
+              all(abs(v - (1 if t < 1.0001e-6 else slope)) < .02
+                  for t, v in zip(y["time"], y["a"]) if t > 2e-8 and abs(t - 1e-6) > 1.2e-8))
+    # A 119 MHz ring drawn with eight points a cycle looks like a string of
+    # jumps. Damping it as one took 8 % off a peak that is 3.7917 V exactly.
+    y = sweep(".option fixed_step\nV1 s 0 PWL(0 0 1n 3.3)\nR1 s tip 50\nC1 tip c 12p\n"
+              "L1 c 0 150n DCR=1\n", 2e-6, 50)          # 1 ns a step
+    check("coarsely drawn ring keeps its peak", y is not None and abs(max(y["tip"]) - 3.7917) < .05)
+    # Joining a full capacitor to an empty equal one moves the charge in a
+    # picosecond. Seen from either one alone the step looks slow enough.
+    y = sweep(".option fixed_step\nC1 a 0 1n IC=1\nC2 b 0 1n IC=0\nR1 a b 1m\nR2 a 0 1meg\n", 2e-7, 1)
+    check("joined capacitors settle at once", y is not None and
+          all(abs(v - .5) < .001 for n in "ab" for v in y[n][2:]))
+    # A ramp launched in the very first step reaches the far end as a ramp.
+    line = "V1 s 0 PWL(0 0 {rise} 1)\nR1 s a 50\nT1 a b 50 {delay}\nR2 b 0 {load}\n"
+    y = sweep(".option fixed_step\n" + line.format(rise="1n", delay="5.5n", load=50), 2e-6, 50)
+    check("cable delays the first ramp", y is not None and
+          all(abs(v - .5 * min(1, max(0, (t - 5.5e-9) / 1e-9))) < 1e-6 for t, v in zip(y["time"], y["b"])))
+    # 10,000 steps inside one delay used to push the launch out of the record.
+    y = sweep(".option fixed_step\n" + line.format(rise="1n", delay="500n", load="1g"), 1e-6, 500)
+    check("cable keeps a long record", y is not None and y["time"][-1] > .99e-6 and
+          all(abs(v - (t > 5.01e-7)) < 1e-3 for t, v in zip(y["time"], y["b"]) if abs(t - 5.005e-7) > 1e-9))
+    # Second order: half the step, a quarter of the error.
+    def lag(groups):
+        y = sweep(".option fixed_step\nV1 in 0 SIN(0 1 1k)\nR1 in a 1k\nC1 a 0 100n\n", 2e-3, groups)
+        w = 2*math.pi*1e3*1e-4
+        return max(abs(v - (math.sin(2e3*math.pi*t) - w*math.cos(2e3*math.pi*t) + w*math.exp(-t/1e-4))/(1 + w*w))
+                   for t, v in zip(y["time"], y["a"])) if y else math.nan
+    check("half the step gives a quarter of the error", lag(80) / lag(160) > 3.5)
     return checks, failures
 
 

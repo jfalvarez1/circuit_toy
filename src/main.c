@@ -826,7 +826,16 @@ static int trig_test(void) {
            the screen - which is also what the user is looking at when they complain */
         double run_to = 30.0 * ui->scope_time_div;
         int guard = 0;
-        while (sim->time < run_to && guard++ < 400000) if (!simulation_step(sim)) break;
+        double step = sim->time_step;
+        while (sim->time < run_to && guard++ < 400000) {
+            if (!simulation_step(sim)) break;
+            /* A circuit that times itself gets a finer step once measured, and the record starts
+               over with it. Fill the record again before judging. */
+            if (sim->time_step != step) {
+                step = sim->time_step;
+                run_to = fmax(run_to, sim->time + 21.0 * ui->scope_time_div);
+            }
+        }
 
         /* the trigger the app picks from the data, then the search the screen runs */
         ui_scope_autotrigger(ui, sim);
@@ -940,7 +949,7 @@ static int component_reading_test(int *checks) {
         app->ui.scope_time_div = circuit_template_scope_time_div(type);
         app_step_simulation(app);
         int ok = sim->state == SIM_PAUSED && !sim->has_error && !c->topology_dirty &&
-                 sim->time > 0 && sim->time == sim->last_step_dt;
+                 sim->time > 0 && sim->time == sim->time_step;
         ComponentReading reading = {0};
         if (type == CIRCUIT_RC_STEP || type == CIRCUIT_RL_STEP) {
             // One time constant into the rising edge, check the branch against

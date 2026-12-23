@@ -20,7 +20,8 @@ A file with a `.scope` line opens paused after the capture. Press **Run** to con
 |---|---|
 | `.scope 10u steps=100000 collector` | Captures 10 µs of the node `collector` at 100 ps per sample. Use 400 to 100,000 steps. Without a count it starts at 16,000 and can increase to resolve short pulse edges |
 | `.option adaptive` | Takes smaller internal steps at edges and where the waveform bends. On by default for netlists with `PULSE` or `PWL` and a reactive or semiconductor part |
-| `.option fixed_step` | Takes one step per sample, with the original start-of-step source timing |
+| `.option fixed_step` | Takes exactly one step per sample, even across an edge |
+| `.option trapezoidal` | Keeps capacitors and inductors on the trapezoidal rule through jumps too, so currents may ring after an edge |
 | `.option zero_inductors` | Starts an LC circuit from zero inductor current |
 | `.option electrical_only` | Turns off self-heating and hides the heat columns |
 | `--scope "5m steps=20000 in out"` | Overrides the `.scope` line |
@@ -140,7 +141,10 @@ Add `--temp 50` to any trace to start at 50 °C, or `--no-ac-preview` after the 
 - `--state-out` reports `integration_steps`, `step_retries` and `accuracy_limited_steps`. A paused capture also reports each probe's `step_min` and `step_max` over all accepted steps.
 - A paused capture keeps every sample for measurements, Autoset and triggering. On long traces the drawing keeps each channel's highs and lows aligned in time.
 - Rise and fall times use the first complete 10–90% or 90–10% transition. The frequency readout can ignore one long startup gap if at least four later periods agree.
-- RLC and bipolar oscillators started with `.option zero_inductors` use trapezoidal integration, which damps them less. Real op-amps use it for their dominant pole when the step resolves the response and the output is within its slew and rail limits.
+- Capacitors, inductors and transmission lines use the trapezoidal rule. It adds no damping of its own, so a high-Q tank rings as long as it should, and halving the step cuts the error to a quarter.
+- After an edge, that rule can make a current swing either side of the right value. The solver works out which parts would do so, and only those take one damped step.
+- Without `.option adaptive`, a sample is one step unless a voltage or current jumps inside it. Then the solver closes in on the jump with shorter steps.
+- RLC and bipolar oscillators started with `.option zero_inductors` turn on `.option trapezoidal`. Real op-amps use that rule for their dominant pole when the step resolves the response and the output is within its slew and rail limits.
 
 ## Vendor subcircuits
 

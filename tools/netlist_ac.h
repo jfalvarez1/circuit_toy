@@ -114,8 +114,8 @@ static Vector *ac_point(Simulation *sim, double hz, int noise_node) {
         }
         /* G is the DC Jacobian. In the second stamp set the coefficient
            1/(theta*dt) to omega. The reactive block is the difference. */
-        double theta = 1;
-        if (p->type == COMP_CAPACITOR) theta = p->props.capacitor.trapezoidal ? 0.5 : 0.6;
+        double rule = p->storage.theta;
+        p->storage.theta = 1;
         component_stamp(p, g, scratch, c->node_map, nn, 0, sim->solution, 1e30);
         /* The small-signal pole is linear. A full-scale slew limit does
            not belong in its Jacobian. Stamp a copy to leave state intact. */
@@ -129,8 +129,9 @@ static Vector *ac_point(Simulation *sim, double hz, int noise_node) {
             p = &small;
         }
         g_stamp_prev_step = sim->solution;
-        component_stamp(p, dynamic, scratch, c->node_map, nn, 0, sim->solution, 1/(theta*omega));
+        component_stamp(p, dynamic, scratch, c->node_map, nn, 0, sim->solution, 1/omega);
         g_stamp_prev_step = NULL;
+        p->storage.theta = rule;
         if (noise_node >= 0) continue;
         if (p->type == COMP_PULSE_SOURCE && p->props.pulse_source.ac_magnitude > 0) {
             vector_add(drive, nn + p->voltage_var_idx, p->props.pulse_source.ac_magnitude);

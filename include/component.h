@@ -965,6 +965,20 @@ typedef struct {
     double tail[2];        // Conductance left by stored charge after turn-off (S)
 } ThyristorLatch;
 
+/* How a part that stores energy crosses the present step. Its rate is what the step integrates: a
+   capacitor's current or a winding's voltage. A line has three, its winding and both ends. */
+typedef struct {
+    double theta;          // Weight of the rate at the end of the step, 1/2 to 1
+    double rate[3][3];     // Each rate at the last accepted steps, newest first
+    int known;             // How many of those belong to the present smooth stretch
+    bool mean;             // The newest is the average over its step, not the value at its end
+    bool broken;           // A rate jumped in the trial step, whether or not that needed damping
+    double jump[3];        // How far each rate landed from where it was heading, 0 if close
+    double feed[3], hold[3];   // How the companion passes an error in its history on, see storage_echo
+} StorageRule;
+
+enum { STORAGE_JUMPED = 1, STORAGE_WAS_SMOOTH = 2, STORAGE_LOUD = 4 };
+
 typedef struct Component {
     int id;
     ComponentType type;
@@ -1008,6 +1022,7 @@ typedef struct Component {
        the next one moves. Same role as mos_vds_lin below, and kept separate from op_vbe because
        that one has to report the real terminal voltage to the properties panel. */
     double bjt_vbe_lin, bjt_vbc_lin;
+    StorageRule storage;                     // Capacitors, windings, lines and crystals, never saved
     /* SCR, TRIAC and DIAC: the live state, never saved. latch_solve is the state the current step was
        solved with, for reading its currents back. */
     ThyristorLatch latch, latch_solve;
@@ -1171,6 +1186,20 @@ void component_core_accept(Component *comp, const Vector *solution, const int *m
 bool component_mos_self_heating(const Component *comp);
 void component_opamp_accept(Component *comp, const Vector *solution, const int *map, int nn, double dt);
 void component_thyristor_reset(Component *comp);
+/* Choose the integration rule for a trial step of dt, given the accepted step before it. restart
+   means the circuit has just switched, so nothing carries over from the last rate. */
+void component_storage_begin(Component *comp, double dt, double last_dt, bool restart);
+/* Did a rate jump inside the trial step? WAS_SMOOTH means three steps had led up to it smoothly, LOUD
+   that they were nowhere near predicting it. last_dt and before_dt are the two accepted steps before. */
+int component_storage_jumped(Component *comp, const Vector *now, const Vector *prev, const int *map, int nn,
+                              double dt, double last_dt, double before_dt);
+/* Would the trapezoidal rule send a jump back with its sign turned round on the next step? First feed
+   every jump into rhs. Then solve with the matrix of the trial step, and hand the result to
+   component_storage_damp, which sets the part to take the step damped if so. */
+void component_storage_feed(const Component *comp, const int *map, int nn, Vector *rhs);
+bool component_storage_damp(Component *comp, const int *map, int nn, const Vector *response);
+/* Record the rates of an accepted step, after the part's own state has been advanced. */
+void component_storage_accept(Component *comp, const Vector *now, const int *map, int nn);
 /* Decide the latch from an accepted solution. dt = 0 is the operating point, which can only
    fire it. Returns true if the part turned on or off. */
 bool component_thyristor_accept(Component *comp, const Vector *solution, const int *map, double dt);
@@ -1196,16 +1225,14 @@ extern bool g_stamp_zero_junctions;
 /* True while a stamp is being taken apart for its currents rather than to advance time: a
    stateful device must not update its memory during one. */
 extern bool g_stamp_read_only;
-/* Capacitors and inductors take this step by backward Euler. Set for the two steps after a
-   thyristor switches: the theta method hands part of the last current to the next step, and a
-   capacitor emptied within one step would be driven through zero by a current that has stopped. */
-extern bool g_stamp_damped;
 extern bool g_junction_limited;  // Newton must continue until every junction reaches its bias
 
 /* Delay line: what a port launched at time t, and the per-step record of both ports. */
 double delay_line_history(const Component *comp, int port, double t);
 void   delay_line_record(Component *comp, double t, double v0, double i0, double v1, double i1);
 
+// `time` is the end of the step being solved, and 0 at the operating point.
+double component_sweep_turn(const Component *comp, double end, double dt);
 void component_stamp(Component *comp, Matrix *A, Vector *b,
                      int *node_map, int num_nodes,
                      double time, Vector *prev_solution, double dt);

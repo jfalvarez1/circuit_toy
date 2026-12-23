@@ -424,8 +424,8 @@ static bool nl_passive(Component *p, char **tok, int nt) {
 
 /* With zero initial winding currents an LC startup is an energy-decay
    experiment. Numerical damping accumulates over thousands of cycles.
-   Restrict automatic trapezoidal integration to autonomous RLC and BJT
-   networks. Switched or externally driven decks keep the damped method. */
+   So autonomous RLC and BJT networks stay on the trapezoidal rule throughout.
+   Switched or externally driven decks damp the step after a jump. */
 static bool nl_free_lc(const Circuit *c, int first) {
     bool coil = false, cap = false;
     for (int i = first; i < c->num_components; ++i) {
@@ -1373,6 +1373,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         }
         circuit->resolve_startup = stored && (circuit->zero_junctions || preset);
         circuit->adaptive_capture = adaptive < 0 ? (edges && analog) || circuit->resolve_startup : adaptive != 0;
+        circuit->fixed_steps = adaptive == 0;
     }
     if (cold_start || neutral_plates) {
         for (int i = circuit->num_components - placed; i < circuit->num_components; i++) {

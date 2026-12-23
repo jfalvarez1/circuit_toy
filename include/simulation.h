@@ -55,8 +55,9 @@ typedef struct Simulation {
     double dt_target;               // Target/nominal time step
     double dt_actual;               // Step proposed for the next solve
     double last_step_dt;            // Accepted step that produced the displayed solution
-    bool last_step_damped;          // That step was taken by backward Euler, see g_stamp_damped
-    int damped_steps;               // Steps still to be taken that way
+    double before_last_dt;          // The accepted step before that one
+    bool restart_storage;           // A thyristor has just switched, see component_storage_begin
+    bool mid_sample;                // The last accepted step stopped short of the sample it was asked for
     bool step_has_currents;         // Thermal update already recovered the accepted terminal currents
     double error_estimate;          // Estimated local truncation error
     int step_rejections;            // Number of rejected steps (for UI)
@@ -71,6 +72,7 @@ typedef struct Simulation {
     Vector *prev_solution;
     Vector *prev_step_solution;     // Converged solution of the previous accepted time step
     Vector *last_linearization;     // Newton iterate the final linear solve was linearized at
+    Matrix *last_matrix;            // The matrix of that solve
     int solution_size;
     /* How many times the operating point has been re-solved because a relay armature moved.
        Kept per simulation rather than in a file static so a sweep on its own thread cannot

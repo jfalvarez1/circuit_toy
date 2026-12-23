@@ -70,6 +70,7 @@ static void undo_action_release(UndoAction *a) {
 void circuit_clear(Circuit *circuit) {
     if (!circuit) return;
     circuit->adaptive_capture = false;
+    circuit->fixed_steps = false;
     circuit->zero_junctions = false;
     circuit->resolve_startup = false;
 

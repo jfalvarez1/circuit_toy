@@ -19,7 +19,6 @@ bool g_stamp_zero_junctions = false;
    re-stamping every component once a frame, and that would overwrite the device's memory of the
    step that actually happened with values worked out from the linearisation. */
 bool g_stamp_read_only = false;
-bool g_stamp_damped = false;
 bool g_junction_limited = false;
 
 EnvironmentState g_environment = {
@@ -3000,19 +2999,41 @@ double delay_line_history(const Component *comp, int port, double t) {
     int head = comp->props.delay_line.head;
     int oldest = (n < cap) ? 0 : head;                 /* ring: oldest sample */
     if (t <= ht[oldest]) return comp->props.delay_line.bias;  /* quiescent cable */
-    /* walk back from the newest until we straddle t */
-    for (int k = 1; k <= n; k++) {
-        int i = (head - k + cap) % cap;                /* newest first */
-        if (ht[i] <= t) {
-            int j = (i + 1) % cap;                     /* the sample after it */
-            if (k == 1) return hv[i];                  /* t is at or past the newest */
-            double dt = ht[j] - ht[i];
-            if (dt <= 0) return hv[i];
-            double f = (t - ht[i]) / dt;
-            return hv[i] + f * (hv[j] - hv[i]);
-        }
+    /* the last sample at or before t */
+    int lo = 0, hi = n - 1;
+    while (lo < hi) {
+        int mid = (lo + hi + 1) / 2;
+        if (ht[(oldest + mid) % cap] <= t) lo = mid;
+        else hi = mid - 1;
     }
-    return 0.0;
+    int i = (oldest + lo) % cap;
+    if (lo == n - 1) return hv[i];                     /* t is at or past the newest */
+    int j = (i + 1) % cap;                             /* the sample after it */
+    double dt = ht[j] - ht[i];
+    if (dt <= 0) return hv[i];
+    return hv[i] + (t - ht[i]) / dt * (hv[j] - hv[i]);
+}
+
+/* Room for twice the samples, oldest first. */
+static bool delay_line_grow(Component *comp) {
+    int cap = comp->props.delay_line.cap, n = comp->props.delay_line.count;
+    int oldest = (n < cap) ? 0 : comp->props.delay_line.head;
+    if (cap > (1 << 24)) return false;
+    double *hist = malloc(4 * (size_t)cap * sizeof *hist), *hist_t = malloc(2 * (size_t)cap * sizeof *hist_t);
+    if (!hist || !hist_t) { free(hist); free(hist_t); return false; }
+    for (int k = 0; k < n; k++) {
+        int i = (oldest + k) % cap;
+        hist_t[k] = comp->props.delay_line.hist_t[i];
+        hist[k] = comp->props.delay_line.hist[i];
+        hist[2 * cap + k] = comp->props.delay_line.hist[cap + i];
+    }
+    free(comp->props.delay_line.hist);
+    free(comp->props.delay_line.hist_t);
+    comp->props.delay_line.hist = hist;
+    comp->props.delay_line.hist_t = hist_t;
+    comp->props.delay_line.cap = 2 * cap;
+    comp->props.delay_line.head = n;
+    return true;
 }
 
 /* Record what each port launched this step: v + Z0 i, the wave leaving into the line. */
@@ -3020,6 +3041,12 @@ void delay_line_record(Component *comp, double t, double v0, double i0, double v
     if (!comp || comp->type != COMP_DELAY_LINE) return;
     int cap = comp->props.delay_line.cap;
     if (cap <= 0) return;
+    /* A full ring drops its oldest sample. Fine steps can fill it within one delay, while the
+       far end has yet to read that sample, and then every echo would be lost. */
+    if (comp->props.delay_line.count == cap &&
+        comp->props.delay_line.hist_t[(comp->props.delay_line.head + 1) % cap] >
+            t - comp->props.delay_line.delay && delay_line_grow(comp))
+        cap = comp->props.delay_line.cap;
     double z0 = comp->props.delay_line.z0;
     int h = comp->props.delay_line.head;
     comp->props.delay_line.hist_t[h] = t;
@@ -4480,13 +4507,17 @@ static double ceramic_delta_q(const Component *comp, double v, double prev) {
 /* Capacitor branch companion: theta-method C, plus ESR / ESL / leakage when the part is
    not in ideal mode. Derivation (i = terminal 0 -> 1, K = (1-theta)/theta):
 
-     v_C  = v_C,prev + (i + K i_prev) / Geq          theta-method on the capacitor
+     v_C  = v_C,prev + (i + K i_prev) / Geq          theta method on the capacitor, see below
      v_L  = R_L (i - i_prev),  R_L = ESL/dt          backward Euler on the parasitic inductance
      v_br = v_C + i ESR + v_L
    =>  i = (v_br - E) / R_tot,   R_tot = 1/Geq + ESR + R_L,   E = v_C,prev + K i_prev/Geq - R_L i_prev
 
    At the operating point there is no history, so K = 0 and v_C,prev is the terminal voltage:
    the expression collapses to the plain companion. */
+static double storage_theta(const Component *comp) {
+    return comp->storage.theta >= .5 ? comp->storage.theta : 1;
+}
+
 CapCompanion component_cap_companion(const Component *comp, double dt, bool trans, double v_prev, double v_trial) {
     CapCompanion cc = {0};
     if (!comp || dt <= 0) return cc;
@@ -4494,8 +4525,7 @@ CapCompanion component_cap_companion(const Component *comp, double dt, bool tran
                (comp->type == COMP_TOROID)      ? toroid_capacitance(comp)
                                                 : comp->props.capacitor_elec.capacitance;
     if (C <= 0) return cc;
-    const double THETA = trans && g_stamp_damped ? 1 :
-                         comp->type == COMP_CAPACITOR && comp->props.capacitor.trapezoidal ? 0.5 : 0.6;
+    const double THETA = storage_theta(comp);
     cc.Geq = trans ? C / (THETA * dt) : C / dt;
     cc.K   = trans ? (1.0 - THETA) / THETA : 0.0;
 
@@ -4577,6 +4607,221 @@ CapCompanion component_cap_companion(const Component *comp, double dt, bool tran
     cc.Ieq = cc.G * E;
     cc.vc = vc_prev + (cc.G * v_trial - cc.Ieq + cc.K * i_prev) / cc.Geq;
     return cc;
+}
+
+/* ---- Which rule each step uses ----
+   theta = 1/2 is the trapezoidal rule. It takes no energy from a tank and its error falls with the
+   square of the step, but where a rate jumps in a circuit too fast for the step, it overshoots by the
+   size of the jump and then swings either side of the answer. theta = 1, backward Euler, does neither
+   and is first order.
+
+   So a part runs on 1/2 until its own rate jumps and would swing, and that one step is solved again
+   with 1. A tank drawn with eight points a cycle looks like a string of jumps too, but it does not
+   swing, and damping it would take its energy away. storage_echo tells the two apart. What is
+   left in memory then is the average rate over that step, which is the rate at its middle. Fitting
+   a parabola through it gives the next step theta = (1 + w)/(1 + 2w) for a step ratio w. That is
+   the second-order backward difference formula, which does not ring either. After it 1/2 is safe. */
+static int storage_rates(const Component *comp, const Vector *now, const Vector *prev, const int *map, int nn,
+                         double dt, double *rate, double *noise, double *feed, double *hold) {
+    int a = comp->node_ids[0], b = comp->type == COMP_TOROID ? 0 : comp->node_ids[1];
+    if (map) {
+        a = a >= 0 && a < MAX_NODES ? map[a] : 0;
+        b = b >= 0 && b < MAX_NODES ? map[b] : 0;
+    }
+    double va = a > 0 ? vector_get((Vector *)now, a-1) : 0, vb = b > 0 ? vector_get((Vector *)now, b-1) : 0;
+    /* A microvolt, plus a part in a million, is as closely as Newton knows a voltage. */
+    double v = va - vb, blur = 1e-6 * (1 + fmax(fabs(va), fabs(vb)));
+    int k = nn + comp->voltage_var_idx;
+    double pa = prev && a > 0 ? vector_get((Vector *)prev, a-1) : 0;
+    double pb = prev && b > 0 ? vector_get((Vector *)prev, b-1) : 0;
+    switch (comp->type) {
+        case COMP_CAPACITOR: case COMP_CAPACITOR_ELEC: case COMP_TOROID:
+            rate[0] = comp->trap_i_prev;
+            if (prev) {
+                CapCompanion cc = component_cap_companion(comp, dt, true, pa - pb, v);
+                rate[0] = cc.G * v - cc.Ieq;
+                noise[0] = cc.G * blur;
+                feed[0] = cc.Geq > 0 ? cc.G / cc.Geq : 0;
+                hold[0] = cc.G;
+            }
+            return 1;
+        case COMP_INDUCTOR:
+            if (!comp->props.inductor.ideal && comp->props.inductor.i_coerc > 0) return 0;   /* always theta = 1 */
+            hold[0] = comp->props.inductor.ideal ? 0 : fmax(0, comp->props.inductor.dcr);
+            rate[0] = v - hold[0] * vector_get((Vector *)now, k);
+            noise[0] = blur;
+            feed[0] = 1;
+            if (!comp->props.inductor.ideal && comp->props.inductor.r_parallel > 0)
+                feed[0] /= 1 + comp->props.inductor.inductance / (storage_theta(comp) * dt * comp->props.inductor.r_parallel);
+            return 1;
+        case COMP_CRYSTAL:       /* the holder capacitance only, the motional arm is always at 1/2 */
+            rate[0] = comp->trap_i_prev;
+            if (prev && comp->props.crystal.cp > 0) {
+                double th = storage_theta(comp), g = comp->props.crystal.cp / (th * dt);
+                rate[0] = g * (v - (pa - pb)) - (1 - th) / th * comp->trap_i_prev;
+                noise[0] = g * blur;
+                feed[0] = 1;
+                hold[0] = g;
+            }
+            return 1;
+        case COMP_TLINE: {
+            double R, L, C;
+            tline_params(comp, &R, &L, &C);
+            double th = storage_theta(comp), g = C > 0 ? C / (th * dt) : 0;
+            double end[2] = { va, vb }, was[2] = { pa, pb };
+            rate[0] = v - R * vector_get((Vector *)now, k);
+            noise[0] = blur;
+            feed[0] = feed[1] = feed[2] = 1;
+            hold[0] = R;
+            hold[1] = hold[2] = g;
+            for (int e = 0; e < 2; e++) {
+                rate[e+1] = prev ? g * (end[e] - was[e]) - (1 - th) / th * comp->tline_ic_prev[e]
+                                 : comp->tline_ic_prev[e];
+                noise[e+1] = g * blur;
+            }
+            return 3;
+        }
+        default: return 0;
+    }
+}
+
+/* An error e in the remembered rate goes into this step through the companion's history term, and what
+   comes out is the error in the next one. Where the circuit is slow for the step, little comes back.
+   Where it is fast, -e does, and then +e, and so on. With x NULL this adds the error to rhs. Otherwise
+   it returns what comes back for rate i, given the solution x for that rhs. */
+static double storage_echo(const Component *comp, int i, const int *map, int nn, Vector *rhs, const Vector *x) {
+    const StorageRule *s = &comp->storage;
+    int a = comp->node_ids[0], b = comp->type == COMP_TOROID ? 0 : comp->node_ids[1];
+    if (map) {
+        a = a >= 0 && a < MAX_NODES ? map[a] : 0;
+        b = b >= 0 && b < MAX_NODES ? map[b] : 0;
+    }
+    if (comp->type == COMP_TLINE && i) { a = i == 1 ? a : b; b = 0; }        /* one end, to ground */
+    bool winding = comp->type == COMP_INDUCTOR || (comp->type == COMP_TLINE && !i);
+    int k = nn + comp->voltage_var_idx;
+    double e = s->feed[i] * s->jump[i];
+    if (x) {
+        double v = (a > 0 ? vector_get((Vector *)x, a-1) : 0) - (b > 0 ? vector_get((Vector *)x, b-1) : 0);
+        return winding ? v - s->hold[i] * vector_get((Vector *)x, k) : s->hold[i] * v - e;
+    }
+    if (winding) vector_add(rhs, k, -e);
+    else {
+        if (a > 0) vector_add(rhs, a-1, e);
+        if (b > 0) vector_add(rhs, b-1, -e);
+    }
+    return 0;
+}
+
+void component_storage_feed(const Component *comp, const int *map, int nn, Vector *rhs) {
+    if (comp->type == COMP_SUBCIRCUIT) {
+        Component *inner = NULL;
+        int n = component_subcircuit_instance((Component *)comp, &inner);
+        for (int i = 0; i < n; i++) component_storage_feed(&inner[i], NULL, nn, rhs);
+        return;
+    }
+    if (comp->storage.broken)
+        for (int i = 0; i < 3; i++) if (comp->storage.jump[i] != 0) storage_echo(comp, i, map, nn, rhs, NULL);
+}
+
+bool component_storage_damp(Component *comp, const int *map, int nn, const Vector *response) {
+    bool damped = false;
+    if (comp->type == COMP_SUBCIRCUIT) {
+        Component *inner = NULL;
+        int n = component_subcircuit_instance(comp, &inner);
+        for (int i = 0; i < n; i++) if (component_storage_damp(&inner[i], NULL, nn, response)) damped = true;
+        return damped;
+    }
+    StorageRule *s = &comp->storage;
+    if (!s->broken || s->theta == 1) return false;
+    /* Half of it or less dies out by itself. */
+    for (int i = 0; i < 3 && !damped; i++)
+        damped = s->jump[i] != 0 && !(response && storage_echo(comp, i, map, nn, NULL, response) / s->jump[i] > -.5);
+    if (damped) s->theta = 1;
+    return damped;
+}
+
+static bool storage_lossless(const Component *comp) {
+    return (comp->type == COMP_INDUCTOR && comp->props.inductor.trapezoidal) ||
+           (comp->type == COMP_CAPACITOR && comp->props.capacitor.trapezoidal);
+}
+
+void component_storage_begin(Component *comp, double dt, double last_dt, bool restart) {
+    if (comp->type == COMP_SUBCIRCUIT) {
+        Component *inner = NULL;
+        int n = component_subcircuit_instance(comp, &inner);
+        for (int i = 0; i < n; i++) component_storage_begin(&inner[i], dt, last_dt, restart);
+        return;
+    }
+    StorageRule *s = &comp->storage;
+    s->theta = restart ? 1 : s->mean && last_dt > 0 ? (last_dt + dt) / (last_dt + 2 * dt) : .5;
+    if (storage_lossless(comp)) s->theta = .5;
+    s->broken = false;
+}
+
+int component_storage_jumped(Component *comp, const Vector *now, const Vector *prev, const int *map, int nn,
+                              double dt, double last_dt, double before_dt) {
+    if (comp->type == COMP_SUBCIRCUIT) {
+        Component *inner = NULL;
+        int n = component_subcircuit_instance(comp, &inner);
+        int jumped = 0;
+        for (int i = 0; i < n; i++)
+            jumped |= component_storage_jumped(&inner[i], now, prev, NULL, nn, dt, last_dt, before_dt);
+        return jumped;
+    }
+    StorageRule *s = &comp->storage;
+    if (s->theta == 1 || storage_lossless(comp)) return 0;
+    s->broken = false;
+    int result = 0;
+    double rate[3] = {0}, noise[3] = {0};
+    int n = storage_rates(comp, now, prev, map, nn, dt, rate, noise, s->feed, s->hold);
+    int known = last_dt > 0 ? (before_dt > 0 ? s->known : s->known > 2 ? 2 : s->known) : 1;
+    for (int i = 0; i < n; i++) {
+        /* Carry the smooth stretch forward, by a parabola once three points are known. */
+        const double *r = s->rate[i];
+        double guess = r[0], allowed = .5, peak = fmax(fabs(rate[i]), fabs(r[0]));
+        if (known > 1) {
+            double slope = (r[0] - r[1]) / last_dt;
+            guess += slope * dt;
+            peak = fmax(peak, fabs(r[1]));
+            allowed = .25;
+            if (known > 2) {
+                double bend = (slope - (r[1] - r[2]) / before_dt) / (last_dt + before_dt);
+                guess += bend * dt * (dt + last_dt);
+                peak = fmax(peak, fabs(r[2]));
+                allowed = .1;
+            }
+        }
+        double miss = fabs(rate[i] - guess);
+        s->jump[i] = 0;
+        if (miss > allowed * peak && miss > noise[i]) {
+            s->jump[i] = rate[i] - guess;
+            s->broken = true;
+            result |= STORAGE_JUMPED;
+            /* Before the first step everything was at rest. */
+            if (known > 2 || !(last_dt > 0)) result |= STORAGE_WAS_SMOOTH | (miss > .5 * peak ? STORAGE_LOUD : 0);
+        }
+    }
+    return result;
+}
+
+void component_storage_accept(Component *comp, const Vector *now, const int *map, int nn) {
+    if (comp->type == COMP_SUBCIRCUIT) {
+        Component *inner = NULL;
+        int n = component_subcircuit_instance(comp, &inner);
+        for (int i = 0; i < n; i++) component_storage_accept(&inner[i], now, NULL, nn);
+        return;
+    }
+    StorageRule *s = &comp->storage;
+    double rate[3] = {0}, unused[3][3];
+    int n = storage_rates(comp, now, NULL, map, nn, 1, rate, unused[0], unused[1], unused[2]);
+    for (int i = 0; i < n; i++) {
+        s->rate[i][2] = s->rate[i][1];
+        s->rate[i][1] = s->rate[i][0];
+        s->rate[i][0] = rate[i];
+    }
+    s->mean = s->theta == 1;
+    s->known = s->mean || s->broken ? 1 : s->known < 3 ? s->known + 1 : 3;
+    s->broken = false;
 }
 
 /* A conductance from a resistance, with a floor.
@@ -4806,6 +5051,13 @@ static void stamp_series_regulator(Matrix *A, Vector *b, int in, int out, int tr
     }
 }
 
+/* The phase a swept source turns through in the step that ends at `end`. The frequency in the
+   middle of the step is exact for a linear sweep. */
+double component_sweep_turn(const Component *comp, double end, double dt) {
+    return 2 * M_PI * dt * sweep_get_value(&comp->props.ac_voltage.frequency_sweep,
+                                           comp->props.ac_voltage.frequency, end - dt / 2);
+}
+
 void component_stamp(Component *comp, Matrix *A, Vector *b,
                      int *node_map, int num_nodes,
                      double time, Vector *prev_solution, double dt) {
@@ -4895,9 +5147,11 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             // A swept frequency must be integrated into phase (phi += 2*pi*f*dt per step, see
             // simulation_step); sin(2*pi*f(t)*t) would chirp at f + t*df/dt instead of f.
             double V;
-            if (comp->props.ac_voltage.frequency_sweep.enabled)
-                V = amp * sin(comp->sweep_phase + phase) + offset;
-            else
+            if (comp->props.ac_voltage.frequency_sweep.enabled) {
+                /* sweep_phase is at the start of the step until the step is accepted. */
+                double turn = g_stamp_prev_step && !g_stamp_read_only ? component_sweep_turn(comp, time, dt) : 0;
+                V = amp * sin(comp->sweep_phase + turn + phase) + offset;
+            } else
                 V = amp * sin(2 * M_PI * freq * time + phase) + offset;
             int volt_idx = num_nodes + comp->voltage_var_idx;
 
@@ -4958,13 +5212,8 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                        (comp->type == COMP_TOROID) ? toroid_capacitance(comp) :
                        comp->props.capacitor_elec.capacitance;
             if (comp->type == COMP_TOROID) n[1] = 0;
-            // Trapezoidal companion (SPICE default): i = (2C/dt)(v - v_prev) - i_prev.
-            // Half the numerical damping of backward Euler, which matters for oscillators.
-            // Backward Euler (Geq = C/dt, Ieq = C v_prev/dt) is kept for the DC operating point,
-            // where there is no previous step.
-            // theta-method: theta = 0.5 is pure trapezoidal (undamped, rings at Nyquist after a
-            // slope discontinuity), theta = 1 is backward Euler (heavily damped). 0.6 kills the
-            // ringing within a few steps while keeping oscillators alive at coarse dt.
+            // That is the operating point, where there is no previous step. In a transient the
+            // rule is comp->storage.theta, see component_storage_begin.
             bool trap = (g_stamp_prev_step != NULL);
             Vector *mem = g_stamp_prev_step ? g_stamp_prev_step : prev_solution;
             double v_prev = 0;
@@ -5015,15 +5264,13 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 matrix_add(A, curr_idx, curr_idx, 1);
                 break;
             }
-            // theta method (theta = 0.6, like the capacitor): backward Euler alone damps high-Q
-            // LC resonators by ~(w dt)^2/2 per step, which killed crystal-class circuits.
+            // theta method, with the rule component_storage_begin chose for this step:
             //   theta V_n + (1-theta) V_prev = L (I_n - I_prev)/dt
             //   -> V_n - (L/(theta dt)) I_n = -K V_prev - (L/(theta dt)) I_prev,  K = (1-theta)/theta
             /* Play boundaries can produce a finite jump in d(flux)/dt.
                A one-sided difference avoids ringing on these jumps. */
             bool play = !comp->props.inductor.ideal && comp->props.inductor.i_coerc > 0;
-            const double TH = play || (g_stamp_damped && g_stamp_prev_step) ? 1
-                            : (comp->props.inductor.trapezoidal ? 0.5 : 0.6);
+            const double TH = play ? 1 : storage_theta(comp);
             const double K = (1.0 - TH) / TH;
             Vector *mem = g_stamp_prev_step ? g_stamp_prev_step : prev_solution;
             bool trans = (mem != NULL) && curr_idx < (int)mem->size;
@@ -6070,11 +6317,10 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
         case COMP_CRYSTAL: {
             /* Motional arm Ls-Rs-Cs in series, with Cp across the whole thing.
 
-               The arm is integrated with the TRAPEZOIDAL rule (theta = 0.5) rather than the
-               theta = 0.6 used elsewhere. That 0.6 exists to damp the ringing a slope
-               discontinuity leaves behind, and it costs a little amplitude every step - which
-               is exactly what a resonator with a Q in the hundreds cannot afford. Damping a
-               crystal numerically is how it fails to start.
+               The arm is always integrated with the TRAPEZOIDAL rule (theta = 0.5), even in a
+               step where the holder capacitance is damped. Any damping costs a little amplitude,
+               which is exactly what a resonator with a Q in the hundreds cannot afford. Damping
+               a crystal numerically is how it fails to start.
 
                  i_n (1/a + Rs + b) = v_n + v_prev + i_prev (1/a - Rs - b) - 2 vc_prev
                  a = dt/(2 Ls),  b = dt/(2 Cs),  vc = the motional capacitor's own voltage
@@ -6108,11 +6354,11 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
 
             /* the holder capacitance sits across the part and is an ordinary capacitor */
             if (Cp > 0 && trans) {
-                double Geq = Cp / (0.6 * dt);
+                double TH = storage_theta(comp), Geq = Cp / (TH * dt);
                 double v0p = (n[0] > 0) ? vector_get(mem, n[0]-1) : 0;
                 double v1p = (n[1] > 0) ? vector_get(mem, n[1]-1) : 0;
                 double Ieq = Geq * (v0p - v1p)
-                           + (0.4 / 0.6) * (g_stamp_read_only ? comp->trap_i_solve : comp->trap_i_prev);
+                           + (1 - TH) / TH * (g_stamp_read_only ? comp->trap_i_solve : comp->trap_i_prev);
                 STAMP_CONDUCTANCE(n[0], n[1], Geq);
                 if (n[0] > 0) vector_add(b, n[0]-1, Ieq);
                 if (n[1] > 0) vector_add(b, n[1]-1, -Ieq);
@@ -6166,9 +6412,8 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                a matched, quiet cable, which is the right DC starting state. */
             double e1 = 0.0, e2 = 0.0;
             if (dt > 0 && td > 0) {
-                double now = time + dt;   /* the stamp is called for the step being solved */
-                e1 = delay_line_history(comp, 1, now - td);   /* what port 2 launched */
-                e2 = delay_line_history(comp, 0, now - td);   /* what port 1 launched */
+                e1 = delay_line_history(comp, 1, time - td);   /* what port 2 launched */
+                e2 = delay_line_history(comp, 0, time - td);   /* what port 1 launched */
                 if (!comp->props.delay_line.ideal && comp->props.delay_line.loss_db > 0) {
                     double a = pow(10.0, -comp->props.delay_line.loss_db / 20.0);
                     e1 *= a; e2 *= a;
@@ -6188,12 +6433,12 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
 
         case COMP_TLINE: {
             // Series R-L through the auxiliary current i, shunt C/2 at each end, both with the same
-            // theta method as the capacitor (theta = 0.6: trapezoidal accuracy, slight damping).
+            // theta method as the capacitor.
             //   aux row: V - (R + L/(th dt)) i = -((1-th)/th) V_prev + (((1-th)/th) R - L/(th dt)) i_prev
             //   caps:    i_c = Geq v - Ieq, Geq = C/(th dt), Ieq = Geq v_prev + ((1-th)/th) i_c_prev
             double R, L, Cend;
             tline_params(comp, &R, &L, &Cend);
-            const double TH = 0.6, K = (1.0 - TH) / TH;
+            const double TH = storage_theta(comp), K = (1.0 - TH) / TH;
             int k = num_nodes + comp->voltage_var_idx;
             Vector *mem = g_stamp_prev_step ? g_stamp_prev_step : prev_solution;
             bool transient = (mem != NULL) && dt > 0;

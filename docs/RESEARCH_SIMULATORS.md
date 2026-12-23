@@ -96,13 +96,15 @@ the unconverged vector.
 Replace `simulation_estimate_error` with a real LTE estimate per reactive element (Kundert,
 *The Designer's Guide to SPICE and Spectre*; ngspice `trunc` routines):
 
-For trap, LTE of the charge is `LTE ~ (h^3/12) * q'''`, estimated from a 3-point divided difference of
-`q = C*v` (or flux `L*i`):
+For trap, LTE of the charge is `LTE ~ (h^3/12) * |q'''|`. A third derivative takes a divided difference
+over four points of `q = C*v` (or flux `L*i`):
 ```
-DD3 = ( (q_n+1 - q_n)/h_n - (q_n - q_n-1)/h_n-1 ) / (h_n + h_n-1)      // ~ q''/2
-LTE = (h_n^2) * |DD3| * h_n / 6                                           // trap
+D1[k] = (q_k - q_k-1) / h_k
+D2[k] = (D1[k] - D1[k-1]) / (h_k + h_k-1)                                 // ~ q''/2
+D3    = (D2[n+1] - D2[n]) / (h_n+1 + h_n + h_n-1)                         // ~ q'''/6
+LTE = h^3 * |D3| / 2                                                      // trap
 tol = TRTOL * max( RELTOL * max(|q_n+1|,|q_n|), CHGTOL )                  // TRTOL 7, CHGTOL 1e-14
-h_new = h_n * sqrt( tol / LTE )   (clamp growth to 2x, shrink to >= 1/8)
+h_new = h * cbrt( tol / LTE )     (clamp growth to 2x, shrink to >= 1/8)
 ```
 For BE use `LTE = (h^2/2)|q''|` and `h_new = h*(tol/LTE)`. Reject and redo the step when `h_new < 0.9 h`.
 Keep `sim->dt_target` as `maxTimeStep`; store 2 previous solutions (you already keep `prev_solution`).

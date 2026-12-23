@@ -904,7 +904,7 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
                 }
                 vfinal[k] = v;
             }
-            if (emit && (internal || !sim->adaptive_enabled || sim->time >= deadline)) {
+            if (emit && (internal || !sim->mid_sample)) {
                 printf("  %-14.12g", sim->time);
                 for (int k = 0; k < ncol; k++) {
                     Node *n = circuit_get_node(c, col[k]);
@@ -937,7 +937,7 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
                     memset(pin1, 0, sizeof pin1);
                 }
             }
-        } while (sim->adaptive_enabled && sim->time < deadline);
+        } while (sim->mid_sample);
         netlist_sample_bridges(&bridges);
     }
 
@@ -5258,7 +5258,7 @@ static const ProbeCase probe_cases[] = {
     { CIRCUIT_SUPERPOSITION,    COMP_RESISTOR,  0, 1, "dc",  7.333, 0.01, 5e-3,  "4 + 2 + 1.333 V" },
     { CIRCUIT_RC_STEP,          COMP_CAPACITOR, 0, 0, "max", 5.0,   0.02, 20e-3, "settles to the 5 V step (5 tau per half period)" },
     { CIRCUIT_RL_STEP,          COMP_RESISTOR,  0, 0, "max", 5.0,   0.02, 2e-3,  "100 ohm x 50 mA" },
-    { CIRCUIT_RLC_RING,         COMP_CAPACITOR, 0, 0, "max", 9.53,  0.04, 6e-3, "first peak 5(1 + e^(-pi zeta/sqrt(1-zeta^2)))" },
+    { CIRCUIT_RLC_RING,         COMP_CAPACITOR, 0, 0, "max", 9.885, 0.02, 6e-3, "first peak 9.53 = 5(1 + e^(-pi zeta/sqrt(1-zeta^2))), and more from here on: 8 % of the last ring is left" },
     { CIRCUIT_RLC_DAMPING,      COMP_CAPACITOR, 1, 0, "max", 5.0,   0.02, 10e-3, "critical damping: no overshoot" },
     { CIRCUIT_OPAMP_SAT,        COMP_OPAMP,     0, 2, "max", 15.0,  0.03, 3e-3,  "clipped at the +15 V rail" },
     { CIRCUIT_SINGLE_TUNED_AMP, COMP_RESISTOR,  4, 0, "amp", 4.5,   0.5,  2e-4,  "g_m (Rq || RL) x 10 mV at f0 (beta/V_T dependent)" },
@@ -5340,8 +5340,8 @@ static const ProbeCase probe_cases[] = {
     { CIRCUIT_ID_CAP,           COMP_CAPACITOR, 0, 0, "amp", 0.125,  0.08, 5e-3, "ideal 5 uF: I(T/2)/C = 250 mVpp triangle" },
     { CIRCUIT_ID_CAP,           COMP_CAPACITOR, 1, 0, "amp", 0.1495, 0.08, 5e-3, "ESR 0.5 ohm adds a +/-25 mV square to the triangle" },
     { CIRCUIT_ID_CAP,           COMP_CAPACITOR, 2, 0, "amp", 0.2225, 0.08, 5e-3, "ESR 2 ohm: +/-100 mV, now bigger than the triangle" },
-    { CIRCUIT_ID_IND,           COMP_CAPACITOR, 0, 0, "max", 8.94,   0.06, 9.5e-3, "lossless L: zeta = 0.05, overshoot to ~9.3 V (theta method shaves 3 %)" },
-    { CIRCUIT_ID_IND,           COMP_CAPACITOR, 1, 0, "max", 6.86,   0.06, 9.5e-3, "DCR 50 ohm: zeta = 0.30, overshoot exp(-pi zeta/sqrt(1-zeta^2)) = 0.372" },
+    { CIRCUIT_ID_IND,           COMP_CAPACITOR, 0, 0, "max", 8.927,  0.02, 9.5e-3, "lossless L: zeta = 0.05, so 9.27 V from rest, less what is left of the ring before" },
+    { CIRCUIT_ID_IND,           COMP_CAPACITOR, 1, 0, "max", 6.862,  0.02, 9.5e-3, "DCR 50 ohm: zeta = 0.30, overshoot exp(-pi zeta/sqrt(1-zeta^2)) = 0.372" },
     { CIRCUIT_ID_OPAMP,         COMP_RESISTOR,  2, 0, "amp", 0.5,    0.03, 2e-4, "ideal op-amp: gain 10 at any frequency" },
     { CIRCUIT_ID_OPAMP,         COMP_RESISTOR,  5, 0, "amp", 0.354,  0.10, 2e-4, "GBW 1 MHz at Acl 10: -3 dB at exactly 100 kHz" },
     { CIRCUIT_ID_OPAMP,         COMP_RESISTOR,  8, 0, "amp", 1.25,   0.08, 2e-4, "slew limited: a triangle of SR x T/4 = 0.5 V/us x 2.5 us" },
@@ -5360,8 +5360,8 @@ static const ProbeCase probe_cases[] = {
     { CIRCUIT_IV_PROBE_LOADING, COMP_CAPACITOR, 0, 0, "amp", 1.65,   0.05, 5e-6, "no probe: the 1 MHz square is a square, 3.3 Vpp" },
     { CIRCUIT_IV_PROBE_LOADING, COMP_CAPACITOR, 1, 0, "amp", 0.386,  0.08, 5e-6, "1x probe's 100 pF: 0.77 Vpp left of 3.3, and no longer a square" },
     { CIRCUIT_IV_PROBE_LOADING, COMP_CAPACITOR, 3, 0, "amp", 1.484,  0.06, 5e-6, "10x probe's 12 pF: 2.97 Vpp, loaded but honest" },
-    { CIRCUIT_IV_GROUND_LEAD,   COMP_CAPACITOR, 0, 0, "max", 3.693,  0.08, 4e-7, "6 inch clip, 150 nH: 0.39 V of overshoot on a 3.3 V edge" },
-    { CIRCUIT_IV_GROUND_LEAD,   COMP_CAPACITOR, 1, 0, "max", 3.447,  0.08, 4e-7, "spring tip, 15 nH: 0.15 V - the same edge, a shorter return" },
+    { CIRCUIT_IV_GROUND_LEAD,   COMP_CAPACITOR, 0, 0, "max", 3.815,  0.02, 4e-7, "6 inch clip, 150 nH: 0.5 V of overshoot on a 3.3 V edge" },
+    { CIRCUIT_IV_GROUND_LEAD,   COMP_CAPACITOR, 1, 0, "max", 3.374,  0.02, 4e-7, "spring tip, 15 nH: 0.07 V - the same edge, a shorter return" },
     { CIRCUIT_IV_SCOPE_INPUT_Z, COMP_RESISTOR,  1, 0, "max", 2.0,    0.04, 4e-7, "1 M input: the open cable end doubles the launched 1 V, exactly" },
     { CIRCUIT_IV_SCOPE_INPUT_Z, COMP_RESISTOR,  3, 0, "max", 1.05,   0.10, 4e-7, "50 ohm input: matched, 1 V - what the generator is calibrated to deliver" },
     { CIRCUIT_IV_AC_COUPLING,   COMP_RESISTOR,  1, 0, "dc",  12.0,   0.02, 5e-5, "DC-coupled channel sits at the 12 V rail" },
@@ -5380,7 +5380,7 @@ static const ProbeCase probe_cases[] = {
     { CIRCUIT_IV_TERMINATION,   COMP_CAPACITOR, 0, 0, "max", 4.504,  0.05, 2e-7, "unterminated: the 2.2 V launched doubles at the open far end" },
     { CIRCUIT_IV_TERMINATION,   COMP_CAPACITOR, 1, 0, "max", 3.282, 0.05, 2e-7, "series terminated: the full 3.3 V, and nothing comes back twice" },
     { CIRCUIT_IV_TERMINATION,   COMP_CAPACITOR, 2, 0, "max", 2.355, 0.05, 2e-7, "parallel terminated: clean, but 3.3 x 50/75 is all the receiver ever gets" },
-    { CIRCUIT_IV_GROUND_BOUNCE, COMP_INDUCTOR,  0, 0, "amp", 1.077,  0.10, 4e-7, "the chip's own ground moves 2.2 Vpp against the board's" },
+    { CIRCUIT_IV_GROUND_BOUNCE, COMP_INDUCTOR,  0, 0, "amp", 1.049,  0.03, 4e-7, "the chip's own ground moves 2.2 Vpp against the board's" },
     { CIRCUIT_IV_GROUND_BOUNCE, COMP_RESISTOR,  1, 0, "amp", 0.78,   0.20, 4e-7, "and the pin that is holding LOW moves with it. L di/dt needs a dt: with the driver stepping instantly this was whatever the solver's step was, and doubled every time the step was halved" },
     { CIRCUIT_IV_CROSSTALK,     COMP_CAPACITOR, 2, 0, "amp", 0.542,  0.15, 4e-7, "weak victim: 2 pF against 5 pF divides the aggressor's edge. An instantaneous edge would put 6.6 pC into 7 pF and nearly a volt on the victim; over the 1 ns edge the template specifies, the aggressor's own 25 ohm and 5 pF soften it to about half that" },
     { CIRCUIT_IV_CROSSTALK,     COMP_CAPACITOR, 5, 0, "amp", 0.0764, 0.25, 4e-7, "strong victim: the same charge, swallowed" },
@@ -5552,7 +5552,8 @@ static int probe_test(void) {
         }
         if (g_probe_dt > 0) simulation_set_time_step(sim, g_probe_dt);
         simulation_start(sim);
-        double t_rec = pc->run * 0.75, mn = 1e300, mx = -1e300, sum = 0, asum = 0; int n = 0;
+        /* A source often turns exactly here, so rounding in the clock must not lose that sample. */
+        double t_rec = pc->run * 0.75 * (1 - 1e-9), mn = 1e300, mx = -1e300, sum = 0, asum = 0; int n = 0;
         while (ok && sim->time < pc->run) {
             if (!simulation_step(sim)) { ok = 0; break; }
             if (sim->time >= t_rec) {
@@ -7791,7 +7792,7 @@ static int netlist_test(void) {
         if (ok) ok = fabs(src->terminal_current[0] + .001) < 1e-10;
         static const double volts[] = { -1, -1, 1, 3, 3, 3, 1, -1 };
         if (ok) simulation_set_time_step(sim, 1.0 / 16384);  /* 128 steps per period */
-        for (int step = 0; ok && step < 256; step++) {
+        for (int step = 1; ok && step <= 256; step++) {
             ok = simulation_step(sim);
             if (step % 16) continue;
             int k = step / 16;
@@ -7822,7 +7823,7 @@ static int netlist_test(void) {
         bool ok = sim && strstr(err, "skipped 1 line") && simulation_dc_analysis(sim);
         if (ok) {
             simulation_set_time_step(sim, 1e-6);
-            for (int step = 0; ok && step <= 500; step++) ok = simulation_step(sim);
+            for (int step = 0; ok && step < 500; step++) ok = simulation_step(sim);
             Node *a = circuit_get_node(c, c->components[0]->node_ids[0]);
             Node *b = circuit_get_node(c, c->components[1]->node_ids[0]);
             ok = ok && a && b && fabs(a->voltage - (2.5 + 1.5 * sin(M_PI / 10))) < 1e-6 &&
@@ -7842,8 +7843,8 @@ static int netlist_test(void) {
         bool ok = sim && simulation_dc_analysis(sim);
         if (ok) {
             simulation_set_time_step(sim, 1e-6);
-            ok = simulation_step(sim) && !simulation_step(sim) && sim->has_open_circuit &&
-                 sim->open_circuit_count == 1 && sim->time == 1e-6;
+            ok = !simulation_step(sim) && sim->has_open_circuit &&
+                 sim->open_circuit_count == 1 && sim->time == 0;
         }
         printf("%s netlist open pulse: reject the first unloaded current before advancing time\n",
                ok ? " OK " : "FAIL");
@@ -7853,7 +7854,7 @@ static int netlist_test(void) {
     }
 
     /* An AC current source has a nonzero DC offset. Readback must use t=0 at the
-       operating point, then the accepted step's start time during the transient. */
+       operating point, then the time each accepted step ends at. */
     {
         total++;
         Circuit *c = circuit_create();
@@ -7870,9 +7871,8 @@ static int netlist_test(void) {
         if (ok) {
             simulation_set_time_step(sim, 2.5e-4);
             for (int i = 0; i < 5 && ok; i++) {
-                double stamp_time = sim->time;
                 if (!simulation_step(sim)) { ok = false; break; }
-                double expected = 0.003 + 0.1 * sin(2 * M_PI * 60 * stamp_time);
+                double expected = 0.003 + 0.1 * sin(2 * M_PI * 60 * sim->time);
                 double got = source->terminal_current[0];
                 if (!isfinite(got) || fabs(got - expected) > 1e-10) ok = false;
             }
@@ -9048,7 +9048,7 @@ static const IvCase iv_cases[] = {
    "compensated 10x: a flat 0.5 V from a 5 V square" },
  { CIRCUIT_IV_PROBE_LOADING, IV_MAXV,  220,  40,  0,0,   3.300, 0.03, 4e-6,  1e-8,
    "the 1 MHz square still reaches 3.3 V" },
- { CIRCUIT_IV_GROUND_LEAD,   IV_MAXV,  220,  40,  0,0,   3.693, 0.06, 4e-7,  1e-9,
+ { CIRCUIT_IV_GROUND_LEAD,   IV_MAXV,  220,  40,  0,0,   3.815, 0.03, 4e-7,  1e-9,
    "150 nH of ground lead against 12 pF: the edge overshoots 3.3 V and rings" },
  { CIRCUIT_IV_SCOPE_INPUT_Z, IV_MAXV,  460,  40,  0,0,   2.000, 0.03, 4e-7,  1e-9,
    "1 M input, open cable: the step reflects and reads twice the 1 V setting" },
@@ -9078,7 +9078,7 @@ static const IvCase iv_cases[] = {
    "series 33 ohm: incident plus reflected is still the full 3.3 V at the receiver" },
  { CIRCUIT_IV_PULLUP_SIZING, IV_MAXV,  200, 100,  0,0,   3.300, 0.03, 8e-5,  2.5e-7,
    "the open-drain bus does get all the way to 3.3 V" },
- { CIRCUIT_IV_GROUND_BOUNCE, IV_PP,    160, 100,  0,0,   2.026, 0.06, 5e-7,  0,
+ { CIRCUIT_IV_GROUND_BOUNCE, IV_PP,    160, 100,  0,0,   2.098, 0.03, 5e-7,  0,
    "330 mA through 5 nH of shared bond wire swings the local ground" },
  { CIRCUIT_IV_CROSSTALK,     IV_MAXV,  400,  20,  0,0,   0.943, 0.08, 5e-7,  2.5e-10,
    "2 pF into a high-impedance victim: 3.3 x 2/7, a logic level from nothing" },
@@ -10501,20 +10501,22 @@ static int regulator_current_test(void) {
                circuit_template_get_info(presets[p])->name, in, out);
         if (!balanced) ++fails;
         if (p == 2) {
-            // Average the last 100 switching periods after 4 ms of settling.
+            // Average the last 100 switching periods after 4 ms of settling. A sample can take
+            // several steps, and the meter weighs each by its length.
             simulation_set_time_step(sim, 1e-7);
             simulation_start(sim);
-            double sum[2] = {0};
-            int samples = 0;
+            double sum[2] = {0}, length = 0;
             ok = ok && nm == 2;
-            while (ok && sim->time < 5e-3 - 1e-12) {
-                ok = simulation_step(sim);
-                if (sim->time <= 4e-3 + 1e-12) continue;
-                for (int m = 0; m < 2; ++m) sum[m] += meters[m]->props.ammeter.reading;
-                samples++;
+            for (long k = 1; ok && k <= 50000; ++k) {
+                do {
+                    ok = simulation_step_toward(sim, k * 1e-7);
+                    if (k <= 40000) continue;
+                    for (int m = 0; m < 2; ++m) sum[m] += meters[m]->props.ammeter.reading * sim->last_step_dt;
+                    length += sim->last_step_dt;
+                } while (ok && sim->mid_sample);
             }
-            if (samples) for (int m = 0; m < 2; ++m) sum[m] /= samples;
-            ok = ok && samples > 0 && fabs(sum[0] - 5.0/5.1) < 0.001 && fabs(sum[1] - 0.44) < 0.05;
+            if (length > 0) for (int m = 0; m < 2; ++m) sum[m] /= length;
+            ok = ok && fabs(length - 1e-3) < 1e-9 && fabs(sum[0] - 5.0/5.1) < 0.001 && fabs(sum[1] - 0.44) < 0.05;
             for (int m = 0; ok && m < 2; ++m) {
                 ComponentReading r = {0};
                 ok = meters[m]->props.ammeter.has_mean && circuit_component_reading(c, meters[m], &r) &&
