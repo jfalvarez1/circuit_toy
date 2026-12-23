@@ -418,7 +418,7 @@ static bool nl_free_lc(const Circuit *c, int first) {
     return coil && cap;
 }
 
-static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_size) {
+static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_size, bool ac_preview) {
     if (err && err_size) err[0] = 0;
     if (!circuit || !text) return -1;
 
@@ -736,14 +736,21 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
             }
             ty = tri ? COMP_TRIANGLE_WAVE : kind == 'I' ? COMP_AC_CURRENT : COMP_AC_VOLTAGE;
         }
-        if (kind == 'I' && nt > wave && !_stricmp(tok[wave], "AC")) {
-            if (nt != wave + 2 || !nl_value(tok[wave+1], &amplitude) || !isfinite(amplitude) ||
+        if (source && nt > wave && !_stricmp(tok[wave], "AC")) {
+            /* A sweep magnitude has no time-domain frequency. Keep the
+               teaching preview opt-out independent of explicit SIN/PULSE. */
+            double phase = 0;
+            bool valid = nt == wave + 2 ||
+                         (nt == wave + 3 && nl_value(tok[wave+2], &phase) && phase == 0);
+            if (!valid || !nl_value(tok[wave+1], &ac_magnitude) || !isfinite(ac_magnitude) ||
                 (wave == 5 && (!nl_value(tok[4], &offset) || !isfinite(offset)))) {
                 skipped++;
                 if (!first_bad[0]) snprintf(first_bad, sizeof first_bad, "%s", tok[0]);
                 continue;
             }
-            ty = COMP_AC_CURRENT;
+            has_ac = true;
+            amplitude = ac_preview ? ac_magnitude : 0;
+            ty = kind == 'I' ? COMP_AC_CURRENT : COMP_AC_VOLTAGE;
         }
         double pulse_ac = 0;
         if (kind == 'V' && model && !_stricmp(model, "PULSE") && nt > 11 &&
@@ -1157,7 +1164,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                 if (ty == COMP_AC_VOLTAGE) {
                     p->props.ac_voltage.offset = offset;
                     p->props.ac_voltage.amplitude = amplitude;
-                    p->props.ac_voltage.frequency = frequency;
+                    if (!_stricmp(tok[wave], "SIN")) p->props.ac_voltage.frequency = frequency;
                     p->props.ac_voltage.has_ac_magnitude = has_ac;
                     p->props.ac_voltage.ac_magnitude = ac_magnitude;
                 } else if (ty == COMP_TRIANGLE_WAVE) {
@@ -1210,31 +1217,6 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                     p->props.pwl_source.num_points = np;
                     p->props.pwl_source.repeat = false;
                     p->props.pwl_source.repeat_period = 0;
-                } else if ((!_stricmp(w, "AC") && nt > 4) ||
-                           (wave == 5 && nt >= 7 && !_stricmp(tok[5], "AC"))) {
-                    /* "VIN in 0 AC 1" is a small-signal drive, not a 1 V battery.
-                     *
-                     * SPICE gives it a DC value of zero and an AC magnitude for .AC to use, and
-                     * this reader used to build a 1 V DC source instead - which biases the
-                     * circuit the source was supposed to leave alone. 18 of EE_Review's corpus
-                     * are written this way and every one of them is an amplifier input.
-                     *
-                     * It becomes an AC source carrying the magnitude and no offset, which makes
-                     * the operating point right. The FREQUENCY is the part the line does not
-                     * state, because in SPICE it never has to - a magnitude with no frequency is
-                     * exactly what .AC consumes. So the part keeps its own default and any
-                     * caller doing a sweep sets it; nothing here invents a number and reports it
-                     * as the caller's. */
-                    circuit_delete_component(circuit, p->id);
-                    p = component_create(COMP_AC_VOLTAGE, px, py);
-                    if (!p || circuit_add_component(circuit, p) < 0) { if (p) component_free(p); skipped++; continue; }
-                    snprintf(p->label, sizeof p->label, "%s", tok[0]);
-                    nl_set_net(circuit, p, 0, tok[1]); nl_set_net(circuit, p, 1, tok[2]);
-                    double mag = 0;
-                    nl_value(tok[wave + 1], &mag);
-                    p->props.ac_voltage.amplitude = mag;
-                    p->props.ac_voltage.offset = 0;
-                    if (wave == 5) nl_value(tok[4], &p->props.ac_voltage.offset);
                 } else {
                     const char *val = !_stricmp(w, "DC") ? (nt > 4 ? tok[4] : NULL) : w;
                     if (nl_value(val, &v)) p->props.dc_voltage.voltage = v;
@@ -1342,7 +1324,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
     return placed ? placed : -1;
 }
 
-int netlist_build(Circuit *circuit, const char *text, char *err, size_t err_size) {
+static int nl_build(Circuit *circuit, const char *text, char *err, size_t err_size, bool ac_preview) {
     if (!circuit || !text) return -1;
     NetText b = {0};
     int expanded = 0;
@@ -1351,7 +1333,7 @@ int netlist_build(Circuit *circuit, const char *text, char *err, size_t err_size
         if (err && err_size) snprintf(err, err_size, "model expansion failed or winding reused");
         return -1;
     }
-    int n = nl_place(circuit, expanded ? b.data : text, err, err_size);
+    int n = nl_place(circuit, expanded ? b.data : text, err, err_size, ac_preview);
     if (expanded && err && err_size && strlen(err) < err_size) {
         size_t len = strlen(err);
         snprintf(err + len, err_size - len, ", %d functional model(s)", expanded);
@@ -1360,8 +1342,12 @@ int netlist_build(Circuit *circuit, const char *text, char *err, size_t err_size
     return n;
 }
 
+int netlist_build(Circuit *circuit, const char *text, char *err, size_t err_size) {
+    return nl_build(circuit, text, err, err_size, true);
+}
+
 int netlist_build_file(Circuit *circuit, const char *path, char *err, size_t err_size) {
-    return netlist_build_preview(circuit, path, err, err_size, NULL);
+    return netlist_build_preview(circuit, path, err, err_size, NULL, true);
 }
 
 /* Use the existing Thevenin stamp. Keep supplies, pulses and controlled
@@ -1491,7 +1477,8 @@ bool netlist_scope(Circuit *c, const char *spec, NetlistPreview *preview) {
     return preview->span > 0;
 }
 
-int netlist_build_preview(Circuit *circuit, const char *path, char *err, size_t err_size, NetlistPreview *preview) {
+int netlist_build_preview(Circuit *circuit, const char *path, char *err, size_t err_size,
+                          NetlistPreview *preview, bool ac_preview) {
     if (preview) { preview->span = 0; preview->steps = 16000; }
     FILE *f = path ? fopen(path, "rb") : NULL;
     if (!f) { if (err && err_size) snprintf(err, err_size, "cannot open %s", path ? path : "(null)"); return -1; }
@@ -1508,7 +1495,7 @@ int netlist_build_preview(Circuit *circuit, const char *path, char *err, size_t 
     size_t got = fread(buf, 1, (size_t)len, f);
     fclose(f);
     buf[got] = 0;
-    int n = netlist_build(circuit, buf, err, err_size);
+    int n = nl_build(circuit, buf, err, err_size, ac_preview);
     if (preview && n > 0) preview->span = nl_preview(circuit, buf, &preview->steps);
     free(buf);
     return n;

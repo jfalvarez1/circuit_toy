@@ -759,6 +759,15 @@ def analysis_tests(exe, path):
     drive = "V1 a 0 SIN(0 1 1k)\nR1 a 0 50\n"
     loaded = trace(drive, "1e-3", "100", "a", "--ac-rser", "50")
     check("matched AC source resistance", abs(max(loaded)-.5) < .001 and abs(min(loaded)+.5) < .001)
+    for line, bias in [("V1 out 0 AC 1", 0), ("V1 out 0 DC 2 AC 1", 2), ("V1 out 0 AC 1 0", 0),
+                       ("I1 0 out AC 1m", 0), ("I1 0 out DC 2m AC 1m", 2)]:
+        deck = line + "\nR1 out 0 1k\n"
+        preview = trace(deck, ".02", "50", "out")
+        fixed = trace(deck, ".02", "50", "out", "--no-ac-preview")
+        check(f"sweep only {line}", max(preview)-min(preview) > 1.98 and
+              len(fixed) == 2000 and max(abs(v-bias) for v in fixed) < 1e-6)
+    actual = trace(sensor, ".5", "500", "out", "--no-ac-preview")
+    check("explicit transient with sweep magnitude", actual == sweep)
 
     pulse = "V1 out 0 PULSE(0 5 1n 1n 1n 5n 10n)\nR1 out 0 1k\n"
     check("unresolved pulse edges", "Peaks may be missed" in run(pulse, "trace", "2e-6", "50"))
@@ -970,7 +979,8 @@ def cli_test(exe):
                       and output.count("(base 334 mA)") == 2
                       and rail is not None and -.35 < float(rail[1]) < -.32
                       and out is not None and -14.4 < float(out[1]) < -14.2)
-                trace = subprocess.run([str(Path(exe).resolve()), "--netlist-trace", str(path), ".001", "40"],
+                trace = subprocess.run([str(Path(exe).resolve()), "--netlist-trace", str(path),
+                                        ".001", "40", "--no-ac-preview"],
                                        cwd=scratch, capture_output=True, timeout=30)
                 ok = (ok and trace.returncode == 0 and b"BJT OVERLOAD" in trace.stdout and
                       trace.stdout.count(b"(mean base 334 mA)") == 2)

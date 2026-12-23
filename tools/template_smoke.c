@@ -655,7 +655,7 @@ static int netlist_bode(const char *path, double f0, double f1, int npoints,
  * reads at the moment they need it.
  */
 static int netlist_trace(const char *path, double t_stop, int npoints, bool dense, bool internal,
-                         const char *rser, bool external_caps) {
+                         const char *rser, bool external_caps, bool ac_preview) {
     if (!path || !path[0]) { printf("netlist-trace: no file given\n"); return 2; }
     if (!(t_stop > 0)) { printf("netlist-trace: stop time must be positive\n"); return 2; }
     if (npoints < 2) npoints = 2;
@@ -664,7 +664,7 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
     Circuit *c = circuit_create();
     if (!c) return 1;
     char err[256] = "";
-    int placed = netlist_build_file(c, path, err, sizeof err);
+    int placed = netlist_build_preview(c, path, err, sizeof err, NULL, ac_preview);
     if (placed <= 0) {
         printf("netlist-trace: %s: placed nothing (%s)\n", path, err[0] ? err : "no reason given");
         circuit_free(c);
@@ -677,6 +677,7 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
         return 2;
     }
     if (external_caps) printf("netlist-trace: external MOS gate caps only\n");
+    if (!ac_preview) printf("netlist-trace: AC preview off\n");
     if (rser) {
         bool ok = netlist_ac_series(c, rser, err, sizeof err);
         printf("netlist-trace: %s\n", err);
@@ -11614,13 +11615,14 @@ int main(int argc, char **argv) {
             const char *f = argv[++i]; double ts = atof(argv[++i]);
             int count = atoi(argv[++i]);
             const char *rser = NULL;
-            bool external_caps = false;
+            bool external_caps = false, ac_preview = true;
             while (++i < argc) {
                 if (!strcmp(argv[i], "--external-mos-caps")) external_caps = true;
+                else if (!strcmp(argv[i], "--no-ac-preview")) ac_preview = false;
                 else if (!strcmp(argv[i], "--ac-rser") && i + 1 < argc) rser = argv[++i];
                 else return 2;
             }
-            return netlist_trace(f, ts, count, dense, internal, rser, external_caps);
+            return netlist_trace(f, ts, count, dense, internal, rser, external_caps, ac_preview);
         }
         else if (!strcmp(argv[i], "--span-test")) return span_test();
         else if (!strcmp(argv[i], "--geom-test")) return geom_test();

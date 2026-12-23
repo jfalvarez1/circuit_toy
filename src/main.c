@@ -2606,6 +2606,7 @@ static void usage(void) {
            "  --scope SPEC         override .scope for --netlist, e.g. \"5m steps=20000 in out\"\n"
            "  --svg FILE           export a vector drawing of the current circuit and exit\n"
            "  --ac-rser OHMS       series resistance of imported sine and AC voltage sources\n"
+           "  --no-ac-preview      keep AC-only drives at their DC bias in transient runs\n"
            "  --external-mos-caps  omit intrinsic MOS gate capacitance for --netlist\n"
            "  --inspect NAME       open a My Circuits block and show what is inside it\n"
            "  --style S            schematic (black on white, for printing) or synthwave (default)\n"
@@ -2800,7 +2801,7 @@ int main(int argc, char *argv[]) {
     if (argc > 1) attach_parent_console();
     const char *cli_inspect = NULL, *cli_netlist = NULL, *cli_sketch = NULL;
     const char *cli_scope = NULL, *cli_ac_rser = NULL, *cli_svg = NULL;
-    bool cli_external_mos_caps = false;
+    bool cli_external_mos_caps = false, cli_ac_preview = true;
     const char *cli_template = NULL, *cli_shot = NULL, *cli_record = NULL, *cli_size = NULL;
     const char *cli_state = NULL;
     int cli_frame = 90, cli_rec_n = 0, cli_rec_every = 1, cli_scroll = -1, cli_tab = -1; bool cli_exit = false, no_update = false, no_auto_update = false;
@@ -2882,6 +2883,7 @@ int main(int argc, char *argv[]) {
         else if (!strcmp(argv[i], "--svg") && i + 1 < argc) cli_svg = argv[++i];
         else if (!strcmp(argv[i], "--ac-rser") && i + 1 < argc) cli_ac_rser = argv[++i];
         else if (!strcmp(argv[i], "--external-mos-caps")) cli_external_mos_caps = true;
+        else if (!strcmp(argv[i], "--no-ac-preview")) cli_ac_preview = false;
         else if (!strcmp(argv[i], "--sketch") && i + 1 < argc) cli_sketch = argv[++i];
         /* Which look to draw in, so a screenshot can be taken in either without touching the
            running program: --style schematic is what goes in a report. */
@@ -2936,8 +2938,8 @@ int main(int argc, char *argv[]) {
 
     /* Resolved here, before SDL_Init and the crash log, so --template with a typo costs a
        message and nothing else. */
-    if ((cli_scope || cli_ac_rser || cli_external_mos_caps) && !cli_netlist) {
-        fprintf(stderr, "--scope, --ac-rser and --external-mos-caps require --netlist FILE\n");
+    if ((cli_scope || cli_ac_rser || cli_external_mos_caps || !cli_ac_preview) && !cli_netlist) {
+        fprintf(stderr, "--scope, --ac-rser, --no-ac-preview and --external-mos-caps require --netlist FILE\n");
         return 2;
     }
     CircuitTemplateType cli_template_type = CIRCUIT_NONE;
@@ -3032,7 +3034,8 @@ int main(int argc, char *argv[]) {
     if (cli_netlist) {
         char nerr[200] = "";
         NetlistPreview preview;
-        int n = netlist_build_preview(app.circuit, cli_netlist, nerr, sizeof nerr, cli_scope ? NULL : &preview);
+        int n = netlist_build_preview(app.circuit, cli_netlist, nerr, sizeof nerr,
+                                      cli_scope ? NULL : &preview, cli_ac_preview);
         char drive[128] = "";
         if (n > 0 && cli_ac_rser && !netlist_ac_series(app.circuit, cli_ac_rser, drive, sizeof drive)) {
             fprintf(stderr, "%s\n", drive);
@@ -3047,6 +3050,10 @@ int main(int argc, char *argv[]) {
         if (cli_external_mos_caps) {
             size_t used = strlen(drive);
             snprintf(drive + used, sizeof drive - used, "%sExternal MOS gate caps only", used ? ", " : "");
+        }
+        if (!cli_ac_preview) {
+            size_t used = strlen(drive);
+            snprintf(drive + used, sizeof drive - used, "%sAC preview off", used ? ", " : "");
         }
         if (n > 0 && cli_scope && !netlist_scope(app.circuit, cli_scope, &preview)) {
             fprintf(stderr, "Invalid --scope. Use DURATION [steps=N] NET ... with existing nets\n");

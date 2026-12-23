@@ -39,7 +39,9 @@ typedef struct {
     int steps;
 } NetlistPreview;
 
-int netlist_build_preview(Circuit *circuit, const char *path, char *err, size_t err_size, NetlistPreview *preview);
+// Set ac_preview false to reserve bare AC magnitudes for small-signal analysis.
+int netlist_build_preview(Circuit *circuit, const char *path, char *err, size_t err_size,
+                          NetlistPreview *preview, bool ac_preview);
 
 /* Overrides for an imported drawing. Neither writes to the source file. */
 bool netlist_ac_series(Circuit *c, const char *ohms, char *message, size_t size);
