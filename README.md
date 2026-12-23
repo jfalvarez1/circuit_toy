@@ -97,6 +97,7 @@ For amplifier experiments, `Q1 c b e EM_2N3904 VAF=100` sets forward Early volta
 - The trace summary measures rising overshoot from the maximum and falling overshoot from the minimum. It reports `no step` if the net change is at most 1% of the excursion or 1 nV, and `unsettled` if the final tenth varies by more than 2% of the net change.
 - For non-ideal MOSFETs other than the two generic power switches, **Gate C** defaults to **Include model**. Choose **External only** when the schematic already supplies all gate capacitance. The switch keeps any capacitors you placed. Use `--external-mos-caps` with `--netlist` to apply the choice to all non-ideal MOSFETs in that session.
 - `template_smoke --netlist-trace-dense out/current/m07l02.cir 0.005 400` includes winding, source and resistor currents plus `ic(Q1)` and `ib(Q1)` for BJTs and `id(M1)` and `ig(M1)` for MOSFETs with distinct pins. Positive current enters the named terminal. Each reported current averages one nominal interval. Above 50,000 nominal intervals, dense mode skips some rows. Use `--netlist-trace-steps` to integrate charge across a long trace. The capture reports mean BJT overload even if the last sample falls near idle.
+- Both detailed traces report instantaneous loss in watts as `heat(C1)` and `heat(L1)` for nonideal capacitors and inductors. Self-heating MOSFETs also report `heat(M1)` and junction temperature `tj(M1)` in °C. These columns use the end of each interval. The directive `.option electrical_only` disables thermal updates and hides these columns.
 - `template_smoke --netlist-trace-steps example.cir 2.2e-6 550` prints every accepted step, including the first positive-time sample. The last argument sets the nominal sample count in groups of 40. Time spacing can vary. Multiply each current by its own step duration when calculating charge. The peak and minimum summary includes intermediate steps in all trace modes.
 
 Two optional netlist forms let you specify the device model. The existing short forms keep their defaults.
@@ -918,20 +919,28 @@ Pick a device from the **Part** row to load its model and label the symbol on th
 half that at 5.8 V. **Power 10uH** models a small winding with 430 mΩ DCR and a 1.5 A
 saturation current. The [Coilcraft XAL1080-103](https://www.coilcraft.com/en-us/products/power/high-voltage-inductors/xal/xal1080/xal1080-103/)
 preset uses typical 25 °C winding resistance and an approximate fit to the published
-inductance drop currents. These compact models omit hysteresis, frequency-dependent
-losses and self-heating. Use the inductor models below self-resonance.
+inductance drop currents. Use the inductor models below self-resonance.
 
 In a netlist, use an underscore for a space in a preset name, as in `C1 rail 0 X5R_soft`
 or `L1 sw out Power_10uH`. To specify values directly, use `C1 rail 0 8.2u VHALF=5.8 BIAS=SMOOTH ESR=4m ESL=.7n RPAR=100Meg`
 or `L1 sw out 10u DCR=.43 ISAT=1.5`. Omit `BIAS=SMOOTH` for the original reciprocal
 bias curve. Omitted parasitics are disabled. AC analysis uses the slope at the DC
-operating point. Noise analysis includes thermal noise from ESR, leakage and DCR.
+operating point. Noise analysis includes the resistive losses at the requested frequency.
+
+**Frequency-dependent losses**
+
+- `C1 out 0 1u ESR=.1 RLOSS=3 FLOSS=50k` adds a 3 Ω resistor bypassed by a capacitor with a 50 kHz corner. The pair sits in series with the main capacitor. Its impedance is `RLOSS / (1 + j f/FLOSS)`. The X5R soft preset uses three such sections to approximate room-temperature losses from 1 kHz to 1 MHz. The transient solver tracks the voltage of each section through charge and discharge.
+- `L1 sw out 10u DCR=.43 ISAT=1.5 RCORE=900` places a 900 Ω loss path across the magnetic winding, behind the copper resistance. Only the magnetizing current sets saturation. Heating includes copper and core losses. The Power 10uH preset uses this approximation near 100 kHz. A single resistance cannot reproduce a hysteresis loop or predict losses across all flux swings and frequencies.
 
 The named MOSFETs match the typical data sheet capacitances at 1 MHz, zero gate bias and a drain bias of 25 V in magnitude. The sources are [onsemi 2N7000 and 2N7002](https://www.onsemi.com/pdf/datasheet/nds7002a-d.pdf#page=3), [Vishay BS250](https://www.alldatasheet.com/html-pdf/86995/VISHAY/BS250/363/2/BS250.html), [IRF540N](https://www.infineon.com/assets/row/public/documents/24/49/infineon-irf540n-datasheet-en.pdf#page=2), [IRLZ44N](https://www.infineon.com/assets/row/public/documents/24/49/infineon-irlz44n-datasheet-en.pdf#page=2) and [IRF9540N](https://www.infineon.com/assets/row/public/documents/24/49/infineon-irf9540n-datasheet-en.pdf#page=2).
 
 The 2N7000, 2N7002 and BS250 use constant terminal capacitances. The three power devices use voltage-dependent `Cgd` and `Cds`. At zero gate bias, `Cgd = Crss` and `Cds = Coss − Crss`. The curves pass through the table values at 25 V and approximate readings at 1 V from Figure 5. The knee fits the curve near 10 V. `Cgs` stays at the 25 V estimate of `Ciss − Crss`. Entering a constant capacitance replaces that branch's fitted curve.
 
 The power presets include a channel behind a series drain resistance and a separate body diode. Channel gain and threshold approximate the transfer knee. Series resistance and its temperature coefficient approximate the on-state curves. The diode stores diffusion charge, which briefly reverses current when the device switches off. Its transit time is fitted to typical reverse recovery charge at 25 °C and about 100 A/µs, with terminal capacitances disabled to isolate the diode.
+
+**MOSFET self-heating** starts at ambient after the DC solve. During a transient, channel and body conduction heat a single junction-to-ambient thermal network. Temperature affects threshold, mobility, drain resistance and the body junction on the next step. Gate and drain capacitance currents do not heat the junction directly.
+
+The three power presets use 62 K/W in free air and an illustrative heat capacity of 0.05 J/K. Override both together for a particular mounting arrangement, as in `M1 d g 0 IRF540N RTH=12 CTH=.2`. The time constant is `RTH × CTH` seconds. A single time constant only approximates package thermal behavior. DC and small-signal AC use ambient temperature.
 
 | Device | Gate drive magnitude | Drain current magnitude | Maximum on-resistance | Typical recovery charge |
 |---|---|---|---|---|
@@ -953,6 +962,7 @@ Use the **Part** control or enter a three-pin netlist call such as `X1 in out ou
 | [MCP6001](https://ww1.microchip.com/downloads/en/devicedoc/mcp6001-1r-1u-2-4-1-mhz-low-power-op-amp-ds20001733l.pdf#page=3) | 0 to 5.5 V | 1 MHz | 0.6 V/µs | 6 to 23 mA over 1.8 to 5.5 V |
 
 - The LM358 inputs source 20 nA each. A 30 µA pull-down models weak sinking near the negative rail. A second sink path starts about 0.55 V above it. The large-current limits use the 15 V test values as estimates.
+- The LM358 uses a 2 µs recovery estimate from [TI's overload discussion](https://www.ti.com/lit/an/sloa277b/sloa277b.pdf#page=24). The model uses the same delay at both rails and omits the low-rail common-mode dependence. Set the maximum with `X1 plus minus out REAL_OPAMP TREC=2u` or append `TREC=0` to a named amplifier to disable it. Stored delay builds while the internal drive is pinned and reaches the full value for sustained differential overdrive of 100 mV or more. Slew and output-current limits still apply after release.
 - The LM741 and TL072 use effective output resistances fitted to the two load points. These resistances describe loaded swing and can differ from small-signal output impedance.
 - `X1 in out out MCP6001 VS=3.3` selects a 3.3 V supply. The model interpolates drive linearly and input leakage logarithmically between the listed temperature points of 1 pA at 25 °C, 19 pA at 85 °C and 1.1 nA at 125 °C. It uses a 4.5 mV offset magnitude at the specified limit, 3 pF between inputs and 6 pF from each input to ground. The solver also adds 1 pS per node to ground, which matters for picoamp measurements.
 

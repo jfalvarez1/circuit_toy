@@ -196,7 +196,7 @@ static const ComponentTypeInfo component_info[COMP_TYPE_COUNT] = {
             .inductance = 1e-3,
             .current = 0.0,
             .dcr = 0.1,             // 100 mOhm DC resistance
-            .r_parallel = 1e6,      // Core loss resistance
+            .r_parallel = 0,
             .i_sat = 0.0,           // DCR alone unless a saturation current is specified
             .ideal = true,
             .sat_floor = 0.1
@@ -2094,6 +2094,7 @@ static void mos_caps_pf(Component *c, double ciss, double coss, double crss) {
     c->props.mosfet.cds0 = c->props.mosfet.vds = 0;
     c->props.mosfet.rd = c->props.mosfet.rd_tc = 0;
     c->props.mosfet.body_rs = c->props.mosfet.body_tt = 0;
+    c->props.mosfet.rth = c->props.mosfet.cth = 0;
 }
 
 /* Fit each differential capacitance through Fig. 5 at 1 V and
@@ -2115,6 +2116,9 @@ static void power_mos(Component *c, double gd1, double gd_knee, double ds1, doub
     c->props.mosfet.rd_tc = tc;
     c->props.mosfet.body_rs = rs;
     c->props.mosfet.body_tt = tt;
+    /* Free-air TO-220. The lumped heat capacity is illustrative. */
+    c->props.mosfet.rth = 62;
+    c->props.mosfet.cth = .05;
 }
 
 static void part_2n7000(Component *c) {
@@ -2233,6 +2237,8 @@ static void part_1n4733a(Component *c) {
     c->props.zener.ideal = false;
 }
 static void part_x5r_10u(Component *c) {
+    memset(c->props.capacitor.loss_r, 0, sizeof c->props.capacitor.loss_r);
+    memset(c->props.capacitor.loss_hz, 0, sizeof c->props.capacitor.loss_hz);
     c->props.capacitor.capacitance = 10e-6;   /* 10 uF 6.3 V X5R, 0805 */
     c->props.capacitor.esr = 5e-3;            /* 5 mohm at 100 kHz */
     c->props.capacitor.esl = 0.5e-9;
@@ -2241,12 +2247,14 @@ static void part_x5r_10u(Component *c) {
     c->props.capacitor.smooth_bias = false;
     c->props.capacitor.ideal = false;
 }
-/* Representative small-signal values. These compact presets have no
-   frequency-dependent loss or temperature model. */
+/* Representative room-temperature series losses, from audio to ~1 MHz. */
 static void part_x5r_soft(Component *c) {
     part_x5r_10u(c);
     c->props.capacitor.capacitance = 8.2e-6;
-    c->props.capacitor.esr = 4e-3;
+    c->props.capacitor.esr = 2.6e-3;
+    c->props.capacitor.loss_r[0] = .282; c->props.capacitor.loss_hz[0] = 960;
+    c->props.capacitor.loss_r[1] = .040; c->props.capacitor.loss_hz[1] = 4300;
+    c->props.capacitor.loss_r[2] = .009; c->props.capacitor.loss_hz[2] = 43000;
     c->props.capacitor.esl = 0.7e-9;
     c->props.capacitor.v_half = 5.8;
     c->props.capacitor.smooth_bias = true;
@@ -2254,6 +2262,7 @@ static void part_x5r_soft(Component *c) {
 static void part_power_10u(Component *c) {
     c->props.inductor.inductance = 10e-6;
     c->props.inductor.dcr = 0.43;
+    c->props.inductor.r_parallel = 900;  /* effective near 100 kHz */
     c->props.inductor.i_sat = 1.5;
     c->props.inductor.sat_floor = 0.1;
     c->props.inductor.ideal = false;
@@ -2263,11 +2272,14 @@ static void part_xal1080_103(Component *c) {
        from the 20% and 30% incremental inductance drop currents. */
     c->props.inductor.inductance = 10e-6;
     c->props.inductor.dcr = 10.7e-3;
+    c->props.inductor.r_parallel = 0;
     c->props.inductor.i_sat = 13.4;
     c->props.inductor.sat_floor = 0.4;
     c->props.inductor.ideal = false;
 }
 static void part_c0g_10n(Component *c) {
+    memset(c->props.capacitor.loss_r, 0, sizeof c->props.capacitor.loss_r);
+    memset(c->props.capacitor.loss_hz, 0, sizeof c->props.capacitor.loss_hz);
     c->props.capacitor.capacitance = 10e-9;   /* 10 nF C0G/NP0: class I, no bias loss */
     c->props.capacitor.esr = 10e-3;
     c->props.capacitor.esl = 0.4e-9;
@@ -2289,7 +2301,8 @@ static void part_lm358(Component *c) {
         .vmin = 0, .vmax = 5, .gain = 1e5, .gbw = 700e3, .slew_rate = .3,
         .voffset = .003, .i_bias = -20e-9, .cmrr = 80, .r_in = 1e12,
         .head_hi = 1.36, .head_lo = .005, .r_out = 75, .trapezoidal = true,
-        .i_source = .030, .i_sink = .020, .weak_sink = 30e-6
+        .i_source = .030, .i_sink = .020, .weak_sink = 30e-6,
+        .recovery = 2e-6   /* typical high-rail delay, TI SLOA277B section 6.3 */
     }};
 }
 
@@ -2608,6 +2621,7 @@ bool component_apply_part_idx(Component *c, int idx) {
     const PartModel *m = component_part_at(idx);
     if (!c || !m || m->type != c->type) return false;
     m->apply(c);
+    c->history = c->history_solve = (DeviceHistory){0};
     snprintf(c->part, sizeof c->part, "%s", m->part);
     return true;
 }
@@ -2647,6 +2661,7 @@ void component_cycle_part(Component *c) {
 
     int next = cur + 1;
     if (next >= n) {                               /* wrap back to the generic component */
+        c->history = c->history_solve = (DeviceHistory){0};
         c->part[0] = '\0';
         const ComponentTypeInfo *info = component_get_info(c->type);
         if (info) c->props = info->default_props;
@@ -2691,6 +2706,7 @@ static Component *subcircuit_instance(Component *comp, SubCircuitDef *def, int *
     Component *arr = (Component *)comp->props.subcircuit.inst_data;
     for (int i = 0; i < def->num_components; i++) {
         arr[i].trap_i_prev = 0; arr[i].cap_vc = 0;
+        arr[i].history = arr[i].history_solve = (DeviceHistory){0};
         arr[i].tline_ic_prev[0] = arr[i].tline_ic_prev[1] = 0;
         arr[i].sat_last_rail = 0; arr[i].sat_flips = 0; arr[i].slew_latch = 0;
         arr[i].mos_vds_lin = arr[i].mos_body_lin = 0;
@@ -3515,6 +3531,51 @@ static void stamp_junction_cap(Component *comp, Matrix *A, Vector *b, const int 
    Ideal mode uses the algebraic VCVS with rail hysteresis. In real
    mode DC retains the input errors, output stage and rail limits. */
 
+static void opamp_rails(const Component *comp, double *lo, double *hi) {
+    *hi = comp->props.opamp.vmax;
+    *lo = comp->props.opamp.vmin;
+    if (comp->props.opamp.head_hi > 0 || comp->props.opamp.head_lo > 0) {
+        *hi -= comp->props.opamp.head_hi;
+        *lo += comp->props.opamp.head_lo;
+    } else if (*hi - *lo > 6 && !comp->props.opamp.rail_to_rail) {
+        *hi -= 1.5;
+        *lo += 1.5;
+    }
+}
+
+/* Only an outward command at an internal rail stores overload.
+   A slew-limited ramp or a loaded output pin alone does not. At DC use
+   the settled state. Short visits cannot store more than their duration. */
+void component_opamp_accept(Component *c, const Vector *solution, const int *map, int nn, double dt) {
+    if (c->type != COMP_OPAMP && c->type != COMP_OPAMP_FLIPPED) return;
+    double limit = c->props.opamp.recovery;
+    if (c->props.opamp.ideal || !(limit > 0) || c->voltage_var_idx < 0) return;
+    double pin[3], lo, hi;
+    for (int j = 0; j < 3; ++j) {
+        int node = c->node_ids[j];
+        if (map && node > 0) node = map[node];
+        pin[j] = node > 0 ? vector_get(solution, node-1) : 0;
+    }
+    int branch = nn + c->voltage_var_idx;
+    bool limited = c->props.opamp.i_source > 0 || c->props.opamp.i_sink > 0;
+    double drive = limited ? vector_get(solution, branch+1)
+                           : pin[2] - fmax(0, c->props.opamp.r_out) * vector_get(solution, branch);
+    int plus = c->type == COMP_OPAMP ? 1 : 0;
+    double error = pin[plus] - pin[1-plus] + c->props.opamp.voffset;
+    if (c->props.opamp.cmrr > 0) error += .5 * (pin[0]+pin[1]) / pow(10, c->props.opamp.cmrr/20);
+    double command = error * c->props.opamp.gain;
+    opamp_rails(c, &lo, &hi);
+    /* Scale stored charge with excess differential voltage. A follower
+       resting a few mV below its swing limit is barely overloaded.
+       The compact model assumes full storage by 100 mV overdrive. */
+    double excess = 0;
+    if (hi > lo && drive >= hi-1e-8 && command > hi) excess = command-hi;
+    if (hi > lo && drive <= lo+1e-8 && command < lo) excess = lo-command;
+    double target = limit * fmin(1, excess / (.1 * c->props.opamp.gain));
+    double old = c->history.hold;
+    c->history.hold = dt > 0 ? CLAMP(target, old-dt, old+dt) : target;
+}
+
 static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *prev_solution,
                                 int plus_idx, int minus_idx, int out_idx, int volt_idx, double dt) {
     if (!comp) return false;
@@ -3584,20 +3645,15 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
        clamped, the external pin still sees the output resistance. */
     double prev = trans && out_idx > 0 ? vector_get(g_stamp_prev_step, out_idx-1) : 0;
     if (trans) prev -= rout * vector_get(g_stamp_prev_step, volt_idx);
-    double k = trans ? (gain / (2.0 * M_PI * gbw)) / dt : 0.0;    /* tau / dt */
+    double hold = trans && comp->props.opamp.recovery > 0 ?
+        (g_stamp_read_only ? comp->history_solve.hold : comp->history.hold) : 0;
+    double free_dt = dt - hold;
+    double k = trans && free_dt > 0 ? (gain / (2.0 * M_PI * gbw)) / free_dt : 0;
     double sr = trans ? comp->props.opamp.slew_rate : 0.0;
     double hi = 1e30, lo = -1e30;
-    if (sr > 0) { hi = prev + sr * 1e6 * dt; lo = prev - sr * 1e6 * dt; }
-    double vmax = comp->props.opamp.vmax, vmin = comp->props.opamp.vmin;
-    /* A part that is not rail-to-rail cannot drive its output all the way to the supply;
-       1.5 V of headroom is the classic bipolar figure (a 741 on +/-15 V swings +/-13.5). */
-    if (comp->props.opamp.head_hi > 0 || comp->props.opamp.head_lo > 0) {
-        vmax -= comp->props.opamp.head_hi;
-        vmin += comp->props.opamp.head_lo;
-    } else if (vmax > vmin && !comp->props.opamp.rail_to_rail) {
-        double head = 1.5;
-        if (vmax - vmin > 4 * head) { vmax -= head; vmin += head; }
-    }
+    if (sr > 0) { hi = prev + sr * 1e6 * free_dt; lo = prev - sr * 1e6 * free_dt; }
+    double vmax, vmin;
+    opamp_rails(comp, &vmin, &vmax);
     if (vmax > vmin) { if (hi > vmax) hi = vmax; if (lo < vmin) lo = vmin; }
 
     /* Input-side error sources. These are what decide a DC amplifier's accuracy, and they are
@@ -3633,6 +3689,13 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
         STAMP_CONDUCTANCE(plus_idx, minus_idx, g_in);
     }
 
+    /* Keep pin capacitances and the loaded output stage live during
+       recovery. Only the pole and slew window lose the stored time. */
+    if (trans && free_dt <= dt * 1e-10) {
+        matrix_add(A, volt_idx, volt_idx, -rout);
+        vector_add(b, volt_idx, prev);
+        return true;
+    }
     /* During DC iteration pin an overdriven output in the matrix itself.
        Clipping it after the solve leaves the feedback divider and the
        output branch current at the unconstrained solution. Wait until
@@ -3661,7 +3724,7 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
     double history = 0;
     /* At least two steps per unity-feedback time constant. Read both
        endpoints from accepted state, never the previous Newton iterate. */
-    if (trans && comp->props.opamp.trapezoidal && 2.0 * M_PI * gbw * dt <= 0.5 &&
+    if (trans && hold == 0 && comp->props.opamp.trapezoidal && 2.0 * M_PI * gbw * dt <= 0.5 &&
         (vmax <= vmin || (prev > vmin && prev < vmax))) {
         double vp = plus_idx > 0 ? vector_get(g_stamp_prev_step, plus_idx-1) : 0;
         double vm = minus_idx > 0 ? vector_get(g_stamp_prev_step, minus_idx-1) : 0;
@@ -3881,6 +3944,19 @@ static double storage_change(double x, double prev, double knee, double base) {
     return base * (x - prev) + (1 - base) * knee * atan2(knee * (x - prev), knee*knee + x*prev);
 }
 
+static double winding_knee(const Component *comp, double *base) {
+    *base = comp->props.inductor.sat_floor;
+    if (!(*base > 0 && *base < .7)) *base = .1;
+    return sqrt((.7 - *base) / .3) * comp->props.inductor.i_sat;
+}
+
+double component_incremental_inductance(const Component *comp, double current) {
+    double l = comp->props.inductor.inductance, base;
+    if (comp->props.inductor.ideal || !(comp->props.inductor.i_sat > 0)) return l;
+    double knee = winding_knee(comp, &base);
+    return l * storage_slope(current, knee, base);
+}
+
 double component_incremental_capacitance(const Component *comp, double bias) {
     double c = comp->props.capacitor.capacitance, h = comp->props.capacitor.v_half;
     if (comp->props.capacitor.ideal || !(h > 0)) return c;
@@ -3948,6 +4024,22 @@ CapCompanion component_cap_companion(const Component *comp, double dt, bool tran
     double i_prev = trans ? st_i : 0.0;
     double vc_prev = trans ? st_vc : v_prev;
     cc.G_leak = (leak > 0) ? 1.0 / leak : 0.0;
+    /* A series chain of passive R || C sections. Eliminate each internal
+       voltage by backward Euler before solving for the main capacitor's
+       charge. Both equations must see the same history voltage. */
+    double loss = 0;
+    if (trans && comp->type == COMP_CAPACITOR && !comp->props.capacitor.ideal) {
+        const DeviceHistory *st = g_stamp_read_only ? &comp->history_solve : &comp->history;
+        for (int j = 0; j < 3; ++j) {
+            double r = comp->props.capacitor.loss_r[j], hz = comp->props.capacitor.loss_hz[j];
+            if (!(r > 0 && hz > 0)) continue;
+            double x = 2 * M_PI * dt * hz;
+            cc.loss_e[j] = st->loss_v[j] / (1 + x);
+            cc.loss_r[j] = r / (1 + 1/x);
+            loss += cc.loss_e[j];
+            esr += cc.loss_r[j];
+        }
+    }
 
     if (trans && comp->type == COMP_CAPACITOR && !comp->props.capacitor.ideal &&
         comp->props.capacitor.v_half > 0) {
@@ -3955,7 +4047,7 @@ CapCompanion component_cap_companion(const Component *comp, double dt, bool tran
            dVc + R dQ/(theta dt) = drive without changing accepted history.
            Its root lies between zero and drive, even on polarity reversal. */
         double r = esr + R_L, step = THETA * dt;
-        double drive = (v_trial - vc_prev) + (R_L + r * cc.K) * i_prev;
+        double drive = (v_trial - vc_prev) - loss + (R_L + r * cc.K) * i_prev;
         double lo = fmin(0, drive), hi = fmax(0, drive);
         double d = drive / (1 + r * component_incremental_capacitance(comp, vc_prev) / step);
         for (int iter = 0; r > 0 && iter < 48; ++iter) {
@@ -3971,14 +4063,14 @@ CapCompanion component_cap_companion(const Component *comp, double dt, bool tran
         cc.G = cc.Geq / (1 + r * cc.Geq);
         /* Use the better conditioned side of the series equation. */
         double current = r * cc.Geq > 1
-            ? ((v_trial - vc_prev) - d + R_L * i_prev) / r
+            ? ((v_trial - vc_prev) - loss - d + R_L * i_prev) / r
             : ceramic_delta_q(comp, cc.vc, vc_prev) / step - cc.K * i_prev;
         cc.Ieq = cc.G * v_trial - current;
         return cc;
     }
 
     double Rtot = 1.0 / cc.Geq + esr + R_L;
-    double E = vc_prev + cc.K * i_prev / cc.Geq - R_L * i_prev;
+    double E = vc_prev + loss + cc.K * i_prev / cc.Geq - R_L * i_prev;
     cc.G = 1.0 / Rtot;
     cc.Ieq = cc.G * E;
     cc.vc = vc_prev + (cc.G * v_trial - cc.Ieq + cc.K * i_prev) / cc.Geq;
@@ -4067,12 +4159,19 @@ static void stamp_diffusion(Matrix *A, Vector *b, const int *n, double transit,
     stamp_charge(A, b, n, dt, sign, v, q / nvt, q - q0);
 }
 
+static double mos_temperature(const Component *c) {
+    double rise = g_stamp_read_only ? c->history_solve.rise : c->history.rise;
+    return g_environment.temperature + (g_stamp_prev_step && c->props.mosfet.rth > 0 &&
+        c->props.mosfet.cth > 0 && c->thermal.max_temperature > 0 && !c->props.mosfet.ideal ?
+        fmin(rise, 300) : 0);  /* bound the electrical fit beyond thermal failure */
+}
+
 /* Separate body junction and contact. With positive normalized Vds
    this branch blocks. Its stored charge is a function of the solved
    junction voltage, so rejected steps cannot advance recovery. */
 static double mos_body_stamp(Component *c, Matrix *A, Vector *b, Vector *trial,
                              int src, int drain, int contact, double sign, double dt) {
-    double temp = fmax(1, g_environment.temperature + 273.15);
+    double temp = fmax(1, mos_temperature(c) + 273.15);
     double vt = 8.617333262e-5 * temp;
     double is = 1e-13 * pow(temp / 298.15, 3) * exp(1.11 / vt * (temp / 298.15 - 1));
     double vs = trial && src > 0 ? vector_get(trial, src-1) : 0;
@@ -4398,7 +4497,9 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
         case COMP_INDUCTOR: {
             double L = comp->props.inductor.inductance;
             int curr_idx = num_nodes + comp->voltage_var_idx;
-            if (comp->props.inductor.zero_start && !g_stamp_prev_step) {
+            bool zero_flux = comp->props.inductor.zero_start && !g_stamp_prev_step;
+            double rp = comp->props.inductor.ideal ? 0 : comp->props.inductor.r_parallel;
+            if (zero_flux && !(rp > 0)) {
                 /* An initial condition is a constraint on current. A DC
                    short here would discharge the initial capacitor into
                    an artificial, and sometimes enormous, branch current. */
@@ -4419,25 +4520,42 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             double Rdcr = comp->props.inductor.ideal ? 0.0 : comp->props.inductor.dcr;
             if (Rdcr < 0) Rdcr = 0;
             double Veq = 0;
-            if (trans) {
+            if (zero_flux) {
+                /* At zero initial flux the entire terminal current
+                   flows through Rcore in series with DCR. */
+                Req = rp;
+            } else if (trans) {
                 double Iprev = vector_get(mem, curr_idx);
                 double v0p = (n[0] > 0) ? vector_get(mem, n[0]-1) : 0, v1p = (n[1] > 0) ? vector_get(mem, n[1]-1) : 0;
                 /* The theta method integrates the INDUCTIVE voltage, so the resistive part of
                    last step's terminal voltage has to come off first. Leaving it in adds a
                    spurious +K R I_prev to the row, which cancels part of the DCR: a branch set
                    to zeta = 0.30 then rings as if it were 0.21. */
-                Veq = -K * ((v0p - v1p) - Rdcr * Iprev) - Req * Iprev;
+                double vm = v0p - v1p - Rdcr * Iprev;
+                /* The auxiliary row measures total winding current. Only
+                   magnetizing current contributes to flux and saturation. */
+                if (rp > 0) Iprev -= vm / rp;
+                Veq = -K * vm - Req * Iprev;
                 if (g_stamp_prev_step && prev_solution && !comp->props.inductor.ideal &&
                     comp->props.inductor.i_sat > 0) {
                     /* Integrate winding flux, then linearize at the trial
                        current. Choose the knee to keep L(Isat) = 0.7 L0. */
                     double trial = vector_get(prev_solution, curr_idx);
-                    double base = comp->props.inductor.sat_floor;
-                    if (!(base > 0 && base < 0.7)) base = 0.1;
-                    double knee = sqrt((0.7 - base) / 0.3) * comp->props.inductor.i_sat;
+                    if (rp > 0) {
+                        double v = (n[0] > 0 ? vector_get(prev_solution, n[0]-1) : 0)
+                                 - (n[1] > 0 ? vector_get(prev_solution, n[1]-1) : 0);
+                        trial -= (v - Rdcr * trial) / rp;
+                    }
+                    double base, knee = winding_knee(comp, &base);
                     double flux = L * storage_change(trial, Iprev, knee, base);
                     Req *= storage_slope(trial, knee, base);
-                    Veq = -K * ((v0p - v1p) - Rdcr * Iprev) + flux / (TH * dt) - Req * trial;
+                    Veq = -K * vm + flux / (TH * dt) - Req * trial;
+                }
+                if (rp > 0) {
+                    /* Vm = Req (I - Vm/Rcore) + Veq */
+                    double factor = 1 + Req / rp;
+                    Req /= factor;
+                    Veq /= factor;
                 }
             }
 
@@ -4814,9 +4932,9 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             // Temperature effects (non-ideal mode)
             // Reference temperature is 25°C (298.15K)
             if (!ideal) {
-                double T = g_environment.temperature + 273.15;  // Current temp in Kelvin
+                double T = fmax(1, mos_temperature(comp) + 273.15);
                 double T0 = 298.15;  // Reference temp (25°C) in Kelvin
-                double dT_C = g_environment.temperature - 25.0;  // Delta in Celsius
+                double dT_C = T - T0;
 
                 // Vth decreases ~2mV/°C (typical for silicon MOSFETs)
                 Vth = Vth - 0.002 * dT_C;
@@ -4835,7 +4953,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 if (ideal) matrix_add(A, channel-1, channel-1, 1);
                 else {
                     rd = comp->props.mosfet.rd * exp(comp->props.mosfet.rd_tc *
-                                                     (g_environment.temperature - 25));
+                                                     (mos_temperature(comp) - 25));
                     n[1] = channel;
                     STAMP_CONDUCTANCE(pin_d, channel, 1/rd);
                 }

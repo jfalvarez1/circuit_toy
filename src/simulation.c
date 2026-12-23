@@ -51,18 +51,43 @@ static void advance_capacitor(Component *comp, const Vector *now, const Vector *
     CapCompanion cc = component_cap_companion(comp, dt, true, vp, vn);
     if (cc.Geq > 0) comp->cap_vc = cc.vc;
     comp->trap_i_prev = cc.G * vn - cc.Ieq;
+    if (comp->type == COMP_CAPACITOR) {
+        for (int j = 0; j < 3; ++j)
+            comp->history.loss_v[j] = cc.loss_e[j] + cc.loss_r[j] * comp->trap_i_prev;
+    }
+}
+
+/* One junction-to-ambient pole, driven by conduction through the
+   channel, drain contact and body path. Gate/displacement currents
+   store energy, so never rectify the instantaneous terminal power.
+   The exact constant-power update also works for dt >> Rth*Cth. */
+static bool mos_self_heating(const Component *c) {
+    return (c->type == COMP_NMOS || c->type == COMP_PMOS) && !c->props.mosfet.ideal &&
+        c->props.mosfet.rth > 0 && c->props.mosfet.cth > 0 && c->thermal.max_temperature > 0;
+}
+
+static void advance_junction(Component *c, double dt) {
+    double r = c->props.mosfet.rth, h = c->props.mosfet.cth;
+    double power = fmax(0, c->props.mosfet.op_id * c->props.mosfet.op_vds);
+    c->history.rise += (power*r - c->history.rise) * -expm1(-dt/(r*h));
+    c->thermal.temperature = g_environment.temperature + c->history.rise;
+    c->thermal.power_dissipated = power;
+    c->thermal.thermal_resistance = r;
+    c->thermal.thermal_mass = h;
 }
 
 /* Advance the capacitors inside a block - and inside any block nested in it. Without the
    recursion a nested capacitor's stored voltage stays at zero, its companion source with it,
    and the part behaves as a near short: a vendor capacitor model instantiated twice measured
    0.09 ohm where two 100 nF in parallel should be 7.96. */
-static void subcircuit_advance_storage(Component *blk, Vector *now, Vector *prev, double dt, double end) {
+static void subcircuit_advance_storage(Component *blk, Vector *now, Vector *prev, double dt, double end, int nn) {
     Component *inner = NULL;
     int n = component_subcircuit_instance(blk, &inner);
     for (int i = 0; i < n; i++) {
         Component *comp = &inner[i];
-        if (comp->type == COMP_SUBCIRCUIT) { subcircuit_advance_storage(comp, now, prev, dt, end); continue; }
+        if (comp->type == COMP_SUBCIRCUIT) { subcircuit_advance_storage(comp, now, prev, dt, end, nn); continue; }
+        component_opamp_accept(comp, now, NULL, nn, dt);
+        if (mos_self_heating(comp)) advance_junction(comp, dt);
         if (comp->type == COMP_FUSE) advance_fuse(comp, now, comp->node_ids[0], comp->node_ids[1], dt, end);
         if (comp->type != COMP_CAPACITOR && comp->type != COMP_CAPACITOR_ELEC) continue;
         advance_capacitor(comp, now, prev, comp->node_ids[0], comp->node_ids[1], dt);
@@ -84,6 +109,7 @@ static void snapshot_companion_state(Component *comp) {
     if (!comp) return;
     comp->trap_i_solve = comp->trap_i_prev;
     comp->cap_vc_solve = comp->cap_vc;
+    comp->history_solve = comp->history;
     if (comp->type == COMP_FUSE) comp->fuse_open_solve = comp->props.fuse.blown;
     if (comp->type == COMP_DC_MOTOR) {
         comp->state_w_solve = comp->props.dc_motor.omega;
@@ -98,14 +124,16 @@ static void snapshot_companion_state(Component *comp) {
 }
 
 /* Start a block's storage elements from the operating point, nested ones included. */
-static void subcircuit_seed_state(Component *blk, Vector *solution) {
+static void subcircuit_seed_state(Component *blk, Vector *solution, int nn) {
     Component *inner = NULL;
     int n = component_subcircuit_instance(blk, &inner);
     for (int i = 0; i < n; i++) {
         Component *comp = &inner[i];
         comp->trap_i_prev = 0.0;
         comp->tline_ic_prev[0] = comp->tline_ic_prev[1] = 0.0;
-        if (comp->type == COMP_SUBCIRCUIT) { subcircuit_seed_state(comp, solution); continue; }
+        if (comp->type == COMP_SUBCIRCUIT) { subcircuit_seed_state(comp, solution, nn); continue; }
+        comp->history = comp->history_solve = (DeviceHistory){0};
+        component_opamp_accept(comp, solution, NULL, nn, 0);
         if (comp->type == COMP_CAPACITOR || comp->type == COMP_CAPACITOR_ELEC) {
             int a2 = comp->node_ids[0], b2 = comp->node_ids[1];
             comp->cap_vc = ((a2 > 0) ? vector_get(solution, a2 - 1) : 0)
@@ -463,6 +491,7 @@ void simulation_reset(Simulation *sim) {
             comp->sweep_phase = 0.0;
             comp->trap_i_prev = comp->trap_i_solve = 0.0;
             comp->cap_vc = comp->cap_vc_solve = 0.0;
+            comp->history = comp->history_solve = (DeviceHistory){0};
             comp->tline_ic_prev[0] = comp->tline_ic_prev[1] = 0.0;
             comp->sat_last_rail = comp->sat_flips = comp->slew_latch = 0;
             comp->varactor_cap = 0;
@@ -1172,7 +1201,9 @@ bool simulation_dc_analysis(Simulation *sim) {
         }
         circuit->components[i]->trap_i_prev = 0.0;
         circuit->components[i]->tline_ic_prev[0] = circuit->components[i]->tline_ic_prev[1] = 0.0;
-        subcircuit_seed_state(circuit->components[i], solution);   /* nested blocks included */
+        cc_->history = cc_->history_solve = (DeviceHistory){0};
+        component_opamp_accept(cc_, solution, circuit->node_map, circuit->num_matrix_nodes, 0);
+        subcircuit_seed_state(cc_, solution, circuit->num_matrix_nodes);
         if (circuit->components[i]->type == COMP_SPARK_GAP) circuit->components[i]->props.spark_gap.conducting = false;
         if (cc_->type == COMP_DELAY_LINE)
             cc_->props.delay_line.head = cc_->props.delay_line.count = 0;
@@ -1252,6 +1283,16 @@ static double source_time(const Simulation *sim, const Component *p, double t, d
     }
 }
 
+/* A limit chosen by Newton is local to one trial, including inside a
+   block. A latched slew direction must not survive into recovery. */
+static void reset_trial_limits(Component *c) {
+    c->sat_last_rail = c->sat_flips = c->slew_latch = 0;
+    if (c->type != COMP_SUBCIRCUIT) return;
+    Component *parts = NULL;
+    int count = component_subcircuit_instance(c, &parts);
+    for (int i = 0; i < count; ++i) reset_trial_limits(&parts[i]);
+}
+
 static Vector *simulation_solve_step(Simulation *sim, double dt) {
     Circuit *circuit = sim->circuit;
     int num_nodes = circuit->num_matrix_nodes;
@@ -1262,11 +1303,8 @@ static Vector *simulation_solve_step(Simulation *sim, double dt) {
     Vector *current_solution = vector_clone(sim->solution);
     if (!current_solution) return NULL;
 
-    for (int i = 0; i < circuit->num_components; i++) {
-        circuit->components[i]->sat_last_rail = 0;
-        circuit->components[i]->sat_flips = 0;
-        circuit->components[i]->slew_latch = 0;
-    }
+    for (int i = 0; i < circuit->num_components; i++)
+        reset_trial_limits(circuit->components[i]);
 
     int limit = MAX_ITERATIONS;
     for (int iter = 0; iter < limit; iter++) {
@@ -1557,17 +1595,46 @@ static void thermal_update_components(Circuit *circuit, double dt, double sim_ti
                so the caller refreshes them when a part like this is on the sheet. */
             case COMP_NPN_BJT:
             case COMP_PNP_BJT:
+                power = fmax(0, terminal_power(circuit, c));
+                break;
             case COMP_NMOS:
             case COMP_PMOS:
-            case COMP_CAPACITOR:
-            /* The electrolytic claims a 105 C limit in component_create and had no case here at
-               all, so the one part in the library that genuinely dies of heat - ESR heating is
-               how an electrolytic fails - could not get warm. Found by tools/thermal_wiring.py,
-               which exists for exactly this. */
-            case COMP_CAPACITOR_ELEC:
-                power = terminal_power(circuit, c);
-                if (power < 0) power = 0;      /* a storage element returning energy is not heat */
+                power = fmax(0, c->props.mosfet.op_id * c->props.mosfet.op_vds);
                 break;
+            case COMP_CAPACITOR:
+            case COMP_CAPACITOR_ELEC: {
+                bool ceramic = c->type == COMP_CAPACITOR;
+                if (ceramic ? c->props.capacitor.ideal : c->props.capacitor_elec.ideal) break;
+                double r = ceramic ? c->props.capacitor.esr : c->props.capacitor_elec.esr;
+                double leak = ceramic ? c->props.capacitor.leakage : c->props.capacitor_elec.leakage;
+                power = c->trap_i_prev * c->trap_i_prev * fmax(0, r);
+                if (ceramic) for (int j = 0; j < 3; ++j) {
+                    double v = c->history.loss_v[j], loss = c->props.capacitor.loss_r[j];
+                    if (loss > 0) power += v*v / loss;
+                }
+                Node *a = circuit_get_node(circuit, c->node_ids[0]);
+                Node *b = circuit_get_node(circuit, c->node_ids[1]);
+                if (leak > 0 && a && b) {
+                    double v = a->voltage - b->voltage;
+                    power += v*v / leak;
+                }
+                break;
+            }
+            case COMP_INDUCTOR: {
+                if (c->props.inductor.ideal) continue;
+                Node *a = circuit_get_node(circuit, c->node_ids[0]);
+                Node *b = circuit_get_node(circuit, c->node_ids[1]);
+                if (!a || !b) continue;
+                double amps = c->terminal_current[0], r = fmax(0, c->props.inductor.dcr);
+                double vm = a->voltage - b->voltage - amps*r;
+                power = amps*amps*r;
+                if (c->props.inductor.r_parallel > 0)
+                    power += vm*vm/c->props.inductor.r_parallel;
+                /* No winding power rating is specified. Report copper
+                   and core watts without imposing a generic failure limit. */
+                c->thermal.power_dissipated = power;
+                continue;
+            }
             case COMP_LED: {
                 /* Its own current, recomputed from the converged solution one function earlier,
                    times the drop across it. */
@@ -1633,7 +1700,10 @@ static void thermal_update_components(Circuit *circuit, double dt, double sim_ti
         // Use global environment temperature for ambient
         double ambient = g_environment.temperature;
 
-        if (thermal_mass > 0) {
+        bool self_heating = mos_self_heating(c);
+        if (self_heating) {
+            advance_junction(c, dt);
+        } else if (thermal_mass > 0) {
             double heat_in = power;  // Power dissipation heats up
             double heat_out = (c->thermal.temperature - ambient) / thermal_resistance;  // Cooling
             double dT = (heat_in - heat_out) * dt / thermal_mass;
@@ -1689,7 +1759,7 @@ static void thermal_update_components(Circuit *circuit, double dt, double sim_ti
            a part explicitly rated 100 W still cooked at 10 W, because it was being cooled like a
            quarter-watt part. Now a part at exactly its rating sits at exactly its limit, and the
            two ways of being overloaded agree with each other by construction. */
-        if (power_rating > 0 && power_rating < 1e11 &&
+        if (!self_heating && power_rating > 0 && power_rating < 1e11 &&
             c->thermal.max_temperature > c->thermal.ambient_temperature) {
             double r_th = (c->thermal.max_temperature - c->thermal.ambient_temperature) / power_rating;
             if (r_th > 0 && isfinite(r_th)) c->thermal.thermal_resistance = r_th;
@@ -1702,7 +1772,7 @@ static void thermal_update_components(Circuit *circuit, double dt, double sim_ti
         }
 
         // Power-based damage (exceeding rated power)
-        if (power > power_rating * c->thermal.damage_threshold) {
+        if (!self_heating && power > power_rating * c->thermal.damage_threshold) {
             double over_power = (power - power_rating) / power_rating;
             damage_rate = fmax(damage_rate, over_power * 0.5);  // Scale with overpower
         }
@@ -2017,13 +2087,6 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
 
     Circuit *circuit = sim->circuit;
 
-    /* Remember the companion state this step is about to solve with. It is read back afterwards,
-       when the terminal currents are recovered by re-stamping each device on its own - and by
-       then the accepted step has advanced trap_i_prev and cap_vc to the next step's values.
-       Taken here rather than just before the advance so that a re-stamp during the step, which
-       the step-rejection path does, sees this step's state and not the last one's. */
-    for (int i = 0; i < circuit->num_components; i++) snapshot_companion_state(circuit->components[i]);
-
     // Ensure we have a solution (run DC analysis if needed)
     if (!sim->solution) {
         if (!simulation_dc_analysis(sim)) {
@@ -2033,6 +2096,10 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
         sim->dt_target = sim->time_step;
         sim->dt_actual = sim->time_step;
     }
+
+    /* Readback and rejection re-stamp using the start of this step.
+       Snapshot after DC has seeded all storage, before the first trial. */
+    for (int i = 0; i < circuit->num_components; i++) snapshot_companion_state(circuit->components[i]);
 
     double remaining = deadline - sim->time;
     double dt = sim->time_step;
@@ -2310,7 +2377,9 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
                 advance_fuse(p, sim->solution, circuit->node_map[p->node_ids[0]],
                              circuit->node_map[p->node_ids[1]], dt, sim->time + dt);
             if (p->type == COMP_SUBCIRCUIT)
-                subcircuit_advance_storage(p, sim->solution, sim->prev_step_solution, dt, sim->time + dt);
+                subcircuit_advance_storage(p, sim->solution, sim->prev_step_solution, dt, sim->time + dt,
+                                           circuit->num_matrix_nodes);
+            component_opamp_accept(p, sim->solution, circuit->node_map, circuit->num_matrix_nodes, dt);
         }
 
         /* Delay line: record what each end launched into the cable this step. The far end

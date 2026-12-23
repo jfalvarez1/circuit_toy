@@ -812,6 +812,21 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
         else if (mos) printf(" id(%s) ig(%s)", p->label, p->label);
         else printf(" i(%s)", p->label);
     }
+    /* Heat is an endpoint measurement. Displacement current and
+       reversible energy storage are excluded from these watts. */
+    Component *losses[TRACE_COLUMNS];
+    int nl = 0;
+    if (dense) for (int i = 0; i < c->num_components && nl < TRACE_COLUMNS; ++i) {
+        Component *p = c->components[i];
+        if (!p->label[0] || p->thermal.max_temperature <= 0) continue;
+        bool mos = p->type == COMP_NMOS || p->type == COMP_PMOS;
+        if (!((mos && !p->props.mosfet.ideal && p->props.mosfet.rth > 0 && p->props.mosfet.cth > 0) ||
+              (p->type == COMP_CAPACITOR && !p->props.capacitor.ideal) ||
+              (p->type == COMP_INDUCTOR && !p->props.inductor.ideal))) continue;
+        losses[nl++] = p;
+        printf(" heat(%s)", p->label);
+        if (mos) printf(" tj(%s)", p->label);
+    }
     printf("\n");
 
     simulation_set_time_step(sim, dt);
@@ -886,6 +901,12 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
                     Component *p = branches[j];
                     if (p->type != COMP_RESISTOR) printf(" %16.11g", pin1[j]);
                     printf(" %16.11g", pin0[j]);
+                }
+                for (int j = 0; j < nl; ++j) {
+                    Component *p = losses[j];
+                    printf(" %16.11g", p->thermal.power_dissipated);
+                    if (p->type == COMP_NMOS || p->type == COMP_PMOS)
+                        printf(" %16.11g", p->thermal.temperature);
                 }
                 printf("\n");
                 if (internal) {

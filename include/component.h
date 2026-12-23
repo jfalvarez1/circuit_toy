@@ -90,6 +90,7 @@ typedef union {
         bool neutral_plates;    // Start isolated conductor at zero net charge
         bool trapezoidal;       // Optional lossless integration for high-Q networks
         bool smooth_bias;       // Rounded knee, with the same half-capacitance voltage
+        double loss_r[3], loss_hz[3]; // Series dielectric relaxation sections (R || C)
     } capacitor;
 
     // Electrolytic Capacitor
@@ -107,12 +108,13 @@ typedef union {
         double inductance;      // Inductance (H)
         double current;         // Current (state variable)
         double dcr;             // DC resistance (Ohm), default: 0.1
-        double r_parallel;      // Parallel resistance for core losses (Ohm), default: 1e6
+        double reserved;        // Legacy files stored an unused 1 Mohm placeholder here
         double i_sat;           // A at 30% loss of incremental L, zero disables saturation
         bool ideal;             // Ideal mode (no DCR, no saturation)
         bool zero_start;        // Force I(0) = 0 when precharging an LC tank
         bool trapezoidal;       // Same integration rule as the tank capacitor
         double sat_floor;       // Fraction of L0 in deep saturation, 0 selects the generic curve
+        double r_parallel;      // Core loss resistance behind DCR (ohm), zero disables
     } inductor;
 
     // Standard Diode
@@ -254,6 +256,7 @@ typedef union {
         double cds0, vds;       // Zero-bias Cds (F) and drain voltage scale (V)
         double rd, rd_tc;       // Series drain resistance (ohm), temperature coefficient (1/K)
         double body_rs, body_tt; // Body diode series resistance (ohm) and transit time (s)
+        double rth, cth;        // Junction to ambient (K/W, J/K), both positive for self heating
     } mosfet;
     /* Quartz crystal: the motional arm (Ls, Cs, Rs in series - the mechanical resonance seen
        electrically) in parallel with Cp, the capacitance of the plates and the holder. The
@@ -290,6 +293,7 @@ typedef union {
         double weak_sink;        // Low-rail pull-down current (A), zero disables
         double i_bias_85, i_bias_125; // Optional high temperature bias magnitudes (A)
         double i_short_1v8;      // Low voltage point for a 1.8 to 5.5 V current fit
+        double recovery;         // Maximum rail overload storage time (s)
     } opamp;
     // Waveform generators
     struct {
@@ -907,6 +911,12 @@ typedef union {
 #define MAX_CAPACITANCE 1e6
 #define MAX_INDUCTANCE  1e6
 
+typedef union {
+    double loss_v[3];  // Voltage on each dielectric relaxation section
+    double rise;       // MOS junction temperature above ambient (K)
+    double hold;       // Remaining op-amp overload delay (s)
+} DeviceHistory;
+
 typedef struct Component {
     int id;
     ComponentType type;
@@ -935,6 +945,7 @@ typedef struct Component {
        On the Pierce oscillator that gap was 6.8 uA. Read these instead when g_stamp_read_only. */
     double trap_i_solve;
     double cap_vc_solve;
+    DeviceHistory history, history_solve;
     /* the same idea for parts whose state lives in their props - a motor's speed and armature
        current, a relay's coil current */
     double state_w_solve;
@@ -1097,9 +1108,12 @@ typedef struct {
     double Geq;      // C / (theta dt): the ideal capacitor part alone
     double K;        // (1 - theta) / theta, 0 at the operating point
     double vc;       // internal capacitor voltage at the trial terminal voltage
+    double loss_e[3], loss_r[3]; // Section voltage = E + R * branch current
 } CapCompanion;
 
 double component_incremental_capacitance(const Component *comp, double bias);
+double component_incremental_inductance(const Component *comp, double current);
+void component_opamp_accept(Component *comp, const Vector *solution, const int *map, int nn, double dt);
 // v_prev and v_trial are the previous and trial terminal voltages, including series drops.
 CapCompanion component_cap_companion(const Component *comp, double dt, bool trans, double v_prev, double v_trial);
 double spark_gap_breakdown(const Component *comp);     // Volts, from props.spark_gap.gap_mm

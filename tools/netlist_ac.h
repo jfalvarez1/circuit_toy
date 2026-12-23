@@ -1,6 +1,6 @@
 /* Small-signal measurements for the netlist runner. Linearize at the DC
-   solution, including BJT storage on the internal side of RB. Restrict this
-   to stamps that are affine in 1/dt. Switches and delay lines need other
+   solution, including BJT storage on the internal side of RB. Use explicit
+   phasors for non-affine impedances. Switches and delay lines need other
    models. Keep the time-domain --netlist-bode for large-signal experiments. */
 static bool ac_supported(const Component *p) {
     switch (p->type) {
@@ -23,12 +23,30 @@ static bool capacitor_admittance(const Component *p, double omega, double *re, d
     double cap = component_incremental_capacitance(p, p->cap_vc);
     double r = fmax(0, p->props.capacitor.esr);
     double x = omega * fmax(0, p->props.capacitor.esl) - 1/(omega * cap);
+    for (int j = 0; j < 3; ++j) {
+        double loss = p->props.capacitor.loss_r[j], hz = p->props.capacitor.loss_hz[j];
+        if (!(loss > 0 && hz > 0)) continue;
+        double t = omega / (2*M_PI*hz);
+        r += loss / (1 + t*t);
+        x -= loss / (t + 1/t);
+    }
     double z = hypot(r, x);
     if (!(z > 0)) return false;
     *re = (r/z)/z;
     *im = -(x/z)/z;
     if (p->props.capacitor.leakage > 0) *re += 1/p->props.capacitor.leakage;
     return true;
+}
+
+static void winding_impedance(const Component *p, double current, double omega, double *r, double *x) {
+    double rp = p->props.inductor.ideal ? 0 : p->props.inductor.r_parallel;
+    *r = p->props.inductor.ideal ? 0 : fmax(0, p->props.inductor.dcr);
+    *x = omega * component_incremental_inductance(p, current);
+    if (rp > 0) {
+        double z = hypot(rp, *x);
+        *r += rp * (*x/z) * (*x/z);
+        *x *= (rp/z) * (rp/z);
+    }
 }
 
 static Vector *ac_point(Simulation *sim, double hz, int noise_node) {
@@ -65,14 +83,20 @@ static Vector *ac_point(Simulation *sim, double hz, int noise_node) {
             }
             continue;
         }
-        if (p->type == COMP_CRYSTAL) {
+        if (p->type == COMP_CRYSTAL || p->type == COMP_INDUCTOR) {
             /* The series arm has both omega and 1/omega terms. Stamp
                its exact phasor impedance instead of differencing time
                steps. The ordinary AC block below reads B = dynamic - G. */
             int port[] = {c->node_map[p->node_ids[0]]-1, c->node_map[p->node_ids[1]]-1};
             int branch = nn + p->voltage_var_idx;
-            double r = p->props.crystal.ideal ? 0 : p->props.crystal.rs;
-            double x = omega*p->props.crystal.ls - 1/(omega*p->props.crystal.cs);
+            double r, x, cp = 0;
+            if (p->type == COMP_INDUCTOR) {
+                winding_impedance(p, vector_get(sim->solution, branch), omega, &r, &x);
+            } else {
+                r = p->props.crystal.ideal ? 0 : p->props.crystal.rs;
+                x = omega*p->props.crystal.ls - 1/(omega*p->props.crystal.cs);
+                cp = p->props.crystal.cp;
+            }
             matrix_add(g, branch, branch, -r);
             matrix_add(dynamic, branch, branch, -r-x);
             for (int k = 0; k < 2; k++) {
@@ -83,8 +107,8 @@ static Vector *ac_point(Simulation *sim, double hz, int noise_node) {
                 matrix_add(g, branch, node, sign);
                 matrix_add(dynamic, node, branch, sign);
                 matrix_add(dynamic, branch, node, sign);
-                matrix_add(dynamic, node, node, omega * p->props.crystal.cp);
-                if (other >= 0) matrix_add(dynamic, node, other, -omega * p->props.crystal.cp);
+                matrix_add(dynamic, node, node, omega * cp);
+                if (other >= 0) matrix_add(dynamic, node, other, -omega * cp);
             }
             continue;
         }
@@ -92,7 +116,6 @@ static Vector *ac_point(Simulation *sim, double hz, int noise_node) {
            1/(theta*dt) to omega. The reactive block is the difference. */
         double theta = 1;
         if (p->type == COMP_CAPACITOR) theta = p->props.capacitor.trapezoidal ? 0.5 : 0.6;
-        if (p->type == COMP_INDUCTOR) theta = p->props.inductor.trapezoidal ? 0.5 : 0.6;
         component_stamp(p, g, scratch, c->node_map, nn, 0, sim->solution, 1e30);
         /* The small-signal pole is linear. A full-scale slew limit does
            not belong in its Jacobian. Stamp a copy to leave state intact. */
@@ -100,6 +123,7 @@ static Vector *ac_point(Simulation *sim, double hz, int noise_node) {
         if (p->type == COMP_OPAMP && !p->props.opamp.ideal) {
             small = *p;
             small.props.opamp.slew_rate = 0;
+            small.history.hold = 0;
             small.props.opamp.trapezoidal = false;  /* extract tau via 1/dt = omega */
             small.slew_latch = 0;
             p = &small;
@@ -159,7 +183,9 @@ static double passive_noise(Simulation *sim, Vector *v, double hz) {
             /* Winding voltage noise enters the series branch equation. */
             int j = c->num_matrix_nodes + p->voltage_var_idx;
             double re = vector_get(v,j), im = vector_get(v,n+j);
-            variance += (re*re + im*im) * fmax(0, p->props.inductor.dcr);
+            double resistance, reactance;
+            winding_impedance(p, vector_get(sim->solution,j), 2*M_PI*hz, &resistance, &reactance);
+            variance += (re*re + im*im) * resistance;
             continue;
         }
         double conductance;

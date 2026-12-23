@@ -167,6 +167,8 @@ def analysis_tests(exe, path):
         w = 2*math.pi*hz
         zc = 1/(1/200 + 1/(.05+1j*(w*2e-9-1/(w*1e-6))))
         for part, z in [("C1 out 0 1u ESR=.05 ESL=2n RPAR=200", zc),
+                        ("C1 out 0 1u RLOSS=5 FLOSS=10k", 1/(1j*w*1e-6)+5/(1+1j*hz/1e4)),
+                        ("L1 out 0 10u DCR=.43 RCORE=20", .43+1/(.05+1/(1j*w*10e-6))),
                         ("L1 out 0 10u DCR=.43 ISAT=1.5", .43+1j*w*10e-6)]:
             noise = run(part + "\n", "noise", "out", str(hz))
             n = re.search(r"^NOISE \S+ out (\S+)", noise, re.M)
@@ -295,7 +297,7 @@ def analysis_tests(exe, path):
     # must equal the full change of charge, including a zero crossing.
     for mode, q in [("", 4*math.log(3)),
                     (" BIAS=SMOOTH", .8 + 3.6*math.sqrt(.8)*math.atan(2/math.sqrt(.8)))]:
-        for loss in ("", " ESR=50m ESL=10n"):
+        for loss in ("", " ESR=50m ESL=10n", " RLOSS=2 FLOSS=10k ESR=.1 ESL=10n"):
             cap = (".option fixed_step\nVs out 0 PWL(0 -4 100u -4 101u 4 1m 4)\n"
                    f"C1 out 0 1u VHALF=2{mode}{loss}\n")
             amps = trace(cap, ".002", "50", "i(Vs)")
@@ -321,7 +323,39 @@ def analysis_tests(exe, path):
         check(f"XAL1080 biased winding {amps}", abs(z.real-.0107) < 1e-6
               and abs(z.imag/(2*math.pi)-relative) < .01)
     soft = "V1 in 0 DC 5.8 AC 1\nR1 in out 1k\nC1 out 0 X5R_soft\n"
-    check("soft X5R preset", abs(ac(run(soft, "ac", str(1/(2*math.pi*.0041)))) - (.5-.5j)) < 2e-5)
+    # The 100 Mohm leakage resistor draws DC through the 1 kohm feed.
+    bias = 5.8/(1+1000/1e8)
+    incremental = 8.2e-6 * (.1+.9/(1+(bias/5.8)**2/.8))
+    for hz in (1/(2*math.pi*.0041), 1e3, 1e5, 1e6):
+        w = 2*math.pi*hz
+        z = .0026 + 1j*(w*.7e-9-1/(w*incremental))
+        z += sum(r/(1+1j*hz/pole) for r, pole in ((.282, 960), (.04, 4300), (.009, 43000)))
+        expected = 1/(1+1000*(1e-8+1/z))
+        check(f"biased X5R dispersion {hz}", abs(ac(run(soft, "ac", str(hz))) - expected) < 1e-7)
+    for amps in (-1.5, 0, 1.5):
+        coil = f"I1 0 out DC {amps} AC 1\nL1 out 0 10u DCR=.43 RCORE=4 ISAT=1.5\n"
+        xl = 2*math.pi*(.7 if amps else 1)
+        expected = .43 + 1/(.25+1/(1j*xl))
+        check(f"biased core {amps}", abs(ac(run(coil, "ac", "100000"))-expected) < 1e-6)
+    # The branch behind the DCR sees (2 + .43) || 4 ohms when the
+    # source is shorted. Check its decay and the two resistive losses.
+    pulse = "Vin in 0 PULSE(0 1 1u 10n 10n 25u 40u)\nRin in out 2\n"
+    winding = pulse + "L1 out 0 10u DCR=.43 RCORE=4\n"
+    y = trace(winding, "20e-6", "100", "out")
+    loss = trace(winding, "20e-6", "100", "heat(L1)")
+    vm = 4/6.43 * math.exp(-3.995e-6/(10e-6*(1/2.43+1/4)))
+    current = (1-vm)/2.43
+    check("magnetic decay and heat", len(y) == len(loss) == 4000 and
+          abs(y[999] - (vm+.43*current)) < 1e-4 and
+          abs(loss[999] - (vm*vm/4+.43*current*current)) < 1e-4)
+    cap = pulse + "C1 out 0 1u ESR=.1 RLOSS=3 FLOSS=53051.6477\n"
+    network = pulse + "R2 out x .1\nR3 x y 3\nC2 x y 1u\nC3 y 0 1u\n"
+    y = trace(cap, "20e-6", "100", "out")
+    expanded = trace(network, "20e-6", "100", "out")
+    check("dielectric transient", len(y) == len(expanded) == 4000 and
+          max(abs(a-b) for a, b in zip(y, expanded)) < .001)
+    loss = trace(pulse+"C1 out 0 1u ESR=0\n", "20e-6", "100", "heat(C1)")
+    check("charging energy is reversible", len(loss) == 4000 and max(map(abs, loss)) == 0)
     coil = (".option fixed_step\nI1 0 out PULSE(-2 2 100u 1u 1u 4m 10m)\n"
             "L1 out 0 10u ISAT=1\n")
     volts_l = trace(coil, ".002", "50", "out")
@@ -422,6 +456,47 @@ def analysis_tests(exe, path):
         # zero bias must release exactly the charge that went in.
         check(f"{kind} nonlinear Miller charge", len(ig) == 2000 and
               abs(sum(ig[:750])*20e-12 + sign*896e-12) < 1e-15 and abs(sum(ig)*20e-12) < 1e-15)
+
+    # Start at either rail. At 5 us, one microsecond of 0.5 V/us
+    # slewing remains after the 2 us overload hold. Include output load.
+    for sign in (-1, 1):
+        amp = (f"V1 p 0 PULSE({sign} {-sign} 2u 1n 1n 30u 50u)\n"
+               "X1 p 0 out REAL_OPAMP TREC=2u ROUT=100\nR1 out 0 900\n")
+        y = trace(amp, "10e-6", "100", "out")
+        check(f"loaded overload release {sign}", len(y) == 4000 and
+              abs(y[1199] - sign*12.15) < .001 and abs(y[1999] - sign*11.7) < .002)
+    for opt, delta in [("", 0), (" TREC=0", .3)]:
+        amp = ("V1 p 0 PULSE(2 0 2u 1n 1n 30u 50u)\nV2 m 0 1\n"
+               f"X1 p m out LM358{opt}\nR1 out 0 10k\n")
+        y = trace(amp, "10e-6", "100", "out")
+        check("LM358 storage"+opt, len(y) == 4000 and
+              abs(y[1199] - (3.64-delta)/1.0075) < .002 and
+              abs(y[1999] - (3.34-2*delta)/1.0075) < .002)
+    # DC bias starts at ambient. Equilibrium satisfies rise = Rth * P.
+    # During the off interval the initial temperature excess decays
+    # exponentially even though the transistor conducts no current.
+    for kind, sign in (("NMOS", 1), ("PMOS", -1)):
+        hot = (f"Vd d 0 PULSE({sign} 0 100u 10n 10n 200u 400u)\nVg g 0 {4*sign}\n"
+               f"M1 d g 0 {kind} W=1u L=1u KP=.25 VTO=1 LAMBDA=0 RTH=100 CTH=100n\n")
+        tj = trace(hot, "150e-6", "150", "tj(M1)")
+        amps = trace(hot, "150e-6", "150", "i(Vd)")
+        check(f"{kind} feedback", len(tj) == len(amps) == 6000 and
+              abs(amps[0] + sign*.625) < 1e-5 and
+              abs(tj[3998]-25+100*sign*amps[3998]) < .01 and 75 < tj[3998] < 78 and
+              abs(tj[4399]-25-(tj[3998]-25)/math.e) < .04)
+        cold = trace(".option electrical_only\n"+hot, "150e-6", "150", "i(Vd)")
+        check(f"{kind} fixed ambient", len(cold) == 6000 and abs(cold[3998]+sign*.625) < 1e-5)
+    gate = ("Vg g 0 PULSE(0 5 2u 100n 100n 3u 8u)\nVd d 0 0\n"
+            "M1 d g 0 NMOS CGS=50n CGD=2n RTH=50 CTH=10n\n")
+    temp = trace(gate, "10e-6", "100", "tj(M1)")
+    check("gate charge alone produces no heat", len(temp) == 4000 and max(temp) == min(temp) == 25)
+    for part, sign, current in [("IRF540N", 1, 3), ("IRLZ44N", 1, 4), ("IRF9540N", -1, 2)]:
+        bias = f"Vg g 0 {10*sign}\nI1 0 d {current*sign}\nM1 d g 0 {part}\n"
+        drain = trace(bias, "18", "60", "d")
+        tj = trace(bias, "18", "60", "tj(M1)")
+        check(f"{part} self-heating", len(drain) == len(tj) == 2400 and
+              sign*drain[-1] > 1.05*sign*drain[0] > 0 and
+              abs(tj[-1]-25-62*current*sign*drain[-1]) < .5)
 
     # A current-limited follower must leave regulation under heavy
     # load and return to unity gain at a lighter operating point.
@@ -642,6 +717,15 @@ def cli_test(exe):
         ("explicit zero charge", "C1 n 0 10u IC=0\nI1 n 0 DC 1m\n", True),
         ("zero charge with ESR", "C1 n 0 10u ESR=5m IC=0 VHALF=2\nI1 n 0 DC 1m\n", True),
         ("invalid saturation", "L1 n 0 1m ISAT=-1\n", False),
+        ("invalid core", "L1 n 0 1m RCORE=0\n", False),
+        ("incomplete loss", "C1 n 0 1u RLOSS=1\n", False),
+        ("invalid pole", "C1 n 0 1u RLOSS=1 FLOSS=-1\n", False),
+        ("duplicate pole", "C1 n 0 1u RLOSS=1 FLOSS=10k FLOSS=20k\n", False),
+        ("missing heat capacity", "M1 d g 0 NMOS RTH=80\n", False),
+        ("zero thermal resistance", "M1 d g 0 IRF540N RTH=0 CTH=.1\n", False),
+        ("duplicate heat capacity", "M1 d g 0 PMOS RTH=2 CTH=1 CTH=2\n", False),
+        ("negative recovery", "X1 in out out REAL_OPAMP TREC=-5u\n", False),
+        ("duplicate recovery", "X1 in out out REAL_OPAMP TREC=1u TREC=2u\n", False),
         ("invalid half bias", "C1 n 0 1u VHALF=nan\n", False),
         ("incomplete bias curve", "C1 n 0 1u BIAS=SMOOTH\n", False),
         ("conflicting ESR", "C1 n 0 1u RSER=1 ESR=2\n", False),

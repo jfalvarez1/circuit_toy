@@ -345,6 +345,7 @@ static bool nl_passive(Component *p, char **tok, int nt) {
         }
     }
     double value, series = -1, esl = -1, leak = -1, half = -1, sat = -1;
+    double loss = -1, pole = -1, core = -1;
     bool ic = false, smooth = false;
     if (nt < 4 || nt % 2 || !nl_value(tok[3], &value) || !isfinite(value) || value <= 0)
         return false;
@@ -369,22 +370,29 @@ static bool nl_passive(Component *p, char **tok, int nt) {
         else if (cap && (!_stricmp(key, "ESL") || !_stricmp(key, "LSER"))) field = &esl;
         else if (cap && !_stricmp(key, "RPAR") && value > 0) field = &leak;
         else if (cap && !_stricmp(key, "VHALF")) field = &half;
+        else if (cap && !_stricmp(key, "RLOSS") && value > 0) field = &loss;
+        else if (cap && !_stricmp(key, "FLOSS") && value > 0) field = &pole;
+        else if (!cap && !_stricmp(key, "RCORE") && value > 0) field = &core;
         else if (!cap && !_stricmp(key, "ISAT")) field = &sat;
         if (!field || *field >= 0) return false;
         *field = value;
     }
     if (smooth && !(half > 0)) return false;
-    if (cap && (series >= 0 || esl >= 0 || leak >= 0 || half >= 0)) {
+    if ((loss > 0) != (pole > 0)) return false;
+    if (cap && (series >= 0 || esl >= 0 || leak >= 0 || half >= 0 || loss > 0)) {
         p->props.capacitor.ideal = false;
         p->props.capacitor.esr = fmax(0, series);
         p->props.capacitor.esl = fmax(0, esl);
         p->props.capacitor.leakage = fmax(0, leak);
         p->props.capacitor.v_half = fmax(0, half);
         p->props.capacitor.smooth_bias = smooth;
-    } else if (!cap && (series >= 0 || sat >= 0)) {
+        p->props.capacitor.loss_r[0] = fmax(0, loss);
+        p->props.capacitor.loss_hz[0] = fmax(0, pole);
+    } else if (!cap && (series >= 0 || sat >= 0 || core > 0)) {
         p->props.inductor.ideal = false;
         p->props.inductor.dcr = fmax(0, series);
         p->props.inductor.i_sat = fmax(0, sat);
+        p->props.inductor.r_parallel = fmax(0, core);
     }
     return true;
 }
@@ -483,7 +491,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         bool open_drain = false, power_switch = false;
         int amp_part = -1;
         double param = 0, gain = 0, xtal[4] = {0};
-        double rout = -1, isource = -1, isink = -1;
+        double rout = -1, isource = -1, isink = -1, recovery = -1;
         switch (kind) {
             case 'R': ty = COMP_RESISTOR;  nnodes = 2; break;
             case 'C': ty = COMP_CAPACITOR; nnodes = 2; break;
@@ -535,10 +543,9 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                     nl_value(tok[6], &gain) && isfinite(gain)) {
                     ty = COMP_VCO; nnodes = 3; break;
                 }
-                /* VS selects the single-supply MCP6001 operating range. */
-                if (nt == 5 || (nt == 7 && !_stricmp(tok[4], "MCP6001") &&
-                    !_stricmp(tok[5], "VS") && nl_value(tok[6], &param) &&
-                    param >= 1.8 && param <= 5.5)) {
+                /* A named amplifier can override its overload delay.
+                   VS selects the single-supply MCP6001 operating range. */
+                if (nt == 5 || nt == 7 || nt == 9) {
                     for (int j = 0; j < component_part_count(); ++j) {
                         const PartModel *m = component_part_at(j);
                         if (m->type == COMP_OPAMP && !_stricmp(tok[4], m->part)) {
@@ -546,17 +553,27 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                             break;
                         }
                     }
-                    if (amp_part >= 0) { ty = COMP_OPAMP; nnodes = 3; break; }
+                    if (amp_part >= 0) {
+                        if (nt >= 7 && !_stricmp(tok[nt-2], "TREC") &&
+                            nl_value(tok[nt-1], &recovery) && isfinite(recovery) && recovery >= 0)
+                            nt -= 2;
+                        if (nt == 5 || (nt == 7 && !_stricmp(tok[4], "MCP6001") &&
+                            !_stricmp(tok[5], "VS") && nl_value(tok[6], &param) &&
+                            param >= 1.8 && param <= 5.5)) {
+                            ty = COMP_OPAMP; nnodes = 3; break;
+                        }
+                    }
                 }
                 if (nt >= 7 && !_stricmp(tok[4], "REAL_OPAMP")) {
                     bool valid = true;
                     while (valid && nt >= 7) {
                         const char *key = tok[nt-2];
                         double *field = !_stricmp(key, "ROUT") ? &rout : !_stricmp(key, "ISOURCE") ? &isource :
-                                        !_stricmp(key, "ISINK") ? &isink : NULL;
+                                        !_stricmp(key, "ISINK") ? &isink :
+                                        !_stricmp(key, "TREC") ? &recovery : NULL;
                         if (!field) break;
                         valid = *field < 0 && nl_value(tok[nt-1], field) && isfinite(*field) &&
-                                (*field > 0 || (field == &rout && *field == 0));
+                                (*field > 0 || ((field == &rout || field == &recovery) && *field == 0));
                         nt -= 2;
                     }
                     if (!valid || (rout == 0 && (isource > 0 || isink > 0))) {
@@ -766,6 +783,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         } else if (ty == COMP_OPAMP && amp_part >= 0) {
             component_apply_part_idx(p, amp_part);
             if (nt == 7) p->props.opamp.vmax = param;
+            if (recovery >= 0) p->props.opamp.recovery = recovery;
         } else if (ty == COMP_OPAMP && !_stricmp(tok[4], "REAL_OPAMP")) {
             p->props.opamp.ideal = false;
             if (param > 0) p->props.opamp.gbw = param;
@@ -773,6 +791,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
             if (rout >= 0) p->props.opamp.r_out = rout;
             if (isource > 0) p->props.opamp.i_source = isource;
             if (isink > 0) p->props.opamp.i_sink = isink;
+            if (recovery >= 0) p->props.opamp.recovery = recovery;
         } else if (ty == COMP_OPAMP && !_stricmp(tok[4], "OPAMP_5V")) {
             p->props.opamp.vmin = 0;
             p->props.opamp.vmax = 5;
@@ -996,9 +1015,16 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                 bool bad_geom = false;
                 bool saw_cgs = false, saw_cgd = false, saw_cds = false, geometric_caps = false;
                 bool saw_cgd0 = false, saw_vgd = false, saw_cds0 = false, saw_vds = false;
+                double rth = 0, cth = 0;
                 for (int t = 1 + nnodes; t < nt; t++) {
                     const char *a = tok[t];
                     if (!a || !a[0]) continue;
+                    if (!_stricmp(a, "RTH") || !_stricmp(a, "CTH")) {
+                        double *field = !_stricmp(a, "RTH") ? &rth : &cth;
+                        if (*field || ++t >= nt || !nl_value(tok[t], field) ||
+                            !isfinite(*field) || *field <= 0) { bad_geom = true; break; }
+                        continue;
+                    }
                     if (!_stricmp(a, "GATECAPS")) {
                         if (++t >= nt || _stricmp(tok[t], "EXTERNAL")) { bad_geom = true; break; }
                         p->props.mosfet.external_gate_caps = true;
@@ -1072,6 +1098,12 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                 /* A lumped gate needs both branches. Never add the oxide
                    model on top of measured terminal capacitances. */
                 if (saw_cgs != saw_cgd || (saw_cgs && geometric_caps)) bad_geom = true;
+                if ((rth > 0) != (cth > 0)) bad_geom = true;
+                if (rth > 0 && cth > 0) {
+                    p->props.mosfet.rth = rth;
+                    p->props.mosfet.cth = cth;
+                    p->props.mosfet.ideal = false;
+                }
                 if (saw_cgs || geometric_caps) p->props.mosfet.fixed_gate_caps = saw_cgs;
                 /* A user-specified constant replaces the entire fitted
                    branch, including when the constant is zero. */
