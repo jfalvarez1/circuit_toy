@@ -2221,6 +2221,20 @@ void app_update(App *app) {
         Uint64 t0 = SDL_GetPerformanceCounter(), budget = SDL_GetPerformanceFrequency() * 12 / 1000;
         bool scripted = app->cli_shot_path[0] || app->cli_record_dir[0];
         if (scripted && target > 20000) target = 20000;   /* deterministic, and it terminates */
+        /* Move the observation point through successive bursts. Sampling
+           only the last step can freeze a 60 Hz sine at 60 fps. Never
+           request extra integration steps or follow every HF transition. */
+        bool show_flow = app->render->show_current;
+        long span = app->flow_frame_steps;
+        if (span < 1 || span > target) span = target;
+        /* Where the thermal model already recovers every current, sample
+           both halves of a burst. This catches narrow rectifier pulses
+           without re-stamping a device. Otherwise use one interior step. */
+        bool pair = span >= 16 && app->simulation->step_has_currents;
+        long sample = flow_sample_step(&app->flow_phase, pair ? span/2 : span);
+        double display_dt = scripted ? 1.0/60.0 : delta_time;
+        long sampled = 0;
+        double observed = 0;
         long done = 0;
         for (long i = 0; i < target; i++) {
             if (!simulation_step(app->simulation)) {
@@ -2229,6 +2243,15 @@ void app_update(App *app) {
                 break;
             }
             done++;
+            if (show_flow && done == sample && done < target) {
+                if (!app->simulation->step_has_currents) simulation_compute_terminal_currents(app->simulation);
+                circuit_update_wire_currents(app->circuit);
+                double interval = pair ? display_dt*.5 : display_dt;
+                circuit_observe_flow(app->circuit, interval);
+                observed += interval;
+                sampled = done;
+                if (pair && sample <= span/2) sample += span/2;
+            }
             // A whole burst can enter and leave the recorder between two draws.
             // Yield as soon as the renderer can capture the first complete sweep.
             if (app->ui.trigger_mode == TRIG_SINGLE && !app->ui.triggered &&
@@ -2249,8 +2272,16 @@ void app_update(App *app) {
             if (!scripted && (done & 63) == 0 && SDL_GetPerformanceCounter() - t0 > budget) break;
         }
         app->sim_realtime_ratio = (target > 0) ? (double)done / (double)target : 1.0;
-        // Refresh terminal currents and wire flows once per frame for the animation
-        simulation_update_flow_display(app->simulation);
+        app->flow_frame_steps = done;
+        /* Preserve instantaneous readings for inspectors and probes even
+           with the overlay off. The wire graph is display-only. */
+        if (done != sampled) {
+            if (!app->simulation->step_has_currents) simulation_compute_terminal_currents(app->simulation);
+            if (show_flow) {
+                circuit_update_wire_currents(app->circuit);
+                circuit_observe_flow(app->circuit, display_dt-observed);
+            }
+        }
 
     }
 

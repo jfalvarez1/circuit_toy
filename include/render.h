@@ -109,12 +109,8 @@ extern float g_ui_scale_override;
 extern float g_render_line_weight;
 float render_ui_scale(int device_h);
 
-/* Where an element's flow dots sit this frame, as a fraction of its length from its first
-   terminal to its second. `drift` is flow_drift() of whatever was watched at the step rate: 1
-   marches, 0 swings, between the two does both. Advances `fs` by `dt` seconds; `clock` drives
-   the swing. Exposed so --flowdir-test can assert it over a direct current and an alternating
-   one without a window. */
-float render_flow_offset(FlowState *fs, double drift, double current, double dt, double clock);
+/* Travel in dot spacings. Rapid reversals use stationary paired arrows. */
+float render_flow_offset(FlowState *fs, double current, double dt);
 void render_wire(RenderContext *ctx, Wire *wire, Circuit *circuit);
 void render_node(RenderContext *ctx, Node *node, bool show_voltage);
 void render_probe(RenderContext *ctx, Circuit *circuit, Probe *probe, int index);

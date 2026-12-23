@@ -4699,6 +4699,33 @@ static int gallery_test(void) {
 
 static int flow_test(void) {
     int fails = 0, total = 0;
+    /* Both ground wires stay at zero volts. They carry the same AC as
+       the series elements. Split one return into two parallel paths
+       to exercise both the tree and loop solutions. */
+    {
+        Circuit *c = circuit_create();
+        Component *r;
+        pt_build_series(c, COMP_RESISTOR, 1, 1000, 500, &r, NULL);
+        r->props.resistor.resistance = 500;
+        circuit_add_wire(c, c->wires[3].end_node_id, c->wires[3].start_node_id);
+        Simulation *sim = simulation_create(c);
+        sim->time_step = .000125;
+        simulation_start(sim);
+        bool ok = true;
+        for (int j = 0; j < 40 && ok; j++) {
+            ok = simulation_step(sim);
+            simulation_update_flow_display(sim);
+            circuit_observe_flow(c, 1.0/60);
+            double i = r->terminal_current[0];
+            ok = ok && fabs(c->wires[2].current+i) < 1e-9 &&
+                 fabs(2*c->wires[3].current-i) < 1e-9 && fabs(2*c->wires[4].current+i) < 1e-9;
+        }
+        ok = ok && r->flow.fast_remaining > 0;
+        for (int i = 0; i < c->num_wires; i++) ok = ok && c->wires[i].flow.fast_remaining > 0;
+        if (!ok) { printf("[FAIL] AC return and parallel wire flow\n"); fails++; }
+        simulation_free(sim);
+        circuit_free(c);
+    }
     for (int t = CIRCUIT_NONE + 1; t < CIRCUIT_TYPE_COUNT; t++) {
         if (shard_skip(t)) continue;
         const CircuitTemplateInfo *ti = circuit_template_get_info((CircuitTemplateType)t);

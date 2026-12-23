@@ -470,7 +470,6 @@ void simulation_reset(Simulation *sim) {
         }
         for (int i = 0; i < sim->circuit->num_nodes; i++) {
             sim->circuit->nodes[i].voltage = 0;
-            sim->circuit->nodes[i].flow = (FlowState){0};
         }
         for (int i = 0; i < sim->circuit->num_probes; i++) {
             sim->circuit->probes[i].voltage = 0;
@@ -2554,18 +2553,18 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
     /* The parts whose dissipation can only come from a terminal current - transistors,
        MOSFETs, electrolytics, diodes - need those currents to be current. They are otherwise
        only recovered when the flow display asks, which in a headless run is never and in the app
-       is once a frame rather than once a step. Only paid for when such a part is on the sheet. */
+       is sampled at display rate. Only paid for when such a part is on the sheet. */
+    sim->step_has_currents = false;
     for (int i = 0; i < circuit->num_components; i++) {
         Component *tc = circuit->components[i];
         if (!tc || tc->thermal.max_temperature <= 0) continue;
         if (tc->type == COMP_RESISTOR || tc->type == COMP_LAMP || tc->type == COMP_LED) continue;
         simulation_compute_terminal_currents(sim);
+        sim->step_has_currents = true;
         break;
     }
 
-    /* Every step, so the flow display can tell alternating current from direct without sampling
-       at the frame rate and aliasing mains to a constant. Node voltages only - cheap. */
-    circuit_observe_flow(circuit, dt);
+    circuit_accumulate_meters(circuit, dt);
 
     // Update thermal state for all components (magic smoke simulation)
     thermal_update_components(circuit, dt, sim->time);

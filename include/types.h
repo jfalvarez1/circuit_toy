@@ -436,27 +436,52 @@ typedef struct {
     uint8_t r, g, b, a;
 } Color;
 
-/* Where an element's current-flow dots have got to, and what kind of current it is carrying.
- *
- * Display state only - never saved, never read by the solver. `march` is how far along the dots
- * have travelled; `mean` and `ms` are a running mean and mean-square of the signed current,
- * which is what separates a current that goes somewhere from one that goes back and forth. See
- * render_flow_offset. */
+/* Display time, independent of the integration step. Sample signed branch
+   current inside the frame so a periodic signal cannot lock to the draw clock. */
 typedef struct {
-    float march;
-    float mean;
-    float ms;
+    float march, mean, ms;
+    float since_flip, fast_remaining, quiet;
+    int sign;
+    bool seen_flip;
 } FlowState;
 
-/* Fold one sample into the running statistics. About a third of a second of memory: long enough
-   to average fifteen cycles of mains, short enough that switching a supply on reads as motion
-   rather than a slow fade. */
+/* Use a different substep each frame, independently of the simulation
+   RNG. A constant phase increment aliases some kHz signals to a slow beat. */
+static inline long flow_sample_step(unsigned int *phase, long steps) {
+    *phase = *phase * 1664525u + 1013904223u;
+    /* The low three bits visit all eight bins once per eight frames.
+       Jitter within each bin to catch narrow conduction intervals. */
+    double fraction = ((*phase & 7u) + *phase / 4294967296.0) / 8;
+    return 1 + (long)(steps * fraction);
+}
+
 static inline void flow_observe(FlowState *fs, double x, double dt) {
-    if (!fs || !(dt > 0)) return;
-    if (dt > 0.05) dt = 0.05;
-    double k = dt / (0.30 + dt);
-    fs->mean = (float)(fs->mean + k * (x - fs->mean));
-    fs->ms   = (float)(fs->ms   + k * (x * x - fs->ms));
+    /* With zero elapsed time, check the sign at the final step without
+       biasing the mean toward one phase of a frame-locked waveform. */
+    if (!fs || dt < 0 || !isfinite(x)) return;
+    dt = fmin(dt, .25);
+    /* Smooth bias over many display samples. The sign and the short
+       reversal timer still respond immediately to slow current. */
+    double k = dt / (.6 + dt);
+    fs->mean += (float)(k * (x - fs->mean));
+    fs->ms += (float)(k * (x*x - fs->ms));
+    fs->since_flip += (float)dt;
+    fs->fast_remaining = (float)fmax(0, fs->fast_remaining - dt);
+    /* A zero crossing is not a reversal. Ignore roundoff and tiny
+       reverse leakage in a conducting diode's off interval. */
+    if (fabs(x) < 1e-9 || x*x < .0001*fs->ms) {
+        fs->quiet += (float)dt;
+        if (fs->quiet > .12f) fs->fast_remaining = 0;
+        return;
+    }
+    fs->quiet = 0;
+    int sign = x < 0 ? -1 : 1;
+    if (fs->sign && fs->sign != sign) {
+        if (fs->seen_flip && fs->since_flip <= .17f) fs->fast_remaining = .35f;
+        fs->since_flip = 0;
+        fs->seen_flip = true;
+    }
+    fs->sign = sign;
 }
 
 /* How much of what this has been watching goes somewhere, as opposed to merely swinging.

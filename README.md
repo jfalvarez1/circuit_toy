@@ -1087,15 +1087,11 @@ Simulate real-world environmental conditions:
 
 ### Current Flow Visualization
 
-- **Animated particles** - Cyan dots flow along wires and through components; size, speed and direction come from the exact solver currents (per-terminal currents plus a per-net wire flow solve), so a series path shows identical dots on wires, capacitors and resistors alike
-- **Conventional current** - Particles follow conventional current flow (positive to negative)
-- **BFS path tracing** - Current flows from voltage/current source positive terminals to ground nodes
-- **Series wire uniformity** - All wires in series carry the same current; parallel branches split by their real currents; ground symbols absorb the return
-- **Ground path completion** - Current properly flows to ground terminal wires
-- **Voltage source handling** - Correct current direction on wires connected to voltage sources
-- **Dual source handling** - When two voltage sources meet, current flows toward lower voltage
-- **Speed scaling** - Particle speed scales logarithmically with current magnitude
-- **Size indication** - Larger currents show larger particles
+Press **I** to toggle conventional current on wires and two-terminal parts.
+
+- **Moving dots** follow the signed current, reversing as slow AC changes direction. Speed increases logarithmically with current. Rectified current keeps its forward direction during conduction.
+- **Stationary paired arrows** (`< >`) indicate rapid reversals in display time. A stronger arrow indicates a sustained directional bias. Short segments and small symbols omit the arrows to keep terminals visible. Use the scope to read frequency and phase.
+- The display samples signed terminal and wire currents at up to two varying steps within each frame, then checks the final direction. The second sample reuses currents already calculated for heating. This reduces aliasing at harmonics of the frame rate. Very brief pulses can still fall between samples. The overlay never requests smaller simulation steps.
 
 ### Subcircuit Creation (Ctrl+G)
 
@@ -1586,18 +1582,7 @@ circuit_toy/
   puts them in the Circuits tab, reporting what it skipped in the status bar. `--import-spice`
   still works from the command line.
 
-- **Current flow display** - the animation traces paths from sources to ground, sizing and
-  timing each dot from the solved terminal currents, and `--flow-test` checks KCL at every
-  node, conservation around each loop and equal current along a series path for all 182
-  templates. It is a display of the solution, not part of it: a circuit whose currents are
-  right can still be drawn oddly where a net has many branches meeting at one point. Two
-  templates are exempt from the node-KCL part of that audit and say so in their result line,
-  for a reason worth stating: node KCL compares wire currents against terminal currents, and
-  it cannot see displacement current. The charge that flows into a MOSFET gate or a
-  reverse-biased junction is real current in the wires and appears in no `terminal_current`.
-  On a slow circuit it is under the noise floor; on a hard-switched power stage it is tens of
-  microamps. The real fix is for the MOSFET and diode models to report their capacitive
-  terminal currents.
+- **Current flow display** uses terminal currents from the converged solution. The display sums branch currents for tree-shaped wire networks and uses a minimum-norm solution for parallel paths and loops. `--flow-test` checks current conservation on the template library and an AC circuit with parallel ground returns. `--flowdir-test` checks slow reversals, fast AC, DC bias and ripple.
 
 - **DCM in an asynchronous converter** - a buck in discontinuous conduction has an interval
   where neither the switch nor the diode conducts, and with an ideal switch that leaves the

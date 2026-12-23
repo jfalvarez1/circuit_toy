@@ -1026,51 +1026,64 @@ static double flow_speed(double amps) {
     return s;
 }
 
-/* Where along an element its flow dots sit this frame, as a fraction of its length.
- *
- * Dots that only ever march forward say "there is a current here" and nothing else, and on an AC
- * element that is not merely incomplete, it is wrong: the charge in an AC circuit does not go
- * anywhere. It goes back and forth. Swapping the two endpoints on the sign of the current -
- * which is all this used to do - cannot show that either, because a 1 kHz source reverses about
- * thirty times between one frame and the next, so what came out was a jitter that read as
- * forward motion.
- *
- * The two cases are told apart by measurement rather than by asking the source what it is: a
- * running mean and mean-square of the SIGNED current say how much of it goes somewhere and how
- * much of it merely swings. |mean| ~ rms is direct current and marches; |mean| << rms is
- * alternating and oscillates; a rectifier's ripple sits between the two and does a little of
- * both, which is exactly what a rectifier does.
- *
- * The oscillation is drawn at a fixed readable rate, not at the true frequency. Sixty frames a
- * second cannot show a thousand reversals in one of them, and nothing is gained by trying: what
- * is true and worth showing at 1 kHz is THAT the current alternates, and the amplitude of the
- * swing carries how completely. */
-/* Wrap into [0,1). fmod does not: the swing carries the offset negative for half its cycle and
-   fmod(-0.2, 1) is -0.2, which puts a dot off the end of the wire it belongs to. */
-static float flow_wrap(float t) {
-    t -= (float)floor((double)t);
-    if (t < 0.0f) t += 1.0f;                /* -0.0 and rounding at the boundary */
-    if (t >= 1.0f) t = 0.0f;
-    return t;
+/* Motion follows instantaneous conventional current. Integrate rather
+   than swapping the endpoints on a sign change. Bound the travel per
+   frame so the row of dots never aliases into backwards motion. */
+float render_flow_offset(FlowState *fs, double current, double dt) {
+    if (!fs) return 0;
+    if (fs->fast_remaining > 0 || !(dt > 0) || !(fabs(current) >= 1e-9)) return fs->march;
+    double travel = fmin(.25, flow_speed(current) * dt);
+    double phase = fs->march + copysign(travel, current);
+    fs->march = (float)(phase - floor(phase));
+    return fs->march;
 }
 
-float render_flow_offset(FlowState *fs, double drift, double current, double dt, double clock) {
-    if (!fs) return 0.0f;
-    if (dt < 0) dt = 0;
-    if (dt > 0.25) dt = 0.25;               /* a stalled frame must not jump the dots a lap */
+static void render_branch_flow(RenderContext *ctx, FlowState *fs, double current,
+                               float x, float y, float x2, float y2, bool component) {
+    if (ctx->svg || !ctx->show_current || !ctx->sim_running) return;
+    bool fast = fs->fast_remaining > 0;
+    if (!fast && !(fabs(current) >= 1e-9)) return;
+    float dx = x2-x, dy = y2-y;
+    float length = sqrtf(dx*dx + dy*dy);
+    float pixels = length * ctx->zoom;
+    if (pixels < 8) return;
+    dx /= length;
+    dy /= length;
 
-    double steady = fabs(drift);
-    if (steady > 1.0) steady = 1.0;
+    /* At several visible reversals per second a pair of stationary
+       chevrons replaces the entire particle train. Leave the component
+       symbol clear. A persistent DC bias emphasizes its direction. */
+    if (fast) {
+        if (pixels < 12 || (component && pixels < 110)) return;
+        float size = fminf(4, pixels*.13f) / ctx->zoom;
+        float center = length*.5f;
+        float spacing = component ? center - size*1.4f : size*1.65f;
+        double bias = flow_drift(fs);
+        for (int dir = -1; dir <= 1; dir += 2) {
+            float tip = center + dir*spacing;
+            float tx = x + dx*tip, ty = y + dy*tip;
+            float bx = tx - dir*dx*size, by = ty - dir*dy*size;
+            render_set_color(ctx, dir*bias < -.45 ? (Color){92, 162, 193, 255}
+                                                  : (Color){173, 255, 216, 255});
+            render_draw_line(ctx, bx-dy*size, by+dx*size, tx, ty);
+            render_draw_line(ctx, bx+dy*size, by-dx*size, tx, ty);
+        }
+        return;
+    }
 
-    /* The part that goes somewhere marches, in the direction the current is actually flowing. */
-    double dir = current < 0 ? -1.0 : 1.0;
-    double m = fs->march + steady * flow_speed(current) * dir * dt;
-    m -= floor(m);
-    fs->march = (float)m;
-
-    /* ...and the part that merely swings, swings. */
-    double swing = (1.0 - steady) * 0.30 * sin(6.28318530718 * 0.6 * clock);
-    return (float)(m + swing);
+    /* Equal spacing through the wrap. Two passes per dot, with the
+       radius kept legible at overview zoom and bounded at high zoom. */
+    float phase = render_flow_offset(fs, current, ctx->flow_dt);
+    int count = (int)CLAMP(pixels / 24, 1, 8);
+    float r = (float)CLAMP(2.6 + .25*log10(fabs(current)), 1.3, 2.9) / ctx->zoom;
+    for (int i = 0; i < count; i++) {
+        float d = (i + phase) * length / count;
+        float px = x + dx*d, py = y + dy*d;
+        render_set_color(ctx, (Color){0, 163, 240, 145});
+        render_fill_circle(ctx, px, py, r*1.7f);
+        render_set_color(ctx, (Color){202, 255, 255, 255});
+        render_fill_circle(ctx, px, py, r);
+    }
 }
 
 void render_grid(RenderContext *ctx) {
@@ -2059,78 +2072,8 @@ void render_wire(RenderContext *ctx, Wire *wire, Circuit *circuit) {
 
     render_draw_line(ctx, start->x, start->y, end->x, end->y);
 
-    // Draw animated current flow particles (cyan dots flowing along wires)
-    if (ctx->show_current && ctx->sim_running) {
-        // Use signed wire current for direction
-        // Positive current = flows from start_node to end_node
-        // Negative current = flows from end_node to start_node
-        double signed_current = wire->current;
-        double abs_current = fabs(signed_current);
-
-        // Show particles if any measurable current
-        if (abs_current > 1e-9) {
-            /* Always start -> end. Which way the dots actually travel is decided by
-               render_flow_offset from the sign of the current over time, because swapping the
-               ends on the instantaneous sign is what made an AC wire jitter rather than
-               alternate. */
-            float from_x = start->x, from_y = start->y;
-            float to_x = end->x, to_y = end->y;
-
-            float dx = to_x - from_x;
-            float dy = to_y - from_y;
-            float len = sqrt(dx*dx + dy*dy);
-
-            if (len > 5) {  // Draw on wires >= 5 pixels
-                // Normalize direction
-                dx /= len;
-                dy /= len;
-
-                double log_current = log10(abs_current + 1e-9);  // for the dot brightness below
-                /* A wire takes its answer from the net it is on, watched at the step rate. A
-                   ground return sits at 0 V and has no answer of its own, so it borrows the
-                   other end's - and if both ends are held, it is on a rail and marches. */
-                double wdrift = flow_drift(&start->flow);
-                if (start->flow.ms <= 1e-24) wdrift = flow_drift(&end->flow);
-                double anim_phase = render_flow_offset(&wire->flow, wdrift, signed_current,
-                                                       ctx->flow_dt, ctx->animation_time);
-
-                // Particle spacing based on wire length - about 20 pixels apart
-                int num_particles = (int)(len / 20) + 1;
-                if (num_particles > 8) num_particles = 8;
-                if (num_particles < 1) num_particles = 1;
-                float particle_spacing = 1.0f / (num_particles + 1);
-
-                // Cyan particles (synthwave theme) - brighter for higher current
-                uint8_t base_intensity = 180;
-                uint8_t intensity = (uint8_t)(base_intensity + fmin(log_current + 6.0, 3.0) * 25);
-
-                for (int i = 0; i < num_particles; i++) {
-                    // Position along wire (0 to 1), continuously animated
-                    float t = flow_wrap(anim_phase + (i + 1) * particle_spacing);
-
-                    float particle_x = from_x + dx * len * t;
-                    float particle_y = from_y + dy * len * t;
-
-                    // Draw glowing particle with cyan color (synthwave theme)
-                    // Outer glow
-                    render_set_color(ctx, (Color){0x00, 0xff, 0xff, 0x30});
-                    render_fill_circle(ctx, particle_x, particle_y, 3);
-
-                    // Middle glow
-                    render_set_color(ctx, (Color){0x00, 0xff, 0xff, 0x60});
-                    render_fill_circle(ctx, particle_x, particle_y, 2);
-
-                    // Inner bright core
-                    render_set_color(ctx, (Color){0x00, intensity, intensity, 0xff});
-                    render_fill_circle(ctx, particle_x, particle_y, 1.5f);
-
-                    // White center for extra pop
-                    render_set_color(ctx, (Color){0xff, 0xff, 0xff, intensity});
-                    render_fill_circle(ctx, particle_x, particle_y, 0.8f);
-                }
-            }
-        }
-    }
+    render_branch_flow(ctx, &wire->flow, wire->current,
+                       start->x, start->y, end->x, end->y, false);
 }
 
 void render_node(RenderContext *ctx, Node *node, bool show_voltage) {
@@ -2407,63 +2350,7 @@ static void render_component_current_flow(RenderContext *ctx, Component *comp, C
     component_get_terminal_pos(comp, 0, &t0_x, &t0_y);
     component_get_terminal_pos(comp, 1, &t1_x, &t1_y);
 
-    // Exact current from the solver: terminal_current[0] > 0 means current enters at
-    // terminal 0 and leaves at terminal 1, so particles travel t0 -> t1. Sources therefore
-    // show flow from - to + inside the source automatically.
-    double current = comp->terminal_current[0];
-    double abs_current = fabs(current);
-    if (abs_current < 1e-9) return;
-
-    /* Always terminal 0 -> terminal 1. render_flow_offset decides which way the dots go, from
-       the sign of the current over time rather than at this instant - which is what lets an AC
-       part show the charge going back and forth instead of jittering. */
-    float from_x = t0_x, from_y = t0_y;
-    float to_x = t1_x, to_y = t1_y;
-
-    float dx = to_x - from_x;
-    float dy = to_y - from_y;
-    float len = sqrt(dx*dx + dy*dy);
-
-    if (len < 5) return;  // Too short
-
-    // Normalize direction
-    dx /= len;
-    dy /= len;
-
-    double log_current = log10(abs_current + 1e-9);   // for the dot brightness below
-    /* Measured across the part itself, every step, so a 60 Hz part cannot alias to a steady one. */
-    double anim_phase = render_flow_offset(&comp->flow, flow_drift(&comp->flow), current,
-                                           ctx->flow_dt, ctx->animation_time);
-
-    // Particle spacing - about 20 pixels apart, same as wires
-    int num_particles = (int)(len / 20) + 1;
-    if (num_particles > 8) num_particles = 8;
-    if (num_particles < 1) num_particles = 1;
-    float particle_spacing = 1.0f / (num_particles + 1);
-
-    // Cyan particles - brighter for higher current
-    uint8_t base_intensity = 180;
-    uint8_t intensity = (uint8_t)(base_intensity + fmin(log_current + 6.0, 3.0) * 25);
-
-    for (int i = 0; i < num_particles; i++) {
-        float t = flow_wrap(anim_phase + (i + 1) * particle_spacing);
-
-        float particle_x = from_x + dx * len * t;
-        float particle_y = from_y + dy * len * t;
-
-        // Draw glowing particle
-        render_set_color(ctx, (Color){0x00, 0xff, 0xff, 0x30});
-        render_fill_circle(ctx, particle_x, particle_y, 3);
-
-        render_set_color(ctx, (Color){0x00, 0xff, 0xff, 0x60});
-        render_fill_circle(ctx, particle_x, particle_y, 2);
-
-        render_set_color(ctx, (Color){0x00, intensity, intensity, 0xff});
-        render_fill_circle(ctx, particle_x, particle_y, 1.5f);
-
-        render_set_color(ctx, (Color){0xff, 0xff, 0xff, intensity});
-        render_fill_circle(ctx, particle_x, particle_y, 0.8f);
-    }
+    render_branch_flow(ctx, &comp->flow, comp->terminal_current[0], t0_x, t0_y, t1_x, t1_y, true);
 }
 
 void render_circuit(RenderContext *ctx, Circuit *circuit) {

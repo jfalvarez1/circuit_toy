@@ -6805,7 +6805,7 @@ void ui_render_shortcuts_dialog(UIState *ui, SDL_Renderer *renderer) {
     ui_draw_text(renderer, "Ctrl+D    - Duplicate", dx + 20, line_y); line_y += line_h;
     ui_draw_text(renderer, "Space     - Run/Pause sim", dx + 20, line_y); line_y += line_h;
     ui_draw_text(renderer, "G         - Place ground", dx + 20, line_y); line_y += line_h;
-    ui_draw_text(renderer, "I         - Toggle current", dx + 20, line_y); line_y += line_h;
+    ui_draw_text(renderer, "I         - Current (<> fast AC)", dx + 20, line_y); line_y += line_h;
     ui_draw_text(renderer, "Scroll    - Zoom in/out", dx + 20, line_y); line_y += line_h;
     ui_draw_text(renderer, "Mid-drag  - Pan view", dx + 20, line_y); line_y += line_h;
 

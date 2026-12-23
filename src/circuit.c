@@ -282,6 +282,7 @@ int circuit_add_wire(Circuit *circuit, int start_node_id, int end_node_id) {
     wire->num_points = 0;
     wire->selected = false;
     wire->current = 0;
+    wire->flow = (FlowState){0};
 
     circuit->modified = true;
     circuit->topology_dirty = true;
@@ -1030,32 +1031,21 @@ static double calculate_component_current(Component *comp, double v1, double v2)
     return 0;
 }
 
-// BFS-based current flow tracing from sources to ground
-// This properly traces current direction through all wires in the path
-/* Watch, every step, whether this circuit's voltages go somewhere or merely swing.
- *
- * The flow dots need to know direct current from alternating, and the obvious place to ask is
- * the current itself - but terminal currents are recovered once a FRAME, not once a step,
- * because recovering them means re-stamping every device on its own. Sampling at the frame rate
- * is no good for this: a 60 Hz current sampled sixty times a second aliases to a constant, and
- * the mains templates would have read as direct current and marched.
- *
- * Node voltages are updated every step and cost nothing to look at, and they answer the same
- * question - a part across an alternating net has an alternating current through it. So the
- * statistics are taken here, at the real step rate, where nothing can alias. */
-void circuit_observe_flow(Circuit *circuit, double dt) {
-    if (!circuit || !(dt > 0)) return;
-    for (int i = 0; i < circuit->num_nodes; i++)
-        flow_observe(&circuit->nodes[i].flow, circuit->nodes[i].voltage, dt);
+void circuit_accumulate_meters(Circuit *circuit, double dt) {
     for (int i = 0; i < circuit->num_components; i++) {
         Component *c = circuit->components[i];
-        if (!c || c->num_terminals < 2) continue;
         if (c->type == COMP_AMMETER) accumulate_meter(c, dt);
-        /* The voltage across it, which is what its current follows. */
-        Node *na = circuit_get_node(circuit, c->node_ids[0]);
-        Node *nb = circuit_get_node(circuit, c->node_ids[1]);
-        if (!na || !nb) continue;
-        flow_observe(&c->flow, na->voltage - nb->voltage, dt);
+    }
+}
+
+void circuit_observe_flow(Circuit *circuit, double dt) {
+    for (int i = 0; i < circuit->num_wires; i++) {
+        Wire *w = &circuit->wires[i];
+        flow_observe(&w->flow, w->current, dt);
+    }
+    for (int i = 0; i < circuit->num_components; i++) {
+        Component *c = circuit->components[i];
+        if (c->num_terminals == 2) flow_observe(&c->flow, c->terminal_current[0], dt);
     }
 }
 
@@ -1067,11 +1057,22 @@ void circuit_update_wire_currents(Circuit *circuit) {
     // the conservation equations (a unit-conductance Laplacian solve), which is exact for
     // tree-shaped nets (the usual case) and splits evenly across parallel wires.
     if (!circuit) return;
-    for (int w = 0; w < circuit->num_wires; w++) circuit->wires[w].current = 0;
-    if (circuit->num_nodes == 0) return;
+    if (circuit->num_wires == 0) return;
+    /* Two adjacency entries per wire. Walk each island once instead of
+       scanning the whole sheet for every node. */
+    int first[MAX_NODES], next[2*MAX_WIRES], parent_wire[MAX_NODES];
+    for (int i = 0; i < MAX_NODES; i++) first[i] = -1;
+    for (int w = 0; w < circuit->num_wires; w++) {
+        Wire *wire = &circuit->wires[w];
+        wire->current = 0;
+        int a = wire->start_node_id, b = wire->end_node_id;
+        if (a < 0 || a >= MAX_NODES || b < 0 || b >= MAX_NODES || a == b) continue;
+        next[2*w] = first[a]; first[a] = 2*w;
+        next[2*w+1] = first[b]; first[b] = 2*w+1;
+    }
 
     // Which nodes hold ground symbols?
-    static unsigned char has_ground[MAX_NODES];
+    unsigned char has_ground[MAX_NODES];
     memset(has_ground, 0, sizeof(has_ground));
     for (int c = 0; c < circuit->num_components; c++) {
         Component *comp = circuit->components[c];
@@ -1082,7 +1083,7 @@ void circuit_update_wire_currents(Circuit *circuit) {
     }
 
     // Demand at every circuit node: current leaving the node into components
-    static double demand[MAX_NODES];
+    double demand[MAX_NODES];
     memset(demand, 0, sizeof(demand));
     for (int c = 0; c < circuit->num_components; c++) {
         Component *comp = circuit->components[c];
@@ -1095,8 +1096,8 @@ void circuit_update_wire_currents(Circuit *circuit) {
 
     // Solve one connected wire island at a time. A net (matrix node) can consist of several
     // islands that are only joined through ground symbols; each island must balance on its own.
-    static int local[MAX_NODES];
-    static int island_of[MAX_NODES];
+    int local[MAX_NODES];
+    int island_of[MAX_NODES];
     for (int i = 0; i < MAX_NODES; i++) island_of[i] = -1;
 
     for (int start_i = 0; start_i < circuit->num_nodes; start_i++) {
@@ -1104,16 +1105,16 @@ void circuit_update_wire_currents(Circuit *circuit) {
         if (seed < 0 || seed >= MAX_NODES || island_of[seed] >= 0) continue;
 
         // BFS over wires
-        int ids[MAX_NODES]; int k = 0, head = 0;
+        int ids[MAX_NODES]; int k = 0, head = 0, edges = 0;
         ids[k++] = seed; island_of[seed] = start_i; local[seed] = 0;
         while (head < k) {
             int id = ids[head++];
-            for (int w = 0; w < circuit->num_wires; w++) {
-                Wire *wire = &circuit->wires[w];
-                int other = -1;
-                if (wire->start_node_id == id) other = wire->end_node_id;
-                else if (wire->end_node_id == id) other = wire->start_node_id;
-                if (other < 0 || other >= MAX_NODES || island_of[other] >= 0) continue;
+            for (int link = first[id]; link >= 0; link = next[link]) {
+                Wire *wire = &circuit->wires[link/2];
+                int other = (link & 1) ? wire->start_node_id : wire->end_node_id;
+                if (!(link & 1)) edges++;
+                if (island_of[other] >= 0) continue;
+                parent_wire[other] = link/2;
                 island_of[other] = start_i;
                 local[other] = k;
                 ids[k++] = other;
@@ -1130,6 +1131,20 @@ void circuit_update_wire_currents(Circuit *circuit) {
             else demand[ids[i]] -= total / k;
         }
 
+        /* A tree has a unique KCL solution. Each parent edge carries
+           exactly the sum of terminal demands in the subtree below it.
+           Only parallel paths and loops need a matrix solve. */
+        if (edges == k-1) {
+            for (int i = k-1; i > 0; i--) {
+                int id = ids[i];
+                Wire *wire = &circuit->wires[parent_wire[id]];
+                bool forward = wire->end_node_id == id;
+                int parent = forward ? wire->start_node_id : wire->end_node_id;
+                wire->current = forward ? demand[id] : -demand[id];
+                demand[parent] += demand[id];
+            }
+            continue;
+        }
         // Unit-conductance Laplacian with local node 0 as reference
         int n = k - 1;
         Matrix *L = matrix_create(n, n);

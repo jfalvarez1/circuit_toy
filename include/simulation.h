@@ -55,6 +55,7 @@ typedef struct Simulation {
     double dt_target;               // Target/nominal time step
     double dt_actual;               // Step proposed for the next solve
     double last_step_dt;            // Accepted step that produced the displayed solution
+    bool step_has_currents;         // Thermal update already recovered the accepted terminal currents
     double error_estimate;          // Estimated local truncation error
     int step_rejections;            // Number of rejected steps (for UI)
     int total_step_rejections;      // Total rejections since start
@@ -205,7 +206,7 @@ double *simulation_preview_channel(const Simulation *sim, int probe);
 void simulation_clear_preview(Simulation *sim);
 
 // Display-side current flow: exact per-terminal currents for every component (from the
-// last converged solution) and a per-net flow solve for the wires. Call once per frame.
+// last converged solution) and a per-net flow solve for the wires.
 void simulation_compute_terminal_currents(Simulation *sim);
 void simulation_update_flow_display(Simulation *sim);
 // Report rated overloads first, then high dissipation on parts with no specified package.

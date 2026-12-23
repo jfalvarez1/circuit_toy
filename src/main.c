@@ -1758,95 +1758,56 @@ static int style_test(void) {
     return fails ? 1 : 0;
 }
 
-/* --flowdir-test: current that goes somewhere marches; current that alternates goes back and
- * forth.
- *
- * The flow dots used to pick their direction from the sign of the current at the instant the
- * frame was drawn and then march forward regardless, which says the same thing about a battery
- * and about the mains. It is not a small difference: the whole point of alternating current is
- * that the charge does not go anywhere, and a display that shows it marching steadily off in one
- * direction is teaching the opposite of the thing being demonstrated.
- *
- * Asserted as behaviour over time rather than as a frame of pixels: feed a waveform in at the
- * rate the solver would, and ask where the dots ended up. */
+/* Check display behaviour at frame rate, including exact frequency
+   multiples that would always read zero at the end of each frame. */
 static int flowdir_test(void) {
-    int fails = 0;
-    const double dt_step = 1e-4;      /* the solver's rate */
-    const double dt_frame = 1.0 / 60.0;
-    const double SECONDS = 2.0;
-
-    /* name, amplitude, offset, frequency; a drift the display should end up with */
-    const struct { const char *name; double amp, off, hz; double lo, hi; } cases[] = {
-        { "battery (DC)",            0.0,  1.0,    0.0, 0.95, 1.00 },
-        { "battery reversed",        0.0, -1.0,    0.0, 0.95, 1.00 },
-        { "mains 60 Hz",             1.0,  0.0,   60.0, 0.00, 0.15 },
-        { "mains 50 Hz",             1.0,  0.0,   50.0, 0.00, 0.15 },
-        /* the frequency that aliases exactly onto the frame rate, which is what a per-frame
-           sample would have read as a steady current */
-        { "60 Hz at 60 fps",         1.0,  0.0,   60.0, 0.00, 0.15 },
-        { "1 kHz",                   1.0,  0.0, 1000.0, 0.00, 0.15 },
-        /* a rectifier's output: alternating in origin, but it goes somewhere */
-        { "rectified ripple",        0.2,  1.0,  120.0, 0.90, 1.00 },
+    const struct { const char *name; double hz, dc, ac; bool fast; } cases[] = {
+        {"DC", 0, 1, 0, false}, {"reverse DC", 0, -1, 0, false},
+        {"slow AC", 1, 0, 1, false}, {"mains", 50, 0, 1, true},
+        {"60 Hz at 60 fps", 60, 0, 1, true}, {"1 kHz", 1000, 0, 1, true},
+        {"high frequency", 60000, 0, 1, true},
+        {"ripple", 120, 1, .2, false}, {"biased AC", 60, -.6, 1, true}
     };
-    const int N = (int)(sizeof cases / sizeof cases[0]);
-
-    for (int c = 0; c < N; c++) {
-        FlowState fs; memset(&fs, 0, sizeof fs);
-        double t = 0, clock = 0, next_frame = 0;
-        double first = -1, lo = 1e9, hi = -1e9, net = 0, prev = 0;
-        int frames = 0;
-        while (t < SECONDS) {
-            double i = cases[c].off + cases[c].amp * sin(6.28318530718 * cases[c].hz * t);
-            flow_observe(&fs, i, dt_step);
-            t += dt_step;
-            if (t >= next_frame) {
-                next_frame += dt_frame;
-                clock += dt_frame;
-                float before = fs.march;
-                float off = render_flow_offset(&fs, flow_drift(&fs), i, dt_frame, clock);
-                if (frames > 20) {            /* let the statistics settle first */
-                    if (first < 0) first = off;
-                    if (off < lo) lo = off;
-                    if (off > hi) hi = off;
-                    double d = fs.march - before;
-                    if (d > 0.5) d -= 1.0; else if (d < -0.5) d += 1.0;   /* it wraps */
-                    net += d;
-                    prev = off;
-                }
-                frames++;
-            }
+    int fails = 0;
+    int count = (int)(sizeof cases / sizeof cases[0]);
+    for (int j = 0; j < count; j++) {
+        FlowState fs = {0};
+        double net = 0, dt = 1.0/60;
+        unsigned phase = 0;
+        int forward = 0, reverse = 0, stationary = 0;
+        double max_bias = 0;
+        for (int frame = 0; frame < 180; frame++) {
+            long sample = flow_sample_step(&phase, 20000);
+            double omega = 6.28318530718 * cases[j].hz;
+            double sampled = cases[j].dc + cases[j].ac*sin(omega*dt*(frame+sample/20000.0));
+            double current = cases[j].dc + cases[j].ac*sin(omega*dt*(frame+1));
+            flow_observe(&fs, sampled, dt);
+            if (sample != 20000) flow_observe(&fs, current, 0);
+            float before = fs.march;
+            double d = render_flow_offset(&fs, current, dt) - before;
+            if (frame < 60) continue;
+            if (d > .5) d -= 1;
+            if (d < -.5) d += 1;
+            net += d;
+            forward += d > 0;
+            reverse += d < 0;
+            stationary += fs.fast_remaining > 0 && d == 0;
+            max_bias = fmax(max_bias, fabs(flow_drift(&fs)));
         }
-        (void)prev;
-        double drift = fabs(flow_drift(&fs));
-        if (drift < cases[c].lo || drift > cases[c].hi) {
-            printf("[FAIL] flowdir %-20s drift %.3f, expected %.2f..%.2f\n",
-                   cases[c].name, drift, cases[c].lo, cases[c].hi);
+        double bias = flow_drift(&fs);
+        bool ok = cases[j].fast ? stationary >= 115 &&
+                       (cases[j].dc ? bias < -.45 : fabs(bias) < .2 && max_bias < .45)
+                : cases[j].dc ? net*cases[j].dc > 1 && stationary == 0
+                : forward > 45 && reverse > 45 && fabs(net) < .1 && stationary == 0;
+        for (int k = 0; k < 15; k++) flow_observe(&fs, 0, dt);
+        float stopped = fs.march;
+        if (!ok || fs.fast_remaining > 0 || render_flow_offset(&fs, 0, dt) != stopped) {
+            printf("[FAIL] flowdir %s: net %.3f, bias %.3f, stationary %d/120\n",
+                   cases[j].name, net, bias, stationary);
             fails++;
         }
-        if (cases[c].lo >= 0.9) {
-            /* it has to actually go somewhere, and the right way */
-            double want = cases[c].off < 0 ? -1.0 : 1.0;
-            if (net * want <= 0.2) {
-                printf("[FAIL] flowdir %-20s net travel %.3f laps, expected to move %s\n",
-                       cases[c].name, net, want > 0 ? "forward" : "backward");
-                fails++;
-            }
-        } else {
-            /* it has to go back AND forth, and end up roughly where it started */
-            if (hi - lo < 0.25) {
-                printf("[FAIL] flowdir %-20s only swings %.3f of its length; that is not back and forth\n",
-                       cases[c].name, hi - lo);
-                fails++;
-            }
-            if (fabs(net) > 0.35) {
-                printf("[FAIL] flowdir %-20s drifted %.3f laps; alternating charge goes nowhere\n",
-                       cases[c].name, net);
-                fails++;
-            }
-        }
     }
-    printf("flowdir-test: %d waveforms over %.0f s at %g s steps, %d failures\n",
-           N, SECONDS, dt_step, fails);
+    printf("flowdir-test: %d waveforms at 60 fps, %d failures\n", count, fails);
     return fails ? 1 : 0;
 }
 
