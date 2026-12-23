@@ -1545,7 +1545,18 @@ static double adaptive_step_limit(const Simulation *sim, double limit) {
     return fmax(MIN_INTERNAL_STEP, limit);
 }
 
-static const double bjt_power_rating = 0.625;  // Small-signal TO-92 assumption
+/* The 25 C package rating sets Rth. Derate the available dissipation
+   above 25 C without changing Rth a second time as ambient rises. */
+static double bjt_rating_25(const Component *c) {
+    return c->props.bjt.power_rating > 0 ? c->props.bjt.power_rating : .625;
+}
+
+static double bjt_limit(const Component *c) {
+    double max_t = c->thermal.max_temperature;
+    double ambient = g_environment.temperature;
+    double fraction = ambient > 25 && max_t > 25 ? fmax(0, (max_t-ambient)/(max_t-25)) : 1;
+    return bjt_rating_25(c) * fraction;
+}
 
 static double terminal_power(Circuit *circuit, const Component *c) {
     double power = 0;
@@ -1567,20 +1578,39 @@ void simulation_record_bjt_power(const Simulation *sim, BjtPowerWindow *window) 
 }
 
 static bool bjt_overload(Circuit *circuit, const BjtPowerWindow *window, char *msg, size_t size) {
-    double worst = bjt_power_rating;
-    const Component *part = NULL;
+    /* Keep both halves of a hot pair visible. An unrated stage must
+       never displace a known overload, even when it draws more watts. */
+    typedef struct { const Component *part; double watts, limit, score; bool rated; } Alert;
+    Alert top[2] = {0};
+    int count = 0;
     for (int i = 0; i < circuit->num_components; i++) {
         const Component *c = circuit->components[i];
         if (c->type != COMP_NPN_BJT && c->type != COMP_PNP_BJT) continue;
         double power = window ? window->energy[i] / window->duration : terminal_power(circuit, c);
-        if (power > worst) {
-            worst = power;
-            part = c;
+        bool rated = c->props.bjt.power_rating >= 0;
+        double limit = rated ? bjt_limit(c) : .625;
+        if (!(power > limit)) continue;
+        count++;
+        Alert a = {c, power, limit, power/fmax(limit, 1e-15), rated};
+        for (int j = 0; j < 2; j++) {
+            if (!top[j].part || (a.rated != top[j].rated ? a.rated : a.score > top[j].score)) {
+                if (j == 0) top[1] = top[0];
+                top[j] = a;
+                break;
+            }
         }
     }
-    if (!part) return false;
-    snprintf(msg, size, "BJT OVERLOAD  %s %.3g W%s > %.3g W",
-             part->label[0] ? part->label : "transistor", worst, window ? " mean" : "", bjt_power_rating);
+    if (!count) return false;
+    int n = snprintf(msg, size, "BJT %s", top[0].rated ? "OVERLOAD" : "POWER");
+    for (int j = 0; j < 2 && top[j].part && n >= 0 && (size_t)n < size; j++) {
+        const Alert *a = &top[j];
+        const char *label = a->part->label[0] ? a->part->label : "transistor";
+        char basis[32] = "rating unknown";
+        if (a->rated) snprintf(basis, sizeof basis, "> %.3g W", a->limit);
+        n += snprintf(msg+n, size-n, "%s%s %.3g W%s %s", j ? ", " : "  ", label, a->watts,
+                      window ? " mean" : "", basis);
+    }
+    if (count > 2 && n >= 0 && (size_t)n < size) snprintf(msg+n, size-n, " (+%d)", count-2);
     return true;
 }
 
@@ -1733,6 +1763,12 @@ static void thermal_update_components(Circuit *circuit, double dt, double sim_ti
         // Store power for thermal visualization
         c->thermal.power_dissipated = power;
 
+        /* Keep measuring power for a generic netlist transistor. Without
+           a package there is no basis for a temperature or failure time. */
+        bool bjt = c->type == COMP_NPN_BJT || c->type == COMP_PNP_BJT;
+        if (bjt && c->props.bjt.power_rating < 0) continue;
+        if (bjt) c->thermal.thermal_resistance = (c->thermal.max_temperature-25)/bjt_rating_25(c);
+
         // Calculate temperature change using thermal model
         // dT/dt = (P - (T - T_ambient) / R_thermal) / C_thermal
         double thermal_resistance = c->thermal.thermal_resistance;
@@ -1777,7 +1813,7 @@ static void thermal_update_components(Circuit *circuit, double dt, double sim_ti
                 break;
             case COMP_NPN_BJT:
             case COMP_PNP_BJT:
-                power_rating = bjt_power_rating;
+                power_rating = bjt_limit(c);
                 break;
             case COMP_LED:
                 power_rating = 0.1;  // 100mW typical LED
@@ -1799,7 +1835,7 @@ static void thermal_update_components(Circuit *circuit, double dt, double sim_ti
            a part explicitly rated 100 W still cooked at 10 W, because it was being cooled like a
            quarter-watt part. Now a part at exactly its rating sits at exactly its limit, and the
            two ways of being overloaded agree with each other by construction. */
-        if (!self_heating && power_rating > 0 && power_rating < 1e11 &&
+        if (!self_heating && !bjt && power_rating > 0 && power_rating < 1e11 &&
             c->thermal.max_temperature > c->thermal.ambient_temperature) {
             double r_th = (c->thermal.max_temperature - c->thermal.ambient_temperature) / power_rating;
             if (r_th > 0 && isfinite(r_th)) c->thermal.thermal_resistance = r_th;
@@ -1812,7 +1848,7 @@ static void thermal_update_components(Circuit *circuit, double dt, double sim_ti
         }
 
         // Power-based damage (exceeding rated power)
-        if (!self_heating && power > power_rating * c->thermal.damage_threshold) {
+        if (!self_heating && power_rating > 0 && power > power_rating * c->thermal.damage_threshold) {
             double over_power = (power - power_rating) / power_rating;
             damage_rate = fmax(damage_rate, over_power * 0.5);  // Scale with overpower
         }

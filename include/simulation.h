@@ -208,7 +208,7 @@ void simulation_clear_preview(Simulation *sim);
 // last converged solution) and a per-net flow solve for the wires. Call once per frame.
 void simulation_compute_terminal_currents(Simulation *sim);
 void simulation_update_flow_display(Simulation *sim);
-// After a DC solve or flow refresh, report the most overloaded small-signal BJT.
+// Report rated overloads first, then high dissipation on parts with no specified package.
 bool simulation_bjt_overload(Circuit *circuit, char *msg, size_t size);
 // A fixed-sheet transient can return to idle before its last sample.
 typedef struct {

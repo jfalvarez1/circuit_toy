@@ -529,13 +529,29 @@ def analysis_tests(exe, path):
               y[start-10] < .006 and abs(y[start+99]-.305/1.0075) < .004)
     for model, drive, delay in [("TL072", .1, .3), ("TL072", 1, 1.08),
                                 ("OPA197", .05, .2), ("OPA197", .5, .28),
-                                ("OPA197 TREC=0", .5, 0), ("LM741", .5, .05)]:
+                                ("OPA197 TREC=0", .5, 0), ("LM741", .5, .06)]:
         amp = (f"V1 p 0 PULSE({drive} -.6 1u 1n 1n 8u 10u)\n"
                f"X1 p 0 out {model}\nR1 out 0 10k\n")
         y = trace(amp, "3e-6", "75", "out")
         start = round((1+delay)*1000)
         check(f"{model} high release at {drive} V", len(y) == 3000 and
               abs(y[start-12]-y[99]) < 1e-4 and y[start+19] < y[99]-.005)
+    # A settled overload, then release toward mid-supply. Measure the
+    # delay to first motion independently of the next microsecond's slope.
+    for model, mid, high_us, low_us, falling, rising in [
+            ("LM741", 0, .06, .06, .33, .33),
+            ("MCP6001 VS=5", 2.5, 27.28, 23.7, .72, .61),
+            ("MCP6001 VS=3.3", 1.65, 27.35, 27.57, .69, .55),
+            ("MCP6001 VS=5 TREC=0", 2.5, 0, 0, .6, .6)]:
+        for sign, delay, slope in [(1, high_us, falling), (-1, low_us, rising)]:
+            amp = (f"V1 p 0 PULSE({mid+sign*.5} {mid-sign*.5} 1u 1n 1n 38u 50u)\n"
+                   f"V2 m 0 DC {mid}\nX1 p m out {model}\nR1 out m 100k\n")
+            y = trace(amp, "40e-6", "100", "out")
+            start = round((1+delay)*100)
+            check(f"{model} release from rail {sign}", len(y) == 4000 and
+                  abs(y[start-5]-y[50]) < .001 and
+                  abs(sign*(y[start+10]-y[start+110])-slope) < .015 and
+                  sign*(y[50]-y[start+10]) > .01)
     for sign, delay in [(-1, 2), (1, 0)]:
         amp = (f"V1 p 0 PULSE({sign} {-sign} 1u 1n 1n 8u 10u)\n"
                "X1 p 0 out REAL_OPAMP TRECLO=2u ROUT=0 TRECHI=0\nR1 out 0 10k\n")
@@ -759,7 +775,13 @@ def analysis_tests(exe, path):
     # Return to idle before the last sample. A final-value test misses the overload.
     hot = ("V1 rail 0 DC 15\nV2 b1 0 PULSE(0 3 0 1u 1u 400u 1m)\n"
            "R1 b1 b 1k\nR2 rail c 15\nQ1 c b 0 NPN\n")
-    check("average BJT overload", "W mean > 0.625 W" in run(hot, "trace", ".001", "100"))
+    check("unrated BJT power", "W mean rating unknown" in run(hot, "trace", ".001", "100"))
+    rated = hot.replace("NPN", "NPN PMAX=625m")
+    check("average BJT overload", "W mean > 0.625 W" in run(rated, "trace", ".001", "100"))
+    check("power package", "BJT " not in run(rated.replace("625m", "10"), "trace", ".001", "100"))
+    stage = "V1 rail 0 DC 10\nI1 0 b 500u\nQ1 rail b 0 NPN PMAX=625m\n"
+    check("BJT nominal rating", "BJT OVERLOAD" not in run(stage, "solve"))
+    check("BJT ambient derating", " > 0.325 W" in run(stage, "temp", "85"))
     check("light BJT load", "BJT OVERLOAD" not in
           run(hot.replace("b1 b 1k", "b1 b 1MEG"), "trace", ".001", "100"))
     tank = ".option zero_inductors\nL1 out 0 10u\nC1 out 0 100p IC=.001\n"
@@ -844,6 +866,8 @@ def cli_test(exe):
         ("bad output charge range", "M1 d 0 0 NMOS CDS=10p CDS0=1p VDS=1\n", False),
         ("missing output voltage scale", "M1 d 0 0 NMOS CDS0=1p\n", False),
         ("invalid gain roll-off", "Q1 c b 0 EM_NPN IKF=0\n", False),
+        ("zero BJT rating", "Q1 c b 0 NPN PMAX=0\n", False),
+        ("duplicate BJT rating", "Q1 c b 0 NPN PMAX=1 PMAX=2\n", False),
         ("missing Miller scale", "M1 d g 0 IRF540N CGD0=300p\n", False),
         ("negative Miller range", "M1 d g 0 NMOS CGS=8p CGD=2p CGD0=1p VGD=2\n", False),
         ("Miller without lumped gate", "M1 d g 0 NMOS CGD0=100p VGD=1\n", False),
@@ -911,6 +935,7 @@ def cli_test(exe):
                 rail = re.search(r"^\s+VEE\s+(\S+) A through it", output, re.M)
                 out = re.search(r"^\s+out\s+(\S+) V", output, re.M)
                 ok = (ok and not dc_flags(dict(row, output=output), []) and "BJT OVERLOAD" in output
+                      and output.count(" > 0.625 W") == 2
                       and rail is not None and -.35 < float(rail[1]) < -.32
                       and out is not None and -14.4 < float(out[1]) < -14.2)
                 trace = subprocess.run([str(Path(exe).resolve()), "--netlist-trace", str(path), ".001", "40"],
@@ -979,7 +1004,7 @@ def main():
     print(f"{complete}/{len(tables)} tables passed DC initialization for every variant")
     for row in rows:
         for line in row["output"].splitlines():
-            if "BJT OVERLOAD" in line:
+            if "BJT OVERLOAD" in line or "BJT POWER" in line:
                 print(f"  {row['id']}: {line.strip()}")
         if row["status"] != "solution":
             print(f"  {row['id']}: {row['status']} (exit {row['returncode']})")

@@ -655,13 +655,14 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
 
         /* Preserve the rest of the named model when a measurement
            supplies an Early voltage or a gain roll-off current. */
-        double early = 0, ikf = 0, ikr = 0;
+        double early = 0, ikf = 0, ikr = 0, pmax = 0;
         if (kind == 'Q') {
             bool valid = true;
             for (int k = 5; valid && k < nt; k += 2) {
                 double *param = !_stricmp(tok[k], "VAF") ? &early :
                                 !_stricmp(tok[k], "IKF") ? &ikf :
-                                !_stricmp(tok[k], "IKR") ? &ikr : NULL;
+                                !_stricmp(tok[k], "IKR") ? &ikr :
+                                !_stricmp(tok[k], "PMAX") && pmax == 0 ? &pmax : NULL;
                 valid = param && k+1 < nt && nl_value(tok[k+1], param) && isfinite(*param) && *param > 0;
             }
             if (!valid) {
@@ -798,6 +799,8 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
             }
             if (recovery >= 0 || trec_hi >= 0) {
                 p->props.opamp.recovery_cm = false;
+                p->props.opamp.recovery_supply = false;
+                p->props.opamp.recovery_slew = 0;
                 p->props.opamp.recovery_span = p->props.opamp.recovery_knee = 0;
                 p->props.opamp.separate_low = trec_lo >= 0;
                 p->props.opamp.recovery = trec_hi >= 0 ? trec_hi : recovery;
@@ -1009,6 +1012,11 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                     }
                     if (ikf > 0) p->props.bjt.ikf = ikf;
                     if (ikr > 0) p->props.bjt.ikr = ikr;
+                    /* An electrical model alone need not specify a package or heatsink. */
+                    if (pmax > 0) p->props.bjt.power_rating = pmax;
+                    else if (!p->part[0] && (!model || (_stricmp(model, "EM_2N3904") &&
+                             _stricmp(model, "EM_2N3906") && _stricmp(model, "Q2N2222"))))
+                        p->props.bjt.power_rating = -1;
                     break;
                 }
                 /* W= and L= after the model, in either order, as every netlist writes them.

@@ -2189,6 +2189,7 @@ static void part_irf9540n(Component *c) {
     c->props.mosfet.ideal = false;
 }
 static void part_2n3904(Component *c) {
+    c->props.bjt.power_rating = .625;
     c->props.bjt.rb = 20;
     c->props.bjt.bf = 200;            /* h_FE 100 - 300 at I_C = 10 mA */
     c->props.bjt.is = 6.7e-15;        /* gives V_BE ~ 0.66 V at 10 mA */
@@ -2202,6 +2203,7 @@ static void part_2n3904(Component *c) {
     c->props.bjt.ideal = false;
 }
 static void part_bc547b(Component *c) {
+    c->props.bjt.power_rating = .5;
     c->props.bjt.rb = 0;
     c->props.bjt.bf = 290;            /* B grade: h_FE 200 - 450 at I_C = 2 mA */
     c->props.bjt.is = 7.0e-15;
@@ -2215,6 +2217,7 @@ static void part_bc547b(Component *c) {
     c->props.bjt.ideal = false;
 }
 static void part_2n3906(Component *c) {
+    c->props.bjt.power_rating = .625;
     c->props.bjt.rb = 20;
     c->props.bjt.bf = 180;            /* h_FE 100 - 300 at I_C = 10 mA */
     c->props.bjt.is = 1.4e-14;
@@ -2343,7 +2346,7 @@ static void part_lm741(Component *c) {
         .vmin = -15, .vmax = 15, .gain = 2e5, .gbw = 1e6, .slew_rate = .5,
         .voffset = .001, .i_bias = 80e-9, .cmrr = 95, .r_in = 2e6,
         .i_source = .025, .i_sink = .025, .trapezoidal = true,
-        .recovery = 50e-9  /* estimated onset after removing the slew interval */
+        .recovery = 60e-9, .recovery_knee = .04, .recovery_slew = .33
     }};
     fit_swing(c, 13, 14);
 }
@@ -2375,7 +2378,8 @@ static void part_mcp6001(Component *c) {
         .voffset = .0045, .i_bias = 1e-12, .cmrr = 76, .r_in = 1e13,
         .c_diff = 3e-12, .c_cm = 6e-12, .r_out = 75, .rail_to_rail = true,
         .i_source = .023, .i_sink = .023, .trapezoidal = true,
-        .i_short_1v8 = .006, .i_bias_85 = 19e-12, .i_bias_125 = 1.1e-9
+        .i_short_1v8 = .006, .i_bias_85 = 19e-12, .i_bias_125 = 1.1e-9,
+        .recovery = 27.3e-6, .recovery_knee = .025, .recovery_supply = true
     }};
 }
 /* The regulator symbols reuse the source / zener property structs, so the datasheet figure
@@ -3594,6 +3598,18 @@ static double lm358_low_recovery(double vplus) {
     return 1e-6 * (us[i] + (x-i)*(us[i+1]-us[i]));
 }
 
+/* MCP6001, sustained saturation at 25 C. Approximate the intercept and
+   slope separately from a large-signal release toward mid-supply.
+   Clamp to the fitted supply range. These are typical model estimates. */
+static double mcp6001_release(double supply, bool low, bool slew) {
+    double v = CLAMP(supply, 1.8, 5.5);
+    if (slew) return low ? .447 + .032*v : .615 + .0215*v;
+    if (!low) return (27.5 - .045*v)*1e-6;
+    /* Reciprocal of the low-rail delay is nearly linear with supply. */
+    double x = v-1.8;
+    return 1e-6 / (.03153 + x*(.003 + .000102*x));
+}
+
 /* Only an outward command at an internal rail stores overload.
    A slew-limited ramp or a loaded output pin alone does not. At DC use
    the settled state. Short visits cannot store more than their duration. */
@@ -3629,6 +3645,8 @@ void component_opamp_accept(Component *c, const Vector *solution, const int *map
         else if (c->props.opamp.separate_low)
             limit = c->props.opamp.recovery_low;
     }
+    if (c->props.opamp.recovery_supply)
+        limit = mcp6001_release(c->props.opamp.vmax-c->props.opamp.vmin, command < lo, false);
     double knee = c->props.opamp.recovery_knee > 0 ? c->props.opamp.recovery_knee : .1;
     double drive_v = excess / c->props.opamp.gain;
     double target = limit * fmin(1, drive_v / knee);
@@ -3641,6 +3659,11 @@ void component_opamp_accept(Component *c, const Vector *solution, const int *map
     }
     double old = c->history.hold;
     c->history.hold = dt > 0 ? CLAMP(target, old-dt, old+dt) : target;
+    /* End the special release slew when the pole takes over or the
+       input reverses. Only accepted steps advance this state. */
+    if (target > 0) c->history.release_dir = command < lo ? 1 : -1;
+    else if (old <= 0 && c->slew_latch != c->history.release_dir)
+        c->history.release_dir = 0;
 }
 
 static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *prev_solution,
@@ -3712,12 +3735,22 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
        clamped, the external pin still sees the output resistance. */
     double prev = trans && out_idx > 0 ? vector_get(g_stamp_prev_step, out_idx-1) : 0;
     if (trans) prev -= rout * vector_get(g_stamp_prev_step, volt_idx);
-    double hold = trans ? (g_stamp_read_only ? comp->history_solve.hold : comp->history.hold) : 0;
+    const DeviceHistory *hist = g_stamp_read_only ? &comp->history_solve : &comp->history;
+    double hold = trans ? hist->hold : 0;
     double free_dt = dt - hold;
     double k = trans && free_dt > 0 ? (gain / (2.0 * M_PI * gbw)) / free_dt : 0;
     double sr = trans ? comp->props.opamp.slew_rate : 0.0;
     double hi = 1e30, lo = -1e30;
-    if (sr > 0) { hi = prev + sr * 1e6 * free_dt; lo = prev - sr * 1e6 * free_dt; }
+    if (sr > 0) {
+        double release = comp->props.opamp.recovery_slew;
+        if (hist->release_dir && comp->props.opamp.recovery_supply)
+            release = mcp6001_release(comp->props.opamp.vmax-comp->props.opamp.vmin,
+                                      hist->release_dir > 0, true);
+        double rise = hist->release_dir > 0 && release > 0 ? release : sr;
+        double fall = hist->release_dir < 0 && release > 0 ? release : sr;
+        hi = prev + rise * 1e6 * free_dt;
+        lo = prev - fall * 1e6 * free_dt;
+    }
     double vmax, vmin;
     opamp_rails(comp, &vmin, &vmax);
     if (vmax > vmin) { if (hi > vmax) hi = vmax; if (lo < vmin) lo = vmin; }

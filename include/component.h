@@ -214,6 +214,7 @@ typedef union {
         // Mode
         bool ideal;        // Use ideal (simplified) model, default: true
         double ikf, ikr;   // Forward and reverse gain roll-off currents (A), zero disables
+        double power_rating; // Watts at 25 C. Zero keeps the bench default, negative means no package.
     } bjt;
 
     // MOSFET transistor (NMOS/PMOS) - Level 1 SPICE model parameters
@@ -304,6 +305,8 @@ typedef union {
         bool separate_low, recovery_cm; // Independent rails, LM358 common-mode curve
         double recovery_knee;   // Differential overdrive at nominal delay (V), default .1
         double recovery_deep, recovery_span; // Deep overload delay (s), extra drive to reach it (V)
+        bool recovery_supply;   // Supply-dependent CMOS recovery
+        double recovery_slew;   // Effective slew during the first ramp off a saturated rail (V/us)
     } opamp;
     // Waveform generators
     struct {
@@ -931,7 +934,10 @@ typedef union {
     MagneticHistory core;
     double loss_v[3];  // Voltage on each dielectric relaxation section
     double rise[THERMAL_POLES]; // Contributions to junction temperature rise (K)
-    double hold;       // Remaining op-amp overload delay (s)
+    struct {
+        double hold;       // Remaining op-amp overload delay (s)
+        int release_dir;   // First slew after overload, zero in linear operation
+    };
 } DeviceHistory;
 
 typedef struct Component {
