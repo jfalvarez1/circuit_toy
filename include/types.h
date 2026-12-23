@@ -54,8 +54,8 @@
 #define MIN_ZOOM 0.03f
 
 // Limits
-#define MAX_COMPONENTS 1024
-#define MAX_NODES 2048
+#define MAX_COMPONENTS 4096
+#define MAX_NODES 8192
 #define MAX_WIRES 2048
 #define MAX_PROBES 8
 #define MAX_LABEL_LEN 32
@@ -98,7 +98,7 @@ typedef enum {
     COMP_PULSE_SOURCE,      // Pulse generator with configurable width
     COMP_PWM_SOURCE,        // PWM signal generator
     COMP_PWL_SOURCE,        // Piecewise linear voltage source
-    COMP_EXPR_SOURCE,       // Expression-based voltage source V(t)
+    COMP_EXPR_SOURCE,       // Voltage that is a formula of voltages, currents and time (see formula.h)
 
     // === DIODES ===
     COMP_DIODE,
@@ -253,6 +253,7 @@ typedef enum {
     COMP_SPDT_DRIVEN,       // Logic-driven SPDT changeover: C to NC below threshold, to NO above
     COMP_PULSE_CURRENT,     // I ... PULSE, positive current flows from + to -
     COMP_SHIFT8,            // 8-bit serial shift register with active-low select and supply pins
+    COMP_EXPR_CURRENT,      // Current that is a formula of voltages, currents and time (see formula.h)
 
     COMP_TYPE_COUNT
 } ComponentType;

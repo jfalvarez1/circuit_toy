@@ -16,6 +16,10 @@ typedef struct {
     double *data;
     double *low;
     bool extended;      // linear_solve had to use extended precision for this one
+    int blocked;        // the unknown linear_solve could not find, counted from 1
+    int *used;          // large matrices only: the entries written so far, each once
+    int uses, room;
+    unsigned char *seen;
 } Matrix;
 
 // Vector structure
@@ -48,5 +52,11 @@ double vector_norm(Vector *v);
 Vector *linear_solve(Matrix *A, Vector *b);
 // Replace b with b - Ax, keeping the digits that cancel
 void matrix_residual(const Matrix *A, Vector *b, const Vector *x);
+
+/* Whether A x = b holds in every row to within `most` of the size of the row's own terms */
+bool matrix_holds(const Matrix *A, const Vector *b, const Vector *x, double most);
+
+/* The sign of the determinant: 1, -1, or 0 when it has none */
+int matrix_sign(Matrix *A);
 
 #endif // MATRIX_H

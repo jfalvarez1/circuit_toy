@@ -196,6 +196,8 @@ typedef struct Simulation {
        followed the regularisation when its leak was pulled to +1 V instead of ground: the
        circuit does not determine it. dc_floating_count is how many there were. */
     unsigned char dc_floating[MAX_NODES];
+    unsigned char sealed[MAX_NODES];        /* by matrix row: held by the circuit, so its GMIN leak is taken out */
+    bool seals;                             /* somewhere that leak would show */
     int dc_floating_count;
 } Simulation;
 

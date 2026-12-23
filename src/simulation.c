@@ -217,6 +217,7 @@ static int newton_trace_on(void) {
    its own terms. No further iteration can improve on that. */
 static bool solved_to_rounding(const Matrix *A, const Vector *b, const Vector *x) {
     int n = b->size;
+    if (A->used) return matrix_holds(A, b, x, 8 * DBL_EPSILON);
     for (int i = 0; i < n; i++) {
         double sum = -b->data[i], size = fabs(sum);
         for (int j = 0; j < n; j++) {
@@ -231,6 +232,35 @@ static bool solved_to_rounding(const Matrix *A, const Vector *b, const Vector *x
 
 /* Rounding may only excuse a correction this small. */
 #define ROUNDING_STEP 1e-6
+
+/* A chain of high gain turns the last digit of its input into nanovolts at its output. The corrections then
+   stop shrinking and go nowhere: five in a row, each small, none under a quarter of the first, and all of them
+   together no further than two of it. A slow approach adds up to more than that. */
+typedef struct { Vector *from; double first; int count; } Dither;
+
+/* The largest change between two answers, where a large value may change by more */
+static double change_of(const Vector *x, const Vector *from) {
+    double most = 0;
+    for (int i = 0; i < x->size; i++) most = fmax(most, fabs(x->data[i] - from->data[i]) / (1 + 5 * fabs(x->data[i])));
+    return most;
+}
+
+static bool only_dither(Dither *d, const Vector *x, const Vector *last) {
+    double step = change_of(x, last);
+    if (!(step < ROUNDING_STEP) || !d->from || step < .25 * d->first) {
+        vector_free(d->from);
+        d->from = step < ROUNDING_STEP ? vector_clone((Vector *)x) : NULL;
+        d->first = step;
+        d->count = 0;
+        return false;
+    }
+    if (++d->count < 5) return false;
+    if (change_of(x, d->from) <= 2 * d->first) return true;
+    d->count = 0;
+    vector_free(d->from);
+    d->from = NULL;
+    return false;
+}
 
 // Forward declarations
 static void simulation_clamp_opamps(Circuit *circuit, Vector *solution, double dt);
@@ -586,6 +616,7 @@ void simulation_reset(Simulation *sim) {
                     break;
                 case COMP_DELAY_LINE:
                     comp->props.delay_line.head = comp->props.delay_line.count = 0;
+                    comp->props.delay_line.quiet[0] = comp->props.delay_line.quiet[1] = comp->props.delay_line.bias;
                     break;
                 case COMP_555_TIMER:
                     comp->props.timer_555.output = false;
@@ -742,6 +773,7 @@ static bool simulation_detect_open_current_source(Simulation *sim, Vector *solut
                    Only the pulse load needs the extra check after its first edge. */
                 bool is_current_source = comp->type == COMP_PULSE_CURRENT ||
                                          (!transient && (comp->type == COMP_DC_CURRENT ||
+                                                         comp->type == COMP_EXPR_CURRENT ||
                                                          comp->type == COMP_AC_CURRENT));
 
                 if (is_current_source && comp->num_terminals >= 2) {
@@ -835,6 +867,87 @@ static bool simulation_detect_excessive_current(Simulation *sim) {
    Only when requested, set sum(C * (Vplate - Vother)) = 0 on the isolated
    plate row. Do not load the driven bottom plates. Recheck connectivity
    on every solve so editing the circuit can remove the constraint. */
+/* The row of a net in the solution, counted from 1, 0 for ground, -1 if there is no such net. A Label or
+   a test point standing on a wire names it too. */
+static int net_row(const Circuit *c, const char *name) {
+    for (int i = 0; i < c->num_nodes; i++)
+        if (c->nodes[i].name[0] && !_stricmp(c->nodes[i].name, name)) return c->node_map[c->nodes[i].id];
+    for (int i = 0; i < c->num_components; i++) {
+        const Component *p = c->components[i];
+        const char *called = p->type == COMP_LABEL ? p->props.text.text : p->type == COMP_TEST_POINT ? p->label : "";
+        if (called[0] && !_stricmp(called, name)) return c->node_map[p->node_ids[0]];
+    }
+    return !strcmp(name, "0") || !_stricmp(name, "gnd") ? 0 : -1;
+}
+
+/* The row that holds the current through a part, from its first terminal to its second. */
+static int branch_row(const Circuit *c, const char *name) {
+    for (int i = 0; i < c->num_components; i++) {
+        const Component *p = c->components[i];
+        if (_stricmp(p->label, name)) continue;
+        switch (p->type) {
+            case COMP_DC_VOLTAGE: case COMP_AC_VOLTAGE: case COMP_ARB_SOURCE: case COMP_SQUARE_WAVE:
+            case COMP_TRIANGLE_WAVE: case COMP_SAWTOOTH_WAVE: case COMP_NOISE_SOURCE: case COMP_CLOCK:
+            case COMP_VADC_SOURCE: case COMP_AM_SOURCE: case COMP_FM_SOURCE: case COMP_BATTERY:
+            case COMP_PULSE_SOURCE: case COMP_PWM_SOURCE: case COMP_PWL_SOURCE: case COMP_EXPR_SOURCE:
+            case COMP_INDUCTOR:
+                return c->num_matrix_nodes + p->voltage_var_idx + 1;
+            default: return -1;
+        }
+    }
+    return -1;
+}
+
+/* Say where the equations contradict each other: `row` counts from 1. */
+static void say_blocked(Simulation *sim, int row) {
+    const Circuit *c = sim->circuit;
+    char why[200];
+    snprintf(why, sizeof why, "Matrix solver failed");
+    for (int i = 0; row > 0 && i < c->num_nodes; i++)
+        if (c->node_map[c->nodes[i].id] == row && c->nodes[i].name[0])
+            snprintf(why, sizeof why, "The equations have no solution at net %s", c->nodes[i].name);
+    for (int i = 0; row > c->num_matrix_nodes && i < c->num_components; i++) {
+        const Component *p = c->components[i];
+        int first = c->num_matrix_nodes + p->voltage_var_idx + 1, count = component_aux_count(p);
+        if (count > 0 && row >= first && row < first + count)
+            snprintf(why, sizeof why, "The equations have no solution for the current through %s", p->label);
+    }
+    simulation_set_error(sim, why);
+}
+
+/* Tell a formula source where to find what its formula reads. */
+static bool connect_formula(const Circuit *c, Component *p, char *why, size_t size) {
+    if (p->type == COMP_SUBCIRCUIT) {
+        Component *inner = NULL;
+        int n = component_subcircuit_instance(p, &inner);
+        for (int i = 0; i < n; i++) if (!connect_formula(c, &inner[i], why, size)) return false;
+        return true;
+    }
+    if (p->type != COMP_EXPR_SOURCE && p->type != COMP_EXPR_CURRENT) return true;
+    char text[FORMULA_TEXT], reason[120];
+    component_formula(p, text);
+    const Formula *f = formula_shared(text);
+    if (!f) {
+        formula_free(formula_parse(text, NULL, NULL, reason, sizeof reason));
+        snprintf(why, size, "%s: %s", p->label, reason);
+        return false;
+    }
+    const FormulaInput *in;
+    int n = formula_inputs(f, &in);
+    for (int k = 0; k < n; k++) {
+        int a = in[k].current ? branch_row(c, in[k].a) : net_row(c, in[k].a);
+        int b = in[k].b[0] ? net_row(c, in[k].b) : 0;
+        if (a < 0 || b < 0) {
+            snprintf(why, size, in[k].current ? "%s: I(%s) needs a voltage source or an inductor of that name"
+                                              : "%s: there is no net called %s", p->label, a < 0 ? in[k].a : in[k].b);
+            return false;
+        }
+        p->formula_row[k][0] = (short)a;
+        p->formula_row[k][1] = (short)b;
+    }
+    return true;
+}
+
 static void stamp_neutral_plates(Circuit *c, Matrix *A) {
     double totals[MAX_NODES] = {0};
     for (int i = 0; i < c->num_components; i++) {
@@ -867,6 +980,221 @@ static void stamp_neutral_plates(Circuit *c, Matrix *A) {
 }
 
 static void reset_trial_limits(Component *c);
+
+/* ---- The second way to an operating point ----
+
+   Plain Newton can go round for ever when a circuit has high gain and hard limits. Then the circuit is let
+   settle by itself: a capacitor on every node and an inductor in every branch, all of them discharged, and
+   implicit steps that grow while they are easy and shrink when they are not. As the steps grow without bound
+   the extra parts vanish, and what is left has to satisfy the same test as always. A circuit that will not
+   settle is tried once more from the other end: every node tied to ground, and the ties let go bit by bit. */
+typedef struct { Simulation *sim; int size, nodes, branches; bool neutral; int spent, budget; } Settling;
+
+/* Hold every unknown to where it was: `g` siemens at a node, `g` ohms in a branch */
+static void hold_back(const Settling *w, Matrix *A, Vector *b, const Vector *was, double g) {
+    for (int k = 0; k < w->size; k++) {
+        double pull = g;
+        if (k >= w->nodes && k < w->nodes + w->branches) {
+            double both = 0;                /* which way round this branch counts its current */
+            for (int n = 0; n < w->nodes; n++) both += matrix_get(A, n, k) * matrix_get(A, k, n);
+            pull = both > 0 ? -g : both < 0 ? g : 0;
+        }
+        matrix_add(A, k, k, pull);
+        vector_add(b, k, pull * vector_get((Vector *)was, k));
+    }
+}
+
+/* Nets that are told where to start are held there until time runs, as if by a strong source. */
+static void stamp_starts(const Circuit *c, Matrix *A, Vector *b) {
+    const double hold = 1e6;
+    for (int i = 0; i < c->num_components; i++) {
+        const Component *p = c->components[i];
+        if (p->type != COMP_LABEL || !p->props.text.starts) continue;
+        int id = p->node_ids[0], row = id > 0 && id < MAX_NODES ? c->node_map[id] - 1 : -1;
+        if (row < 0) continue;
+        matrix_add(A, row, row, hold);
+        vector_add(b, row, hold * p->props.text.start);
+    }
+}
+
+/* Every node leaks to ground through GMIN, so that one nothing else reaches has an answer. At a sealed node the
+   leak only steadies Newton and carries no current. */
+static void stamp_leak(const Simulation *sim, Matrix *A, Vector *b, const Vector *x, int nodes, double leak) {
+    for (int i = 0; i < nodes; i++) {
+        matrix_add(A, i, i, leak);
+        if (sim->seals && x && sim->sealed[i]) vector_add(b, i, GMIN * vector_get((Vector *)x, i));
+    }
+}
+
+static bool stamp_operating_point(const Settling *w, Matrix *A, Vector *b, Vector *x) {
+    Circuit *c = w->sim->circuit;
+    if (!A || !b) return false;
+    memset(&g_wireless, 0, sizeof g_wireless);
+    g_subcircuit_internal_node_offset = w->nodes + w->branches + 1;
+    g_junction_limited = false;
+    for (int i = 0; i < c->num_components; i++)
+        component_stamp(c->components[i], A, b, c->node_map, w->nodes, 0, x, 1e9);
+    if (w->neutral) stamp_neutral_plates(c, A);
+    stamp_starts(c, A, b);
+    stamp_leak(w->sim, A, b, x, w->nodes, GMIN);
+    return true;
+}
+
+/* Newton from *x, held to `was` by g. Returns the iterations it took, or 0. */
+static int settle_newton(Settling *w, Vector **x, const Vector *was, double g, bool fresh, int limit) {
+    Circuit *c = w->sim->circuit;
+    for (int i = 0; i < c->num_components; i++) reset_trial_limits(c->components[i]);
+    component_solve_begin();
+    Dither dither = {0};
+    Vector *push = vector_create(w->size);      /* the correction before this one */
+    double stride = 1;
+    int took = 0;
+    for (int iter = 1; push && iter <= limit && !took; iter++) {
+        component_iteration_begin();
+        Matrix *A = matrix_create(w->size, w->size);
+        Vector *b = vector_create(w->size), *next = NULL;
+        bool rounding = false;
+        w->spent++;
+        if (stamp_operating_point(w, A, b, fresh && iter == 1 ? NULL : *x)) {
+            if (g > 0) hold_back(w, A, b, was, g);
+            else rounding = iter > 1 && solved_to_rounding(A, b, *x);
+            next = linear_solve(A, b);
+        }
+        matrix_free(A);
+        vector_free(b);
+        if (!next) break;
+        double step = 0;
+        int worst = 0;
+        bool close = true, sound = true;
+        for (int i = 0; i < w->size; i++) {
+            double v = vector_get(next, i), d = fabs(v - vector_get(*x, i));
+            sound = sound && isfinite(v);
+            if (d > step) step = d, worst = i;
+            close = close && d < 1e-6 + 1e-6 * fabs(v);
+        }
+        if (newton_trace_on() && iter > limit - 4)
+            fprintf(stderr, "    settling: g %.3g, iteration %d moves row %d by %.3g to %.9g%s\n", g, iter, worst, step,
+                    vector_get(next, worst), g_junction_limited ? ", limited" : "");
+        if (!sound) { vector_free(next); break; }
+        if (!g_junction_limited && ((g > 0 ? close : step < (rounding ? ROUNDING_STEP : CONVERGENCE_TOL)) ||
+                                    only_dither(&dither, next, *x))) took = iter;
+        /* Back where it came from: go only part of the way until it stops turning round. The test above is
+           always on the whole correction. */
+        double now = vector_get(next, worst) - vector_get(*x, worst), then = vector_get(push, worst);
+        stride = now * then < 0 && fabs(now) > .5 * fabs(then) ? fmax(stride / 2, 1. / 64) : fmin(1, 1.5 * stride);
+        for (int i = 0; i < w->size; i++) {
+            double from = vector_get(*x, i), d = vector_get(next, i) - from;
+            vector_set(push, i, d);
+            if (!took && stride < 1) vector_set(next, i, from + stride * d);
+        }
+        vector_free(*x);
+        *x = next;
+    }
+    vector_free(push);
+    vector_free(dither.from);
+    return took;
+}
+
+/* A pencil can balance on its tip. Whatever capacitors and inductors a circuit has, a balance whose equations
+   have the opposite determinant to the held-back ones runs away from itself (Green and Willson, 1992). */
+static bool balanced_on_its_tip(const Settling *w, Vector *x) {
+    int sign[2] = {0, 0};
+    for (int held = 0; held < 2; held++) {
+        Matrix *A = matrix_create(w->size, w->size);
+        Vector *b = vector_create(w->size);
+        if (stamp_operating_point(w, A, b, x)) {
+            if (held) hold_back(w, A, b, x, 1e6);
+            sign[held] = matrix_sign(A);
+        }
+        matrix_free(A);
+        vector_free(b);
+    }
+    return sign[0] * sign[1] < 0;
+}
+
+/* How far does the leak at every node move each of them? A node that moves with it is held by nothing else and
+   keeps it. Between two gigohms it is a quarter of a percent, and it goes. */
+static void seal_nodes(Settling *w, Vector **solution) {
+    Simulation *sim = w->sim;
+    Matrix *A = matrix_create(w->size, w->size);
+    Vector *b = vector_create(w->size), *leak = vector_create(w->size), *shift = NULL;
+    if (leak && stamp_operating_point(w, A, b, *solution)) {
+        for (int i = 0; i < w->nodes; i++) vector_set(leak, i, GMIN * vector_get(*solution, i));
+        shift = linear_solve(A, leak);
+    }
+    for (int i = 0; shift && i < w->nodes; i++) {
+        double by = fabs(vector_get(shift, i)), v = fabs(vector_get(*solution, i));
+        sim->sealed[i] = by < .25 * v;
+        sim->seals |= sim->sealed[i] && by > 1e-5 * v + 1e-9;
+    }
+    if (sim->seals) {
+        Vector *x = vector_clone(*solution);
+        if (x && settle_newton(w, &x, NULL, 0, false, 2 * MAX_ITERATIONS)) {
+            vector_free(*solution);
+            *solution = x;
+        } else {
+            vector_free(x);
+            sim->seals = false;
+        }
+    }
+    matrix_free(A);
+    vector_free(b);
+    vector_free(leak);
+    vector_free(shift);
+}
+
+static bool settle_operating_point(Settling *w, Vector **solution, bool leash) {
+    Vector *x = vector_create(w->size), *was = vector_create(w->size), *held = vector_create(w->size);
+    double g = 1, tried = INFINITY, least = INFINITY;
+    double held_at = INFINITY, ease = 8;        /* on the leash: the last tie that held, and how much to let go */
+    bool found = false, fresh = true;
+    int lost = 0;               /* since the last step that got further than any before */
+    w->spent = 0;
+    w->budget = (int)CLAMP(3e5 / w->size, 400, 3000);
+    while (x && was && held && !found && w->spent < w->budget && g < 1e9 && lost < 40) {
+        int took = settle_newton(w, &x, leash ? held : was, g, fresh, 25);
+        if (newton_trace_on()) fprintf(stderr, "  settling: g %8.3g %s after %d\n", g, took ? "held" : "lost", w->spent);
+        if (!took) {
+            for (int i = 0; i < w->size; i++) vector_set(x, i, vector_get(was, i));
+            if (leash && isfinite(held_at)) {
+                ease = sqrt(ease);
+                if (ease < 1.001) break;
+                g = held_at / ease;
+            } else g *= 8;
+            lost++;
+            fresh = false;
+            continue;
+        }
+        fresh = false;
+        if (g < least) least = g, lost = 0;
+        double moved = 0;
+        for (int i = 0; i < w->size; i++) {
+            moved = fmax(moved, fabs(vector_get(x, i) - vector_get(was, i)));
+            vector_set(was, i, vector_get(x, i));
+        }
+        if ((moved < 1e-3 || g < 1e-9) && g < tried / 30) {
+            tried = g;
+            Vector *last = vector_clone(x);
+            found = last && settle_newton(w, &last, NULL, 0, false, 2 * MAX_ITERATIONS) && !balanced_on_its_tip(w, last);
+            if (found) {
+                vector_free(*solution);
+                *solution = last;
+            } else {
+                vector_free(last);
+            }
+        }
+        if (g < 1e-15) break;
+        if (leash) {
+            ease = CLAMP(took < 6 ? ease * ease : took < 12 ? ease : sqrt(ease), 1.01, 8);
+            held_at = g;
+            g /= ease;
+        } else g /= took < 6 ? 8 : took < 12 ? 3 : 1.5;
+    }
+    vector_free(x);
+    vector_free(was);
+    vector_free(held);
+    return found;
+}
 
 bool simulation_dc_analysis(Simulation *sim) {
     if (!sim || !sim->circuit) {
@@ -921,6 +1249,7 @@ bool simulation_dc_analysis(Simulation *sim) {
         simulation_set_error(sim, "No nodes to solve");
         return false;
     }
+    sim->seals = false;
 
     // Count voltage variables
     int num_volt_vars = 0;
@@ -931,6 +1260,14 @@ bool simulation_dc_analysis(Simulation *sim) {
         if (aux > 0) {
             comp->voltage_var_idx = num_volt_vars;
             num_volt_vars += aux;
+        }
+    }
+
+    for (int i = 0; i < circuit->num_components; i++) {
+        char why[200];
+        if (!connect_formula(circuit, circuit->components[i], why, sizeof why)) {
+            simulation_set_error(sim, why);
+            return false;
         }
     }
 
@@ -968,6 +1305,7 @@ bool simulation_dc_analysis(Simulation *sim) {
     }
 
     bool converged = false;
+    int blocked = 0;            /* where the last iteration found no solution at all */
     double start_leak = 0;
     int dc_limit = MAX_ITERATIONS;
     double previous_correction = INFINITY;
@@ -1019,24 +1357,21 @@ bool simulation_dc_analysis(Simulation *sim) {
         }
 
         if (neutral_plates) stamp_neutral_plates(circuit, A);
+        stamp_starts(circuit, A, b);
 
         // Add GMIN (minimum conductance) from each node to ground
         // This stabilizes floating nodes and prevents singular matrices
-        for (int i = 0; i < num_nodes; i++) {
-            matrix_add(A, i, i, GMIN + start_leak);
-        }
+        stamp_leak(sim, A, b, NULL, num_nodes, GMIN + start_leak);
 
         // Solve
         bool rounding = iter > 0 && solved_to_rounding(A, b, solution);
         Vector *new_solution = linear_solve(A, b);
+        blocked = A->blocked;
         matrix_free(A);
         vector_free(b);
 
-        if (!new_solution) {
-            vector_free(solution);
-            simulation_set_error(sim, "Matrix solver failed");
-            return false;
-        }
+        if (!new_solution) break;
+        blocked = 0;
 
         /* The mirror-load two-cycle was a missing BJT Early-effect derivative,
            fixed in component_stamp. The rejected continuation experiments are recorded
@@ -1103,6 +1438,21 @@ bool simulation_dc_analysis(Simulation *sim) {
         }
     }
 
+    if (!converged) {
+        Settling w = {sim, matrix_size, num_nodes, num_volt_vars, neutral_plates, 0, 0};
+        converged = settle_operating_point(&w, &solution, false) || settle_operating_point(&w, &solution, true);
+        if (!converged && blocked) {
+            vector_free(solution);
+            say_blocked(sim, blocked);
+            return false;
+        }
+    }
+
+    if (converged) {
+        Settling w = {sim, matrix_size, num_nodes, num_volt_vars, neutral_plates, 0, 0};
+        seal_nodes(&w, &solution);
+    }
+
     sim->dc_converged = converged;
     if (!converged) {
         // Still use the solution, but warn
@@ -1136,7 +1486,8 @@ bool simulation_dc_analysis(Simulation *sim) {
                 component_stamp(circuit->components[i], A, b, circuit->node_map, num_nodes,
                                 0, solution, dc_dt);
             if (neutral_plates) stamp_neutral_plates(circuit, A);
-            for (int i = 0; i < num_nodes; i++) matrix_add(A, i, i, GMIN);
+            stamp_starts(circuit, A, b);
+            stamp_leak(sim, A, b, solution, num_nodes, GMIN);
             for (int r = 0; r < num_nodes; r++) {          /* node rows: these are Kirchhoff */
                 double acc = 0.0;
                 for (int cc = 0; cc < matrix_size; cc++) {
@@ -1280,8 +1631,10 @@ bool simulation_dc_analysis(Simulation *sim) {
         component_core_accept(cc_, solution, circuit->node_map, circuit->num_matrix_nodes, 0);
         subcircuit_seed_state(cc_, solution, circuit->num_matrix_nodes);
         if (circuit->components[i]->type == COMP_SPARK_GAP) circuit->components[i]->props.spark_gap.conducting = false;
-        if (cc_->type == COMP_DELAY_LINE)
-            cc_->props.delay_line.head = cc_->props.delay_line.count = 0;
+        if (cc_->type == COMP_DELAY_LINE) {
+            int a_ = circuit->node_map[cc_->node_ids[0]], b_ = circuit->node_map[cc_->node_ids[1]];
+            delay_line_start(cc_, a_ > 0 ? vector_get(solution, a_ - 1) : 0, b_ > 0 ? vector_get(solution, b_ - 1) : 0);
+        }
         circuit->components[i]->sweep_phase = 0.0;
     }
 
@@ -1330,6 +1683,14 @@ bool simulation_dc_analysis(Simulation *sim) {
             part->thermal.power_dissipated = fmax(0, part->props.bjt.op_heat);
     }
 
+    /* The two checks below read the answer. An iteration that never settled is not one. */
+    if (!converged) {
+        bool open = simulation_detect_open_current_source(sim, sim->solution, false);
+        sim->has_error = false;
+        if (open) simulation_set_error(sim, "No operating point was found. A current source may have no load path.");
+        return !open;
+    }
+
     // Check for excessive current indicating short circuit (after meter readings updated)
     if (simulation_detect_excessive_current(sim)) {
         simulation_set_error(sim, "Short circuit: excessive current (>100A) detected!");
@@ -1373,6 +1734,7 @@ static Vector *simulation_solve_step(Simulation *sim, double dt) {
 
     int limit = MAX_ITERATIONS;
     bool extended = false;      /* the last iteration needed extended precision */
+    Dither dither = {0};
     component_solve_begin();
     for (int iter = 0; iter < limit; iter++) {
         component_iteration_begin();
@@ -1383,6 +1745,7 @@ static Vector *simulation_solve_step(Simulation *sim, double dt) {
             matrix_free(A);
             vector_free(b);
             vector_free(current_solution);
+            vector_free(dither.from);
             return NULL;
         }
 
@@ -1407,10 +1770,7 @@ static Vector *simulation_solve_step(Simulation *sim, double dt) {
                            sim->time + dt, current_solution, dt);
         }
 
-        // Add GMIN (minimum conductance) from each node to ground
-        for (int i = 0; i < num_nodes; i++) {
-            matrix_add(A, i, i, GMIN);
-        }
+        stamp_leak(sim, A, b, current_solution, num_nodes, GMIN);
 
         bool rounding = iter > 0 && solved_to_rounding(A, b, current_solution);
         /* On stiff networks solving directly for x loses small current
@@ -1441,6 +1801,7 @@ static Vector *simulation_solve_step(Simulation *sim, double dt) {
 
         if (!new_solution) {
             vector_free(current_solution);
+            vector_free(dither.from);
             return NULL;
         }
 
@@ -1452,6 +1813,7 @@ static Vector *simulation_solve_step(Simulation *sim, double dt) {
             if (!isfinite(diff)) {
                 vector_free(new_solution);
                 vector_free(current_solution);
+                vector_free(dither.from);
                 return NULL;
             }
             if (diff > max_diff) { max_diff = diff; worst = i; }
@@ -1464,7 +1826,8 @@ static Vector *simulation_solve_step(Simulation *sim, double dt) {
         current_solution = new_solution;
 
         sim->iteration_count = iter + 1;
-        if (!g_junction_limited && max_diff < (rounding ? ROUNDING_STEP : CONVERGENCE_TOL)) {
+        if (!g_junction_limited && (max_diff < (rounding ? ROUNDING_STEP : CONVERGENCE_TOL) ||
+                                    only_dither(&dither, current_solution, sim->last_linearization))) {
             sim->converged = true;
             break;
         }
@@ -1483,6 +1846,7 @@ static Vector *simulation_solve_step(Simulation *sim, double dt) {
                     sim->time, dt, worst < num_nodes ? "node" : "aux", worst, vector_get(new_solution, worst), max_diff);
     }
 
+    vector_free(dither.from);
     return current_solution;
 }
 
@@ -1674,7 +2038,9 @@ double simulation_terminal_power(Circuit *circuit, const Component *c) {
 
 static double bjt_rb_power(const Component *c) {
     double ib = c->terminal_current[0];
-    return c->props.bjt.ideal ? 0 : c->props.bjt.rb * ib * ib;
+    double rb = c->props.bjt.op_rb > 0 && (c->props.bjt.rbm > 0 || c->props.bjt.irb > 0) ?
+                c->props.bjt.op_rb : c->props.bjt.rb;
+    return c->props.bjt.ideal ? 0 : rb * ib * ib;
 }
 
 void simulation_record_bjt_power(const Simulation *sim, BjtPowerWindow *window) {
@@ -2865,8 +3231,8 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
             if (comp->props.delay_line.count == 0 && td > 0) {
                 double s0 = m0 > 0 ? vector_get(sim->prev_step_solution, m0 - 1) : 0.0;
                 double s1 = m1 > 0 ? vector_get(sim->prev_step_solution, m1 - 1) : 0.0;
-                double quiet = comp->props.delay_line.bias;
-                delay_line_record(comp, sim->time, s0, (s0 - quiet) / z0, s1, (s1 - quiet) / z0);
+                /* nothing recorded yet, so e0 and e1 are what had always been arriving */
+                delay_line_record(comp, sim->time, s0, (s0 - e0) / z0, s1, (s1 - e1) / z0);
             }
             comp->terminal_current[0] = i0;
             comp->terminal_current[1] = i1;

@@ -468,7 +468,7 @@ bool render_component_value_label(const Component *comp, char *out, size_t outn,
             case COMP_DC_VOLTAGE: case COMP_AC_VOLTAGE: case COMP_DC_CURRENT:
             case COMP_SQUARE_WAVE: case COMP_TRIANGLE_WAVE: case COMP_SAWTOOTH_WAVE:
             case COMP_PULSE_CURRENT: case COMP_PULSE_SOURCE: case COMP_CLOCK: case COMP_NOISE_SOURCE:
-            case COMP_ARB_SOURCE: case COMP_SOURCE_3PH:
+            case COMP_ARB_SOURCE: case COMP_SOURCE_3PH: case COMP_EXPR_SOURCE: case COMP_EXPR_CURRENT:
                 lx = comp->x - ew / 2 - 4 - (float)CANVAS_TEXT_PX * (float)strlen(buf);
                 break;
             default: break;

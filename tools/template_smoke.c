@@ -786,7 +786,7 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
         Component *p = c->components[i];
         bool winding = p->type == COMP_INDUCTOR;
         bool source = p->type == COMP_DC_VOLTAGE || p->type == COMP_AC_VOLTAGE ||
-                      p->type == COMP_PULSE_SOURCE || p->type == COMP_PWL_SOURCE;
+                      p->type == COMP_PULSE_SOURCE || p->type == COMP_PWL_SOURCE || p->type == COMP_EXPR_SOURCE;
         if ((!winding && !source) || p->voltage_var_idx < 0 || !p->label[0]) continue;
         int idx = c->num_matrix_nodes + p->voltage_var_idx;
         if (idx >= sim->solution_size) continue;
@@ -997,7 +997,7 @@ static int netlist_solve(const char *path) {
     sim->want_floating = true;
     bool ok = simulation_dc_analysis(sim);
     if (!ok) {
-        printf("  NO OPERATING POINT - the DC solve did not converge\n");
+        printf("  NO OPERATING POINT - %s\n", simulation_get_error(sim));
         simulation_free(sim);
         circuit_free(c);
         return 1;
@@ -1502,12 +1502,9 @@ static int text_test(void) {
  * true about the circuit and is itself checked - if one of these ever starts solving cleanly the
  * declaration has gone stale and the gate says so, which an exemption never would.
  *
- * Two different things are named here and they are not the same fault:
- *   ASTABLE  - no operating point EXISTS. The circuit never settles, and the DC number is where
- *              Newton stopped rather than where the circuit sits.
- *   BISTABLE - two operating points exist, both real, and which one you land in depends on
- *              history. A DC answer is meaningful; a UNIQUE one is not.
- * Telling a reader a latch has no DC solution would be wrong, so they get different words.
+ * These are ASTABLE - no operating point EXISTS. The circuit never settles, and the DC number is
+ * where Newton stopped rather than where the circuit sits. A latch is not among them: it has two,
+ * and the solve lands in one of them.
  */
 static const char *no_dc_reason(CircuitTemplateType t) {
     switch (t) {
@@ -1515,8 +1512,6 @@ static const char *no_dc_reason(CircuitTemplateType t) {
             return "astable - it never settles, so there is no operating point to find";
         case CIRCUIT_RING_OSC:
             return "astable - an odd ring of inverters has no stable state";
-        case CIRCUIT_SR_LATCH:
-            return "bistable - two stable states, and which one depends on history";
         case CIRCUIT_BMI_RAIL:
             return "astable - the comparator opens the switch whenever it is closed, and closes it whenever it is open";
         default:
@@ -2831,7 +2826,7 @@ static int parts_file_test(void) {
                way in, so a marker there is reported as a difference by the sanitiser doing
                exactly its job (which is how the out-of-range crash below it was found)
            Those keep their defaults; the rest carry the marker. */
-        bool marker_unsafe = (t == COMP_TEXT || t == COMP_EXPR_SOURCE || t == COMP_BUS ||
+        bool marker_unsafe = (t == COMP_TEXT || t == COMP_EXPR_SOURCE || t == COMP_EXPR_CURRENT || t == COMP_BUS ||
                               t == COMP_BUS_TAP || t == COMP_PIN || t == COMP_SUBCIRCUIT ||
                               t == COMP_DELAY_LINE || t == COMP_ARB_SOURCE);
         if (!marker_unsafe) {
@@ -2947,6 +2942,27 @@ static int file_test(const char *filter) {
                name, a->num_components, a->num_wires, why);
         fflush(stdout);   /* so a template that takes the process down names itself */
         if (why[0]) fails++;
+        circuit_free(a);
+    }
+    if (!filter && !shard_skip(0)) {
+        /* No template has these: formulas, parts from model cards and a net that is told where to start. */
+        Circuit *a = circuit_create();
+        char err[160] = "", why_bin[220] = "", why_json[220] = "";
+        int placed = netlist_build(a, "* deck\n.model DM D(IS=1e-14 RS=2 CJO=3p VJ=.7 M=.4 BV=30 IKF=.1)\n"
+                                      ".model QM PNP(IS=1e-15 BF=80 VAF=40 IKF=.2 RB=50 RBM=5 IRB=1m RC=2 CJS=1p)\n"
+                                      ".model JM NJF(VTO=.2 BETA=1m)\n.model MM NMOS(LEVEL=3 VTO=1 KP=1e-4 THETA=.1)\n"
+                                      ".ic V(n)=2\nV1 a 0 5\nB1 b 0 V=V(a)*sin(time)+table(V(a),0,0,1,2)\n"
+                                      "B2 0 n I=1m*V(a,b)^2\nR1 n 0 1k\nC1 n 0 1u\nD1 a n DM\nQ1 n b a QM\n"
+                                      "J1 a n 0 JM\nM1 a n 0 0 MM W=10u L=1u\nT1 a 0 c 0 Z0=50 TD=1n\nR2 c 0 1k\n.end\n", err, sizeof err);
+        total++;
+        if (placed > 0) {
+            roundtrip_leg(a, path, file_save_circuit, file_load_circuit, why_bin, sizeof why_bin);
+            roundtrip_leg(a, path, file_export_json, file_import_json, why_json, sizeof why_json);
+        }
+        bool bad = placed != 19 || strstr(err, "Left out") || why_bin[0] || why_json[0];
+        printf("[%s] file  %-28s parts=%-3d %s %s %s\n", bad ? "FAIL" : " OK ", "an imported deck", a->num_components,
+               err, why_bin, why_json);
+        if (bad) fails++;
         circuit_free(a);
     }
     remove(path);
@@ -7691,10 +7707,10 @@ static int netlist_test(void) {
     fails += bjt_early_jacobian_test();
 
     {
-        /* An oversized line must not resume parsing at its 512th byte. */
-        char deck[800], err[160] = "";
-        memset(deck, 'R', 512);
-        strcpy(deck + 512, "Rphantom bus 0 1k\r\n\r\n"
+        /* An oversized line must not resume parsing in the middle. */
+        char deck[2400], err[160] = "";
+        memset(deck, 'R', 2048);
+        strcpy(deck + 2048, "Rphantom bus 0 1k\r\n\r\n"
                "X1 a b CRYSTAL\r\nX2 a 0 ctl floating IDEAL_SWITCH\r\n"
                "X3 a 0 ctl 0 IDEAL_SWITCH\r\n");
         Circuit *c = circuit_create();

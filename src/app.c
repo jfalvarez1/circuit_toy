@@ -1155,7 +1155,10 @@ void app_handle_events(App *app) {
                         app_on_property_changed(app, app->input.selected_component);
                         ui_set_status(&app->ui, "Property updated (Ctrl+Z to undo)");
                     } else {
-                        ui_set_status(&app->ui, "Invalid value");
+                        char msg[160];
+                        snprintf(msg, sizeof msg, "%s%s", app->input.refused[0] ? "Formula not changed: " : "Invalid value",
+                                 app->input.refused);
+                        ui_set_status(&app->ui, msg);
                     }
                     if (before_edit) component_free(before_edit);
                 }
@@ -1238,7 +1241,7 @@ void app_handle_events(App *app) {
                     }
                     if (app->input.selected_component && !app->input.editing_property) {
                         // Get current value to show in edit field
-                        char current_value[64] = "";
+                        char current_value[FORMULA_TEXT] = "";
                         Component *c = app->input.selected_component;
                         if (prop_type == PROP_LINE_Z0) {
                             snprintf(current_value, sizeof current_value, "%.6g", c->props.delay_line.z0);
@@ -1247,6 +1250,7 @@ void app_handle_events(App *app) {
                         } else if (prop_type == PROP_VALUE || prop_type == PROP_AMPLITUDE) {
                             switch (c->type) {
                                 case COMP_DC_VOLTAGE: snprintf(current_value, sizeof(current_value), "%.6g", c->props.dc_voltage.voltage); break;
+                                case COMP_LABEL: snprintf(current_value, sizeof(current_value), "%.6g", c->props.text.start); break;
                                 case COMP_AC_VOLTAGE: snprintf(current_value, sizeof(current_value), "%.6g", c->props.ac_voltage.amplitude); break;
                                 case COMP_AC_CURRENT: snprintf(current_value, sizeof(current_value), "%.6g", c->props.ac_current.amplitude); break;
                                 case COMP_DC_CURRENT: snprintf(current_value, sizeof(current_value), "%.6g", c->props.dc_current.current); break;
@@ -1636,8 +1640,8 @@ void app_handle_events(App *app) {
                         else if (prop_type == PROP_LDR_GAMMA)   { snprintf(current_value, sizeof(current_value), "%.4g", c->props.photoresistor.gamma); }
                         else if (prop_type == PROP_R_25)        { snprintf(current_value, sizeof(current_value), "%.6g", c->props.thermistor.r_25); }
                         else if (prop_type == PROP_BETA)        { snprintf(current_value, sizeof(current_value), "%.6g", c->props.thermistor.beta); }
-                        else if (prop_type == PROP_IDSS)        { snprintf(current_value, sizeof(current_value), "%.6g", c->props.jfet.idss); }
-                        else if (prop_type == PROP_VP)          { snprintf(current_value, sizeof(current_value), "%.4g", c->props.jfet.vp); }
+                        else if (prop_type == PROP_IDSS)        { snprintf(current_value, sizeof(current_value), "%.6g", c->props.jfet.gain > 0 ? c->props.jfet.gain : c->props.jfet.idss); }
+                        else if (prop_type == PROP_VP)          { snprintf(current_value, sizeof(current_value), "%.4g", c->props.jfet.gain > 0 ? c->props.jfet.turn_on : c->props.jfet.vp); }
                         else if (prop_type == PROP_JFET_LAMBDA) { snprintf(current_value, sizeof(current_value), "%.4g", c->props.jfet.lambda); }
                         else if (prop_type == PROP_BATT_CAPACITY) { snprintf(current_value, sizeof(current_value), "%.6g", c->props.battery.capacity_mah); }
                         else if (prop_type == PROP_BATT_R)      { snprintf(current_value, sizeof(current_value), "%.6g", c->props.battery.internal_r); }
@@ -1903,6 +1907,10 @@ void app_handle_events(App *app) {
                                 else if (offset == 2) snprintf(current_value, sizeof(current_value), "%.6g", sweep->sweep_time);
                                 else if (offset == 3) snprintf(current_value, sizeof(current_value), "%d", sweep->num_steps);
                             }
+                        }
+                        else if (prop_type == PROP_FORMULA) {
+                            if (c->type == COMP_EXPR_SOURCE || c->type == COMP_EXPR_CURRENT)
+                                component_formula(c, current_value);
                         }
                         // Text annotation properties
                         else if (prop_type == PROP_TEXT_CONTENT) {

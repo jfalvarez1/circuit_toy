@@ -702,7 +702,7 @@ void circuit_update_voltages(Circuit *circuit, Vector *solution) {
             Node *n2 = circuit_get_node(circuit, comp->node_ids[1]);
             if (n1 && n2) {
                 double v_diff = n1->voltage - n2->voltage;
-                double R = comp->props.resistor.resistance;
+                double R = component_resistance(comp);
                 // P = V^2 / R
                 comp->props.resistor.power_dissipated = (v_diff * v_diff) / R;
             }
@@ -962,10 +962,7 @@ static double calculate_component_current(Component *comp, double v1, double v2)
 
     switch (comp->type) {
         case COMP_RESISTOR:
-            if (comp->props.resistor.resistance > 0) {
-                return v_diff / comp->props.resistor.resistance;
-            }
-            break;
+            return v_diff / component_resistance(comp);
 
         case COMP_DC_VOLTAGE:
             // Current through voltage source: use internal resistance

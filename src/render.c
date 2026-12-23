@@ -1864,8 +1864,10 @@ void render_component(RenderContext *ctx, Component *comp) {
             render_load_hp(ctx, comp->x, comp->y, comp->rotation);
             break;
         case COMP_PWL_SOURCE:
-        case COMP_EXPR_SOURCE: {
-            render_voltage_source(ctx, comp->x, comp->y, comp->rotation, false);
+        case COMP_EXPR_SOURCE:
+        case COMP_EXPR_CURRENT: {
+            if (comp->type == COMP_EXPR_CURRENT) render_current_source(ctx, comp->x, comp->y, comp->rotation);
+            else render_voltage_source(ctx, comp->x, comp->y, comp->rotation, false);
             int sx, sy; render_world_to_screen(ctx, comp->x, comp->y, &sx, &sy);
             const char *tag = (comp->type == COMP_PWL_SOURCE) ? "PWL" : "f(t)";
             render_draw_text_small(ctx, tag, sx - (int)strlen(tag) * 4, sy - 34, COLOR_TEXT);
@@ -1881,7 +1883,11 @@ void render_component(RenderContext *ctx, Component *comp) {
 
         // Label - display text
         case COMP_LABEL: {
-            const char *text = comp->props.text.text;
+            char text[160];
+            if (comp->props.text.starts)
+                snprintf(text, sizeof text, "%s starts at %.4g V", comp->props.text.text, comp->props.text.start);
+            else
+                snprintf(text, sizeof text, "%s", comp->props.text.text);
             render_set_color(ctx, COLOR_ACCENT);
             int sx, sy;
             render_world_to_screen(ctx, comp->x - 15, comp->y - 8, &sx, &sy);

@@ -16,12 +16,15 @@
 #include "netlist.h"
 #include "component.h"
 #include "logic.h"
+#include "formula.h"
+#include "spice_deck.h"
 
 /* A MOSFET carrying W, L and LAMBDA is already 11 tokens - "M1C n1 n1 0 NMOS W 90u L 1u LAMBDA
    0.02", since '=' is a delimiter here. At the old cap of 12 the next parameter anyone added
    would have been dropped in silence, taking its default and answering a different question.
    Raised, and nl_split now REFUSES a line it could not finish rather than truncating it. */
-#define NL_MAX_TOK 48
+#define NL_MAX_TOK 96
+#define NL_LINE 2048
 
 /* A value with a SPICE suffix.
 
@@ -78,7 +81,7 @@ static int nl_split(char *line, char *tok[NL_MAX_TOK]) {
     /* MOS geometry and op-amp calibration can exceed 24 fields. */
     while (*p == ' ') ++p;
     int kind = toupper((unsigned char)*p);
-    int limit = kind == 'M' || kind == 'X' ? NL_MAX_TOK : 24;
+    int limit = strchr("MXQDVI", kind) ? NL_MAX_TOK : 24;
     while (*p && n < limit) {
         while (*p == ' ') p++;
         if (!*p) break;
@@ -508,6 +511,84 @@ static bool nl_free_lc(const Circuit *c, int first) {
     return coil && cap;
 }
 
+/* name a b VOLTS= formula, or AMPS= for a current that goes in at a and out at b. The part may have any
+   name. Returns NULL if the line is not one of these. */
+static const char *nl_formula(const char *line, char word[3][64], bool *amps) {
+    for (int k = 0; k < 3; k++) {
+        size_t n = strcspn(line, " \t");
+        if (!n || n >= sizeof word[k]) return NULL;
+        memcpy(word[k], line, n);
+        word[k][n] = 0;
+        line += n;
+        line += strspn(line, " \t");
+    }
+    *amps = !_strnicmp(line, "AMPS=", 5);
+    if (!*amps && _strnicmp(line, "VOLTS=", 6)) return NULL;
+    line += *amps ? 5 : 6;
+    return line + strspn(line, " \t");
+}
+
+/* The settings of a transistor given in full, as X1 in Q1 c b e GP_NPN IS 1f BF 200 ... Zero is allowed. */
+static bool nl_gummel(Component *p, char **tok, int nt) {
+    p->props.bjt.ideal = false;
+    p->props.bjt.vaf = p->props.bjt.ise = p->props.bjt.isc = 0;
+    p->props.bjt.ne = 1.5;
+    double celsius = 27;
+    struct { const char *name; double *value; } field[] = {
+        {"IS", &p->props.bjt.is}, {"BF", &p->props.bjt.bf}, {"NF", &p->props.bjt.nf}, {"BR", &p->props.bjt.br},
+        {"NR", &p->props.bjt.nr}, {"VAF", &p->props.bjt.vaf}, {"VAR", &p->props.bjt.var_rev},
+        {"IKF", &p->props.bjt.ikf}, {"IKR", &p->props.bjt.ikr}, {"ISE", &p->props.bjt.ise}, {"NE", &p->props.bjt.ne},
+        {"ISC", &p->props.bjt.isc}, {"NC", &p->props.bjt.nc}, {"RB", &p->props.bjt.rb}, {"RBM", &p->props.bjt.rbm},
+        {"RC", &p->props.bjt.rc}, {"CJE", &p->props.bjt.cje}, {"VJE", &p->props.bjt.vje}, {"MJE", &p->props.bjt.mje},
+        {"CJC", &p->props.bjt.cjc}, {"VJC", &p->props.bjt.vjc}, {"MJC", &p->props.bjt.mjc}, {"TF", &p->props.bjt.tf},
+        {"XTF", &p->props.bjt.xtf}, {"VTF", &p->props.bjt.vtf}, {"ITF", &p->props.bjt.itf}, {"TR", &p->props.bjt.tr},
+        {"EG", &p->props.bjt.eg}, {"XTI", &p->props.bjt.xti}, {"XTB", &p->props.bjt.xtb}, {"TNOM", &celsius},
+        {"IRB", &p->props.bjt.irb}, {"NK", &p->props.bjt.nk},
+    };
+    for (int k = 5; k < nt; k += 2) {
+        size_t j = 0, fields = sizeof field / sizeof *field;
+        while (j < fields && _stricmp(tok[k], field[j].name)) j++;
+        if (j == fields || k + 1 >= nt || !nl_value(tok[k+1], field[j].value) || !isfinite(*field[j].value)) return false;
+        if (*field[j].value < 0 && _stricmp(tok[k], "XTB") && _stricmp(tok[k], "XTI") && _stricmp(tok[k], "TNOM")) return false;
+    }
+    p->props.bjt.tnom = celsius + 273.15;
+    return p->props.bjt.is > 0 && p->props.bjt.bf > 0 && p->props.bjt.nf > 0 && p->props.bjt.br > 0 && p->props.bjt.nr > 0 &&
+           p->props.bjt.mje < 1 && p->props.bjt.mjc < 1 && p->props.bjt.tnom > 0;
+}
+
+/* J1 d g s NJF, or PJF, then IDSS, VP and LAMBDA. */
+static bool nl_jfet(Component *p, char **tok, int nt) {
+    struct { const char *name; double *value; } field[] = {
+        {"IDSS", &p->props.jfet.idss}, {"VP", &p->props.jfet.vp}, {"LAMBDA", &p->props.jfet.lambda},
+        {"BETA", &p->props.jfet.gain}, {"VTO", &p->props.jfet.turn_on}};
+    const int fields = sizeof field / sizeof *field;
+    for (int k = 5; k < nt; k += 2) {
+        int j = 0;
+        while (j < fields && _stricmp(tok[k], field[j].name)) j++;
+        if (j == fields || k + 1 >= nt || !nl_value(tok[k+1], field[j].value) || !isfinite(*field[j].value)) return false;
+    }
+    if (p->type == COMP_PJFET) p->props.jfet.vp = fabs(p->props.jfet.vp);
+    if (p->props.jfet.gain > 0 && p->props.jfet.turn_on < 0) {      /* on at rest, the ordinary kind */
+        double vto = p->props.jfet.turn_on;
+        p->props.jfet.idss = p->props.jfet.gain * vto * vto;
+        p->props.jfet.vp = p->type == COMP_PJFET ? -vto : vto;
+        p->props.jfet.gain = p->props.jfet.turn_on = 0;
+    }
+    return p->props.jfet.idss > 0 && p->props.jfet.lambda >= 0 && p->props.jfet.vp != 0 && p->props.jfet.gain >= 0;
+}
+
+/* Where a .ic line starts the net of this pin. 0 if there is none. */
+static double nl_start(Circuit *c, const Component *p, int term) {
+    Node *n = circuit_get_node(c, p->node_ids[term]);
+    for (int i = 0; n && n->name[0] && i < c->num_components; i++) {
+        const Component *l = c->components[i];
+        if (l->type != COMP_LABEL || !l->props.text.starts) continue;
+        Node *m = circuit_get_node(c, l->node_ids[0]);
+        if (m && !_stricmp(m->name, n->name)) return l->props.text.start;
+    }
+    return 0;
+}
+
 static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_size, bool ac_preview) {
     if (err && err_size) err[0] = 0;
     if (!circuit || !text) return -1;
@@ -525,7 +606,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         if (circuit->components[i]->y + 200.0f > base_y) base_y = circuit->components[i]->y + 200.0f;
 
     const char *cur = text;
-    char line[512];
+    char line[NL_LINE];
     while (*cur) {
         const char *nlp = strchr(cur, '\n');
         size_t len = nlp ? (size_t)(nlp - cur) : strlen(cur);
@@ -535,6 +616,27 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         if (!len || *start == '*' || *start == '#' || *start == ';') continue;
         if (*start == '.') {
             while (len && isspace((unsigned char)start[len - 1])) len--;
+            char net[NET_NAME_MAX], extra;
+            double at;
+            if (!_strnicmp(start, ".ic ", 4) && len < sizeof line) {
+                memcpy(line, start, len);
+                line[len] = 0;
+                Component *p = sscanf(line + 4, "%15s %lf %c", net, &at, &extra) == 2 && isfinite(at) && !nl_is_ground(net)
+                             ? component_create(COMP_LABEL, 160.0f + 220.0f * (float)(placed % 8),
+                                                base_y + 160.0f + 200.0f * (float)(placed / 8)) : NULL;
+                if (p && circuit_add_component(circuit, p) >= 0) {
+                    snprintf(p->props.text.text, sizeof p->props.text.text, "%s", net);
+                    p->props.text.starts = true;
+                    p->props.text.start = at;
+                    nl_set_net(circuit, p, 0, net);
+                    placed++;
+                } else {
+                    if (p) component_free(p);
+                    skipped++;
+                    if (!first_bad[0]) snprintf(first_bad, sizeof first_bad, ".ic");
+                }
+                continue;
+            }
             if (len == strlen(".option trapezoidal") &&
                 !_strnicmp(start, ".option trapezoidal", len)) trapezoidal = true;
             if (len == strlen(".option zero_inductors") &&
@@ -564,6 +666,30 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         memcpy(line, start, len);
         line[len] = 0;
 
+        /* one cell per part, eight to a row */
+        float px = 160.0f + 220.0f * (float)(placed % 8);
+        float py = base_y + 160.0f + 200.0f * (float)(placed / 8);
+
+        char word[3][64];
+        bool amps;
+        const char *formula = nl_formula(line, word, &amps);
+        if (formula) {
+            Component *p = component_create(amps ? COMP_EXPR_CURRENT : COMP_EXPR_SOURCE, px, py);
+            if (!p || !component_set_formula(p, formula) || circuit_add_component(circuit, p) < 0) {
+                if (p) component_free(p);
+                skipped++;
+                if (!first_bad[0]) snprintf(first_bad, sizeof first_bad, "%s", word[0]);
+                continue;
+            }
+            snprintf(p->label, sizeof p->label, "%s", word[0]);
+            for (int t = 0; t < 2; t++) {
+                nl_set_net(circuit, p, t, word[1 + t]);
+                if (nl_is_ground(word[1 + t])) needs_ground = 1;
+            }
+            placed++;
+            continue;
+        }
+
         char *tok[NL_MAX_TOK];
         int nt = nl_split(line, tok);
         if (nt < 0) {           /* too many fields to hold: refuse rather than use the first 24 */
@@ -575,10 +701,6 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         if (tok[0][0] == '*' || tok[0][0] == '#' || tok[0][0] == '.') continue;  /* comment / directive */
 
         char kind = (char)toupper((unsigned char)tok[0][0]);
-        /* one cell per part, eight to a row */
-        float px = 160.0f + 220.0f * (float)(placed % 8);
-        float py = base_y + 160.0f + 200.0f * (float)(placed / 8);
-
         ComponentType ty = COMP_NONE;
         int nnodes = 0;
         bool open_drain = false, power_switch = false;
@@ -599,6 +721,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
             case 'V': ty = COMP_DC_VOLTAGE; nnodes = 2; break;   /* may become AC or pulse */
             case 'Q': ty = COMP_NPN_BJT;   nnodes = 3; break;
             case 'M': ty = COMP_NMOS;      nnodes = 3; break;
+            case 'J': ty = COMP_NJFET;     nnodes = 3; break;
             case 'E': ty = COMP_VCVS;      nnodes = 4; break;
             case 'G': ty = COMP_VCCS;      nnodes = 4; break;
             /* T1 near far 50 5n - a lossless line, written the way SPICE writes it except that
@@ -785,7 +908,9 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         /* Preserve the rest of the named model when a measurement
            supplies an Early voltage or a gain roll-off current. */
         double early = 0, ikf = 0, ikr = 0, pmax = 0;
-        if (kind == 'Q') {
+        bool gummel = kind == 'Q' && model && !_strnicmp(model, "GP_", 3);
+        if (kind == 'J' && model && !_stricmp(model, "PJF")) ty = COMP_PJFET;
+        if (kind == 'Q' && !gummel) {
             bool valid = true;
             for (int k = 5; valid && k < nt; k += 2) {
                 double *param = !_stricmp(tok[k], "VAF") ? &early :
@@ -906,6 +1031,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         Component *p = component_create(ty, px, py);
         if (!p) { skipped++; continue; }
         if (((kind == 'C' || kind == 'L') && !nl_passive(p, tok, nt)) ||
+            (gummel && !nl_gummel(p, tok, nt)) || (kind == 'J' && !nl_jfet(p, tok, nt)) ||
             (ty == COMP_ANALOG_SWITCH && !nl_switch(p, tok, _stricmp(tok[4], "ANALOG_SWITCH") ? 5 : nt)) ||
             ((ty == COMP_NOT_GATE || ty == COMP_SCHMITT_INV) && !nl_gate(p, tok, nt)) ||
             (logic && !nl_logic(p, tok, nt)) ||
@@ -1012,7 +1138,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         static const int scr_order[3] = { 1, 0, 2 };   /* A G K written -> G A K stored */
         static const int triac_order[3] = { 2, 0, 1 }; /* MT2 G MT1 written -> G MT1 MT2 stored */
         bool ctl = (kind == 'E' || kind == 'G');
-        bool three = (kind == 'Q' || kind == 'M');
+        bool three = (kind == 'Q' || kind == 'M' || kind == 'J');      /* a JFET is stored as a MOSFET is */
         for (int t = 0; t < nnodes && t < p->num_terminals; t++) {
             int slot = ctl ? ctl_order[t]
                      : three ? (kind == 'Q' ? bjt_order[t] : fet_order[t])
@@ -1119,6 +1245,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                 }
                 if (ty == COMP_DIODE && nt > 4) {
                     bool valid = true;
+                    double celsius = NAN;
                     for (int k = 4; valid && k < nt; k += 2) {
                         const char *a = tok[k];
                         if (p->props.diode.vj == 0 && (!_stricmp(a, "CJO") || !_stricmp(a, "VJ") || !_stricmp(a, "M"))) {
@@ -1130,10 +1257,37 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                                         !_stricmp(a, "CJO") ? &p->props.diode.cjo :
                                         !_stricmp(a, "VJ") ? &p->props.diode.vj :
                                         !_stricmp(a, "M") ? &p->props.diode.grading :
-                                        !_stricmp(a, "TT") ? &p->props.diode.tt : NULL;
+                                        !_stricmp(a, "TT") ? &p->props.diode.tt :
+                                        !_stricmp(a, "BV") ? &p->props.diode.vbr :
+                                        !_stricmp(a, "IBV") ? &p->props.diode.ibr :
+                                        !_stricmp(a, "NBV") ? &p->props.diode.nbr :
+                                        !_stricmp(a, "IBVL") ? &p->props.diode.ibl :
+                                        !_stricmp(a, "NBVL") ? &p->props.diode.nbl :
+                                        !_stricmp(a, "TBV1") ? &p->props.diode.tbv1 :
+                                        !_stricmp(a, "TBV2") ? &p->props.diode.tbv2 :
+                                        !_stricmp(a, "IKF") ? &p->props.diode.ikf :
+                                        !_stricmp(a, "ISR") ? &p->props.diode.isr :
+                                        !_stricmp(a, "NR") ? &p->props.diode.nr :
+                                        !_stricmp(a, "EG") ? &p->props.diode.eg :
+                                        !_stricmp(a, "XTI") ? &p->props.diode.xti :
+                                        !_stricmp(a, "TNOM") ? &celsius : NULL;
                         valid = param && k+1 < nt && nl_value(tok[k+1], param) && isfinite(*param) &&
-                                *param >= 0 && (_stricmp(a, "M") || *param < 1) &&
-                                (*param > 0 || !_stricmp(a, "M") || !_stricmp(a, "TT") || !_stricmp(a, "CJO"));
+                                (*param >= 0 || param == &celsius || !_strnicmp(a, "TBV", 3)) &&
+                                (_stricmp(a, "M") || *param < 1) &&
+                                (*param > 0 || !_stricmp(a, "M") || !_stricmp(a, "TT") || !_stricmp(a, "CJO") ||
+                                 !_stricmp(a, "IS") ||
+                                 param == &celsius || !_strnicmp(a, "TBV", 3));
+                    }
+                    /* Any of the settings only a model card has makes it one, taken at 27 C unless it says. */
+                    bool card = !isnan(celsius) || p->props.diode.vbr > 0 || p->props.diode.ikf > 0 ||
+                                p->props.diode.isr > 0 || p->props.diode.eg > 0 || p->props.diode.xti > 0;
+                    if (card) {
+                        p->props.diode.tnom = (isnan(celsius) ? 27 : celsius) + 273.15;
+                        if (!(p->props.diode.eg > 0)) p->props.diode.eg = 1.11;
+                        if (!(p->props.diode.xti > 0)) p->props.diode.xti = 3;
+                        if (!(p->props.diode.vj > 0)) p->props.diode.vj = 1;
+                        if (p->props.diode.vbr > 0 && !(p->props.diode.ibr > 0)) p->props.diode.ibr = 1e-10;
+                        valid = valid && p->props.diode.tnom > 0;
                     }
                     if (!valid) {
                         circuit_delete_component(circuit, p->id);
@@ -1144,7 +1298,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                 }
                 break;
             case 'Q': case 'M': {
-                if (model) component_apply_part(p, model);   /* silently keeps the default if unknown */
+                if (model && !gummel) component_apply_part(p, model);   /* silently keeps the default if unknown */
                 /* Optional course Ebers-Moll models specify IS, BF and BR. */
                 if (kind == 'Q' && model && (!_stricmp(model, "EM_NPN") || !_stricmp(model, "EM_PNP") ||
                     !_stricmp(model, "EM_2N3904") || !_stricmp(model, "EM_2N3906"))) {
@@ -1218,6 +1372,21 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                     bool is_l   = (a[0] == 'L' || a[0] == 'l') && !a[1];   /* L is not LAMBDA */
                     bool is_lam = !_stricmp(a, "LAMBDA");
                     bool is_kp = !_stricmp(a, "KP");
+                    if (!_stricmp(a, "VTH") || !_stricmp(a, "TNOM") ||     /* with its sign, from a model card */
+                        !_stricmp(a, "KSUBTHRES") || !_stricmp(a, "MTRIODE") || !_stricmp(a, "ACGD") ||
+                        !_stricmp(a, "VTOTC") || !_stricmp(a, "THETA")) {
+                        double value;
+                        if (++t >= nt || !nl_value(tok[t], &value) || !isfinite(value)) { bad_geom = true; break; }
+                        if (!_stricmp(a, "VTH")) p->props.mosfet.vth = value;
+                        else if (!_stricmp(a, "KSUBTHRES")) p->props.mosfet.soft = fmax(0, value);
+                        else if (!_stricmp(a, "MTRIODE")) p->props.mosfet.mtriode = fmax(0, value);
+                        else if (!_stricmp(a, "ACGD")) p->props.mosfet.cgd_a = fmax(0, value);
+                        else if (!_stricmp(a, "VTOTC")) p->props.mosfet.vth_tc = value + .002;
+                        else if (!_stricmp(a, "THETA")) p->props.mosfet.theta = fmax(0, value);
+                        else p->props.mosfet.tnom = value + 273.15;
+                        p->props.mosfet.ideal = false;
+                        continue;
+                    }
                     bool is_vto = !_stricmp(a, "VTO");
                     bool is_tox = !_stricmp(a, "TOX");
                     bool is_cgso = !_stricmp(a, "CGSO");
@@ -1299,7 +1468,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                     p->props.mosfet.cgd0 = p->props.mosfet.vgd = 0;
                 if (saw_cds && !saw_cds0)
                     p->props.mosfet.cds0 = p->props.mosfet.vds = 0;
-                if (saw_cgd0 != saw_vgd || (saw_cgd0 && (!p->props.mosfet.fixed_gate_caps ||
+                if (saw_cgd0 != (saw_vgd || p->props.mosfet.cgd_a > 0) || (saw_cgd0 && (!p->props.mosfet.fixed_gate_caps ||
                     p->props.mosfet.cgd0 < p->props.mosfet.cgd))) bad_geom = true;
                 if (saw_cds0 != saw_vds || (saw_cds0 && p->props.mosfet.cds0 < p->props.mosfet.cds))
                     bad_geom = true;
@@ -1352,7 +1521,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                     snprintf(p->label, sizeof p->label, "%s", tok[0]);
                     nl_set_net(circuit, p, 0, tok[1]); nl_set_net(circuit, p, 1, tok[2]);
                     int np = 0;
-                    for (int k = 4; k + 1 < nt && np < 32; k += 2) {
+                    for (int k = 4; k + 1 < nt && nt <= 4 + 2 * 32 + 1; k += 2) {
                         double tt = 0, vv = 0;
                         if (!nl_value(tok[k], &tt) || !nl_value(tok[k + 1], &vv)) break;
                         p->props.pwl_source.times[np] = tt;
@@ -1455,8 +1624,11 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
     if (cold_start || neutral_plates) {
         for (int i = circuit->num_components - placed; i < circuit->num_components; i++) {
             Component *p = circuit->components[i];
+            if (p->type == COMP_DELAY_LINE) p->props.delay_line.cold = cold_start;
             if (p->type != COMP_CAPACITOR) continue;
             p->props.capacitor.neutral_plates = neutral_plates;
+            if (cold_start && p->props.capacitor.voltage == 0)
+                p->props.capacitor.voltage = nl_start(circuit, p, 0) - nl_start(circuit, p, 1);
             if (cold_start && p->props.capacitor.voltage == 0) p->props.capacitor.force_zero = true;
         }
     }
@@ -1479,12 +1651,24 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
     return placed ? placed : -1;
 }
 
-static int nl_build(Circuit *circuit, const char *text, char *err, size_t err_size, bool ac_preview) {
+/* Adds a remark to the message, as much of it as fits. */
+static void nl_remark(char *err, size_t size, const char *form, const char *what) {
+    size_t n = err ? strlen(err) : 0;
+    if (err && n + 1 < size) snprintf(err + n, size - n, form, what);
+}
+
+/* `folder` holds the files that the text includes. It is NULL for text from the clipboard, which may not
+   reach for any. */
+static int nl_build(Circuit *circuit, const char *text, char *err, size_t err_size, bool ac_preview,
+                    const char *folder, SpiceDeck *deck) {
     if (!circuit || !text) return -1;
+    char *plain = spice_deck_read(text, folder, deck);
+    if (plain) text = plain;
     NetText b = {0};
     int expanded = 0;
     if (!nl_expand_models(circuit, text, &b, &expanded)) {
         free(b.data);
+        free(plain);
         if (err && err_size) snprintf(err, err_size, "model expansion failed or winding reused");
         return -1;
     }
@@ -1493,12 +1677,20 @@ static int nl_build(Circuit *circuit, const char *text, char *err, size_t err_si
         size_t len = strlen(err);
         snprintf(err + len, err_size - len, ", %d functional model(s)", expanded);
     }
+    if (plain && n > 0 && fabs(g_environment.temperature - deck->celsius) > .05) {
+        char warm[24];
+        snprintf(warm, sizeof warm, "%.4g", deck->celsius);
+        nl_remark(err, err_size, ", written for %s C", warm);
+    }
+    if (plain && deck->left_out[0]) nl_remark(err, err_size, ". Left out: %s", deck->left_out);
     free(b.data);
+    free(plain);
     return n;
 }
 
 int netlist_build(Circuit *circuit, const char *text, char *err, size_t err_size) {
-    return nl_build(circuit, text, err, err_size, true);
+    SpiceDeck deck;
+    return nl_build(circuit, text, err, err_size, true, NULL, &deck);
 }
 
 int netlist_build_file(Circuit *circuit, const char *path, char *err, size_t err_size) {
@@ -1650,8 +1842,20 @@ int netlist_build_preview(Circuit *circuit, const char *path, char *err, size_t 
     size_t got = fread(buf, 1, (size_t)len, f);
     fclose(f);
     buf[got] = 0;
-    int n = nl_build(circuit, buf, err, err_size, ac_preview);
-    if (preview && n > 0) preview->span = nl_preview(circuit, buf, &preview->steps);
+    char folder[1024] = ".";
+    const char *cut = path;
+    for (const char *s = path; *s; s++) if (*s == '/' || *s == '\\') cut = s;
+    if (cut > path && (size_t)(cut - path) < sizeof folder) snprintf(folder, sizeof folder, "%.*s", (int)(cut - path), path);
+    SpiceDeck deck;
+    bool empty = circuit->num_components == 0;
+    char *plain = spice_deck_read(buf, folder, &deck);
+    if (plain && empty) g_environment.temperature = deck.celsius;       /* a whole circuit brings its temperature */
+    free(plain);
+    int n = nl_build(circuit, buf, err, err_size, ac_preview, folder, &deck);
+    if (preview && n > 0) {
+        preview->span = nl_preview(circuit, buf, &preview->steps);
+        if (!(preview->span > 0) && deck.span > 0) preview->span = deck.span;
+    }
     free(buf);
     return n;
 }

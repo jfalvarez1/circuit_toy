@@ -14,13 +14,51 @@ static void add_exact(double *sum, double *low, double val) {
     *sum = s;
 }
 
+/* A circuit's matrix is nearly all zeros. From this size on it pays to know where the others are. */
+#define SPARSE_FROM 64
+
+/* Large matrices are used again rather than cleared from end to end */
+static Matrix *g_spare[4];
+
+static void note_entry(Matrix *m, int k) {
+    if (!m->used || m->seen[k >> 3] >> (k & 7) & 1) return;
+    if (m->uses == m->room) {
+        int room = 2 * m->room;
+        int *more = realloc(m->used, (size_t)room * sizeof *more);
+        if (!more) abort();
+        m->used = more;
+        m->room = room;
+    }
+    m->seen[k >> 3] |= (unsigned char)(1 << (k & 7));
+    m->used[m->uses++] = k;
+}
+
+static void forget_entries(Matrix *m) {
+    for (int i = 0; i < m->uses; i++) {
+        int k = m->used[i];
+        m->data[k] = m->low[k] = 0;
+        m->seen[k >> 3] = 0;
+    }
+    m->uses = 0;
+    m->extended = false;
+    m->blocked = 0;
+}
+
 Matrix *matrix_create(int rows, int cols) {
-    Matrix *m = malloc(sizeof(Matrix));
+    bool sparse = rows == cols && rows >= SPARSE_FROM;
+    for (int i = 0; sparse && i < 4; i++)
+        if (g_spare[i] && g_spare[i]->rows == rows) {
+            Matrix *again = g_spare[i];
+            g_spare[i] = NULL;
+            return again;
+        }
+    Matrix *m = calloc(1, sizeof(Matrix));
     if (!m) return NULL;
 
     m->rows = rows;
     m->cols = cols;
     m->extended = false;
+    m->blocked = 0;
     m->data = calloc(2 * (size_t)(rows * cols), sizeof(double));
 
     if (!m->data) {
@@ -28,19 +66,45 @@ Matrix *matrix_create(int rows, int cols) {
         return NULL;
     }
     m->low = m->data + rows * cols;
+    if (sparse) {
+        m->room = 8 * rows;
+        m->used = malloc((size_t)m->room * sizeof *m->used);
+        m->seen = calloc((size_t)(rows * cols) / 8 + 1, 1);
+        if (!m->used || !m->seen) {
+            free(m->used);
+            free(m->seen);
+            free(m->data);
+            free(m);
+            return NULL;
+        }
+    }
 
     return m;
 }
 
 void matrix_free(Matrix *m) {
-    if (m) {
-        free(m->data);
-        free(m);
+    if (!m) return;
+    if (m->used) {
+        forget_entries(m);
+        for (int i = 0; i < 4; i++) {
+            Matrix *old = g_spare[i];
+            if (old && old->rows == m->rows) continue;
+            g_spare[i] = m;
+            if (!old) return;
+            m = old;            /* a size no longer in use makes way */
+            break;
+        }
     }
+    free(m->used);
+    free(m->seen);
+    free(m->data);
+    free(m);
 }
 
 void matrix_zero(Matrix *m) {
-    if (m && m->data) {
+    if (m && m->used) {
+        forget_entries(m);
+    } else if (m && m->data) {
         memset(m->data, 0, 2 * (size_t)(m->rows * m->cols) * sizeof(double));
     }
 }
@@ -54,6 +118,7 @@ double matrix_get(Matrix *m, int row, int col) {
 
 void matrix_set(Matrix *m, int row, int col, double val) {
     if (m && row >= 0 && row < m->rows && col >= 0 && col < m->cols) {
+        note_entry(m, row * m->cols + col);
         m->data[row * m->cols + col] = val;
         m->low[row * m->cols + col] = 0;
     }
@@ -61,6 +126,7 @@ void matrix_set(Matrix *m, int row, int col, double val) {
 
 void matrix_add(Matrix *m, int row, int col, double val) {
     if (m && row >= 0 && row < m->rows && col >= 0 && col < m->cols) {
+        note_entry(m, row * m->cols + col);
         add_exact(&m->data[row * m->cols + col], &m->low[row * m->cols + col], val);
     }
 }
@@ -69,7 +135,14 @@ Matrix *matrix_clone(Matrix *m) {
     if (!m) return NULL;
 
     Matrix *clone = matrix_create(m->rows, m->cols);
-    if (clone) {
+    if (clone && m->used) {
+        for (int i = 0; i < m->uses; i++) {
+            int k = m->used[i];
+            note_entry(clone, k);
+            clone->data[k] = m->data[k];
+            clone->low[k] = m->low[k];
+        }
+    } else if (clone) {
         memcpy(clone->data, m->data, 2 * (size_t)(m->rows * m->cols) * sizeof(double));
     }
     return clone;
@@ -187,7 +260,34 @@ static Pair pair_divide(Pair a, Pair b) {
     return pair(q, left.hi / b.hi);
 }
 
+bool matrix_holds(const Matrix *A, const Vector *b, const Vector *x, double most) {
+    int n = A->rows;
+    double *sum = malloc(2 * (size_t)n * sizeof *sum), *size = sum + n;
+    if (!sum) return false;
+    for (int i = 0; i < n; i++) sum[i] = -b->data[i], size[i] = fabs(sum[i]);
+    for (int e = 0; e < (A->used ? A->uses : n * n); e++) {
+        int k = A->used ? A->used[e] : e, i = k / n;
+        double term = A->data[k] * x->data[k - i * n];
+        sum[i] += term;
+        size[i] += fabs(term);
+    }
+    bool holds = true;
+    for (int i = 0; i < n && holds; i++) holds = fabs(sum[i]) <= most * size[i];
+    free(sum);
+    return holds;
+}
+
 void matrix_residual(const Matrix *A, Vector *b, const Vector *x) {
+    if (A->used) {
+        for (int e = 0; e < A->uses; e++) {
+            int k = A->used[e], i = k / A->cols;
+            Pair r = pair_less_product((Pair){ b->data[i], b->low[i] }, (Pair){ A->data[k], A->low[k] },
+                                       (Pair){ x->data[k - i * A->cols], 0 });
+            b->data[i] = r.hi;
+            b->low[i] = r.lo;
+        }
+        return;
+    }
     for (int i = 0; i < A->rows; i++) {
         Pair r = { b->data[i], b->low[i] };
         for (int j = 0; j < A->cols; j++) {
@@ -201,7 +301,7 @@ void matrix_residual(const Matrix *A, Vector *b, const Vector *x) {
 }
 
 /* The same elimination as linear_solve, with the same treatment of a row that decides nothing. */
-static Vector *linear_solve_extended(const Matrix *A, const Vector *b) {
+static Vector *linear_solve_extended(Matrix *A, const Vector *b) {
     int n = A->rows, w = n + 1;
     Pair *aug = malloc((size_t)n * w * sizeof(Pair));
     Vector *x = vector_create(n);
@@ -226,7 +326,8 @@ static Vector *linear_solve_extended(const Matrix *A, const Vector *b) {
             }
         Pair pivot = aug[col * w + col];
         if (fabs(pivot.hi) < 1e-15) {
-            if (fabs(aug[col * w + n].hi) > 1e-9) {
+            if (!(fabs(aug[col * w + n].hi) <= 1e-9)) {
+                A->blocked = col + 1;
                 free(aug);
                 vector_free(x);
                 return NULL;
@@ -256,6 +357,271 @@ static Vector *linear_solve_extended(const Matrix *A, const Vector *b) {
     return x;
 }
 
+/* ---- Large systems ----
+   Elimination that touches only entries in use. The next pivot is the one that adds the fewest new entries
+   (Markowitz, 1957), among those at least a tenth of the largest in their column. There are so few entries
+   that all of it is done in pairs of doubles. */
+typedef struct { int start, count, room; } Span;
+
+typedef struct {
+    int n, *col, ends, col_room;                /* the entries of every row, one after another */
+    Pair *val;
+    int *row, rows_end, row_room;               /* which rows each column is in; spent rows stay listed */
+    Span *of_row, *of_col;
+    int *live, *place;
+    bool *row_done, *col_done;
+    int *pivot_row, *pivot_col;
+} Sparse;
+
+static void sparse_free(Sparse *s) {
+    free(s->col);
+    free(s->val);
+    free(s->row);
+    free(s->of_row);
+    free(s->of_col);
+    free(s->live);
+    free(s->place);
+    free(s->row_done);
+    free(s->col_done);
+    free(s->pivot_row);
+    free(s->pivot_col);
+}
+
+/* A row that has outgrown its place moves to the end. */
+static bool row_append(Sparse *s, int r, int c, Pair v) {
+    Span *w = &s->of_row[r];
+    if (w->count == w->room) {
+        int room = 2 * w->room + 4;
+        if (s->ends + room > s->col_room) {
+            int more = 2 * s->col_room + room;
+            int *col = realloc(s->col, (size_t)more * sizeof *col);
+            if (col) s->col = col;
+            Pair *val = realloc(s->val, (size_t)more * sizeof *val);
+            if (val) s->val = val;
+            if (!col || !val) return false;
+            s->col_room = more;
+        }
+        memcpy(s->col + s->ends, s->col + w->start, (size_t)w->count * sizeof *s->col);
+        memcpy(s->val + s->ends, s->val + w->start, (size_t)w->count * sizeof *s->val);
+        w->start = s->ends;
+        w->room = room;
+        s->ends += room;
+    }
+    s->col[w->start + w->count] = c;
+    s->val[w->start + w->count++] = v;
+    w = &s->of_col[c];
+    if (w->count == w->room) {
+        int room = 2 * w->room + 4;
+        if (s->rows_end + room > s->row_room) {
+            int more = 2 * s->row_room + room;
+            int *row = realloc(s->row, (size_t)more * sizeof *row);
+            if (!row) return false;
+            s->row = row;
+            s->row_room = more;
+        }
+        memcpy(s->row + s->rows_end, s->row + w->start, (size_t)w->count * sizeof *s->row);
+        w->start = s->rows_end;
+        w->room = room;
+        s->rows_end += room;
+    }
+    s->row[w->start + w->count++] = r;
+    s->live[c]++;
+    return true;
+}
+
+static int find_in_row(const Sparse *s, int r, int c) {
+    const Span *w = &s->of_row[r];
+    for (int i = w->start; i < w->start + w->count; i++) if (s->col[i] == c) return i;
+    return -1;
+}
+
+static bool sparse_load(Sparse *s, const Matrix *A) {
+    int n = s->n = A->rows;
+    size_t size = (size_t)n;
+    *s = (Sparse){ .n = n };
+    s->col_room = s->row_room = 4 * A->uses + 8 * n;
+    s->col = malloc((size_t)s->col_room * sizeof *s->col);
+    s->val = malloc((size_t)s->col_room * sizeof *s->val);
+    s->row = malloc((size_t)s->row_room * sizeof *s->row);
+    s->of_row = calloc(size, sizeof *s->of_row);
+    s->of_col = calloc(size, sizeof *s->of_col);
+    s->live = calloc(size, sizeof *s->live);
+    s->place = calloc(size, sizeof *s->place);
+    s->row_done = calloc(size, sizeof *s->row_done);
+    s->col_done = calloc(size, sizeof *s->col_done);
+    s->pivot_row = malloc(size * sizeof *s->pivot_row);
+    s->pivot_col = malloc(size * sizeof *s->pivot_col);
+    if (!s->col || !s->val || !s->row || !s->of_row || !s->of_col || !s->live || !s->place || !s->row_done ||
+        !s->col_done || !s->pivot_row || !s->pivot_col) return false;
+    for (int e = 0; e < A->uses; e++) {
+        int k = A->used[e], r = k / n;
+        if (A->data[k] == 0 && A->low[k] == 0) continue;
+        if (!row_append(s, r, k - r * n, pair(A->data[k], A->low[k]))) return false;
+    }
+    return true;
+}
+
+/* The best pivot among the few emptiest columns. Marks a column that has nothing left as done. */
+static bool choose_pivot(Sparse *s, int *row, int *col) {
+    enum { LOOK = 4 };
+    int near[LOOK], found = 0;
+    for (int c = 0; c < s->n; c++) {
+        if (s->col_done[c]) continue;
+        int at = found < LOOK ? found++ : LOOK;
+        while (at > 0 && s->live[near[at-1]] > s->live[c]) {
+            if (at < LOOK) near[at] = near[at-1];
+            at--;
+        }
+        if (at < LOOK) near[at] = c;
+    }
+    double least = INFINITY, largest = 0;
+    bool any = false;
+    for (int i = 0; i < found; i++) {
+        int c = near[i];
+        const Span *w = &s->of_col[c];
+        double top = 0;
+        if (any && (double)(s->live[c] - 1) * (s->live[c] - 1) > least) break;
+        for (int j = w->start; j < w->start + w->count; j++)
+            if (!s->row_done[s->row[j]]) {
+                int e = find_in_row(s, s->row[j], c);
+                if (e >= 0) top = fmax(top, fabs(s->val[e].hi));
+            }
+        if (!(top >= 1e-15)) { s->col_done[c] = true; continue; }
+        for (int j = w->start; j < w->start + w->count; j++) {
+            int r = s->row[j], e = s->row_done[r] ? -1 : find_in_row(s, r, c);
+            if (e < 0) continue;
+            double size = fabs(s->val[e].hi), cost = (double)(s->of_row[r].count - 1) * (s->live[c] - 1);
+            if (size < .1 * top || cost > least || (cost == least && size <= largest)) continue;
+            least = cost;
+            largest = size;
+            *row = r;
+            *col = c;
+            any = true;
+        }
+    }
+    return any;
+}
+
+/* Eliminates. Returns how many pivots there were, or -1 without memory. `b` may be NULL. */
+static int sparse_reduce(Sparse *s, Pair *b) {
+    int done = 0;
+    for (;;) {
+        int p = -1, c = -1;
+        while (!choose_pivot(s, &p, &c)) {
+            bool left = false;
+            for (int j = 0; j < s->n && !left; j++) left = !s->col_done[j];
+            if (!left) return done;
+        }
+        Pair top = s->val[find_in_row(s, p, c)];
+        s->row_done[p] = s->col_done[c] = true;
+        s->pivot_row[done] = p;
+        s->pivot_col[done++] = c;
+        int count = s->of_row[p].count;
+        for (int j = 0; j < count; j++) s->live[s->col[s->of_row[p].start + j]]--;
+        int listed = s->of_col[c].count;
+        for (int i = 0; i < listed; i++) {
+            int r = s->row[s->of_col[c].start + i];
+            if (s->row_done[r]) continue;
+            int e = find_in_row(s, r, c);
+            if (e < 0) continue;
+            Pair factor = pair_divide(s->val[e], top);
+            Span *w = &s->of_row[r];
+            int last = w->start + --w->count;
+            s->col[e] = s->col[last];
+            s->val[e] = s->val[last];
+            for (int j = 0; j < w->count; j++) s->place[s->col[w->start + j]] = j + 1;
+            for (int j = 0; j < count; j++) {
+                int from = s->of_row[p].start + j, k = s->col[from];
+                if (k == c) continue;
+                if (s->place[k]) {
+                    Pair *v = &s->val[w->start + s->place[k] - 1];
+                    *v = pair_less_product(*v, factor, s->val[from]);
+                } else if (!row_append(s, r, k, pair_less_product((Pair){ 0, 0 }, factor, s->val[from]))) {
+                    return -1;
+                }
+            }
+            for (int j = 0; j < w->count; j++) s->place[s->col[w->start + j]] = 0;
+            if (b) b[r] = pair_less_product(b[r], factor, b[p]);
+        }
+    }
+}
+
+static Vector *linear_solve_sparse(Matrix *A, const Vector *b) {
+    int n = A->rows;
+    Sparse s;
+    Pair *y = malloc((size_t)n * sizeof *y), *z = calloc((size_t)n, sizeof *z);
+    Vector *x = vector_create(n);
+    bool ok = sparse_load(&s, A) && y && z && x;
+    int found = -1;
+    if (ok) {
+        for (int i = 0; i < n; i++) ok = ok && isfinite(b->data[i]), y[i] = pair(b->data[i], b->low[i]);
+        for (int e = 0; e < A->uses; e++) ok = ok && isfinite(A->data[A->used[e]]);
+        found = ok ? sparse_reduce(&s, y) : -1;
+    }
+    /* What nothing determines is zero, as in linear_solve. A row left over with something in it is an
+       equation no answer can satisfy. */
+    for (int i = 0; i < n && found >= 0; i++)
+        if (!s.row_done[i] && !(fabs(y[i].hi) <= 1e-9)) {
+            A->blocked = i + 1;
+            found = -1;
+        }
+    for (int k = found - 1; k >= 0; k--) {
+        int r = s.pivot_row[k], c = s.pivot_col[k];
+        const Span *w = &s.of_row[r];
+        Pair sum = y[r], top = { 1, 0 };
+        for (int i = w->start; i < w->start + w->count; i++) {
+            if (s.col[i] == c) top = s.val[i];
+            else sum = pair_less_product(sum, s.val[i], z[s.col[i]]);
+        }
+        z[c] = pair_divide(sum, top);
+        x->data[c] = z[c].hi;
+    }
+    sparse_free(&s);
+    free(y);
+    free(z);
+    A->extended = true;
+    if (found < 0) {
+        vector_free(x);
+        return NULL;
+    }
+    return x;
+}
+
+static int parity(const int *order, int n) {
+    int sign = 1;
+    bool *seen = calloc((size_t)n, sizeof *seen);
+    for (int i = 0; seen && i < n; i++) {
+        if (seen[i]) continue;
+        int length = 0;
+        for (int j = i; !seen[j]; j = order[j]) seen[j] = true, length++;
+        if (length % 2 == 0) sign = -sign;
+    }
+    free(seen);
+    return sign;
+}
+
+int matrix_sign(Matrix *A) {
+    int n = A->rows, sign = 1;
+    Matrix all = *A;
+    if (!A->used) {             /* a small one: every entry counts as used */
+        all.used = malloc((size_t)(n * n) * sizeof *all.used);
+        if (!all.used) return 0;
+        for (int k = 0; k < n * n; k++) all.used[k] = k;
+        all.uses = n * n;
+    }
+    Sparse s;
+    int found = sparse_load(&s, &all) ? sparse_reduce(&s, NULL) : -1;
+    if (found == n) {
+        for (int k = 0; k < n; k++) if (s.val[find_in_row(&s, s.pivot_row[k], s.pivot_col[k])].hi < 0) sign = -sign;
+        sign *= parity(s.pivot_row, n) * parity(s.pivot_col, n);
+    } else {
+        sign = 0;
+    }
+    sparse_free(&s);
+    if (!A->used) free(all.used);
+    return sign;
+}
+
 /**
  * Solve linear system Ax = b using Gaussian elimination with partial pivoting
  */
@@ -263,6 +629,8 @@ Vector *linear_solve(Matrix *A, Vector *b) {
     if (!A || !b || A->rows != A->cols || A->rows != b->size) {
         return NULL;
     }
+
+    if (A->used) return linear_solve_sparse(A, b);
 
     int n = A->rows;
 
@@ -326,7 +694,8 @@ Vector *linear_solve(Matrix *A, Vector *b) {
                So: an undetermined variable is set to zero, and an inconsistent row is a failure
                the caller can see. */
             double rhs = aug[col * (n + 1) + n];
-            if (fabs(rhs) > 1e-9) {
+            if (!(fabs(rhs) <= 1e-9)) {
+                A->blocked = col + 1;
                 free(aug);
                 return NULL;
             }

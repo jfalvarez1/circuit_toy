@@ -1544,6 +1544,77 @@ def analysis_tests(exe, path):
         return max(abs(v - (math.sin(2e3*math.pi*t) - w*math.cos(2e3*math.pi*t) + w*math.exp(-t/1e-4))/(1 + w*w))
                    for t, v in zip(y["time"], y["a"])) if y else math.nan
     check("half the step gives a quarter of the error", lag(80) / lag(160) > 3.5)
+
+    def amps(output, name):
+        v = re.search(r"^\s+" + re.escape(name) + r"\s+(\S+) A through it", output, re.M)
+        return float(v[1]) if v else math.nan
+
+    def near(output, name, value, part=1e-5):
+        return "met its step tolerance" in output and abs(volts(output, name) - value) <= part*abs(value)
+
+    # A block with a parameter that the call replaces, an expression, and a pin that is called GND. 4 (3 - 1)
+    # above the 1 V on that pin, then 50 and 50 ohms.
+    block = ("* block\n.param rl=2k\n.subckt gain in out GND params: k=2 ro={100/2}\nE1 x GND VALUE={k*V(in,GND)}\n"
+             "R1 x out {ro}\n.ends gain\nV1 a 0 3\nV2 g 0 1\nX1 a b g gain params: k=4\nRL b 0 {rl-50*39}\n.end\n")
+    check("a SPICE block with parameters", near(run(block, "solve"), "b", 4.5))
+    poly = "* poly\nV1 a 0 1\nV2 b 0 2\nE1 o 0 POLY(2) a 0 b 0 1 2 3 4 5 6\nR1 o 0 1k\n.end\n"
+    check("a POLY source of two voltages", near(run(poly, "solve"), "o", 47))
+    points = " ".join(f"({x},{x*x})" for x in range(60))
+    table = f"* table\nV1 a 0 10.5\nE1 o 0 TABLE {{V(a)}} = {points}\nR1 o 0 1k\n.end\n"
+    check("a long TABLE is followed to its end", near(run(table, "solve"), "o", 110.5) and
+          near(run(table.replace("10.5", "57.5"), "solve"), "o", 57*58 + .5))
+    missing = run("* gone\nV1 a 0 1\nE1 o 0 VALUE={V(nowhere)}\nR1 o 0 1k\nR2 a 0 1k\n.end\n", "solve")
+    check("a formula that names an unknown net is refused", "met its step tolerance" not in missing)
+    # The B form, with time in it.
+    y = sweep("V1 a 0 DC 2\nB1 o 0 V=V(a)*sin(6283.185307*time)+max(V(a),1)\nR1 o 0 1k\n", 1e-3, 40)
+    check("a formula of time", y is not None and max(
+        abs(v - (2*math.sin(6283.185307*t) + 2)) for t, v in zip(y["time"], y["o"])) < 1e-5)
+
+    # Model cards at the 27 C they are taken at and an imported deck runs at, where Vt is 25.8649 mV.
+    vt = 8.617333262e-5*300.15
+    diode = run("* d\n.model DM D(IS=1e-14 N=1 RS=10)\nI1 0 a 1m\nD1 a 0 DM\n.end\n", "solve")
+    check("a diode card", near(diode, "a", .01 + vt*math.log(1 + 1e11), 2e-6))
+    npn = run("* q\n.model QM NPN(IS=1e-15 BF=100 VAF=50)\nI1 0 b 10u\nVC c 0 5\nQ1 c b 0 QM\n.end\n", "solve")
+    vbe = vt*math.log(1 + 1e12)
+    check("a transistor card", near(npn, "b", vbe, 2e-6) and
+          abs(abs(amps(npn, "VC")) - 1e-3*(1 + (5 - vbe)/50)) < 2e-8)
+    level3 = run("* m\n.model MM NMOS(LEVEL=3 VTO=1 KP=1e-4 THETA=0.1)\nVD d 0 5\nVG g 0 3\nM1 d g 0 0 MM W=10u L=1u\n"
+                 ".end\n", "solve")
+    check("a level 3 card with mobility loss", abs(abs(amps(level3, "VD")) - .5e-3*4/1.2) < 2e-8)
+    fet = ("* j\n.model JN NJF(VTO=-2 BETA=1m)\n.model JP PJF(VTO=-2 BETA=1m)\n.model JE NJF(VTO=.3 BETA=1m)\n"
+           "V1 a 0 5\nV2 b 0 -5\nV3 c 0 5\nVG g 0 .4\nVP h 0 1\nJ1 a 0 0 JN\nJ2 b h 0 JP\nJ3 c g 0 JE\n.end\n")
+    fet = run(fet, "solve")
+    check("JFET cards, both channels and one that is off at rest", all(
+        abs(abs(amps(fet, name)) - want) < 2e-8 for name, want in (("V1", 4e-3), ("V2", 1e-3), ("V3", 1e-5))))
+    store = run("* s\n.model DS D(IS=0 CJO=1p)\nI1 0 a 5u\nR1 a 0 1MEG\nD1 a 0 DS\n.end\n", "solve")
+    check("a junction without a saturation current only stores", near(store, "a", 5, 1e-4))
+
+    y = sweep("* ic\n.ic V(n)=2\nC1 n 0 1u\nR1 n 0 1k\n.end\n", 2e-3, 50)
+    check("a net starts where .ic puts it", y is not None and
+          max(abs(v - 2*math.exp(-t/1e-3)) for t, v in zip(y["time"], y["n"])) < 1e-5)
+
+    # At rest a cable is a wire, and it has been one for ever when time begins.
+    cable = "V1 a 0 DC 3\nR1 a b 50\nT1 b c 75 10n\nR2 c 0 100\n"
+    y = sweep(cable, 2e-7, 5)
+    check("a cable at rest", near(run(cable, "solve"), "c", 2) and y is not None and
+          max(abs(v - 2) for name in "bc" for v in y[name]) < 1e-5)
+    # 75 ohm from 50: 3/5 of the step goes in, 8/7 of that shows at the 100 ohm end after the delay.
+    y = sweep("V1 a 0 PULSE(1 2 20n 1p 1p 1u 2u)\nR1 a b 50\nT1 b c 75 10n\nR2 c 0 100\n", 4.5e-8, 20)
+    check("a cable passes a step on after its delay", y is not None and all(
+        abs(v - (2/3 if t < 3e-8 else 2/3 + .6*8/7)) < 1e-5
+        for t, v in zip(y["time"], y["c"]) if abs(t - 3e-8) > 1e-10))
+
+    ladder = "V1 n0 0 DC 10\n" + "".join(f"R{k} n{k} {f'n{k+1}' if k < 1499 else '0'} 1k\n" for k in range(1500))
+    ladder = run(ladder, "solve")
+    check("1500 parts in a row", near(ladder, "n750", 5) and near(ladder, "n1125", 2.5))
+    # The solver's own leak from every node must not load the circuit, at rest or later.
+    giga = "V1 a 0 DC 10\nR1 a b 1G\nR2 b 0 1G\n"
+    y = sweep(giga, 1e-3, 5)
+    check("two gigohms halve the voltage", near(run(giga, "solve"), "b", 5) and y is not None and
+          max(abs(v - 5) for v in y["b"]) < 1e-6)
+    # Two latched amplifiers that drive each other through dividers. Newton alone goes round in circles here.
+    check("amplifiers that swing to their rails have an operating point",
+          "met its step tolerance" in run(amp, "solve"))
     return checks, failures
 
 

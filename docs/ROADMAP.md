@@ -128,6 +128,10 @@ one, so the path being followed does not start near anything relevant; and a fix
 has no backtracking, where real implementations halve the step when a rung fails to converge
 rather than pressing on to the next.
 
+BUILT 2026-12-23, with the backtracking this section asks for. When Newton fails, the solver
+first lets the circuit settle through pseudo-time, and then steps the leak down from every node,
+halving the step whenever one is lost. The notes below are kept for the reasoning.
+
 What to try instead, in order: SOURCE stepping, which ramps the supplies from zero and keeps
 the topology honest at every rung; adaptive rung size with backtracking if gmin stepping is
 attempted again; and, before either, simply asking whether the answer should be REFUSED. This

@@ -7,6 +7,7 @@
 
 #include "types.h"
 #include "matrix.h"
+#include "formula.h"
 
 // Maximum terminals per component
 #define MAX_TERMINALS 16
@@ -134,6 +135,15 @@ typedef union {
         bool ideal;             // Ideal mode (simple Vf drop)
         double vj, grading;     // Junction potential and grading coefficient
         double tt;              // Forward transit time (s), zero disables diffusion charge
+
+        /* What a SPICE model card adds. Zero leaves each one out. */
+        double vbr, ibr, nbr;   // BV, IBV and NBV - breakdown voltage, the current there, its slope
+        double ikf;             // IKF - current above which the slope halves (A)
+        double isr, nr;         // ISR, NR - recombination current (A) and its slope
+        double eg, xti;         // EG, XTI - band gap (eV) and exponent of IS with temperature
+        double tnom;            // TNOM - temperature the values were taken at (K), zero: IS holds at any
+        double ibl, nbl;        // IBVL, NBVL - a second, softer breakdown below the first (A, slope)
+        double tbv1, tbv2;      // TBV1, TBV2 - how BV moves with temperature (1/K, 1/K^2)
     } diode;
 
     // Zener Diode
@@ -224,6 +234,16 @@ typedef union {
         double mjc;        // MJC - B-C grading coefficient, zero means 0.33
         double xti;        // XTI - saturation current exponent, zero means 3
         double xtb;        // XTB - current gain exponent, default: 0
+        double ne, nc;     // NE, NC - slopes of ISE and ISC, zero means 2 NF and 2 NR
+        double var_rev;    // VAR - reverse Early voltage (V), zero disables
+        double mje;        // MJE - B-E grading coefficient, zero means 0.33
+        double rbm;        // RBM - what is left of RB at high current (ohm), zero means all of it
+        double xtf, vtf, itf; // XTF, VTF, ITF - rise of TF with current and collector voltage
+        double eg;         // EG - band gap (eV), zero means 1.11
+        double tnom;       // TNOM - temperature the values were taken at (K), zero means 298.15
+        double irb;        // IRB - base current at which RB is halfway to RBM (A), zero: RB follows the base charge
+        double nk;         // NK - exponent of the high-current knee, zero means 0.5
+        double op_rb;      // RB at the last solve (ohm), for the loss in it
     } bjt;
 
     // MOSFET transistor (NMOS/PMOS) - Level 1 SPICE model parameters
@@ -273,6 +293,12 @@ typedef union {
         double rd, rd_tc;       // Series drain resistance (ohm), temperature coefficient (1/K)
         double body_rs, body_tt; // Body diode series resistance (ohm) and transit time (s)
         ThermalPole poles[THERMAL_POLES]; // First pair keeps the original RTH/CTH file layout
+        double tnom;            // TNOM - temperature the values were taken at (K), zero means 298.15
+        double soft;            // KSUBTHRES - the channel fades out over this many volts below VTH, zero: it stops
+        double mtriode;         // MTRIODE - scales V_DS in the triode region, zero means 1
+        double cgd_a;           // A - Cgd follows tanh and atan of A V_GD between CGD and CGD0 (1/V), zero: it does not
+        double vth_tc;          // VTOTC, less the usual -2 mV/K (V/K)
+        double theta;           // THETA - KP falls to KP / (1 + THETA Vov) (1/V)
     } mosfet;
     /* Quartz crystal: the motional arm (Ls, Cs, Rs in series - the mechanical resonance seen
        electrically) in parallel with Cp, the capacitance of the plates and the holder. The
@@ -377,6 +403,8 @@ typedef union {
         bool bold;              // Bold text
         bool italic;            // Italic text
         bool underline;         // Underlined text
+        bool starts;            // A label only: the operating point holds its net at `start`
+        double start;           // (V)
     } text;
 
     // Potentiometer (variable resistor with 3 terminals)
@@ -472,6 +500,8 @@ typedef union {
         double beta;            // Transconductance parameter (A/V²)
         double temp;            // Temperature (K)
         bool ideal;             // Ideal mode
+        double gain;            // A/V² of a part that is off at rest, 0 for one given by idss and vp
+        double turn_on;         // and the gate voltage it turns on at (V), 0 or more for both kinds
     } jfet;
 
     // Controlled Sources (VCVS, VCCS, CCVS, CCCS)
@@ -705,13 +735,14 @@ typedef union {
         bool ideal;             // Ideal mode (zero output resistance)
     } pwl_source;
 
-    // Expression-based Source V(t)
+    // Formula source, voltage or current. Read and set the text with component_formula()
     struct {
-        char expression[256];   // Math expression string (e.g., "3*sin(2*pi*60*t)+0.1*rand()")
+        char expression[256];   // e.g. "3*sin(2*pi*60*time)" or "2*V(in)-V(out)"
         double r_series;        // Output resistance (Ohm)
-        double cached_value;    // Last computed value (for efficiency)
-        double cache_time;      // Time of cached value
+        double cached_value;    // Unused, kept so that saved files still fit
+        double cache_time;
         bool ideal;             // Ideal mode
+        char more[FORMULA_TEXT - 256];  // The rest of a longer formula
     } expr_source;
 
     // DC Motor (armature model with back-EMF)
@@ -915,6 +946,8 @@ typedef union {
         double *hist_t;         // sample times, cap entries
         int cap, head, count;   // ring state; head is where the next sample goes
         double bias;            // common-mode voltage before the first launch
+        double quiet[2];        // what each end had been launching for ever when time began
+        bool cold;              // starts with `bias` in it, whatever is connected
     } delay_line;
     // Three-phase source / generator block (per-phase peak voltage, common neutral)
     struct {
@@ -1049,11 +1082,14 @@ typedef struct Component {
     LogicMemory logic, logic_solve, logic_start;
     double latch_gate_lin, latch_main_lin;   // Junction voltages the last stamp linearised at
     double mos_vds_lin;                      // MOSFETs: the V_DS the last stamp linearised at.
-    double mos_body_lin;                     // Internal body diode Newton voltage (V)
+    double mos_body_lin;                     // Newton voltage of a body diode, or of a diode with a model card (V)
                                              // Kept apart from props.mosfet.op_vds, which is the
                                              // real terminal voltage the properties panel shows -
                                              // the two differ while Newton limiting is catching up.                           // Op-amps: rail flip-flops seen in this solve (>=2 -> use the linear stamp)
     double sweep_phase;                      // AC sources with a frequency sweep: accumulated phase (rad)
+    /* Formula sources: where each thing the formula reads is in the solution, as a row counted from 1 and
+       the row to take away from it. 0 is ground. Found when the matrix is laid out, never saved. */
+    short formula_row[FORMULA_INPUTS][2];
 
     // Properties
     ComponentProps props;
@@ -1209,6 +1245,7 @@ double component_incremental_capacitance(const Component *comp, double bias);
 double component_incremental_inductance(const Component *comp, double current);
 void component_core_accept(Component *comp, const Vector *solution, const int *map, int nn, double dt);
 bool component_mos_self_heating(const Component *comp);
+double component_resistance(const Component *c);
 void component_opamp_accept(Component *comp, const Vector *solution, const int *map, int nn, double dt);
 void component_thyristor_reset(Component *comp);
 /* Choose the integration rule for a trial step of dt, given the accepted step before it. restart
@@ -1258,6 +1295,10 @@ void component_phase_accept(Component *comp, const Vector *from, const Vector *t
    ends, `tol` before it and half that after, so that no longer step contains it. Skips a source too
    fast for steps of `dt`. */
 double component_longest_step(Component *c, double now);
+/* The text of a formula source, out[FORMULA_TEXT]. Setting one that does not fit returns false. */
+void component_formula(const Component *comp, char *out);
+bool component_set_formula(Component *comp, const char *text);
+
 double component_next_edge(Component *comp, double now, double dt, double tol);
 void component_lm741_set_nominal(Component *comp, double nominal_c);
 // v_prev and v_trial are the previous and trial terminal voltages, including series drops.
@@ -1287,6 +1328,7 @@ extern bool g_stamp_read_only;
 extern bool g_junction_limited;  // Newton must continue until every junction reaches its bias
 
 /* Delay line: what a port launched at time t, and the per-step record of both ports. */
+void delay_line_start(Component *comp, double v0, double v1);
 double delay_line_history(const Component *comp, int port, double t);
 void   delay_line_record(Component *comp, double t, double v0, double i0, double v1, double i1);
 

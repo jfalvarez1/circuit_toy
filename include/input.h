@@ -248,6 +248,7 @@ typedef enum {
 
     PROP_VARACTOR_VJ,             // Built-in potential
     PROP_VARACTOR_M,              // Junction grading coefficient
+    PROP_FORMULA,                 // Text of a formula source
     PROP_TYPE_COUNT               /* so an audit can walk every property's action code */
 } PropertyType;
 
@@ -306,7 +307,8 @@ typedef struct InputState {
     // Text input for property editing
     bool editing_property;
     PropertyType editing_prop_type;
-    char input_buffer[64];
+    char input_buffer[FORMULA_TEXT];
+    char refused[120];                  // Why the last edit was not applied, if there is more to say than "invalid"
     int input_cursor;
     int input_len;
 

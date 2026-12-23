@@ -2033,6 +2033,7 @@ bool property_is_toggle(int prop_type) {
 bool input_apply_property_edit(InputState *input, Component *comp) {
     if (!input || !comp || !input->editing_property) return false;
 
+    input->refused[0] = 0;
     double value = parse_engineering_value(input->input_buffer);
 
     // Validate and apply based on property type and component
@@ -2049,6 +2050,10 @@ bool input_apply_property_edit(InputState *input, Component *comp) {
         case PROP_VALUE:
         case PROP_AMPLITUDE:
             switch (comp->type) {
+                case COMP_LABEL:
+                    comp->props.text.start = value;
+                    applied = true;
+                    break;
                 case COMP_DC_VOLTAGE:
                     comp->props.dc_voltage.voltage = value;
                     applied = true;
@@ -2657,14 +2662,18 @@ bool input_apply_property_edit(InputState *input, Component *comp) {
             break;
         case PROP_IDSS:
             if ((comp->type == COMP_NJFET || comp->type == COMP_PJFET) && value > 0 && value <= 1e3) {
-                comp->props.jfet.idss = value; applied = true;
+                if (comp->props.jfet.gain > 0) comp->props.jfet.gain = value;
+                else comp->props.jfet.idss = value;
+                applied = true;
             }
             break;
         case PROP_VP:
             /* an N-JFET pinches off at a negative Vp and a P-JFET at a positive one; the sign is
                the device, so only the magnitude is bounded here */
             if ((comp->type == COMP_NJFET || comp->type == COMP_PJFET) && fabs(value) <= 100.0) {
-                comp->props.jfet.vp = value; applied = true;
+                if (comp->props.jfet.gain > 0) comp->props.jfet.turn_on = value;
+                else comp->props.jfet.vp = value;
+                applied = true;
             }
             break;
         case PROP_JFET_LAMBDA:
@@ -3157,6 +3166,14 @@ bool input_apply_property_edit(InputState *input, Component *comp) {
                 strncpy(comp->props.text.text, input->input_buffer, sizeof(comp->props.text.text) - 1);
                 comp->props.text.text[sizeof(comp->props.text.text) - 1] = '\0';
                 applied = true;
+            }
+            break;
+
+        case PROP_FORMULA:
+            if (comp->type == COMP_EXPR_SOURCE || comp->type == COMP_EXPR_CURRENT) {
+                Formula *f = formula_parse(input->input_buffer, NULL, NULL, input->refused, sizeof input->refused);
+                applied = f && component_set_formula(comp, input->input_buffer);
+                formula_free(f);
             }
             break;
 

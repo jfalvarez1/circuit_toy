@@ -354,6 +354,8 @@ void ui_init(UIState *ui) {
     ADD_COMP(COMP_VCCS, "VCCS");
     ADD_COMP(COMP_CCVS, "CCVS");
     ADD_COMP(COMP_CCCS, "CCCS");
+    ADD_COMP(COMP_EXPR_SOURCE, "V=f()");
+    ADD_COMP(COMP_EXPR_CURRENT, "I=f()");
 
     // === SWITCHES SECTION (index 51) ===
     NEW_SECTION(PCAT_SWITCHES);
@@ -1401,12 +1403,16 @@ static void draw_property_field(SDL_Renderer *renderer, int x, int y, int w,
         SDL_SetRenderDrawColor(renderer, SYNTH_PINK, 0xff);
         SDL_RenderDrawRect(renderer, &box);
 
-        // Draw input text
+        // Draw input text, or the part of a long one that ends at the cursor
+        char part[128];
+        int room = (box_w - 6) / 8, from = cursor_pos > room - 1 ? cursor_pos - room + 1 : 0;
+        if (room > (int)sizeof part - 1) room = (int)sizeof part - 1;
+        snprintf(part, sizeof part, "%.*s", room > 0 ? room : 0, edit_buffer + from);
         SDL_SetRenderDrawColor(renderer, SYNTH_TEXT, 0xff);
-        ui_draw_text(renderer, edit_buffer, value_x + 2, y + 3);
+        ui_draw_text(renderer, part, value_x + 2, y + 3);
 
         // Draw cursor
-        int cursor_x = value_x + 2 + cursor_pos * 8;
+        int cursor_x = value_x + 2 + (cursor_pos - from) * 8;
         SDL_SetRenderDrawColor(renderer, SYNTH_PINK, 0xff);
         SDL_RenderDrawLine(renderer, cursor_x, y + 2, cursor_x, y + 12);
     } else {
@@ -1417,8 +1423,13 @@ static void draw_property_field(SDL_Renderer *renderer, int x, int y, int w,
         SDL_RenderDrawRect(renderer, &box);
 
         // Draw value - synthwave green
+        char part[128];
+        int room = (box_w - 6) / 8, n = (int)strlen(value);
+        if (room > (int)sizeof part - 1) room = (int)sizeof part - 1;
+        if (n > room && room > 3) snprintf(part, sizeof part, "%.*s...", room - 3, value);
+        else snprintf(part, sizeof part, "%s", value);
         SDL_SetRenderDrawColor(renderer, SYNTH_GREEN, 0xff);
-        ui_draw_text(renderer, value, value_x + 2, y + 3);
+        ui_draw_text(renderer, part, value_x + 2, y + 3);
     }
 }
 
@@ -2555,8 +2566,10 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
             case COMP_NJFET: case COMP_PJFET: {
                 {
                     bool ed = input && input->editing_property && input->editing_prop_type == PROP_IDSS;
-                    format_engineering(selected->props.jfet.idss, "A", buf, sizeof(buf));
-                    draw_property_field(renderer, x + 10, prop_y, prop_w, "Idss:", buf, ed, edit_buf, cursor);
+                    bool off = selected->props.jfet.gain > 0;
+                    format_engineering(off ? selected->props.jfet.gain : selected->props.jfet.idss, off ? "A/V2" : "A",
+                                       buf, sizeof(buf));
+                    draw_property_field(renderer, x + 10, prop_y, prop_w, off ? "Beta:" : "Idss:", buf, ed, edit_buf, cursor);
                     (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
                     (*ui_prop_slot(ui)).prop_type = PROP_IDSS;
                     ui->num_properties++;
@@ -2564,8 +2577,9 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                 }
                 {
                     bool ed = input && input->editing_property && input->editing_prop_type == PROP_VP;
-                    snprintf(buf, sizeof(buf), "%.3f V", selected->props.jfet.vp);
-                    draw_property_field(renderer, x + 10, prop_y, prop_w, "Vp:", buf, ed, edit_buf, cursor);
+                    bool off = selected->props.jfet.gain > 0;
+                    snprintf(buf, sizeof(buf), "%.3f V", off ? selected->props.jfet.turn_on : selected->props.jfet.vp);
+                    draw_property_field(renderer, x + 10, prop_y, prop_w, off ? "Vto:" : "Vp:", buf, ed, edit_buf, cursor);
                     (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
                     (*ui_prop_slot(ui)).prop_type = PROP_VP;
                     ui->num_properties++;
@@ -4138,6 +4152,42 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                 }
                 break;
             }
+
+            case COMP_EXPR_SOURCE:
+            case COMP_EXPR_CURRENT: {
+                char text[FORMULA_TEXT];
+                component_formula(selected, text);
+                bool typing = input && input->editing_property && input->editing_prop_type == PROP_FORMULA;
+                draw_property_field(renderer, x + 10, prop_y, prop_w,
+                                    selected->type == COMP_EXPR_SOURCE ? "Volts =" : "Amps =", text, typing, edit_buf, cursor);
+                (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
+                (*ui_prop_slot(ui)).prop_type = PROP_FORMULA;
+                ui->num_properties++;
+                prop_y += 18;
+                /* The whole of a long one, then what it can use. */
+                int room = (prop_w - 10) / 8;
+                SDL_SetRenderDrawColor(renderer, SYNTH_TEXT_DIM, 0xff);
+                if (room > 8 && (int)strlen(text) > (prop_w - 96) / 8)
+                    for (size_t at = 0; at < strlen(text); at += (size_t)room, prop_y += 12) {
+                        snprintf(buf, sizeof buf, "%.*s", room < (int)sizeof buf - 1 ? room : (int)sizeof buf - 1, text + at);
+                        ui_draw_text(renderer, buf, x + 10, prop_y + 2);
+                    }
+                ui_draw_text(renderer, "time  V(net)  V(a,b)  I(source)", x + 10, prop_y + 2);
+                prop_y += 12;
+                ui_draw_text(renderer, "sin exp sqrt abs min max if table", x + 10, prop_y + 2);
+                prop_y += 14;
+                break;
+            }
+
+            case COMP_LABEL:
+                if (!selected->props.text.starts) break;
+                snprintf(buf, sizeof buf, "%.6g V", selected->props.text.start);
+                draw_property_field(renderer, x + 10, prop_y, prop_w, "Starts at:", buf, editing_value, edit_buf, cursor);
+                (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
+                (*ui_prop_slot(ui)).prop_type = PROP_VALUE;
+                ui->num_properties++;
+                prop_y += 18;
+                break;
 
             case COMP_TEXT: {
                 // Text content (editable)

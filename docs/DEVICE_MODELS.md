@@ -173,13 +173,13 @@ The solver uses modified nodal analysis. Each part adds its terms to one matrix,
 | **Zener** | Reverse breakdown with a knee resistance $R_z$ |
 | **BJT** | Gummel-Poon transport with Early effect, high-current roll-off, leakage, junction charge and series base and collector resistance |
 | **MOSFET** | Square law with cutoff, triode and saturation regions |
-| **JFET** | Shockley's square law with $I_{DSS}$ and $V_P$ |
+| **JFET** | Shockley's square law with $I_{DSS}$ and $V_P$. A part from a model card uses its `BETA` and `VTO` instead, so it can also be off at rest |
 | **Op-amp** | Voltage-controlled source with finite gain, bandwidth, slew rate and rails. The limits apply inside the solve |
 | **SCR, TRIAC** | Fired by gate current and latched until the main current falls below the holding current. See [Thyristors](#thyristors) |
 | **DIAC** | Fires at its breakover voltage in either direction, then holds until the current falls below 1 mA |
 | **UJT** | Placeholder. A fixed 1 kΩ between the bases |
 | **Lamp** | Fixed at its cold resistance |
-| **Transmission line** | `COMP_DELAY_LINE` is a lossless signal line with exact delay (Bergeron's method). `COMP_TLINE` is a 60 Hz power line with per-mile R, X and B |
+| **Transmission line** | `COMP_DELAY_LINE` is a lossless signal line with exact delay (Bergeron's method). At DC it is a plain connection. `COMP_TLINE` is a 60 Hz power line with per-mile R, X and B |
 
 ### Thyristors
 
@@ -233,6 +233,7 @@ The 555 block contains the actual circuit: three 5 kΩ resistors, two comparator
 - Triangle Wave Generator (frequency, amplitude)
 - Sawtooth Wave Generator (frequency, amplitude)
 - Noise Source (white noise)
+- Formula sources: a voltage or a current that is [a formula](NETLISTS.md#spice-files) of voltages, currents and time
 - Arbitrary waveform source (`ARB`) - replays a sample table; load your own x/y coordinate list and the scope draws it in X-Y mode
 
 ### Passive Components

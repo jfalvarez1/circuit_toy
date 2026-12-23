@@ -2,7 +2,7 @@
 
 Circuit Playground opens SPICE-style netlists with one part per line. This page covers the part syntax, the solver options and the command-line traces.
 
-[Open a netlist](#open-a-netlist) · [Capture settings](#capture-settings) · [Part syntax](#part-syntax) · [Warnings](#warnings) · [Command-line traces](#command-line-traces) · [How the solver steps](#how-the-solver-steps) · [Vendor subcircuits](#vendor-subcircuits)
+[Open a netlist](#open-a-netlist) · [SPICE files](#spice-files) · [Capture settings](#capture-settings) · [Part syntax](#part-syntax) · [Warnings](#warnings) · [Command-line traces](#command-line-traces) · [How the solver steps](#how-the-solver-steps) · [Vendor subcircuits](#vendor-subcircuits)
 
 ## Open a netlist
 
@@ -13,6 +13,31 @@ Circuit Playground opens SPICE-style netlists with one part per line. This page 
 The [four example files](../examples/ee-review) cover source loading, a jumper and phase lag. For the EE Review course circuits, see the [import guide](EE_DIRECT.md), the [32 lab experiments](EE_LABS.md) and the [18 companion experiments](EE_EXAMPLES.md).
 
 A file with a `.scope` line opens paused after the capture. Press **Run** to continue or **Reset** to start again.
+
+## SPICE files
+
+A circuit file written for LTspice, PSpice or ngspice opens the same way. Every part in it lands on the sheet, where you can see and change it. A part from inside a subcircuit keeps its path in its name, so `R1` in `X2` becomes `R1.X2`. A deck with `.tran 1m` opens with a 1 ms capture.
+
+| Kind | What is read |
+|---|---|
+| Commands | `.param`, `.func`, `.subckt` with parameters and nesting, `.model` including `AKO`, `.include`, `.lib`, `.global`, `.temp`, `.ic`, `.tran` with `uic`, and `temp` and `tnom` from `.options` |
+| Parts | `R C L K V I E G F H B D Q M J S W T X` |
+| Sources | `DC`, `AC`, `SIN`, `PULSE`, `PWL`, `EXP`, `SFFM`, and formulas as `VALUE`, `TABLE`, `POLY` or `V=...` on a `B` line |
+| Models | `D`, `NPN`, `PNP`, `NJF`, `PJF`, `VDMOS`, `NMOS` and `PMOS` of level 1 to 3, `SW`, `CSW`, `VSWITCH`, `ISWITCH` |
+
+The message after opening names whatever was left out. Not supported:
+
+- Encrypted models, and MOSFET models above level 3 such as BSIM3
+- Sources given by a frequency response: `LAPLACE` and `FREQ`
+- Capacitors and inductors given as a formula
+- Coupling of more than two windings with a factor below 1
+- Transmission lines whose shield is not grounded
+- A separate body connection on a MOSFET that has no model card. With a card, the body moves the threshold and has its own diodes
+- `.step`, and analyses other than `.tran`. `.meas`, `.ac` and `.dc` lines are ignored without a message, since they do not change the circuit
+
+**Formulas.** `B1 out 0 V=V(a)*sin(6283*time)` sets a voltage and `B1 0 out I=1m*V(a,b)^2` a current. A formula can read `V(net)`, `V(a,b)`, `I(V1)`, `time` and `temp`, and use the usual functions along with `if`, `limit`, `min`, `max` and `table`. `^` is a power and `log` is the natural logarithm. Select the source and edit **Formula** in **Properties** to change it.
+
+**Starting voltages.** `.ic V(n)=2` holds net `n` at 2 V while the operating point is found, then lets go. The net's label shows the value.
 
 ## Capture settings
 
@@ -164,6 +189,8 @@ Add `--temp 50` to any trace to start at 50 °C, or `--no-ac-preview` after the 
 - Every step is checked against the bend in each node voltage. Where the error would be too large, the solver goes back and takes a shorter step.
 - No step is longer than a twelfth of any source's cycle, so a signal that repeats once per sample does not look like a steady level.
 - Capacitors, inductors, transmission lines and the charge stored inside semiconductors all use the trapezoidal rule. It adds no damping of its own, so a high-Q tank rings as long as it should, and halving the step cuts the error to a quarter. Because they share one rule, a node that only charge can reach keeps its charge.
+- A run starts from the operating point, where every current balances. If Newton's method does not reach it from zero, the solver lets the circuit settle through time with a capacitor on each net. If that fails too, it ties every net to ground through a conductance and lets go in stages, going back half a stage whenever one is lost.
+- A net that nothing holds at DC, such as the far plate of a capacitor, is kept near 0 V by a 1 pS leak and reported as floating. Nets that the circuit does hold are solved without that leak, so two 1 GΩ resistors divide a voltage exactly in half.
 - After a jump, that rule can make a current swing either side of the right value. The solver works out when that would happen and takes one short, damped step instead. With `.option fixed_step`, only the parts that would swing are damped.
 - Logic gates, driven switches and the 555 change state at the moment their input crosses its level, to within 1/100,000 of a sample. Steps also end where a pulse, square, triangle, sawtooth or PWL source turns a corner. In one sample this stops after 512 switchings, or after 16 that follow straight on from each other. It does not happen with `.option fixed_step`. Parts then switch at the end of a step.
 - RLC and bipolar oscillators started with `.option zero_inductors` turn on `.option trapezoidal`. Real op-amps use that rule for their dominant pole when the step resolves the response and the output is within its slew and rail limits.

@@ -1384,6 +1384,10 @@ static void svg_render_component(FILE *f, Component *comp) {
         case COMP_PULSE_CURRENT:
             svg_render_generic_ic(f, x, y, rot, "Pulse I");
             break;
+        case COMP_EXPR_SOURCE:
+        case COMP_EXPR_CURRENT:
+            svg_render_generic_ic(f, x, y, rot, comp->type == COMP_EXPR_SOURCE ? "V=f" : "I=f");
+            break;
         case COMP_AC_VOLTAGE:
         case COMP_AC_CURRENT:
             svg_render_ac_voltage(f, x, y, rot);
