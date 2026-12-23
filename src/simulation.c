@@ -1566,20 +1566,32 @@ static double terminal_power(Circuit *circuit, const Component *c) {
     return power;
 }
 
+/* With the emitter as reference, terminal power is Vce*Ic + Vbe*Ib.
+   Include the voltage across the model's internal base resistance.
+   Either polarity can dissipate most of its power in the base path. */
+static double bjt_base_power(Circuit *circuit, const Component *c) {
+    const Node *base = circuit_get_node(circuit, c->node_ids[0]);
+    const Node *emitter = circuit_get_node(circuit, c->node_ids[2]);
+    return base && emitter ? (base->voltage - emitter->voltage) * c->terminal_current[0] : 0;
+}
+
 void simulation_record_bjt_power(const Simulation *sim, BjtPowerWindow *window) {
     double dt = sim->last_step_dt;
     window->duration += dt;
     for (int i = 0; i < sim->circuit->num_components; i++) {
         const Component *c = sim->circuit->components[i];
-        if ((c->type == COMP_NPN_BJT || c->type == COMP_PNP_BJT) && c->thermal.max_temperature > 0)
+        if ((c->type == COMP_NPN_BJT || c->type == COMP_PNP_BJT) && c->thermal.max_temperature > 0) {
             window->energy[i] += c->thermal.power_dissipated * dt;
+            window->base_energy[i] += bjt_base_power(sim->circuit, c) * dt;
+            window->base_charge[i] += fabs(c->terminal_current[0]) * dt;
+        }
     }
 }
 
 static bool bjt_overload(Circuit *circuit, const BjtPowerWindow *window, char *msg, size_t size) {
     /* Keep both halves of a hot pair visible. An unrated stage must
        never displace a known overload, even when it draws more watts. */
-    typedef struct { const Component *part; double watts, limit, score; bool rated; } Alert;
+    typedef struct { const Component *part; double watts, limit, score; bool rated; int index; } Alert;
     Alert top[2] = {0};
     int count = 0;
     for (int i = 0; i < circuit->num_components; i++) {
@@ -1590,7 +1602,7 @@ static bool bjt_overload(Circuit *circuit, const BjtPowerWindow *window, char *m
         double limit = rated ? bjt_limit(c) : .625;
         if (!(power > limit)) continue;
         count++;
-        Alert a = {c, power, limit, power/fmax(limit, 1e-15), rated};
+        Alert a = {c, power, limit, power/fmax(limit, 1e-15), rated, i};
         for (int j = 0; j < 2; j++) {
             if (!top[j].part || (a.rated != top[j].rated ? a.rated : a.score > top[j].score)) {
                 if (j == 0) top[1] = top[0];
@@ -1608,6 +1620,13 @@ static bool bjt_overload(Circuit *circuit, const BjtPowerWindow *window, char *m
         if (a->rated) snprintf(basis, sizeof basis, "> %.3g W", a->limit);
         n += snprintf(msg+n, size-n, "%s%s %.3g W%s %s", j ? ", " : "  ", label, a->watts,
                       window ? " mean" : "", basis);
+        double base = window ? window->base_energy[a->index] / window->duration
+                             : bjt_base_power(circuit, a->part);
+        if (base > .5 * a->watts && n >= 0 && (size_t)n < size) {
+            double ib = window ? window->base_charge[a->index] / window->duration
+                               : fabs(a->part->terminal_current[0]);
+            n += snprintf(msg+n, size-n, " (%sbase %.3g mA)", window ? "mean " : "", 1000*ib);
+        }
     }
     if (count > 2 && n >= 0 && (size_t)n < size) snprintf(msg+n, size-n, " (+%d)", count-2);
     return true;

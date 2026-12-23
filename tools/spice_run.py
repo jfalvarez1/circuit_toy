@@ -798,7 +798,17 @@ def analysis_tests(exe, path):
            "R1 b1 b 1k\nR2 rail c 15\nQ1 c b 0 NPN\n")
     check("unrated BJT power", "W mean rating unknown" in run(hot, "trace", ".001", "100"))
     rated = hot.replace("NPN", "NPN PMAX=625m")
-    check("average BJT overload", "W mean > 0.625 W" in run(rated, "trace", ".001", "100"))
+    report = run(rated, "trace", ".001", "100")
+    check("average BJT overload", "W mean > 0.625 W" in report and "mean base" not in report)
+    # Both transistor polarities can draw nearly all their power from
+    # the base. The mean must include the pulse even after it ends.
+    for part, sign in [("2N3904", 1), ("2N3906", -1)]:
+        stress = (f"V1 b 0 PULSE(0 {sign*7.5} 0 1u 1u 400u 1m)\n"
+                  f"Q1 0 b 0 {part}\n")
+        report = run(stress, "trace", ".001", "100")
+        base = re.search(r"mean base ([\d.]+) mA", report)
+        check(f"{part} pulsed base overload", "BJT OVERLOAD" in report and
+              base is not None and 125 < float(base[1]) < 145)
     check("power package", "BJT " not in run(rated.replace("625m", "10"), "trace", ".001", "100"))
     stage = "V1 rail 0 DC 10\nI1 0 b 500u\nQ1 rail b 0 NPN PMAX=625m\n"
     check("BJT nominal rating", "BJT OVERLOAD" not in run(stage, "solve"))
@@ -957,11 +967,13 @@ def cli_test(exe):
                 out = re.search(r"^\s+out\s+(\S+) V", output, re.M)
                 ok = (ok and not dc_flags(dict(row, output=output), []) and "BJT OVERLOAD" in output
                       and output.count(" > 0.625 W") == 2
+                      and output.count("(base 334 mA)") == 2
                       and rail is not None and -.35 < float(rail[1]) < -.32
                       and out is not None and -14.4 < float(out[1]) < -14.2)
                 trace = subprocess.run([str(Path(exe).resolve()), "--netlist-trace", str(path), ".001", "40"],
                                        cwd=scratch, capture_output=True, timeout=30)
-                ok = ok and trace.returncode == 0 and b"BJT OVERLOAD" in trace.stdout
+                ok = (ok and trace.returncode == 0 and b"BJT OVERLOAD" in trace.stdout and
+                      trace.stdout.count(b"(mean base 334 mA)") == 2)
             if name == "AC current offset":
                 current = re.search(r"^\s+I1\s+(\S+) A through it", output, re.M)
                 ok = ok and current is not None and abs(float(current[1]) - .003) < 1e-9

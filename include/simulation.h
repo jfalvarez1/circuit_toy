@@ -210,10 +210,13 @@ void simulation_clear_preview(Simulation *sim);
 void simulation_compute_terminal_currents(Simulation *sim);
 void simulation_update_flow_display(Simulation *sim);
 // Report rated overloads first, then high dissipation on parts with no specified package.
+#define BJT_WARNING_SIZE 224  // Two full labels, power limits and base-current details
 bool simulation_bjt_overload(Circuit *circuit, char *msg, size_t size);
 // A fixed-sheet transient can return to idle before its last sample.
 typedef struct {
     double energy[MAX_COMPONENTS];
+    double base_energy[MAX_COMPONENTS]; // Integral of external Vbe * Ib (J)
+    double base_charge[MAX_COMPONENTS]; // Integral of |Ib| (C)
     double duration;
 } BjtPowerWindow;
 bool simulation_advance_sample(Simulation *sim, double end, BjtPowerWindow *power);

@@ -2772,7 +2772,7 @@ static void preview_netlist(App *app, NetlistPreview preview, const char *import
         else ui->scope_volt_div = vd;
         analysis_measure_waveform(&app->analysis.measurements[ch], t, v, n);
     }
-    char warning[128], edge[120], status[256];
+    char warning[BJT_WARNING_SIZE], edge[120], status[256];
     bool coarse = netlist_edge_warning(app->circuit, span / steps, edge, sizeof edge);
     sim->preview_coarse = ui->preview_summary.coarse = coarse;
     ui->preview_summary.unconverged_steps = sim->unconverged_steps;

@@ -3253,7 +3253,7 @@ void app_run_simulation(App *app) {
     }
 
     simulation_start(app->simulation);
-    char warning[128];
+    char warning[BJT_WARNING_SIZE];
     ui_set_status(&app->ui, simulation_bjt_overload(app->circuit, warning, sizeof warning)
                             ? warning : "Simulation running");
 }

@@ -717,7 +717,7 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
     // Apply the same gross current check as --netlist-solve before
     // presenting a plausible-looking transient from an impossible bias.
     simulation_update_flow_display(sim);
-    char warning[128];
+    char warning[BJT_WARNING_SIZE];
     if (simulation_bjt_overload(c, warning, sizeof warning)) printf("  %s\n", warning);
     for (int i = 0; i < c->num_components; i++) {
         Component *p = c->components[i];
@@ -1159,7 +1159,7 @@ static int netlist_solve(const char *path) {
         printf("  below is the macromodel's open-loop gain, not the circuit. Do not quote it.\n");
     }
 
-    char warning[128];
+    char warning[BJT_WARNING_SIZE];
     if (simulation_bjt_overload(c, warning, sizeof warning)) printf("  %s\n", warning);
     if (worst > 1e3) {
         printf("  IMPLAUSIBLE - %s carries %.4g A. The solve converged, but not to anything\n",
