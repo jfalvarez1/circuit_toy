@@ -38,7 +38,7 @@
 | Ctrl+S, Ctrl+O, Ctrl+N | Save, open, new |
 | F5, F6 | Run, pause |
 | F10 or . | Advance one step |
-| Space | Flip the selected switch or push button |
+| Space | Run or pause. With a switch or push button selected, flip it instead |
 | +, - | Raise or lower the selected part's value by 10% |
 | F, Shift+F | Raise or lower the selected source's frequency |
 | I, H | Show current flow, show the heat map |

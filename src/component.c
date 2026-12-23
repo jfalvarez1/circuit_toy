@@ -19,6 +19,7 @@ bool g_stamp_zero_junctions = false;
    re-stamping every component once a frame, and that would overwrite the device's memory of the
    step that actually happened with values worked out from the linearisation. */
 bool g_stamp_read_only = false;
+bool g_stamp_damped = false;
 bool g_junction_limited = false;
 
 EnvironmentState g_environment = {
@@ -2806,6 +2807,7 @@ static Component *subcircuit_instance(Component *comp, SubCircuitDef *def, int *
         arr[i].sat_last_rail = 0; arr[i].sat_flips = 0; arr[i].slew_latch = 0;
         arr[i].mos_vds_lin = arr[i].mos_body_lin = 0;
         arr[i].bjt_vbe_lin = 0; arr[i].bjt_vbc_lin = 0;
+        component_thyristor_reset(&arr[i]);
         if (arr[i].type == COMP_SUBCIRCUIT) {
             /* never share the template's pointer - the nested block builds its own copies the
                first time it is stamped, so its state belongs to this instance too */
@@ -4236,6 +4238,143 @@ static double pn_limit(double vnew, double vold, double vt, double is) {
     return vnew;
 }
 
+/* ---- SCR, TRIAC and DIAC ----
+   An SCR is a latch. Gate current turns it on, and it stays on until the main current falls
+   below the holding current with no gate drive. A TRIAC is two of them back to back sharing a
+   gate that works with either polarity. Each direction blocks the other, so a TRIAC cannot be
+   carried through a zero crossing by a step that is longer than the crossing. A DIAC is a TRIAC
+   with no gate, fired by its own voltage reaching breakover.
+
+   The latch moves only between accepted steps, like a spark gap. Newton sees a fixed device.
+
+   Not modelled: breakover of an SCR or TRIAC without a gate, dV/dt triggering, a separate
+   latching current, and the lower gate sensitivity of a TRIAC's fourth quadrant. */
+#define THYRISTOR_ON_G  100.0    /* Ideal on state, 10 mOhm like the ideal switches (S) */
+#define THYRISTOR_OFF_G 1e-9     /* Blocking leakage (S) */
+/* Charge stored at turn-off recombines instead of vanishing, which lets an inductive load give
+   up its last milliamps without an unbounded voltage. An assumed order of magnitude for a small
+   mains part, not a data sheet value. */
+#define THYRISTOR_TAIL  10e-6
+#define DIAC_HOLD       1e-3     /* Assumed, the part has no setting for it (A) */
+
+/* vbo is zero for a part that fires from its gate. */
+typedef struct { double vgt, igt, ih, vf, vbo; bool ideal, two_way; int main, ref; } Thyristor;
+
+static bool is_thyristor(const Component *c) {
+    return c->type == COMP_SCR || c->type == COMP_TRIAC || c->type == COMP_DIAC;
+}
+
+static Thyristor thyristor_read(const Component *c) {
+    Thyristor t;
+    if (c->type == COMP_SCR)
+        t = (Thyristor){ c->props.scr.vgt, c->props.scr.igt, c->props.scr.ih, c->props.scr.vf, 0,
+                         c->props.scr.ideal, false, 1, 2 };                 /* G, A, K */
+    else if (c->type == COMP_TRIAC)
+        t = (Thyristor){ c->props.triac.vgt, c->props.triac.igt, c->props.triac.ih, c->props.triac.vf, 0,
+                         c->props.triac.ideal, true, 2, 1 };                /* G, MT1, MT2 */
+    else
+        t = (Thyristor){ 0, 0, DIAC_HOLD, c->props.diac.vf, fmax(c->props.diac.vbo, 1e-3),
+                         c->props.diac.ideal, true, 0, 1 };
+    /* The panel accepts zero for a gate that fires on anything. */
+    t.vgt = fmax(t.vgt, 1e-3);
+    t.igt = fmax(t.igt, 1e-9);
+    if (!(t.vf > 0)) t.ideal = true;
+    return t;
+}
+
+/* A junction that drops `volts` at `amps`. The knee is kT/q unless that would need more than
+   27 factors of e to reach the rated drop, where it widens so the rating is still met. */
+typedef struct { double knee, is; } RatedJunction;
+static RatedJunction rated_junction(double volts, double amps) {
+    double knee = fmax(8.617333262e-5 * (g_environment.temperature + 273.15), volts / 27);
+    return (RatedJunction){ knee, amps / expm1(volts / knee) };
+}
+
+static double rated_current(RatedJunction j, double v) {
+    return j.is * expm1(fmin(v / j.knee, 200));
+}
+
+/* Current through the main terminals in one direction, at a voltage across it in that direction. */
+static double thyristor_main_current(const Thyristor *t, bool on, double tail, double v) {
+    if (v <= 0) return 0;
+    if (!on) return tail * v;
+    return t->ideal ? THYRISTOR_ON_G * v : rated_current(rated_junction(t->vf, 1.0), v);
+}
+
+/* Stamp a rated junction from node p to node m that can conduct either way. */
+static void stamp_rated_junction(Matrix *A, Vector *b, int p, int m, double raw, double *last, RatedJunction j) {
+    double sign = raw < 0 ? -1 : 1, v = fabs(raw);
+    if (!g_stamp_read_only) {
+        v = fmax(0, pn_limit(v, fmax(0, sign * *last), j.knee, j.is));
+        if (v != fabs(raw)) g_junction_limited = true;
+        *last = sign * v;
+    }
+    double x = exp(fmin(v / j.knee, 200));
+    double g = j.is / j.knee * x, ieq = sign * (rated_current(j, v) - g * v);
+    STAMP_CONDUCTANCE(p, m, g);
+    if (p > 0) vector_add(b, p-1, -ieq);
+    if (m > 0) vector_add(b, m-1, ieq);
+}
+
+static void stamp_thyristor(Component *c, Matrix *A, Vector *b, const int *n, const Vector *x, double dt) {
+    Thyristor t = thyristor_read(c);
+    double pin[3] = {0};
+    if (x) for (int k = 0; k < c->num_terminals; k++) pin[k] = n[k] > 0 ? vector_get(x, n[k]-1) : 0;
+    int main = n[t.main], ref = n[t.ref];
+    double vg = pin[0] - pin[t.ref], v = pin[t.main] - pin[t.ref];
+
+    if (t.vbo > 0) { /* no gate */ }
+    else if (vg >= 0 || t.two_way)
+        stamp_rated_junction(A, b, n[0], ref, vg, &c->latch_gate_lin, rated_junction(t.vgt, t.igt));
+    else {
+        if (!g_stamp_read_only) c->latch_gate_lin = 0;
+        STAMP_CONDUCTANCE(n[0], ref, 1e-12);
+    }
+
+    STAMP_CONDUCTANCE(main, ref, THYRISTOR_OFF_G);
+    const ThyristorLatch *s = g_stamp_read_only && g_stamp_prev_step ? &c->latch_solve : &c->latch;
+    int d = v < 0;
+    if (s->on[d] && !t.ideal) {
+        stamp_rated_junction(A, b, main, ref, v, &c->latch_main_lin, rated_junction(t.vf, 1.0));
+        return;
+    }
+    if (!g_stamp_read_only) c->latch_main_lin = 0;
+    double g = s->on[d] ? THYRISTOR_ON_G : s->tail[d] * exp(-dt / THYRISTOR_TAIL);
+    STAMP_CONDUCTANCE(main, ref, g);
+}
+
+void component_thyristor_reset(Component *c) {
+    c->latch = c->latch_solve = (ThyristorLatch){0};
+    c->latch_gate_lin = c->latch_main_lin = 0;
+}
+
+bool component_thyristor_accept(Component *c, const Vector *solution, const int *map, double dt) {
+    if (!is_thyristor(c)) return false;
+    Thyristor t = thyristor_read(c);
+    double pin[3] = {0};
+    for (int k = 0; k < c->num_terminals; k++) {
+        int node = c->node_ids[k];
+        if (map && node > 0) node = map[node];
+        pin[k] = node > 0 ? vector_get(solution, node-1) : 0;
+    }
+    double vg = pin[0] - pin[t.ref], v = pin[t.main] - pin[t.ref];
+    /* A drive of exactly IGT has to fire, within what the solver resolves. */
+    bool gated = t.vbo <= 0 && rated_current(rated_junction(t.vgt, t.igt),
+                                             t.two_way ? fabs(vg) : vg) >= .999 * t.igt;
+    bool changed = false;
+    double decay = exp(-dt / THYRISTOR_TAIL);
+    for (int d = 0; d < (t.two_way ? 2 : 1); d++) {
+        bool was = c->latch.on[d], fire = gated || (t.vbo > 0 && (d ? -v : v) >= t.vbo);
+        double amps = thyristor_main_current(&t, was, 0, d ? -v : v);
+        bool on = fire || (was && (dt <= 0 || (amps > 0 && amps >= t.ih)));
+        c->latch.tail[d] = on ? 0 : was ? t.ih / fmax(t.vf, .1) : c->latch.tail[d] * decay;
+        if (c->latch.tail[d] < THYRISTOR_OFF_G) c->latch.tail[d] = 0;
+        c->latch.on[d] = on;
+        changed |= on != was;
+    }
+    return changed;
+}
+
 /* A smooth incremental storage curve and its integral. A positive floor
    keeps the tangent positive even far beyond the useful operating range.
    Subtract angles with atan2 so a small ripple on a large DC bias keeps
@@ -4355,7 +4494,8 @@ CapCompanion component_cap_companion(const Component *comp, double dt, bool tran
                (comp->type == COMP_TOROID)      ? toroid_capacitance(comp)
                                                 : comp->props.capacitor_elec.capacitance;
     if (C <= 0) return cc;
-    const double THETA = comp->type == COMP_CAPACITOR && comp->props.capacitor.trapezoidal ? 0.5 : 0.6;
+    const double THETA = trans && g_stamp_damped ? 1 :
+                         comp->type == COMP_CAPACITOR && comp->props.capacitor.trapezoidal ? 0.5 : 0.6;
     cc.Geq = trans ? C / (THETA * dt) : C / dt;
     cc.K   = trans ? (1.0 - THETA) / THETA : 0.0;
 
@@ -4882,7 +5022,8 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             /* Play boundaries can produce a finite jump in d(flux)/dt.
                A one-sided difference avoids ringing on these jumps. */
             bool play = !comp->props.inductor.ideal && comp->props.inductor.i_coerc > 0;
-            const double TH = play ? 1 : (comp->props.inductor.trapezoidal ? 0.5 : 0.6);
+            const double TH = play || (g_stamp_damped && g_stamp_prev_step) ? 1
+                            : (comp->props.inductor.trapezoidal ? 0.5 : 0.6);
             const double K = (1.0 - TH) / TH;
             Vector *mem = g_stamp_prev_step ? g_stamp_prev_step : prev_solution;
             bool trans = (mem != NULL) && curr_idx < (int)mem->size;
@@ -6577,37 +6718,11 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
 
         // === THYRISTORS ===
 
-        case COMP_SCR: {
-            // SCR: acts as diode when triggered, open circuit otherwise
-            double R = comp->props.scr.on ? 0.1 : 1e9;  // Low/high resistance
-            double G = 1.0 / R;
-            STAMP_CONDUCTANCE(n[1], n[2], G);  // Anode to Kathode
+        case COMP_SCR:
+        case COMP_TRIAC:
+        case COMP_DIAC:
+            stamp_thyristor(comp, A, b, n, prev_solution, dt);
             break;
-        }
-
-        case COMP_DIAC: {
-            // DIAC: conducts when voltage exceeds breakover
-            double Vbo = comp->props.diac.vbo;
-            double Vd = 0;
-            if (prev_solution) {
-                double v1 = (n[0] > 0) ? vector_get(prev_solution, n[0]-1) : 0;
-                double v2 = (n[1] > 0) ? vector_get(prev_solution, n[1]-1) : 0;
-                Vd = v1 - v2;
-            }
-
-            double R = (fabs(Vd) > Vbo) ? 1.0 : 1e9;
-            double G = 1.0 / R;
-            STAMP_CONDUCTANCE(n[0], n[1], G);
-            break;
-        }
-
-        case COMP_TRIAC: {
-            // TRIAC: bidirectional SCR
-            double R = comp->props.triac.on ? 0.1 : 1e9;
-            double G = 1.0 / R;
-            STAMP_CONDUCTANCE(n[1], n[2], G);  // MT1 to MT2
-            break;
-        }
 
         case COMP_UJT: {
             // UJT: simplified as resistor divider

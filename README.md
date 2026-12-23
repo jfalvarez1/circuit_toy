@@ -89,7 +89,7 @@ These pages describe the `main` branch. Some features, such as SVG export and th
 
 ## Known limits
 
-- SCRs, TRIACs and UJTs can be placed, but they do not trigger yet.
+- UJTs can be placed, but they do not trigger yet.
 - Vendor `.SUBCKT` import handles R, L, C and nested subcircuits. It lists any line it skips.
 - Long power lines are modeled at 60 Hz, and signal cables are lossless. Neither shows dispersion.
 - A buck converter with an ideal switch can run away when both the switch and the diode are off. The [roadmap](docs/ROADMAP.md) has the details.

@@ -55,6 +55,8 @@ typedef struct Simulation {
     double dt_target;               // Target/nominal time step
     double dt_actual;               // Step proposed for the next solve
     double last_step_dt;            // Accepted step that produced the displayed solution
+    bool last_step_damped;          // That step was taken by backward Euler, see g_stamp_damped
+    int damped_steps;               // Steps still to be taken that way
     bool step_has_currents;         // Thermal update already recovered the accepted terminal currents
     double error_estimate;          // Estimated local truncation error
     int step_rejections;            // Number of rejected steps (for UI)
@@ -76,6 +78,9 @@ typedef struct Simulation {
     int dc_relay_pass;
     /* the same for a programmable block: setup() turning a pin into an output changes the bias */
     int dc_mcu_pass;
+    /* and for a thyristor that fires. It only ever turns on here, so the passes are bounded by
+       the number of thyristors and need no cap. */
+    int dc_thyristor_pass;
 
     // Convergence tracking
     int iteration_count;

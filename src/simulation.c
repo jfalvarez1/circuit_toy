@@ -79,20 +79,27 @@ static void advance_junction(Component *c, double dt) {
 /* Advance the capacitors inside a block - and inside any block nested in it. Without the
    recursion a nested capacitor's stored voltage stays at zero, its companion source with it,
    and the part behaves as a near short: a vendor capacitor model instantiated twice measured
-   0.09 ohm where two 100 nF in parallel should be 7.96. */
-static void subcircuit_advance_storage(Component *blk, Vector *now, Vector *prev, double dt, double end, int nn) {
+   0.09 ohm where two 100 nF in parallel should be 7.96.
+   Returns true if a thyristor inside switched. */
+static bool subcircuit_advance_storage(Component *blk, Vector *now, Vector *prev, double dt, double end, int nn) {
     Component *inner = NULL;
     int n = component_subcircuit_instance(blk, &inner);
+    bool switched = false;
     for (int i = 0; i < n; i++) {
         Component *comp = &inner[i];
-        if (comp->type == COMP_SUBCIRCUIT) { subcircuit_advance_storage(comp, now, prev, dt, end, nn); continue; }
+        if (comp->type == COMP_SUBCIRCUIT) {
+            switched |= subcircuit_advance_storage(comp, now, prev, dt, end, nn);
+            continue;
+        }
         component_opamp_accept(comp, now, NULL, nn, dt);
         component_core_accept(comp, now, NULL, nn, dt);
+        switched |= component_thyristor_accept(comp, now, NULL, dt);
         if (component_mos_self_heating(comp)) advance_junction(comp, dt);
         if (comp->type == COMP_FUSE) advance_fuse(comp, now, comp->node_ids[0], comp->node_ids[1], dt, end);
         if (comp->type != COMP_CAPACITOR && comp->type != COMP_CAPACITOR_ELEC) continue;
         advance_capacitor(comp, now, prev, comp->node_ids[0], comp->node_ids[1], dt);
     }
+    return switched;
 }
 
 /* Record what a component's companion state is as this step's solve begins, so that reading a
@@ -111,6 +118,7 @@ static void snapshot_companion_state(Component *comp) {
     comp->trap_i_solve = comp->trap_i_prev;
     comp->cap_vc_solve = comp->cap_vc;
     comp->history_solve = comp->history;
+    comp->latch_solve = comp->latch;
     if (comp->type == COMP_FUSE) comp->fuse_open_solve = comp->props.fuse.blown;
     if (comp->type == COMP_DC_MOTOR) {
         comp->state_w_solve = comp->props.dc_motor.omega;
@@ -122,6 +130,22 @@ static void snapshot_companion_state(Component *comp) {
         int n = component_subcircuit_instance(comp, &inner);
         for (int i = 0; i < n; i++) snapshot_companion_state(&inner[i]);   /* nested blocks too */
     }
+}
+
+/* Thyristors at the operating point, inside blocks too. With no solution they are switched off,
+   otherwise any with enough gate drive latch. Returns true if one did. */
+static bool thyristor_operating_point(Component *comp, const Vector *solution, const int *map) {
+    if (!comp) return false;
+    if (comp->type != COMP_SUBCIRCUIT) {
+        if (solution) return component_thyristor_accept(comp, solution, map, 0);
+        component_thyristor_reset(comp);
+        return false;
+    }
+    Component *inner = NULL;
+    int n = component_subcircuit_instance(comp, &inner);
+    bool fired = false;
+    for (int i = 0; i < n; i++) fired |= thyristor_operating_point(&inner[i], solution, NULL);
+    return fired;
 }
 
 /* Start a block's storage elements from the operating point, nested ones included. */
@@ -474,6 +498,8 @@ void simulation_reset(Simulation *sim) {
 
     // Reset adaptive time-stepping state
     sim->last_step_dt = 0;
+    sim->last_step_damped = false;
+    sim->damped_steps = 0;
     sim->dt_actual = sim->time_step;
     sim->dt_target = sim->time_step;
     sim->error_estimate = 0.0;
@@ -562,6 +588,11 @@ void simulation_reset(Simulation *sim) {
                     break;
                 case COMP_SPARK_GAP:
                     comp->props.spark_gap.conducting = false;
+                    break;
+                case COMP_SCR:
+                case COMP_TRIAC:
+                case COMP_DIAC:
+                    component_thyristor_reset(comp);
                     break;
                 case COMP_FUSE:
                     // Reset fuse to intact state
@@ -887,6 +918,11 @@ bool simulation_dc_analysis(Simulation *sim) {
     // Build node map
     circuit_build_node_map(circuit);
 
+    /* A latch is history. The operating point starts without any and fires what its gates fire. */
+    if (!sim->dc_thyristor_pass && !sim->dc_relay_pass && !sim->dc_mcu_pass)
+        for (int i = 0; i < circuit->num_components; i++)
+            thyristor_operating_point(circuit->components[i], NULL, NULL);
+
     // Check for short circuits before proceeding
     if (simulation_detect_short_circuit(sim)) {
         simulation_set_error(sim, "SHORT! Voltage source terminals shorted");
@@ -1166,6 +1202,8 @@ bool simulation_dc_analysis(Simulation *sim) {
     if (sim->prev_step_solution) vector_free(sim->prev_step_solution);
     sim->prev_step_solution = NULL;
     sim->last_step_dt = 0;
+    sim->last_step_damped = false;
+    sim->damped_steps = 0;
 
     // Apply post-solve clamping as safety net
     simulation_clamp_opamps(circuit, sim->solution, 0.0);   /* operating point: no slew limit yet */
@@ -1204,6 +1242,17 @@ bool simulation_dc_analysis(Simulation *sim) {
         sim->dc_relay_pass++;
         bool again = simulation_dc_analysis(sim);
         sim->dc_relay_pass--;
+        return again;
+    }
+
+    /* The same for a thyristor whose gate is driven: solve again with it conducting. */
+    bool fired = false;
+    for (int i = 0; i < circuit->num_components; i++)
+        fired |= thyristor_operating_point(circuit->components[i], sim->solution, circuit->node_map);
+    if (fired) {
+        sim->dc_thyristor_pass++;
+        bool again = simulation_dc_analysis(sim);
+        sim->dc_thyristor_pass--;
         return again;
     }
 
@@ -2145,6 +2194,7 @@ void simulation_compute_terminal_currents(Simulation *sim) {
     double stamp_time = sim->prev_step_solution ? sim->time - dt : 0.0;
     if (!sim->prev_step_solution) dt = 1e9;      // DC operating point: storage elements idle
     g_stamp_prev_step = sim->prev_step_solution;
+    g_stamp_damped = sim->last_step_damped;
     g_stamp_zero_junctions = circuit->zero_junctions && sim->prev_step_solution && sim->integration_steps == 1;
 
     for (int i = 0; i < circuit->num_components; i++) {
@@ -2321,6 +2371,8 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
     }
     double dt_new = dt;
     int retries = 0;
+    /* Holds for the trials, the storage update after them and the readback. */
+    g_stamp_damped = sim->last_step_damped = sim->damped_steps > 0;
     for (;;) {
         /* The trial solver owns a separate vector. The accepted solution
            and storage history are advanced only after the step passes. */
@@ -2571,17 +2623,21 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
            Components inside a subcircuit are advanced the same way - their state lives on the
            block's own copies, and without this pass an internal capacitor never charges. Their
            node_ids already hold matrix indices, so they skip the node_map. */
+        bool switched = false;
         for (int sub = 0; sub < circuit->num_components; sub++) {
             Component *p = circuit->components[sub];
             if (p->type == COMP_FUSE && p->node_ids[0] >= 0 && p->node_ids[1] >= 0)
                 advance_fuse(p, sim->solution, circuit->node_map[p->node_ids[0]],
                              circuit->node_map[p->node_ids[1]], dt, sim->time + dt);
             if (p->type == COMP_SUBCIRCUIT)
-                subcircuit_advance_storage(p, sim->solution, sim->prev_step_solution, dt, sim->time + dt,
-                                           circuit->num_matrix_nodes);
+                switched |= subcircuit_advance_storage(p, sim->solution, sim->prev_step_solution, dt, sim->time + dt,
+                                                       circuit->num_matrix_nodes);
             component_opamp_accept(p, sim->solution, circuit->node_map, circuit->num_matrix_nodes, dt);
             component_core_accept(p, sim->solution, circuit->node_map, circuit->num_matrix_nodes, dt);
+            switched |= component_thyristor_accept(p, sim->solution, circuit->node_map, dt);
         }
+        if (sim->damped_steps > 0) sim->damped_steps--;
+        if (switched) sim->damped_steps = 2;
 
         /* Delay line: record what each end launched into the cable this step. The far end
            will read it back one propagation delay from now, which is the whole model - so this

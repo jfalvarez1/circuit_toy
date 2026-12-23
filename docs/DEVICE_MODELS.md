@@ -175,11 +175,25 @@ The solver uses modified nodal analysis. Each part adds its terms to one matrix,
 | **MOSFET** | Square law with cutoff, triode and saturation regions |
 | **JFET** | Shockley's square law with $I_{DSS}$ and $V_P$ |
 | **Op-amp** | Voltage-controlled source with finite gain, bandwidth, slew rate and rails. The limits apply inside the solve |
-| **SCR, TRIAC** | Placeholder. They stay off, because gate triggering is not modeled yet |
-| **DIAC** | Conducts above its breakover voltage. No holding current |
+| **SCR, TRIAC** | Fired by gate current and latched until the main current falls below the holding current. See [Thyristors](#thyristors) |
+| **DIAC** | Fires at its breakover voltage in either direction, then holds until the current falls below 1 mA |
 | **UJT** | Placeholder. A fixed 1 kΩ between the bases |
 | **Lamp** | Fixed at its cold resistance |
 | **Transmission line** | `COMP_DELAY_LINE` is a lossless signal line with exact delay (Bergeron's method). `COMP_TLINE` is a 60 Hz power line with per-mile R, X and B |
+
+### Thyristors
+
+The gate is a junction that drops V_GT at I_GT. At that current the part turns on, and it stays on without gate drive until the main current falls below I_H. A TRIAC does this in both directions, with gate current of either sign. An Ideal part is 10 mΩ when on. A Real part has a junction that drops the **V on** value at 1 A.
+
+Two values are assumptions with no setting: the 1 mA holding current of the DIAC, and the 10 µs over which leftover charge fades after turn-off.
+
+Not modeled:
+
+- An SCR or TRIAC firing without gate current, from too much voltage or from voltage that rises too fast
+- Turn-off time, so a part blocks sooner after a zero crossing than a real one
+- A latching current higher than the holding current
+- The different gate sensitivity of a TRIAC in each quadrant
+- Heating
 
 ### The 555
 

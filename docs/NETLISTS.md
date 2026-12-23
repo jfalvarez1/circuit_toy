@@ -80,6 +80,7 @@ Three-pin op-amps have internal supplies, so a supply drawn elsewhere on the she
 
 - `K1 L1 L2 -0.98` couples two windings with opposite dots. In the flyback lesson, secondary current is strongest while the switch is off, and the 500 µs startup still shows a large switch spike.
 - `X1 in out CRYSTAL 40 12.665147955m 20f 5p` sets the motional resistance, inductance and capacitance, then the holder capacitance.
+- `X1 a g k SCR VGT=0.7 IGT=10m IH=10m VF=1.2` lists the anode, gate and cathode. A TRIAC is `X1 mt2 g mt1 TRIAC` with the same options, and a DIAC is `X1 a b DIAC VBO=30 VF=2`. Every option can be left out. Without `VF` the part is ideal once it conducts. [Thyristors](DEVICE_MODELS.md#thyristors) describes the model.
 - `X1 mosi miso clk cs vcc 0 SHIFT_REGISTER` is an eight-bit register. It shifts on rising clock edges while `cs` is low, holds its data otherwise, and always drives its output.
 - Use an underscore for a space in a preset name, as in `C1 rail 0 X5R_soft`. [Capacitor and inductor options](DEVICE_MODELS.md#capacitors-and-inductors) lists the loss and saturation terms.
 

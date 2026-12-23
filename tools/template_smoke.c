@@ -3458,6 +3458,58 @@ static int restamp_test(void) {
     printf("restamp-test: %d component types on a circuit of their own (%d could not be run), "
            "%d that the display changes\n", t_total, t_skipped, t_fails);
     fails += t_fails;
+
+    /* A thyristor changes state after a step is accepted, and its currents are read back after
+       that. They have to be the currents of the step that was solved: read with the new state
+       they show a 100 V rail across 10 mOhm for one frame. The load in series is the witness. */
+    for (int k = 0; k < 2; k++) {
+        ComponentType ty = k ? COMP_TRIAC : COMP_SCR;
+        Circuit *c = circuit_create();
+        Component *v = pt_add(c, COMP_AC_VOLTAGE, 0, 100, 0);
+        v->props.ac_voltage.amplitude = 100.0;
+        v->props.ac_voltage.frequency = 60.0;
+        Component *vg = pt_add(c, COMP_PULSE_SOURCE, 100, 300, 0);
+        vg->props.pulse_source.v_low = 0;
+        vg->props.pulse_source.v_high = 5.0;
+        vg->props.pulse_source.delay = 3e-3;
+        vg->props.pulse_source.rise_time = vg->props.pulse_source.fall_time = 1e-6;
+        vg->props.pulse_source.pulse_width = 2e-4;
+        vg->props.pulse_source.period = 1.0 / 120.0;
+        Component *rl = pt_add(c, COMP_RESISTOR, 200, 60, 0), *rg = pt_add(c, COMP_RESISTOR, 200, 260, 0);
+        rl->props.resistor.resistance = 50.0;
+        rg->props.resistor.resistance = 100.0;
+        Component *dev = pt_add(c, ty, 400, 160, 0), *gnd = pt_add(c, COMP_GROUND, 0, 400, 0);
+        int in = pt_node(c, 0, 60), a = pt_node(c, 420, 140), g = pt_node(c, 380, 160);
+        int gs = pt_node(c, 100, 260), zero = pt_node(c, 0, 380);
+        int load_pin = k ? 2 : 1, ref_pin = k ? 1 : 2;      /* MT2 or anode, MT1 or cathode */
+        v->node_ids[0] = in; v->node_ids[1] = zero; gnd->node_ids[0] = zero;
+        vg->node_ids[0] = gs; vg->node_ids[1] = zero;
+        rl->node_ids[0] = in; rl->node_ids[1] = a; rg->node_ids[0] = gs; rg->node_ids[1] = g;
+        dev->node_ids[0] = g; dev->node_ids[load_pin] = a; dev->node_ids[ref_pin] = zero;
+        Simulation *sim = simulation_create(c);
+        int ok = sim && simulation_dc_analysis(sim), conducted = 0;
+        double worst = 0;
+        if (ok) {
+            simulation_enable_adaptive(sim, false);
+            simulation_set_time_step(sim, 2e-5);
+            simulation_start(sim);
+        }
+        for (int s = 0; s < 1700 && ok; s++) {
+            if (!simulation_step(sim)) { ok = 0; break; }
+            simulation_compute_terminal_currents(sim);
+            double load = rl->terminal_current[0];
+            if (fabs(load) > 1.0) conducted++;
+            worst = fmax(worst, fabs(load - dev->terminal_current[load_pin]));
+        }
+        /* Over 1 A means above 50 V, from the 3 ms trigger to 6.94 ms: 197 steps a half cycle. */
+        int expect = k ? 4 * 197 : 2 * 197;
+        int pass = ok && abs(conducted - expect) <= 8 && worst < 1e-6;
+        if (!pass) fails++;
+        printf("[%s] restamp %-28s conducts for %d steps, load and device current differ by %.3g A\n",
+               pass ? " OK " : "FAIL", k ? "TRIAC switching" : "SCR switching", conducted, worst);
+        if (sim) simulation_free(sim);
+        circuit_free(c);
+    }
     return fails ? 1 : 0;
 }
 
@@ -11045,6 +11097,43 @@ static int sub_test(void) {
         printf("%s sub  internal 3.3 V reference   OUT = %8.4f V   expect 3.3000  %s\n",
                pass ? " OK " : "FAIL", v,
                ok ? "(a source inside the block needs its own matrix row)" : "[simulation failed]");
+    }
+
+    /* ---- an SCR inside: it has to latch on the block's own copy and stay latched ---- */
+    for (int fired = 0; fired < 2; fired++) {
+        Circuit *inner = circuit_create();
+        Component *r = pt_add(inner, COMP_RESISTOR, 100, 60, 90);
+        r->props.resistor.resistance = 100.0;
+        Component *scr = pt_add(inner, COMP_SCR, 100, 180, 0);
+        Component *rg = pt_add(inner, COMP_RESISTOR, 300, 60, 90);
+        rg->props.resistor.resistance = 200.0;
+        Component *pulse = pt_add(inner, COMP_PULSE_SOURCE, 300, 220, 0);
+        pulse->props.pulse_source.v_low = 0;
+        pulse->props.pulse_source.v_high = fired ? 5.0 : 0.5;
+        pulse->props.pulse_source.delay = 1e-3;
+        pulse->props.pulse_source.rise_time = pulse->props.pulse_source.fall_time = 1e-6;
+        pulse->props.pulse_source.pulse_width = 1e-4;
+        pulse->props.pulse_source.period = 1.0;
+        int nin = pt_node(inner, 100, 20), nout = pt_node(inner, 120, 160), ngnd = pt_node(inner, 120, 200);
+        int ng = pt_node(inner, 80, 180), ns = pt_node(inner, 300, 20);
+        r->node_ids[0] = nin; r->node_ids[1] = nout;
+        scr->node_ids[0] = ng; scr->node_ids[1] = nout; scr->node_ids[2] = ngnd;
+        rg->node_ids[0] = ns; rg->node_ids[1] = ng;
+        pulse->node_ids[0] = ns; pulse->node_ids[1] = ngnd;
+        SubCircuitDef *def = sub_new_def(fired ? "SCRON" : "SCROFF");
+        int pins[3] = { nin, nout, ngnd };
+        const char *names[3] = { "IN", "OUT", "GND" };
+        sub_fill_def(def, inner, pins, names, 3);
+        circuit_free(inner);
+
+        int ok = 1;
+        double v = sub_drive(def, 3, &ok, 10e-3);
+        total++;
+        int pass = ok && (fired ? fabs(v) < 0.01 : fabs(v - 10.0) < 0.01);
+        if (!pass) fails++;
+        printf("%s sub  SCR %-9s in a block   OUT = %8.4f V   expect %.3f  %s\n",
+               pass ? " OK " : "FAIL", fired ? "fired" : "not fired", v, fired ? 0.001 : 10.0,
+               ok ? "(9 ms after a 0.1 ms gate pulse)" : "[simulation failed]");
     }
 
     /* ---- 4. the pins carry current, so the flow animation continues through the block ---- */

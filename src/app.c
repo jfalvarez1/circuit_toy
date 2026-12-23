@@ -1468,6 +1468,9 @@ void app_handle_events(App *app) {
                                 snprintf(current_value, sizeof(current_value), "%.2f", c->props.led.vf);
                             } else if (c->type == COMP_SCHOTTKY) {
                                 snprintf(current_value, sizeof(current_value), "%.2f", c->props.schottky.vf);
+                            } else if (c->type == COMP_SCR || c->type == COMP_TRIAC) {
+                                snprintf(current_value, sizeof(current_value), "%.6g",
+                                         c->type == COMP_SCR ? c->props.scr.vf : c->props.triac.vf);
                             }
                         } else if (prop_type == PROP_LED_IMAX) {
                             if (c->type == COMP_LED) {
@@ -2759,6 +2762,12 @@ static void app_cli_capture(App *app) {
             SDL_PushEvent(&ev);
         } else {
             SDL_Event ev; memset(&ev, 0, sizeof ev);
+            /* A real space bar sends a key press as well as its text. */
+            if (ch == ' ') {
+                ev.type = SDL_KEYDOWN; ev.key.keysym.sym = SDLK_SPACE; ev.key.keysym.scancode = SDL_SCANCODE_SPACE;
+                SDL_PushEvent(&ev);
+                memset(&ev, 0, sizeof ev);
+            }
             ev.type = SDL_TEXTINPUT; ev.text.text[0] = ch; ev.text.text[1] = 0;
             SDL_PushEvent(&ev);
         }
@@ -3079,7 +3088,10 @@ void app_write_state(App *app, const char *path) {
         Component *k = c->components[i];
         int sx = 0, sy = 0;
         render_world_to_screen(app->render, k->x, k->y, &sx, &sy);
-        fprintf(f, "%s{\"type\": %d, \"x\": %d, \"y\": %d}", i ? ", " : "", (int)k->type, sx, sy);
+        fprintf(f, "%s{\"type\": %d, \"x\": %d, \"y\": %d", i ? ", " : "", (int)k->type, sx, sy);
+        if (k->type == COMP_SPST_SWITCH)
+            fprintf(f, ", \"closed\": %d", k->props.switch_spst.closed ? 1 : 0);
+        fprintf(f, "}");
     }
     fprintf(f, "]");
 

@@ -1213,6 +1213,100 @@ def analysis_tests(exe, path):
              "R1 in b 330\nQ1 c b 0 2N3904\nL1 rail a 100m\nR2 a c 100\nD1 c rail 1N4148\n")
     y = trace(relay, ".003", "400", "c")
     check("BJT flyback", 0 <= min(y) < .15 and 12.5 < max(y) < 13)
+
+    def sweep(source, duration, count):
+        output = run(source, "trace-dense", str(duration), str(count))
+        if "time (s)" not in output or "skipped" in output:
+            return None
+        lines = output.split("time (s)")[1].split("\n\n")[0].splitlines()
+        rows = [[float(x) for x in s.split()] for s in lines[1:] if s.strip()]
+        return dict(zip(["time"] + lines[0].split(), map(list, zip(*rows))))
+
+    def between(table, name, start, stop):
+        return [v for t, v in zip(table["time"], table[name]) if start < t <= stop]
+
+    # A gate pulse from 100 us to 200 us through R2. The gate drops VGT at
+    # IGT, so 200 ohms gives about 21 mA and 600 ohms about 7 mA.
+    def latch(load, gate, model="SCR", rail=10):
+        return (f"V1 rail 0 DC {rail}\nR1 rail a {load}\n"
+                f"Vg gs 0 PWL(0 0 100u 0 101u 5 200u 5 201u 0)\nR2 gs g {gate}\nX1 a g 0 {model}\n")
+
+    y = sweep(latch(100, 200), 400e-6, 50)
+    check("SCR blocks until triggered", y is not None and min(between(y, "a", 0, 100e-6)) > 9.99)
+    check("SCR latches", y is not None and max(between(y, "a", 105e-6, 400e-6)) < .01)
+    y = sweep(latch(100, 600), 400e-6, 50)
+    check("SCR ignores a weak gate", y is not None and min(y["a"]) > 9.99)
+    y = sweep(latch("2k", 200), 400e-6, 50)
+    check("SCR drops out below holding current", y is not None and
+          max(between(y, "a", 105e-6, 199e-6)) < .01 and y["a"][-1] > 9.9)
+    y = sweep(latch(100, 200, rail=-10), 400e-6, 50)
+    check("SCR blocks reverse voltage", y is not None and max(y["a"]) < -9.99)
+    # VF is the drop at 1 A. It changes by VF/27 for each factor of e.
+    y = sweep(latch(100, 200, "SCR VF=1.2"), 400e-6, 50)
+    check("SCR forward drop", y is not None and
+          abs(y["a"][-1] - 1.2 - 1.2/27*math.log((10 - y["a"][-1])/100)) < 1e-3)
+    for amps, on in (("10m", True), ("9m", False)):
+        text = run(f"V1 rail 0 DC 10\nR1 rail a 100\nI1 0 g DC {amps}\nX1 a g 0 SCR IGT=10m VGT=.7\n", "solve")
+        check(f"SCR gate rating at {amps}", abs(volts(text, "g") - .7) < .004 and
+              (volts(text, "a") < .01 if on else volts(text, "a") > 9.99))
+    # An SCR fed from its own anode has no gate drive left once it is on.
+    text = run("V1 rail 0 DC 10\nR1 rail a 100\nR2 a g 220\nX1 a g 0 SCR\n", "solve")
+    check("SCR anode-fired operating point", volts(text, "a") < .01)
+
+    hz, peak, alpha = 60, 100, math.pi/3
+    fire = alpha / (2*math.pi*hz)
+    y = sweep(f"V1 in 0 SIN(0 {peak} {hz})\nR1 in a 50\n"
+              f"Vg gs 0 PULSE(0 5 {fire} 1u 1u 100u {1/hz})\nR2 gs g 200\nX1 a g 0 SCR\n", 2/hz, 100)
+    mean = sum(between(y, "i(R1)", 1/hz, 2/hz))/2000*50 if y else math.nan
+    check("SCR half-wave phase control", abs(mean / (peak/(2*math.pi)*(1 + math.cos(alpha))) - 1) < .003)
+    rms = peak * math.sqrt((math.pi - alpha + math.sin(2*alpha)/2) / (2*math.pi))
+    for level in (5, -5):
+        y = sweep(f"V1 in 0 SIN(0 {peak} {hz})\nR1 in a 50\n"
+                  f"Vg gs 0 PULSE(0 {level} {fire} 1u 1u 100u {.5/hz})\nR2 gs g 100\nX1 a g 0 TRIAC\n", 2/hz, 100)
+        load = [50*i for i in between(y, "i(R1)", 1/hz, 2/hz)] if y else [math.nan]
+        check(f"TRIAC phase control with {level} V gate",
+              abs(math.sqrt(sum(v*v for v in load)/len(load)) / rms - 1) < .003 and
+              abs(sum(load)/len(load)) < .1)
+    # The usual dimmer. Until the DIAC breaks over, the capacitor charges
+    # through R2 and the load from a sine, which has a closed form. The
+    # other end of the DIAC rests at the gate, a few tenths above zero.
+    y = sweep("V1 in 0 SIN(0 170 60)\nR1 in a 100\nR2 a c 22k\nC1 c 0 100n\n"
+              "X1 c g DIAC VBO=30\nX2 a g 0 TRIAC\n", 3/hz, 400)
+    k = next((k for k, i in enumerate(y["i(R1)"]) if i > .2), 0) if y else 0
+    fired = y["time"][k] if k else math.nan
+    w, tau = 2*math.pi*hz, 22.1e3*100e-9
+    low, high = 0, 1/(4*hz)
+    for _ in range(60):
+        t = (low + high) / 2
+        v = 170/(1 + (w*tau)**2)*(math.sin(w*t) - w*tau*math.cos(w*t) + w*tau*math.exp(-t/tau))
+        low, high = (t, high) if k > 9 and v < 30 + y["g"][k-9] else (low, t)
+    check("DIAC breakover fires a TRIAC", abs(fired - low) < 1.5e-5)
+    halves = [between(y, "i(R1)", k*.5/hz, (k + 1)*.5/hz) for k in range(6)] if y else []
+    check("DIAC and TRIAC dimmer fires every half cycle", bool(halves) and
+          all(max(s*i for i in half) > 1 for half, s in zip(halves, (1, -1)*3)))
+    check("DIAC empties the timing capacitor", y is not None and
+          max(abs(v) for v in between(y, "c", fired + 1e-4, .5/hz)) < 2)
+    # One trigger must give one half cycle even when the current passes
+    # straight over the holding band between two steps.
+    y = sweep(".option fixed_step\nV1 in 0 SIN(0 100 60)\nR1 in a 10\n"
+              "Vg gs 0 PWL(0 0 4m 0 4.1m 5 5m 5 5.1m 0)\nR2 gs g 100\nX1 a g 0 TRIAC\n", 20/hz, 50)
+    check("TRIAC commutates on a coarse step", y is not None and
+          max(between(y, "i(R1)", 0, 8e-3)) > 9 and
+          max(abs(i) for i in between(y, "i(R1)", 9e-3, 1)) < 1e-6)
+    # R = wL. Current outlasts the supply half cycle until
+    # sin(b - phi) = sin(a - phi) exp((a - b)/tan(phi)).
+    phi, low, high = math.pi/4, math.pi, 2*math.pi
+    for _ in range(60):
+        mid = (low + high) / 2
+        if math.sin(mid - phi) > math.sin(alpha - phi)*math.exp((alpha - mid)/math.tan(phi)):
+            low = mid
+        else:
+            high = mid
+    y = sweep(f"V1 in 0 SIN(0 {peak} {hz})\nR1 in m 10\nL1 m a {10/(2*math.pi*hz)}\n"
+              f"Vg gs 0 PULSE(0 5 {fire} 1u 1u 100u 1)\nR2 gs g 200\nX1 a g 0 SCR\n", 1/hz, 100)
+    end = max([t for t, i in zip(y["time"], y["i(L1)"]) if i > .02] or [0]) if y else math.nan
+    check("SCR inductive extinction angle", abs(end*2*math.pi*hz - low) < .01)
+    check("SCR inductive turn-off voltage", y is not None and max(abs(v) for v in y["a"]) < 1.2*peak)
     return checks, failures
 
 
@@ -1270,6 +1364,12 @@ def cli_test(exe):
         ("reused winding", "K1 L1 L2 0.8\nK2 L2 L3 0.7\n"
          "L1 a 0 1m\nL2 b 0 2m\nL3 c 0 1m\n", False),
         ("bad model arity", "X1 a b 0 LINE_DRIVER\n", False),
+        ("SCR without a cathode", "X1 a g SCR\n", False),
+        ("negative holding current", "X1 a g 0 SCR IH=-1m\n", False),
+        ("zero gate current", "X1 a g 0 SCR IGT=0\n", False),
+        ("duplicate gate voltage", "X1 a g 0 TRIAC VGT=1 VGT=2\n", False),
+        ("unknown thyristor option", "X1 a g 0 TRIAC VDRM=400\n", False),
+        ("DIAC with a gate rating", "X1 a 0 DIAC VGT=1\n", False),
         ("invalid crystal capacitance", "X1 in 0 CRYSTAL 40 10m 0 5p\n", False),
         ("incomplete crystal", "X1 in 0 CRYSTAL 40 10m\n", False),
         ("invalid amplifier bandwidth", "X1 in out out REAL_OPAMP -1 0.5\n", False),

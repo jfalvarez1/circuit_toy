@@ -331,6 +331,28 @@ static void nl_check_connections(Circuit *c, int first, char *msg, size_t size) 
     }
 }
 
+/* X1 a g k SCR or X1 mt2 g mt1 TRIAC, then any of VGT, IGT, IH and VF. X1 a b DIAC takes VBO
+   and VF. The part is ideal once it conducts unless VF gives it a drop. */
+static bool nl_thyristor(Component *p, char **tok, int nt) {
+    bool scr = p->type == COMP_SCR, diac = p->type == COMP_DIAC;
+    struct { const char *name; double *value; bool seen; } field[] = {
+        {"VF", diac ? &p->props.diac.vf : scr ? &p->props.scr.vf : &p->props.triac.vf, false},
+        {diac ? "VBO" : "VGT", diac ? &p->props.diac.vbo : scr ? &p->props.scr.vgt : &p->props.triac.vgt, false},
+        {"IGT", scr ? &p->props.scr.igt : &p->props.triac.igt, false},
+        {"IH", scr ? &p->props.scr.ih : &p->props.triac.ih, false},
+    };
+    int fields = diac ? 2 : 4;
+    for (int k = p->num_terminals + 2; k < nt; k += 2) {
+        int j = 0;
+        while (j < fields && _stricmp(tok[k], field[j].name)) j++;
+        if (j == fields || field[j].seen || k + 1 >= nt || !nl_value(tok[k+1], field[j].value) ||
+            !isfinite(*field[j].value) || !(*field[j].value > 0)) return false;
+        field[j].seen = true;
+    }
+    *(diac ? &p->props.diac.ideal : scr ? &p->props.scr.ideal : &p->props.triac.ideal) = !field[0].seen;
+    return true;
+}
+
 /* Import only the parasitics the deck actually specifies. Editing a
    fresh part in the GUI starts with typical values instead. */
 static bool nl_passive(Component *p, char **tok, int nt) {
@@ -534,6 +556,9 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                     ty = COMP_XOR_GATE; nnodes = 3; break;
                 }
                 if (nt == 5 && !_stricmp(tok[4], "SR_LATCH")) { ty = COMP_SR_LATCH; nnodes = 3; break; }
+                if (nt >= 5 && !_stricmp(tok[4], "SCR")) { ty = COMP_SCR; nnodes = 3; break; }
+                if (nt >= 5 && !_stricmp(tok[4], "TRIAC")) { ty = COMP_TRIAC; nnodes = 3; break; }
+                if (nt >= 4 && !_stricmp(tok[3], "DIAC")) { ty = COMP_DIAC; nnodes = 2; break; }
                 if (nt == 8 && !_stricmp(tok[7], "SHIFT_REGISTER")) {
                     ty = COMP_SHIFT8; nnodes = 6; break;
                 }
@@ -807,7 +832,8 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
 
         Component *p = component_create(ty, px, py);
         if (!p) { skipped++; continue; }
-        if ((kind == 'C' || kind == 'L') && !nl_passive(p, tok, nt)) {
+        if (((kind == 'C' || kind == 'L') && !nl_passive(p, tok, nt)) ||
+            ((ty == COMP_SCR || ty == COMP_TRIAC || ty == COMP_DIAC) && !nl_thyristor(p, tok, nt))) {
             component_free(p);
             skipped++;
             if (!first_bad[0]) snprintf(first_bad, sizeof first_bad, "%s", tok[0]);
@@ -907,6 +933,8 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         static const int oa_order[3]  = { 1, 0, 2 };    /* + - OUT written -> - + OUT stored */
         static const int spdt_order[4] = { 2, 1, 0, 3 }; /* A B C CTL written -> C NC NO CTL stored */
         static const int drain_order[3] = { 2, 0, 1 }; /* gate, bus, ground -> bus, ground, gate */
+        static const int scr_order[3] = { 1, 0, 2 };   /* A G K written -> G A K stored */
+        static const int triac_order[3] = { 2, 0, 1 }; /* MT2 G MT1 written -> G MT1 MT2 stored */
         bool ctl = (kind == 'E' || kind == 'G');
         bool three = (kind == 'Q' || kind == 'M');
         for (int t = 0; t < nnodes && t < p->num_terminals; t++) {
@@ -917,6 +945,8 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                      : (kind == 'X' && ty == COMP_OPAMP) ? oa_order[t]
                      : (kind == 'X' && ty == COMP_SPDT_DRIVEN) ? spdt_order[t]
                      : open_drain ? drain_order[t]
+                     : ty == COMP_SCR ? scr_order[t]
+                     : ty == COMP_TRIAC ? triac_order[t]
                      : t;
             nl_set_net(circuit, p, slot, tok[1 + t]);
             if (nl_is_ground(tok[1 + t])) needs_ground = 1;
@@ -1335,7 +1365,8 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                     edges = true; break;
                 case COMP_CAPACITOR: case COMP_INDUCTOR: case COMP_NPN_BJT: case COMP_PNP_BJT:
                 case COMP_NMOS: case COMP_PMOS: case COMP_DIODE: case COMP_VARACTOR:
-                case COMP_OPAMP: case COMP_OPAMP_FLIPPED:
+                case COMP_OPAMP: case COMP_OPAMP_FLIPPED: case COMP_SCR: case COMP_TRIAC:
+                case COMP_DIAC:
                     analog = true; break;
                 default: break;
             }

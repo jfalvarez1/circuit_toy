@@ -3657,17 +3657,17 @@ void render_photodiode(RenderContext *ctx, float x, float y, int rotation) {
 
 // SCR (Silicon Controlled Rectifier) - diode with gate
 void render_scr(RenderContext *ctx, float x, float y, int rotation) {
-    // Terminals: Anode at (-40, 0), Cathode at (40, 0), Gate at (0, 20)
-    render_draw_line_rotated(ctx, x, y, -40, 0, -10, 0, rotation);
-    // Triangle (pointing right)
-    render_draw_line_rotated(ctx, x, y, -10, -12, -10, 12, rotation);
-    render_draw_line_rotated(ctx, x, y, -10, -12, 10, 0, rotation);
-    render_draw_line_rotated(ctx, x, y, -10, 12, 10, 0, rotation);
-    // Bar
-    render_draw_line_rotated(ctx, x, y, 10, -12, 10, 12, rotation);
-    render_draw_line_rotated(ctx, x, y, 10, 0, 40, 0, rotation);
-    // Gate connection from cathode
-    render_draw_line_rotated(ctx, x, y, 0, 6, 0, 20, rotation);
+    // Terminals: G at (-20, 0), A at (20, -20), K at (20, 20)
+    render_draw_line_rotated(ctx, x, y, 20, -20, 20, -8, rotation);
+    // Triangle from the anode down to the cathode bar
+    render_draw_line_rotated(ctx, x, y, 10, -8, 30, -8, rotation);
+    render_draw_line_rotated(ctx, x, y, 10, -8, 20, 8, rotation);
+    render_draw_line_rotated(ctx, x, y, 30, -8, 20, 8, rotation);
+    render_draw_line_rotated(ctx, x, y, 10, 8, 30, 8, rotation);
+    render_draw_line_rotated(ctx, x, y, 20, 8, 20, 20, rotation);
+    // The gate joins at the cathode
+    render_draw_line_rotated(ctx, x, y, -20, 0, 2, 0, rotation);
+    render_draw_line_rotated(ctx, x, y, 2, 0, 10, 8, rotation);
 }
 
 // DIAC - two back-to-back diodes
@@ -3689,21 +3689,19 @@ void render_diac(RenderContext *ctx, float x, float y, int rotation) {
 
 // TRIAC - bidirectional thyristor with gate
 void render_triac(RenderContext *ctx, float x, float y, int rotation) {
-    // Terminals: MT1 at (-40, 0), MT2 at (40, 0), Gate at (0, 20)
-    render_draw_line_rotated(ctx, x, y, -40, 0, -15, 0, rotation);
-    render_draw_line_rotated(ctx, x, y, 15, 0, 40, 0, rotation);
-    // First triangle (pointing right)
-    render_draw_line_rotated(ctx, x, y, -15, -10, -15, 10, rotation);
-    render_draw_line_rotated(ctx, x, y, -15, -10, 0, 0, rotation);
-    render_draw_line_rotated(ctx, x, y, -15, 10, 0, 0, rotation);
-    // Second triangle (pointing left)
-    render_draw_line_rotated(ctx, x, y, 15, -10, 15, 10, rotation);
-    render_draw_line_rotated(ctx, x, y, 15, -10, 0, 0, rotation);
-    render_draw_line_rotated(ctx, x, y, 15, 10, 0, 0, rotation);
-    // Center bar
-    render_draw_line_rotated(ctx, x, y, 0, -10, 0, 10, rotation);
-    // Gate terminal
-    render_draw_line_rotated(ctx, x, y, -8, 5, 0, 20, rotation);
+    // Terminals: G at (-20, 0), MT1 at (20, -20), MT2 at (20, 20)
+    render_draw_line_rotated(ctx, x, y, 20, -20, 20, -8, rotation);
+    render_draw_line_rotated(ctx, x, y, 20, 8, 20, 20, rotation);
+    render_draw_line_rotated(ctx, x, y, 4, -8, 36, -8, rotation);
+    render_draw_line_rotated(ctx, x, y, 4, 8, 36, 8, rotation);
+    // One triangle each way between the two bars
+    render_draw_line_rotated(ctx, x, y, 4, -8, 12, 8, rotation);
+    render_draw_line_rotated(ctx, x, y, 20, -8, 12, 8, rotation);
+    render_draw_line_rotated(ctx, x, y, 20, 8, 28, -8, rotation);
+    render_draw_line_rotated(ctx, x, y, 36, 8, 28, -8, rotation);
+    // The gate joins at MT1
+    render_draw_line_rotated(ctx, x, y, -20, 0, -4, 0, rotation);
+    render_draw_line_rotated(ctx, x, y, -4, 0, 4, -8, rotation);
 }
 
 // UJT (Unijunction Transistor)

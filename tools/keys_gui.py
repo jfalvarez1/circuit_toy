@@ -26,7 +26,9 @@ TEMPLATE = "RC Low Pass"
 # was testing something other than what it said.
 PAUSE = None                 # filled in from --state-out before anything else runs
 W, H = 1200, 800
-COMP_RESISTOR = 1            # ComponentType ordinal, stable since the enum is append-only
+COMP_RESISTOR = 2            # ComponentType ordinals, stable since the enum is append-only
+COMP_SPST_SWITCH = 59
+SWITCHED = "Power Factor Correction"     # a circuit with a switch in it
 # A_PART is not a constant any more. It was "the resistor is at 300,300", and that held only
 # until anything about template placement moved - widening the fit margin by 40 px shifted every
 # circuit and five of these checks failed at once, all saying "selected 0". The app now reports
@@ -34,10 +36,10 @@ COMP_RESISTOR = 1            # ComponentType ordinal, stable since the enum is a
 A_PART = None
 
 
-def state(tmp, name, keys=None, clicks=(), frame=80):
+def state(tmp, name, keys=None, clicks=(), frame=80, template=TEMPLATE):
     """Run the app, do things to it, and read back what it says it is."""
     out = os.path.join(tmp, name + ".json")
-    cmd = [exe, "--template", TEMPLATE, "--tab", "parts", "--size", "%dx%d" % (W, H),
+    cmd = [exe, "--template", template, "--tab", "parts", "--size", "%dx%d" % (W, H),
            "--frame", str(frame), "--shot", os.path.join(tmp, name + ".bmp"),
            "--state-out", out, "--exit", "--no-update-check"]
     for c in clicks:
@@ -98,10 +100,32 @@ with tempfile.TemporaryDirectory() as tmp:
          lambda s: all(s[k] == base[k] for k in ("components", "wires", "nodes", "probes"))),
         ("Ctrl+Y clears the entire selection again", "~a#~z~y", [PAUSE],
          lambda s: all(s[k] == 0 for k in ("components", "wires", "nodes", "probes"))),
+        ("Space pauses a running circuit", " ", [],
+         lambda s: s["sim_running"] == 0),
+        ("Space runs a paused circuit", " ", [PAUSE],
+         lambda s: s["sim_running"] == 1),
+        ("Space runs with a part selected", " ", [PAUSE, A_PART],
+         lambda s: s["sim_running"] == 1 and s["selected_type"] == COMP_RESISTOR),
+        ("Space in the search box is only a space", "^rc low", [PAUSE],
+         lambda s: s["sim_running"] == 0),
     ]
+    # With a switch in hand Space is still the switch. The template is a different one, so its
+    # switch is looked up the same way as the resistor above.
+    parts = (state(tmp, "switched", clicks=[PAUSE], template=SWITCHED) or {}).get("parts") or []
+    at = next((i for i, p in enumerate(parts) if p.get("type") == COMP_SPST_SWITCH), None)
+    if at is None:
+        print("[FAIL] keys-gui  %s lists no switch to aim at" % SWITCHED)
+        sys.exit(1)
+    A_SWITCH = "%d,%d,25" % (parts[at]["x"], parts[at]["y"])
+    # The click that selects it works it too, so compare with the click alone.
+    clicked = (state(tmp, "clicked", clicks=[PAUSE, A_SWITCH], template=SWITCHED) or {}).get("parts") or parts
+    checks.append(("Space works a selected switch instead", " ", [PAUSE, A_SWITCH],
+                   lambda s: s["sim_running"] == 0 and s["selected_type"] == COMP_SPST_SWITCH
+                   and s["parts"][at]["closed"] != clicked[at]["closed"], SWITCHED))
 
-    for label, keys, clicks, ok in checks:
-        s = state(tmp, label.split()[0].replace("+", "") + str(len(label)), keys=keys, clicks=clicks)
+    for label, keys, clicks, ok, *where in checks:
+        s = state(tmp, label.split()[0].replace("+", "") + str(len(label)), keys=keys, clicks=clicks,
+                  template=where[0] if where else TEMPLATE)
         if s is None:
             print("[FAIL] keys-gui  %-40s no state written" % label)
             fails += 1

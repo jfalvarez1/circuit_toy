@@ -487,7 +487,7 @@ typedef union {
         double igt;             // Gate trigger current (A), default: 10e-3
         double ih;              // Holding current (A), default: 10e-3
         double vf;              // Forward voltage drop (V)
-        bool on;                // Current state (latched on)
+        bool on;                // Unused, kept for the saved layout. See Component.latch
         bool ideal;             // Ideal mode
     } scr;
 
@@ -497,7 +497,7 @@ typedef union {
         double igt;             // Gate trigger current (A)
         double ih;              // Holding current (A)
         double vf;              // Forward voltage drop (V)
-        bool on;                // Current state
+        bool on;                // Unused, kept for the saved layout. See Component.latch
         bool ideal;             // Ideal mode
     } triac;
 
@@ -959,6 +959,12 @@ typedef union {
     };
 } DeviceHistory;
 
+/* Index 0 conducts from the anode or MT2, index 1 from a TRIAC's MT1. */
+typedef struct {
+    bool on[2];
+    double tail[2];        // Conductance left by stored charge after turn-off (S)
+} ThyristorLatch;
+
 typedef struct Component {
     int id;
     ComponentType type;
@@ -1002,6 +1008,10 @@ typedef struct Component {
        the next one moves. Same role as mos_vds_lin below, and kept separate from op_vbe because
        that one has to report the real terminal voltage to the properties panel. */
     double bjt_vbe_lin, bjt_vbc_lin;
+    /* SCR, TRIAC and DIAC: the live state, never saved. latch_solve is the state the current step was
+       solved with, for reading its currents back. */
+    ThyristorLatch latch, latch_solve;
+    double latch_gate_lin, latch_main_lin;   // Junction voltages the last stamp linearised at
     double mos_vds_lin;                      // MOSFETs: the V_DS the last stamp linearised at.
     double mos_body_lin;                     // Internal body diode Newton voltage (V)
                                              // Kept apart from props.mosfet.op_vds, which is the
@@ -1160,6 +1170,10 @@ double component_incremental_inductance(const Component *comp, double current);
 void component_core_accept(Component *comp, const Vector *solution, const int *map, int nn, double dt);
 bool component_mos_self_heating(const Component *comp);
 void component_opamp_accept(Component *comp, const Vector *solution, const int *map, int nn, double dt);
+void component_thyristor_reset(Component *comp);
+/* Decide the latch from an accepted solution. dt = 0 is the operating point, which can only
+   fire it. Returns true if the part turned on or off. */
+bool component_thyristor_accept(Component *comp, const Vector *solution, const int *map, double dt);
 void component_lm741_set_nominal(Component *comp, double nominal_c);
 // v_prev and v_trial are the previous and trial terminal voltages, including series drops.
 CapCompanion component_cap_companion(const Component *comp, double dt, bool trans, double v_prev, double v_trial);
@@ -1182,6 +1196,10 @@ extern bool g_stamp_zero_junctions;
 /* True while a stamp is being taken apart for its currents rather than to advance time: a
    stateful device must not update its memory during one. */
 extern bool g_stamp_read_only;
+/* Capacitors and inductors take this step by backward Euler. Set for the two steps after a
+   thyristor switches: the theta method hands part of the last current to the next step, and a
+   capacitor emptied within one step would be driven through zero by a current that has stopped. */
+extern bool g_stamp_damped;
 extern bool g_junction_limited;  // Newton must continue until every junction reaches its bias
 
 /* Delay line: what a port launched at time t, and the per-step record of both ports. */

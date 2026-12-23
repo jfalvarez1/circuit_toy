@@ -2052,6 +2052,16 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                 (*ui_prop_slot(ui)).prop_type = PROP_IDEAL;
                 ui->num_properties++;
                 prop_y += 18;
+
+                if (!*ideal) {      /* the drop at 1 A, which only the real model has */
+                    bool ed_vf = input && input->editing_property && input->editing_prop_type == PROP_LED_VF;
+                    format_engineering(is_scr ? selected->props.scr.vf : selected->props.triac.vf, "V", buf, sizeof(buf));
+                    draw_property_field(renderer, x + 10, prop_y, prop_w, "V on (1 A):", buf, ed_vf, edit_buf, cursor);
+                    (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
+                    (*ui_prop_slot(ui)).prop_type = PROP_LED_VF;
+                    ui->num_properties++;
+                    prop_y += 18;
+                }
                 break;
             }
 

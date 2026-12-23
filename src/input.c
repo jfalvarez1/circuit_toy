@@ -1612,22 +1612,23 @@ void input_handle_key(InputState *input, SDL_Keycode key,
             break;
 
         case SDLK_SPACE:
-            // Toggle switch state when a switch is selected
-            if (input->selected_component) {
-                Component *c = input->selected_component;
-                switch (c->type) {
-                    case COMP_SPST_SWITCH:
-                        c->props.switch_spst.closed = !c->props.switch_spst.closed;
-                        break;
-                    case COMP_SPDT_SWITCH:
-                        c->props.switch_spdt.position = (c->props.switch_spdt.position == 0) ? 1 : 0;
-                        break;
-                    case COMP_PUSH_BUTTON:
-                        c->props.push_button.pressed = !c->props.push_button.pressed;
-                        break;
-                    default:
-                        break;
-                }
+            // Operate the selected switch, otherwise run or pause
+            switch (input->selected_component ? input->selected_component->type : COMP_NONE) {
+                case COMP_SPST_SWITCH:
+                    input->selected_component->props.switch_spst.closed =
+                        !input->selected_component->props.switch_spst.closed;
+                    break;
+                case COMP_SPDT_SWITCH:
+                    input->selected_component->props.switch_spdt.position =
+                        (input->selected_component->props.switch_spdt.position == 0) ? 1 : 0;
+                    break;
+                case COMP_PUSH_BUTTON:
+                    input->selected_component->props.push_button.pressed =
+                        !input->selected_component->props.push_button.pressed;
+                    break;
+                default:
+                    input->pending_ui_action = input->sim_running ? UI_ACTION_PAUSE : UI_ACTION_RUN;
+                    break;
             }
             break;
 
@@ -2524,6 +2525,12 @@ bool input_apply_property_edit(InputState *input, Component *comp) {
                 applied = true;
             } else if (comp->type == COMP_SCHOTTKY && value > 0 && value <= 10) {
                 comp->props.schottky.vf = value;
+                applied = true;
+            } else if (comp->type == COMP_SCR && value > 0 && value <= 10) {
+                comp->props.scr.vf = value;
+                applied = true;
+            } else if (comp->type == COMP_TRIAC && value > 0 && value <= 10) {
+                comp->props.triac.vf = value;
                 applied = true;
             }
             break;
