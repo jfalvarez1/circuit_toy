@@ -496,6 +496,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         double param = 0, gain = 0, xtal[4] = {0};
         double rout = -1, isource = -1, isink = -1, recovery = -1;
         double trec_hi = -1, trec_lo = -1, supply = -1;
+        double tnom = -1, slew = -1;
         switch (kind) {
             case 'R': ty = COMP_RESISTOR;  nnodes = 2; break;
             case 'C': ty = COMP_CAPACITOR; nnodes = 2; break;
@@ -566,17 +567,22 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                         else if (!_stricmp(key, "TRECHI")) field = &trec_hi;
                         else if (!_stricmp(key, "TRECLO")) field = &trec_lo;
                         else if (amp_part >= 0 && !_stricmp(key, "VS")) field = &supply;
+                        else if (!_stricmp(tok[4], "LM741") && !_stricmp(key, "TNOM")) field = &tnom;
+                        else if (!_stricmp(tok[4], "LM741") && !_stricmp(key, "SR")) field = &slew;
                         else if (amp_part < 0 && !_stricmp(key, "ROUT")) field = &rout;
                         else if (amp_part < 0 && !_stricmp(key, "ISOURCE")) field = &isource;
                         else if (amp_part < 0 && !_stricmp(key, "ISINK")) field = &isink;
                         if (!field) break;
                         valid = *field < 0 && nl_value(tok[nt-1], field) && isfinite(*field) && *field >= 0;
-                        if (field == &isource || field == &isink) valid = valid && *field > 0;
+                        if (field == &isource || field == &isink || field == &slew)
+                            valid = valid && *field > 0;
+                        if (field == &tnom) valid = valid && tnom >= 20 && tnom <= 30;
                         nt -= 2;
                     }
                     if (supply >= 0)
                         valid = valid && ((!_stricmp(tok[4], "MCP6001") && supply >= 1.8 && supply <= 5.5) ||
-                                          (!_stricmp(tok[4], "LM358") && supply >= 3 && supply <= 30));
+                                          (!_stricmp(tok[4], "LM358") && supply >= 3 && supply <= 30) ||
+                                          (!_stricmp(tok[4], "LM741") && supply >= 10 && supply <= 22));
                     if (!valid || (amp_part >= 0 && nt != 5) ||
                         ((trec_hi >= 0) != (trec_lo >= 0)) || (trec_hi >= 0 && recovery >= 0) ||
                         (rout == 0 && (isource > 0 || isink > 0))) {
@@ -795,7 +801,12 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         } else if (ty == COMP_OPAMP && (amp_part >= 0 || !_stricmp(tok[4], "REAL_OPAMP"))) {
             if (amp_part >= 0) {
                 component_apply_part_idx(p, amp_part);
-                if (supply > 0) p->props.opamp.vmax = supply;
+                if (supply > 0) {
+                    p->props.opamp.vmax = supply;
+                    if (!_stricmp(tok[4], "LM741")) p->props.opamp.vmin = -supply;
+                }
+                if (tnom >= 0) component_lm741_set_nominal(p, tnom);
+                if (slew > 0) p->props.opamp.slew_rate = slew;
             } else {
                 p->props.opamp.ideal = false;
                 if (param > 0) p->props.opamp.gbw = param;

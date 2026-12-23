@@ -454,9 +454,44 @@ def analysis_tests(exe, path):
 
     # Compare the small-signal stamp to the numerical derivative of
     # the voltage drop, including the region above the nominal 25 mA.
-    def lm741_drop(i):
+    def lm741_drop(i, knee=142.8e-6):
         compression = 245*math.log1p(148e-12/245*math.sinh(abs(i)/.000981))
-        return 25*i + .0257*math.asinh(i/136e-6) + math.copysign(compression, i)
+        return 25*i + .0257*math.asinh(i/knee) + math.copysign(compression, i)
+
+    # Reconstruct the internal drive independently from the current at
+    # a short. Compare points on both sides of zero with the closed-form
+    # response of the dominant pole to a constant charging current.
+    for sign, model, nominal in [(1, "LM741", 27), (-1, "LM741", 27),
+                                 (1, "LM741 TNOM=25", 25), (-1, "LM741 TNOM=25", 25)]:
+        amp = (f"V1 in 0 PULSE({sign*.5} {-sign*.5} 2u 20n 20n 150u 300u)\n"
+               f"X1 in 0 out {model}\nVs out 0 0\n")
+        # Dense traces report interval-averaged currents. Use accepted
+        # step endpoints for this instantaneous branch constitutive law.
+        log = run(amp, "trace-steps", "100e-6", "50")
+        points = []
+        if "time (s)" in log:
+            lines = log.split("time (s)")[1].split("\n\n")[0].splitlines()
+            col = lines[0].split().index("i(Vs)") + 1
+            points = [(float(row[0]), sign*float(row[col])) for row in
+                      (s.split() for s in lines[1:]) if row]
+        tau = 2e5/(2*math.pi*1e6)
+        temp = nominal + 273.15
+        ratio = (300.15/temp)**3 * math.exp(1.11/8.617333262e-5*(1/temp - 1/300.15))
+        rail = 15 - .9693 - .0257*math.log(ratio)
+        swing = .325193e6*tau
+        zero = 2e-6 + 10e-9 + 19e-9 + tau*math.log1p(rail/swing)
+        check(f"{model} shorted output trajectory {sign}",
+              sum(abs(t-zero) < 150e-9 for t,i in points) > 8 and
+              all(abs(lm741_drop(i, 142.8e-6*ratio) -
+                      swing*math.expm1((zero-t)/tau)) < .0005
+                  for t,i in points if abs(t-zero) < 1.7e-6))
+
+    for model, slope in [("LM741 VS=10", .5), ("LM741 VS=10 SR=.6", .6)]:
+        amp = ("V1 in 0 PULSE(-3 3 5u 10n 10n 25u 60u)\n"
+               f"X1 in out out {model}\nR1 out 0 1meg\n")
+        y = trace(amp, "50e-6", "100", "out")
+        check(f"{model} follower slew", len(y) == 4000 and
+              abs((y[960]-y[560])/5-slope) < .001 and abs((y[2560]-y[2960])/5-slope) < .001)
 
     for bias in (0, .008, -.008, .020, -.020, .0252, -.0252):
         amp = ("V1 in 0 DC 0 AC 1\nX1 in out out LM741\nR1 out 0 2k\n"
@@ -566,7 +601,7 @@ def analysis_tests(exe, path):
               y[start-10] < .006 and abs(y[start+99]-.305/1.0075) < .004)
     for model, drive, delay in [("TL072", .1, .3), ("TL072", 1, 1.08),
                                 ("OPA197", .05, .2), ("OPA197", .5, .28),
-                                ("OPA197 TREC=0", .5, 0), ("LM741", .5, .035),
+                                ("OPA197 TREC=0", .5, 0), ("LM741", .5, .019),
                                 ("LM741_DS", .5, .037)]:
         amp = (f"V1 p 0 PULSE({drive} -.6 1u 1n 1n 8u 10u)\n"
                f"X1 p 0 out {model}\nR1 out 0 10k\n")
@@ -577,7 +612,7 @@ def analysis_tests(exe, path):
     # A settled overload, then release toward mid-supply. Measure the
     # delay to first motion independently of the next microsecond's slope.
     for model, mid, high_us, low_us, falling, rising in [
-            ("LM741", 0, .035, .035, .32545, .32545),
+            ("LM741", 0, .019, .019, .325193, .325193),
             ("LM741_DS", 0, .037, .037, .3255, .3255),
             ("MCP6001 VS=5", 2.5, 27.28, 23.7, .72, .61),
             ("MCP6001 VS=3.3", 1.65, 27.35, 27.57, .69, .55),
@@ -930,6 +965,12 @@ def cli_test(exe):
         ("unsupported pole", "M1 d g 0 NMOS RTH5=2 CTH5=3\n", False),
         ("repeated first pole", "M1 d g 0 NMOS RTH=1 RTH1=1 CTH=2\n", False),
         ("excess amplifier supply", "X1 p m out LM358 VS=31\n", False),
+        ("LM741 low rails", "X1 p m out LM741 VS=9\n", False),
+        ("LM741 high rails", "X1 p m out LM741 VS=23\n", False),
+        ("LM741 nominal out of range", "X1 p m out LM741 TNOM=19\n", False),
+        ("duplicate nominal", "X1 p m out LM741 TNOM=25 TNOM=27\n", False),
+        ("zero slew", "X1 p m out LM741 SR=0\n", False),
+        ("unsupported nominal", "X1 p m out LM358 TNOM=25\n", False),
         ("one recovery rail", "X1 p m out LM358 TRECHI=3u\n", False),
         ("mixed recovery", "X1 p m out TL072 TRECHI=0 TRECLO=3u TREC=1u\n", False),
         ("incomplete loss", "C1 n 0 1u RLOSS=1\n", False),

@@ -2341,6 +2341,16 @@ static void fit_swing(Component *c, double v2k, double v10k) {
     c->props.opamp.r_out = r;
     c->props.opamp.head_hi = c->props.opamp.head_lo = head;
 }
+/* Translate the output junctions' nominal parameter temperature to our
+   27 C reference, holding operating temperature fixed. Silicon Is scales
+   as T^3 exp(-Eg/kT). The forward drop shifts by -Vt ln(Is'/Is), so
+   crossover current and rail headroom must be adjusted together. */
+void component_lm741_set_nominal(Component *c, double nominal_c) {
+    const double ref = 300.15, temp = nominal_c + 273.15;
+    double log_ratio = 3 * log(ref / temp) + (1.11 / 8.617333262e-5) * (1 / temp - 1 / ref);
+    c->props.opamp.crossover_i = 142.8e-6 * exp(log_ratio);
+    c->props.opamp.head_hi = c->props.opamp.head_lo = .9693 + .0257 * log_ratio;
+}
 static void part_lm741(Component *c) {
     c->props = (ComponentProps){ .opamp = {
         .vmin = -15, .vmax = 15, .gain = 2e5, .gbw = 1e6, .slew_rate = .5,
@@ -2348,9 +2358,10 @@ static void part_lm741(Component *c) {
         /* Let the output curve set the short-to-ground current. Keep a
            hard ceiling for externally driven pins beyond that range. */
         .i_source = .0255, .i_sink = .0255, .trapezoidal = true,
-        .head_hi = .968, .head_lo = .968, .r_out = 25, .crossover_i = 136e-6,
-        .recovery = 35e-9, .recovery_knee = .04, .recovery_slew = .32545
+        .r_out = 25,
+        .recovery = 36e-9, .recovery_knee = .04, .recovery_slew = .325193
     }};
+    component_lm741_set_nominal(c, 27);
 }
 /* Preserve the two typical datasheet swing points for exercises that
    use them as exact limits. This is a separate fit of the same part. */
@@ -3696,6 +3707,22 @@ void component_opamp_accept(Component *c, const Vector *solution, const int *map
         target += (c->props.opamp.recovery_deep-limit) * x*(2-x);
     }
     double old = c->history.hold;
+    /* The two LM741 inputs have different overload release delays.
+       Interpolate between the two single-ended cases using the share
+       of the differential edge on the non-inverting input. Apply once,
+       on the first accepted step back from an outward command. */
+    if (c->props.opamp.crossover_i > 0 && c->props.opamp.recovery_slew > 0) {
+        if (target > 0) {
+            c->history.last_plus = pin[plus];
+            c->history.last_minus = pin[1-plus];
+        } else if (dt > 0 && c->history.overloaded) {
+            double dp = pin[plus] - c->history.last_plus;
+            double dm = pin[1-plus] - c->history.last_minus;
+            if (fabs(dp - dm) > 1e-12)
+                old *= 1 - (17.0 / 36.0) * CLAMP(dp / (dp - dm), 0, 1);
+        }
+        c->history.overloaded = target > 0;
+    }
     c->history.hold = dt > 0 ? CLAMP(target, old-dt, old+dt) : target;
     /* End the special release slew when the pole takes over or the
        input reverses. Only accepted steps advance this state. */
@@ -3810,6 +3837,16 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
         double fall = hist->release_dir < 0 && release > 0 ? release : sr;
         hi = prev + rise * 1e6 * free_dt;
         lo = prev - fall * 1e6 * free_dt;
+        if (comp->props.opamp.crossover_i > 0 && hist->release_dir && release > 0 && free_dt > 0) {
+            /* The compensation capacitor has a finite discharge path
+               even at full slew. Integrate dv/dt = +/-SR - v/tau exactly
+               for the free part of this step. k = tau/free_dt. */
+            double mid = .5 * (comp->props.opamp.vmax + comp->props.opamp.vmin);
+            double target = mid + hist->release_dir * release * 1e6 * (k * free_dt);
+            double next = prev + (target - prev) * -expm1(-1 / k);
+            if (hist->release_dir > 0) hi = next;
+            else lo = next;
+        }
     }
     double vmax, vmin;
     opamp_rails(comp, &vmin, &vmax);

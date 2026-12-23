@@ -939,7 +939,9 @@ typedef union {
     struct {
         double hold;       // Remaining op-amp overload delay (s)
         double swing_drop; // Signed headroom change at the last accepted step (V)
+        double last_plus, last_minus; // Input voltages at the last overloaded point
         int release_dir;   // First slew after overload, zero in linear operation
+        bool overloaded;
     };
 } DeviceHistory;
 
@@ -1142,6 +1144,7 @@ double component_incremental_inductance(const Component *comp, double current);
 void component_core_accept(Component *comp, const Vector *solution, const int *map, int nn, double dt);
 bool component_mos_self_heating(const Component *comp);
 void component_opamp_accept(Component *comp, const Vector *solution, const int *map, int nn, double dt);
+void component_lm741_set_nominal(Component *comp, double nominal_c);
 // v_prev and v_trial are the previous and trial terminal voltages, including series drops.
 CapCompanion component_cap_companion(const Component *comp, double dt, bool trans, double v_prev, double v_trial);
 double spark_gap_breakdown(const Component *comp);     // Volts, from props.spark_gap.gap_mm

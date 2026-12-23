@@ -1464,12 +1464,24 @@ static double simulation_estimate_error(const Simulation *sim, const Vector *tri
         }
         worst = fmax(worst, err / scale);
     }
-    /* A common-mode swing can hide a sharp change in Vbe or Vbc.
-       Measure the intrinsic base, behind any spreading resistance,
-       relative to each of its junctions on the thermal voltage scale. */
     const Circuit *circuit = sim->circuit;
     for (int i = 0; i < circuit->num_components; ++i) {
         const Component *p = circuit->components[i];
+        /* A grounded output has zero voltage error even during a rapid
+           current reversal. Resolve curvature on the class AB current
+           scale and prevent a single step from jumping the crossover. */
+        if ((p->type == COMP_OPAMP || p->type == COMP_OPAMP_FLIPPED) &&
+            !p->props.opamp.ideal && p->props.opamp.crossover_i > 0 && p->voltage_var_idx >= 0) {
+            int k = circuit->num_matrix_nodes + p->voltage_var_idx;
+            double a = sim->prev_step_solution->data[k];
+            double b = sim->solution->data[k], c = trial->data[k];
+            double scale = p->props.opamp.crossover_i + fmin(fabs(b), fabs(c));
+            double err = fabs((c-b) - ratio*(b-a)) * dt / (dt + sim->last_step_dt);
+            worst = fmax(worst, fmax(err / (.005 * scale), fabs(c-b) / (.25 * scale)));
+        }
+        /* A common-mode swing can hide a sharp change in Vbe or Vbc.
+           Measure the intrinsic base, behind any spreading resistance,
+           relative to each of its junctions on the thermal voltage scale. */
         if (p->type != COMP_NPN_BJT && p->type != COMP_PNP_BJT) continue;
         if (p->props.bjt.tf <= 0 && p->props.bjt.tr <= 0 &&
             p->props.bjt.cje <= 0 && p->props.bjt.cjc <= 0) continue;
