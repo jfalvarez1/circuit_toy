@@ -2253,6 +2253,8 @@ void app_update(App *app) {
         long sampled = 0;
         double observed = 0;
         long done = 0;
+        unsigned long checked = app->simulation->integration_steps;
+        unsigned long limited = app->simulation->accuracy_limited_steps;
         for (long i = 0; i < target; i++) {
             if (!simulation_step(app->simulation)) {
                 simulation_pause(app->simulation);
@@ -2286,8 +2288,13 @@ void app_update(App *app) {
                screenshot nobody can reproduce cannot be compared with anything. They take a
                fixed number of steps a frame instead - bounded above, so a nanosecond-scale
                template still finishes, and identical from one run to the next. */
-            if (!scripted && (done & 63) == 0 && SDL_GetPerformanceCounter() - t0 > budget) break;
+            if (!scripted && app->simulation->integration_steps - checked >= 64) {   /* a sample may take many */
+                checked = app->simulation->integration_steps;
+                if (SDL_GetPerformanceCounter() - t0 > budget) break;
+            }
         }
+        if (!limited && app->simulation->accuracy_limited_steps && !app->simulation->has_error)
+            ui_set_status(&app->ui, "Step size limit reached. Use a shorter time step to see fast detail.");
         app->sim_realtime_ratio = (target > 0) ? (double)done / (double)target : 1.0;
         app->flow_frame_steps = done;
         /* Preserve instantaneous readings for inspectors and probes even
@@ -3144,7 +3151,8 @@ void app_write_state(App *app, const char *path) {
                     m.channel, m.near_trace ? "true" : "false", m.has_sample ? "true" : "false",
                     m.time, m.pointer_volts, m.has_sample ? m.trace_volts : 0.0, m.time_div, m.volt_div);
         else fprintf(f, "null");
-        fprintf(f, ", \"unconverged_steps\": %lu", app->simulation->unconverged_steps);
+        fprintf(f, ", \"sim_time\": %.12g, \"time_step\": %.9g, \"unconverged_steps\": %lu",
+                app->simulation->time, app->simulation->time_step, app->simulation->unconverged_steps);
         fprintf(f, ", \"adaptive\": %s, \"integration_steps\": %lu, \"step_retries\": %d, \"accuracy_limited_steps\": %lu",
                 app->simulation->adaptive_enabled ? "true" : "false", app->simulation->integration_steps,
                 app->simulation->total_step_rejections, app->simulation->accuracy_limited_steps);

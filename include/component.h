@@ -965,16 +965,26 @@ typedef struct {
     double tail[2];        // Conductance left by stored charge after turn-off (S)
 } ThyristorLatch;
 
+/* The charge a device keeps between two of its nodes, as the last solve saw it. Its current out of a is
+   g (va - vb) + gx (va - vc) - eq. A MOSFET has the most, to the gate twice, the drain and the body. */
+enum { DEVICE_CHARGES = 4 };
+typedef struct {
+    int a, b, c;
+    double g, gx, eq;
+} DeviceCharge;
+
 /* How a part that stores energy crosses the present step. Its rate is what the step integrates: a
-   capacitor's current or a winding's voltage. A line has three, its winding and both ends. */
+   capacitor's current or a winding's voltage. A line has three, its winding and both ends, and a
+   transistor or an op-amp one for each of its charges. */
 typedef struct {
     double theta;          // Weight of the rate at the end of the step, 1/2 to 1
-    double rate[3][3];     // Each rate at the last accepted steps, newest first
+    double rate[DEVICE_CHARGES][3];    // Each rate at the last accepted steps, newest first
     int known;             // How many of those belong to the present smooth stretch
     bool mean;             // The newest is the average over its step, not the value at its end
     bool broken;           // A rate jumped in the trial step, whether or not that needed damping
-    double jump[3];        // How far each rate landed from where it was heading, 0 if close
-    double feed[3], hold[3];   // How the companion passes an error in its history on, see storage_echo
+    double jump[DEVICE_CHARGES];       // How far each rate landed from where it was heading, 0 if close
+    double feed[DEVICE_CHARGES], hold[DEVICE_CHARGES];  // How the companion passes an error in its
+                                                        // history on, see storage_echo
 } StorageRule;
 
 enum { STORAGE_JUMPED = 1, STORAGE_WAS_SMOOTH = 2, STORAGE_LOUD = 4 };
@@ -1015,14 +1025,18 @@ typedef struct Component {
     double cap_vc;                           // Capacitors: voltage across the ideal C itself (terminal voltage minus ESR/ESL drops)
     double tline_ic_prev[2];   // transmission line: shunt-capacitor currents at each end after the last accepted step (theta method)
     int sat_last_rail;                       // Op-amps: rail chosen in the previous Newton iteration (+1/-1/0)
-    int sat_flips;
+    int sat_flips;                           // Changes of that choice in this solve
+    int sat_left, sat_left_at;               // The rail it last let go of, 0 for none, and which change that was
     bool fuse_open_solve;                     // State at the start of the accepted interval
     int slew_latch;                          // Op-amps: -1/+1 while the output is slew-limited this step, 0 free
     /* BJTs: the junction voltages the last stamp linearised at, so pn_limit can bound how far
        the next one moves. Same role as mos_vds_lin below, and kept separate from op_vbe because
        that one has to report the real terminal voltage to the properties panel. */
     double bjt_vbe_lin, bjt_vbc_lin;
-    StorageRule storage;                     // Capacitors, windings, lines and crystals, never saved
+    StorageRule storage;                     // Everything that stores energy, never saved
+    DeviceCharge charge[DEVICE_CHARGES];     // Diodes, transistors and op-amp inputs, never saved
+    int charges;
+    double charge_solve[DEVICE_CHARGES];     // Their currents when the current step began
     /* SCR, TRIAC and DIAC: the live state, never saved. latch_solve is the state the current step was
        solved with, for reading its currents back. */
     ThyristorLatch latch, latch_solve;
@@ -1243,6 +1257,7 @@ void component_phase_accept(Component *comp, const Vector *from, const Vector *t
 /* Where a step should next end because a source turns a corner there, or INFINITY. A jump gets two
    ends, `tol` before it and half that after, so that no longer step contains it. Skips a source too
    fast for steps of `dt`. */
+double component_longest_step(Component *c, double now);
 double component_next_edge(Component *comp, double now, double dt, double tol);
 void component_lm741_set_nominal(Component *comp, double nominal_c);
 // v_prev and v_trial are the previous and trial terminal voltages, including series drops.
@@ -1262,6 +1277,9 @@ int component_get_terminal_at(Component *comp, float px, float py, float thresho
 // The solver sets this before Newton iteration; prev_solution passed to component_stamp is
 // the current Newton iterate, which must NOT be used as the storage element's memory.
 extern Vector *g_stamp_prev_step;
+/* Around the Newton iterations of one solve. The second returns whether the op-amps now take turns. */
+void component_solve_begin(void);
+bool component_iteration_begin(void);
 extern bool g_stamp_zero_junctions;
 /* True while a stamp is being taken apart for its currents rather than to advance time: a
    stateful device must not update its memory during one. */

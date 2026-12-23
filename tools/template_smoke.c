@@ -1517,6 +1517,8 @@ static const char *no_dc_reason(CircuitTemplateType t) {
             return "astable - an odd ring of inverters has no stable state";
         case CIRCUIT_SR_LATCH:
             return "bistable - two stable states, and which one depends on history";
+        case CIRCUIT_BMI_RAIL:
+            return "astable - the comparator opens the switch whenever it is closed, and closes it whenever it is open";
         default:
             return NULL;
     }
@@ -1639,16 +1641,19 @@ static int residual_test(void) {
         double r = (sim && simulation_dc_analysis(sim)) ? sim->dc_residual : -1.0;
         const char *why = no_dc_reason((CircuitTemplateType)t);
         if (r >= 0.0) {
-            if (why && r <= 1e-6) {
+            /* An iteration that goes round for ever passes through points where the equations hold,
+               so the residual alone depends on which of them it stopped at. */
+            bool reached = sim->dc_converged && r <= 1e-6;
+            if (why && reached) {
                 printf("[FAIL] resid %-30s is declared to have no DC operating point (%s),\n"
                        "       but it now solves to %.4g A. The declaration has gone stale.\n",
                        ti ? ti->name : "?", why, r);
                 gate_fails++;
-            } else if (!why && r > 1e-6) {
-                printf("[FAIL] resid %-30s residual %.4g A: the equations are not satisfied at the\n"
+            } else if (!why && !reached) {
+                printf("[FAIL] resid %-30s residual %.4g A%s: the equations are not satisfied at the\n"
                        "       point being reported as an operating point. Either the model is wrong or\n"
                        "       this circuit has no DC solution - if the latter, declare it in no_dc_reason.\n",
-                       ti ? ti->name : "?", r);
+                       ti ? ti->name : "?", r, sim->dc_converged ? "" : ", still moving when it stopped");
                 gate_fails++;
             }
         }
@@ -5054,6 +5059,18 @@ static const char *g_only = NULL;
    and demo-test alone was two thirds of it. Sharding splits that one across processes too. */
 static int g_shard_i = 0, g_shard_n = 1;
 static int shard_skip(int t) { return g_shard_n > 1 && (t % g_shard_n) != g_shard_i; }
+
+/* The template name a suite may be given. Another option is not one: "--stress-test --shard 0/4"
+   looked for a template called --shard, tested nothing and passed. */
+static const char *name_after(int argc, char **argv, int i) {
+    return i + 1 < argc && strncmp(argv[i + 1], "--", 2) ? argv[i + 1] : NULL;
+}
+
+static int none_matched(int templates, const char *filter) {
+    if (templates || !filter) return 0;
+    fprintf(stderr, "no template is called %s\n", filter);
+    return 1;
+}
 static int osc_test(void) {
     /* shape: the AC rms of the probed node divided by its peak-to-peak. A sine is 0.354,
        a square 0.5 and a triangle 0.289 - so a clipped or notched 'sine' fails on shape
@@ -6548,7 +6565,7 @@ static int knob_test(const char *filter) {
         circuit_free(base);
     }
     printf("%d knob runs over %d templates, %d failed\n", runs, templates, fails);
-    return fails;
+    return fails ? fails : none_matched(templates, filter);
 }
 
 /* --stress-test: values a user can actually type.
@@ -6644,7 +6661,7 @@ static int stress_test(const char *filter) {
     printf("\nstress-test: %d runs over %d templates, %d that put a NaN into the node voltages, "
            "%d that produced a very large voltage (reported, not judged - see the note above), "
            "%d refused cleanly\n", runs, templates, fails, big, refused);
-    return fails ? 1 : 0;
+    return fails ? 1 : none_matched(templates, filter);
 }
 
 /* ---------------------------------------------------------------------------------------
@@ -6770,7 +6787,7 @@ static int probe_audit(const char *filter) {
         simulation_free(sim); circuit_free(c);
     }
     printf("%d/%d templates flagged\n", flagged, total);
-    return flagged;
+    return flagged ? flagged : none_matched(total, filter);
 }
 
 
@@ -11638,6 +11655,9 @@ int main(int argc, char **argv) {
     /* Unbuffered: when a template crashes the run, the last line printed has to be the
        one that crashed. Block buffering hid it behind 4 KB of already-passed templates. */
     setvbuf(stdout, NULL, _IONBF, 0);
+    /* A trace is one circuit and tens of thousands of numbers, and a write for each number took a
+       hundred times longer than the solving. */
+    if (argc > 1 && !strncmp(argv[1], "--netlist-trace", 15)) setvbuf(stdout, NULL, _IOFBF, 1 << 16);
     /* --shard is read before anything else: a suite flag returns straight out of the loop below,
        so a shard written after it on the command line would never be seen. */
     for (int i = 1; i + 1 < argc; i++)
@@ -11706,7 +11726,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--dcm-test")) return dcm_test();
         else if (!strcmp(argv[i], "--iv-test")) return iv_test();
         else if (!strcmp(argv[i], "--conv-test")) return conv_test();
-        else if (!strcmp(argv[i], "--stress-test")) return stress_test(i + 1 < argc ? argv[++i] : NULL);
+        else if (!strcmp(argv[i], "--stress-test")) return stress_test(name_after(argc, argv, i));
         else if (!strcmp(argv[i], "--mc-test")) return mc_test();
         else if (!strcmp(argv[i], "--bode-test")) return bode_test();
         else if (!strcmp(argv[i], "--sign-test")) return sign_test();
@@ -11766,8 +11786,8 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--demo-test")) return demo_test();
         else if (!strcmp(argv[i], "--tesla-test")) return tesla_test();
         else if (!strcmp(argv[i], "--param-test")) return param_test();
-        else if (!strcmp(argv[i], "--knob-test")) return knob_test(i + 1 < argc ? argv[++i] : NULL);
-        else if (!strcmp(argv[i], "--probe-audit")) return probe_audit(i + 1 < argc ? argv[++i] : NULL);
+        else if (!strcmp(argv[i], "--knob-test")) return knob_test(name_after(argc, argv, i));
+        else if (!strcmp(argv[i], "--probe-audit")) return probe_audit(name_after(argc, argv, i));
         else if (!strcmp(argv[i], "--series") && i + 3 < argc) { const char *nm = argv[++i]; double tt = atof(argv[++i]); return series_template(nm, tt, atoi(argv[++i])); }
         else if (!strcmp(argv[i], "--trace") && i + 2 < argc) { const char *nm = argv[++i]; return trace_template(nm, atof(argv[++i])); }
         else if (!strcmp(argv[i], "--response") && i + 1 < argc) return response_explore(argv[++i]);

@@ -2806,7 +2806,7 @@ static Component *subcircuit_instance(Component *comp, SubCircuitDef *def, int *
         arr[i].trap_i_prev = 0; arr[i].cap_vc = 0;
         arr[i].history = arr[i].history_solve = (DeviceHistory){0};
         arr[i].tline_ic_prev[0] = arr[i].tline_ic_prev[1] = 0;
-        arr[i].sat_last_rail = 0; arr[i].sat_flips = 0; arr[i].slew_latch = 0;
+        arr[i].sat_last_rail = arr[i].sat_flips = arr[i].sat_left = arr[i].sat_left_at = arr[i].slew_latch = 0;
         arr[i].mos_vds_lin = arr[i].mos_body_lin = 0;
         arr[i].bjt_vbe_lin = 0; arr[i].bjt_vbc_lin = 0;
         component_thyristor_reset(&arr[i]);
@@ -3681,7 +3681,7 @@ static void lm741_accept_heat(Component *c, double delta, double pin, double amp
     c->thermal.thermal_mass = mass;
 }
 
-static void stamp_junction_cap(Component *comp, Matrix *A, Vector *b, const int *n,
+static void stamp_junction_cap(Component *comp, Matrix *A, Vector *b, int k, const int *n,
                                double cjo, double dt);
 
 /* ------------------------------------------------------------------------------------
@@ -3984,9 +3984,9 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
     double acm = (comp->props.opamp.cmrr > 0) ? gain / pow(10.0, comp->props.opamp.cmrr / 20.0) : 0.0;
     if (trans && (comp->props.opamp.c_diff > 0 || comp->props.opamp.c_cm > 0)) {
         int diff[] = {plus_idx, minus_idx}, plus[] = {plus_idx, 0}, minus[] = {minus_idx, 0};
-        stamp_junction_cap(comp, A, b, diff, comp->props.opamp.c_diff, dt);
-        stamp_junction_cap(comp, A, b, plus, comp->props.opamp.c_cm, dt);
-        stamp_junction_cap(comp, A, b, minus, comp->props.opamp.c_cm, dt);
+        stamp_junction_cap(comp, A, b, 0, diff, comp->props.opamp.c_diff, dt);
+        stamp_junction_cap(comp, A, b, 1, plus, comp->props.opamp.c_cm, dt);
+        stamp_junction_cap(comp, A, b, 2, minus, comp->props.opamp.c_cm, dt);
     }
     double ib = comp->props.opamp.i_bias;
     if (delta != 0) ib *= exp(-.005 * delta);
@@ -4075,6 +4075,49 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
     return true;
 }
 
+/* Which op-amps sit on a rail is a puzzle of its own: each choice moves the inputs of the others, and all
+   of them choosing at once can go round for ever. When one has changed its mind too often they take turns
+   instead, and in each iteration only the first that wants to change does. For amplifiers that hold each
+   other steady that always ends (K. G. Murty, "Note on a Bard-type scheme for solving the complementarity
+   problem", Opsearch 11, 1974). */
+#define RAIL_CHANGES_TOGETHER 4
+#define RAIL_CHANGES 24
+static struct { int changes; bool turns, wanted, taken; } g_rails;
+
+void component_solve_begin(void) {
+    memset(&g_rails, 0, sizeof g_rails);
+}
+
+bool component_iteration_begin(void) {
+    g_rails.turns |= g_rails.wanted;
+    g_rails.taken = false;
+    return g_rails.turns;
+}
+
+/* The rail an op-amp takes in this iteration, given the one its inputs ask for. */
+static int opamp_choose_rail(Component *comp, int rail) {
+    int was = comp->sat_last_rail;
+    if (g_rails.turns && rail != was) {
+        if (g_rails.taken) rail = was;
+        else if (rail * was < 0) rail = 0;
+    }
+    if (rail == was) return rail;
+    /* Let go of a rail and pushed straight back to it, when no other has moved: that is positive feedback,
+       in a comparator that has just been told to switch. In between lies only the balance point it can
+       never rest at. The answer is the other rail. */
+    if (!rail) {
+        comp->sat_left = was;
+        comp->sat_left_at = g_rails.changes + 1;
+    } else if (!was && rail == comp->sat_left && g_rails.changes == comp->sat_left_at) {
+        rail = -rail;
+        comp->sat_left = 0;
+    }
+    g_rails.changes++;
+    g_rails.taken = true;
+    if (++comp->sat_flips >= RAIL_CHANGES_TOGETHER) g_rails.wanted = true;
+    return comp->sat_last_rail = rail;
+}
+
 static bool opamp_stamp_output(Component *comp, Matrix *A, Vector *b, Vector *prev_solution,
                                int plus_idx, int minus_idx, int out_idx, int volt_idx,
                                double gain, double vmax, double vmin) {
@@ -4089,26 +4132,14 @@ static bool opamp_stamp_output(Component *comp, Matrix *A, Vector *b, Vector *pr
     if (prev_solution && vmax > vmin) {
         double vp = (plus_idx > 0)  ? vector_get(prev_solution, plus_idx-1)  : 0.0;
         double vm = (minus_idx > 0) ? vector_get(prev_solution, minus_idx-1) : 0.0;
-        double vo = (out_idx > 0)   ? vector_get(prev_solution, out_idx-1)   : 0.0;
         double predicted = gain * (vp - vm);
-        // Hysteresis: once the previous iterate sits on a rail, stay there unless the
-        // prediction comes back inside by a margin. Prevents Newton from 2-cycling
-        // between the linear and saturated stamps right at the rail boundary.
-        double margin = 0.01 * (vmax - vmin);
-        bool at_max = (vo >= vmax - 1e-6), at_min = (vo <= vmin + 1e-6);
-        if (predicted >= vmax || (at_max && predicted >= vmax - margin)) { saturated = true; rail = vmax; }
-        else if (predicted <= vmin || (at_min && predicted <= vmin + margin)) { saturated = true; rail = vmin; }
-
-        // A rail-to-rail flip-flop between Newton iterations means neither rail is a
-        // consistent solution (e.g. a feedback loop whose true answer is in the linear
-        // region). After two flips fall back to the linear stamp for this solve, which
-        // Newton can then converge on.
-        int rail_sign = saturated ? ((rail == vmax) ? 1 : -1) : 0;
-        if (!g_stamp_read_only) {
-            if (rail_sign != 0 && comp->sat_last_rail != 0 && rail_sign != comp->sat_last_rail) comp->sat_flips++;
-            comp->sat_last_rail = rail_sign;
-        }
-        if (comp->sat_flips >= 2) { saturated = false; forced_linear = true; }
+        int choice = predicted >= vmax ? 1 : predicted <= vmin ? -1 : 0;
+        if (!g_stamp_read_only) choice = opamp_choose_rail(comp, choice);
+        saturated = choice != 0;
+        rail = choice > 0 ? vmax : vmin;
+        /* Taking turns has not settled it either. Fall back to a linear stamp that Newton can at least
+           creep along. */
+        if (comp->sat_flips >= RAIL_CHANGES) { saturated = false; forced_linear = true; }
     }
 
     if (saturated) {
@@ -4651,6 +4682,41 @@ void component_phase_accept(Component *c, const Vector *from, const Vector *to, 
 }
 
 /* ===== Corners of the sources ===== */
+/* A step of a whole cycle sees a source at the same level twice and takes it for a steady one. However far
+   apart the samples are, no step may be longer than this part of a cycle. */
+#define CYCLE_STEPS 12
+
+double component_longest_step(Component *c, double now) {
+    double f = 0;
+    switch (c->type) {
+        case COMP_SUBCIRCUIT: {
+            Component *inner = NULL;
+            double longest = INFINITY;
+            int n = component_subcircuit_instance(c, &inner);
+            for (int i = 0; i < n; i++) longest = fmin(longest, component_longest_step(&inner[i], now));
+            return longest;
+        }
+        case COMP_AC_VOLTAGE:
+            if (c->props.ac_voltage.amplitude == 0 && !c->props.ac_voltage.amplitude_sweep.enabled) break;
+            f = sweep_get_value(&c->props.ac_voltage.frequency_sweep, c->props.ac_voltage.frequency, now);
+            break;
+        case COMP_AC_CURRENT: f = c->props.ac_current.amplitude != 0 ? c->props.ac_current.frequency : 0; break;
+        case COMP_SOURCE_3PH: f = c->props.source_3ph.frequency; break;
+        case COMP_CLOCK: f = c->props.clock.frequency; break;
+        case COMP_SQUARE_WAVE:
+            f = sweep_get_value(&c->props.square_wave.frequency_sweep, c->props.square_wave.frequency, now);
+            break;
+        case COMP_TRIANGLE_WAVE:
+            f = sweep_get_value(&c->props.triangle_wave.frequency_sweep, c->props.triangle_wave.frequency, now);
+            break;
+        case COMP_SAWTOOTH_WAVE:
+            f = sweep_get_value(&c->props.sawtooth_wave.frequency_sweep, c->props.sawtooth_wave.frequency, now);
+            break;
+        default: break;
+    }
+    return f > 0 ? 1 / (CYCLE_STEPS * f) : INFINITY;
+}
+
 typedef struct { double at; bool jump; } Corner;
 
 /* How long until the next place to stop, for a source `at` into its cycle. */
@@ -4965,6 +5031,10 @@ CapCompanion component_cap_companion(const Component *comp, double dt, bool tran
     return cc;
 }
 
+static double volts_across(const Vector *x, const int *n) {
+    return (n[0] > 0 ? vector_get(x, n[0]-1) : 0) - (n[1] > 0 ? vector_get(x, n[1]-1) : 0);
+}
+
 /* ---- Which rule each step uses ----
    theta = 1/2 is the trapezoidal rule. It takes no energy from a tank and its error falls with the
    square of the step, but where a rate jumps in a circuit too fast for the step, it overshoots by the
@@ -4972,8 +5042,10 @@ CapCompanion component_cap_companion(const Component *comp, double dt, bool tran
    and is first order.
 
    So a part runs on 1/2 until its own rate jumps and would swing, and that one step is solved again
-   with 1. A tank drawn with eight points a cycle looks like a string of jumps too, but it does not
-   swing, and damping it would take its energy away. storage_echo tells the two apart. What is
+   with 1. Every part takes it so if the step can be made short enough to lose nothing: where only charge
+   meets charge, a node keeps what it holds as long as all of them count current by the same rule. A
+   tank drawn with eight points a cycle looks like a string of jumps too, but it does not swing, and
+   damping it would take its energy away. storage_echo tells the two apart. What is
    left in memory then is the average rate over that step, which is the rate at its middle. Fitting
    a parabola through it gives the next step theta = (1 + w)/(1 + 2w) for a step ratio w. That is
    the second-order backward difference formula, which does not ring either. After it 1/2 is safe. */
@@ -4990,6 +5062,16 @@ static int storage_rates(const Component *comp, const Vector *now, const Vector 
     int k = nn + comp->voltage_var_idx;
     double pa = prev && a > 0 ? vector_get((Vector *)prev, a-1) : 0;
     double pb = prev && b > 0 ? vector_get((Vector *)prev, b-1) : 0;
+    for (int i = 0; i < comp->charges; i++) {
+        const DeviceCharge *q = &comp->charge[i];
+        const int far[] = {q->a, q->c}, across[] = {q->a, q->b};
+        double most = fmax(q->a > 0 ? fabs(vector_get(now, q->a-1)) : 0, q->b > 0 ? fabs(vector_get(now, q->b-1)) : 0);
+        rate[i] = q->g * volts_across(now, across) + q->gx * volts_across(now, far) - q->eq;
+        noise[i] = q->g * 1e-6 * (1 + most);
+        feed[i] = 1;
+        hold[i] = q->g;
+    }
+    if (comp->charges) return comp->charges;
     switch (comp->type) {
         case COMP_CAPACITOR: case COMP_CAPACITOR_ELEC: case COMP_TOROID:
             rate[0] = comp->trap_i_prev;
@@ -5041,19 +5123,31 @@ static int storage_rates(const Component *comp, const Vector *now, const Vector 
     }
 }
 
+/* The nodes that rate i of a part runs between. Returns true for a winding, whose rate is a voltage. */
+static bool storage_ends(const Component *comp, int i, const int *map, int *a, int *b) {
+    if (comp->charges) {
+        *a = comp->charge[i].a;
+        *b = comp->charge[i].b;
+        return false;
+    }
+    *a = comp->node_ids[0];
+    *b = comp->type == COMP_TOROID ? 0 : comp->node_ids[1];
+    if (map) {
+        *a = *a >= 0 && *a < MAX_NODES ? map[*a] : 0;
+        *b = *b >= 0 && *b < MAX_NODES ? map[*b] : 0;
+    }
+    if (comp->type == COMP_TLINE && i) { *a = i == 1 ? *a : *b; *b = 0; }        /* one end, to ground */
+    return comp->type == COMP_INDUCTOR || (comp->type == COMP_TLINE && !i);
+}
+
 /* An error e in the remembered rate goes into this step through the companion's history term, and what
    comes out is the error in the next one. Where the circuit is slow for the step, little comes back.
    Where it is fast, -e does, and then +e, and so on. With x NULL this adds the error to rhs. Otherwise
    it returns what comes back for rate i, given the solution x for that rhs. */
 static double storage_echo(const Component *comp, int i, const int *map, int nn, Vector *rhs, const Vector *x) {
     const StorageRule *s = &comp->storage;
-    int a = comp->node_ids[0], b = comp->type == COMP_TOROID ? 0 : comp->node_ids[1];
-    if (map) {
-        a = a >= 0 && a < MAX_NODES ? map[a] : 0;
-        b = b >= 0 && b < MAX_NODES ? map[b] : 0;
-    }
-    if (comp->type == COMP_TLINE && i) { a = i == 1 ? a : b; b = 0; }        /* one end, to ground */
-    bool winding = comp->type == COMP_INDUCTOR || (comp->type == COMP_TLINE && !i);
+    int a, b;
+    bool winding = storage_ends(comp, i, map, &a, &b);
     int k = nn + comp->voltage_var_idx;
     double e = s->feed[i] * s->jump[i];
     if (x) {
@@ -5076,7 +5170,8 @@ void component_storage_feed(const Component *comp, const int *map, int nn, Vecto
         return;
     }
     if (comp->storage.broken)
-        for (int i = 0; i < 3; i++) if (comp->storage.jump[i] != 0) storage_echo(comp, i, map, nn, rhs, NULL);
+        for (int i = 0; i < DEVICE_CHARGES; i++)
+            if (comp->storage.jump[i] != 0) storage_echo(comp, i, map, nn, rhs, NULL);
 }
 
 bool component_storage_damp(Component *comp, const int *map, int nn, const Vector *response) {
@@ -5090,7 +5185,7 @@ bool component_storage_damp(Component *comp, const int *map, int nn, const Vecto
     StorageRule *s = &comp->storage;
     if (!s->broken || s->theta == 1) return false;
     /* Half of it or less dies out by itself. */
-    for (int i = 0; i < 3 && !damped; i++)
+    for (int i = 0; i < DEVICE_CHARGES && !damped; i++)
         damped = s->jump[i] != 0 && !(response && storage_echo(comp, i, map, nn, NULL, response) / s->jump[i] > -.5);
     if (damped) s->theta = 1;
     return damped;
@@ -5128,7 +5223,7 @@ int component_storage_jumped(Component *comp, const Vector *now, const Vector *p
     if (s->theta == 1 || storage_lossless(comp)) return 0;
     s->broken = false;
     int result = 0;
-    double rate[3] = {0}, noise[3] = {0};
+    double rate[DEVICE_CHARGES] = {0}, noise[DEVICE_CHARGES] = {0};
     int n = storage_rates(comp, now, prev, map, nn, dt, rate, noise, s->feed, s->hold);
     int known = last_dt > 0 ? (before_dt > 0 ? s->known : s->known > 2 ? 2 : s->known) : 1;
     /* A slope over an instant is no guide to a step a thousand times longer. */
@@ -5157,7 +5252,8 @@ int component_storage_jumped(Component *comp, const Vector *now, const Vector *p
             s->broken = true;
             result |= STORAGE_JUMPED;
             /* Before the first step everything was at rest. */
-            if (known > 2 || !(last_dt > 0)) result |= STORAGE_WAS_SMOOTH | (miss > .5 * peak ? STORAGE_LOUD : 0);
+            if (!comp->charges && (known > 2 || !(last_dt > 0)))
+                result |= STORAGE_WAS_SMOOTH | (miss > .5 * peak ? STORAGE_LOUD : 0);
         }
     }
     return result;
@@ -5171,7 +5267,7 @@ void component_storage_accept(Component *comp, const Vector *now, const int *map
         return;
     }
     StorageRule *s = &comp->storage;
-    double rate[3] = {0}, unused[3][3];
+    double rate[DEVICE_CHARGES] = {0}, unused[3][DEVICE_CHARGES];
     int n = storage_rates(comp, now, NULL, map, nn, 1, rate, unused[0], unused[1], unused[2]);
     for (int i = 0; i < n; i++) {
         s->rate[i][2] = s->rate[i][1];
@@ -5199,70 +5295,71 @@ static double conductance_of(double R) {
     return 1.0 / R;
 }
 
-static void stamp_junction_cap(Component *comp, Matrix *A, Vector *b, const int *n,
-                               double cjo, double dt) {
-    if (cjo <= 0 || dt <= 0 || !g_stamp_prev_step) return;   /* DC: a capacitor is an open */
-    /* Backward Euler, and deliberately so. A trapezoidal companion needs the branch current from
-       the last accepted step as well as its voltage, and that is state - state which is advanced
-       once per step for the capacitors the solver knows about and would be advanced once per
-       Newton iteration if it lived in here. One order of accuracy is a fair price for a term
-       that exists to account for picoamp-scale charge rather than to shape a waveform. */
-    double a_ = (n[0] > 0) ? vector_get(g_stamp_prev_step, n[0] - 1) : 0;
-    double k_ = (n[1] > 0) ? vector_get(g_stamp_prev_step, n[1] - 1) : 0;
-    double v_prev = g_stamp_zero_junctions && comp->type == COMP_DIODE ? 0 : a_ - k_;
-    double G = cjo / dt;
-    double Ieq = G * v_prev;
-    STAMP_CONDUCTANCE(n[0], n[1], G);
-    /* +Ieq at the anode, the same way an ordinary capacitor and the crystal's holder
-       capacitance are stamped. Written the other way round the companion does not remember the
-       charge, it injects it: the branch carries C(v + v_prev)/dt instead of C(v - v_prev)/dt.
-       KCL still closes, because the residual only has to agree with whatever was stamped - it is
-       the waveforms that are wrong, and the Function Generator's shaper said so. */
-    if (n[0] > 0) vector_add(b, n[0] - 1, Ieq);
-    if (n[1] > 0) vector_add(b, n[1] - 1, -Ieq);
-}
-
-/* Use the derivative for Newton and the charge difference for current.
-   The normalized voltage is sign times the physical branch voltage. */
-static void stamp_charge(Matrix *A, Vector *b, const int *n, double dt, double sign,
-                         double v, double cap, double dq) {
-    double g = cap / dt;
-    double rhs = sign * (g * v - dq / dt);
+/* Add a charge's current to the circuit: g times the voltage from n[0] to n[1], less rhs. The step may
+   also count the current the charge had when the step began, and that is all it needs to remember. The
+   rest comes from voltages at accepted steps, so Newton cannot advance it once per iteration by mistake.
+   k numbers the charges of one part. */
+static unsigned g_charges_met;
+static DeviceCharge *add_charge(Component *comp, Matrix *A, Vector *b, int k, const int *n, double g, double rhs) {
+    DeviceCharge *q = &comp->charge[k], unused = {0};
+    if (g_stamp_read_only) q = &unused;
+    if (!(g_charges_met & 1u << k)) {
+        double th = storage_theta(comp);
+        g_charges_met |= 1u << k;
+        rhs += (1 - th) / th * (g_stamp_read_only ? comp->charge_solve[k] : comp->storage.rate[k][0]);
+        *q = (DeviceCharge){.a = n[0], .b = n[1], .c = n[1]};
+    }
+    q->g += g;
+    q->eq += rhs;
     STAMP_CONDUCTANCE(n[0], n[1], g);
+    /* +rhs at n[0], the same way an ordinary capacitor is stamped. The other way round the companion does
+       not remember the charge, it injects it, and KCL still closes. */
     if (n[0] > 0) vector_add(b, n[0]-1, rhs);
     if (n[1] > 0) vector_add(b, n[1]-1, -rhs);
+    if (g_stamp_read_only) return NULL;
+    if (comp->charges <= k) comp->charges = k + 1;
+    return q;
+}
+
+static void stamp_junction_cap(Component *comp, Matrix *A, Vector *b, int k, const int *n,
+                               double cjo, double dt) {
+    if (cjo <= 0 || dt <= 0 || !g_stamp_prev_step) return;   /* DC: a capacitor is an open */
+    double v_prev = g_stamp_zero_junctions && comp->type == COMP_DIODE ? 0 : volts_across(g_stamp_prev_step, n);
+    double g = cjo / (storage_theta(comp) * dt);
+    add_charge(comp, A, b, k, n, g, g * v_prev);
+}
+
+/* Use the derivative for Newton and the charge difference for current. q is the charge now, and before
+   what it was when the step began. The normalized voltage is sign times the physical branch voltage. */
+static void stamp_charge(Component *comp, Matrix *A, Vector *b, int k, const int *n, double dt, double sign,
+                         double v, double cap, double q, double before) {
+    double rate = 1 / (storage_theta(comp) * dt), g = cap * rate;
+    add_charge(comp, A, b, k, n, g, sign * (g * v - (q - before) * rate));
 }
 
 /* A terminal capacitance falls from c0 toward cmin in reverse bias.
    Integrating C = cmin + (c0-cmin)/(1-v/scale)^2 gives a continuous
    charge and derivative at zero. Above zero, C stays at c0. */
-static void stamp_terminal_charge(Matrix *A, Vector *b, const int *n, double dt, double sign,
-                         double v, double cmin, double c0, double scale) {
+static void stamp_terminal_charge(Component *comp, Matrix *A, Vector *b, int k, const int *n, double dt,
+                                  double sign, double v, double cmin, double c0, double scale) {
     if (!g_stamp_prev_step) return;
-    double a = n[0] > 0 ? vector_get(g_stamp_prev_step, n[0]-1) : 0;
-    double b0 = n[1] > 0 ? vector_get(g_stamp_prev_step, n[1]-1) : 0;
-    double prev = sign * (a - b0);
+    double prev = sign * volts_across(g_stamp_prev_step, n);
     double u = 1 / (1 + fmax(0, -v) / scale);
-    double old = 1 / (1 + fmax(0, -prev) / scale);
-    double q = v * (cmin + (c0-cmin) * u);
-    double q0 = prev * (cmin + (c0-cmin) * old);
-    stamp_charge(A, b, n, dt, sign, v, cmin + (c0-cmin)*u*u, q - q0);
+    stamp_charge(comp, A, b, k, n, dt, sign, v, cmin + (c0-cmin)*u*u, v * (cmin + (c0-cmin)*u),
+                 prev * (cmin + (c0-cmin) / (1 + fmax(0, -prev) / scale)));
 }
 
 /* For a PN junction's diffusion charge, Q = transit time * junction
    current. Linearize (Q(v) - Q(previous))/dt. Replacing this by
    C(v)*(v - previous)/dt creates charge on large steps into saturation,
    especially on the collector junction with its long reverse transit time. */
-static void stamp_diffusion(Matrix *A, Vector *b, const int *n, double transit,
+static void stamp_diffusion(Component *comp, Matrix *A, Vector *b, int k, const int *n, double transit,
                             double dt, double sign, double v, double nvt, double is) {
     if (transit <= 0 || dt <= 0 || !g_stamp_prev_step) return;
-    double a = n[0] > 0 ? vector_get(g_stamp_prev_step, n[0]-1) : 0;
-    double k = n[1] > 0 ? vector_get(g_stamp_prev_step, n[1]-1) : 0;
-    double prev = g_stamp_zero_junctions ? 0 : sign * (a - k);
+    double prev = g_stamp_zero_junctions ? 0 : sign * volts_across(g_stamp_prev_step, n);
     double lim = 40 + fmax(0, log(1e-14 / is));
-    double q0 = transit * is * exp(fmin(prev / nvt, lim));
     double q = transit * is * exp(fmin(v / nvt, lim));
-    stamp_charge(A, b, n, dt, sign, v, q / nvt, q - q0);
+    stamp_charge(comp, A, b, k, n, dt, sign, v, q / nvt, q, transit * is * exp(fmin(prev / nvt, lim)));
 }
 
 bool component_mos_self_heating(const Component *c) {
@@ -5303,7 +5400,7 @@ static double mos_body_stamp(Component *c, Matrix *A, Vector *b, Vector *trial,
     if (src > 0) vector_add(b, src-1, rhs);
     vector_add(b, contact-1, -rhs);
     int junction[] = {src, contact};
-    stamp_diffusion(A, b, junction, c->props.mosfet.body_tt, dt, sign, v, vt, is);
+    stamp_diffusion(c, A, b, 3, junction, c->props.mosfet.body_tt, dt, sign, v, vt, is);
     return fwd - is;
 }
 
@@ -5331,30 +5428,33 @@ static BjtTransport bjt_transport(const Component *p, double is, double vf, doub
     return (BjtTransport){f, r, factor, dbe, dbc};
 }
 
-static void stamp_forward_storage(Matrix *A, Vector *b, const int *n, const Component *p,
+static void stamp_forward_storage(Matrix *A, Vector *b, const int *n, Component *p,
                                   double dt, double sign, double be, double bc,
                                   double is, double vf, double vr, double lim, BjtTransport t) {
     double tf = p->props.bjt.tf;
     if (!g_stamp_prev_step || !(tf > 0) || !(dt > 0)) return;
-    double q0 = 0;
+    double held = 0;
+    int nbe[2] = {n[0], n[2]}, nbc[2] = {n[0], n[1]};
     if (!g_stamp_zero_junctions) {
-        double base = n[0] > 0 ? vector_get(g_stamp_prev_step, n[0]-1) : 0;
-        double col = n[1] > 0 ? vector_get(g_stamp_prev_step, n[1]-1) : 0;
-        double emit = n[2] > 0 ? vector_get(g_stamp_prev_step, n[2]-1) : 0;
-        BjtTransport old = bjt_transport(p, is, vf, vr, sign * (base - emit), sign * (base - col), lim);
-        q0 = old.forward * old.factor;
+        BjtTransport old = bjt_transport(p, is, vf, vr, sign * volts_across(g_stamp_prev_step, nbe),
+                                         sign * volts_across(g_stamp_prev_step, nbc), lim);
+        held = old.forward * old.factor;
     }
-    double gbe = tf / dt * ((t.forward + is) / vf * t.factor + t.forward * t.dbe);
-    double gbc = tf / dt * t.forward * t.dbc;
-    double rhs = sign * (gbe * be + gbc * bc - tf / dt * (t.forward * t.factor - q0));
-    STAMP_CONDUCTANCE(n[0], n[2], gbe);
+    double rate = tf / (storage_theta(p) * dt);
+    double gbe = rate * ((t.forward + is) / vf * t.factor + t.forward * t.dbe);
+    double gbc = rate * t.forward * t.dbc;
+    double rhs = sign * (gbe * be + gbc * bc - rate * (t.forward * t.factor - held));
+    DeviceCharge *q = add_charge(p, A, b, 0, nbe, gbe, rhs);
+    if (q) {
+        q->c = n[1];
+        q->gx += gbc;
+    }
     /* Cross derivative dQbe/dVbc drives a B-to-E current, not a B-to-C capacitor. */
     for (int k = 0; k <= 2; k += 2) {
         if (n[k] <= 0) continue;
         double direction = k == 0 ? 1 : -1;
         if (n[0] > 0) matrix_add(A, n[k]-1, n[0]-1, direction * gbc);
         if (n[1] > 0) matrix_add(A, n[k]-1, n[1]-1, -direction * gbc);
-        vector_add(b, n[k]-1, direction * rhs);
     }
 }
 
@@ -5375,18 +5475,16 @@ static double junction_charge(double cj0, double vj, double m, double v, double 
 /* Newton linearization of I = (Q(v) - Q(previous))/dt. The derivative
    belongs in the conductance, not in place of the charge difference.
    'sign' maps the physical terminals to forward-positive junction bias. */
-static double stamp_depletion(Matrix *A, Vector *b, const int *n, double dt, double sign,
-                              double v, double cj0, double vj, double m) {
+static double stamp_depletion(Component *comp, Matrix *A, Vector *b, int k, const int *n, double dt,
+                              double sign, double v, double cj0, double vj, double m) {
     if (!(cj0 > 0)) return 0;
     if (!(vj > 0)) vj = 0.75;
     if (!(m >= 0 && m < 1)) m = 0.5;
     double cap;
     double q = junction_charge(cj0, vj, m, v, &cap);
     if (g_stamp_prev_step && dt > 0) {
-        double a = n[0] > 0 ? vector_get(g_stamp_prev_step, n[0]-1) : 0;
-        double k = n[1] > 0 ? vector_get(g_stamp_prev_step, n[1]-1) : 0;
-        double q0 = g_stamp_zero_junctions ? 0 : junction_charge(cj0, vj, m, sign * (a - k), NULL);
-        stamp_charge(A, b, n, dt, sign, v, cap, q - q0);
+        double prev = g_stamp_zero_junctions ? 0 : junction_charge(cj0, vj, m, sign * volts_across(g_stamp_prev_step, n), NULL);
+        stamp_charge(comp, A, b, k, n, dt, sign, v, cap, q, prev);
     }
     return cap;
 }
@@ -5421,6 +5519,8 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                      int *node_map, int num_nodes,
                      double time, Vector *prev_solution, double dt) {
     if (!comp || !A || !b || !node_map) return;
+    g_charges_met = 0;
+    if (!g_stamp_read_only) comp->charges = 0;
 
     // Get node indices
     int n[MAX_TERMINALS];
@@ -5750,12 +5850,12 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             STAMP_CONDUCTANCE(n[0], n[1], Gd);
             if (n[0] > 0) vector_add(b, n[0]-1, -Ieq);
             if (n[1] > 0) vector_add(b, n[1]-1, Ieq);
-            stamp_diffusion(A, b, n, comp->props.diode.tt, dt, 1, Vd, nVt, Is);
+            stamp_diffusion(comp, A, b, 0, n, comp->props.diode.tt, dt, 1, Vd, nVt, Is);
             if (comp->props.diode.vj > 0)
-                stamp_depletion(A, b, n, dt, 1, v1_raw - v2_raw, comp->props.diode.cjo,
+                stamp_depletion(comp, A, b, 0, n, dt, 1, v1_raw - v2_raw, comp->props.diode.cjo,
                                 comp->props.diode.vj, comp->props.diode.grading);
             else
-                stamp_junction_cap(comp, A, b, n, comp->props.diode.cjo, dt);
+                stamp_junction_cap(comp, A, b, 0, n, comp->props.diode.cjo, dt);
             break;
         }
 
@@ -5868,7 +5968,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                part that sits across a switching node, which is where it matters. An LED has no
                cjo of its own to read. */
             if (comp->type == COMP_SCHOTTKY)
-                stamp_junction_cap(comp, A, b, n, comp->props.schottky.cjo, dt);
+                stamp_junction_cap(comp, A, b, 0, n, comp->props.schottky.cjo, dt);
             break;
         }
 
@@ -6058,9 +6158,9 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                     int nbe[2] = { n[0], n[2] };
                     int nbc[2] = { n[0], n[1] };
                     stamp_forward_storage(A, b, n, comp, dt, sign, be, bc, Is, vf, vr, lim, t);
-                    stamp_diffusion(A, b, nbc, tr, dt, sign, bc, vr, Is);
-                    stamp_depletion(A, b, nbe, dt, sign, fmin(Vbe, Vbe_raw), cje, comp->props.bjt.vje, 0.33);
-                    stamp_depletion(A, b, nbc, dt, sign, fmin(Vbc, Vbc_raw), cjc, comp->props.bjt.vjc,
+                    stamp_diffusion(comp, A, b, 1, nbc, tr, dt, sign, bc, vr, Is);
+                    stamp_depletion(comp, A, b, 0, nbe, dt, sign, fmin(Vbe, Vbe_raw), cje, comp->props.bjt.vje, 0.33);
+                    stamp_depletion(comp, A, b, 1, nbc, dt, sign, fmin(Vbc, Vbc_raw), cjc, comp->props.bjt.vjc,
                                     comp->props.bjt.mjc > 0 ? comp->props.bjt.mjc : 0.33);
                 }
             }
@@ -6232,20 +6332,20 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 /* The drain junction is reverse biased at positive
                    normalized Vds, opposite the sign of gate bias. */
                 if (comp->props.mosfet.vds > 0 && comp->props.mosfet.cds0 > comp->props.mosfet.cds)
-                    stamp_terminal_charge(A, b, ds, dt, -sign, -Vds_terminal, comp->props.mosfet.cds,
+                    stamp_terminal_charge(comp, A, b, 2, ds, dt, -sign, -Vds_terminal, comp->props.mosfet.cds,
                                           comp->props.mosfet.cds0, comp->props.mosfet.vds);
                 else
-                    stamp_junction_cap(comp, A, b, ds, comp->props.mosfet.cds, dt);
+                    stamp_junction_cap(comp, A, b, 2, ds, comp->props.mosfet.cds, dt);
             }
             if (!ideal && !comp->props.mosfet.external_gate_caps && dt > 0) {
                 if (comp->props.mosfet.fixed_gate_caps) {
                     int gs[] = {n[0], n[2]}, gd[] = {n[0], n[1]};
-                    stamp_junction_cap(comp, A, b, gs, comp->props.mosfet.cgs, dt);
+                    stamp_junction_cap(comp, A, b, 0, gs, comp->props.mosfet.cgs, dt);
                     if (comp->props.mosfet.vgd > 0 && comp->props.mosfet.cgd0 > comp->props.mosfet.cgd)
-                        stamp_terminal_charge(A, b, gd, dt, sign, gate - Vds_terminal, comp->props.mosfet.cgd,
+                        stamp_terminal_charge(comp, A, b, 1, gd, dt, sign, gate - Vds_terminal, comp->props.mosfet.cgd,
                                               comp->props.mosfet.cgd0, comp->props.mosfet.vgd);
                     else
-                        stamp_junction_cap(comp, A, b, gd, comp->props.mosfet.cgd, dt);
+                        stamp_junction_cap(comp, A, b, 1, gd, comp->props.mosfet.cgd, dt);
                     break;
                 }
                 double cgso = comp->props.mosfet.cgso;
@@ -6256,8 +6356,8 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 const double epsilon_ox = 3.9 * 8.854e-12;  // F/m
                 double Cox = epsilon_ox / tox;  // F/m²
 
-                /* Backward Euler against the previous accepted step, the same companion the
-                   diode's junction capacitance uses, and for the same reason.
+                /* The same rule as the diode's junction capacitance, against accepted steps only,
+                   and for the same reason.
 
                    This was a trapezoidal companion carrying its own state on the component -
                    vgs_prev, i_cgs - and updating it inside the stamp. A stamp runs once per Newton
@@ -6271,9 +6371,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                    --dvdt-test is the check that can: it compares against C dv/dt worked out
                    outside the solver.
 
-                   Stateless, so there is nothing to advance and nothing to advance at the wrong
-                   time; and +Ieq on the gate, the way an ordinary capacitor and the crystal's
-                   holder capacitance are stamped. It was -Ieq here. */
+                   Now only an accepted step advances the state, see add_charge. */
                 if (g_stamp_prev_step) {
                     double pG = (n[0] > 0) ? vector_get(g_stamp_prev_step, n[0]-1) : 0;
                     double pD = (n[1] > 0) ? vector_get(g_stamp_prev_step, n[1]-1) : 0;
@@ -6284,18 +6382,9 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                                      Vth_adj, comp->props.mosfet.phi, &gs, &gd);
                     double Cgs = cgso * W + Cox * W * L * gs;
                     double Cgd = cgdo * W + Cox * W * L * gd;
-                    double G_cgs = Cgs / dt;
-                    double G_cgd = Cgd / dt;
-                    double I_cgs_eq = G_cgs * (pG - pS);
-                    double I_cgd_eq = G_cgd * (pG - pD);
-
-                    STAMP_CONDUCTANCE(n[0], n[2], G_cgs);
-                    if (n[0] > 0) vector_add(b, n[0]-1, I_cgs_eq);
-                    if (n[2] > 0) vector_add(b, n[2]-1, -I_cgs_eq);
-
-                    STAMP_CONDUCTANCE(n[0], n[1], G_cgd);
-                    if (n[0] > 0) vector_add(b, n[0]-1, I_cgd_eq);
-                    if (n[1] > 0) vector_add(b, n[1]-1, -I_cgd_eq);
+                    int gate_source[] = {n[0], n[2]}, gate_drain[] = {n[0], n[1]};
+                    stamp_junction_cap(comp, A, b, 0, gate_source, Cgs, dt);
+                    stamp_junction_cap(comp, A, b, 1, gate_drain, Cgd, dt);
                 }
             }
             break;
@@ -7199,11 +7288,11 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             if (n[0] > 0) vector_add(b, n[0]-1, -Ieq);
             if (n[1] > 0) vector_add(b, n[1]-1, Ieq);
             if (comp->type == COMP_VARACTOR) {
-                double cap = stamp_depletion(A, b, n, dt, 1, bias, comp->props.diode.cjo,
+                double cap = stamp_depletion(comp, A, b, 0, n, dt, 1, bias, comp->props.diode.cjo,
                                              comp->props.diode.vj, comp->props.diode.grading);
                 if (!g_stamp_read_only) comp->varactor_cap = cap;
             } else {
-                stamp_junction_cap(comp, A, b, n, comp->props.diode.cjo, dt);
+                stamp_junction_cap(comp, A, b, 0, n, comp->props.diode.cjo, dt);
             }
             break;
         }

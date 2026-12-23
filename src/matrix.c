@@ -163,9 +163,20 @@ static Pair pair(double hi, double lo) {
     return (Pair){ s, lo - (s - hi) };
 }
 
+/* What rounding dropped from p = a * b. Without an instruction for it, fma is a slow library call. */
+static double product_error(double a, double b, double p) {
+#ifdef FP_FAST_FMA
+    return fma(a, b, -p);
+#else
+    double s = 134217729.0 * a, t = 134217729.0 * b;       /* 2^27 + 1 splits a double in halves */
+    double ah = s - (s - a), al = a - ah, bh = t - (t - b), bl = b - bh;
+    return ((ah * bh - p) + ah * bl + al * bh) + al * bl;
+#endif
+}
+
 /* a - f * b */
 static Pair pair_less_product(Pair a, Pair f, Pair b) {
-    double p = f.hi * b.hi, e = fma(f.hi, b.hi, -p) + (f.hi * b.lo + f.lo * b.hi);
+    double p = f.hi * b.hi, e = product_error(f.hi, b.hi, p) + (f.hi * b.lo + f.lo * b.hi);
     double s = a.hi - p, part = s - a.hi;
     return pair(s, (a.hi - (s - part)) - (p + part) + (a.lo - e));
 }
@@ -256,13 +267,17 @@ Vector *linear_solve(Matrix *A, Vector *b) {
     int n = A->rows;
 
     // Create augmented matrix [A|b]
-    double *aug = malloc(n * (n + 1) * sizeof(double));
+    double *aug = malloc((size_t)(n + 1) * (n + 1) * sizeof(double));
     if (!aug) return NULL;
+    double *peak = aug + (size_t)n * (n + 1);       /* the largest entry of each column */
+    for (int j = 0; j < n; j++) peak[j] = 0;
 
     // Copy A and b into augmented matrix
     for (int i = 0; i < n; i++) {
         for (int j = 0; j < n; j++) {
-            aug[i * (n + 1) + j] = A->data[i * n + j];
+            double entry = A->data[i * n + j], size = fabs(entry);
+            aug[i * (n + 1) + j] = entry;
+            if (size > peak[j]) peak[j] = size;
         }
         aug[i * (n + 1) + n] = b->data[i];
     }
@@ -290,9 +305,8 @@ Vector *linear_solve(Matrix *A, Vector *b) {
             }
         }
 
-        double pivot = aug[col * (n + 1) + col], peak = 0;
-        for (int row = 0; row < n; row++) peak = fmax(peak, fabs(A->data[row * n + col]));
-        if (fabs(pivot) < PIVOT_CANCELLED * peak) {
+        double pivot = aug[col * (n + 1) + col];
+        if (fabs(pivot) < PIVOT_CANCELLED * peak[col]) {
             free(aug);
             A->extended = true;
             return linear_solve_extended(A, b);
@@ -321,8 +335,9 @@ Vector *linear_solve(Matrix *A, Vector *b) {
             continue;                       /* the column below is already zero */
         }
 
-        // Eliminate column
+        // Eliminate column. Most rows of a circuit have nothing in it.
         for (int row = col + 1; row < n; row++) {
+            if (aug[row * (n + 1) + col] == 0) continue;
             double factor = aug[row * (n + 1) + col] / pivot;
             for (int j = col; j <= n; j++) {
                 aug[row * (n + 1) + j] -= factor * aug[col * (n + 1) + j];

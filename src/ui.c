@@ -678,7 +678,7 @@ void ui_update(UIState *ui, Circuit *circuit, Simulation *sim) {
         sim->speed = (double)ui->speed_value;
 
         // Copy adaptive time-stepping status for UI display
-        ui->adaptive_enabled = sim->adaptive_enabled;
+        ui->adaptive_enabled = sim->adaptive_enabled && sim->circuit && sim->circuit->adaptive_asked;
         ui->adaptive_factor = sim->adaptive_factor;
         ui->step_rejections = sim->step_rejections;
         ui->error_estimate = sim->error_estimate;

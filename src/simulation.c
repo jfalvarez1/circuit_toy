@@ -115,6 +115,7 @@ static bool subcircuit_advance_storage(Component *blk, Vector *now, Vector *prev
 static void snapshot_companion_state(Component *comp) {
     if (!comp) return;
     comp->trap_i_solve = comp->trap_i_prev;
+    for (int k = 0; k < DEVICE_CHARGES; k++) comp->charge_solve[k] = comp->storage.rate[k][0];
     comp->cap_vc_solve = comp->cap_vc;
     comp->history_solve = comp->history;
     comp->latch_solve = comp->latch;
@@ -233,6 +234,13 @@ static bool solved_to_rounding(const Matrix *A, const Vector *b, const Vector *x
 
 // Forward declarations
 static void simulation_clamp_opamps(Circuit *circuit, Vector *solution, double dt);
+
+/* Nothing that came before counts any more. */
+static void forget_steps(Simulation *sim) {
+    if (sim->older_solution) vector_free(sim->older_solution);
+    sim->older_solution = NULL;
+    sim->smooth_steps = 0;
+}
 
 Simulation *simulation_create(Circuit *circuit) {
     Simulation *sim = calloc(1, sizeof(Simulation));
@@ -436,6 +444,7 @@ void simulation_free(Simulation *sim) {
         vector_free(sim->prev_solution);
     }
     if (sim->prev_step_solution) vector_free(sim->prev_step_solution);
+    forget_steps(sim);
     if (sim->last_linearization) vector_free(sim->last_linearization);
     if (sim->last_matrix) matrix_free(sim->last_matrix);
     for (int i = 0; i < sim->mcu_count; i++) sketch_free((Sketch *)sim->mcu[i].sketch);
@@ -497,11 +506,14 @@ void simulation_reset(Simulation *sim) {
     sim->iteration_count = 0;
     sim->converged = false;
     sim->unconverged_steps = 0;
+    sim->stuck = false;
 
     // Reset adaptive time-stepping state
+    forget_steps(sim);
     sim->last_step_dt = 0;
-    sim->restart_storage = sim->mid_sample = sim->settle_switches = false;
+    sim->restart_storage = sim->mid_sample = sim->settle_switches = sim->settle_corner = false;
     sim->switch_by = sim->events_from = sim->events = 0;
+    sim->last_event = -INFINITY;
     sim->before_last_dt = 0;
     sim->dt_actual = sim->time_step;
     sim->dt_target = sim->time_step;
@@ -546,7 +558,7 @@ void simulation_reset(Simulation *sim) {
             comp->cap_vc = comp->cap_vc_solve = 0.0;
             comp->history = comp->history_solve = (DeviceHistory){0};
             comp->tline_ic_prev[0] = comp->tline_ic_prev[1] = 0.0;
-            comp->sat_last_rail = comp->sat_flips = comp->slew_latch = 0;
+            comp->sat_last_rail = comp->sat_flips = comp->sat_left = comp->sat_left_at = comp->slew_latch = 0;
             comp->varactor_cap = 0;
             comp->mos_vds_lin = comp->mos_body_lin = comp->bjt_vbe_lin = comp->bjt_vbc_lin = 0.0;
             component_switch_move(comp, SWITCH_OFF);
@@ -854,6 +866,8 @@ static void stamp_neutral_plates(Circuit *c, Matrix *A) {
     }
 }
 
+static void reset_trial_limits(Component *c);
+
 bool simulation_dc_analysis(Simulation *sim) {
     if (!sim || !sim->circuit) {
         simulation_set_error(sim, "No circuit");
@@ -963,7 +977,14 @@ bool simulation_dc_analysis(Simulation *sim) {
         if (p->type == COMP_CAPACITOR && p->props.capacitor.neutral_plates) neutral_plates = true;
     }
 
+    for (int i = 0; i < circuit->num_components; i++) reset_trial_limits(circuit->components[i]);
+    component_solve_begin();
+    bool turns = false;
     for (int iter = 0; iter < dc_limit; iter++) {
+        if (component_iteration_begin() && !turns) {
+            turns = true;
+            dc_limit += MAX_ITERATIONS;
+        }
         Matrix *A = matrix_create(matrix_size, matrix_size);
         Vector *b = vector_create(matrix_size);
 
@@ -1070,7 +1091,7 @@ bool simulation_dc_analysis(Simulation *sim) {
            final corrections into a slowly shrinking sequence. Give a
            decreasing, already small correction one bounded extension.
            Require the same tolerance and limiter release as before. */
-        if (iter + 1 == MAX_ITERATIONS && dc_limit == MAX_ITERATIONS &&
+        if (iter + 1 == dc_limit && dc_limit <= 2 * MAX_ITERATIONS &&
             max_diff < 1e-4 && max_diff < previous_correction)
             dc_limit += MAX_ITERATIONS;
         previous_correction = max_diff;
@@ -1174,9 +1195,11 @@ bool simulation_dc_analysis(Simulation *sim) {
     sim->prev_solution = vector_clone(solution);
     if (sim->prev_step_solution) vector_free(sim->prev_step_solution);
     sim->prev_step_solution = NULL;
+    forget_steps(sim);
     sim->last_step_dt = 0;
-    sim->restart_storage = sim->mid_sample = sim->settle_switches = false;
+    sim->restart_storage = sim->mid_sample = sim->settle_switches = sim->settle_corner = false;
     sim->switch_by = sim->events_from = sim->events = 0;
+    sim->last_event = -INFINITY;
     sim->before_last_dt = 0;
 
     // Apply post-solve clamping as safety net
@@ -1328,7 +1351,7 @@ bool simulation_dc_analysis(Simulation *sim) {
 /* A limit chosen by Newton is local to one trial, including inside a
    block. A latched slew direction must not survive into recovery. */
 static void reset_trial_limits(Component *c) {
-    c->sat_last_rail = c->sat_flips = c->slew_latch = 0;
+    c->sat_last_rail = c->sat_flips = c->sat_left = c->sat_left_at = c->slew_latch = 0;
     if (c->type != COMP_SUBCIRCUIT) return;
     Component *parts = NULL;
     int count = component_subcircuit_instance(c, &parts);
@@ -1350,7 +1373,9 @@ static Vector *simulation_solve_step(Simulation *sim, double dt) {
 
     int limit = MAX_ITERATIONS;
     bool extended = false;      /* the last iteration needed extended precision */
+    component_solve_begin();
     for (int iter = 0; iter < limit; iter++) {
+        component_iteration_begin();
         Matrix *A = matrix_create(matrix_size, matrix_size);
         Vector *b = vector_create(matrix_size);
 
@@ -1484,32 +1509,57 @@ static const Component *forced_winding(const Circuit *c, int row) {
     return driven ? coil : NULL;
 }
 
-/* Compare a trial voltage with the line through the last two accepted
-   points. Scale the second divided difference to the proposed interval.
-   A steady ramp and a zero crossing need no special treatment. */
+/* What the last few accepted steps say about a trial one */
+typedef struct {
+    double dt, last, before;    /* lengths of the trial step and of the two before it */
+    bool smooth;                /* nothing has jumped over the last three points */
+} StepHistory;
+
+/* Some unknown's error over the trial step, in units of what is allowed. A line through the last two points
+   shows the error of a first-order method, and a parabola through the last three that of a second-order one.
+   The second is the smaller of the two, so it is held to a fifth of the scale. It grows with the cube of the
+   step where the first grows with the square, and the power makes the two alike for choosing the next step. */
+#define SUDDEN 20       /* times the error allowed, a tenth of the level at a node */
+static double step_error(const Simulation *sim, const StepHistory *h, double trial, int k, int minus, double scale) {
+    const Vector *back[3] = {sim->solution, sim->prev_step_solution, h->smooth ? sim->older_solution : NULL};
+    double v[4] = {trial};
+    for (int j = 0; j < 3; j++)
+        if (back[j]) v[j+1] = (k >= 0 ? back[j]->data[k] : 0) - (minus >= 0 ? back[j]->data[minus] : 0);
+    double ratio = h->dt / h->last;
+    if (ratio > 1e3) ratio = 0;      /* The last step was an instant, and its slope says nothing */
+    double line = fabs((v[0] - v[1]) - ratio * (v[1] - v[2])) * h->dt / (h->dt + h->last) / scale;
+    if (!h->smooth) return line;
+    double now = (v[0] - v[1]) / h->dt, then = (v[1] - v[2]) / h->last, first = (v[2] - v[3]) / h->before;
+    double bend = fabs((now - then) / (h->dt + h->last) - (then - first) / (h->last + h->before)) /
+                  (h->dt + h->last + h->before);
+    /* Both estimates spread a change over the steps before it. After much longer ones, a jump inside this
+       step looks like a gentle bend. So look at how far it is from where the curve was going, too. */
+    double sudden = bend * h->dt * (h->dt + h->last) * (h->dt + h->last + h->before) / (SUDDEN * scale);
+    if (sudden > 1) return fmax(sudden, line);
+    return line <= 1 ? line : fmin(line, pow(4. / 3 * bend * h->dt * h->dt * h->dt / (.2 * scale), 2. / 3));
+}
+
 static double simulation_estimate_error(const Simulation *sim, const Vector *trial, double dt) {
     if (!sim->prev_step_solution || !(sim->last_step_dt > 0)) return 0;
-    double worst = 0, ratio = dt / sim->last_step_dt;
-    if (ratio > 1e3) ratio = 0;      /* The last step was an instant, and its slope says nothing */
+    StepHistory h = {dt, sim->last_step_dt, sim->before_last_dt,
+                     sim->older_solution && sim->smooth_steps >= 2 && sim->before_last_dt > 0};
+    double worst = 0;
     for (int i = 0; i < sim->circuit->num_matrix_nodes; ++i) {
-        double a = sim->prev_step_solution->data[i], b = sim->solution->data[i], c = trial->data[i];
-        double scale = 1e-3 + 0.005 * fmax(fabs(b), fabs(c));
-        double err = fabs((c - b) - ratio * (b - a)) * dt / (dt + sim->last_step_dt);
-        if (err > scale) {
+        double b = sim->solution->data[i], c = trial->data[i];
+        double err = step_error(sim, &h, c, i, -1, 1e-3 + 0.005 * fmax(fabs(b), fabs(c)));
+        if (err > 1) {
             const Component *coil = forced_winding(sim->circuit, i);
             if (coil) {
                 int k = sim->circuit->num_matrix_nodes + coil->voltage_var_idx;
-                a = sim->prev_step_solution->data[k];
                 b = sim->solution->data[k];
                 c = trial->data[k];
                 double band = fmin(coil->props.inductor.i_coerc, coil->props.inductor.i_sat);
-                scale = .005 * (band + fmax(fabs(b), fabs(c)));
-                err = fabs((c-b) - ratio*(b-a)) * dt / (dt + sim->last_step_dt);
+                double scale = .005 * (band + fmax(fabs(b), fabs(c)));
                 /* Still resolve the narrowest feature of the loop. */
-                err = fmax(err, scale * fabs(c-b) / (.1 * band));
+                err = fmax(step_error(sim, &h, c, k, -1, scale), fabs(c-b) / (.1 * band));
             }
         }
-        worst = fmax(worst, err / scale);
+        worst = fmax(worst, err);
     }
     const Circuit *circuit = sim->circuit;
     for (int i = 0; i < circuit->num_components; ++i) {
@@ -1520,11 +1570,9 @@ static double simulation_estimate_error(const Simulation *sim, const Vector *tri
         if ((p->type == COMP_OPAMP || p->type == COMP_OPAMP_FLIPPED) &&
             !p->props.opamp.ideal && p->props.opamp.crossover_i > 0 && p->voltage_var_idx >= 0) {
             int k = circuit->num_matrix_nodes + p->voltage_var_idx;
-            double a = sim->prev_step_solution->data[k];
             double b = sim->solution->data[k], c = trial->data[k];
             double scale = p->props.opamp.crossover_i + fmin(fabs(b), fabs(c));
-            double err = fabs((c-b) - ratio*(b-a)) * dt / (dt + sim->last_step_dt);
-            worst = fmax(worst, fmax(err / (.005 * scale), fabs(c-b) / (.25 * scale)));
+            worst = fmax(worst, fmax(step_error(sim, &h, c, k, -1, .005 * scale), fabs(c-b) / (.25 * scale)));
         }
         /* A common-mode swing can hide a sharp change in Vbe or Vbc.
            Measure the intrinsic base and collector, behind any series
@@ -1539,14 +1587,10 @@ static double simulation_estimate_error(const Simulation *sim, const Vector *tri
         for (int j = 1; j <= 2; ++j) {
             if (p->node_ids[j] < 0) continue;
             int pin = j == 1 && inner && p->props.bjt.rc > 0 ? inner + 1 : circuit->node_map[p->node_ids[j]];
-            double a = (base > 0 ? sim->prev_step_solution->data[base-1] : 0) -
-                       (pin > 0 ? sim->prev_step_solution->data[pin-1] : 0);
             double b = (base > 0 ? sim->solution->data[base-1] : 0) -
                        (pin > 0 ? sim->solution->data[pin-1] : 0);
             double c = (base > 0 ? trial->data[base-1] : 0) - (pin > 0 ? trial->data[pin-1] : 0);
-            double scale = 5e-5 + 2e-4 * fmax(fabs(b), fabs(c));
-            double err = fabs((c-b) - ratio*(b-a)) * dt / (dt + sim->last_step_dt);
-            worst = fmax(worst, err / scale);
+            worst = fmax(worst, step_error(sim, &h, c, base - 1, pin - 1, 5e-5 + 2e-4 * fmax(fabs(b), fabs(c))));
         }
     }
     return worst;
@@ -1560,6 +1604,7 @@ static double adaptive_step_limit(const Simulation *sim, double limit) {
     double eps = fmax(1e-6 * MIN_INTERNAL_STEP, 16 * DBL_EPSILON * fabs(now));
     for (int i = 0; i < sim->circuit->num_components; ++i) {
         const Component *p = sim->circuit->components[i];
+        limit = fmin(limit, component_longest_step(sim->circuit->components[i], now));
         if (p->type == COMP_PULSE_SOURCE || p->type == COMP_PULSE_CURRENT) {
             double period = p->props.pulse_source.period;
             if (!(period > 0) || p->props.pulse_source.v_high == p->props.pulse_source.v_low) continue;
@@ -2080,8 +2125,19 @@ void simulation_set_history_span(Simulation *sim, double span_seconds) {
 
 static void clear_row(Matrix *A, Vector *b, int row) {
     if (row < 0 || row >= A->rows) return;
-    for (int j = 0; j < A->cols; j++) matrix_set(A, row, j, 0.0);
+    size_t start = (size_t)row * A->cols, size = (size_t)A->cols * sizeof(double);
+    memset(A->data + start, 0, size);
+    memset(A->low + start, 0, size);
     vector_set(b, row, 0.0);
+}
+
+/* The current that leaves a node into whatever is stamped on its row. */
+static double row_current(const Matrix *A, const Vector *b, const Vector *x, int row) {
+    const double *a = A->data + (size_t)row * A->cols;
+    double sum = -b->data[row];
+    for (int j = 0; j < A->cols; j++)
+        if (a[j] != 0.0) sum += a[j] * x->data[j];
+    return sum;
 }
 
 /* Only the resistive paths of a transistor or a diode make heat: the series
@@ -2115,9 +2171,7 @@ static void junction_read_heat(const Simulation *sim, Component *c, Matrix *A, V
         bool shared = false;
         for (int j = 0; j < k; j++) shared = shared || row[j] == row[k];
         if (shared) continue;
-        amps[k] = -vector_get(b, row[k]);
-        for (int j = 0; j < A->cols; j++)
-            amps[k] += matrix_get(A, row[k], j) * vector_get(sim->solution, j);
+        amps[k] = row_current(A, b, sim->solution, row[k]);
         heat += v[k] * amps[k];
         sum += amps[k];
     }
@@ -2243,11 +2297,7 @@ void simulation_compute_terminal_currents(Simulation *sim) {
                 if (idx2 == idx) { dup = 1; break; }
             }
             if (dup) continue;
-            double r = -vector_get(b, idx - 1);
-            for (int j = 0; j < M; j++) {
-                double a = matrix_get(A, idx - 1, j);
-                if (a != 0.0) r += a * vector_get(sim->solution, j);
-            }
+            double r = row_current(A, b, sim->solution, idx - 1);
             comp->terminal_current[t] = r;
             sum += r;
         }
@@ -2319,10 +2369,11 @@ static double event_width(const Simulation *sim) {
 }
 
 /* A part with no hysteresis that switches itself straight back would do so for ever. After 16 of those
-   in one sample, the rest of the sample is left to switch at the ends of its steps. A gate with a delay
-   cannot do that, so its switchings count for less. */
+   in one sample, the rest of the sample is one step, with the switching left to its end. A switching some
+   time after the last one, or by a gate with a delay, is not that and counts for less. */
 #define EVENTS_PER_SAMPLE 512
 #define PROMPT_EVENT 32
+#define PROMPT_WIDTHS 64
 /* Rounds for parts that switch each other to agree. The later ones move one part at a time, which is
    what settles two gates that hold each other. */
 #define SETTLE_ROUNDS 96
@@ -2387,7 +2438,20 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
     bool rest = sim->mid_sample && !sim->adaptive_enabled;
     double dt = rest ? remaining : sim->time_step;
     double whole = sim->adaptive_enabled ? remaining : dt;     /* what is left of this sample */
-    if (sim->adaptive_enabled) {
+    /* A signal far faster than the samples would take thousands of steps in each. Unless adaptive steps were
+       asked for, give up on it part of the way and say so. */
+    if (!sim->mid_sample) {
+        sim->sample_steps = 0;
+        if (sim->stuck) sim->dt_actual = sim->time_step;
+    }
+    /* Nor do shorter steps help a circuit that has no solution here, or parts that chase each other. */
+    bool lost = sim->mid_sample && (sim->stuck || sim->events >= EVENTS_PER_SAMPLE);
+    bool control = sim->adaptive_enabled && !lost &&
+                   (circuit->adaptive_asked || sim->sample_steps < EASY_INTERVAL_STEPS);
+    if (sim->adaptive_enabled && !control) {
+        if (!sim->stuck) ++sim->accuracy_limited_steps;
+        dt = remaining;
+    } else if (sim->adaptive_enabled) {
         double limit = adaptive_step_limit(sim, fmin(dt, sim->dt_actual));
         /* A DC solution constrains the explicit capacitor terminals but
            cannot resolve the first redistribution of stored PN charge. */
@@ -2403,27 +2467,28 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
         else if (remaining - dt < MIN_INTERNAL_STEP)
             dt = remaining >= 2 * MIN_INTERNAL_STEP ? remaining * .5 : remaining;
     }
-    /* End the step where a source turns a corner, or where a part is known to switch. Straight after a
-       part has switched, take an instant for the circuit to change over. The same at the start: a
+    /* End the step where a source turns a corner, or where a part is known to switch. Straight after
+       either, take an instant for the circuit to change over. The same at the start: a
        capacitor given a voltage carries a current just after t = 0 that no operating point knows. */
     double width = event_width(sim);
-    if (!(sim->time >= sim->events_from && sim->time < sim->events_from + sim->time_step)) {
+    if (!sim->mid_sample || !(sim->time >= sim->events_from && sim->time < sim->events_from + sim->time_step)) {
         sim->events_from = sim->time;
         sim->events = 0;
     }
     bool place = split && sim->time_step > 16 * width;
     bool starting = !sim->integration_steps && !circuit->resolve_startup && !circuit->zero_junctions;
-    bool settle = place && (sim->settle_switches || starting);
+    bool settle = place && (sim->settle_switches || sim->settle_corner || starting);
     bool locate = place && sim->events < EVENTS_PER_SAMPLE;
     bool cut = false, instant = false;
+    double corner = INFINITY;
     if (place) {
-        double stop = INFINITY;
         for (int i = 0; i < circuit->num_components; i++)
-            stop = fmin(stop, component_next_edge(circuit->components[i], sim->time, sim->time_step, width));
+            corner = fmin(corner, component_next_edge(circuit->components[i], sim->time, sim->time_step, width));
+        double stop = corner;
         for (int i = 0; locate && i < circuit->num_components; i++)
             stop = fmin(stop, component_switch_due(circuit->components[i]));
         if (locate && sim->switch_by > sim->time + .1 * width) stop = fmin(stop, sim->switch_by);
-        stop = settle ? fmin(stop - sim->time, width) : stop - sim->time;
+        stop = settle ? fmin(stop - sim->time, sim->settle_corner ? 2 * width : width) : stop - sim->time;
         if (stop < dt) {
             dt = whole - stop < MIN_INTERNAL_STEP ? whole : fmax(stop, MIN_INTERNAL_STEP);
             cut = true;
@@ -2435,11 +2500,14 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
     bool switching = false;     /* a part switches at the end of this step */
     double last_dt = sim->prev_step_solution ? sim->last_step_dt : 0;
     double begun = 0;           /* the dt the integration rules were chosen for */
+    double cut_dt = 0, cut_miss = 0;    /* the last trial that went past a switching, and by how much */
     int jumps = 0;
+    bool damped = false;        /* the whole circuit is */
     for (;;) {
         if (begun != dt) {
             for (int i = 0; i < circuit->num_components; i++)
-                component_storage_begin(circuit->components[i], dt, last_dt, sim->restart_storage || settle);
+                component_storage_begin(circuit->components[i], dt, last_dt,
+                                        sim->restart_storage || settle || damped);
             move_switches(sim, SWITCH_RESTORE);
             begun = dt;
             jumps = rounds = 0;
@@ -2453,7 +2521,8 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
         g_stamp_zero_junctions = false;
         /* The parts that switch were held as they were. If one should have switched, bring the end of
            the step back to that moment, accept it, and switch the part there. The estimate assumes a
-           straight line, so a second look that is still far out cuts harder. */
+           straight line. How far it moved from one trial to the next shows the way to where it stops
+           moving. A look that is still far out after that cuts harder. */
         double first = 1;
         switching = false;
         bool usable = trial_solution && (sim->converged || !sim->adaptive_enabled);
@@ -2463,7 +2532,13 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
             if (locate && !settle) {
                 if (dt * (1 - first) > width) {
                     sim->switch_by = sim->time + dt;
-                    dt = fmax(width, dt * first * (tries++ && first < .75 ? .125 : 1) + .5 * width);
+                    double miss = dt * (1 - first), aim = dt - miss;
+                    if (tries && cut_miss > miss)
+                        aim = fmax(.125 * aim, dt - miss * (cut_dt - dt) / (cut_miss - miss));
+                    if (tries++ > 2 && first < .75) aim = fmin(aim, .125 * dt * first);
+                    cut_dt = dt;
+                    cut_miss = miss;
+                    dt = fmax(width, fmin(aim, dt - miss) + .5 * width);
                     cut = true;
                     vector_free(trial_solution);
                     continue;
@@ -2473,17 +2548,16 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
                 /* No time passes here, or not enough to divide. Switch and solve the same step again. */
                 /* Logic with no operating point, a ring of inverters say, starts with everything settled
                    but the last gate. Its delay begins here. */
-                bool lost = starting && !sim->dc_converged && rounds + 1 < SETTLE_ROUNDS;
+                bool astable = starting && !sim->dc_converged && rounds + 1 < SETTLE_ROUNDS;
                 throw_switches(sim, trial_solution, rounds++ >= SETTLE_TOGETHER,
-                               lost ? -1 : settle ? sim->time : sim->time + dt);
+                               astable ? -1 : settle ? sim->time : sim->time + dt);
                 jumps = 0;
                 vector_free(trial_solution);
                 continue;
             } else sim->events = EVENTS_PER_SAMPLE;     /* they chase each other: one round a step */
         }
-        /* Close in on a jump first, so that little is lost by not knowing where in the step it was.
-           Then the parts that would swing take the step again, damped. That can uncover another, but
-           never undoes one, so a few rounds settle it. */
+        /* Close in on a jump, so that little is lost by not knowing where in the step it was. If it would
+           swing, take that step damped. */
         if (trial_solution && sim->converged && jumps < 4) {
             int jumped = 0;
             for (int i = 0; i < circuit->num_components; i++)
@@ -2493,22 +2567,32 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
             bool narrow = split && dt > sim->time_step / 8 && dt >= 8 * MIN_INTERNAL_STEP;
             /* With one step a sample, only for a jump that no coarsely drawn waveform could be. */
             bool closer = narrow && (jumped & (sim->adaptive_enabled ? STORAGE_WAS_SMOOTH : STORAGE_LOUD));
-            if (closer || (jumped && damp_jumps(sim))) {
+            bool rings = jumped && !damped && damp_jumps(sim);
+            if (closer || rings) {
                 vector_free(trial_solution);
                 jumps++;
-                if (closer || (narrow && (jumped & STORAGE_WAS_SMOOTH))) dt /= 8;
+                if (closer || narrow) dt /= 8;
+                if (rings && split) {
+                    damped = true;
+                    begun = 0;
+                }
                 continue;
             }
         }
-        double error = sim->adaptive_enabled && trial_solution && !instant ?
-                       simulation_estimate_error(sim, trial_solution, dt) : 0;
+        double error = control && trial_solution && !instant ? simulation_estimate_error(sim, trial_solution, dt) : 0;
+        /* What still jumps in a step this short jumps in any. Take it, and go on from the other side. */
+        bool leapt = place && error > 1 && dt <= 2 * width;
+        if (leapt) {
+            instant = true;
+            error = 0;
+        }
         sim->error_estimate = error;
         bool unstable = !trial_solution || !sim->converged;
-        if (sim->adaptive_enabled && (unstable || error > 1) &&
-            dt >= 2 * MIN_INTERNAL_STEP && retries < 16) {
+        if (control && (unstable || error > 1) && dt >= 2 * MIN_INTERNAL_STEP && retries < (sim->stuck ? 3 : 16)) {
             if (trial_solution) vector_free(trial_solution);
             double shrink = unstable ? .5 : fmax(.2, .8 / sqrt(error));
             dt = fmax(MIN_INTERNAL_STEP, fmin(remaining - MIN_INTERNAL_STEP, dt * shrink));
+            if (place && !unstable && dt < width) dt = width;     /* short enough to call it a jump */
             retries++;
             sim->step_rejections++;
             sim->total_step_rejections++;
@@ -2520,6 +2604,7 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
         }
         if (sim->adaptive_enabled) {
             if (error > 1) ++sim->accuracy_limited_steps;
+            ++sim->sample_steps;
             double growth = error < .01 ? 2.0 : CLAMP(.9 / sqrt(error), .5, 2.0);
             double proposal = dt * growth;
             /* A short last step just to meet the output clock is not
@@ -2537,11 +2622,17 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
             return false;
         }
 
-        if (!sim->converged) sim->unconverged_steps++;
+        sim->stuck = !sim->converged;
+        if (sim->stuck) sim->unconverged_steps++;
         // Accept the step; keep the old solution as the previous-step state
-        if (sim->prev_step_solution) vector_free(sim->prev_step_solution);
+        if (sim->older_solution) vector_free(sim->older_solution);
+        sim->older_solution = sim->prev_step_solution;
         sim->prev_step_solution = sim->solution;
         sim->solution = trial_solution;
+        /* A slope from before a corner or a jump says nothing about the step after it. */
+        bool turned = place && sim->time + dt >= corner - .1 * width;
+        bool jumped = !place || settle || jumps || sim->restart_storage || turned || leapt || sim->stuck;
+        sim->smooth_steps = jumped ? 0 : sim->smooth_steps + 1;
 
         /* A circuit that makes its own frequency gets its step from the display until it has run
            long enough to be measured - about twenty samples a cycle, which draws a waveform
@@ -2736,9 +2827,16 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
         for (int i = 0; i < circuit->num_components; i++)
             followed |= component_switch_follow(circuit->components[i], sim->time + dt, width);
         if (switching) throw_switches(sim, sim->solution, false, sim->time + dt);
-        sim->events += switching ? PROMPT_EVENT : followed;
+        if (switching) {
+            double end = sim->time + dt;
+            /* With one step a sample there is no error control to follow what comes between, so 16 will do. */
+            bool prompt = !sim->adaptive_enabled || end - sim->last_event < PROMPT_WIDTHS * width;
+            sim->events += prompt ? PROMPT_EVENT : 1;
+            sim->last_event = end;
+        } else sim->events += followed;
         switching |= followed;
         sim->settle_switches = switching;
+        sim->settle_corner = (turned && !instant) || leapt;
         sim->restart_storage = switched || switching;
 
         /* Delay line: record what each end launched into the cable this step. The far end

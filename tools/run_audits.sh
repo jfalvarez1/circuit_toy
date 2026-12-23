@@ -34,7 +34,7 @@ if [ "$JOBS" -le 0 ]; then
     JOBS=$((JOBS > 2 ? JOBS - 1 : 2))
 fi
 
-SMOKE_MODES="--probe-test --probe-audit --label-test --span-test --osc-test --dvdt-test --state-test --meas-test --fft-test --dcm-test --iv-test --conv-test --stress-test --mc-test --bode-test --sign-test --load-test --scope-test --class-test --restamp-test
+SMOKE_MODES="--probe-test --probe-audit --label-test --span-test --osc-test --dvdt-test --state-test --meas-test --fft-test --dcm-test --iv-test --conv-test --mc-test --bode-test --sign-test --load-test --scope-test --restamp-test
 --flow-test --pair-test --ic-test --sketch-test --mcu-test --direction-test --thermal-test --battery-test --gallery-test --switch-test --part-test --op-test --sub-test --spice-test --xtal-test --view-test
 --conn-test --file-test --parts-file-test --undo-test --session-test --ee-test --dpdt-test --residual-test --pin-test --text-test --wire-test --bias-test --netlist-test --line-test --std-test --burn-test --knob-test --geom-test --param-test --sweep-check
 --tesla-test"
@@ -42,10 +42,10 @@ APP_MODES="--layout-test --symbol-test --autoset-test --place-test --trig-test -
 # ...and one app suite is long enough to shard as well: --bounce-test renders sixty frames of
 # every template through the real scope.
 APP_SHARDED="bounce-test:4"
-# The battery cannot finish faster than its longest single suite, and two of them are most of it:
-# demo-test is two thirds on its own, and the plain load-and-run is the next. Both walk every
-# template independently, so they run as shards - quarters of the template list, one process each.
-SHARDED="demo-test:4 default:2"
+# The battery cannot finish faster than its longest single suite, and four of them are most of it:
+# demo-test, the plain load-and-run, stress-test and class-test. All walk every template
+# independently, so they run as shards - parts of the template list, one process each.
+SHARDED="demo-test:4 default:2 stress-test:4 class-test:2"
 
 # Every suite that exists has to be in one of the lists above. --scope-test was in none of them,
 # and so nobody ran it: its expectation still said MIN_TIME_STEP was 1 ns long after the floor

@@ -39,6 +39,7 @@ typedef struct {
 #define MAX_FREQ_POINTS 1000
 
 #define MAX_INTERVAL_STEPS 4096  // Bound the work for one requested sample
+#define EASY_INTERVAL_STEPS 400  // The same where nobody asked for adaptive steps. The rest goes in one step
 
 // Simulation engine
 typedef struct Simulation {
@@ -59,9 +60,13 @@ typedef struct Simulation {
     bool restart_storage;           // A thyristor has just switched, see component_storage_begin
     bool mid_sample;                // The last accepted step stopped short of the sample it was asked for
     bool settle_switches;           // A part switched at the end of the last step, so the next one is an instant
+    bool settle_corner;             // A source turned a corner there, which changes currents just as suddenly
     double switch_by;               // A trial step has shown that some part switches before this time
     double events_from;             // Switchings are placed exactly up to a number per sample, counted from here
     int events;
+    double last_event;
+    int sample_steps;               // Steps accepted so far in this sample
+    bool stuck;                     // The last step was accepted without converging
     bool step_has_currents;         // Thermal update already recovered the accepted terminal currents
     double error_estimate;          // Estimated local truncation error
     int step_rejections;            // Number of rejected steps (for UI)
@@ -75,6 +80,8 @@ typedef struct Simulation {
     Vector *solution;
     Vector *prev_solution;
     Vector *prev_step_solution;     // Converged solution of the previous accepted time step
+    Vector *older_solution;         // The one before that
+    int smooth_steps;               // Accepted steps since anything jumped
     Vector *last_linearization;     // Newton iterate the final linear solve was linearized at
     Matrix *last_matrix;            // The matrix of that solve
     int solution_size;

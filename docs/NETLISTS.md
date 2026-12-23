@@ -19,8 +19,8 @@ A file with a `.scope` line opens paused after the capture. Press **Run** to con
 | Line or switch | Effect |
 |---|---|
 | `.scope 10u steps=100000 collector` | Captures 10 µs of the node `collector` at 100 ps per sample. Use 400 to 100,000 steps. Without a count it starts at 16,000 and can increase to resolve short pulse edges |
-| `.option adaptive` | Takes smaller internal steps at edges and where the waveform bends. On by default for netlists with `PULSE` or `PWL` and a reactive or semiconductor part |
-| `.option fixed_step` | Takes exactly one step per sample, even across an edge |
+| `.option adaptive` | Stops with an error if one sample needs more than 4096 internal steps. By default, the solver takes the rest of a sample in one step after 400 and reports it |
+| `.option fixed_step` | Turns error control off and takes exactly one step per sample, even across an edge |
 | `.option trapezoidal` | Keeps capacitors and inductors on the trapezoidal rule through jumps too, so currents may ring after an edge |
 | `.option zero_inductors` | Starts an LC circuit from zero inductor current |
 | `.option electrical_only` | Turns off self-heating and hides the heat columns |
@@ -161,10 +161,11 @@ Add `--temp 50` to any trace to start at 50 °C, or `--no-ac-preview` after the 
 - `--state-out` reports `integration_steps`, `step_retries` and `accuracy_limited_steps`. A paused capture also reports each probe's `step_min` and `step_max` over all accepted steps.
 - A paused capture keeps every sample for measurements, Autoset and triggering. On long traces the drawing keeps each channel's highs and lows aligned in time.
 - Rise and fall times use the first complete 10–90% or 90–10% transition. The frequency readout can ignore one long startup gap if at least four later periods agree.
-- Capacitors, inductors and transmission lines use the trapezoidal rule. It adds no damping of its own, so a high-Q tank rings as long as it should, and halving the step cuts the error to a quarter.
-- After an edge, that rule can make a current swing either side of the right value. The solver works out which parts would do so, and only those take one damped step.
-- Without `.option adaptive`, a sample is one step unless a voltage or current jumps inside it. Then the solver closes in on the jump with shorter steps.
-- Logic gates, driven switches and the 555 change state at the moment their input crosses its level, to within 1/100,000 of a sample. Steps also end where a pulse, square, triangle, sawtooth or PWL source turns a corner. This stops after 16 switchings in one sample, or 512 for gates with a delay, and does not happen with `.option fixed_step`. Parts then switch at the end of a step.
+- Every step is checked against the bend in each node voltage. Where the error would be too large, the solver goes back and takes a shorter step.
+- No step is longer than a twelfth of any source's cycle, so a signal that repeats once per sample does not look like a steady level.
+- Capacitors, inductors, transmission lines and the charge stored inside semiconductors all use the trapezoidal rule. It adds no damping of its own, so a high-Q tank rings as long as it should, and halving the step cuts the error to a quarter. Because they share one rule, a node that only charge can reach keeps its charge.
+- After a jump, that rule can make a current swing either side of the right value. The solver works out when that would happen and takes one short, damped step instead. With `.option fixed_step`, only the parts that would swing are damped.
+- Logic gates, driven switches and the 555 change state at the moment their input crosses its level, to within 1/100,000 of a sample. Steps also end where a pulse, square, triangle, sawtooth or PWL source turns a corner. In one sample this stops after 512 switchings, or after 16 that follow straight on from each other. It does not happen with `.option fixed_step`. Parts then switch at the end of a step.
 - RLC and bipolar oscillators started with `.option zero_inductors` turn on `.option trapezoidal`. Real op-amps use that rule for their dominant pole when the step resolves the response and the output is within its slew and rail limits.
 
 ## Vendor subcircuits

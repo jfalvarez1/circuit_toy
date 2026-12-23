@@ -523,8 +523,10 @@ def analysis_tests(exe, path):
         power = trace(short, "60", str(count), "heat(X1)")
         cooling = 1/100 + .051*.002 + 15*.0254448*.00345
         rise = .432672/cooling * (1 - math.exp(-60*cooling/.1))
+        # The first reading averages one sample, in which the die already warms a little.
+        warming = .0254448*.00345*.432672/.1*60/(count*40)
         check(f"LM741 sustained short {sign} at {count*40} steps",
-              abs(sign*current[0] - .0254448) < 1e-6 and
+              -1e-7 < .0254448 - sign*current[0] < warming + 1e-7 and
               abs(sign*current[-1] - .0254448*(1-.00345*rise)) < 1e-5 and
               abs(junction[-1] - (25 + rise)) < .03 and
               abs(power[-1] - (.051*(1-.002*rise) + 15*abs(current[-1]))) < 1e-5)
@@ -664,13 +666,13 @@ def analysis_tests(exe, path):
               abs(y[999] - sign*1.8) < .003 and abs(y[-1] - sign*12.15) < .0001)
 
     for kind, sign in [("NMOS", 1), ("PMOS", -1)]:
-        bias = (f"Vd d 0 PWL(0 0 4n 0 12n {sign*8} 16n {sign*8} 24n 0)\nVg g 0 0\n"
-                f"M1 d g 0 {kind} CGS=800p CGD=40p CGD0=400p VGD=2\n")
-        ig = trace(bias, "40e-9", "50", "ig(M1)")
-        # Integral from 0 to 8 V = 8*(40+360/5) pC. Returning to
-        # zero bias must release exactly the charge that went in.
-        check(f"{kind} nonlinear Miller charge", len(ig) == 2000 and
-              abs(sum(ig[:750])*20e-12 + sign*896e-12) < 1e-15 and abs(sum(ig)*20e-12) < 1e-15)
+        bias = (f"Vd d 0 PWL(0 0 4n 0 12n {sign*8} 16n {sign*8} 24n 0)\nCq q 0 1u\n"
+                f"M1 d q 0 {kind} CGS=800p CGD=40p CGD0=400p VGD=2\n")
+        # 1 uF from the gate to ground reads the charge that came through. From 0 to
+        # 8 V that is 8*(40+360/5) pC, and all of it must go back.
+        q = trace(bias, "40e-9", "50", "q")
+        check(f"{kind} nonlinear Miller charge", len(q) == 2000 and
+              math.isclose(q[749] * 1.0008e-6, sign*896e-12, rel_tol=2e-4) and abs(q[-1]) < 1e-8)
 
     # Start at either rail. At 5 us, one microsecond of 0.5 V/us
     # slewing remains after the 2 us overload hold. Include output load.
@@ -835,10 +837,10 @@ def analysis_tests(exe, path):
         _, co, _, _ = fet_caps(model, sign)
         check(f"{kind} output charge AC slope", abs(co - (30+150/13.5**2)) < .001)
         drain = (f"Vd d 0 PWL(0 0 4n 0 12n {sign*8} 16n {sign*8} 24n 0)\n"
-                 f"M1 d 0 0 {model}\n")
-        current = trace(drain, "40e-9", "50", "i(Vd)")
-        check(f"{kind} output charge", len(current) == 2000 and
-              abs(sum(current[:750])*20e-12 + sign*480e-12) < 1e-15 and abs(sum(current)*20e-12) < 1e-15)
+                 f"M1 d q q {model}\nCq q 0 1u\n")
+        q = trace(drain, "40e-9", "50", "q")
+        check(f"{kind} output charge", len(q) == 2000 and
+              math.isclose(q[749] * 1e-6, sign*480e-12, rel_tol=2e-4) and abs(q[-1]) < 1e-8)
     # The low-resistance switch aliases have no specified gate area.
     for kind, sign in [("POWER_NMOS", 1), ("POWER_PMOS", -1)]:
         cap = fet_caps(kind, sign)
@@ -899,18 +901,22 @@ def analysis_tests(exe, path):
                                            for line in text.splitlines()))
 
     # A complete reverse-bias excursion must recover the charge stored
-    # on the way up. Integrate the measured source current independently.
+    # on the way up. 1 uF in the other lead reads it. Then 100 pF on the way in
+    # leaves a node with only charge on it, which ten cycles must not shift.
     for name, part, c0, vj, m, swing in [
-            ("varactor", "D1 0 p VARACTOR", 50e-12, .75, .5, 6),
-            ("custom", "D1 0 p VARACTOR CJO=27p M=.33 VJ=1", 27e-12, 1, .33, 9),
-            ("NPN", "Q1 p 0 0 2N3904", 3.61e-12, .75, .283, 5),
-            ("PNP", "Q1 p 0 0 2N3906", 9.3e-12, .75, .538, -5)]:
-        deck = f"V1 p 0 PULSE(0 {swing} 10n 10n 10n 50n 200n)\n{part}\n"
-        amps = trace(deck, "100e-9", "50", "i(V1)")
+            ("varactor", "D1 q p VARACTOR", 50e-12, .75, .5, 6),
+            ("custom", "D1 q p VARACTOR CJO=27p M=.33 VJ=1", 27e-12, 1, .33, 9),
+            ("NPN", "Q1 p q q 2N3904", 3.61e-12, .75, .283, 5),
+            ("PNP", "Q1 p q q 2N3906", 9.3e-12, .75, .538, -5)]:
+        read = trace(f"V1 p 0 PULSE(0 {swing} 10n 10n 10n 50n 200n)\n{part}\nCq q 0 1u\n", "100e-9", "50", "q")
         q = c0*vj*((1+abs(swing)/vj)**(1-m)-1)/(1-m)
-        check(f"{name} stored charge", len(amps) == 2000 and
-              math.isclose(sum(amps[:1000])*50e-12, -math.copysign(q, swing), rel_tol=.0001))
-        check(f"{name} charge returned", len(amps) == 2000 and abs(sum(amps)*50e-12) < .0001*q)
+        check(f"{name} stored charge", len(read) == 2000 and
+              math.isclose(read[999]*1e-6, math.copysign(q, swing), rel_tol=2e-4))
+        check(f"{name} charge returned", len(read) == 2000 and abs(read[-1]*1e-6) < .0001*q)
+        node = trace(f"V1 a 0 PULSE(0 {swing} 10n 10n 10n 30n 100n)\nC1 a p 100p\n"
+                     f"{part.replace('q', '0')}\n", "1e-6", "50", "p")
+        check(f"{name} keeps a floating node's charge", len(node) == 2000 and
+              all(abs(node[k]) < 1e-5 and abs(node[k-100] - node[79]) < 1e-5 for k in range(379, 2000, 200)))
 
     # With the body tied to the source, both full accumulation and
     # strong inversion at zero Vds charge the full oxide area. I = C*dV/dt.
@@ -928,10 +934,10 @@ def analysis_tests(exe, path):
         charge = 3.9*8.854e-12*1e-3*1e-6/10e-9 * (3 - .65/4)
         for edge in ("10p", "10n"):
             gate = (f"Vg g 0 PULSE({-sign} {2*sign} 2n {edge} {edge} 20n 100n)\n"
-                    f"M1 0 g 0 {model} W=1m L=1u VTO=.7 CGSO=0 CGDO=0\n")
-            current = trace(gate, "40e-9", "50", "i(Vg)")
-            check(f"{model} threshold sweep {edge}", len(current) == 2000 and
-                  math.isclose(sum(current[:900])*20e-12, -sign*charge, rel_tol=.0001))
+                    f"M1 q g q {model} W=1m L=1u VTO=.7 CGSO=0 CGDO=0\nCq q 0 1u\n")
+            q = trace(gate, "40e-9", "50", "q")
+            check(f"{model} threshold sweep {edge}", len(q) == 2000 and
+                  math.isclose(q[899]*1e-6, sign*charge, rel_tol=2e-4))
 
     # A unity follower below the slew limit has 10-90% rise time ln(9)/(2*pi*GBW).
     follower = ("V1 in 0 PULSE(0 10m 1u 1n 1n 50u 100u)\n"
@@ -1217,8 +1223,8 @@ def analysis_tests(exe, path):
     y = trace(relay, ".003", "400", "c")
     check("BJT flyback", 0 <= min(y) < .15 and 12.5 < max(y) < 13)
 
-    def sweep(source, duration, count):
-        output = run(source, "trace-dense", str(duration), str(count))
+    def sweep(source, duration, count, mode="trace-dense"):
+        output = run(source, mode, str(duration), str(count))
         if "time (s)" not in output or "skipped" in output:
             return None
         lines = output.split("time (s)")[1].split("\n\n")[0].splitlines()
@@ -1441,6 +1447,93 @@ def analysis_tests(exe, path):
             "a0": 0, "a1": 5, "dac": 2.5, "s3": 0, "s4": 5, "z": 0, "zn": 3.3}
     check("selectors, adders and converters", y is not None and
           all(abs(v - want[node]) < 1e-6 for node in want for v in y[node]))
+    # Charge stored inside a device, against the same circuit worked out here. w = 2 pi 100k.
+    def follows(deck, node, slope, start, tol):
+        y = sweep(deck, 2e-5, 50)
+        if y is None:
+            return False
+        w, at, v, worst = 2e5 * math.pi, 0, start, 0
+        for t, got in zip(y["time"], y[node]):
+            h = (t - at) / 20
+            for _ in range(20):
+                a = slope(math.sin(w * at), v)
+                b = slope(math.sin(w * (at + h/2)), v + h/2 * a)
+                c = slope(math.sin(w * (at + h/2)), v + h/2 * b)
+                v += h/6 * (a + 2*b + 2*c + slope(math.sin(w * (at + h)), v + h * c))
+                at += h
+            worst = max(worst, abs(got - v))
+        return worst < tol
+    check("gate charge follows a sine", follows(
+        "Vs in 0 SIN(0 5 100k)\nR1 in g 1k\nM1 0 g 0 NMOS CGS=1n CGD=1f VTO=100\n", "g",
+        lambda s, v: (5 * s - v) * 1e6, 0, 1e-3))
+    check("junction charge follows a sine", follows(
+        "Vs in 0 SIN(6 5 100k)\nR1 in k 1k\nD1 0 k DIODE IS=1e-18 CJO=1n VJ=0.75 M=0.5 TT=0\n", "k",
+        lambda s, v: (6 + 5 * s - v) * 1e6 * math.sqrt(1 + v / .75), 6, 2e-3))
+    # The carriers in a forward junction are worth TT times its current, and keep it on until reverse
+    # current has carried them away. Integrating q' = i - q/TT by hand gives 0.567 us here.
+    y = sweep("I1 0 a DC 5m\nVs s 0 PULSE(0 -10 1u 1n 1n 20u 40u)\nR1 s a 1k\n"
+              "D1 a 0 DIODE IS=1e-14 N=1 CJO=1p TT=1u\n", 4e-6, 200)
+    if y is not None:
+        off = next((t for t, v in zip(y["time"], y["a"]) if t > 1e-6 and v < 0), 0) - 1e-6
+    check("stored carriers hold a diode on", y is not None and abs(off - .5673e-6) < 1e-9)
+    # Nobody asked for adaptive steps here. A carrier faster than the samples still comes out right, and
+    # one far too fast for them gives way instead of stopping the run.
+    y = sweep("V1 in 0 SIN(0 1 3.3MEG)\nR1 in a 1k\nC1 a 0 48.2288p\n", 1e-3, 5)
+    check("a signal between the samples is followed", y is not None and
+          max(y["a"]) > .69 and max(abs(v - math.sqrt(.5)*math.sin(6.6e6*math.pi*t - math.pi/4))
+                                   for t, v in zip(y["time"], y["a"]) if t > 2e-6) < 1e-3)
+    # Two samples a cycle: the source is at zero every time anyone looks.
+    y = sweep("V1 in 0 SIN(0 1 1MEG)\nR1 in a 1k\nC1 a 0 1n\n", 1e-3, 25)
+    w = 2*math.pi
+    check("a signal in step with the samples is followed", y is not None and
+          max(abs(v - (math.sin(w*t*1e6) - w*math.cos(w*t*1e6))/(1 + w*w))
+              for t, v in zip(y["time"], y["a"]) if t > 2e-5) < 1e-3)
+    log = run("V1 in 0 SIN(0 1 1G)\nR1 in a 1k\nC1 a 0 1p\n", "trace-dense", "1e-4", "1")
+    check("a signal too fast to follow is reported",
+          "FAILED" not in log and re.search(r"[1-9]\d* accuracy-limited", log) is not None)
+    # Error control is on by default and reports itself. A fixed step does not have it.
+    rc = "V1 in 0 SIN(0 1 1k)\nR1 in a 1k\nC1 a 0 100n\n"
+    check("error control is the default", "Adaptive:" in run(rc, "trace-dense", "2e-3", "5") and
+          "Adaptive:" not in run(".option fixed_step\n" + rc, "trace-dense", "2e-3", "5"))
+    # A comparator with feedback to its + input meets its balance point exactly. It has to flip there.
+    y = sweep(".option adaptive\nV1 in 0 SIN(2.5 1.5 1k)\nX1 p in out OPAMP_5V\nR1 out p 40k\nR2 p r 10k\n"
+              "V2 r 0 DC 2.5\nC1 out 0 1p\n", 1e-3, 50, "trace-steps")
+    if y is not None:
+        flips = [t for t, a, b in zip(y["time"][1:], y["out"], y["out"][1:]) if (a - 2.5)*(b - 2.5) < 0]
+        # It needs 50 uV, 5 V over a gain of 100,000, to hold the upper rail.
+        level = [math.asin((.5 - 5e-5)/1.5)/(2e3*math.pi), .5e-3 + math.asin(.5/1.5)/(2e3*math.pi)]
+    check("a comparator flips at its threshold", y is not None and len(flips) == 2 and
+          all(abs(a - b) < 1e-9 for a, b in zip(flips, level)))
+    # The same with ripple on the input and fine samples. A flip straight after much longer steps must not
+    # pass for a slow change.
+    y = sweep("V1 in 0 SIN(2.5 1.5 1k)\nV2 n 0 SIN(0 100m 50k)\nE1 x in n 0 1\nX1 p x out OPAMP_5V\n"
+              "R1 out p 40k\nR2 p r 10k\nV2B r 0 DC 2.5\n", 6e-4, 96, "trace-steps")
+    found = []
+    if y is not None:
+        found = [(a, b) for a, b, c, d in zip(y["time"], y["time"][1:], y["out"], y["out"][1:]) if (c - 2.5)*(d - 2.5) < 0]
+
+    def ripple(t):
+        return 1.5*math.sin(2e3*math.pi*t) + .1*math.sin(1e5*math.pi*t)
+    # Up to 3 V less the 50 uV that hold the upper rail, down to 2 V.
+    want = []
+    for level, t, sign in ((.5 - 5e-5, 4.2e-5, 1), (-.5, 5.4e-4, -1)):
+        while sign*ripple(t) < sign*level:
+            t += 1e-9
+        want.append(t)
+    check("a flip after long steps is still found", len(found) == 2 and all(
+        b - a < 1e-11 and abs(b - t) < 2e-9 for (a, b), t in zip(found, want)))
+    # No feedback, so the output is the input times 100,000 between the rails and nothing else.
+    y = sweep("V1 a 0 SIN(0 200u 1k)\nR1 a 0 1k\nX1 a 0 out OPAMP\nR2 out 0 10k\n", 1e-3, 50, "trace-steps")
+    check("an op-amp leaves its rail where it should", y is not None and
+          max(abs(v - min(15, max(-15, 1e5*a))) for a, v in zip(y["a"], y["out"])) < 1e-4)
+    # One input of an instrumentation amplifier is far out of range. Its two output rails and the one
+    # amplifier still in control have to be found together: 15 V through 10k and 1k into a virtual ground.
+    amp = ("V1 a 0 SIN(0 .1 1k)\nV2 b 0 1000\nX1 a m1 o1 OPAMP\nX2 b m2 o2 OPAMP\nRG m1 m2 1k\n"
+           "R1 o1 m1 10k\nR2 o2 m2 10k\nR3 o1 p 10k\nR4 o2 q 10k\nX3 q p out OPAMP\nRF p out 10k\nR5 q 0 10k\n")
+    y = sweep(amp, 1e-3, 5)
+    check("amplifiers on their rails settle together", y is not None and max(
+        max(abs(v - (11*a - (150 + 100*a)/11)), abs(q - 15), abs(r - 15)) for a, v, q, r in
+        zip(y["a"], y["o1"], y["o2"], y["out"])) < 2e-3)
     y = sweep("V1 v 0 DC 1\nR1 v c 1k\nC1 c 0 1u IC=0\n", 4e-3, 50)
     check("a charged start has no lag", y is not None and
           max(abs(v - (1 - math.exp(-t / 1e-3))) for t, v in zip(y["time"], y["c"])) < 1e-6)

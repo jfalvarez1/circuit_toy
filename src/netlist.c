@@ -1448,7 +1448,8 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
             }
         }
         circuit->resolve_startup = stored && (circuit->zero_junctions || preset);
-        circuit->adaptive_capture = adaptive < 0 ? (edges && analog) || circuit->resolve_startup : adaptive != 0;
+        circuit->adaptive_capture = adaptive != 0;
+        circuit->adaptive_asked = adaptive > 0;
         circuit->fixed_steps = adaptive == 0;
     }
     if (cold_start || neutral_plates) {

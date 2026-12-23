@@ -26,6 +26,7 @@ Circuit *circuit_create(void) {
     Circuit *circuit = calloc(1, sizeof(Circuit));
     if (!circuit) return NULL;
 
+    circuit->adaptive_capture = true;
     circuit->next_component_id = 1;
     circuit->next_node_id = 1;
     circuit->next_wire_id = 1;
@@ -69,7 +70,8 @@ static void undo_action_release(UndoAction *a) {
 
 void circuit_clear(Circuit *circuit) {
     if (!circuit) return;
-    circuit->adaptive_capture = false;
+    circuit->adaptive_capture = true;
+    circuit->adaptive_asked = false;
     circuit->fixed_steps = false;
     circuit->zero_junctions = false;
     circuit->resolve_startup = false;
