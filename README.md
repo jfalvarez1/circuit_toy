@@ -970,14 +970,15 @@ Use the **Part** control or enter a three-pin netlist call such as `X1 in out ou
 | Preset and model source | Default rails | Bandwidth product | Slew rate | Output model |
 |---|---|---|---|---|
 | [LM358](https://www.ti.com/lit/ds/symlink/lm358.pdf#page=10) | 0 to 5 V | 0.7 MHz | 0.3 V/µs | 30 mA source, 20 mA sink, weak pull-down near ground |
-| [LM741](https://www.ti.com/lit/ds/symlink/lm741.pdf#page=5) | ±15 V | 1 MHz | 0.5 V/µs | Class AB output, 25 Ω series resistance, 25 mA limit |
+| [LM741](https://www.ti.com/lit/ds/symlink/lm741.pdf#page=5) | ±15 V | 1 MHz | 0.5 V/µs | Class AB output, 25 Ω series resistance, 25.5 mA ceiling |
 | [TL072](https://www.st.com/resource/en/datasheet/tl072.pdf#page=5) | ±15 V | 4 MHz | 16 V/µs | ±12 V into 2 kΩ, ±13.5 V into 10 kΩ, 40 mA limit |
 | [OPA197](https://www.ti.com/lit/ds/symlink/opa197.pdf#page=8) | ±18 V | 10 MHz | 20 V/µs | 5 mV unloaded headroom, 49 Ω effective, 65 mA limit |
 | [MCP6001](https://ww1.microchip.com/downloads/en/devicedoc/mcp6001-1r-1u-2-4-1-mhz-low-power-op-amp-ds20001733l.pdf#page=3) | 0 to 5.5 V | 1 MHz | 0.6 V/µs | 6 to 23 mA over 1.8 to 5.5 V |
 
 - The LM358 inputs source 20 nA each. A 30 µA pull-down models weak sinking near the negative rail. A second sink path starts about 0.55 V above it. The large-current limits use the 15 V test values as estimates.
 - The LM358 takes about 2 µs to recover from high saturation. After low saturation, the delay depends on the non-inverting input voltage. The fit uses [TI Figure 6-1](https://www.ti.com/lit/an/sloa277b/sloa277b.pdf#page=24), measured with a 30 V supply and 200 mV overdrive. Try `X1 plus minus out LM358 VS=30`. The same curve is an approximation at other supplies (3–30 V).
-- The LM741 models a class AB output stage. The pin voltage depends on the total current through the external load and the feedback network. The incremental resistance rises near zero current and again as the current approaches ±25 mA. The **R series** field shows only the fixed 25 Ω contribution.
+- The LM741 models a class AB output stage. The pin voltage depends on the total current through the external load and the feedback network. The incremental resistance rises near zero current and again under heavy load. The **R series** field shows only the fixed 25 Ω contribution.
+- At ±15 V and 25 °C, the LM741 model delivers or sinks about 25.44 mA into a grounded short at full drive. Current approaches this value gradually as load resistance falls. An external source forcing the pin against the drive can reach the 25.5 mA ceiling. This estimate omits die heating during a sustained short.
 - To reproduce the typical LM741 datasheet swing of ±13 V into 2 kΩ and ±14 V into 10 kΩ, select `LM741_DS` or use `X1 plus minus out LM741_DS`. This preset keeps the earlier two-point fit, 42 Ω incremental resistance and recovery settings. The TL072 also uses a two-point swing fit.
 - `X1 in out out MCP6001 VS=3.3` selects a 3.3 V supply. The model interpolates drive linearly and input leakage logarithmically between the listed temperature points of 1 pA at 25 °C, 19 pA at 85 °C and 1.1 nA at 125 °C. It uses a 4.5 mV offset magnitude at the specified limit, 3 pF between inputs and 6 pF from each input to ground. The solver also adds 1 pS per node to ground, which matters for picoamp measurements.
 

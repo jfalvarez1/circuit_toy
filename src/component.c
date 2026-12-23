@@ -2345,7 +2345,9 @@ static void part_lm741(Component *c) {
     c->props = (ComponentProps){ .opamp = {
         .vmin = -15, .vmax = 15, .gain = 2e5, .gbw = 1e6, .slew_rate = .5,
         .voffset = .001, .i_bias = 80e-9, .cmrr = 95, .r_in = 2e6,
-        .i_source = .025, .i_sink = .025, .trapezoidal = true,
+        /* Let the output curve set the short-to-ground current. Keep a
+           hard ceiling for externally driven pins beyond that range. */
+        .i_source = .0255, .i_sink = .0255, .trapezoidal = true,
         .head_hi = .968, .head_lo = .968, .r_out = 25, .crossover_i = 136e-6,
         .recovery = 35e-9, .recovery_knee = .04, .recovery_slew = .32545
     }};
@@ -2354,6 +2356,7 @@ static void part_lm741(Component *c) {
    use them as exact limits. This is a separate fit of the same part. */
 static void part_lm741_ds(Component *c) {
     part_lm741(c);
+    c->props.opamp.i_source = c->props.opamp.i_sink = .025;
     c->props.opamp.crossover_i = 0;
     c->props.opamp.recovery = 37e-9;
     c->props.opamp.recovery_slew = .3255;
@@ -3703,14 +3706,16 @@ void component_opamp_accept(Component *c, const Vector *solution, const int *map
 
 /* The LM741 output has a biased complementary pair in series with
    Rout. Inverting I = Ik*sinh(Vj/Vt) gives a smooth crossover at zero.
-   A second, odd voltage drop models compression near current limit.
-   The room-temperature fit adds about 19 mV at 19 mA. Linearize in
-   branch current to get Vdrop = intercept + resistance * I. */
+   Fit the additional drop near current limit at room temperature.
+   Logarithmic softening preserves the initial sinh knee while keeping
+   the incremental resistance finite at high current. Use the same
+   derivative for the Newton tangent and the small-signal output. */
 static double lm741_output_tangent(double amps, double knee, double *resistance) {
-    const double vt = .0257, width = .00098, scale = 145e-12;
-    double x = amps / width;
-    double drop = vt * asinh(amps / knee) + scale * sinh(x);
-    double slope = vt / hypot(amps, knee) + scale * cosh(x) / width;
+    const double vt = .0257, width = .000981, scale = 148e-12, bend = 245;
+    double x = fabs(amps) / width;
+    double ratio = (scale / bend) * sinh(x);
+    double drop = vt * asinh(amps / knee) + copysign(bend * log1p(ratio), amps);
+    double slope = vt / hypot(amps, knee) + (scale / width) * cosh(x) / (1 + ratio);
     *resistance += slope;
     return drop - amps * slope;
 }

@@ -424,28 +424,53 @@ def analysis_tests(exe, path):
 
     # The internal voltage and current clamps must agree. A light load
     # must leave current limiting, even after an open-loop Newton step.
-    for part, base, high2, high10, current in [
-            ("LM741", 0, 13.74161, 13.91955, .025), ("LM741_DS", 0, 13, 14, .025),
+    for part, base, high2, high10, current10 in [
+            ("LM741", 0, 13.74161, 13.91955, .025425), ("LM741_DS", 0, 13, 14, .025),
             ("TL072", 0, 12, 13.5, .040),
             ("MCP6001", 2.75, 5.4006, 5.4795, .023)]:
         for sign in (1, -1):
-            for load, expected in [(2000, high2), (10000, high10), (10, base+10*current)]:
+            for load, expected in [(2000, high2), (10000, high10), (10, base+10*current10)]:
                 circuit = (f"Vp p 0 {1.5+sign*.5}\nVm m 0 {1.5-sign*.5}\nVref ref 0 {base}\n"
                            f"X1 p m out {part}\nR1 out ref {load}\n")
                 solved = run(circuit, "solve")
                 check(f"{part} loaded swing {sign} {load}", "NOT A SOLUTION" not in solved and
                       abs(volts(solved, "out") - (base + sign*(expected-base))) < .001)
-    # The small-signal output resistance changes at crossover and again
-    # near the current limit. Check the follower at its unity-gain frequency.
-    for bias in (0, .008, -.008, .020, -.020):
+    # A voltage source senses actual current at a grounded output. Reverse
+    # the drive under load and check the entire transition for overshoot.
+    for load, expected_ma in [(0, 25.445), (10, 25.425), (100, 25.233), (200, 24.972)]:
+        amp = ("V1 in 0 PULSE(.5 -.5 2u 20n 20n 150u 300u)\nX1 in 0 out LM741\n"
+               + (f"Vs out n 0\nR1 n 0 {load}\n" if load else "Vs out 0 0\n"))
+        current = trace(amp, "100e-6", "125", "i(Vs)")
+        check(f"LM741 current reversal at {load} ohm", len(current) == 5000 and
+              abs(1000*current[0]-expected_ma) < .005 and
+              abs(1000*current[-1]+expected_ma) < .005 and
+              current[2250] > 0 > current[2260] and
+              all(b <= a + 1e-8 for a,b in zip(current, current[1:])))
+    for sign in (1, -1):
+        amp = f"V1 in 0 {sign*.5}\nX1 in 0 out LM741\nVs out 0 {-sign*5}\n"
+        current = trace(amp, "1e-6", "10", "i(Vs)")
+        check(f"LM741 externally forced current limit {sign}",
+              abs(sign*current[-1]-.0255) < 1e-7)
+
+    # Compare the small-signal stamp to the numerical derivative of
+    # the voltage drop, including the region above the nominal 25 mA.
+    def lm741_drop(i):
+        compression = 245*math.log1p(148e-12/245*math.sinh(abs(i)/.000981))
+        return 25*i + .0257*math.asinh(i/136e-6) + math.copysign(compression, i)
+
+    for bias in (0, .008, -.008, .020, -.020, .0252, -.0252):
         amp = ("V1 in 0 DC 0 AC 1\nX1 in out out LM741\nR1 out 0 2k\n"
                f"I1 out 0 DC {bias}\n")
-        current = bias + .001/2000
-        r = (25 + .0257/math.hypot(current, 136e-6)
-             + 145e-12/.00098*math.cosh(current/.00098))
+        # Near a short, the output resistance exceeds 10 kOhm. Current
+        # through the 2 MOhm differential input is then significant.
+        pin = .001 - lm741_drop(bias)/2e5
+        current = bias + pin/2000 + pin/2e6 + 80e-9
+        r = (lm741_drop(current+1e-7) - lm741_drop(current-1e-7))/2e-7
         gain = 2e5 / (1 + 2e5j)
+        cm = .5 * 10**(-95/20)
+        expected = (gain*(1+cm) + r/2e6)/(1 + r/2000 + r/2e6 + gain*(1-cm))
         check(f"LM741 incremental output at {bias} A",
-              abs(ac(run(amp, "ac", "1e6")) - gain/(1 + r/2000 + gain)) < .0002)
+              abs(ac(run(amp, "ac", "1e6")) - expected) < .00002)
     for drive, pull, load, expected in [(1, 0, 2000, 3.50843), (-1, .5, 10000, .2),
                                          (-1, 5, 2000, .708675), (-1, 5, 10, 4.8)]:
         deck = (f"Vp p 0 {1+drive}\nVm m 0 1\nVref ref 0 {pull}\n"
