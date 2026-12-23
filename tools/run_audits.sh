@@ -88,6 +88,7 @@ for f in tools/*.py; do
     case "$f" in
         tools/spice_run.py|tools/ee_examples.py) continue ;;   # tools for an external course checkout
         tools/copy_file.py|tools/make_media.py) continue ;;   # a file copier and the media script
+        tools/fit_thermal.py) continue ;;   # a fitter for measured records; its tests are a gate
     esac
     grep -q "$f" "$0" || py_orphans="$py_orphans $f"
 done
@@ -178,7 +179,7 @@ for m in $APP_MODES;   do mine && SEL_APP="$SEL_APP $m"; done
 # the same sequence and the partition is the same one shard_check verifies.
 # edge-gui appears as four units, not one: it launches the app per template and was 2031 s of a
 # 2031 s CI leg on its own. The heaviest unit sets the floor for the whole battery, so it divides.
-PY_GATES="prop-wiring click-wiring key-wiring style-wiring thermal-wiring stamp-wiring stability undo-gui cli-smoke gui-smoke edge-gui.0 edge-gui.1 edge-gui.2 edge-gui.3 svg-audit keys-gui gallery-outputs"
+PY_GATES="prop-wiring click-wiring key-wiring style-wiring thermal-wiring thermal-fit stamp-wiring stability undo-gui cli-smoke gui-smoke edge-gui.0 edge-gui.1 edge-gui.2 edge-gui.3 svg-audit keys-gui gallery-outputs"
 SEL_PY=""
 for g in $PY_GATES; do mine && SEL_PY="$SEL_PY $g"; done
 py_sel() { case " $SEL_PY " in *" $1 "*) return 0 ;; esac; return 1; }
@@ -366,6 +367,19 @@ if py_sel thermal-wiring && command -v python >/dev/null 2>&1; then
         printf '[FAIL] %-14s %s
 ' "thermal-wiring" "$(tail -n 1 "$out/thermalwiring.log" | cut -c1-100)"
         grep -i fail "$out/thermalwiring.log" | head -10
+        fails=$((fails + 1))
+    fi
+fi
+
+# The thermal fitter must recover known networks and refuse records that cannot identify one.
+if py_sel thermal-fit && command -v python >/dev/null 2>&1; then
+    if python tools/test_fit_thermal.py > "$out/thermalfit.log" 2>&1; then
+        printf '[ OK ] %-14s %s
+' "thermal-fit" "$(grep -m1 '^Ran ' "$out/thermalfit.log")"
+    else
+        printf '[FAIL] %-14s %s
+' "thermal-fit" "$(tail -n 1 "$out/thermalfit.log" | cut -c1-100)"
+        grep -E '^(FAIL|ERROR):' "$out/thermalfit.log" | head -10
         fails=$((fails + 1))
     fi
 fi

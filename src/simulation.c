@@ -1259,7 +1259,7 @@ bool simulation_dc_analysis(Simulation *sim) {
     for (int i = 0; i < circuit->num_components; ++i) {
         Component *part = circuit->components[i];
         if ((part->type == COMP_NPN_BJT || part->type == COMP_PNP_BJT) && part->thermal.max_temperature > 0)
-            part->thermal.power_dissipated = fmax(0, simulation_terminal_power(circuit, part));
+            part->thermal.power_dissipated = fmax(0, part->props.bjt.op_heat);
     }
 
     // Check for excessive current indicating short circuit (after meter readings updated)
@@ -1585,19 +1585,6 @@ double simulation_terminal_power(Circuit *circuit, const Component *c) {
     return power;
 }
 
-/* With the emitter as reference, terminal power is Vce*Ic + Vbe*Ib.
-   Include the voltage across the model's internal base resistance.
-   Either polarity can dissipate most of its power in the base path. */
-static double bjt_base_power(Circuit *circuit, const Component *c) {
-    const Node *base = circuit_get_node(circuit, c->node_ids[0]);
-    const Node *emitter = circuit_get_node(circuit, c->node_ids[2]);
-    /* A tied base shares its matrix residual with the other pin. The
-       combined current still gives correct total watts but not Ib. */
-    const Node *collector = circuit_get_node(circuit, c->node_ids[1]);
-    if (base && collector && circuit->node_map[base->id] == circuit->node_map[collector->id]) return 0;
-    return base && emitter ? (base->voltage - emitter->voltage) * c->terminal_current[0] : 0;
-}
-
 static double bjt_rb_power(const Component *c) {
     double ib = c->terminal_current[0];
     return c->props.bjt.ideal ? 0 : c->props.bjt.rb * ib * ib;
@@ -1609,12 +1596,12 @@ void simulation_record_bjt_power(const Simulation *sim, BjtPowerWindow *window) 
     for (int i = 0; i < sim->circuit->num_components; i++) {
         const Component *c = sim->circuit->components[i];
         if ((c->type == COMP_NPN_BJT || c->type == COMP_PNP_BJT) && c->thermal.max_temperature > 0) {
-            /* Include energy returned by junction capacitances. Integrating
-               only positive samples can falsely flag a reactive load. */
-            double watts = simulation_terminal_power(sim->circuit, c);
+            /* Energy held by the junctions is neither lost nor a peak.
+               Charging them must not flag a reactive load or a startup. */
+            double watts = c->props.bjt.op_heat;
             window->energy[i] += watts * dt;
             window->peak[i] = fmax(window->peak[i], watts);
-            window->base_energy[i] += bjt_base_power(sim->circuit, c) * dt;
+            window->base_energy[i] += c->props.bjt.op_base_heat * dt;
             window->base_charge[i] += fabs(c->terminal_current[0]) * dt;
             window->rb_energy[i] += bjt_rb_power(c) * dt;
         }
@@ -1633,7 +1620,7 @@ static bool bjt_report(Circuit *circuit, const BjtPowerWindow *window, bool rate
         if (c->type != COMP_NPN_BJT && c->type != COMP_PNP_BJT) continue;
         double limit = simulation_bjt_limit(c);
         if (rated != (limit >= 0)) continue;
-        double power = window ? window->energy[i] / window->duration : simulation_terminal_power(circuit, c);
+        double power = window ? window->energy[i] / window->duration : c->props.bjt.op_heat;
         if (!(power > (rated ? limit : 0))) continue;
         count++;
         Alert a = {c, power, limit, rated ? power/fmax(limit, 1e-15) : power, i};
@@ -1657,7 +1644,7 @@ static bool bjt_report(Circuit *circuit, const BjtPowerWindow *window, bool rate
         if (window && n >= 0 && (size_t)n < size)
             n += snprintf(msg+n, size-n, " (peak %.3g W)", window->peak[a->index]);
         double base = window ? window->base_energy[a->index] / window->duration
-                             : bjt_base_power(circuit, a->part);
+                             : a->part->props.bjt.op_base_heat;
         if (base > .5 * a->watts && n >= 0 && (size_t)n < size) {
             double ib = window ? window->base_charge[a->index] / window->duration
                                : fabs(a->part->terminal_current[0]);
@@ -1719,13 +1706,13 @@ static void thermal_update_components(Circuit *circuit, double dt, double sim_ti
                 if (a && b && R > 0) { double v = a->voltage - b->voltage; power = v * v / R; }
                 break;
             }
-            /* Sum of V*I over every terminal: the power a device absorbs, whatever its
-               terminal count, and the only expression that works for a three-terminal part.
-               These need the terminal currents, which are recovered by re-stamping each device -
+            /* Conduction only, like the MOSFET below. Clipping terminal power at zero kept the
+               energy that charges a junction and dropped the energy it gives back. This is read
+               out with the terminal currents, which are recovered by re-stamping each device -
                so the caller refreshes them when a part like this is on the sheet. */
             case COMP_NPN_BJT:
             case COMP_PNP_BJT:
-                power = fmax(0, simulation_terminal_power(circuit, c));
+                power = fmax(0, c->props.bjt.op_heat);
                 break;
             case COMP_NMOS:
             case COMP_PMOS:
@@ -2061,6 +2048,51 @@ static void clear_row(Matrix *A, Vector *b, int row) {
     vector_set(b, row, 0.0);
 }
 
+/* Only the resistive paths of a transistor make heat: the base spreading
+   resistance, both junction currents and the transport current. Stamp
+   those alone, at the linearization of the accepted step, and sum voltage
+   times residual over the device's rows including the intrinsic base.
+   Terminal power also carries junction charge. That energy can return,
+   and between ideal sources its rate grows without limit as dt shrinks. */
+static void bjt_read_heat(const Simulation *sim, Component *c, Matrix *A, Vector *b, Vector *lin) {
+    Circuit *circuit = sim->circuit;
+    int nodes = circuit->num_matrix_nodes, row[4];   /* base, collector, emitter, intrinsic base */
+    for (int k = 0; k < 3; k++) {
+        int id = c->node_ids[k];
+        row[k] = (id >= 0 && id < MAX_NODES) ? circuit->node_map[id] - 1 : -1;
+    }
+    row[3] = component_aux_count(c) ? nodes + c->voltage_var_idx : -1;
+    for (int k = 0; k < 4; k++) clear_row(A, b, row[k]);
+    Vector *previous = g_stamp_prev_step;
+    g_stamp_prev_step = NULL;    /* no stored charge, as at an operating point */
+    g_stamp_read_only = true;
+    component_stamp(c, A, b, circuit->node_map, nodes, 0, lin, 1e9);
+    g_stamp_read_only = false;
+    g_stamp_prev_step = previous;
+
+    double v[4] = {0}, amps[4] = {0}, heat = 0, sum = 0;
+    for (int k = 0; k < 4; k++) {
+        if (row[k] < 0) continue;
+        v[k] = vector_get(sim->solution, row[k]);
+        bool shared = false;
+        for (int j = 0; j < k; j++) shared = shared || row[j] == row[k];
+        if (shared) continue;
+        amps[k] = -vector_get(b, row[k]);
+        for (int j = 0; j < A->cols; j++)
+            amps[k] += matrix_get(A, row[k], j) * vector_get(sim->solution, j);
+        heat += v[k] * amps[k];
+        sum += amps[k];
+    }
+    c->props.bjt.op_heat = heat;
+    /* A tied base shares its residual with the other pin. The combined
+       current still gives correct total watts but not the base's part. */
+    if (row[0] == row[1] || row[0] == row[2]) c->props.bjt.op_base_heat = 0;
+    else {
+        if (row[0] < 0) amps[0] = -sum;
+        c->props.bjt.op_base_heat = (v[0] - v[2]) * amps[0] + (row[3] < 0 ? 0 : (v[3] - v[2]) * amps[3]);
+    }
+}
+
 // Re-stamp each component alone at the converged solution and read its KCL residual:
 //   r = A_k * x - b_k  ->  r[node row] = current leaving that node into the component.
 // Storage elements use prev_step_solution as their memory, so the capacitor current is the
@@ -2152,6 +2184,7 @@ void simulation_compute_terminal_currents(Simulation *sim) {
 
         Vector *lin = (sim->last_linearization && sim->last_linearization->size == M)
                       ? sim->last_linearization : sim->solution;
+        double be_lin = comp->bjt_vbe_lin, bc_lin = comp->bjt_vbc_lin;
         g_stamp_read_only = true;    /* reading a current out, not advancing the circuit */
         double when = sim->prev_step_solution ? source_time(sim, comp, stamp_time, dt) : 0;
         component_stamp(comp, A, b, circuit->node_map, num_nodes, when, lin, dt);
@@ -2181,6 +2214,13 @@ void simulation_compute_terminal_currents(Simulation *sim) {
             sum += r;
         }
         if (ground_count == 1) comp->terminal_current[ground_t] = -sum;
+
+        if (comp->type == COMP_NPN_BJT || comp->type == COMP_PNP_BJT) {
+            /* Linearize the second stamp exactly like the first. */
+            comp->bjt_vbe_lin = be_lin;
+            comp->bjt_vbc_lin = bc_lin;
+            bjt_read_heat(sim, comp, A, b, lin);
+        }
 
         for (int k = 0; k < nrows; k++) clear_row(A, b, rows[k]);
         for (int k = 0; k < naux; k++) {

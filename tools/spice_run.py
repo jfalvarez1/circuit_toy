@@ -13,6 +13,16 @@ import re
 import subprocess
 import tempfile
 
+# The input drives Q2 and Q5 through their base resistances alone, so both
+# exceed their package rating for as long as the supplies are on.
+TWO_STAGE = (
+    "VCC vcc 0 DC 15\nVEE 0 vee DC 15\nVINP inp 0 AC 1m\n"
+    "Q1 c1 inm e12 2N3904\nQ2 s2out inp e12 2N3904\n"
+    "Q3 c1 c1 vcc 2N3906\nQ4 s2out c1 vcc 2N3906\nITAIL1 e12 vee DC 100u\n"
+    "Q5 s3in s2out vee 2N3904\nR5 vcc s3in 10k\nCC s2out s3in 30p\n"
+    "Q6 vcc s3in out 2N3904\nQ7 vee s3in out 2N3906\n"
+    "RLOAD out 0 10k\nRF inm out 10k\nRI inp inm 10k\n")
+
 
 def classify(output, returncode):
     skipped = re.search(r"skipped (\d+) lines?\b", output)
@@ -1042,6 +1052,64 @@ def analysis_tests(exe, path):
                 vc, vb, ve, ic, ib, watts = [float(row[col]) for col in cols]
                 errors.append(abs(watts - ((vc-ve)*ic + (vb-ve)*ib)))
         check(f"signed terminal watts {part}", len(errors) >= 4000 and max(errors) < 1e-7)
+
+    def columns(source, duration, count):
+        output = run(source, "trace-steps", duration, count)
+        lines = output.split("time (s)")[-1].split("\n\n")[0].splitlines()
+        if "time (s)" not in output or "heat(Q1)" not in lines[0].split():
+            return output, None
+        rows = [[float(x) for x in s.split()] for s in lines[1:] if s.strip()]
+        table = dict(zip(["time"] + lines[0].split(), map(list, zip(*rows))))
+        table["dt"] = [b-a for a, b in zip([0] + table["time"], table["time"])]
+        return output, table
+
+    def joules(table, name):
+        return sum(w*dt for w, dt in zip(table[name], table["dt"]))
+
+    for part, sign in (("2N3904", 1), ("2N3906", -1)):
+        # An edge on the collector of a transistor held off only moves
+        # junction charge. All the heat is that current in the 20 ohm base,
+        # and a complete cycle returns everything the junctions stored.
+        edge = (f"V1 c 0 PULSE({sign} {sign*21} 1n 1n 1n 4n 40n)\n"
+                f"V2 b 0 {-sign*2}\nQ1 c b 0 {part}\n")
+        _, y = columns(edge, "20e-9", "50")
+        check(f"{part} displacement power is not heat", y is not None and
+              max(y["p(Q1)"]) > .4 and min(y["p(Q1)"]) < -.4 and
+              max(y["heat(Q1)"]) < .2*max(y["p(Q1)"]) and
+              max(abs(h - 20*i*i) for h, i in zip(y["heat(Q1)"], y["ib(Q1)"])) < 1e-9)
+        stored = sum(max(0, w)*dt for w, dt in zip(y["p(Q1)"], y["dt"])) if y else 0
+        check(f"{part} reactive cycle energy", stored > 2e-10 and
+              abs(joules(y, "p(Q1)") - joules(y, "heat(Q1)")) < .03*stored)
+        # A 10 ns conduction pulse is real heat. The collector current is
+        # the emitter drive less the base current, so watts follow from it.
+        # R1 defines the emitter voltage before the pulse.
+        pulse = (f"V1 c 0 {sign*10}\nI1 e 0 PULSE(0 {sign*.1} 1n 1n 1n 10n 100n)\n"
+                 f"R1 e 0 10k\nQ1 c 0 e {part} PMAX=1m\n")
+        for count in ("50", "100"):
+            text, y = columns(pulse, "40e-9", count)
+            peak = re.search(r"\(peak (\S+) W\)", text)
+            check(f"{part} short conduction pulse {count}", y is not None and peak is not None and
+                  1.07 < max(y["heat(Q1)"]) < 1.10 and
+                  abs(float(peak[1]) - max(y["heat(Q1)"])) < .006 and
+                  abs(joules(y, "p(Q1)") - joules(y, "heat(Q1)")) < .01*joules(y, "heat(Q1)"))
+
+    # Ideal rails charge empty junctions within the first step, so terminal
+    # watts there grow as the step shrinks. Heat must approach a limit and
+    # leave the sustained base overload and the electrical trace untouched.
+    text, y = columns(TWO_STAGE + ".option cold_start\n", ".001", "50")
+    peak = re.search(r"Q5 2\.51 W mean > 0\.625 W \(peak (\S+) W\)", text)
+    check("cold-start impulse is not heat", y is not None and peak is not None and
+          y["p(Q5)"][0] > 5000 and y["ic(Q5)"][0] > 300 and
+          abs(float(peak[1]) - max(y["heat(Q5)"])) < .06 and 25 < float(peak[1]) < 35 and
+          "Q2 2.5 W mean > 0.625 W" in text)
+    check("cold-start sustained overload", y is not None and all(
+        abs(y[f"heat({q})"][-1] - watts) < .002 and abs(y[f"p({q})"][-1] - y[f"heat({q})"][-1]) < 1e-6
+        for q, watts in (("Q2", 2.503), ("Q5", 2.5077))))
+    fixed = [columns(TWO_STAGE + ".option cold_start\n.option fixed_step\n", span, "50")[1]
+             for span in ("20e-9", "40e-9")]
+    check("cold-start step sensitivity", all(fixed) and
+          fixed[0]["p(Q5)"][0] > 1.8*fixed[1]["p(Q5)"][0] and
+          abs(max(fixed[0]["heat(Q5)"]) / max(fixed[1]["heat(Q5)"]) - 1) < .25)
     check("light BJT load", "BJT OVERLOAD" not in
           run(hot.replace("b1 b 1k", "b1 b 1MEG"), "trace", ".001", "100"))
     tank = ".option zero_inductors\nL1 out 0 10u\nC1 out 0 100p IC=.001\n"
@@ -1170,13 +1238,7 @@ def cli_test(exe):
         ("KCL across current scales",
          "Vbulk bulk 0 DC 100MEG\nRbulk bulk 0 1MEG\n"
          "V1 b 0 DC 1.2\nV2 c 0 DC 0.1\nQ1 c b 0 NPN\n", False),
-        ("grounded-input two-stage opamp",
-         "VCC vcc 0 DC 15\nVEE 0 vee DC 15\nVINP inp 0 AC 1m\n"
-         "Q1 c1 inm e12 2N3904\nQ2 s2out inp e12 2N3904\n"
-         "Q3 c1 c1 vcc 2N3906\nQ4 s2out c1 vcc 2N3906\nITAIL1 e12 vee DC 100u\n"
-         "Q5 s3in s2out vee 2N3904\nR5 vcc s3in 10k\nCC s2out s3in 30p\n"
-         "Q6 vcc s3in out 2N3904\nQ7 vee s3in out 2N3906\n"
-         "RLOAD out 0 10k\nRF inm out 10k\nRI inp inm 10k\n", True),
+        ("grounded-input two-stage opamp", TWO_STAGE, True),
     ]
     failures = 0
     with tempfile.TemporaryDirectory(prefix="spice_cli_") as scratch:

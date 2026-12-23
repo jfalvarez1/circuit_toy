@@ -212,13 +212,14 @@ void simulation_update_flow_display(Simulation *sim);
 // Keep package limits separate from measurements on unrated devices.
 #define BJT_WARNING_SIZE 256
 double simulation_bjt_limit(const Component *c);
+// Signed electrical power, including energy moving into or out of storage.
 double simulation_terminal_power(Circuit *circuit, const Component *c);
 bool simulation_bjt_overload(Circuit *circuit, char *msg, size_t size);
 // A fixed-sheet transient can return to idle before its last sample.
 typedef struct {
-    double energy[MAX_COMPONENTS];
-    double peak[MAX_COMPONENTS]; // Maximum absorbed power at an accepted endpoint (W)
-    double base_energy[MAX_COMPONENTS]; // Integral of external Vbe * Ib (J)
+    double energy[MAX_COMPONENTS]; // Integral of dissipated power (J)
+    double peak[MAX_COMPONENTS]; // Maximum dissipated power at an accepted endpoint (W)
+    double base_energy[MAX_COMPONENTS]; // Part of the energy lost in the base path (J)
     double base_charge[MAX_COMPONENTS]; // Integral of |Ib| (C)
     double rb_energy[MAX_COMPONENTS]; // Integral of Ib^2 Rb (J)
     double duration;

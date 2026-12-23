@@ -208,6 +208,7 @@ typedef union {
            bias warning. A small-signal answer taken about a transistor that is saturated or cut
            off is not a small answer, it is a wrong one, and nothing in a waveform says so. */
         double op_vbe, op_vce, op_ic, op_ib, op_gm;
+        double op_heat, op_base_heat; // Resistive loss in the whole device and in its base path (W)
         int op_region;     // 0 cutoff, 1 active, 2 saturated, 3 reverse-active
         double rb;         // Base spreading resistance in ohms, zero for a direct junction
 

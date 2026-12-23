@@ -822,7 +822,7 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
         Component *p = c->components[i];
         if (!p->label[0] || p->thermal.max_temperature <= 0) continue;
         bool junction = component_mos_self_heating(p) || component_lm741_self_heating(p);
-        if (!(junction ||
+        if (!(junction || p->type == COMP_NPN_BJT || p->type == COMP_PNP_BJT ||
               (p->type == COMP_CAPACITOR && !p->props.capacitor.ideal) ||
               (p->type == COMP_INDUCTOR && !p->props.inductor.ideal))) continue;
         losses[nl++] = p;
@@ -919,7 +919,9 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
                 }
                 for (int j = 0; j < nl; ++j) {
                     Component *p = losses[j];
-                    printf(" %16.11g", p->thermal.power_dissipated);
+                    /* A burned part's thermal record stops. Its circuit does not. */
+                    bool bjt = p->type == COMP_NPN_BJT || p->type == COMP_PNP_BJT;
+                    printf(" %16.11g", bjt ? p->props.bjt.op_heat : p->thermal.power_dissipated);
                     if (component_mos_self_heating(p) || component_lm741_self_heating(p))
                         printf(" %16.11g", p->thermal.temperature);
                 }
