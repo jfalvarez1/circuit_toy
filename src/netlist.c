@@ -1046,6 +1046,9 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                     p->props.bjt.is = npn3904 ? 6.734e-15 : pnp3906 ? 1.41e-15 : 1e-14;
                     p->props.bjt.bf = npn3904 ? 416.4 : pnp3906 ? 180.7 : 100;
                     p->props.bjt.br = npn3904 ? .7371 : pnp3906 ? 4.977 : 1;
+                    /* EE Review's solve-op.js uses this fixed junction slope.
+                       A few tenths of a millivolt matter in stacked bias networks. */
+                    p->props.bjt.fixed_vt = .025852;
                     p->props.bjt.ideal = true;
                 }
                 if (kind == 'Q' && model && !_stricmp(model, "Q2N2222")) {

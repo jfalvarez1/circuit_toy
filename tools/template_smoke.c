@@ -720,6 +720,7 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
     simulation_update_flow_display(sim);
     char warning[BJT_WARNING_SIZE];
     if (simulation_bjt_overload(c, warning, sizeof warning)) printf("  %s\n", warning);
+    if (simulation_bjt_unrated(c, NULL, warning, sizeof warning)) printf("  %s\n", warning);
     for (int i = 0; i < c->num_components; i++) {
         Component *p = c->components[i];
         if (p && p->num_terminals >= 2 && fabs(p->terminal_current[0]) > 1e3) {
@@ -809,7 +810,7 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
             if (e == a || e == b) continue;
         }
         branches[nb++] = p;
-        if (bjt) printf(" ic(%s) ib(%s)", p->label, p->label);
+        if (bjt) printf(" ic(%s) ib(%s) p(%s)", p->label, p->label, p->label);
         else if (mos) printf(" id(%s) ig(%s)", p->label, p->label);
         else printf(" i(%s)", p->label);
     }
@@ -913,6 +914,8 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
                     Component *p = branches[j];
                     if (p->type != COMP_RESISTOR) printf(" %16.11g", pin1[j]);
                     printf(" %16.11g", pin0[j]);
+                    if (p->type == COMP_NPN_BJT || p->type == COMP_PNP_BJT)
+                        printf(" %16.11g", simulation_terminal_power(c, p));
                 }
                 for (int j = 0; j < nl; ++j) {
                     Component *p = losses[j];
@@ -964,6 +967,7 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
         printf("  Warning: %lu transient steps reached the iteration limit. Check with a smaller step.\n",
                sim->unconverged_steps);
     if (simulation_bjt_mean_overload(c, &power, warning, sizeof warning)) printf("  %s\n", warning);
+    if (simulation_bjt_unrated(c, &power, warning, sizeof warning)) printf("  %s\n", warning);
     char overlap[144];
     if (netlist_bridge_overlap(&bridges, overlap, sizeof overlap)) printf("  %s\n", overlap);
     simulation_free(sim);
@@ -1162,6 +1166,7 @@ static int netlist_solve(const char *path) {
 
     char warning[BJT_WARNING_SIZE];
     if (simulation_bjt_overload(c, warning, sizeof warning)) printf("  %s\n", warning);
+    if (simulation_bjt_unrated(c, NULL, warning, sizeof warning)) printf("  %s\n", warning);
     if (worst > 1e3) {
         printf("  IMPLAUSIBLE - %s carries %.4g A. The solve converged, but not to anything\n",
                worst_at, worst);

@@ -1255,6 +1255,12 @@ bool simulation_dc_analysis(Simulation *sim) {
     circuit_update_voltages(circuit, solution);
     circuit_update_meter_readings(circuit);
     simulation_update_flow_display(sim);
+    /* Make the operating point visible before the first transient step. */
+    for (int i = 0; i < circuit->num_components; ++i) {
+        Component *part = circuit->components[i];
+        if ((part->type == COMP_NPN_BJT || part->type == COMP_PNP_BJT) && part->thermal.max_temperature > 0)
+            part->thermal.power_dissipated = fmax(0, simulation_terminal_power(circuit, part));
+    }
 
     // Check for excessive current indicating short circuit (after meter readings updated)
     if (simulation_detect_excessive_current(sim)) {
@@ -1562,14 +1568,15 @@ static double bjt_rating_25(const Component *c) {
     return c->props.bjt.power_rating > 0 ? c->props.bjt.power_rating : .625;
 }
 
-static double bjt_limit(const Component *c) {
+double simulation_bjt_limit(const Component *c) {
+    if (c->props.bjt.power_rating < 0) return -1;
     double max_t = c->thermal.max_temperature;
     double ambient = g_environment.temperature;
     double fraction = ambient > 25 && max_t > 25 ? fmax(0, (max_t-ambient)/(max_t-25)) : 1;
     return bjt_rating_25(c) * fraction;
 }
 
-static double terminal_power(Circuit *circuit, const Component *c) {
+double simulation_terminal_power(Circuit *circuit, const Component *c) {
     double power = 0;
     for (int k = 0; k < c->num_terminals; k++) {
         Node *nk = circuit_get_node(circuit, c->node_ids[k]);
@@ -1584,7 +1591,16 @@ static double terminal_power(Circuit *circuit, const Component *c) {
 static double bjt_base_power(Circuit *circuit, const Component *c) {
     const Node *base = circuit_get_node(circuit, c->node_ids[0]);
     const Node *emitter = circuit_get_node(circuit, c->node_ids[2]);
+    /* A tied base shares its matrix residual with the other pin. The
+       combined current still gives correct total watts but not Ib. */
+    const Node *collector = circuit_get_node(circuit, c->node_ids[1]);
+    if (base && collector && circuit->node_map[base->id] == circuit->node_map[collector->id]) return 0;
     return base && emitter ? (base->voltage - emitter->voltage) * c->terminal_current[0] : 0;
+}
+
+static double bjt_rb_power(const Component *c) {
+    double ib = c->terminal_current[0];
+    return c->props.bjt.ideal ? 0 : c->props.bjt.rb * ib * ib;
 }
 
 void simulation_record_bjt_power(const Simulation *sim, BjtPowerWindow *window) {
@@ -1593,30 +1609,36 @@ void simulation_record_bjt_power(const Simulation *sim, BjtPowerWindow *window) 
     for (int i = 0; i < sim->circuit->num_components; i++) {
         const Component *c = sim->circuit->components[i];
         if ((c->type == COMP_NPN_BJT || c->type == COMP_PNP_BJT) && c->thermal.max_temperature > 0) {
-            window->energy[i] += c->thermal.power_dissipated * dt;
+            /* Include energy returned by junction capacitances. Integrating
+               only positive samples can falsely flag a reactive load. */
+            double watts = simulation_terminal_power(sim->circuit, c);
+            window->energy[i] += watts * dt;
+            window->peak[i] = fmax(window->peak[i], watts);
             window->base_energy[i] += bjt_base_power(sim->circuit, c) * dt;
             window->base_charge[i] += fabs(c->terminal_current[0]) * dt;
+            window->rb_energy[i] += bjt_rb_power(c) * dt;
         }
     }
 }
 
-static bool bjt_overload(Circuit *circuit, const BjtPowerWindow *window, char *msg, size_t size) {
-    /* Keep both halves of a hot pair visible. An unrated stage must
-       never displace a known overload, even when it draws more watts. */
-    typedef struct { const Component *part; double watts, limit, score; bool rated; int index; } Alert;
+static bool bjt_report(Circuit *circuit, const BjtPowerWindow *window, bool rated, char *msg, size_t size) {
+    if (window && !(window->duration > 0)) return false;
+    /* Rank overloads by fraction of rating and unclassified readings
+       by watts. A generic transistor has no implicit package threshold. */
+    typedef struct { const Component *part; double watts, limit, score; int index; } Alert;
     Alert top[2] = {0};
     int count = 0;
     for (int i = 0; i < circuit->num_components; i++) {
         const Component *c = circuit->components[i];
         if (c->type != COMP_NPN_BJT && c->type != COMP_PNP_BJT) continue;
-        double power = window ? window->energy[i] / window->duration : terminal_power(circuit, c);
-        bool rated = c->props.bjt.power_rating >= 0;
-        double limit = rated ? bjt_limit(c) : .625;
-        if (!(power > limit)) continue;
+        double limit = simulation_bjt_limit(c);
+        if (rated != (limit >= 0)) continue;
+        double power = window ? window->energy[i] / window->duration : simulation_terminal_power(circuit, c);
+        if (!(power > (rated ? limit : 0))) continue;
         count++;
-        Alert a = {c, power, limit, power/fmax(limit, 1e-15), rated, i};
+        Alert a = {c, power, limit, rated ? power/fmax(limit, 1e-15) : power, i};
         for (int j = 0; j < 2; j++) {
-            if (!top[j].part || (a.rated != top[j].rated ? a.rated : a.score > top[j].score)) {
+            if (!top[j].part || a.score > top[j].score) {
                 if (j == 0) top[1] = top[0];
                 top[j] = a;
                 break;
@@ -1624,20 +1646,25 @@ static bool bjt_overload(Circuit *circuit, const BjtPowerWindow *window, char *m
         }
     }
     if (!count) return false;
-    int n = snprintf(msg, size, "BJT %s", top[0].rated ? "OVERLOAD" : "POWER");
+    int n = snprintf(msg, size, "BJT %s", rated ? "OVERLOAD" : "DISSIPATION");
     for (int j = 0; j < 2 && top[j].part && n >= 0 && (size_t)n < size; j++) {
         const Alert *a = &top[j];
         const char *label = a->part->label[0] ? a->part->label : "transistor";
         char basis[32] = "rating unknown";
-        if (a->rated) snprintf(basis, sizeof basis, "> %.3g W", a->limit);
+        if (rated) snprintf(basis, sizeof basis, "> %.3g W", a->limit);
         n += snprintf(msg+n, size-n, "%s%s %.3g W%s %s", j ? ", " : "  ", label, a->watts,
                       window ? " mean" : "", basis);
+        if (window && n >= 0 && (size_t)n < size)
+            n += snprintf(msg+n, size-n, " (peak %.3g W)", window->peak[a->index]);
         double base = window ? window->base_energy[a->index] / window->duration
                              : bjt_base_power(circuit, a->part);
         if (base > .5 * a->watts && n >= 0 && (size_t)n < size) {
             double ib = window ? window->base_charge[a->index] / window->duration
                                : fabs(a->part->terminal_current[0]);
             n += snprintf(msg+n, size-n, " (%sbase %.3g mA)", window ? "mean " : "", 1000*ib);
+            double rb = window ? window->rb_energy[a->index] / window->duration : bjt_rb_power(a->part);
+            if (rb > 0 && n >= 0 && (size_t)n < size)
+                n += snprintf(msg+n, size-n, " incl. %.3g W in Rb", rb);
         }
     }
     if (count > 2 && n >= 0 && (size_t)n < size) snprintf(msg+n, size-n, " (+%d)", count-2);
@@ -1645,11 +1672,15 @@ static bool bjt_overload(Circuit *circuit, const BjtPowerWindow *window, char *m
 }
 
 bool simulation_bjt_overload(Circuit *circuit, char *msg, size_t size) {
-    return bjt_overload(circuit, NULL, msg, size);
+    return bjt_report(circuit, NULL, true, msg, size);
 }
 
 bool simulation_bjt_mean_overload(Circuit *circuit, const BjtPowerWindow *window, char *msg, size_t size) {
-    return window->duration > 0 && bjt_overload(circuit, window, msg, size);
+    return bjt_report(circuit, window, true, msg, size);
+}
+
+bool simulation_bjt_unrated(Circuit *circuit, const BjtPowerWindow *window, char *msg, size_t size) {
+    return bjt_report(circuit, window, false, msg, size);
 }
 
 // Update thermal state for all components - calculates temperature rise and damage
@@ -1694,7 +1725,7 @@ static void thermal_update_components(Circuit *circuit, double dt, double sim_ti
                so the caller refreshes them when a part like this is on the sheet. */
             case COMP_NPN_BJT:
             case COMP_PNP_BJT:
-                power = fmax(0, terminal_power(circuit, c));
+                power = fmax(0, simulation_terminal_power(circuit, c));
                 break;
             case COMP_NMOS:
             case COMP_PMOS:
@@ -1843,7 +1874,7 @@ static void thermal_update_components(Circuit *circuit, double dt, double sim_ti
                 break;
             case COMP_NPN_BJT:
             case COMP_PNP_BJT:
-                power_rating = bjt_limit(c);
+                power_rating = simulation_bjt_limit(c);
                 break;
             case COMP_LED:
                 power_rating = 0.1;  // 100mW typical LED

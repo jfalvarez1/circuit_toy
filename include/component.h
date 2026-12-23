@@ -215,6 +215,7 @@ typedef union {
         bool ideal;        // Use ideal (simplified) model, default: true
         double ikf, ikr;   // Forward and reverse gain roll-off currents (A), zero disables
         double power_rating; // Watts at 25 C. Zero keeps the bench default, negative means no package.
+        double fixed_vt;     // Thermal voltage of a simplified fixed-temperature model (V)
     } bjt;
 
     // MOSFET transistor (NMOS/PMOS) - Level 1 SPICE model parameters

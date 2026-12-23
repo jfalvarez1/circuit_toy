@@ -2781,6 +2781,9 @@ static void preview_netlist(App *app, NetlistPreview preview, const char *import
     snprintf(ui->preview_summary.note, sizeof ui->preview_summary.note, "%s",
              import_warning ? import_warning : "");
     ui->preview_summary.overload[0] = 0;
+    ui->preview_summary.dissipation[0] = 0;
+    simulation_bjt_unrated(app->circuit, &power, ui->preview_summary.dissipation,
+                           sizeof ui->preview_summary.dissipation);
     ui->preview_summary.bridge_overlap_steps = netlist_bridge_overlap(
         &bridges, ui->preview_summary.bridge, sizeof ui->preview_summary.bridge);
     if (ui->preview_summary.bridge_overlap_steps) printf("%s\n", ui->preview_summary.bridge);

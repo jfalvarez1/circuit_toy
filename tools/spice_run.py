@@ -980,7 +980,9 @@ def analysis_tests(exe, path):
     # Return to idle before the last sample. A final-value test misses the overload.
     hot = ("V1 rail 0 DC 15\nV2 b1 0 PULSE(0 3 0 1u 1u 400u 1m)\n"
            "R1 b1 b 1k\nR2 rail c 15\nQ1 c b 0 NPN\n")
-    check("unrated BJT power", "W mean rating unknown" in run(hot, "trace", ".001", "100"))
+    report = run(hot, "trace", ".001", "100")
+    check("unrated BJT power", "BJT DISSIPATION" in report and "W mean rating unknown (peak" in report
+          and "OVERLOAD" not in report)
     rated = hot.replace("NPN", "NPN PMAX=625m")
     report = run(rated, "trace", ".001", "100")
     check("average BJT overload", "W mean > 0.625 W" in report and "mean base" not in report)
@@ -997,6 +999,49 @@ def analysis_tests(exe, path):
     stage = "V1 rail 0 DC 10\nI1 0 b 500u\nQ1 rail b 0 NPN PMAX=625m\n"
     check("BJT nominal rating", "BJT OVERLOAD" not in run(stage, "solve"))
     check("BJT ambient derating", " > 0.325 W" in run(stage, "temp", "85"))
+    # A large generic load must neither inherit a small-signal package
+    # nor displace a smaller part that is actually over its own rating.
+    mixed = stage + "I2 0 b2 5m\nQ2 rail b2 0 NPN\n"
+    dc = run(mixed, "temp", "85")
+    check("separate unrated and rated stages",
+          "BJT OVERLOAD  Q1 " in dc and "BJT DISSIPATION  Q2 " in dc and
+          all("Q2" not in line for line in dc.splitlines() if "OVERLOAD" in line))
+    check("unrated below bench rating", "BJT DISSIPATION  Q1 " in
+          run(stage.replace(" PMAX=625m", ""), "solve"))
+    # A common base and collector have a combined current at the node.
+    # Do not attribute it to the base spreading resistance.
+    tied = run("V1 rail 0 1\nQ1 rail rail 0 NPN PMAX=1m\n", "solve")
+    check("diode-connected BJT power", "BJT OVERLOAD" in tied and "base " not in tied)
+
+    # A small change in junction slope moves both rails of this bias
+    # multiplier. Check its DC offset, emitter drop and the trim range.
+    output_pair = ("Vcc vcc 0 35\nVee vee 0 -35\nIbias vcc d1 10m\n"
+                   "Q3 d1 bias d2 EM_NPN\nR1 d1 bias 1k\nR2 bias d2 1k\n"
+                   "Vdrive d2 0 DC -755m SIN(-755m 4 1k)\n"
+                   "Q4 vcc d1 e4 EM_NPN\nQ5 vee d2 e5 EM_PNP\n"
+                   "RE1 e4 out 330m\nRE2 e5 out 330m\nRload out 0 8\n")
+    idle = run(output_pair, "solve")
+    check("fixed-slope bias multiplier",
+          abs(volts(idle, "out") - .000566) < 2e-6 and
+          abs(volts(idle, "e4") - volts(idle, "out") - .01084) < 10e-6)
+    trim = run(output_pair.replace("bias 1k", "bias 1.1k"), "solve")
+    check("bias multiplier trim", abs(volts(trim, "e4") - volts(trim, "out") - .02590) < 30e-6)
+    fault = run(output_pair.replace("bias 1k", "bias 470"), "solve")
+    check("bias multiplier low spread", abs(volts(fault, "d1") - volts(fault, "d2") - 1.0901) < .0002)
+    report = run(output_pair, "trace-steps", ".001", "100")
+    check("output pair time-weighted watts", "BJT OVERLOAD" not in report and
+          "Q4 4.76 W mean rating unknown (peak 14.3 W)" in report and
+          "Q5 4.83 W mean rating unknown (peak 14.6 W)" in report)
+    for part, rail, base, emitter in [("Q4", "vcc", "d1", "e4"), ("Q5", "vee", "d2", "e5")]:
+        lines = report.split("time (s)")[-1].split("\n\n")[0].splitlines()
+        names = [rail, base, emitter, f"ic({part})", f"ib({part})", f"p({part})"]
+        errors = []
+        if lines and all(key in lines[0].split() for key in names):
+            cols = [lines[0].split().index(key)+1 for key in names]
+            for row in (s.split() for s in lines[1:] if s.strip()):
+                vc, vb, ve, ic, ib, watts = [float(row[col]) for col in cols]
+                errors.append(abs(watts - ((vc-ve)*ic + (vb-ve)*ib)))
+        check(f"signed terminal watts {part}", len(errors) >= 4000 and max(errors) < 1e-7)
     check("light BJT load", "BJT OVERLOAD" not in
           run(hot.replace("b1 b 1k", "b1 b 1MEG"), "trace", ".001", "100"))
     tank = ".option zero_inductors\nL1 out 0 10u\nC1 out 0 100p IC=.001\n"
@@ -1167,13 +1212,16 @@ def cli_test(exe):
                 ok = (ok and not dc_flags(dict(row, output=output), []) and "BJT OVERLOAD" in output
                       and output.count(" > 0.625 W") == 2
                       and output.count("(base 334 mA)") == 2
+                      and output.count("2.23 W in Rb") == 2
                       and rail is not None and -.35 < float(rail[1]) < -.32
                       and out is not None and -14.4 < float(out[1]) < -14.2)
                 trace = subprocess.run([str(Path(exe).resolve()), "--netlist-trace", str(path),
                                         ".001", "40", "--no-ac-preview"],
                                        cwd=scratch, capture_output=True, timeout=30)
-                ok = (ok and trace.returncode == 0 and b"BJT OVERLOAD" in trace.stdout and
-                      trace.stdout.count(b"(mean base 334 mA)") == 2)
+                mean = next((line for line in trace.stdout.splitlines()
+                             if b"BJT OVERLOAD" in line and b"W mean" in line), b"")
+                ok = (ok and trace.returncode == 0 and mean.count(b"(mean base 334 mA)") == 2
+                      and mean.count(b"2.23 W in Rb") == 2)
             if name == "AC current offset":
                 current = re.search(r"^\s+I1\s+(\S+) A through it", output, re.M)
                 ok = ok and current is not None and abs(float(current[1]) - .003) < 1e-9
@@ -1235,9 +1283,12 @@ def main():
     incomplete = {row["table"] for row in rows if row["flags"]}
     complete = len(tables - incomplete)
     print(f"{complete}/{len(tables)} tables passed DC initialization for every variant")
+    unrated = sum("BJT DISSIPATION" in row["output"] for row in rows)
+    if unrated:
+        print(f"{unrated} circuits have unrated BJT power readings. Use --output for per-device values.")
     for row in rows:
         for line in row["output"].splitlines():
-            if "BJT OVERLOAD" in line or "BJT POWER" in line:
+            if "BJT OVERLOAD" in line:
                 print(f"  {row['id']}: {line.strip()}")
         if row["status"] != "solution":
             print(f"  {row['id']}: {row['status']} (exit {row['returncode']})")

@@ -1597,6 +1597,7 @@ static int preview_properties(const UIState *ui, SDL_Renderer *r, int x, int y, 
         y = preview_lines(r, "Fast input edge. Try a shorter capture.", x, y, width);
     y += 4;
     SDL_SetRenderDrawColor(r, SYNTH_TEXT_DIM, 0xff);
+    y = preview_lines(r, ui->preview_summary.dissipation, x, y, width);
     bool wide = width >= 36 * 8;
     if (wide) {
         ui_draw_text(r, "PROBE", x, y);
@@ -3785,6 +3786,17 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
 
             case COMP_NPN_BJT:
             case COMP_PNP_BJT: {
+                if (selected->thermal.max_temperature > 0) {
+                    double watts = selected->thermal.power_dissipated;
+                    double limit = simulation_bjt_limit(selected);
+                    char power[20];
+                    format_engineering(watts, "W", power, sizeof power);
+                    if (limit < 0) snprintf(buf, sizeof buf, "Power %s   Package unrated", power);
+                    else snprintf(buf, sizeof buf, "Power %s   Limit %.3g W", power, limit);
+                    if (limit >= 0 && watts > limit) SDL_SetRenderDrawColor(renderer, SYNTH_ORANGE, 0xff);
+                    else SDL_SetRenderDrawColor(renderer, 0x00, 0xd9, 0xff, 0xff);
+                    prop_y = preview_lines(renderer, buf, x + 10, prop_y, prop_w - 8);
+                }
                 // Beta (forward current gain)
                 bool editing_beta = input && input->editing_property && input->editing_prop_type == PROP_BJT_BETA;
                 snprintf(buf, sizeof(buf), "%.1f", selected->props.bjt.bf);

@@ -5125,9 +5125,10 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 }
             }
 
-            // Calculate thermal voltage from global environment temperature
-            // Vt = k*T/q where k/q = 8.617e-5 V/K, T must be in Kelvin
-            double Vt = 8.617e-5 * (g_environment.temperature + 273.15);
+            /* The simplified course presets specify VT directly. Switching
+               to a physical model restores ambient temperature dependence. */
+            double Vt = ideal && comp->props.bjt.fixed_vt > 0 ? comp->props.bjt.fixed_vt
+                        : 8.617e-5 * (g_environment.temperature + 273.15);
 
             /* IS is specified at room temperature. Holding it fixed while
                varying VT reverses the sign of the VBE temperature slope.
