@@ -529,7 +529,7 @@ def analysis_tests(exe, path):
               y[start-10] < .006 and abs(y[start+99]-.305/1.0075) < .004)
     for model, drive, delay in [("TL072", .1, .3), ("TL072", 1, 1.08),
                                 ("OPA197", .05, .2), ("OPA197", .5, .28),
-                                ("OPA197 TREC=0", .5, 0), ("LM741", .5, .06)]:
+                                ("OPA197 TREC=0", .5, 0), ("LM741", .5, .037)]:
         amp = (f"V1 p 0 PULSE({drive} -.6 1u 1n 1n 8u 10u)\n"
                f"X1 p 0 out {model}\nR1 out 0 10k\n")
         y = trace(amp, "3e-6", "75", "out")
@@ -539,7 +539,7 @@ def analysis_tests(exe, path):
     # A settled overload, then release toward mid-supply. Measure the
     # delay to first motion independently of the next microsecond's slope.
     for model, mid, high_us, low_us, falling, rising in [
-            ("LM741", 0, .06, .06, .33, .33),
+            ("LM741", 0, .037, .037, .3255, .3255),
             ("MCP6001 VS=5", 2.5, 27.28, 23.7, .72, .61),
             ("MCP6001 VS=3.3", 1.65, 27.35, 27.57, .69, .55),
             ("MCP6001 VS=5 TREC=0", 2.5, 0, 0, .6, .6)]:
@@ -552,6 +552,27 @@ def analysis_tests(exe, path):
                   abs(y[start-5]-y[50]) < .001 and
                   abs(sign*(y[start+10]-y[start+110])-slope) < .015 and
                   sign*(y[50]-y[start+10]) > .01)
+    # Inverting feedback changes output current during the input edge.
+    # Measure from the pre-edge pin voltage, including the initial kick.
+    for sign in (1, -1):
+        for drive, count in [(1.55, 50), (1.55, 100), (2.3, 50)]:
+            amp = (f"V1 in 0 PULSE({-sign*drive} {sign*.5} 1u 20n 20n 6u 10u)\n"
+                   "R1 in m 1k\nR2 out m 10k\nX1 0 m out LM741\n")
+            y = trace(amp, "5e-6", str(count), "out")
+            edge = count * 8
+            delta = [sign*(y[edge-2]-v) for v in y[edge:]] if len(y) == count*40 else []
+            half = next(((i+1)/edge for i,d in enumerate(delta) if d >= .5), 0)
+            check(f"LM741 feedback release {sign} {drive} {count}", 1.59 < half < 1.64 and
+                  -.014 < min(delta) < -.005 and .319 < delta[3*edge-1]-delta[2*edge-1] < .33)
+        # A steady outward command must still settle to the DC swing
+        # after a load step, even with the storage delay disabled.
+        for part in ("LM741", "LM741 TREC=0"):
+            amp = (f"V1 p 0 {sign*.5}\nX1 p 0 out {part}\nR1 out 0 10k\n"
+                   f"I1 out 0 PULSE(0 {sign*.005} 1u 1n 1n 5u 10u)\n")
+            y = trace(amp, "4e-6", "50", "out")
+            check(f"{part} clipped load step {sign}", len(y) == 2000 and
+                  abs(sign*y[498]-14) < .001 and 13.65 < sign*y[502] < 13.85 and
+                  abs(sign*y[-1]-(14-.005*10000/52)) < .001)
     for sign, delay in [(-1, 2), (1, 0)]:
         amp = (f"V1 p 0 PULSE({sign} {-sign} 1u 1n 1n 8u 10u)\n"
                "X1 p 0 out REAL_OPAMP TRECLO=2u ROUT=0 TRECHI=0\nR1 out 0 10k\n")

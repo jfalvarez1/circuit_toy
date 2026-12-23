@@ -2346,9 +2346,14 @@ static void part_lm741(Component *c) {
         .vmin = -15, .vmax = 15, .gain = 2e5, .gbw = 1e6, .slew_rate = .5,
         .voffset = .001, .i_bias = 80e-9, .cmrr = 95, .r_in = 2e6,
         .i_source = .025, .i_sink = .025, .trapezoidal = true,
-        .recovery = 60e-9, .recovery_knee = .04, .recovery_slew = .33
+        .recovery = 37e-9, .recovery_knee = .04, .recovery_slew = .3255
     }};
     fit_swing(c, 13, 14);
+    /* The slope between the two DC swing points includes headroom
+       lost at the rail. Only the incremental output resistance couples
+       a fast feedback-current step into the recovering pin. */
+    c->props.opamp.swing_r = c->props.opamp.r_out - 42;
+    c->props.opamp.r_out = 42;
 }
 static void part_tl072(Component *c) {
     c->props = (ComponentProps){ .opamp = {
@@ -3610,21 +3615,38 @@ static double mcp6001_release(double supply, bool low, bool slew) {
     return 1e-6 / (.03153 + x*(.003 + .000102*x));
 }
 
+/* Approximate the slower headroom change with one lag at the unity
+   gain time constant. Backward Euler gives drop = offset + r*Ibranch.
+   The output resistance at the pin remains instantaneous. At DC the
+   two resistances sum to the slope fitted from the swing limits. */
+typedef struct { double offset, r; } SwingLoad;
+
+static SwingLoad opamp_swing_load(const Component *c, const DeviceHistory *hist, double dt) {
+    if (c->props.opamp.swing_r <= 0) return (SwingLoad){0};
+    double x = 2 * M_PI * c->props.opamp.gbw * dt;
+    double weight = dt > 0 ? x / (1 + x) : 1;
+    return (SwingLoad){(1 - weight) * hist->swing_drop, weight * c->props.opamp.swing_r};
+}
+
 /* Only an outward command at an internal rail stores overload.
    A slew-limited ramp or a loaded output pin alone does not. At DC use
    the settled state. Short visits cannot store more than their duration. */
 void component_opamp_accept(Component *c, const Vector *solution, const int *map, int nn, double dt) {
     if (c->type != COMP_OPAMP && c->type != COMP_OPAMP_FLIPPED) return;
     double limit = c->props.opamp.recovery;
-    if (c->props.opamp.ideal || c->voltage_var_idx < 0 ||
-        !(limit > 0 || c->props.opamp.separate_low || c->props.opamp.recovery_cm)) return;
+    if (c->props.opamp.ideal || c->voltage_var_idx < 0) return;
+    int branch = nn + c->voltage_var_idx;
+    if (c->props.opamp.swing_r > 0) {
+        SwingLoad load = opamp_swing_load(c, &c->history, dt);
+        c->history.swing_drop = load.offset + load.r * vector_get(solution, branch);
+    }
+    if (!(limit > 0 || c->props.opamp.separate_low || c->props.opamp.recovery_cm)) return;
     double pin[3], lo, hi;
     for (int j = 0; j < 3; ++j) {
         int node = c->node_ids[j];
         if (map && node > 0) node = map[node];
         pin[j] = node > 0 ? vector_get(solution, node-1) : 0;
     }
-    int branch = nn + c->voltage_var_idx;
     bool limited = c->props.opamp.i_source > 0 || c->props.opamp.i_sink > 0;
     double drive = limited ? vector_get(solution, branch+1)
                            : pin[2] - fmax(0, c->props.opamp.r_out) * vector_get(solution, branch);
@@ -3633,6 +3655,9 @@ void component_opamp_accept(Component *c, const Vector *solution, const int *map
     if (c->props.opamp.cmrr > 0) error += .5 * (pin[0]+pin[1]) / pow(10, c->props.opamp.cmrr/20);
     double command = error * c->props.opamp.gain;
     opamp_rails(c, &lo, &hi);
+    double drop = c->history.swing_drop;
+    hi += fmin(0, drop);
+    lo += fmax(0, drop);
     /* Scale stored charge with excess differential voltage. A follower
        resting a few mV below its swing limit is barely overloaded.
        The nominal storage knee is 100 mV unless specified. */
@@ -3753,7 +3778,16 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
     }
     double vmax, vmin;
     opamp_rails(comp, &vmin, &vmax);
-    if (vmax > vmin) { if (hi > vmax) hi = vmax; if (lo < vmin) lo = vmin; }
+    /* The branch current is negative when sourcing. At a loaded
+       rail, solve Vdrive - r * Ibranch = Vrail + offset in the matrix.
+       Use the trial current only to choose the active constraint. */
+    SwingLoad load = opamp_swing_load(comp, hist, trans ? dt : 0);
+    double drop = load.offset + (prev_solution ? load.r * vector_get(prev_solution, volt_idx) : 0);
+    double upper = vmax + fmin(0, drop), lower = vmin + fmax(0, drop);
+    bool high_rail = vmax > vmin && hi >= upper;
+    bool low_rail = vmax > vmin && lo <= lower;
+    if (high_rail) hi = upper;
+    if (low_rail) lo = lower;
 
     /* Input-side error sources. These are what decide a DC amplifier's accuracy, and they are
        what the datasheet's front page is about:
@@ -3788,27 +3822,31 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
         STAMP_CONDUCTANCE(plus_idx, minus_idx, g_in);
     }
 
-    /* Keep pin capacitances and the loaded output stage live during
-       recovery. Only the pole and slew window lose the stored time. */
-    if (trans && free_dt <= dt * 1e-10) {
-        matrix_add(A, volt_idx, volt_idx, -rout);
-        vector_add(b, volt_idx, prev);
-        return true;
-    }
+    bool held = trans && free_dt <= dt * 1e-10;
     /* During DC iteration pin an overdriven output in the matrix itself.
        Clipping it after the solve leaves the feedback divider and the
        output branch current at the unconstrained solution. Wait until
        both the last iterate and the commanded voltage hit the same rail. */
-    if (!trans && prev_solution && out_idx > 0 && vmax > vmin) {
+    if ((!trans || (held && load.r > 0)) && prev_solution && out_idx > 0 && vmax > vmin) {
         double vp = plus_idx > 0 ? vector_get(prev_solution, plus_idx-1) : 0;
         double vm = minus_idx > 0 ? vector_get(prev_solution, minus_idx-1) : 0;
         double vo = vector_get(prev_solution, out_idx-1) - rout * vector_get(prev_solution, volt_idx);
         double command = gain * (vp - vm + comp->props.opamp.voffset) + 0.5 * acm * (vp + vm);
-        if ((vo >= vmax - 1e-8 && command > vmax) || (vo <= vmin + 1e-8 && command < vmin)) {
-            matrix_add(A, volt_idx, volt_idx, -rout);
-            vector_add(b, volt_idx, command > vmax ? vmax : vmin);
+        bool high = command > upper && (held ? hist->release_dir < 0 : vo >= upper - 1e-8);
+        bool low = command < lower && (held ? hist->release_dir > 0 : vo <= lower + 1e-8);
+        if (high || low) {
+            bool loaded = high ? drop < 0 : drop > 0;
+            matrix_add(A, volt_idx, volt_idx, -rout - (loaded ? load.r : 0));
+            vector_add(b, volt_idx, (high ? vmax : vmin) + (loaded ? load.offset : 0));
             return true;
         }
+    }
+    /* Once the command turns inward, freeze only the internal drive.
+       Pin capacitances and incremental output resistance remain live. */
+    if (held) {
+        matrix_add(A, volt_idx, volt_idx, -rout);
+        vector_add(b, volt_idx, prev);
+        return true;
     }
     if (trans && !g_stamp_read_only && !comp->slew_latch && prev_solution && out_idx > 0) {
         double vo_it = vector_get(prev_solution, out_idx-1) - rout * vector_get(prev_solution, volt_idx);
@@ -3816,8 +3854,10 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
         else if (vo_it < lo) comp->slew_latch = -1;
     }
     if (trans && comp->slew_latch) {
-        matrix_add(A, volt_idx, volt_idx, -rout);
-        vector_add(b, volt_idx, comp->slew_latch > 0 ? hi : lo);   /* on the limit, and no further */
+        bool high = comp->slew_latch > 0;
+        bool loaded = high ? high_rail && drop < 0 : low_rail && drop > 0;
+        matrix_add(A, volt_idx, volt_idx, -rout - (loaded ? load.r : 0));
+        vector_add(b, volt_idx, loaded ? (high ? vmax : vmin) + load.offset : (high ? hi : lo));
         return true;
     }
     double history = 0;

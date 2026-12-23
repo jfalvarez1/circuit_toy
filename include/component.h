@@ -307,6 +307,7 @@ typedef union {
         double recovery_deep, recovery_span; // Deep overload delay (s), extra drive to reach it (V)
         bool recovery_supply;   // Supply-dependent CMOS recovery
         double recovery_slew;   // Effective slew during the first ramp off a saturated rail (V/us)
+        double swing_r;         // Extra load-dependent headroom only at a swing limit (ohm)
     } opamp;
     // Waveform generators
     struct {
@@ -936,6 +937,7 @@ typedef union {
     double rise[THERMAL_POLES]; // Contributions to junction temperature rise (K)
     struct {
         double hold;       // Remaining op-amp overload delay (s)
+        double swing_drop; // Signed headroom change at the last accepted step (V)
         int release_dir;   // First slew after overload, zero in linear operation
     };
 } DeviceHistory;
