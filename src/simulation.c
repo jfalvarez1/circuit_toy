@@ -9,7 +9,6 @@
 #include <stdio.h>
 #include "simulation.h"
 #include "sketch.h"
-#include "logic.h"
 #include "component.h"
 
 // External subcircuit library
@@ -550,6 +549,7 @@ void simulation_reset(Simulation *sim) {
             comp->sat_last_rail = comp->sat_flips = comp->slew_latch = 0;
             comp->varactor_cap = 0;
             comp->mos_vds_lin = comp->mos_body_lin = comp->bjt_vbe_lin = comp->bjt_vbc_lin = 0.0;
+            component_switch_move(comp, SWITCH_OFF);
             switch (comp->type) {
                 case COMP_LED:
                     comp->props.led.current = 0.0;
@@ -574,19 +574,6 @@ void simulation_reset(Simulation *sim) {
                     break;
                 case COMP_DELAY_LINE:
                     comp->props.delay_line.head = comp->props.delay_line.count = 0;
-                    break;
-                case COMP_COUNTER:
-                    comp->props.counter.count = 0;
-                    comp->props.counter.wrapped = false;
-                    logic_init_component(comp);
-                    break;
-                case COMP_SHIFT8:
-                    logic_init_component(comp);
-                    break;
-                case COMP_SR_LATCH:
-                case COMP_SHIFT_REG:
-                    comp->props.logic_gate.state = false;
-                    comp->logic_state.outputs[1] = comp->logic_state.prev_inputs[1] = LOGIC_LOW;
                     break;
                 case COMP_555_TIMER:
                     comp->props.timer_555.output = false;
@@ -865,27 +852,6 @@ static void stamp_neutral_plates(Circuit *c, Matrix *A) {
             if (b > 0) matrix_add(A, a-1, b-1, -w);
         }
     }
-}
-
-/* Sample the physical clock even when deselected. ANDing clock with
-   select would create an extra rising edge if CS falls while CLK is high.
-   Every stage sees the same solved pin voltages before the next stamp. */
-static void shift8_sample(Component *p, Circuit *circuit, Vector *solution, bool initial) {
-    double v[6];
-    for (int i = 0; i < 6; i++) {
-        int net = circuit->node_map[p->node_ids[i]];
-        v[i] = net > 0 ? vector_get(solution, net - 1) : 0;
-    }
-    LogicGateState *bits = &p->logic_state;
-    double threshold = (v[4] + v[5]) * 0.5;
-    bool high = v[2] >= threshold;
-    if (initial || v[4] <= v[5]) {
-        for (int i = 0; i < 8; i++) bits->outputs[i] = LOGIC_LOW;
-    } else if (high && bits->prev_inputs[2] == LOGIC_LOW && v[3] < threshold) {
-        for (int i = 7; i > 0; i--) bits->outputs[i] = bits->outputs[i-1];
-        bits->outputs[0] = v[0] >= threshold ? LOGIC_HIGH : LOGIC_LOW;
-    }
-    bits->prev_inputs[2] = high ? LOGIC_HIGH : LOGIC_LOW;
 }
 
 bool simulation_dc_analysis(Simulation *sim) {
@@ -1267,7 +1233,8 @@ bool simulation_dc_analysis(Simulation *sim) {
     // Capacitors carry no current at the operating point; swept sources restart their phase
     for (int i = 0; i < circuit->num_components; i++) {
         Component *cc_ = circuit->components[i];
-        component_switch_throw(cc_, sim->solution, circuit->node_map, false, -1);
+        for (int clocked = 0; clocked < 2; clocked++)
+            component_switch_throw(cc_, sim->solution, circuit->node_map, clocked, false, -1);
         component_switch_move(cc_, SWITCH_ACCEPT);
         if (cc_->type == COMP_CAPACITOR || cc_->type == COMP_CAPACITOR_ELEC || cc_->type == COMP_TOROID) {
             /* with no current flowing, the capacitor holds the whole terminal voltage - unless
@@ -1292,11 +1259,6 @@ bool simulation_dc_analysis(Simulation *sim) {
         if (circuit->components[i]->type == COMP_SPARK_GAP) circuit->components[i]->props.spark_gap.conducting = false;
         if (cc_->type == COMP_DELAY_LINE)
             cc_->props.delay_line.head = cc_->props.delay_line.count = 0;
-        if (cc_->type == COMP_SHIFT8) shift8_sample(cc_, circuit, solution, true);
-        if (cc_->type == COMP_SR_LATCH || cc_->type == COMP_SHIFT_REG) {
-            cc_->props.logic_gate.state = false;
-            cc_->logic_state.outputs[1] = cc_->logic_state.prev_inputs[1] = LOGIC_LOW;
-        }
         circuit->components[i]->sweep_phase = 0.0;
     }
 
@@ -2374,9 +2336,24 @@ static int switch_crossings(const Simulation *sim, const Vector *trial, double *
     return found;
 }
 
-static void throw_switches(const Simulation *sim, const Vector *solution, bool one, double now) {
+/* Does an oscillator flip before the end of the step, and before *first? */
+static bool phase_edges(const Simulation *sim, const Vector *trial, double dt, double *first) {
+    double edge = INFINITY;
     for (int i = 0; i < sim->circuit->num_components; i++)
-        if (component_switch_throw(sim->circuit->components[i], solution, sim->circuit->node_map, one, now) && one) return;
+        edge = fmin(edge, component_phase_edge(sim->circuit->components[i], sim->solution, trial,
+                                               sim->circuit->node_map, dt));
+    *first = fmin(*first, edge);
+    return edge <= 1;
+}
+
+/* Nothing is clocked until the gates have settled. Otherwise a flip-flop whose clock comes through a gate
+   would see data that the same edge has just changed. */
+static void throw_switches(const Simulation *sim, const Vector *solution, bool one, double now) {
+    bool thrown = false;
+    for (int clocked = 0; clocked < 2 && !thrown; clocked++)
+        for (int i = 0; i < sim->circuit->num_components && !(one && thrown); i++)
+            thrown |= component_switch_throw(sim->circuit->components[i], solution, sim->circuit->node_map,
+                                             clocked, one, now);
 }
 
 static void move_switches(const Simulation *sim, SwitchMove move) {
@@ -2479,8 +2456,10 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
            straight line, so a second look that is still far out cuts harder. */
         double first = 1;
         switching = false;
-        if (trial_solution && (sim->converged || !sim->adaptive_enabled) &&
-            switch_crossings(sim, trial_solution, &first)) {
+        bool usable = trial_solution && (sim->converged || !sim->adaptive_enabled);
+        int crossed = usable ? switch_crossings(sim, trial_solution, &first) : 0;
+        bool flips = usable && locate && !settle && phase_edges(sim, trial_solution, dt, &first);
+        if (crossed || flips) {
             if (locate && !settle) {
                 if (dt * (1 - first) > width) {
                     sim->switch_by = sim->time + dt;
@@ -2680,33 +2659,8 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
                 comp->props.relay.energized = false;
         }
 
-        // Advance state once per accepted step. All shift stages read the same solved
-        // voltages, so an edge moves a bit one position regardless of component order.
         for (int i = 0; i < circuit->num_components; i++) {
             Component *comp = circuit->components[i];
-            if (comp->type == COMP_SHIFT8) shift8_sample(comp, circuit, sim->solution, false);
-            if (comp->type == COMP_SHIFT_REG || comp->type == COMP_SR_LATCH || comp->type == COMP_VCO) {
-                int a = circuit->node_map[comp->node_ids[0]];
-                int b2 = circuit->node_map[comp->node_ids[comp->type == COMP_VCO ? 2 : 1]];
-                double va = a > 0 ? vector_get(sim->solution, a - 1) : 0;
-                double vb = b2 > 0 ? vector_get(sim->solution, b2 - 1) : 0;
-                if (comp->type == COMP_VCO) {
-                    double f = comp->props.ac_voltage.frequency + (va - vb) * comp->props.ac_voltage.hz_per_volt;
-                    comp->sweep_phase = fmod(comp->sweep_phase + 2 * M_PI * fmax(0, f) * dt, 2 * M_PI);
-                } else {
-                    bool data = va >= comp->props.logic_gate.v_threshold;
-                    bool high = vb >= comp->props.logic_gate.v_threshold;
-                    if (comp->type == COMP_SR_LATCH) {
-                        if (high || data) comp->props.logic_gate.state = !high;
-                    } else {
-                        if (high && comp->logic_state.prev_inputs[1] == LOGIC_LOW) {
-                            comp->logic_state.outputs[1] = comp->props.logic_gate.state ? LOGIC_HIGH : LOGIC_LOW;
-                            comp->props.logic_gate.state = data;
-                        }
-                        comp->logic_state.prev_inputs[1] = high ? LOGIC_HIGH : LOGIC_LOW;
-                    }
-                }
-            }
             if (comp->type == COMP_AC_VOLTAGE && comp->props.ac_voltage.frequency_sweep.enabled) {
                 comp->sweep_phase += component_sweep_turn(comp, sim->time + dt, dt);
                 if (comp->sweep_phase > 1e6) comp->sweep_phase = fmod(comp->sweep_phase, 2.0 * M_PI);
@@ -2776,6 +2730,8 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
             switched |= component_thyristor_accept(p, sim->solution, circuit->node_map, dt);
         }
         move_switches(sim, SWITCH_ACCEPT);
+        for (int i = 0; i < circuit->num_components; i++)
+            component_phase_accept(circuit->components[i], sim->prev_step_solution, sim->solution, circuit->node_map, dt);
         bool followed = false;
         for (int i = 0; i < circuit->num_components; i++)
             followed |= component_switch_follow(circuit->components[i], sim->time + dt, width);
@@ -2909,14 +2865,6 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
 
     // Update thermal state for all components (magic smoke simulation)
     thermal_update_components(circuit, dt, sim->time);
-
-    // Mixed-signal logic solver phase
-    // 1. ADC: Sample analog node voltages and convert to logic states
-    logic_sample_inputs(sim, circuit);
-    // 2. Propagate logic through digital gates
-    logic_propagate(circuit, sim->time, dt);
-    // 3. DAC: Drive logic outputs to analog nodes
-    logic_drive_outputs(sim, circuit);
 
     if (inside) return true;  // History and FFTs stay on the requested sample clock.
 

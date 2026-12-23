@@ -3,6 +3,10 @@ project('circuit-playground', 'c',
   default_options : ['c_std=c11', 'warning_level=2', 'b_vscrt=mt']
 )
 
+# Calling a function no header declares returns the wrong type, and the program still builds.
+add_project_arguments(meson.get_compiler('c').get_supported_arguments(
+  '/we4013', '-Werror=implicit-function-declaration'), language : 'c')
+
 # Option to enable static linking (standalone executable without DLL dependencies)
 static_build = get_option('default_library') == 'static'
 

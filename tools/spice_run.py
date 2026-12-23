@@ -1395,6 +1395,52 @@ def analysis_tests(exe, path):
     check("gate delays a pulse whole", got is not None and len(got) == 2 and
           abs(got[0] - 120.5e-9) < 1e-9 and abs(got[1] - 170.5e-9) < 1e-9)
     check("gate swallows a pulse shorter than its delay", crossings(10) == [])
+    # Clocked parts. An RC on the output turns a late edge into a wrong voltage at every later sample.
+    def times(deck, edges, r_out=100, span=8e-6, tol=2e-4):
+        y = sweep(deck + "Rf q f 1k\nCf f 0 1n\n", span, 50)
+        if y is None:
+            return False
+        tau, edges, worst = (1000 + r_out) * 1e-9, edges + [(math.inf, 0)], 0
+        at, volts, drive, k = 0, 0, 0, 0
+        for t, v in zip(y["time"], y["f"]):
+            while edges[k][0] <= t:
+                volts = drive + (volts - drive) * math.exp((at - edges[k][0]) / tau)
+                (at, drive), k = edges[k], k + 1
+            worst = max(worst, abs(v - drive - (volts - drive) * math.exp((at - t) / tau)))
+        return y["time"][-1] > .99 * span and worst < tol
+    clock = "Vc ck 0 PULSE(0 5 1u 10n 10n 490n 1u)\nVh h 0 DC 5\nVl l 0 DC 0\n"
+    halves = [((k + 1.005) * 1e-6, 5 * (k % 2 == 0)) for k in range(7)]
+    check("D flip-flop halves a clock", times(clock + "X1 qn ck q qn D_FLIPFLOP\n", halves))
+    check("T flip-flop halves a clock", times(clock + "X1 ck q qn T_FLIPFLOP\n", halves))
+    check("JK flip-flop toggles, then sets", times(
+        clock + "Vk k 0 PWL(0 5 4.5u 5 4.51u 0)\nX1 h ck k q qn JK_FLIPFLOP\n", halves[:5]))
+    data = clock + "Vd d 0 PWL(0 0 1.5u 0 1.51u 5 2.5u 5 2.51u 0)\n"
+    check("a late clock still shifts one bit at a time", times(
+        data + "X1 d ck a an D_FLIPFLOP\nX2 ck x NOT_GATE\nX3 x late NOT_GATE\nX4 a late q qn D_FLIPFLOP\n",
+        [(3.005e-6, 5), (4.005e-6, 0)]))
+    check("SR latch answers at the crossing", times(
+        "Vs s 0 PWL(0 0 1u 0 2u 4 3u 0)\nVr r 0 PWL(0 0 4u 0 5u 3 6u 0)\nX1 s r q SR_LATCH\n",
+        [(1.625e-6, 5), (4e-6 + 2.5/3 * 1e-6, 0)]))
+    count = clock + "Vr r 0 PWL(0 0 6.2u 0 6.21u 5 6.3u 5 6.31u 0)\nX1 ck r "
+    check("counter counts", times(count + "q b c d cy COUNTER MOD=3\n",
+                                  [(1.005e-6, 5), (2.005e-6, 0), (4.005e-6, 5), (5.005e-6, 0), (7.005e-6, 5)]))
+    check("counter carries", times(count + "a b c d q COUNTER MOD=3\n",
+                                   [(3.005e-6, 5), (4.005e-6, 0), (6.005e-6, 5), (6.205e-6, 0)]))
+    check("one-shot ignores a second trigger", times(
+        clock + "X1 ck q qn ONE_SHOT WIDTH=1.7u\n",
+        [((k + 1.005) * 1e-6 + 1.7e-6 * down, 5 * (not down)) for k in (0, 2, 4, 6) for down in (0, 1)][:7]))
+    # 1 MHz rising to 1.5 MHz: the phase after t is 1e6 t + 1e6 t^2 / 32e-6 turns, and it flips each half.
+    check("VCO keeps its phase", times(
+        "Vv v 0 PWL(0 0 8u 0.5)\nX1 v q 0 VCO 1MEG 1MEG\n",
+        [((math.sqrt(1 + .0625 * k) - 1) * 16e-6, 5 * (k % 2)) for k in range(1, 20)], r_out=1))
+    y = sweep("Vh h 0 DC 5\nVl l 0 DC 0\nVx x 0 DC 3.1\nX1 h l l ma MUX\nX2 h l h mb MUX\n"
+              "X3 h h da db DEMUX\nX4 h h sa ca HALF_ADDER\nX5 h h h sb cb FULL_ADDER\nX6 h l h sc cc FULL_ADDER\n"
+              "X7 h ta h TRISTATE\nX8 h tb l TRISTATE\nR8 tb 0 1k\nX9 x h a0 a1 ADC\nX10 l h dac h DAC\n"
+              "X11 h l l h s0 s1 s2 s3 s4 s5 s6 BCD_DECODER\nX12 h l z zn D_FLIPFLOP VDD=3.3\n", 1e-6, 50)
+    want = {"ma": 5, "mb": 0, "da": 0, "db": 5, "sa": 0, "ca": 5, "sb": 5, "cb": 5, "sc": 0, "cc": 5, "ta": 5, "tb": 0,
+            "a0": 0, "a1": 5, "dac": 2.5, "s3": 0, "s4": 5, "z": 0, "zn": 3.3}
+    check("selectors, adders and converters", y is not None and
+          all(abs(v - want[node]) < 1e-6 for node in want for v in y[node]))
     y = sweep("V1 v 0 DC 1\nR1 v c 1k\nC1 c 0 1u IC=0\n", 4e-3, 50)
     check("a charged start has no lag", y is not None and
           max(abs(v - (1 - math.exp(-t / 1e-3))) for t, v in zip(y["time"], y["c"])) < 1e-6)

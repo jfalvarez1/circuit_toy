@@ -202,6 +202,19 @@ Not modeled:
 - Other gates switch at a single **Threshold**.
 - With **Model** set to Real, a gate's output follows its input after **Prop delay**, the same for both edges. A pulse shorter than the delay does not get through. An Ideal gate answers at once.
 
+### Flip-flops, counters and converters
+
+Each part switches at the moment an input crosses its level, not at the end of a time step. They answer at once, with no propagation, setup or hold time.
+
+- Flip-flops, counters and shift registers act on the rising edge. They take the data that was there just before the edge, so a chain on one clock moves one bit per clock, even with ideal gates in the clock line.
+- **SR latch:** reset wins when both inputs are high.
+- **Decoder:** one input selects Y0 or Y1. Y2 is always low.
+- **ADC:** two bits, stepping at 1/4, 1/2 and 3/4 of the voltage on REF. It converts continuously, with no clock.
+- **DAC:** two bits, giving 0 to 3/4 of the voltage on REF.
+- **Monostable:** a rising edge starts one pulse of length ln 3 × R × C, which you can type in as **Pulse**. Edges during the pulse are ignored.
+- **VCO:** a square wave whose phase builds up from the control voltage, so changing the frequency never makes it jump.
+- **PLL:** not modeled yet. Its outputs stay at mid-supply.
+
 ### The 555
 
 ![A 555 astable circuit and its waveforms](../screenshots/auto/ne555.png)
@@ -297,7 +310,11 @@ Four pins each: `C+`/`C-` for a voltage input, `I+`/`I-` for a current input and
 - 7-Segment Display - every segment lights from its own current, decimal point included
 - BCD to 7-segment decoder (7447)
 - Counter - four bits, a reset and a carry-out, with a settable modulus
-- Flip-Flops
+- D, JK and T flip-flops and an SR latch
+- Shift registers (two and eight bits)
+- 2:1 multiplexer, 1:2 demultiplexer and decoder
+- Half and full adders and a tri-state buffer
+- Two-bit ADC and DAC, monostable and VCO, [as described above](#flip-flops-counters-and-converters)
 
 ### Wireless
 

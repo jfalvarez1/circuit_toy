@@ -16,6 +16,7 @@ static PropertyField *ui_prop_slot(UIState *ui);
 #include "circuits.h"
 #include "analysis.h"
 #include "label.h"
+#include "logic.h"
 #include "version.h"   /* the version shown under the title */
 /* Last, because it redefines the two SDL colour calls everything draws through. */
 #include "style.h"
@@ -1788,6 +1789,17 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                 break;
             }
 
+            case COMP_MONOSTABLE: {
+                bool editing = input && input->editing_property && input->editing_prop_type == PROP_PULSE_WIDTH;
+                format_engineering(logic_pulse_width(selected), "s", buf, sizeof(buf));
+                draw_property_field(renderer, x + 10, prop_y, prop_w, "Pulse:", buf, editing, edit_buf, cursor);
+                (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
+                (*ui_prop_slot(ui)).prop_type = PROP_PULSE_WIDTH;
+                ui->num_properties++;
+                prop_y += 18;
+                break;
+            }
+
             case COMP_SHIFT8: {
                 /* Logic levels and threshold come from the two supply pins. */
                 bool editing = input && input->editing_property && input->editing_prop_type == PROP_R_SERIES;
@@ -1798,9 +1810,7 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                 ui->num_properties++;
                 prop_y += 18;
 
-                unsigned data = 0;
-                for (int i = 0; i < 8; ++i)
-                    if (selected->logic_state.outputs[i] == LOGIC_HIGH) data |= 1u << i;
+                unsigned data = selected->logic.bits;
                 snprintf(buf, sizeof(buf), "Data: 0x%02X   Q: %u", data, data >> 7);
                 SDL_SetRenderDrawColor(renderer, 0x00, 0xd9, 0xff, 0xff);
                 ui_draw_text(renderer, buf, x + 10, prop_y + 2);
@@ -1808,7 +1818,7 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                 break;
             }
 
-            /* One panel for the ten gates that share props.logic_gate.
+            /* One panel for the gates and other digital parts that share props.logic_gate.
              *
              * They had none at all: a gate was whatever logic family component_create happened to
              * pick, and a 5 V gate could not be made a 3.3 V one. What defines a family is three
@@ -1823,7 +1833,10 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
             case COMP_XNOR_GATE:
             case COMP_BUFFER:
             case COMP_SCHMITT_INV:
-            case COMP_SCHMITT_BUF: {
+            case COMP_SCHMITT_BUF:
+            case COMP_TRISTATE_BUF: case COMP_D_FLIPFLOP: case COMP_JK_FLIPFLOP: case COMP_T_FLIPFLOP:
+            case COMP_SR_LATCH: case COMP_SHIFT_REG: case COMP_MUX_2TO1: case COMP_DEMUX_1TO2:
+            case COMP_DECODER: case COMP_HALF_ADDER: case COMP_FULL_ADDER: {
                 bool ed_vh = input && input->editing_property && input->editing_prop_type == PROP_V_HIGH;
                 snprintf(buf, sizeof(buf), "%.3g V", selected->props.logic_gate.v_high);
                 draw_property_field(renderer, x + 10, prop_y, prop_w, "V high:", buf, ed_vh, edit_buf, cursor);
@@ -1868,6 +1881,7 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                 (*ui_prop_slot(ui)).prop_type = PROP_R_SERIES;
                 ui->num_properties++;
                 prop_y += 18;
+                if (!component_is_logic_gate(selected->type)) break;    /* the others answer at once */
 
                 SDL_SetRenderDrawColor(renderer, 0xff, 0xff, 0xff, 0xff);
                 ui_draw_text(renderer, "Model:", x + 10, prop_y + 2);

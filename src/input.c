@@ -7,6 +7,7 @@
 #include <math.h>
 #include "input.h"
 #include "app.h"
+#include "logic.h"
 #include "circuits.h"
 #include "style.h"   /* Ctrl+B flips the canvas between the two looks. Last, as everywhere. */
 
@@ -2282,7 +2283,7 @@ bool input_apply_property_edit(InputState *input, Component *comp) {
             } else if (comp->type == COMP_PULSE_SOURCE || comp->type == COMP_PULSE_CURRENT) {
                 comp->props.pulse_source.v_high = value;
                 applied = true;
-            } else if (component_is_logic_gate(comp->type)) {
+            } else if (component_has_logic_levels(comp->type)) {
                 comp->props.logic_gate.v_high = value;
                 applied = true;
             }
@@ -2295,17 +2296,17 @@ bool input_apply_property_edit(InputState *input, Component *comp) {
             } else if (comp->type == COMP_PULSE_SOURCE || comp->type == COMP_PULSE_CURRENT) {
                 comp->props.pulse_source.v_low = value;
                 applied = true;
-            } else if (component_is_logic_gate(comp->type)) {
+            } else if (component_has_logic_levels(comp->type)) {
                 comp->props.logic_gate.v_low = value;
                 applied = true;
             }
             break;
 
         /* The logic family, in the only three numbers that define it: what a 1 is, what a 0 is,
-           and where the input decides between them. Ten gate types share props.logic_gate and
+           and where the input decides between them. Every digital part shares props.logic_gate and
            not one of them offered a single row - a 5 V gate could not be made a 3.3 V gate. */
         case PROP_V_THRESHOLD:
-            if (component_is_logic_gate(comp->type)) {
+            if (component_has_logic_levels(comp->type)) {
                 comp->props.logic_gate.v_threshold = value;
                 applied = true;
             } else if ((comp->type == COMP_DPDT_DRIVEN || comp->type == COMP_SPDT_DRIVEN) && value > 0 && value <= 1000) {
@@ -2351,6 +2352,9 @@ bool input_apply_property_edit(InputState *input, Component *comp) {
         case PROP_PULSE_WIDTH:
             if ((comp->type == COMP_PULSE_SOURCE || comp->type == COMP_PULSE_CURRENT) && value >= 0) {
                 comp->props.pulse_source.pulse_width = value;
+                applied = true;
+            } else if (comp->type == COMP_MONOSTABLE && value > 0 && value <= 1000) {
+                comp->props.timer_555.c *= value / logic_pulse_width(comp);
                 applied = true;
             }
             break;
@@ -2559,7 +2563,7 @@ bool input_apply_property_edit(InputState *input, Component *comp) {
                 } else if (comp->type == COMP_AC_VOLTAGE) {
                     comp->props.ac_voltage.r_series = value;
                     applied = true;
-                } else if (component_is_logic_gate(comp->type) ||
+                } else if (component_has_logic_levels(comp->type) ||
                            (comp->type == COMP_SHIFT8 && value >= 1e-6)) {
                     comp->props.logic_gate.r_out = value;   /* the gate's output impedance */
                     applied = true;

@@ -15,6 +15,7 @@
 
 #include "netlist.h"
 #include "component.h"
+#include "logic.h"
 
 /* A MOSFET carrying W, L and LAMBDA is already 11 tokens - "M1C n1 n1 0 NMOS W 90u L 1u LAMBDA
    0.02", since '=' is a delimiter here. At the old cap of 12 the next parameter anyone added
@@ -364,6 +365,47 @@ static bool nl_gate(Component *p, char **tok, int nt) {
     return true;
 }
 
+/* The digital parts that are written with every pin in order, as X1 d clk q qn D_FLIPFLOP. VDD sets
+   their high output, and their threshold to half of it. */
+static const struct { const char *name; ComponentType type; } NL_LOGIC[] = {
+    {"D_FLIPFLOP", COMP_D_FLIPFLOP}, {"JK_FLIPFLOP", COMP_JK_FLIPFLOP}, {"T_FLIPFLOP", COMP_T_FLIPFLOP},
+    {"COUNTER", COMP_COUNTER}, {"MUX", COMP_MUX_2TO1}, {"DEMUX", COMP_DEMUX_1TO2},
+    {"HALF_ADDER", COMP_HALF_ADDER}, {"FULL_ADDER", COMP_FULL_ADDER}, {"BCD_DECODER", COMP_BCD_DECODER},
+    {"TRISTATE", COMP_TRISTATE_BUF}, {"ADC", COMP_ADC}, {"DAC", COMP_DAC}, {"ONE_SHOT", COMP_MONOSTABLE},
+};
+static ComponentType nl_logic_type(char **tok, int nt) {
+    for (int k = 0; k < (int)(sizeof NL_LOGIC / sizeof *NL_LOGIC); k++) {
+        int pins = component_get_info(NL_LOGIC[k].type)->num_terminals;
+        if (nt >= pins + 2 && !_stricmp(tok[pins + 1], NL_LOGIC[k].name)) return NL_LOGIC[k].type;
+    }
+    return COMP_NONE;
+}
+static bool nl_logic(Component *p, char **tok, int nt) {
+    double vdd = 5, own = 0;
+    NlField field[] = {{"VDD", &vdd}, {p->type == COMP_MONOSTABLE ? "WIDTH" : "MOD", &own}};
+    bool counter = p->type == COMP_COUNTER, shot = p->type == COMP_MONOSTABLE;
+    if (!nl_fields(tok, nt, p->num_terminals + 2, field, counter || shot ? 2 : 1)) return false;
+    if (field[0].seen) {
+        if (component_has_logic_levels(p->type)) {
+            p->props.logic_gate.v_high = vdd;
+            p->props.logic_gate.v_threshold = vdd / 2;
+        } else if (counter) {
+            p->props.counter.v_high = vdd;
+            p->props.counter.v_threshold = vdd / 2;
+        } else if (p->type == COMP_BCD_DECODER) {
+            p->props.bcd_decoder.v_high = vdd;
+            p->props.bcd_decoder.v_threshold = vdd / 2;
+        } else if (shot) p->props.timer_555.vcc = vdd;
+        else return false;
+    }
+    if (field[1].seen && shot) p->props.timer_555.c *= own / logic_pulse_width(p);
+    if (field[1].seen && counter) {
+        if (own < 1 || own > 16 || own != floor(own)) return false;
+        p->props.counter.modulus = (int)own;
+    }
+    return true;
+}
+
 /* X1 a g k SCR or X1 mt2 g mt1 TRIAC, then any of VGT, IGT, IH and VF. X1 a b DIAC takes VBO
    and VF. The part is ideal once it conducts unless VF gives it a drop. */
 static bool nl_thyristor(Component *p, char **tok, int nt) {
@@ -540,6 +582,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         ComponentType ty = COMP_NONE;
         int nnodes = 0;
         bool open_drain = false, power_switch = false;
+        ComponentType logic = COMP_NONE;
         int amp_part = -1;
         double param = 0, gain = 0, xtal[4] = {0};
         double rout = -1, isource = -1, isink = -1, recovery = -1;
@@ -582,6 +625,8 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                     ty = COMP_XOR_GATE; nnodes = 3; break;
                 }
                 if (nt == 5 && !_stricmp(tok[4], "SR_LATCH")) { ty = COMP_SR_LATCH; nnodes = 3; break; }
+                logic = nl_logic_type(tok, nt);
+                if (logic) { ty = logic; nnodes = component_get_info(ty)->num_terminals; break; }
                 if (nt >= 5 && !_stricmp(tok[4], "SCR")) { ty = COMP_SCR; nnodes = 3; break; }
                 if (nt >= 5 && !_stricmp(tok[4], "TRIAC")) { ty = COMP_TRIAC; nnodes = 3; break; }
                 if (nt >= 4 && !_stricmp(tok[3], "DIAC")) { ty = COMP_DIAC; nnodes = 2; break; }
@@ -863,6 +908,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         if (((kind == 'C' || kind == 'L') && !nl_passive(p, tok, nt)) ||
             (ty == COMP_ANALOG_SWITCH && !nl_switch(p, tok, _stricmp(tok[4], "ANALOG_SWITCH") ? 5 : nt)) ||
             ((ty == COMP_NOT_GATE || ty == COMP_SCHMITT_INV) && !nl_gate(p, tok, nt)) ||
+            (logic && !nl_logic(p, tok, nt)) ||
             ((ty == COMP_SCR || ty == COMP_TRIAC || ty == COMP_DIAC) && !nl_thyristor(p, tok, nt))) {
             component_free(p);
             skipped++;

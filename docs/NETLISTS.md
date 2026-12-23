@@ -84,6 +84,23 @@ Three-pin op-amps have internal supplies, so a supply drawn elsewhere on the she
 - `X1 a g k SCR VGT=0.7 IGT=10m IH=10m VF=1.2` lists the anode, gate and cathode. A TRIAC is `X1 mt2 g mt1 TRIAC` with the same options, and a DIAC is `X1 a b DIAC VBO=30 VF=2`. Every option can be left out. Without `VF` the part is ideal once it conducts. [Thyristors](DEVICE_MODELS.md#thyristors) describes the model.
 - `X1 a b ctl ANALOG_SWITCH VON=0.6 VOFF=0.4 RON=1 ROFF=1T` closes above 0.6 V on `ctl` and opens below 0.4 V. Every option can be left out. Without `VOFF` it opens at the level it closed at.
 - `X1 in out NOT_GATE TPD=10n` answers 10 ns after its input. Without `TPD` it answers at once. `X1 in out SCHMITT_INVERTER` takes the same option.
+- `X1 d clk q qn D_FLIPFLOP VDD=5` is a clocked part. The digital parts list every pin in the order below. `VDD` sets the high output level, and the input threshold to half of it.
+
+  | Part | Pins |
+  |---|---|
+  | `D_FLIPFLOP` | `d clk q qn` |
+  | `JK_FLIPFLOP` | `j clk k q qn` |
+  | `T_FLIPFLOP` | `t q qn` |
+  | `COUNTER` (`MOD=10`) | `clk reset q0 q1 q2 q3 carry` |
+  | `ONE_SHOT` (`WIDTH=1m`) | `trigger q qn` |
+  | `MUX` | `a b select y` |
+  | `DEMUX` | `in select y0 y1` |
+  | `HALF_ADDER` | `a b sum carry` |
+  | `FULL_ADDER` | `a b cin sum cout` |
+  | `BCD_DECODER` | `a b c d` then segments `a` to `g` |
+  | `TRISTATE` | `in out enable` |
+  | `ADC`, `DAC` (no `VDD`) | `in ref d0 d1`, `d0 d1 out ref` |
+
 - `X1 vcc gnd trig thresh out TIMER_555` is the timer block. [Switching levels](DEVICE_MODELS.md#switching-levels) gives the Schmitt levels.
 - `X1 mosi miso clk cs vcc 0 SHIFT_REGISTER` is an eight-bit register. It shifts on rising clock edges while `cs` is low, holds its data otherwise, and always drives its output.
 - Use an underscore for a space in a preset name, as in `C1 rail 0 X5R_soft`. [Capacitor and inductor options](DEVICE_MODELS.md#capacitors-and-inductors) lists the loss and saturation terms.

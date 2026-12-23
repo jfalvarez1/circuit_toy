@@ -1030,6 +1030,9 @@ typedef struct Component {
        the last solve, and as it was when the step began. Never saved. */
     bool switched, switched_solve, switched_start;
     double switch_due, switch_due_start;     // When a gate with a delay will follow its input, 0 for nothing due
+    /* The same three for a flip-flop, counter or other part in logic.c. An oscillator keeps its output
+       here too. */
+    LogicMemory logic, logic_solve, logic_start;
     double latch_gate_lin, latch_main_lin;   // Junction voltages the last stamp linearised at
     double mos_vds_lin;                      // MOSFETs: the V_DS the last stamp linearised at.
     double mos_body_lin;                     // Internal body diode Newton voltage (V)
@@ -1040,9 +1043,6 @@ typedef struct Component {
 
     // Properties
     ComponentProps props;
-
-    // Mixed-signal logic state (for digital components)
-    LogicGateState logic_state;
 
     // Thermal state (for power dissipation / magic smoke)
     ThermalState thermal;
@@ -1157,6 +1157,13 @@ static inline bool component_is_logic_gate(ComponentType t) {
            t == COMP_NAND_GATE || t == COMP_NOR_GATE || t == COMP_XOR_GATE ||
            t == COMP_XNOR_GATE || t == COMP_BUFFER || t == COMP_SCHMITT_INV || t == COMP_SCHMITT_BUF;
 }
+/* The gates and the other digital parts that share props.logic_gate, and so the same four numbers. */
+static inline bool component_has_logic_levels(ComponentType t) {
+    return component_is_logic_gate(t) || t == COMP_TRISTATE_BUF || t == COMP_D_FLIPFLOP ||
+           t == COMP_JK_FLIPFLOP || t == COMP_T_FLIPFLOP || t == COMP_SR_LATCH || t == COMP_SHIFT_REG ||
+           t == COMP_MUX_2TO1 || t == COMP_DEMUX_1TO2 || t == COMP_DECODER || t == COMP_HALF_ADDER ||
+           t == COMP_FULL_ADDER;
+}
 void   component_battery_set_open_circuit(Component *c, double v_target);
 double component_battery_charge_voltage(int chem);
 double component_battery_float_voltage(int chem);
@@ -1212,21 +1219,27 @@ bool component_thyristor_accept(Component *comp, const Vector *solution, const i
    section 5.5) gives 2.5 V rising and 1.6 V falling, 0.9 V apart, as typical at 4.5 V. */
 #define SCHMITT_HYSTERESIS 0.2
 
-/* Gates, driven switches and the 555 change state when an input crosses a level. Newton sees a fixed
-   state. The step is cut at the crossing, and the part switches there. */
+/* Digital parts, driven switches and the 555 change state when an input crosses a level. Newton sees a
+   fixed state. The step is cut at the crossing, and the part switches there. */
 typedef enum { SWITCH_OFF, SWITCH_BEGIN, SWITCH_RESTORE, SWITCH_ACCEPT } SwitchMove;
 void component_switch_move(Component *comp, SwitchMove move);
 /* How many parts crossed between two solutions. Lowers *first to where in the step the earliest one
    did, from 0 at its start to 1 at its end. */
 int component_switch_crossings(Component *comp, const Vector *from, const Vector *to, const int *map, double *first);
-/* Switch the parts whose input is past its level, or only the first of them. A gate with a delay is
-   only set to follow later. If its input comes back first, it never switches. A negative `now` means
-   there is no time to wait in, as at an operating point. */
-bool component_switch_throw(Component *comp, const Vector *solution, const int *map, bool one, double now);
+/* Switch the parts whose input is past its level, or only the first of them: those that wait for a clock
+   edge if `clocked`, otherwise the rest. A gate with a delay is only set to follow later. If its input
+   comes back first, it never switches. A negative `now` means there is no time to wait in, as at an
+   operating point. */
+bool component_switch_throw(Component *comp, const Vector *solution, const int *map, bool clocked, bool one, double now);
 /* When the first delayed gate is due, or INFINITY. */
 double component_switch_due(Component *comp);
 /* Switch the gates whose time has come. */
 bool component_switch_follow(Component *comp, double now, double tol);
+/* Where in a step a voltage-controlled oscillator next flips, from 0 to 1, or more than 1 if it does not.
+   Its control voltage is taken to move in a straight line. */
+double component_phase_edge(Component *comp, const Vector *from, const Vector *to, const int *map, double dt);
+/* Turn it over an accepted step. */
+void component_phase_accept(Component *comp, const Vector *from, const Vector *to, const int *map, double dt);
 /* Where a step should next end because a source turns a corner there, or INFINITY. A jump gets two
    ends, `tol` before it and half that after, so that no longer step contains it. Skips a source too
    fast for steps of `dt`. */

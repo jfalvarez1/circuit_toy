@@ -1607,7 +1607,7 @@ void app_handle_events(App *app) {
                                 snprintf(current_value, sizeof(current_value), "%.6g", c->props.dc_voltage.r_series);
                             } else if (c->type == COMP_AC_VOLTAGE) {
                                 snprintf(current_value, sizeof(current_value), "%.6g", c->props.ac_voltage.r_series);
-                            } else if (c->type == COMP_SHIFT8 || component_is_logic_gate(c->type)) {
+                            } else if (c->type == COMP_SHIFT8 || component_has_logic_levels(c->type)) {
                                 snprintf(current_value, sizeof(current_value), "%.6g", c->props.logic_gate.r_out);
                             }
                         }
@@ -1651,7 +1651,7 @@ void app_handle_events(App *app) {
                             snprintf(current_value, sizeof(current_value), "%.6g", r);
                         }
                         else if (prop_type == PROP_V_THRESHOLD || prop_type == PROP_V_OFF) {
-                            double v = component_is_logic_gate(c->type) ? c->props.logic_gate.v_threshold :
+                            double v = component_has_logic_levels(c->type) ? c->props.logic_gate.v_threshold :
                                        c->type != COMP_ANALOG_SWITCH ? c->props.dpdt_driven.v_on :
                                        prop_type == PROP_V_OFF ? c->props.analog_switch.v_off : c->props.analog_switch.v_on;
                             snprintf(current_value, sizeof(current_value), "%.6g", v);

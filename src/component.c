@@ -9,7 +9,7 @@
 #include <float.h>
 #include <ctype.h>   /* toupper, in component_apply_part */
 #include "component.h"
-#include "logic.h"   /* logic_init_component, for the counter */
+#include "logic.h"
 
 // Global environment state (affects LDR and thermistor components)
 Vector *g_stamp_prev_step = NULL;
@@ -3079,18 +3079,6 @@ Component *component_create(ComponentType type, float x, float y) {
     comp->props = info->default_props;
     if (comp->type == COMP_DELAY_LINE) delay_line_alloc(comp);
 
-    /* Wake the mixed-signal logic engine up for the counter. logic_init_component had no caller
-       anywhere in the program, so is_logic_component was false for everything and the whole
-       sample -> propagate -> drive pass in logic.c did nothing; every digital part that works
-       today does so because its own stamp reads the input voltages directly. The counter cannot
-       work that way - it is sequential, and a stamp runs many times per time step, so it would
-       count once per Newton iteration. Only the counter is switched on here: flipping the rest
-       over would change how every existing logic template behaves and belongs on its own. */
-    if (comp->type == COMP_COUNTER) {
-        logic_init_component(comp);
-        comp->props = info->default_props;   /* logic_init must not stamp on the counter state */
-    }
-
     // Special initialization for text component (char array needs explicit copy)
     if (type == COMP_TEXT) {
         strncpy(comp->props.text.text, "Label", sizeof(comp->props.text.text) - 1);
@@ -4462,13 +4450,17 @@ static double switch_level(const Component *c, const double *v) {
     }
 }
 
-static double switch_level_at(const Component *c, const Vector *x, const int *map) {
-    double v[MAX_TERMINALS] = {0};
-    for (int k = 0; k < c->num_terminals && k < MAX_TERMINALS; k++) {
-        int node = c->node_ids[k];
+static void pin_volts(const Component *c, const Vector *x, const int *map, double v[MAX_TERMINALS]) {
+    for (int k = 0; k < MAX_TERMINALS; k++) {
+        int node = k < c->num_terminals ? c->node_ids[k] : 0;
         if (map && node > 0) node = map[node];
-        if (x && node > 0) v[k] = vector_get(x, node - 1);
+        v[k] = x && node > 0 ? vector_get(x, node - 1) : 0;
     }
+}
+
+static double switch_level_at(const Component *c, const Vector *x, const int *map) {
+    double v[MAX_TERMINALS];
+    pin_volts(c, x, map, v);
     return switch_level(c, v);
 }
 
@@ -4479,6 +4471,24 @@ static bool switch_on(const Component *c, const Vector *x, const int *n) {
     for (int k = 0; k < c->num_terminals && k < MAX_TERMINALS; k++)
         if (x && n[k] > 0) v[k] = vector_get(x, n[k] - 1);
     return switch_level(c, v) >= 0;
+}
+
+/* The same for the parts in logic.c. Only their inputs follow Newton: nothing is clocked by a guess. */
+static LogicMemory logic_held(const Component *c, const Vector *x, const int *n) {
+    if (g_stamp_prev_step) return g_stamp_read_only ? c->logic_solve : c->logic;
+    double v[MAX_TERMINALS] = {0};
+    for (int k = 0; k < c->num_terminals && k < MAX_TERMINALS; k++)
+        if (x && n[k] > 0) v[k] = vector_get(x, n[k] - 1);
+    LogicMemory m = c->logic;
+    m.in = (uint8_t)logic_read(c, v);
+    return m;
+}
+
+/* The counter's face reads its count from here. */
+static void logic_show(Component *c) {
+    if (c->type != COMP_COUNTER) return;
+    c->props.counter.count = c->logic.bits;
+    c->props.counter.wrapped = c->logic.wrapped;
 }
 
 void component_switch_move(Component *c, SwitchMove move) {
@@ -4492,11 +4502,31 @@ void component_switch_move(Component *c, SwitchMove move) {
         case SWITCH_OFF:
             c->switched = c->switched_solve = c->switched_start = false;
             c->switch_due = c->switch_due_start = 0;
+            c->logic = c->logic_solve = c->logic_start = (LogicMemory){0};
+            logic_show(c);
             break;
-        case SWITCH_BEGIN: c->switched_start = c->switched; c->switch_due_start = c->switch_due; break;
-        case SWITCH_RESTORE: c->switched = c->switched_start; c->switch_due = c->switch_due_start; break;
-        case SWITCH_ACCEPT: c->switched_solve = c->switched; break;
+        case SWITCH_BEGIN:
+            c->switched_start = c->switched;
+            c->switch_due_start = c->switch_due;
+            c->logic_start = c->logic;
+            break;
+        case SWITCH_RESTORE:
+            c->switched = c->switched_start;
+            c->switch_due = c->switch_due_start;
+            c->logic = c->logic_start;
+            logic_show(c);
+            break;
+        case SWITCH_ACCEPT:
+            c->switched_solve = c->switched;
+            c->logic_solve = c->logic;
+            break;
     }
+}
+
+/* Where from 0 to 1 a level that runs straight from a to b changes sign. If it does not, it was past
+   already. */
+static double crossing_at(double a, double b) {
+    return (a >= 0) == (b >= 0) ? 0 : a / (a - b);
 }
 
 int component_switch_crossings(Component *c, const Vector *from, const Vector *to, const int *map, double *first) {
@@ -4506,22 +4536,46 @@ int component_switch_crossings(Component *c, const Vector *from, const Vector *t
         for (int i = 0; i < n; i++) found += component_switch_crossings(&inner[i], from, to, NULL, first);
         return found;
     }
+    int inputs = logic_pins(c->type)->inputs;
+    if (inputs) {
+        double a[MAX_TERMINALS], b[MAX_TERMINALS];
+        pin_volts(c, to, map, b);
+        unsigned moved = logic_read(c, b) ^ c->logic.in;
+        if (!moved) return 0;
+        pin_volts(c, from, map, a);
+        for (int bit = 0; bit < inputs; bit++)
+            if (moved >> bit & 1)
+                *first = fmin(*first, crossing_at(logic_level(c, a, bit), logic_level(c, b, bit)));
+        return 1;
+    }
     if (!switches(c)) return 0;
     double b = switch_level_at(c, to, map);
     if ((b >= 0) == switch_aim(c)) return 0;
-    double a = switch_level_at(c, from, map);
-    *first = fmin(*first, (a >= 0) == (b >= 0) ? 0 : a / (a - b));
+    *first = fmin(*first, crossing_at(switch_level_at(c, from, map), b));
     return 1;
 }
 
-bool component_switch_throw(Component *c, const Vector *solution, const int *map, bool one, double now) {
+bool component_switch_throw(Component *c, const Vector *solution, const int *map, bool clocked, bool one, double now) {
     if (c->type == COMP_SUBCIRCUIT) {
         Component *inner = NULL;
         int n = component_subcircuit_instance(c, &inner);
         bool thrown = false;
         for (int i = 0; i < n && !(one && thrown); i++)
-            thrown |= component_switch_throw(&inner[i], solution, NULL, one, now);
+            thrown |= component_switch_throw(&inner[i], solution, NULL, clocked, one, now);
         return thrown;
+    }
+    if (logic_clocked(c->type) != clocked) return false;
+    if (logic_pins(c->type)->inputs) {
+        double v[MAX_TERMINALS];
+        pin_volts(c, solution, map, v);
+        unsigned in = logic_read(c, v);
+        LogicMemory was = c->logic;
+        if (now < 0) c->logic.in = (uint8_t)in;     /* what the inputs are at the start is not an edge */
+        else if (in == was.in) return false;
+        c->logic = logic_next(c, c->logic, in);
+        if (c->type == COMP_MONOSTABLE && c->logic.bits && !was.bits) c->switch_due = now + logic_pulse_width(c);
+        logic_show(c);
+        return c->logic.in != was.in || c->logic.bits != was.bits;
     }
     if (!switches(c)) return false;
     bool on = switch_level_at(c, solution, map) >= 0;
@@ -4553,9 +4607,47 @@ bool component_switch_follow(Component *c, double now, double tol) {
         for (int i = 0; i < n; i++) any |= component_switch_follow(&inner[i], now, tol);
     }
     if (!(c->switch_due > 0) || now < c->switch_due - .1 * tol) return any;
-    c->switched = !c->switched;
+    if (c->type == COMP_MONOSTABLE) c->logic.bits = 0;
+    else c->switched = !c->switched;
     c->switch_due = 0;
     return true;
+}
+
+/* An oscillator's frequency at the two ends of a step (Hz) */
+static void vco_frequency(const Component *c, const Vector *from, const Vector *to, const int *map, double f[2]) {
+    for (int end = 0; end < 2; end++) {
+        double v[MAX_TERMINALS];
+        pin_volts(c, end ? to : from, map, v);
+        f[end] = fmax(0, c->props.ac_voltage.frequency + (v[0] - v[2]) * c->props.ac_voltage.hz_per_volt);
+    }
+}
+
+double component_phase_edge(Component *c, const Vector *from, const Vector *to, const int *map, double dt) {
+    double first = INFINITY;
+    if (c->type == COMP_SUBCIRCUIT) {
+        Component *inner = NULL;
+        int n = component_subcircuit_instance(c, &inner);
+        for (int i = 0; i < n; i++) first = fmin(first, component_phase_edge(&inner[i], from, to, NULL, dt));
+    }
+    if (c->type != COMP_VCO) return first;
+    double f[2];
+    vco_frequency(c, from, to, map, f);
+    double turns = .5 - fmod(c->sweep_phase, M_PI) / (2 * M_PI);
+    double root = f[0] * f[0] + 2 * (f[1] - f[0]) * turns / dt;     /* f0 x + (f1 - f0) x^2 / 2 = turns / dt */
+    return root > 0 ? 2 * turns / dt / (f[0] + sqrt(root)) : INFINITY;
+}
+
+void component_phase_accept(Component *c, const Vector *from, const Vector *to, const int *map, double dt) {
+    if (c->type == COMP_SUBCIRCUIT) {
+        Component *inner = NULL;
+        int n = component_subcircuit_instance(c, &inner);
+        for (int i = 0; i < n; i++) component_phase_accept(&inner[i], from, to, NULL, dt);
+    }
+    if (c->type != COMP_VCO) return;
+    double f[2];
+    vco_frequency(c, from, to, map, f);
+    c->sweep_phase = fmod(c->sweep_phase + M_PI * (f[0] + f[1]) * dt, 2 * M_PI);
+    c->logic.bits = c->sweep_phase >= M_PI;
 }
 
 /* ===== Corners of the sources ===== */
@@ -7567,168 +7659,54 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             break;
         }
 
-        case COMP_TRISTATE_BUF: {
-            // Tri-state buffer: output can be high-impedance
-            double v_th = comp->props.logic_gate.v_threshold;
-            double v_low = comp->props.logic_gate.v_low;
-            double v_high = comp->props.logic_gate.v_high;
-            double r_out = comp->props.logic_gate.r_out;
-
-            double v_in = 0, v_en = 0;
-            if (prev_solution) {
-                if (n[0] > 0) v_in = vector_get(prev_solution, n[0]-1);
-                if (n[2] > 0) v_en = vector_get(prev_solution, n[2]-1);
-            }
-
-            bool enabled = v_en >= v_th;
-            bool input_high = v_in >= v_th;
-
-            if (n[0] > 0) matrix_add(A, n[0]-1, n[0]-1, 1e-12);
-            if (n[2] > 0) matrix_add(A, n[2]-1, n[2]-1, 1e-12);
-
-            if (enabled) {
-                double V_out = input_high ? v_high : v_low;
-                double G = 1.0 / r_out;
-                if (n[1] > 0) {
-                    matrix_add(A, n[1]-1, n[1]-1, G);
-                    vector_add(b, n[1]-1, G * V_out);
-                }
-            } else {
-                // High impedance output
-                if (n[1] > 0) matrix_add(A, n[1]-1, n[1]-1, 1e-12);
-            }
-            break;
-        }
-
-        // === DIGITAL ICs - Simplified behavioral models ===
-
-        case COMP_COUNTER: {
-            /* CLK and RST are high impedance; Q0..Q3 and CARRY are driven from the count that
-               logic_propagate_counter maintains. Five independent outputs, so this cannot use
-               the shared two-output block below. */
-            double v_high = comp->props.counter.v_high;
-            double v_low = comp->props.counter.v_low;
-            double G = 1.0 / (comp->props.counter.r_out > 0 ? comp->props.counter.r_out : 100.0);
-            for (int i = 0; i < 2; i++)
-                if (n[i] > 0) matrix_add(A, n[i]-1, n[i]-1, 1e-12);
-
-            int mod = comp->props.counter.modulus > 0 ? comp->props.counter.modulus : 10;
-            int cnt = comp->props.counter.count % mod;
-            for (int bit = 0; bit < 4; bit++) {
-                double V = (cnt & (1 << bit)) ? v_high : v_low;
-                int t = 2 + bit;
-                if (n[t] > 0) { matrix_add(A, n[t]-1, n[t]-1, G); vector_add(b, n[t]-1, G * V); }
-            }
-            double V_cy = (cnt == 0 && comp->props.counter.wrapped) ? v_high : v_low;
-            if (n[6] > 0) { matrix_add(A, n[6]-1, n[6]-1, G); vector_add(b, n[6]-1, G * V_cy); }
-            break;
-        }
-
-        case COMP_D_FLIPFLOP:
-        case COMP_JK_FLIPFLOP:
-        case COMP_T_FLIPFLOP:
-        case COMP_SR_LATCH:
-        case COMP_SHIFT_REG:
-        case COMP_MUX_2TO1:
-        case COMP_DEMUX_1TO2:
-        case COMP_DECODER:
-        case COMP_HALF_ADDER:
-        case COMP_FULL_ADDER: {
-            // Simplified: treat outputs as voltage sources based on state
-            double v_high = comp->props.logic_gate.v_high;
-            double v_low = comp->props.logic_gate.v_low;
-            double r_out = comp->props.logic_gate.r_out;
-            double G = 1.0 / r_out;
-
-            // High-impedance inputs
-            for (int i = 0; i < comp->num_terminals - 2; i++) {
-                if (n[i] > 0) matrix_add(A, n[i]-1, n[i]-1, 1e-12);
-            }
-
-            // Outputs (last two terminals typically)
-            double V_out = comp->props.logic_gate.state ? v_high : v_low;
-            int out1 = comp->num_terminals - 2;
-            int out2 = comp->num_terminals - 1;
-
-            if (n[out1] > 0) {
-                matrix_add(A, n[out1]-1, n[out1]-1, G);
-                vector_add(b, n[out1]-1, G * V_out);
-            }
-            if (n[out2] > 0) {
-                matrix_add(A, n[out2]-1, n[out2]-1, G);
-                double other = comp->type == COMP_SHIFT_REG
-                    ? (comp->logic_state.outputs[1] == LOGIC_HIGH ? v_high : v_low)
-                    : v_high - V_out + v_low;
-                vector_add(b, n[out2]-1, G * other);
-            }
-            break;
-        }
+        // === DIGITAL ICs: what they do is in logic.c ===
 
         case COMP_SHIFT8: {
             // The output draws from the chosen rail through the configured output resistance.
-            bool one = g_stamp_prev_step && comp->logic_state.outputs[7] == LOGIC_HIGH;
-            STAMP_CONDUCTANCE(n[1], n[one ? 4 : 5], 1.0 / comp->props.logic_gate.r_out);
+            bool one = logic_out(comp, logic_held(comp, prev_solution, n), 0);
+            STAMP_CONDUCTANCE(n[1], n[one ? 4 : 5], conductance_of(comp->props.logic_gate.r_out));
             for (int pin = 0; pin < 4; pin++)
                 if (pin != 1) STAMP_CONDUCTANCE(n[pin], n[5], 1e-12);
             break;
         }
 
-        case COMP_BCD_DECODER: {
-            // BCD to 7-segment decoder (like 7447)
-            // Terminals: 0-3 = A,B,C,D (BCD inputs), 4-10 = a,b,c,d,e,f,g (segment outputs)
-            double v_high = comp->props.bcd_decoder.v_high;
-            double v_low = comp->props.bcd_decoder.v_low;
-            double v_thresh = comp->props.bcd_decoder.v_threshold;
-            bool active_low = comp->props.bcd_decoder.active_low;
-            double r_out = 100.0;
-            double G = 1.0 / r_out;
-
-            // Read BCD inputs (high-impedance)
-            int bcd_value = 0;
-            for (int i = 0; i < 4; i++) {
-                if (n[i] > 0) {
-                    matrix_add(A, n[i]-1, n[i]-1, 1e-12);
-                    // Read input voltage from previous solution
-                    if (prev_solution && prev_solution->data[n[i]-1] > v_thresh) {
-                        bcd_value |= (1 << i);
-                    }
-                }
+        case COMP_D_FLIPFLOP: case COMP_JK_FLIPFLOP: case COMP_T_FLIPFLOP: case COMP_SR_LATCH:
+        case COMP_COUNTER: case COMP_SHIFT_REG: case COMP_MONOSTABLE:
+        case COMP_MUX_2TO1: case COMP_DEMUX_1TO2: case COMP_DECODER: case COMP_BCD_DECODER:
+        case COMP_HALF_ADDER: case COMP_FULL_ADDER: case COMP_TRISTATE_BUF: case COMP_ADC: {
+            // High-impedance inputs, and each output a voltage behind a resistance
+            const LogicPins *pins = logic_pins(comp->type);
+            LogicMemory held = logic_held(comp, prev_solution, n);
+            double low = 0, high = 5, r_out = 100;
+            if (component_has_logic_levels(comp->type)) {
+                low = comp->props.logic_gate.v_low;
+                high = comp->props.logic_gate.v_high;
+                r_out = comp->props.logic_gate.r_out;
+            } else if (comp->type == COMP_COUNTER) {
+                low = comp->props.counter.v_low;
+                high = comp->props.counter.v_high;
+                r_out = comp->props.counter.r_out;
+            } else if (comp->type == COMP_BCD_DECODER) {
+                low = comp->props.bcd_decoder.v_low;
+                high = comp->props.bcd_decoder.v_high;
+            } else if (comp->type == COMP_MONOSTABLE) high = comp->props.timer_555.vcc;
+            double G = conductance_of(r_out);
+            if (comp->type == COMP_TRISTATE_BUF && !(held.in & 2)) low = high = 0, G = 1e-12;   // Let go
+            for (int k = 0; k < comp->num_terminals; k++) {
+                if (n[k] <= 0) continue;
+                bool out = k >= pins->out && k < pins->out + pins->outputs;
+                matrix_add(A, n[k]-1, n[k]-1, out ? G : 1e-12);
+                if (out) vector_add(b, n[k]-1, G * (logic_out(comp, held, k - pins->out) ? high : low));
             }
+            break;
+        }
 
-            // BCD to 7-segment lookup table (common cathode: 1=on, 0=off)
-            // Segments: a, b, c, d, e, f, g (bits 0-6)
-            static const uint8_t seg_table[16] = {
-                0x3F, // 0: abcdef
-                0x06, // 1: bc
-                0x5B, // 2: abdeg
-                0x4F, // 3: abcdg
-                0x66, // 4: bcfg
-                0x6D, // 5: acdfg
-                0x7D, // 6: acdefg
-                0x07, // 7: abc
-                0x7F, // 8: abcdefg
-                0x6F, // 9: abcdfg
-                0x77, // A: abcefg
-                0x7C, // b: cdefg
-                0x39, // C: adef
-                0x5E, // d: bcdeg
-                0x79, // E: adefg
-                0x71  // F: aefg
-            };
-
-            uint8_t segments = seg_table[bcd_value & 0x0F];
-
-            // Set outputs (terminals 4-10)
-            for (int i = 0; i < 7; i++) {
-                int term_idx = 4 + i;
-                if (n[term_idx] > 0) {
-                    bool seg_on = (segments >> i) & 1;
-                    if (active_low) seg_on = !seg_on;
-                    double V_out = seg_on ? v_high : v_low;
-                    matrix_add(A, n[term_idx]-1, n[term_idx]-1, G);
-                    vector_add(b, n[term_idx]-1, G * V_out);
-                }
-            }
+        case COMP_DAC: {
+            // Quarters of the reference: D0 is worth one, D1 two
+            double G = 1.0 / 100.0, part = (logic_held(comp, prev_solution, n).in & 3) / 4.0;
+            for (int k = 0; k < 4; k++)
+                if (n[k] > 0) matrix_add(A, n[k]-1, n[k]-1, k == 2 ? G : 1e-12);
+            if (n[2] > 0 && n[3] > 0) matrix_add(A, n[2]-1, n[3]-1, -G * part);
             break;
         }
 
@@ -7776,20 +7754,17 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             break;
         }
 
-        case COMP_DAC:
         case COMP_VCO: {
-            // Square wave relative to the reference pin. Phase advances on accepted steps only.
-            double level = comp->sweep_phase < M_PI ? 0 : comp->props.ac_voltage.amplitude;
+            // Square wave relative to the reference pin. It flips between steps, never inside one.
+            double level = logic_held(comp, prev_solution, n).bits ? comp->props.ac_voltage.amplitude : 0;
             STAMP_CONDUCTANCE(n[0], n[2], 1e-12);
             STAMP_CONDUCTANCE(n[1], n[2], 1.0);
             if (n[1] > 0) vector_add(b, n[1]-1, level);
             if (n[2] > 0) vector_add(b, n[2]-1, -level);
             break;
         }
-        case COMP_ADC:
-        case COMP_PLL:
-        case COMP_MONOSTABLE: {
-            // Simplified: output based on input
+        case COMP_PLL: {
+            // Not modelled: the output rests at mid-rail
             double r_out = 100.0;
             double G = 1.0 / r_out;
 
@@ -7800,7 +7775,6 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
 
             // Output
             int out_idx = comp->num_terminals - 1;
-            if (comp->type == COMP_DAC) out_idx = 2;  // DAC output is terminal 2
 
             double V_out = 2.5;  // Default mid-rail
             if (n[out_idx] > 0) {

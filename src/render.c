@@ -97,7 +97,6 @@ void render_555_timer(RenderContext *ctx, float x, float y, int rotation);
 void render_regulator_box(RenderContext *ctx, float x, float y, int rotation);
 void render_logic_input(RenderContext *ctx, float x, float y, int rotation, bool high);
 void render_logic_output(RenderContext *ctx, float x, float y, int rotation, bool high);
-void render_d_flipflop(RenderContext *ctx, float x, float y, int rotation);
 void render_vco(RenderContext *ctx, float x, float y, int rotation);
 void render_optocoupler(RenderContext *ctx, float x, float y, int rotation);
 void render_test_point(RenderContext *ctx, float x, float y, int rotation);
@@ -1198,6 +1197,7 @@ float render_ui_scale(int device_h) {
 }
 
 static void render_shift8(RenderContext *ctx, const Component *comp);
+static void render_chip(RenderContext *ctx, const Component *comp, const char *name);
 
 void render_component(RenderContext *ctx, Component *comp) {
     if (!comp) return;
@@ -1694,12 +1694,7 @@ void render_component(RenderContext *ctx, Component *comp) {
         case COMP_LOGIC_OUTPUT:
             render_logic_output(ctx, comp->x, comp->y, comp->rotation, false);
             break;
-        case COMP_D_FLIPFLOP: {
-            render_d_flipflop(ctx, comp->x, comp->y, comp->rotation);
-            int sx, sy; render_world_to_screen(ctx, comp->x, comp->y, &sx, &sy);
-            render_draw_text_small(ctx, "D", sx - 4, sy - 4, COLOR_TEXT);
-            break;
-        }
+        case COMP_D_FLIPFLOP:  render_chip(ctx, comp, "D FF"); break;
         case COMP_VCO: {
             render_vco(ctx, comp->x, comp->y, comp->rotation);
             int sx, sy; render_world_to_screen(ctx, comp->x, comp->y, &sx, &sy);
@@ -1804,6 +1799,7 @@ void render_component(RenderContext *ctx, Component *comp) {
         // Tristate and Schmitt
         case COMP_TRISTATE_BUF:
             render_buffer(ctx, comp->x, comp->y, comp->rotation);
+            render_draw_line_rotated(ctx, comp->x, comp->y, 0, 7.5f, 0, 20, comp->rotation);   // Enable
             break;
         case COMP_SCHMITT_INV:
         case COMP_SCHMITT_BUF:
@@ -1816,91 +1812,26 @@ void render_component(RenderContext *ctx, Component *comp) {
             render_draw_line_rotated(ctx, comp->x, comp->y, -13, -4, -4, -4, comp->rotation);
             break;
 
-        // Digital ICs - use D flip-flop style box with label
-        case COMP_JK_FLIPFLOP: {
-            render_d_flipflop(ctx, comp->x, comp->y, comp->rotation);
-            int sx, sy; render_world_to_screen(ctx, comp->x, comp->y, &sx, &sy);
-            render_draw_text_small(ctx, "JK", sx - 8, sy - 4, COLOR_TEXT);
-            break;
-        }
-        case COMP_T_FLIPFLOP: {
-            render_d_flipflop(ctx, comp->x, comp->y, comp->rotation);
-            int sx, sy; render_world_to_screen(ctx, comp->x, comp->y, &sx, &sy);
-            render_draw_text_small(ctx, "T", sx - 4, sy - 4, COLOR_TEXT);
-            break;
-        }
-        case COMP_SR_LATCH: {
-            render_d_flipflop(ctx, comp->x, comp->y, comp->rotation);
-            int sx, sy; render_world_to_screen(ctx, comp->x, comp->y, &sx, &sy);
-            render_draw_text_small(ctx, "SR", sx - 8, sy - 4, COLOR_TEXT);
-            break;
-        }
+        // Digital ICs
+        case COMP_JK_FLIPFLOP: render_chip(ctx, comp, "JK FF"); break;
+        case COMP_T_FLIPFLOP:  render_chip(ctx, comp, "T FF"); break;
+        case COMP_SR_LATCH:    render_chip(ctx, comp, "SR LATCH"); break;
         case COMP_COUNTER:
             render_counter(ctx, comp->x, comp->y, comp->rotation, comp);
             break;
         case COMP_SHIFT8:
             render_shift8(ctx, comp);
             break;
-        case COMP_SHIFT_REG: {
-            render_d_flipflop(ctx, comp->x, comp->y, comp->rotation);
-            int sx, sy; render_world_to_screen(ctx, comp->x, comp->y, &sx, &sy);
-            render_draw_text_small(ctx, "SR", sx - 8, sy - 4, COLOR_TEXT);
-            break;
-        }
-        case COMP_MUX_2TO1: {
-            render_d_flipflop(ctx, comp->x, comp->y, comp->rotation);
-            int sx, sy; render_world_to_screen(ctx, comp->x, comp->y, &sx, &sy);
-            render_draw_text_small(ctx, "MUX", sx - 10, sy - 4, COLOR_TEXT);
-            break;
-        }
-        case COMP_DEMUX_1TO2: {
-            render_d_flipflop(ctx, comp->x, comp->y, comp->rotation);
-            int sx, sy; render_world_to_screen(ctx, comp->x, comp->y, &sx, &sy);
-            render_draw_text_small(ctx, "DMX", sx - 10, sy - 4, COLOR_TEXT);
-            break;
-        }
-        case COMP_DECODER: {
-            render_d_flipflop(ctx, comp->x, comp->y, comp->rotation);
-            int sx, sy; render_world_to_screen(ctx, comp->x, comp->y, &sx, &sy);
-            render_draw_text_small(ctx, "DEC", sx - 10, sy - 4, COLOR_TEXT);
-            break;
-        }
-        case COMP_HALF_ADDER: {
-            render_d_flipflop(ctx, comp->x, comp->y, comp->rotation);
-            int sx, sy; render_world_to_screen(ctx, comp->x, comp->y, &sx, &sy);
-            render_draw_text_small(ctx, "HA", sx - 8, sy - 4, COLOR_TEXT);
-            break;
-        }
-        case COMP_FULL_ADDER: {
-            render_d_flipflop(ctx, comp->x, comp->y, comp->rotation);
-            int sx, sy; render_world_to_screen(ctx, comp->x, comp->y, &sx, &sy);
-            render_draw_text_small(ctx, "FA", sx - 8, sy - 4, COLOR_TEXT);
-            break;
-        }
-        case COMP_DAC: {
-            render_d_flipflop(ctx, comp->x, comp->y, comp->rotation);
-            int sx, sy; render_world_to_screen(ctx, comp->x, comp->y, &sx, &sy);
-            render_draw_text_small(ctx, "DAC", sx - 10, sy - 4, COLOR_TEXT);
-            break;
-        }
-        case COMP_ADC: {
-            render_d_flipflop(ctx, comp->x, comp->y, comp->rotation);
-            int sx, sy; render_world_to_screen(ctx, comp->x, comp->y, &sx, &sy);
-            render_draw_text_small(ctx, "ADC", sx - 10, sy - 4, COLOR_TEXT);
-            break;
-        }
-        case COMP_PLL: {
-            render_d_flipflop(ctx, comp->x, comp->y, comp->rotation);
-            int sx, sy; render_world_to_screen(ctx, comp->x, comp->y, &sx, &sy);
-            render_draw_text_small(ctx, "PLL", sx - 10, sy - 4, COLOR_TEXT);
-            break;
-        }
-        case COMP_MONOSTABLE: {
-            render_d_flipflop(ctx, comp->x, comp->y, comp->rotation);
-            int sx, sy; render_world_to_screen(ctx, comp->x, comp->y, &sx, &sy);
-            render_draw_text_small(ctx, "MONO", sx - 14, sy - 4, COLOR_TEXT);
-            break;
-        }
+        case COMP_SHIFT_REG:   render_chip(ctx, comp, "SHIFT 2"); break;
+        case COMP_MUX_2TO1:    render_chip(ctx, comp, "MUX"); break;
+        case COMP_DEMUX_1TO2:  render_chip(ctx, comp, "DEMUX"); break;
+        case COMP_DECODER:     render_chip(ctx, comp, "DECODER"); break;
+        case COMP_HALF_ADDER:  render_chip(ctx, comp, "HALF ADD"); break;
+        case COMP_FULL_ADDER:  render_chip(ctx, comp, "FULL ADD"); break;
+        case COMP_DAC:         render_chip(ctx, comp, "DAC"); break;
+        case COMP_ADC:         render_chip(ctx, comp, "ADC"); break;
+        case COMP_PLL:         render_chip(ctx, comp, "PLL"); break;
+        case COMP_MONOSTABLE:  render_chip(ctx, comp, "ONE-SHOT"); break;
 
         // Voltage regulators - use TO-220 style box with labels
         case COMP_LM317: {
@@ -4698,24 +4629,47 @@ static void render_shift8(RenderContext *ctx, const Component *comp) {
     render_draw_text_small(ctx, "8", sx-px/3, sy-px/2, COLOR_ACCENT);
 }
 
-// D Flip-Flop
-void render_d_flipflop(RenderContext *ctx, float x, float y, int rotation) {
-    // Rectangle
-    render_draw_line_rotated(ctx, x, y, -25, -25, 25, -25, rotation);
-    render_draw_line_rotated(ctx, x, y, -25, 25, 25, 25, rotation);
-    render_draw_line_rotated(ctx, x, y, -25, -25, -25, 25, rotation);
-    render_draw_line_rotated(ctx, x, y, 25, -25, 25, 25, rotation);
-    // Inputs: D, CLK
-    render_draw_line_rotated(ctx, x, y, -40, -15, -25, -15, rotation);
-    render_draw_line_rotated(ctx, x, y, -40, 15, -25, 15, rotation);
-    // Clock symbol (triangle)
-    render_draw_line_rotated(ctx, x, y, -25, 12, -20, 15, rotation);
-    render_draw_line_rotated(ctx, x, y, -25, 18, -20, 15, rotation);
-    // Outputs: Q, Q'
-    render_draw_line_rotated(ctx, x, y, 25, -15, 40, -15, rotation);
-    render_draw_line_rotated(ctx, x, y, 25, 15, 40, 15, rotation);
-    // Q' inversion bubble
-    render_draw_circle_rotated(ctx, x, y, 28, 15, 3, rotation);
+/* A digital part: a box with a lead to every pin and its name inside. A clock gets a wedge instead of a
+   name, and an inverted output a bubble. */
+static void render_chip(RenderContext *ctx, const Component *comp, const char *name) {
+    const float hw = 34, hh = 28;
+    static const char *const SHORT[][2] = {{"Cin", "Ci"}, {"Cout", "Co"}, {"SEL", "S"}, {"LOCK", "LK"}};
+    const ComponentTypeInfo *info = component_get_info(comp->type);
+    float x = comp->x, y = comp->y;
+    int turn = comp->rotation, px = render_text_px(ctx, 1);
+    for (int side = -1; side <= 1; side += 2) {
+        render_draw_line_rotated(ctx, x, y, side * hw, -hh, side * hw, hh, turn);
+        render_draw_line_rotated(ctx, x, y, -hw, side * hh, hw, side * hh, turn);
+    }
+    for (int k = 0; k < info->num_terminals; k++) {
+        const char *pin = info->terminals[k].name;
+        float dx = info->terminals[k].dx, dy = info->terminals[k].dy;
+        int side = dx < 0 ? -1 : dx > 0;
+        for (int s = 0; s < 4; s++) if (!strcmp(pin, SHORT[s][0])) pin = SHORT[s][1];
+        if (!side && !strcmp(pin, "REF")) pin = "R";    /* between two others */
+        if (!strcmp(pin, "Qn")) {
+            render_draw_circle_rotated(ctx, x, y, side ? side * (hw + 3) : dx, side ? dy : hh + 3, 3, turn);
+            pin = "Q";
+        } else if (side) render_draw_line_rotated(ctx, x, y, side * hw, dy, dx, dy, turn);
+        else render_draw_line_rotated(ctx, x, y, dx, hh, dx, dy, turn);
+        if (!strcmp(pin, "CLK")) {
+            render_draw_line_rotated(ctx, x, y, side * hw, dy - 5, side * (hw - 8), dy, turn);
+            render_draw_line_rotated(ctx, x, y, side * hw, dy + 5, side * (hw - 8), dy, turn);
+            continue;
+        }
+        if (ctx->zoom < 0.6f) continue;     /* no room for the names */
+        /* Turned, the name still reads across, so it backs off its edge by its own width or height. */
+        float rx, ry, wide = (float)strlen(pin) * px / ctx->zoom, tall = px / ctx->zoom;
+        rotate_point(side ? side * hw : dx, side ? dy : hh, turn, &rx, &ry);
+        if (turn % 180 ? !side : side) rx += rx > 0 ? -wide / 2 - 3 : wide / 2 + 3;
+        else ry += ry > 0 ? -tall / 2 - 3 : tall / 2 + 3;
+        int sx, sy;
+        render_world_to_screen(ctx, x + rx, y + ry, &sx, &sy);
+        render_draw_text_small(ctx, pin, sx - (int)strlen(pin) * px / 2, sy - px / 2, COLOR_ACCENT);
+    }
+    int sx, sy;
+    render_world_to_screen(ctx, x, y - (turn % 180 ? hw : hh), &sx, &sy);
+    render_draw_text_small(ctx, name, sx - (int)strlen(name) * px / 2, sy - px - 4, COLOR_TEXT);
 }
 
 // VCO (Voltage-Controlled Oscillator)
@@ -4724,6 +4678,7 @@ void render_vco(RenderContext *ctx, float x, float y, int rotation) {
     render_draw_circle(ctx, x, y, 18);
     render_draw_line_rotated(ctx, x, y, -18, 0, -40, 0, rotation);  // Control input
     render_draw_line_rotated(ctx, x, y, 18, 0, 40, 0, rotation);   // Output
+    render_draw_line_rotated(ctx, x, y, 0, 18, 0, 30, rotation);   // Reference
     // Sine wave with arrow
     for (int i = 0; i < 12; i++) {
         float dx1 = -6 + i;
