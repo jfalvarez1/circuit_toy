@@ -16,6 +16,7 @@ typedef struct {
     double celsius;         // Temperature the file asks for, 27 if it does not say
     double span;            // Length of its .tran run in seconds, 0 for none
     char left_out[600];     // What was not carried over, "" if nothing
+    char look_at[600];      // The nets its .print, .plot, .probe and .save lines name, with a blank before each
 } SpiceDeck;
 
 /* The plain form of `text`, to be freed, or NULL if the text needs no translation. Files it includes are

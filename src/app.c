@@ -290,6 +290,11 @@ void app_handle_events(App *app) {
             }
         }
         switch (event.type) {
+            case SDL_DROPFILE:
+                app_open_file(app, event.drop.file);
+                SDL_free(event.drop.file);
+                break;
+
             case SDL_QUIT:
                 app->running = false;
                 break;
@@ -3218,18 +3223,180 @@ void app_save_circuit_as(App *app) {
     }
 }
 
-void app_load_circuit(App *app) {
-    char picked[512];
-    const char *filename = "circuit.json";
-    if (app_pick_file(picked, sizeof picked, "Open circuit",
-                      "Circuit files (*.json;*.ckt)\0*.json;*.ckt\0All files (*.*)\0*.*\0"))
-        filename = picked;
+// Show the same finite experiment as --netlist-trace. Leave it paused so
+// single events survive until the student is ready to inspect or edit them.
+static void show_capture(App *app, NetlistPreview preview, const char *import_warning) {
+    Simulation *sim = app->simulation;
+    UIState *ui = &app->ui;
+    double span = preview.span;
+    int steps = preview.steps;
+    if (span < steps * MIN_TIME_STEP) steps = 400 * (int)floor(span / (400 * MIN_TIME_STEP));
+    if (steps < 400 || span > steps * MAX_TIME_STEP) {
+        ui_set_status(ui, "Scope span outside supported preview range");
+        return;
+    }
+    ui_scope_reset_for_template(ui);
+    ui_update_scope_channels(ui, app->circuit);
+    app_run_simulation(app);
+    if (sim->state != SIM_RUNNING) return;
+    ui->trigger_mode = TRIG_AUTO;
+    ui->scope_time_div = span / 10;
+    ui->scope_auto_vdiv_pending = false;
+    ui->scope_stacked = ui->scope_num_channels > 1;
+    ui->scope_stack_fit = ui->scope_stacked;
+    simulation_set_time_step(sim, span / steps);
+    simulation_set_history_span(sim, span * 2);
+    sim->retune_done = 2;
+    BjtPowerWindow power = {0};
+    NetlistBridges bridges;
+    netlist_find_bridges(app->circuit, &bridges);
+    int probes = app->circuit->num_probes;
+    double *record = calloc((size_t)(probes + 1) * steps, sizeof *record);
+    if (!record) {
+        simulation_pause(sim);
+        ui_set_status(ui, "Not enough memory for this capture. Reduce steps.");
+        return;
+    }
+    for (int i = 0; i < steps; i++) {
+        if (!simulation_advance_sample(sim, (i + 1) * sim->time_step, &power)) {
+            free(record);
+            simulation_pause(sim);
+            ui_set_status(ui, simulation_get_error(sim));
+            return;
+        }
+        netlist_sample_bridges(&bridges);
+        record[i] = sim->time;
+        for (int p = 0; p < probes; p++)
+            record[(p + 1) * steps + i] = app->circuit->probes[p].voltage;
+    }
+    simulation_pause(sim);
+    sim->preview = record;
+    sim->preview_steps = steps;
+    sim->preview_probes = probes;
+    simulation_update_flow_display(sim);
+    app->synced_time_div = ui->scope_time_div;
+    ui->preview_summary.between_samples = false;
+    for (int ch = 0; ch < ui->scope_num_channels; ch++) {
+        double *t = record, *v = simulation_preview_channel(sim, ui->scope_channels[ch].probe_idx);
+        int n = steps;
+        if (!v) continue;
+        double lo = v[0], hi = v[0];
+        for (int i = 1; i < n; i++) {
+            lo = fmin(lo, v[i]);
+            hi = fmax(hi, v[i]);
+        }
+        int p = ui->scope_channels[ch].probe_idx;
+        ui->preview_summary.low[ch] = sim->probe_min[p];
+        ui->preview_summary.high[ch] = sim->probe_max[p];
+        double margin = 1e-6 + .01 * (hi - lo);
+        if (sim->probe_min[p] < lo - margin || sim->probe_max[p] > hi + margin)
+            ui->preview_summary.between_samples = true;
+        double peak = fmax(fabs(lo), fabs(hi));
+        double scale = peak / 3;
+        if (hi - lo > 1e-8) {
+            double mean = ui_scope_dc_level(v, n);
+            if (!ui->scope_stacked) ui->scope_channels[ch].offset = -mean;
+            scale = fmax(hi-mean, mean-lo) / 3;
+        }
+        double decade = pow(10, floor(log10(fmax(scale, 1e-6))));
+        double vd = decade * (scale <= decade ? 1 : scale <= 2*decade ? 2 : scale <= 5*decade ? 5 : 10);
+        if (ui->scope_stacked) ui->scope_channels[ch].volt_div = vd;
+        else ui->scope_volt_div = vd;
+        analysis_measure_waveform(&app->analysis.measurements[ch], t, v, n);
+    }
+    char warning[BJT_WARNING_SIZE], edge[120], status[256];
+    bool coarse = netlist_edge_warning(app->circuit, span / steps, edge, sizeof edge);
+    sim->preview_coarse = ui->preview_summary.coarse = coarse;
+    ui->preview_summary.unconverged_steps = sim->unconverged_steps;
+    ui->preview_summary.accuracy_limited_steps = sim->accuracy_limited_steps;
+    snprintf(ui->preview_summary.note, sizeof ui->preview_summary.note, "%s",
+             import_warning ? import_warning : "");
+    ui->preview_summary.overload[0] = 0;
+    ui->preview_summary.dissipation[0] = 0;
+    simulation_bjt_unrated(app->circuit, &power, ui->preview_summary.dissipation,
+                           sizeof ui->preview_summary.dissipation);
+    ui->preview_summary.bridge_overlap_steps = netlist_bridge_overlap(
+        &bridges, ui->preview_summary.bridge, sizeof ui->preview_summary.bridge);
+    if (ui->preview_summary.bridge_overlap_steps) printf("%s\n", ui->preview_summary.bridge);
+    if (coarse) printf("%s\n", edge);
+    if (simulation_bjt_mean_overload(app->circuit, &power, warning, sizeof warning)) {
+        snprintf(ui->preview_summary.overload, sizeof ui->preview_summary.overload, "%s", warning);
+        ui_set_status(ui, warning);
+    } else if (coarse) {
+        snprintf(status, sizeof status, "%s%s%s", import_warning ? import_warning : "",
+                 import_warning ? " | " : "", edge);
+        ui_set_status(ui, status);
+    } else {
+        ui_set_status(ui, import_warning ? import_warning : "Paused. Run to resume, Reset to restart.");
+    }
+}
 
+void app_show_netlist(App *app, NetlistPreview preview, char *said, const char *drive) {
+    app_zoom_to_fit(app);
+    ui_set_status(&app->ui, drive[0] ? drive : said);
+    if (!(preview.span > 0) || strstr(said, "skipped") || strstr(said, "flattened")) return;
+    const char *warning = strstr(said, ", check ");
+    // The expansion count is useful in the import log, not a fault.
+    if (warning) {
+        char *tail = strrchr(said, ',');
+        if (tail && tail > warning && strstr(tail, " functional model(s)")) *tail = 0;
+    }
+    char combined[340];
+    snprintf(combined, sizeof combined, "%s%s%s", warning ? warning + 2 : "",
+             warning && drive[0] ? " | " : "", drive);
+    show_capture(app, preview, combined[0] ? combined : NULL);
+}
+
+static bool is_netlist(const char *path) {
+    static const char *ending[] = {".cir", ".sp", ".spi", ".net"};
+    const char *dot = strrchr(path, '.');
+    for (size_t k = 0; dot && k < sizeof ending / sizeof *ending; k++) if (!_stricmp(dot, ending[k])) return true;
+    return false;
+}
+
+static bool open_netlist(App *app, const char *path) {
+    /* Built off the sheet first, so a file with no circuit in it costs nothing. */
+    char said[200] = "";
+    NetlistPreview preview;
+    double was = g_environment.temperature;
+    Circuit *trial = circuit_create();
+    int parts = trial ? netlist_build_preview(trial, path, said, sizeof said, NULL, true) : 0;
+    if (trial) circuit_free(trial);
+    if (parts <= 0) {
+        g_environment.temperature = was;
+        char why[256];
+        snprintf(why, sizeof why, "No circuit to open: %s. If it holds models, import it with SPICE.", said[0] ? said : path);
+        ui_set_status(&app->ui, why);
+        return false;
+    }
+    app_new_circuit(app);
+    if (netlist_build_preview(app->circuit, path, said, sizeof said, &preview, true) <= 0) return false;
+    if (!app->circuit->num_probes) preview.span = 0;        /* a capture would show nothing, and can take minutes */
+    app_show_netlist(app, preview, said, "");
+    return true;
+}
+
+bool app_open_file(App *app, const char *path) {
+    if (is_netlist(path)) return open_netlist(app, path);
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        char why[256];
+        snprintf(why, sizeof why, "Could not open %s", path);
+        ui_set_status(&app->ui, why);
+        return false;
+    }
+    fclose(f);
+    app_reset_simulation(app);
+    bool kept = circuit_push_snapshot_undo(app->circuit);
+    if (kept) circuit_clear_after_snapshot(app->circuit);
     /* Before the load, not after: file_import_json clears the circuit and frees every part, and
        the selection points into it. */
     input_forget_circuit(&app->input);
-    if (file_import_json(app->circuit, filename)) {
-        strncpy(app->current_file, filename, sizeof(app->current_file) - 1);
+    app->circuit->undo_preserving = kept;
+    bool ok = file_import_json(app->circuit, path);
+    app->circuit->undo_preserving = false;
+    if (ok) {
+        snprintf(app->current_file, sizeof app->current_file, "%s", path);
         app->has_file = true;
         app_reset_simulation(app);
         /* Frame it. A template fits itself as it is placed, and a file did not: a circuit drawn
@@ -3239,7 +3406,20 @@ void app_load_circuit(App *app) {
         ui_set_status(&app->ui, "Circuit loaded");
     } else {
         ui_set_status(&app->ui, file_get_error());
+        if (kept) circuit_undo(app->circuit);
     }
+    return ok;
+}
+
+void app_load_circuit(App *app) {
+    char picked[512];
+    bool asked = app_pick_file(picked, sizeof picked, "Open circuit",
+                               "Circuits and SPICE netlists (*.json;*.ckt;*.cir;*.sp;*.spi;*.net)\0"
+                               "*.json;*.ckt;*.cir;*.sp;*.spi;*.net\0All files (*.*)\0*.*\0");
+#ifdef _WIN32
+    if (!asked) { ui_set_status(&app->ui, "Nothing opened"); return; }
+#endif
+    app_open_file(app, asked ? picked : "circuit.json");
 }
 
 void app_run_simulation(App *app) {

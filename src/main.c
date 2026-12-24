@@ -2595,7 +2595,8 @@ static int layout_test(void) {
 }
 
 static void usage(void) {
-    printf("Options:\n"
+    printf("circuit-playground [options] [FILE]   FILE is a saved circuit or a SPICE netlist\n"
+           "Options:\n"
            "  --template NAME      place a circuit template (short or full name) and start it\n"
            "  --size WxH           window size\n"
            "  --shot FILE.bmp      save the window at frame N (see --frame, default 90)\n"
@@ -2701,121 +2702,13 @@ static int resolve_cli_template(const char *cli_template, CircuitTemplateType *o
     return 0;
 }
 
-// Show the same finite experiment as --netlist-trace. Leave it paused so
-// single events survive until the student is ready to inspect or edit them.
-static void preview_netlist(App *app, NetlistPreview preview, const char *import_warning) {
-    Simulation *sim = app->simulation;
-    UIState *ui = &app->ui;
-    double span = preview.span;
-    int steps = preview.steps;
-    if (span < steps * MIN_TIME_STEP) steps = 400 * (int)floor(span / (400 * MIN_TIME_STEP));
-    if (steps < 400 || span > steps * MAX_TIME_STEP) {
-        ui_set_status(ui, "Scope span outside supported preview range");
-        return;
-    }
-    ui_scope_reset_for_template(ui);
-    ui_update_scope_channels(ui, app->circuit);
-    app_run_simulation(app);
-    if (sim->state != SIM_RUNNING) return;
-    ui->trigger_mode = TRIG_AUTO;
-    ui->scope_time_div = span / 10;
-    ui->scope_auto_vdiv_pending = false;
-    ui->scope_stacked = ui->scope_num_channels > 1;
-    ui->scope_stack_fit = ui->scope_stacked;
-    simulation_set_time_step(sim, span / steps);
-    simulation_set_history_span(sim, span * 2);
-    sim->retune_done = 2;
-    BjtPowerWindow power = {0};
-    NetlistBridges bridges;
-    netlist_find_bridges(app->circuit, &bridges);
-    int probes = app->circuit->num_probes;
-    double *record = calloc((size_t)(probes + 1) * steps, sizeof *record);
-    if (!record) {
-        simulation_pause(sim);
-        ui_set_status(ui, "Not enough memory for this capture. Reduce steps.");
-        return;
-    }
-    for (int i = 0; i < steps; i++) {
-        if (!simulation_advance_sample(sim, (i + 1) * sim->time_step, &power)) {
-            free(record);
-            simulation_pause(sim);
-            ui_set_status(ui, simulation_get_error(sim));
-            return;
-        }
-        netlist_sample_bridges(&bridges);
-        record[i] = sim->time;
-        for (int p = 0; p < probes; p++)
-            record[(p + 1) * steps + i] = app->circuit->probes[p].voltage;
-    }
-    simulation_pause(sim);
-    sim->preview = record;
-    sim->preview_steps = steps;
-    sim->preview_probes = probes;
-    simulation_update_flow_display(sim);
-    app->synced_time_div = ui->scope_time_div;
-    ui->preview_summary.between_samples = false;
-    for (int ch = 0; ch < ui->scope_num_channels; ch++) {
-        double *t = record, *v = simulation_preview_channel(sim, ui->scope_channels[ch].probe_idx);
-        int n = steps;
-        if (!v) continue;
-        double lo = v[0], hi = v[0];
-        for (int i = 1; i < n; i++) {
-            lo = fmin(lo, v[i]);
-            hi = fmax(hi, v[i]);
-        }
-        int p = ui->scope_channels[ch].probe_idx;
-        ui->preview_summary.low[ch] = sim->probe_min[p];
-        ui->preview_summary.high[ch] = sim->probe_max[p];
-        double margin = 1e-6 + .01 * (hi - lo);
-        if (sim->probe_min[p] < lo - margin || sim->probe_max[p] > hi + margin)
-            ui->preview_summary.between_samples = true;
-        double peak = fmax(fabs(lo), fabs(hi));
-        double scale = peak / 3;
-        if (hi - lo > 1e-8) {
-            double mean = ui_scope_dc_level(v, n);
-            if (!ui->scope_stacked) ui->scope_channels[ch].offset = -mean;
-            scale = fmax(hi-mean, mean-lo) / 3;
-        }
-        double decade = pow(10, floor(log10(fmax(scale, 1e-6))));
-        double vd = decade * (scale <= decade ? 1 : scale <= 2*decade ? 2 : scale <= 5*decade ? 5 : 10);
-        if (ui->scope_stacked) ui->scope_channels[ch].volt_div = vd;
-        else ui->scope_volt_div = vd;
-        analysis_measure_waveform(&app->analysis.measurements[ch], t, v, n);
-    }
-    char warning[BJT_WARNING_SIZE], edge[120], status[256];
-    bool coarse = netlist_edge_warning(app->circuit, span / steps, edge, sizeof edge);
-    sim->preview_coarse = ui->preview_summary.coarse = coarse;
-    ui->preview_summary.unconverged_steps = sim->unconverged_steps;
-    ui->preview_summary.accuracy_limited_steps = sim->accuracy_limited_steps;
-    snprintf(ui->preview_summary.note, sizeof ui->preview_summary.note, "%s",
-             import_warning ? import_warning : "");
-    ui->preview_summary.overload[0] = 0;
-    ui->preview_summary.dissipation[0] = 0;
-    simulation_bjt_unrated(app->circuit, &power, ui->preview_summary.dissipation,
-                           sizeof ui->preview_summary.dissipation);
-    ui->preview_summary.bridge_overlap_steps = netlist_bridge_overlap(
-        &bridges, ui->preview_summary.bridge, sizeof ui->preview_summary.bridge);
-    if (ui->preview_summary.bridge_overlap_steps) printf("%s\n", ui->preview_summary.bridge);
-    if (coarse) printf("%s\n", edge);
-    if (simulation_bjt_mean_overload(app->circuit, &power, warning, sizeof warning)) {
-        snprintf(ui->preview_summary.overload, sizeof ui->preview_summary.overload, "%s", warning);
-        ui_set_status(ui, warning);
-    } else if (coarse) {
-        snprintf(status, sizeof status, "%s%s%s", import_warning ? import_warning : "",
-                 import_warning ? " | " : "", edge);
-        ui_set_status(ui, status);
-    } else {
-        ui_set_status(ui, import_warning ? import_warning : "Paused. Run to resume, Reset to restart.");
-    }
-}
-
 int main(int argc, char *argv[]) {
     if (argc > 1) attach_parent_console();
     const char *cli_inspect = NULL, *cli_netlist = NULL, *cli_sketch = NULL;
     const char *cli_scope = NULL, *cli_ac_rser = NULL, *cli_svg = NULL;
     bool cli_external_mos_caps = false, cli_ac_preview = true;
     const char *cli_template = NULL, *cli_shot = NULL, *cli_record = NULL, *cli_size = NULL;
-    const char *cli_state = NULL;
+    const char *cli_state = NULL, *cli_open = NULL;
     int cli_frame = 90, cli_rec_n = 0, cli_rec_every = 1, cli_scroll = -1, cli_tab = -1; bool cli_exit = false, no_update = false, no_auto_update = false;
     const char *cli_keys = NULL; int cli_keys_frame = 30, cli_keys_every = 6;
     struct { int x, y, x2, y2, frame; bool drag, hover; } cli_mouse[12]; int cli_mouse_n = 0;
@@ -2945,6 +2838,7 @@ int main(int argc, char *argv[]) {
         else if (!strcmp(argv[i], "--value-sweep")) { int rc = value_sweep_test(); return rc; }
         else if (!strcmp(argv[i], "--prop-gap")) return prop_gap();
         else if (!strcmp(argv[i], "--crashlog")) { crashlog_dump_last(); return 0; }
+        else if (argv[i][0] != '-' && !cli_open) cli_open = argv[i];
         else { fprintf(stderr, "Unknown option: %s\n", argv[i]); usage(); return 2; }
     }
 
@@ -3074,19 +2968,7 @@ int main(int argc, char *argv[]) {
         }
         if (drive[0]) printf("%s\n", drive);
         printf("%s\n", nerr[0] ? nerr : (n > 0 ? "loaded" : "nothing placed"));
-        if (n > 0) { app_zoom_to_fit(&app); ui_set_status(&app.ui, drive[0] ? drive : nerr); }
-        if (n > 0 && preview.span > 0 && !strstr(nerr, "skipped") && !strstr(nerr, "flattened")) {
-            const char *warning = strstr(nerr, ", check ");
-            // The expansion count is useful in the import log, not a fault.
-            if (warning) {
-                char *tail = strrchr(nerr, ',');
-                if (tail && tail > warning && strstr(tail, " functional model(s)")) *tail = 0;
-            }
-            char combined[340];
-            snprintf(combined, sizeof combined, "%s%s%s", warning ? warning + 2 : "",
-                     warning && drive[0] ? " | " : "", drive);
-            preview_netlist(&app, preview, combined[0] ? combined : NULL);
-        }
+        if (n > 0) app_show_netlist(&app, preview, nerr, drive);
     }
 
     if (cli_inspect) {
@@ -3164,6 +3046,7 @@ int main(int argc, char *argv[]) {
         for (int k = 0; k < 4; k++) { app_handle_events(&app); app_update(&app); app_render(&app); SDL_Delay(16); }
         app_place_template_centered(&app, cli_template_type);
     }
+    if (cli_open && !app_open_file(&app, cli_open)) fprintf(stderr, "%s\n", app.ui.status_message);
 
     /* A sketch from a file, into the first programmable block on the sheet - which means it
        composes with --template: open Blink, load your own code, take a screenshot. */

@@ -1,0 +1,9 @@
+* A transfer function: second-order low-pass at 100 krad/s with a damping of 0.2, behind a 5 us delay
+* It becomes capacitors, sources and a delay line. After the 1 V step V(out) stays at exactly 0 for 5 us,
+* then peaks at 1.527 V about 32 us later.
+V1 in 0 PULSE(0 1 0 100n 100n 1 2)
+R1 in 0 1k
+E1 out 0 LAPLACE {V(in)} = {exp(-s*5u)/(1+0.4*s/1e5+s*s/1e10)}
+R2 out 0 1k
+.scope 200u in out
+.end

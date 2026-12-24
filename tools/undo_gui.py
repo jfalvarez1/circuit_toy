@@ -95,5 +95,51 @@ with tempfile.TemporaryDirectory() as tmp:
         else:
             print("[ OK ] undo-gui  a part deleted with the tool comes back on Ctrl+Z")
 
+    # A file takes the place of what is on the sheet, whichever kind it is, and Ctrl+Z brings that back.
+    def state(*extra):
+        out = os.path.join(tmp, "state.json")
+        if os.path.exists(out):
+            os.remove(out)
+        p = subprocess.run([exe, "--template", TEMPLATE, "--size", "%dx%d" % (W, H), "--frame", "60", "--shot",
+                            os.path.join(tmp, "state.bmp"), "--state-out", out, "--exit", "--no-update-check"] + list(extra),
+                           capture_output=True, text=True)
+        if not os.path.exists(out):
+            return {}, p.stderr.strip()[:150]
+        with open(out) as fh:
+            return json.load(fh), p.stderr.strip()[:150]
+
+    def said(ok, what, more=""):
+        global fails
+        print("[%s] undo-gui  %s%s" % (" OK " if ok else "FAIL", what, "" if ok else ": %s" % (more,)))
+        fails += not ok
+
+    deck, saved, models, asked, long = (os.path.join(tmp, n) for n in (
+        "divider.cir", "one.json", "models.cir", "asked.cir", "long.cir"))
+    divider = "V1 in 0 {top}\nR1 in out 1k\nR2 out 0 1k\n.param top=10\n"
+    with open(asked, "w") as fh:
+        fh.write("* asks for its signals\n" + divider + ".tran 1m\n.print tran V(OUT) v(in) V(in,out) I(R1) V(nowhere)\n.save v(out)\n.end\n")
+    with open(long, "w") as fh:         # two minutes of 1 MHz, which is ten seconds or more of work
+        fh.write("* asks for nothing\n" + divider + "V2 b 0 SIN(0 1 1meg)\nR3 b 0 1k\n.tran 120\n.end\n")
+    with open(deck, "w") as fh:
+        fh.write("* a divider\n" + divider + ".scope 1m in out\n.end\n")
+    with open(saved, "w") as fh:
+        fh.write('{"version": 2, "components": [{"type": 1, "kind": "resistor", "x": 100, "y": 100, "rotation": 0}],'
+                 ' "nodes": [], "wires": [], "probes": []}')
+    with open(models, "w") as fh:
+        fh.write("* nothing but a model\n.subckt half a b\nR1 a b 1k\n.ends\n")
+    before = state()[0]
+    for path, parts, probes in ((deck, 4, 2), (saved, 1, 0), (asked, 4, 2), (long, 6, 0)):
+        name = os.path.basename(path)
+        s, err = state(path)
+        said((s.get("components"), s.get("probes")) == (parts, probes), "%s opens in place of the circuit" % name,
+             (s.get("components"), s.get("probes"), err))
+        s, err = state(path, "--keys", "~z", "45", "1")
+        said(s.get("components") == before.get("components") and s.get("wires") == before.get("wires"),
+             "Ctrl+Z brings the circuit before %s back" % name, (s.get("components"), before.get("components"), err))
+    for path in (models, os.path.join(tmp, "missing.cir"), os.path.join(tmp, "missing.json")):
+        s, err = state(path)
+        said(s.get("components") == before.get("components") and err != "" and "Unknown option" not in err,
+             "%s has no circuit in it and leaves the sheet alone" % os.path.basename(path), (s.get("components"), err))
+
 print("\nundo-gui: %d failed" % fails)
 sys.exit(1 if fails else 0)

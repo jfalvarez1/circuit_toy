@@ -1,0 +1,13 @@
+* A flip-flop with two identical halves
+* On paper it can also balance with both collectors at the same voltage, like a pencil on its tip.
+* A real one never stays there. Expect one collector low and the other above 4 V.
+Vcc vcc 0 5
+RC1 vcc a 1k
+RC2 vcc b 1k
+RB1 a d 10k
+RB2 b c 10k
+Q1 a c 0 QN
+Q2 b d 0 QN
+.model QN NPN(IS=1e-14 BF=100)
+.scope 1u a b
+.end

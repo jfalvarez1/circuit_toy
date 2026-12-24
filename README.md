@@ -19,8 +19,28 @@ A free circuit simulator for Windows. Draw a schematic, put probes on it and wat
 - **Measure it.** The scope has 8 channels, triggering, cursors, FFT and an X-Y mode. It also pops out into its own window.
 - **Use real parts.** Choose a 2N3904, IRF540N, LM741 or LM317 and get its gain, limits and speed. Parts overheat when you overload them.
 - **Analyze it.** Run Bode plots and Monte Carlo tolerance checks, or change the temperature and light level.
-- **Bring in a netlist.** Open a SPICE `.cir` file, or import a vendor's model as a block you can place and save with the circuit.
+- **Bring in a netlist.** Load a SPICE `.cir` file, or import a vendor's model as a block you can place and save with the circuit.
 - **Experiment freely.** Ctrl+Z takes back any edit, including replacing the whole circuit.
+
+## Beyond the basics
+
+These circuits look simple and are hard to simulate. Press **Load** and pick one, or drop the file on the window. It opens with its signals on the scope, and the notes in the file say what the right answer is and why.
+
+| File | What makes it hard | What you see |
+|---|---|---|
+| [even-latch.cir](examples/hard-cases/even-latch.cir) | Two identical halves that could balance in the middle | It falls to one side: 4.61 V and 0.07 V |
+| [lossless-tank.cir](examples/hard-cases/lossless-tank.cir) | An LC circuit with nothing to lose energy in | After 100 cycles it still swings from 0 to 2 V |
+| [trapped-charge.cir](examples/hard-cases/trapped-charge.cir) | A net that only a capacitor and a diode touch | It comes back to within 1 µV of 0 V, 100 times |
+| [blocking-diodes.cir](examples/hard-cases/blocking-diodes.cir) | Two diodes that are both off | 80 fA of leakage sets the voltage: 9.998 V |
+| [filter-with-delay.cir](examples/hard-cases/filter-with-delay.cir) | A Laplace transfer function with a delay in it | 0 V for 5 µs, then a 53% overshoot |
+
+They need a build from `main`, which is newer than the v3.35.0 download. Some other things to try:
+
+- **Exact switching.** Gates, the 555 and driven switches flip [when their input crosses the level](docs/NETLISTS.md#how-the-solver-steps), not at the next time step.
+- **Heat.** Power MOSFETs and the LM741 warm up as they work, and [their behavior shifts with it](docs/DEVICE_MODELS.md#mosfet-self-heating). Overloaded parts burn out.
+- **Magnetic memory.** An inductor core can follow a full [hysteresis loop](docs/DEVICE_MODELS.md#magnetic-hysteresis), minor loops included.
+- **Code in the circuit.** A programmable block runs Arduino-style code and drives its pins from it. Open **Blink**.
+- **Power grids.** 345 and 765 kV lines, three-phase plants and [the relays that protect them](docs/CIRCUITS.md).
 
 ## Quick start
 
@@ -92,7 +112,6 @@ These pages describe the `main` branch. Some features, such as SVG export and th
 - UJTs can be placed, but they do not trigger yet.
 - Encrypted vendor models and BSIM4 MOSFET models can't be read. The import message names every line it leaves out.
 - Long power lines are modeled at 60 Hz, and signal cables are lossless. Neither shows dispersion.
-- A buck converter with an ideal switch can run away when both the switch and the diode are off. The [roadmap](docs/ROADMAP.md) has the details.
 - Device models follow typical data sheet values. A real part can differ from them by a wide margin.
 
 ## License and credits

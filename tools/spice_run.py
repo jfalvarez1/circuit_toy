@@ -1967,6 +1967,27 @@ def analysis_tests(exe, path):
     out = run(flip.replace("10k", "1meg"), "solve")
     check("two transistors without the gain for it stay even", abs(volts(out, "a") - volts(out, "b")) < 1e-6 and
           volts(out, "a") > 1)
+
+    # The files in examples/hard-cases each say what the right answer is.
+    def hard(name, span, groups=25):
+        file = Path(__file__).resolve().parent.parent / "examples" / "hard-cases" / (name + ".cir")
+        y = sweep(file.read_text(encoding="utf8"), span, groups)
+        return y or {n: [math.nan] for n in ("time", "a", "b", "out", "n", "mid")}
+    y = hard("even-latch", 1e-6)
+    check("example: the latch is on one side", sorted((y["a"][-1] > 4, y["b"][-1] > 4)) == [False, True] and
+          min(y["a"][-1], y["b"][-1]) < .1)
+    y = hard("lossless-tank", 1.98692e-2, 200)
+    last = [v for s, v in zip(y["time"], y["out"]) if s > 1.96e-2]
+    check("example: the lossless tank swings as far as ever", bool(last) and abs(max(last) - 2) < 1e-3 and abs(min(last)) < 1e-3)
+    check("example: leakage sets the voltage between two diodes", abs(hard("blocking-diodes", 1e-3)["mid"][-1] - 9.998) < 5e-4)
+    y = hard("trapped-charge", 1e-3)
+    check("example: trapped charge stays", abs(min(y["n"])) < 1e-6 and max(y["n"]) > 3 and
+          abs(min(v for s, v in zip(y["time"], y["n"]) if s > .985e-3)) < 1e-6)
+    y = hard("filter-with-delay", 2e-4)
+    top = max(y["out"])
+    check("example: a transfer function with a delay", abs(top - 1.5266) < 5e-4 and
+          abs(y["time"][y["out"].index(top)] - 37.1e-6) < 3e-7 and
+          all(v == 0 for s, v in zip(y["time"], y["out"]) if s < 5e-6))
     return checks, failures
 
 

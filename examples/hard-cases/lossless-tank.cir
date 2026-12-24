@@ -1,0 +1,9 @@
+* 1 mH and 1 uF with nothing to lose energy in
+* Switched onto 1 V from rest, V(out) swings between 0 and 2 V at 5.033 kHz for ever. A solver that adds
+* loss of its own shows it fading. This runs for 100 swings.
+V1 in 0 1
+L1 in out 1m
+C1 out 0 1u
+.tran 19.8692m uic
+.scope 19.8692m out
+.end

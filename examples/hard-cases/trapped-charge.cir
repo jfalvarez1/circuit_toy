@@ -1,0 +1,9 @@
+* A net that only a capacitor and a blocking junction touch
+* The charge on it cannot go anywhere, so V(n) has to come back to 0 with every swing of the input,
+* 100 times over. Lost charge shows up as a drift.
+V1 in 0 PULSE(0 5 0 4.999u 4.999u 1n 10u)
+C1 in n 1n
+D1 0 n DV
+.model DV D(IS=1e-18 CJO=1n VJ=0.75 M=0.5)
+.scope 1m in n
+.end

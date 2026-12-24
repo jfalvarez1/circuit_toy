@@ -6,17 +6,21 @@ Circuit Playground opens SPICE-style netlists with one part per line. This page 
 
 ## Open a netlist
 
+Press **Load** and pick the file, or drop it on the window. It takes the place of the circuit on the sheet, and Ctrl+Z brings that back. From the command line:
+
 ```powershell
 ./build/circuit-playground.exe --netlist examples/ee-review/01.01-loaded.cir
 ```
 
-The [four example files](../examples/ee-review) cover source loading, a jumper and phase lag. For the EE Review course circuits, see the [import guide](EE_DIRECT.md), the [32 lab experiments](EE_LABS.md) and the [18 companion experiments](EE_EXAMPLES.md).
+**Load** opens `.cir`, `.sp`, `.spi` and `.net` files as netlists. A file that holds only models goes through [**SPICE**](#vendor-subcircuits) instead.
+
+The files in [hard-cases](../examples/hard-cases) are small circuits that are hard to solve, each with its right answer in the notes. The [four example files](../examples/ee-review) cover source loading, a jumper and phase lag. For the EE Review course circuits, see the [import guide](EE_DIRECT.md), the [32 lab experiments](EE_LABS.md) and the [18 companion experiments](EE_EXAMPLES.md).
 
 A file with a `.scope` line opens paused after the capture. Press **Run** to continue or **Reset** to start again.
 
 ## SPICE files
 
-A circuit file written for LTspice, PSpice or ngspice opens the same way. Every part in it lands on the sheet, where you can see and change it. A part from inside a subcircuit keeps its path in its name, so `R1` in `X2` becomes `R1.X2`. A deck with `.tran 1m` opens with a 1 ms capture.
+A circuit file written for LTspice, PSpice or ngspice opens the same way. Every part in it lands on the sheet, where you can see and change it. A part from inside a subcircuit keeps its path in its name, so `R1` in `X2` becomes `R1.X2`. A deck with `.tran 1m` opens with a 1 ms capture, and each `V(net)` on a `.print`, `.plot`, `.probe` or `.save` line gets a probe, up to eight.
 
 | Kind | What is read |
 |---|---|

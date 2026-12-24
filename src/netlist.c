@@ -1921,7 +1921,18 @@ int netlist_build_preview(Circuit *circuit, const char *path, char *err, size_t 
     int n = nl_build(circuit, buf, err, err_size, ac_preview, folder, &deck);
     if (preview && n > 0) {
         preview->span = nl_preview(circuit, buf, &preview->steps);
-        if (!(preview->span > 0) && deck.span > 0) preview->span = deck.span;
+        if (!(preview->span > 0) && deck.span > 0) {
+            /* A .tran and what the file prints say the same as a .scope line. */
+            char scope[sizeof deck.look_at + 40], *name = strtok(deck.look_at, " ");
+            size_t used = (size_t)snprintf(scope, sizeof scope, ".scope %.17g", deck.span);
+            for (; name; name = strtok(NULL, " "))
+                for (int k = 0; k < circuit->num_nodes; k++) if (!_stricmp(circuit->nodes[k].name, name)) {
+                    used += (size_t)snprintf(scope + used, sizeof scope - used, " %s", name);
+                    break;
+                }
+            preview->span = nl_preview(circuit, scope, &preview->steps);
+            if (!(preview->span > 0)) preview->span = deck.span;
+        }
     }
     free(buf);
     return n;

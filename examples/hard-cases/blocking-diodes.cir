@@ -1,0 +1,10 @@
+* Two diodes that both block, one leaking 80 fA and the other up to 1 pA
+* The better one decides the current, so the other needs only about 2 mV and V(mid) is 9.998 V.
+* A solver that quietly adds a conductance across every junction puts it volts away from there.
+V1 in 0 10
+D1 0 mid DA
+D2 mid in DB
+.model DA D(IS=8e-14)
+.model DB D(IS=1e-12)
+.scope 1m in mid
+.end

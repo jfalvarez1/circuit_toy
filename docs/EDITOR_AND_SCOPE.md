@@ -35,7 +35,7 @@
 | Ctrl+A | Select everything |
 | Ctrl+Z | Undo |
 | Ctrl+Y, Ctrl+Shift+Z | Redo |
-| Ctrl+S, Ctrl+O, Ctrl+N | Save, open, new |
+| Ctrl+S, Ctrl+O, Ctrl+N | Save, open a circuit or a SPICE netlist, new |
 | F5, F6 | Run, pause |
 | F10 or . | Advance one step |
 | Space | Run or pause. With a switch or push button selected, flip it instead |

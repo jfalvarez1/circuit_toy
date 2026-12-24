@@ -12,6 +12,7 @@
 #include "render.h"
 #include "ui.h"
 #include "circuits.h"
+#include "netlist.h"
 #include "updater.h"
 #include "input.h"
 #include "analysis.h"
@@ -140,6 +141,12 @@ void app_write_state(App *app, const char *path);
 void app_save_circuit(App *app);
 void app_save_circuit_as(App *app);
 void app_load_circuit(App *app);
+/* A saved circuit or a SPICE netlist takes the place of what is on the sheet, and undo brings that back.
+   False if there is no circuit in it: the sheet is as it was and the status line says why. */
+bool app_open_file(App *app, const char *path);
+/* What follows building a netlist: the view on it and, if it names one, its capture. `said` is the builder's
+   message and `drive` what the command line changed about its sources, or "". */
+void app_show_netlist(App *app, NetlistPreview preview, char *said, const char *drive);
 
 // Simulation control
 void app_run_simulation(App *app);

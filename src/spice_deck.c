@@ -97,6 +97,8 @@ typedef struct {
     const char *left[64];
     int lefts;
     const char *maybe_title, *title;
+    const char *look[MAX_PROBES];
+    int looks;
     double celsius, nominal, span, step;
     bool uic, failed;
 } Deck;
@@ -687,6 +689,20 @@ static const char *first_pair(const char *s) {
     return equals;
 }
 
+/* The nets of V(net), as .print and its kin name them */
+static void look_at(Deck *d, const char *s) {
+    for (const char *v = s; *v && d->looks < MAX_PROBES; v++) {
+        if (!strchr("Vv", *v) || v[1] != '(' || (v > s && isalnum((unsigned char)v[-1]))) continue;
+        const char *net = v + 2 + strspn(v + 2, " \t");
+        size_t n = strcspn(net, " \t,)");
+        if (!n || net[n + strspn(net + n, " \t")] != ')') continue;        /* V(a,b) is not one net */
+        const char *name = deck_copy(d, net, n);
+        bool have = false;
+        for (int k = 0; k < d->looks; k++) have = have || same(d->look[k], name);
+        if (!have) d->look[d->looks++] = name;
+    }
+}
+
 static void directive(Deck *d, const char *s, const char *folder, Def **at, int depth) {
     static const char *w[DECK_TOKENS];
     int n = words(d, s, w, DECK_TOKENS);
@@ -786,6 +802,7 @@ static void directive(Deck *d, const char *s, const char *folder, Def **at, int 
         if (numbers > 1) d->step = number[0];
     } else if (same(what, ".scope")) deck_put(d, "%s\n", s);
     else {
+        if (same(what, ".print") || same(what, ".plot") || same(what, ".probe") || same(what, ".save")) look_at(d, s);
         /* What only asks for an analysis or a printout changes nothing about the circuit. */
         static const char *asks[] = {".op", ".ac", ".dc", ".tf", ".print", ".plot", ".probe", ".save", ".backanno",
                                      ".title", ".width", ".nodeset", ".end", ".meas", ".measure", ".four", ".noise",
@@ -2245,6 +2262,12 @@ char *spice_deck_read(const char *text, const char *folder, SpiceDeck *deck) {
     if (d->uic) deck_put(d, ".option cold_start\n.option zero_inductors\n");
     expand(d, &top);
     char *out = deck_take(d, deck);
+    size_t used = 0;
+    for (int k = 0; k < d->looks; k++) {
+        const char *name = net(d, &top, d->look[k]);
+        if (used + strlen(name) + 2 > sizeof deck->look_at) break;
+        used += (size_t)snprintf(deck->look_at + used, sizeof deck->look_at - used, " %s", name);
+    }
     deck_close(d);
     return out;
 }

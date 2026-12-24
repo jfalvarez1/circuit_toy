@@ -131,7 +131,7 @@ static int import_all(const char *text, const char *folder, const char *called_l
         } else if (!failed++) say(&reason, "%s: %s", b.name, why);
     }
     spice_file_close(file);
-    if (!count) say(&m, "there is no .subckt in it");
+    if (!count) say(&m, "there is no .subckt in it. Load opens a whole circuit");
     if (done) say(&m, "%d block%s in My Circuits: %s", done, done == 1 ? "" : "s", names);
     if (failed > 1) say(&m, "%s%d could not be made, the first %s", done ? ". " : "", failed, first);
     else if (failed) say(&m, "%s%s", done ? ". Not " : "", first);
