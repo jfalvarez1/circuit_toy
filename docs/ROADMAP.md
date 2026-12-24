@@ -130,7 +130,12 @@ rather than pressing on to the next.
 
 BUILT 2026-12-23, with the backtracking this section asks for. When Newton fails, the solver
 first lets the circuit settle through pseudo-time, and then steps the leak down from every node,
-halving the step whenever one is lost. The notes below are kept for the reasoning.
+halving the step whenever one is lost. If that fails too, it puts a resistor across every
+junction and lets those go in the same way. An answer that the circuit's own capacitors, coils
+and junctions could not hold, such as a latch with both sides even, is refused: the solver gives
+it a small push and follows it to where it comes to rest. The test for that is the sign of a
+determinant, so it sees one such latch but not two at once. The notes below are kept for the
+reasoning.
 
 What to try instead, in order: SOURCE stepping, which ramps the supplies from zero and keeps
 the topology honest at every rung; adaptive rung size with backtracking if gmin stepping is

@@ -1511,11 +1511,13 @@ def analysis_tests(exe, path):
             p, q = fine["out"][k:k+2]
             worst = max(worst, abs(v - p - (q - p)*(t - a)/(b - a)))
     check("a transistor turning on is followed closely", worst < 6e-3)
-    # A comparator with feedback to its + input meets its balance point exactly. It has to flip there.
+    # A comparator with feedback to its + input meets its balance point exactly. It has to flip there. It starts
+    # balanced, and may fall to either side, so the second period is the one to look at.
     y = sweep(".option adaptive\nV1 in 0 SIN(2.5 1.5 1k)\nX1 p in out OPAMP_5V\nR1 out p 40k\nR2 p r 10k\n"
-              "V2 r 0 DC 2.5\nC1 out 0 1p\n", 1e-3, 50, "trace-steps")
+              "V2 r 0 DC 2.5\nC1 out 0 1p\n", 2e-3, 100, "trace-steps")
     if y is not None:
-        flips = [t for t, a, b in zip(y["time"][1:], y["out"], y["out"][1:]) if (a - 2.5)*(b - 2.5) < 0]
+        flips = [t - 1e-3 for t, a, b in zip(y["time"][1:], y["out"], y["out"][1:])
+                 if t > 1e-3 and (a - 2.5)*(b - 2.5) < 0]
         # It needs 50 uV, 5 V over a gain of 100,000, to hold the upper rail.
         level = [math.asin((.5 - 5e-5)/1.5)/(2e3*math.pi), .5e-3 + math.asin(.5/1.5)/(2e3*math.pi)]
     check("a comparator flips at its threshold", y is not None and len(flips) == 2 and
@@ -1923,6 +1925,45 @@ def analysis_tests(exe, path):
     # Two latched amplifiers that drive each other through dividers. Newton alone goes round in circles here.
     check("amplifiers that swing to their rails have an operating point",
           "met its step tolerance" in run(amp, "solve"))
+    models = (".model QN NPN(IS=1e-15 BF=200 VAF=80 BR=2 RB=50 RC=2 IKF=.1)\n"
+              ".model QP PNP(IS=1e-15 BF=120 VAF=50 BR=2 RB=50 RC=2 IKF=.08)\n"
+              ".model MN NMOS(VTO=1 KP=2m LAMBDA=.02)\n.model MP PMOS(VTO=-1 KP=1m LAMBDA=.02)\n.end\n")
+    # Neither Newton nor ties to ground get there. Resistors across the junctions, let go little by little, do.
+    tangle = ("* t\nVp vp 0 10\nQ0 n4 n0 n2 QN\nM3 n3 0 vp vp MP W=1 L=1\nM4 n1 n4 n3 n3 MN W=1 L=1\nQ6 n4 n1 n1 QN\n"
+              "Q7 n1 n4 n2 QN\nR0 n0 n3 999\nR1 n0 0 10meg\nR2 n1 0 100k\nR3 n2 0 90k\nR4 n2 0 9meg\nR5 n3 0 40meg\n"
+              "R6 n4 vp 200k\nR7 n4 0 20meg\n")
+    out = run(tangle + models, "solve")
+    check("five transistors tied in a knot settle", "met its step tolerance" in out and
+          near(out, "n1", 9.38443, 1e-4) and near(out, "n4", 9.20036, 1e-4))
+    # Gain 3 around a loop with no delay in it. Only a capacitor that is not there would make it run away.
+    out = run(tangle + "V1 in 0 1\nE1 a 0 b 0 3\nR8 a b 1k\nR9 b in 1k\n" + models, "solve")
+    check("a loop that takes no time has an answer", "met its step tolerance" in out and near(out, "b", -1, 1e-6))
+    # 15 V straight across a body diode: absurd currents, but the nets are all given.
+    out, _ = attempt("* t\nV1 vp 0 10\nV2 vm 0 -5\nQ0 vp n1 n0 QN\nM6 vm n3 vp vp MN W=1 L=1\nR0 n0 0 100k\nR1 n1 0 6meg\n"
+                     "R3 n3 0 2meg\n" + models)
+    check("a diode straight across a supply settles, with a warning",
+          "met its step tolerance" in out and "IMPLAUSIBLE" in out)
+    # The usual way to open a feedback loop for a gain plot: closed at DC, open at any frequency.
+    out = run("V1 p 0 5\nR1 p a 1g\nC1 a 0 1g\nR2 p b 1k\nL1 b c 1g\nR3 c 0 10m\n", "solve")
+    check("a gigafarad is open and a gigahenry is a wire", near(out, "a", 5, 1e-3) and near(out, "c", 5/100001, 1e-2))
+    # A stable answer that looks unstable if the nodes inside a transistor are held as if they were currents.
+    out = run("* t\nV1 vm 0 -3\nV2 vp 0 5\nQ0 n0 n1 vm QN\nQ2 vp n3 n1 QP\nQ3 n3 n3 n0 QN\nR0 n0 n1 1k\nR1 n0 0 40k\n"
+              "I1 0 n1 20u\nR2 n1 0 200k\nR3 n3 0 100k\n" + models, "solve")
+    check("a stable answer is not taken for a balance", "met its step tolerance" in out and
+          near(out, "n0", -2.72543, 1e-4) and near(out, "n1", 4.45584, 1e-4))
+    # The even answer of the latch QL1/QL2 is like a pencil on its tip. It has to come to rest on one side.
+    out = run("* t\nVp vp 0 5\nVm vm 0 -10\nQ1 n2 n1 n3 QP\nQ2 n0 n3 n1 QP\nQ3 n0 0 n1 QN\nR0 n0 vp 3k\nR1 n0 0 30meg\n"
+              "R2 n1 0 40meg\nR3 n2 vp 200\nR4 n2 0 70meg\nR5 n3 vm 10k\nI3 0 n3 80u\nR6 n3 0 8meg\nRL1 vp la 5k\n"
+              "RL2 vp lb 5k\nRB1 la bb 7k\nRB2 lb ba 7k\nQL1 la ba vm QN\nQL2 lb bb vm QN\nRY lb n1 10k\n" + models, "solve")
+    low, high = near(out, "lb", -9.958, 2e-3), near(out, "la", -.905, 2e-3)
+    check("a latch comes to rest on one side", "met its step tolerance" in out and low and high)
+    # Newton walks straight to the even answer of a plain flip-flop. With 100 times the base resistance it is stable.
+    flip = "* f\nV1 p 0 5\nR1 p a 1k\nR2 p b 1k\nR3 a d 10k\nR4 b c 10k\nQ1 a c 0 QN\nQ2 b d 0 QN\n" + models
+    out = run(flip, "solve")
+    check("a flip-flop starts on one side", abs(volts(out, "a") - volts(out, "b")) > 4)
+    out = run(flip.replace("10k", "1meg"), "solve")
+    check("two transistors without the gain for it stay even", abs(volts(out, "a") - volts(out, "b")) < 1e-6 and
+          volts(out, "a") > 1)
     return checks, failures
 
 

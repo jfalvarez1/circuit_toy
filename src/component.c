@@ -21,6 +21,7 @@ bool g_stamp_zero_junctions = false;
    step that actually happened with values worked out from the linearisation. */
 bool g_stamp_read_only = false;
 bool g_junction_limited = false;
+static bool g_junctions_free = false;   /* for one iteration no junction is held back */
 
 EnvironmentState g_environment = {
     .light_level = 0.5,     // Default: medium light (0.0=dark to 1.0=bright)
@@ -4107,9 +4108,14 @@ static struct { int changes; bool turns, wanted, taken; } g_rails;
 
 void component_solve_begin(void) {
     memset(&g_rails, 0, sizeof g_rails);
+    g_junction_limited = g_junctions_free = false;
 }
 
-bool component_iteration_begin(void) {
+/* A junction follows its nets by a fraction of a volt at a time, which can take a hundred iterations when ideal
+   sources force many volts on it. If the nets stand still all the while, it can only end up at the voltage between
+   them, and goes there at once. Should that move a net after all, the limits are back in the next iteration. */
+bool component_iteration_begin(double moved) {
+    g_junctions_free = g_junction_limited && moved < 1e-6;
     g_rails.turns |= g_rails.wanted;
     g_rails.taken = false;
     return g_rails.turns;
@@ -4200,6 +4206,7 @@ static bool opamp_stamp_output(Component *comp, Matrix *A, Vector *b, Vector *pr
    move per iteration; this is the same idea in its simplest useful form. It cannot change where
    Newton converges - the fixed point is unchanged - only how it gets there. */
 static double mos_limit(double vnew, double vold) {
+    if (g_junctions_free) return vnew;
     double step = 2.0 + 0.5 * fabs(vold);
     vnew = CLAMP(vnew, vold - step, vold + step);
     /* The slope past the knee says nothing about the other side of zero. A steep channel would be
@@ -4300,7 +4307,7 @@ static void mos_gate_average(double g0, double d0, double g1, double d1,
  * extrapolation - vt ln(vt / (sqrt(2) Is)) - so below it the ordinary Newton step is already
  * well behaved and nothing is touched. */
 static double pn_limit(double vnew, double vold, double vt, double is) {
-    if (!(vt > 0) || !(is > 0)) return vnew;
+    if (!(vt > 0) || !(is > 0) || g_junctions_free) return vnew;
     double vcrit = vt * log(vt / (1.41421356 * is));
     if (vnew > vcrit && fabs(vnew - vold) > 2.0 * vt) {
         if (vold > 0) {
@@ -4988,6 +4995,9 @@ CapCompanion component_cap_companion(const Component *comp, double dt, bool tran
     if (C <= 0) return cc;
     const double THETA = storage_theta(comp);
     cc.Geq = trans ? C / (THETA * dt) : C / dt;
+    /* Models that want a node held for ever use a gigafarad. That is a siemens over the 1e9 s of an operating
+       point, and through a gigohm it would take longer to charge than anyone waits. */
+    if (!trans && dt > 1e8) cc.Geq = fmin(cc.Geq, 1e-15);
     cc.K   = trans ? (1.0 - THETA) / THETA : 0.0;
 
     double esr = 0, esl = 0, leak = 0;
@@ -6076,6 +6086,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             Vector *mem = g_stamp_prev_step ? g_stamp_prev_step : prev_solution;
             bool trans = (mem != NULL) && curr_idx < (int)mem->size;
             double Req = trans ? L / (TH * dt) : L / dt;
+            if (dt > 1e8) Req = fmin(Req, 1e-9);    /* the same for the gigahenry that opens a feedback loop */
             /* Winding resistance. Without it an inductor is lossless, so any L-C loop it sits in
                rings for ever - which is what made the switching converters run away. The equation
                becomes V = L di/dt + R_dcr i, i.e. one more term on the current variable. */

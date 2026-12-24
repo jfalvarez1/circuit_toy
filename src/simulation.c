@@ -1033,14 +1033,24 @@ static void reset_trial_limits(Component *c);
    settle by itself: a capacitor on every node and an inductor in every branch, all of them discharged, and
    implicit steps that grow while they are easy and shrink when they are not. As the steps grow without bound
    the extra parts vanish, and what is left has to satisfy the same test as always. A circuit that will not
-   settle is tried once more from the other end: every node tied to ground, and the ties let go bit by bit. */
-typedef struct { Simulation *sim; int size, nodes, branches; bool neutral; int spent, budget; } Settling;
+   settle is tried once more from the other end: every node tied to ground, and the ties let go bit by bit.
+   Last comes a resistor across every junction, let go in the same way. A long chain of amplifiers has only one
+   answer while its transistors are little more than resistors, and that one can be followed. */
+typedef struct {
+    Simulation *sim;
+    int size, nodes, branches;
+    bool neutral;
+    int spent, budget;
+    double bridge;      /* siemens across every junction, 0 except on that last way */
+} Settling;
+typedef enum { WAY_SETTLE, WAY_TIES, WAY_BRIDGES, WAYS } Way;
 
-/* Hold every unknown to where it was: `g` siemens at a node, `g` ohms in a branch */
+/* Hold every unknown to where it was: `g` siemens at a node, `g` ohms in a branch. The nodes inside a transistor,
+   behind its resistances, come among the branches. They have conductance to themselves, which no branch has. */
 static void hold_back(const Settling *w, Matrix *A, Vector *b, const Vector *was, double g) {
     for (int k = 0; k < w->size; k++) {
         double pull = g;
-        if (k >= w->nodes && k < w->nodes + w->branches) {
+        if (k >= w->nodes && k < w->nodes + w->branches && !(matrix_get(A, k, k) > 0)) {
             double both = 0;                /* which way round this branch counts its current */
             for (int n = 0; n < w->nodes; n++) both += matrix_get(A, n, k) * matrix_get(A, k, n);
             pull = both > 0 ? -g : both < 0 ? g : 0;
@@ -1144,6 +1154,8 @@ static void stamp_leak(const Simulation *sim, Matrix *A, Vector *b, const Vector
     }
 }
 
+static void bridge(const Settling *w, Matrix *A, const Component *p, int from, int to, double g);
+
 static bool stamp_operating_point(const Settling *w, Matrix *A, Vector *b, Vector *x) {
     const Simulation *sim = w->sim;
     Circuit *c = sim->circuit;
@@ -1152,6 +1164,11 @@ static bool stamp_operating_point(const Settling *w, Matrix *A, Vector *b, Vecto
     g_junction_limited = false;
     for (int i = 0; i < sim->num_parts; i++)
         component_stamp(sim->parts[i].part, A, b, c->node_map, w->nodes, 0, x, 1e9);
+    for (int i = 0; w->bridge > 0 && i < sim->num_parts; i++) {
+        int pair[2][2];
+        for (int j = leaky_pins(sim->parts[i].part, pair) - 1; j >= 0; j--)
+            bridge(w, A, sim->parts[i].part, pair[j][0], pair[j][1], w->bridge);
+    }
     if (w->neutral) stamp_neutral_plates(sim, A);
     stamp_starts(sim, A, b);
     stamp_leak(sim, A, b, x, x, w->nodes, GMIN);
@@ -1167,10 +1184,10 @@ static int settle_newton(Settling *w, Vector **x, const Vector *was, double g, b
     Dither dither = {0};
     Vector *push = vector_create(w->size);      /* the correction before this one */
     Vector *pace = reach > 1 ? vector_create(w->size) : NULL, *moved = vector_create(w->size);
-    double stride = 1;
+    double stride = 1, step = INFINITY;
     int took = 0;
     for (int iter = 1; push && moved && iter <= limit && !took; iter++) {
-        component_iteration_begin();
+        component_iteration_begin(step);
         Matrix *A = matrix_create(w->size, w->size);
         Vector *b = vector_create(w->size), *next = NULL;
         bool rounding = false;
@@ -1183,8 +1200,8 @@ static int settle_newton(Settling *w, Vector **x, const Vector *was, double g, b
         matrix_free(A);
         vector_free(b);
         if (!next) break;
-        double step = 0;
         int worst = 0;
+        step = 0;
         bool close = true, sound = true;
         for (int i = 0; i < w->size; i++) {
             double v = vector_get(next, i), d = fabs(v - vector_get(*x, i));
@@ -1196,7 +1213,7 @@ static int settle_newton(Settling *w, Vector **x, const Vector *was, double g, b
             fprintf(stderr, "    settling: g %.3g, iteration %d moves row %d by %.3g to %.9g%s\n", g, iter, worst, step,
                     vector_get(next, worst), g_junction_limited ? ", limited" : "");
         if (!sound) { vector_free(next); break; }
-        if (!g_junction_limited && ((g > 0 ? close : step < (rounding ? ROUNDING_STEP : CONVERGENCE_TOL)) ||
+        if (!g_junction_limited && ((g > 0 || w->bridge > 0 ? close : step < (rounding ? ROUNDING_STEP : CONVERGENCE_TOL)) ||
                                     only_dither(&dither, next, *x))) took = iter;
         /* Back where it came from: go only part of the way until it stops turning round. The test above is
            always on the whole correction. */
@@ -1224,21 +1241,144 @@ static int settle_newton(Settling *w, Vector **x, const Vector *was, double g, b
     return took;
 }
 
-/* A pencil can balance on its tip. Whatever capacitors and inductors a circuit has, a balance whose equations
-   have the opposite determinant to the held-back ones runs away from itself (Green and Willson, 1992). */
+static void bridge(const Settling *w, Matrix *A, const Component *p, int from, int to, double g) {
+    int one = pin_row(w->sim->circuit, p, from), two = pin_row(w->sim->circuit, p, to);
+    if (one >= 0) matrix_add(A, one, one, g);
+    if (two >= 0) matrix_add(A, two, two, g);
+    if (one >= 0 && two >= 0) {
+        matrix_add(A, one, two, -g);
+        matrix_add(A, two, one, -g);
+    }
+}
+
+/* Hold only what takes time to change: the voltage of capacitors, of junctions and between gate and channel, and
+   the current of inductors and out of amplifiers. Returns how many of them there are. */
+static int hold_stores(const Settling *w, Matrix *A, double g) {
+    int stores = 0;
+    for (int i = 0; i < w->sim->num_parts; i++) {
+        const Component *p = w->sim->parts[i].part;
+        int pair[2][2], pairs = leaky_pins(p, pair);
+        for (int j = 0; j < pairs; j++, stores++) bridge(w, A, p, pair[j][0], pair[j][1], g);
+        switch (p->type) {
+            case COMP_CAPACITOR: case COMP_CAPACITOR_ELEC:
+                bridge(w, A, p, 0, 1, g);
+                stores++;
+                break;
+            case COMP_NMOS: case COMP_PMOS: case COMP_MOS_BSIM3: case COMP_NJFET: case COMP_PJFET:
+                bridge(w, A, p, 0, 2, g);
+                stores++;
+                break;
+            case COMP_INDUCTOR: case COMP_OPAMP: case COMP_OPAMP_FLIPPED: case COMP_OPAMP_REAL: case COMP_OTA:
+                matrix_add(A, w->nodes + p->voltage_var_idx, w->nodes + p->voltage_var_idx, -g);
+                stores++;
+                break;
+            default: break;
+        }
+    }
+    return stores;
+}
+
+/* The sign of the determinant when every unknown is held to where it is by g, or only what the circuit stores */
+typedef enum { HOLD_ALL, HOLD_STORES } Hold;
+static int sign_held(const Settling *w, Vector *x, double g, Hold what) {
+    Matrix *A = matrix_create(w->size, w->size);
+    Vector *b = vector_create(w->size);
+    int sign = 0;
+    if (stamp_operating_point(w, A, b, x) && (g <= 0 || what == HOLD_ALL || hold_stores(w, A, g))) {
+        if (g > 0 && what == HOLD_ALL) hold_back(w, A, b, x, g);
+        sign = matrix_sign(A);
+    }
+    matrix_free(A);
+    vector_free(b);
+    return sign;
+}
+
+/* A pencil can balance on its tip. Whatever capacitors and inductors a circuit of transistors has, a balance whose
+   equations have the opposite determinant to the held-back ones runs away from itself (Green and Willson, 1992).
+   Models made of controlled sources can have loops between them that take no time at all. There a capacitor at
+   every net would find instability where there is none, so what the circuit itself stores has to agree, if it
+   stores anything. */
 static bool balanced_on_its_tip(const Settling *w, Vector *x) {
-    int sign[2] = {0, 0};
-    for (int held = 0; held < 2; held++) {
+    int now = sign_held(w, x, 0, HOLD_ALL);
+    return now * sign_held(w, x, 1e6, HOLD_ALL) < 0 && now * sign_held(w, x, 1e6, HOLD_STORES) <= 0;
+}
+
+/* A latch that starts out even ends up balanced on its tip, and there every way above stays. Held back by some g
+   the sign changes: that is how fast the circuit runs away, and what is singular there is the direction it takes.
+   A small push that way, and it falls. No step may be so long that it would lead back to the tip, which shows in
+   the sign again. */
+static bool fall_off(Settling *w, Vector **solution, Vector *tip) {
+    int firm = sign_held(w, tip, 1e9, HOLD_ALL);
+    double fast = 1e9, slow = 0;
+    for (double g = 1e8; g > 1e-15 && !slow; g /= 10) {
+        if (sign_held(w, tip, g, HOLD_ALL) == firm) fast = g;
+        else slow = g;
+    }
+    if (!slow || !firm) return false;
+    for (int i = 0; i < 24; i++) {
+        double g = sqrt(slow * fast);
+        if (sign_held(w, tip, g, HOLD_ALL) == firm) fast = g;
+        else slow = g;
+    }
+    Vector *way = vector_create(w->size), *x = vector_create(w->size), *was = vector_create(w->size);
+    bool found = false;
+    for (int i = 0; way && i < w->size; i++) vector_set(way, i, sin(i + 1.));   /* anything uneven */
+    for (int k = 0; k < 3 && way; k++) {
         Matrix *A = matrix_create(w->size, w->size);
-        Vector *b = vector_create(w->size);
-        if (stamp_operating_point(w, A, b, x)) {
-            if (held) hold_back(w, A, b, x, 1e6);
-            sign[held] = matrix_sign(A);
+        Vector *b = vector_create(w->size), *pull = vector_create(w->size), *next = NULL;
+        if (pull && stamp_operating_point(w, A, b, tip)) {
+            hold_back(w, A, pull, way, fast);
+            next = linear_solve(A, pull);
+        }
+        double most = 0;
+        for (int i = 0; next && i < w->nodes; i++) most = fmax(most, fabs(vector_get(next, i)));
+        if (most > 0 && isfinite(most)) for (int i = 0; i < w->size; i++) vector_set(next, i, vector_get(next, i) / most);
+        else {
+            vector_free(next);
+            next = NULL;
         }
         matrix_free(A);
         vector_free(b);
+        vector_free(pull);
+        vector_free(way);
+        way = next;
     }
-    return sign[0] * sign[1] < 0;
+    for (int side = 1; way && x && was && side >= -1 && !found; side -= 2) {
+        for (int i = 0; i < w->size; i++) {
+            vector_set(was, i, vector_get(tip, i) + side * .01 * vector_get(way, i));
+            vector_set(x, i, vector_get(was, i));
+        }
+        double g = 2 * fast;
+        for (int steps = 0, lost = 0; steps < 200 && lost < 20 && !found; steps++) {
+            int took = settle_newton(w, &x, was, g, false, 25, 1);
+            if (newton_trace_on()) fprintf(stderr, "  falling: g %8.3g %s\n", g, took ? "held" : "lost");
+            if (!took) {
+                for (int i = 0; i < w->size; i++) vector_set(x, i, vector_get(was, i));
+                g *= 4;
+                lost++;
+                continue;
+            }
+            double moved = 0;
+            for (int i = 0; i < w->size; i++) {
+                moved = fmax(moved, fabs(vector_get(x, i) - vector_get(was, i)));
+                vector_set(was, i, vector_get(x, i));
+            }
+            if ((moved < 1e-3 || g < 1e-9) && sign_held(w, x, 0, HOLD_ALL) == firm) {
+                Vector *last = vector_clone(x);
+                found = last && settle_newton(w, &last, NULL, 0, false, 2 * MAX_ITERATIONS, 1) && !balanced_on_its_tip(w, last);
+                if (found) {
+                    vector_free(*solution);
+                    *solution = last;
+                } else vector_free(last);
+            }
+            g /= took < 6 ? 8 : took < 12 ? 3 : 1.5;
+            while (!found && g < 1e9 && sign_held(w, x, g, HOLD_ALL) != firm) g *= 2;
+        }
+    }
+    vector_free(way);
+    vector_free(x);
+    vector_free(was);
+    return found;
 }
 
 /* How far does the leak at every node move each of them, and how far would it if they were at 1 V? A node that
@@ -1304,17 +1444,22 @@ static void seal_nodes(Settling *w, Vector **solution) {
     vector_free(unit);
 }
 
-static bool settle_operating_point(Settling *w, Vector **solution, bool leash) {
+static bool settle_operating_point(Settling *w, Vector **solution, Way way) {
+    bool leash = way != WAY_SETTLE;
     Vector *x = vector_create(w->size), *was = vector_create(w->size), *held = vector_create(w->size);
-    double g = 1, tried = INFINITY, least = INFINITY;
+    double g = way == WAY_BRIDGES ? .01 : 1, tried = INFINITY, least = INFINITY;
+    bool fell = false;
     double held_at = INFINITY, ease = 8;        /* on the leash: the last tie that held, and how much to let go */
     bool found = false, fresh = true;
     int lost = 0;               /* since the last step that got further than any before */
     w->spent = 0;
     w->budget = (int)CLAMP(3e5 / w->size, 400, 3000);
     while (x && was && held && !found && w->spent < w->budget && g < 1e9 && lost < 40) {
-        int took = settle_newton(w, &x, leash ? held : was, g, fresh, 25, 1);
-        if (newton_trace_on()) fprintf(stderr, "  settling: g %8.3g %s after %d\n", g, took ? "held" : "lost", w->spent);
+        w->bridge = way == WAY_BRIDGES ? g : 0;
+        int took = settle_newton(w, &x, leash ? held : was, w->bridge > 0 ? 0 : g, fresh, 25, 1);
+        w->bridge = 0;
+        if (newton_trace_on())
+            fprintf(stderr, "  settling %d: g %8.3g %s after %d\n", way, g, took ? "held" : "lost", w->spent);
         if (!took) {
             for (int i = 0; i < w->size; i++) vector_set(x, i, vector_get(was, i));
             if (leash && isfinite(held_at)) {
@@ -1336,8 +1481,14 @@ static bool settle_operating_point(Settling *w, Vector **solution, bool leash) {
         if ((moved < 1e-3 || g < 1e-9) && g < tried / 30) {
             tried = g;
             Vector *last = vector_clone(x);
-            found = last && settle_newton(w, &last, NULL, 0, false, 2 * MAX_ITERATIONS, 1) && !balanced_on_its_tip(w, last);
-            if (found) {
+            found = last && settle_newton(w, &last, NULL, 0, false, 2 * MAX_ITERATIONS, 1);
+            if (found && balanced_on_its_tip(w, last)) {
+                found = false;
+                if (newton_trace_on()) fprintf(stderr, "  settling %d: on its tip at g %.3g\n", way, g);
+                if (!fell) found = fall_off(w, solution, last);
+                fell = true;
+                vector_free(last);
+            } else if (found) {
                 vector_free(*solution);
                 *solution = last;
             } else {
@@ -1457,9 +1608,10 @@ bool simulation_dc_analysis(Simulation *sim) {
     for (int i = 0; i < sim->num_parts; i++) reset_trial_limits(sim->parts[i].part);
     component_solve_begin();
     bool turns = false;
+    double max_diff = INFINITY;
     Dither dither = {0};
     for (int iter = 0; iter < dc_limit; iter++) {
-        if (component_iteration_begin() && !turns) {
+        if (component_iteration_begin(max_diff) && !turns) {
             turns = true;
             dc_limit += MAX_ITERATIONS;
         }
@@ -1512,7 +1664,7 @@ bool simulation_dc_analysis(Simulation *sim) {
            in docs/ROADMAP.md; ordinary Newton remains the DC solve path. */
 
         // Check convergence
-        double max_diff = 0;
+        max_diff = 0;
         int max_row = -1;
         for (int i = 0; i < matrix_size; i++) {
             double diff = fabs(vector_get(new_solution, i) - vector_get(solution, i));
@@ -1579,17 +1731,25 @@ bool simulation_dc_analysis(Simulation *sim) {
     vector_free(dither.from);
 
     if (!converged) {
-        Settling w = {sim, matrix_size, num_nodes, num_volt_vars, neutral_plates, 0, 0};
-        converged = settle_operating_point(&w, &solution, false) || settle_operating_point(&w, &solution, true);
+        Settling w = {sim, matrix_size, num_nodes, num_volt_vars, neutral_plates, 0, 0, 0};
+        for (Way way = WAY_SETTLE; !converged && way < WAYS; way++) converged = settle_operating_point(&w, &solution, way);
         if (!converged && blocked) {
             vector_free(solution);
             say_blocked(sim, blocked);
             return false;
         }
+    } else {
+        Settling w = {sim, matrix_size, num_nodes, num_volt_vars, neutral_plates, 0, 0, 0};
+        Vector *tip = balanced_on_its_tip(&w, solution) ? vector_clone(solution) : NULL;
+        if (tip) {
+            bool found = fall_off(&w, &solution, tip);
+            if (newton_trace_on()) fprintf(stderr, "  newton found a balance, %s\n", found ? "left it" : "kept it");
+            vector_free(tip);
+        }
     }
 
     if (converged) {
-        Settling w = {sim, matrix_size, num_nodes, num_volt_vars, neutral_plates, 0, 0};
+        Settling w = {sim, matrix_size, num_nodes, num_volt_vars, neutral_plates, 0, 0, 0};
         seal_nodes(&w, &solution);
     }
 
@@ -1869,10 +2029,11 @@ static Vector *simulation_solve_step(Simulation *sim, double dt) {
 
     int limit = MAX_ITERATIONS;
     bool extended = false;      /* the last iteration needed extended precision */
+    double max_diff = INFINITY;
     Dither dither = {0};
     component_solve_begin();
     for (int iter = 0; iter < limit; iter++) {
-        component_iteration_begin();
+        component_iteration_begin(max_diff);
         Matrix *A = matrix_create(matrix_size, matrix_size);
         Vector *b = vector_create(matrix_size);
 
@@ -1931,7 +2092,7 @@ static Vector *simulation_solve_step(Simulation *sim, double dt) {
         }
 
         // Check convergence
-        double max_diff = 0;
+        max_diff = 0;
         int worst = 0;
         for (int i = 0; i < matrix_size; i++) {
             double diff = fabs(vector_get(new_solution, i) - vector_get(current_solution, i));

@@ -1349,7 +1349,7 @@ int component_get_terminal_at(Component *comp, float px, float py, float thresho
 extern Vector *g_stamp_prev_step;
 /* Around the Newton iterations of one solve. The second returns whether the op-amps now take turns. */
 void component_solve_begin(void);
-bool component_iteration_begin(void);
+bool component_iteration_begin(double moved);   // by how much the last iteration moved an unknown at most
 extern bool g_stamp_zero_junctions;
 /* True while a stamp is being taken apart for its currents rather than to advance time: a
    stateful device must not update its memory during one. */
