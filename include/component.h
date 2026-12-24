@@ -754,6 +754,7 @@ typedef union {
         double repeat_period;   // Period for repeat mode (0 = auto from last time)
         double r_series;        // Output resistance (Ohm)
         bool ideal;             // Ideal mode (zero output resistance)
+        double repeat_from;     // Only what comes after this time repeats (s)
     } pwl_source;
 
     // Formula source, voltage or current. Read and set the text with component_formula()
@@ -1326,6 +1327,7 @@ double component_longest_step(Component *c, double now);
 void component_formula(const Component *comp, char *out);
 bool component_set_formula(Component *comp, const char *text);
 
+double component_pwl_time(const Component *c, double time, double *cycle);    /* where in its points a PWL source is */
 double component_next_edge(Component *comp, double now, double dt, double tol);
 void component_lm741_set_nominal(Component *comp, double nominal_c);
 // v_prev and v_trial are the previous and trial terminal voltages, including series drops.

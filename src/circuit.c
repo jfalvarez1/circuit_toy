@@ -214,13 +214,15 @@ int circuit_create_node(Circuit *circuit, float x, float y) {
 }
 
 Node *circuit_get_node(Circuit *circuit, int node_id) {
-    if (!circuit) return NULL;
+    if (!circuit || node_id < 0) return NULL;
 
-    for (int i = 0; i < circuit->num_nodes; i++) {
-        if (circuit->nodes[i].id == node_id) {
-            return &circuit->nodes[i];
-        }
-    }
+    /* They are numbered from 1 in the order they were made, so one is at its number or a little before it,
+       by as many as were deleted. Only a file with its own order has it elsewhere. */
+    int most = circuit->num_nodes - 1, from = CLAMP(node_id - 1, 0, most);
+    for (int i = from; i >= 0 && i <= most; i--)
+        if (circuit->nodes[i].id == node_id) return &circuit->nodes[i];
+    for (int i = from + 1; i <= most; i++)
+        if (circuit->nodes[i].id == node_id) return &circuit->nodes[i];
     return NULL;
 }
 

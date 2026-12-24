@@ -39,7 +39,7 @@ typedef struct {
 #define MAX_FREQ_POINTS 1000
 
 #define MAX_INTERVAL_STEPS 4096  // Bound the work for one requested sample
-#define EASY_INTERVAL_STEPS 400  // The same where nobody asked for adaptive steps. The rest goes in one step
+#define EASY_INTERVAL_STEPS 3200 // The same where nobody asked for adaptive steps. The rest goes in one step
 
 // Simulation engine
 typedef struct Simulation {

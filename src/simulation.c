@@ -1457,6 +1457,7 @@ bool simulation_dc_analysis(Simulation *sim) {
     for (int i = 0; i < sim->num_parts; i++) reset_trial_limits(sim->parts[i].part);
     component_solve_begin();
     bool turns = false;
+    Dither dither = {0};
     for (int iter = 0; iter < dc_limit; iter++) {
         if (component_iteration_begin() && !turns) {
             turns = true;
@@ -1469,6 +1470,7 @@ bool simulation_dc_analysis(Simulation *sim) {
             matrix_free(A);
             vector_free(b);
             vector_free(solution);
+            vector_free(dither.from);
             simulation_set_error(sim, "Memory allocation failed");
             return false;
         }
@@ -1546,6 +1548,7 @@ bool simulation_dc_analysis(Simulation *sim) {
                 vector_set(new_solution, j, before + CLAMP(change, -0.2, 0.2));
             }
         }
+        bool rattles = !(start_leak > 0) && only_dither(&dither, new_solution, solution);
         vector_free(solution);
         solution = new_solution;
 
@@ -1564,7 +1567,7 @@ bool simulation_dc_analysis(Simulation *sim) {
         previous_correction = max_diff;
         /* An ideal source may have fixed all node voltages while the
            junction limiter is still approaching the actual bias. */
-        if (!g_junction_limited && max_diff < (rounding ? ROUNDING_STEP : CONVERGENCE_TOL)) {
+        if (!g_junction_limited && (max_diff < (rounding ? ROUNDING_STEP : CONVERGENCE_TOL) || rattles)) {
             if (starts_give_way(sim, solution)) {
                 dc_limit = iter + 1 + MAX_ITERATIONS;
                 continue;
@@ -1573,6 +1576,7 @@ bool simulation_dc_analysis(Simulation *sim) {
             break;
         }
     }
+    vector_free(dither.from);
 
     if (!converged) {
         Settling w = {sim, matrix_size, num_nodes, num_volt_vars, neutral_plates, 0, 0};
@@ -2117,15 +2121,10 @@ static double adaptive_step_limit(const Simulation *sim, double limit) {
             else if (t + eps < width + fall) limit = fmin(limit, fmin(width + fall - t, fall / 24));
         } else if (p->type == COMP_PWL_SOURCE) {
             int n = p->props.pwl_source.num_points;
-            double t = now;
-            if (n > 1 && p->props.pwl_source.repeat) {
-                double period = p->props.pwl_source.repeat_period;
-                if (period <= 0) period = p->props.pwl_source.times[n-1];
-                if (period > 0) {
-                    t = fmod(t, period);
-                    if (period - t <= eps) t = 0;
-                    limit = fmin(limit, period - t);
-                }
+            double period, from = p->props.pwl_source.repeat_from, t = component_pwl_time(p, now, &period);
+            if (period > 0) {
+                if (from + period - t <= eps) t = from;
+                limit = fmin(limit, from + period - t);
             }
             for (int j = 0; j < n; ++j) {
                 double next = p->props.pwl_source.times[j];
@@ -2621,18 +2620,30 @@ void simulation_set_history_span(Simulation *sim, double span_seconds) {
 // Current-flow display support
 // ---------------------------------------------------------------------------
 
+/* One part at a time is stamped here. A large matrix knows its entries, and they are all that part's. */
 static void clear_row(Matrix *A, Vector *b, int row) {
     if (row < 0 || row >= A->rows) return;
-    size_t start = (size_t)row * A->cols, size = (size_t)A->cols * sizeof(double);
-    memset(A->data + start, 0, size);
-    memset(A->low + start, 0, size);
+    if (A->used) matrix_zero(A);
+    else {
+        size_t start = (size_t)row * A->cols, size = (size_t)A->cols * sizeof(double);
+        memset(A->data + start, 0, size);
+        memset(A->low + start, 0, size);
+    }
     vector_set(b, row, 0.0);
 }
 
 /* The current that leaves a node into whatever is stamped on its row. */
 static double row_current(const Matrix *A, const Vector *b, const Vector *x, int row) {
-    const double *a = A->data + (size_t)row * A->cols;
+    int first = row * A->cols;
+    const double *a = A->data + first;
     double sum = -b->data[row];
+    if (A->used) {
+        for (int e = 0; e < A->uses; e++) {
+            int j = A->used[e] - first;
+            if (j >= 0 && j < A->cols) sum += a[j] * x->data[j];
+        }
+        return sum;
+    }
     for (int j = 0; j < A->cols; j++)
         if (a[j] != 0.0) sum += a[j] * x->data[j];
     return sum;
@@ -2960,8 +2971,11 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
     }
     /* Nor do shorter steps help a circuit that has no solution here, or parts that chase each other. */
     bool lost = sim->mid_sample && (sim->stuck || sim->events >= EVENTS_PER_SAMPLE);
+    /* A sample that would be done within a quarter more gets those steps. */
+    int more = EASY_INTERVAL_STEPS + EASY_INTERVAL_STEPS / 4 - sim->sample_steps;
     bool control = sim->adaptive_enabled && !lost &&
-                   (circuit->adaptive_asked || sim->sample_steps < EASY_INTERVAL_STEPS);
+                   (circuit->adaptive_asked || sim->sample_steps < EASY_INTERVAL_STEPS ||
+                    (more > 0 && remaining <= more * sim->dt_actual));
     if (sim->adaptive_enabled && !control) {
         if (!sim->stuck) ++sim->accuracy_limited_steps;
         dt = remaining;

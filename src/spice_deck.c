@@ -22,6 +22,7 @@
 #include "circuit.h"
 #include "component.h"
 #include "formula.h"
+#include "transfer.h"
 #include "types.h"
 
 #define DECK_SIZE (8 * 1024 * 1024)
@@ -90,7 +91,7 @@ typedef struct {
     char *out;
     size_t out_size, out_room;
     NetName *shortened;
-    int short_names, parts;
+    int short_names, parts, rates;
     Def root;
     NetName *globals;
     const char *left[64];
@@ -481,12 +482,58 @@ static const char *in_pieces(Deck *d, const char *text, const char *whose) {
     return text;
 }
 
+/* ddt(x) and sdt(x) become parts: the current of a capacitor that x drives, and the voltage of one that x
+   charges. What is left of the formula reads those. NULL if one has more to it than that. */
+#define PER_SDT 1e6         /* volts for a volt-second, so that a microsecond's worth is not lost in the tolerances */
+static const char *without_rates(Deck *d, const char *text, const char *whose) {
+    for (const char *s = text; *s; s++) {
+        if (s > text && (isalnum((unsigned char)s[-1]) || s[-1] == '_' || s[-1] == '.')) continue;
+        bool rate = !_strnicmp(s, "ddt", 3), sum = !_strnicmp(s, "sdt", 3) || !_strnicmp(s, "idt", 3);
+        const char *open = s + 3;
+        if (!rate && !sum) continue;
+        while (isspace((unsigned char)*open)) open++;
+        if (*open != '(') continue;
+        const char *piece[3] = {open + 1}, *at = open + 1;
+        int pieces = 1;
+        for (int level = 0; *at && (*at != ')' || level); at++) {
+            level += (*at == '(') - (*at == ')');
+            if (*at == ',' && !level && pieces < 3) piece[pieces++] = at + 1;
+        }
+        if (!*at || pieces > (sum ? 2 : 1)) return NULL;
+        size_t n = (size_t)((pieces > 1 ? piece[1] - 1 : at) - piece[0]);
+        const char *x = without_rates(d, deck_copy(d, piece[0], n), whose);
+        if (!x) return NULL;
+        int k = ++d->rates;
+        const char *held = own_net(d, whose, deck_text(d, "rate%d", k)), *now;
+        if (rate) {
+            const char *far = own_net(d, whose, deck_text(d, "far%d", k)), *seen = own_part(d, 'V', whose, deck_text(d, "rate%d", k));
+            deck_put(d, "%s %s 0 VOLTS= %s\n", own_part(d, 'B', whose, deck_text(d, "rate%d", k)), held, x);
+            deck_put(d, "%s %s %s 0\n", seen, held, far);
+            deck_put(d, "%s %s 0 1u\n", own_part(d, 'C', whose, deck_text(d, "rate%d", k)), far);
+            now = deck_text(d, "(1e6*I(%s))", seen);
+        } else {
+            deck_put(d, "%s 0 %s AMPS= 1m*(%s)\n", own_part(d, 'B', whose, deck_text(d, "rate%d", k)), held, x);
+            deck_put(d, "%s %s 0 %s IC 0\n", own_part(d, 'C', whose, deck_text(d, "rate%d", k)), held, digits(d, 1e-3 / PER_SDT));
+            now = deck_text(d, "(V(%s)/%s)", held, digits(d, PER_SDT));
+            if (pieces > 1) now = deck_text(d, "(%s+(%.*s))", now, (int)(at - piece[1]), piece[1]);
+        }
+        const char *before = deck_copy(d, text, (size_t)(s - text));
+        const char *rest = without_rates(d, deck_copy(d, at + 1, strlen(at + 1)), whose);
+        return rest ? deck_text(d, "%s%s%s", before, now, rest) : NULL;
+    }
+    return text;
+}
+
 /* NULL if it does not fit in a part or cannot be read. */
 static const char *formula(Deck *d, const Env *e, const char *text, const char *whose) {
     size_t room = strlen(text) * 4 + 8 * FORMULA_TEXT;
     Writer w = {deck_new(d, room), 0, room, d};
     if (!w.text) return NULL;
     rewrite(d, e, text, &w, NULL, NULL, 0);
+    const char *plain = without_rates(d, w.text, whose);
+    if (!plain) { leave(d, "%s: a ddt() or sdt() with more than one input", whose); return NULL; }
+    if (plain != w.text) w = (Writer){deck_copy(d, plain, strlen(plain)), strlen(plain), strlen(plain) + 1, d};
+    if (!w.text) return NULL;
     char why[120];
     Formula *f = formula_parse(w.text, NULL, NULL, why, sizeof why);
     bool much = !f && strstr(why, "reads too many");
@@ -1074,11 +1121,71 @@ static const char *wave_formula(const Row *r, const char *wave, const double *v,
     return NULL;
 }
 
+/* The points of a PWL from word k on, into v[]. "+1u" is a time after the last one, and the times between REPEAT
+   and ENDREPEAT count from where that begins. *from is where the part that repeats for ever starts, or -1.
+   Returns the word after it, or -1 if it cannot be read. */
+static int corner_points(const Row *r, int k, double *v, int *count, double *from) {
+    double unit = 1, size = 1, begins = 0, last = 0, turns = 0;
+    int n = 0, loop = -1;
+    *from = -1;
+    for (; k < r->n; k++) {
+        const char *s = r->w[k];
+        double t, y;
+        if (k + 2 < r->n && !strcmp(r->w[k + 1], "=")) {
+            if (same(s, "TIME_SCALE_FACTOR")) { if (!num(r, k + 2, &unit)) return -1; }
+            else if (same(s, "VALUE_SCALE_FACTOR")) { if (!num(r, k + 2, &size)) return -1; }
+            else break;
+            k += 2;
+        } else if (same(s, "REPEAT")) {
+            if (loop >= 0 || *from >= 0 || k + 1 >= r->n) return -1;
+            if (same(r->w[++k], "FOREVER")) turns = 0;
+            else if (!same(r->w[k], "FOR") || !num(r, ++k, &turns) || !(turns >= 1)) return -1;
+            loop = n;
+            begins = last;
+        } else if (same(s, "ENDREPEAT")) {
+            if (loop < 0 || n == loop || !(last > begins)) return -1;
+            int points = n - loop;
+            double period = last - begins;
+            if (turns == 0) *from = begins;
+            for (int j = 1; j < (int)turns; j++) {
+                if (n + points > DECK_TOKENS) return -1;
+                for (int i = 0; i < points; i += 2, n += 2) {
+                    v[n] = v[loop + i] + j * period;
+                    v[n + 1] = v[loop + i + 1];
+                }
+            }
+            last = v[n - 2];
+            begins = 0;
+            loop = -1;
+        } else if (num(r, k, &t) && num(r, k + 1, &y)) {
+            t = t * unit + (*s == '+' ? last : begins);
+            y *= size;
+            k++;
+            last = t;
+            if (n && v[n - 2] == t && v[n - 1] == y) continue;
+            if (n + 2 > DECK_TOKENS || *from >= 0) return -1;
+            v[n++] = t;
+            v[n++] = y;
+        } else break;
+    }
+    *count = n;
+    return loop >= 0 ? -1 : k;
+}
+
 /* Corner points. A drawn source holds 32, so a longer list becomes several sources that add up. */
-static void corners_line(const Row *r, const char *a, const char *b, bool amps, const double *v, int n) {
+static void corners_line(const Row *r, const char *a, const char *b, bool amps, const double *v, int n, double from_again) {
     enum { HOLD = 32 };
     Deck *d = r->d;
     double base = 0;
+    if (from_again >= 0) {
+        if (n > 2 * HOLD) { refuse(r, "a repeating waveform of more than 32 points"); return; }
+        const char *at = amps ? own_net(d, r->name, "wave") : a;
+        deck_put(d, "%s %s %s PWL", amps ? own_part(d, 'V', r->name, "wave") : r->name, at, amps ? "0" : b);
+        for (int k = 0; k < n; k++) deck_put(d, " %s", dig(r, v[k]));
+        deck_put(d, " REPEAT %s\n", dig(r, from_again));
+        if (amps) source_formula(r, r->name, a, b, true, deck_text(d, "V(%s)", at));
+        return;
+    }
     for (int from = 0, k = 0; from < n / 2; k++) {
         int to = from + HOLD < n / 2 ? from + HOLD : n / 2;
         bool last = to == n / 2;
@@ -1115,7 +1222,7 @@ static void source_line(const Row *r) {
     Deck *d = r->d;
     bool amps = r->name[0] == 'I' || r->name[0] == 'i';
     const char *a = at_net(r, 1), *b = at_net(r, 2), *wave = NULL;
-    double dc = 0, ac = 0, phase = 0, series = 0, beside = 0;
+    double dc = 0, ac = 0, phase = 0, series = 0, beside = 0, again = -1;
     bool has_ac = false;
     int n = 0;
     for (int k = 3; k < r->n; k++) {
@@ -1137,7 +1244,10 @@ static void source_line(const Row *r) {
             if (num(r, k + 1, &phase)) k++;
         } else if (is_wave) {
             wave = same(s, "SINE") ? "SIN" : s;
-            while (k + 1 < r->n && !(k + 2 < r->n && !strcmp(r->w[k + 2], "=")) && num(r, k + 1, &v[n])) k++, n++;
+            if (same(wave, "PWL")) {
+                k = corner_points(r, k + 1, v, &n, &again) - 1;
+                if (k < 0) { refuse(r, "whose waveform could not be read"); return; }
+            } else while (k + 1 < r->n && !(k + 2 < r->n && !strcmp(r->w[k + 2], "=")) && num(r, k + 1, &v[n])) k++, n++;
         } else if (same(s, "TRI")) {            /* this program's own */
             deck_put(d, "%s %s %s", r->name, a, b);
             for (int j = 3; j < r->n; j++) deck_put(d, " %s", r->w[j]);
@@ -1187,7 +1297,7 @@ static void source_line(const Row *r) {
         else deck_put(d, "%s %s %s SIN 0 0 1000%s\n", own_part(d, 'V', r->name, "ac"), a, inner, magnitude);
         a = inner;
     }
-    if (same(wave, "PWL") && n >= 2) { corners_line(r, a, b, amps, v, n); return; }
+    if (same(wave, "PWL") && n >= 2) { corners_line(r, a, b, amps, v, n, again); return; }
     const char *f = wave_formula(r, wave, v, n, span);
     if (f) source_formula(r, r->name, a, b, amps, f);
     else refuse(r, "whose waveform could not be read");
@@ -1220,6 +1330,98 @@ static const char *polynomial(const Row *r, char **x, int inputs, int from) {
     return in_pieces(r->d, w.text, r->name);
 }
 
+/* A net that shows what `x`, which a source drives, was `delay` seconds ago */
+static const char *later(const Row *r, const char *x, const char *what, double delay) {
+    const char *late = own_net(r->d, r->name, what);
+    deck_put(r->d, "%s %s %s 1k %s\n", own_part(r->d, 'T', r->name, what), x, late, dig(r, delay));
+    resistor(r, what, late, "0", 1e3);
+    return late;
+}
+
+/* ---- a source given by its transfer function ------------------------------------------------ */
+
+/* y = H(s) x as parts, so that it follows the same rules and the same error control as the rest of the circuit.
+   Every state is the voltage of a capacitor that a sum of voltages charges. With time counted in units of 1/w,
+   where w is about the fastest rate in H, all of them are about as large as y:
+       z1' = w (z2 - a1 q + b1 x),  z2' = w (z3 - a2 q + b2 x)  ...  zn' = w (b_n x - a_n q),   q = z1 + b0 x
+   Each delay is a line that x drives. If there is one more power of s above than below, that part of y is the
+   current of a capacitor: y = q + e x'. */
+#define STATE_SIEMENS 1e-3
+static void transfer_source(const Row *r, const char *a, const char *b, bool amps, const char *input, const char *text) {
+    Deck *d = r->d;
+    size_t room = strlen(text) * 4 + 8 * FORMULA_TEXT;
+    Writer w = {deck_new(d, room), 0, room, d};
+    if (!w.text) return;
+    rewrite(d, r->e, text, &w, NULL, NULL, 0);
+    Transfer t;
+    char why[80];
+    if (!transfer_parse(w.text, &t, why, sizeof why)) { refuse(r, deck_text(d, "whose transfer function %s", why)); return; }
+    const char *in = formula(d, r->e, input, r->name);
+    if (!in) return;
+
+    const char *x[TRANSFER_PATHS], *first = own_net(d, r->name, "in");
+    source_formula(r, own_part(d, 'B', r->name, "in"), first, "0", false, in);
+    for (int k = 0; k < t.paths; k++) {
+        x[k] = t.path[k].delay > 0 ? later(r, first, deck_text(d, "late%d", k + 1), t.path[k].delay) : first;
+    }
+
+    int n = t.order;
+    double fast = 0;
+    for (int i = 0; i < n; i++) fast = fmax(fast, pow(fabs(t.under[i]), 1. / (n - i)));
+    for (int k = 0; k < t.paths && !(fast > 0) && n; k++) fast = fmax(fast, pow(fabs(t.path[k].over[0]), 1. / n));
+    if (!(fast > 0)) fast = 1;
+
+    const char *y = n ? deck_text(d, "V(%s)", own_net(d, r->name, "z1")) : "0";
+    double rise[TRANSFER_PATHS], direct[TRANSFER_PATHS];
+    for (int k = 0; k < t.paths; k++) {
+        double *over = t.path[k].over;
+        rise[k] = over[n + 1];
+        for (int i = n; i > 0; i--) over[i] -= rise[k] * t.under[i - 1];
+        direct[k] = over[n];
+        if (direct[k] != 0) y = deck_text(d, "%s+(%s)*V(%s)", y, dig(r, direct[k]), x[k]);
+        if (rise[k] == 0) continue;
+        const char *what = deck_text(d, "rise%d", k + 1), *far = own_net(d, r->name, what), *seen = own_part(d, 'V', r->name, what);
+        deck_put(d, "%s %s %s 0\n", seen, x[k], far);
+        deck_put(d, "%s %s 0 %s\n", own_part(d, 'C', r->name, what), far, dig(r, fabs(rise[k])));
+        y = deck_text(d, "%s%sI(%s)", y, rise[k] > 0 ? "+" : "-", seen);
+    }
+    for (int j = 1; j <= n; j++) {
+        const char *state = own_net(d, r->name, deck_text(d, "z%d", j)), *sum = "0";
+        double unit = pow(fast, j), back = t.under[n - j] / unit;
+        if (j < n) sum = deck_text(d, "V(%s)", own_net(d, r->name, deck_text(d, "z%d", j + 1)));
+        if (back != 0) sum = deck_text(d, "%s-(%s)*V(%s)", sum, dig(r, back), own_net(d, r->name, "z1"));
+        for (int k = 0; k < t.paths; k++) {
+            double gain = t.path[k].over[n - j] / unit - back * direct[k];
+            if (gain != 0) sum = deck_text(d, "%s+(%s)*V(%s)", sum, dig(r, gain), x[k]);
+        }
+        if (strlen(sum) + 16 >= FORMULA_TEXT) { refuse(r, "whose transfer function is too long"); return; }
+        const char *what = deck_text(d, "z%d", j);
+        source_formula(r, own_part(d, 'B', r->name, what), "0", state, true, deck_text(d, "%s*(%s)", dig(r, STATE_SIEMENS), sum));
+        deck_put(d, "%s %s 0 %s\n", own_part(d, 'C', r->name, what), state, dig(r, STATE_SIEMENS / fast));
+    }
+    source_formula(r, r->name, a, b, amps, y);
+}
+
+/* What follows LAPLACE: {input} = {H(s)}, with or without the = and the braces */
+static bool transfer_pair(const Row *r, const char **input, const char **text) {
+    const char *s = r->raw;
+    for (; *s; s++) if (!_strnicmp(s, "laplace", 7) && s > r->raw && isspace((unsigned char)s[-1])) break;
+    if (!*s) return false;
+    s += 7;
+    s += strspn(s, " \t=");
+    const char *from = s;
+    int level = 0;
+    for (; *s; s++) {
+        level += (*s == '{' || *s == '(') - (*s == '}' || *s == ')');
+        if (!level && (*s == '=' || (s > from && s[-1] == '}' && isspace((unsigned char)*s)))) break;
+        if (!level && *s == '}') { s++; break; }
+    }
+    *input = deck_copy(r->d, from, (size_t)(s - from));
+    s += strspn(s, " \t=");
+    *text = s;
+    return **input && *s;
+}
+
 /* E and G read voltages, F and H currents. E and H give a voltage, G and F a current. */
 static void controlled_line(const Row *r) {
     Deck *d = r->d;
@@ -1228,6 +1430,18 @@ static void controlled_line(const Row *r) {
     const char *a = at_net(r, 1), *b = at_net(r, 2), *f = NULL;
     double gain;
     int each = volts_in ? 2 : 1;
+    const char *input, *ratio;
+    if (r->n > 4 && same(r->w[3], "LAPLACE")) {
+        if (transfer_pair(r, &input, &ratio)) transfer_source(r, a, b, amps, input, ratio);
+        else refuse(r, "whose transfer function could not be read");
+        return;
+    }
+    if (volts_in && r->n > 7 && same(r->w[5], "LAPLACE") && !strcmp(r->w[6], "=")) {       /* E1 a b c d Laplace=H(s) */
+        Param *list = NULL, *last = NULL;
+        read_params(d, first_pair(r->raw), &list, &last, NULL);
+        transfer_source(r, a, b, amps, deck_text(d, "V(%s,%s)", r->w[3], r->w[4]), list->text);
+        return;                 /* window=, nfft= and mtol= steer a method that is not used here */
+    }
     if (r->n > 4 && (same(r->w[3], "VALUE") || same(r->w[3], "VOL") || same(r->w[3], "CUR"))) {
         Param *list = NULL, *last = NULL;
         read_params(d, first_pair(r->raw), &list, &last, NULL);
@@ -1282,8 +1496,8 @@ static void controlled_line(const Row *r) {
         f = volts_in ? deck_text(d, "%s*V(%s,%s)", dig(r, gain), at_net(r, 3), at_net(r, 4))
                      : deck_text(d, "%s*I(%s)", dig(r, gain), part(d, r->e, r->w[3]));
     }
-    if (!f) { refuse(r, same(r->w[3], "LAPLACE") || same(r->w[3], "FREQ") ? "a source given by its frequency response"
-                                                                         : "whose value could not be read"); return; }
+    if (!f) { refuse(r, same(r->w[3], "FREQ") ? "a source given by a table of its frequency response"
+                                              : "whose value could not be read"); return; }
     source_formula(r, r->name, a, b, amps, f);
 }
 
@@ -1292,8 +1506,13 @@ static void formula_line(const Row *r) {
     read_params(r->d, first_pair(r->raw), &list, &last, NULL);
     const char *a = at_net(r, 1), *b = at_net(r, 2);
     bool done = false;
+    const Param *ratio = given(list, "LAPLACE");
     for (Param *p = list; p; p = p->next) {
         bool amps = same(p->name, "I"), ohms = same(p->name, "R");
+        if (ratio && !done && (amps || same(p->name, "V"))) {
+            transfer_source(r, a, b, amps, p->text, ratio->text);
+            return;
+        }
         if (!done && (amps || ohms || same(p->name, "V"))) {
             const char *f = formula(r->d, r->e, p->text, r->name);
             if (!f) return;
@@ -1326,8 +1545,14 @@ static void switch_line(const Row *r) {
         up = middle + fabs(half);
         down = middle - fabs(half);
     }
+    double wait = of(d, &c, "TD", 0);
     tell(d, &c);
     if (!(on > 0) || !(off > 0)) { refuse(r, "whose resistance is not above zero"); return; }
+    if (wait > 0) {             /* it acts on what the control was a while ago */
+        const char *now = own_net(d, r->name, "now");
+        source_formula(r, own_part(d, 'B', r->name, "now"), now, "0", false, seen);
+        seen = deck_text(d, "V(%s)", later(r, now, "late", wait));
+    }
     if (ramp && up != down) {
         /* Between the two levels the resistance goes from one value to the other along a smooth curve. */
         const char *x = deck_text(d, "limit((%s-(%s))/(%s),-0.5,0.5)", seen, dig(r, (up + down) / 2), dig(r, up - down));
@@ -1338,7 +1563,7 @@ static void switch_line(const Row *r) {
     }
     const char *control = by_current ? "" : at_net(r, 3);
     double shift = down > 0 ? 0 : 1 - down;
-    if (by_current || !ground(at_net(r, 4)) || shift != 0) {
+    if (by_current || !ground(at_net(r, 4)) || shift != 0 || wait > 0) {
         control = own_net(d, r->name, "c");
         source_formula(r, own_part(d, 'B', r->name, "ctl"), control, "0", false, deck_text(d, "%s+%s", seen, dig(r, shift)));
     }

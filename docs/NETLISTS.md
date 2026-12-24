@@ -22,14 +22,14 @@ A circuit file written for LTspice, PSpice or ngspice opens the same way. Every 
 |---|---|
 | Commands | `.param`, `.func`, `.subckt` with parameters and nesting, `.model` including `AKO`, `.include`, `.lib`, `.global`, `.temp`, `.ic`, `.tran` with `uic`, and `temp` and `tnom` from `.options` |
 | Parts | `R C L K V I E G F H B D Q M J S W T X` |
-| Sources | `DC`, `AC`, `SIN`, `PULSE`, `PWL`, `EXP`, `SFFM`, and formulas as `VALUE`, `TABLE`, `POLY` or `V=...` on a `B` line |
+| Sources | `DC`, `AC`, `SIN`, `PULSE`, `PWL` with `REPEAT`, `EXP`, `SFFM`, formulas as `VALUE`, `TABLE`, `POLY` or `V=...` on a `B` line, and transfer functions as `LAPLACE` |
 | Models | `D`, `NPN`, `PNP`, `NJF`, `PJF`, `VDMOS`, `NMOS` and `PMOS` of level 1 to 3 and BSIM3 (level 7, 49 or 53, and 8 up to version 3), `SW`, `CSW`, `VSWITCH`, `ISWITCH` |
 
 The message after opening names whatever was left out. Not supported:
 
 - Encrypted models, and other MOSFET models such as level 6 and BSIM4
 - For level 3, the junction depth, narrow channel and weak inversion terms (`XJ`, `DELTA`, `NFS`), and how the bend of the curve changes when the body is away from the source
-- Sources given by a frequency response: `LAPLACE` and `FREQ`
+- Sources given by a table of their frequency response, `FREQ`
 - Capacitors and inductors given as a formula
 - Coupling of more than two windings with a factor below 1
 - Transmission lines whose shield is not grounded
@@ -38,6 +38,8 @@ The message after opening names whatever was left out. Not supported:
 
 **Formulas.** `B1 out 0 V=V(a)*sin(6283*time)` sets a voltage and `B1 0 out I=1m*V(a,b)^2` a current. A formula can read `V(net)`, `V(a,b)`, `I(V1)`, `time` and `temp`, and use the usual functions along with `if`, `limit`, `min`, `max` and `table`. `^` is a power and `log` is the natural logarithm. Select the source and edit **Formula** in **Properties** to change it.
 
+**Transfer functions.** `E1 out 0 LAPLACE {V(in)} = {1/(1+s*1u)}` can be any ratio of polynomials in `s`, up to the 12th power, times delays such as `exp(-s*2u)`. It becomes capacitors, sources and delay lines with the exact same response, so its output follows the error control like any other net. One more power of `s` above the line than below gives a derivative. `ddt(x)` and `sdt(x)` in the formula of an imported file work the same way.
+
 **Starting voltages.** `.ic V(n)=2` holds net `n` at 2 V while the operating point is found, then lets go. The net's label shows the value.
 
 ## Capture settings
@@ -45,7 +47,7 @@ The message after opening names whatever was left out. Not supported:
 | Line or switch | Effect |
 |---|---|
 | `.scope 10u steps=100000 collector` | Captures 10 µs of the node `collector` at 100 ps per sample. Use 400 to 100,000 steps. Without a count it starts at 16,000 and can increase to resolve short pulse edges |
-| `.option adaptive` | Stops with an error if one sample needs more than 4096 internal steps. By default, the solver takes the rest of a sample in one step after 400 and reports it |
+| `.option adaptive` | Stops with an error if one sample needs more than 4096 internal steps. By default, the solver takes the rest of a sample in one step after 4000 and reports it |
 | `.option fixed_step` | Turns error control off and takes exactly one step per sample, even across an edge |
 | `.option trapezoidal` | Keeps capacitors and inductors on the trapezoidal rule through jumps too, so currents may ring after an edge |
 | `.option zero_inductors` | Starts an LC circuit from zero inductor current |

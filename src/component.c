@@ -4752,6 +4752,18 @@ static double corner_wait(double at, double period, const Corner *c, int corners
     return next;
 }
 
+/* *cycle is 0 if it plays once. */
+double component_pwl_time(const Component *c, double time, double *cycle) {
+    int n = c->props.pwl_source.num_points;
+    double from = c->props.pwl_source.repeat_from, period = c->props.pwl_source.repeat_period;
+    *cycle = 0;
+    if (n < 2 || !c->props.pwl_source.repeat) return time;
+    if (!(period > 0)) period = c->props.pwl_source.times[n-1] - from;
+    if (!(period > 0)) return time;
+    *cycle = period;
+    return time < from ? time : from + fmod(time - from, period);
+}
+
 double component_next_edge(Component *c, double now, double dt, double tol) {
     double period = 0, shift = 0;
     Corner at[4] = {0};
@@ -4826,15 +4838,17 @@ double component_next_edge(Component *c, double now, double dt, double tol) {
         case COMP_PWL_SOURCE: {
             int points = c->props.pwl_source.num_points;
             const double *t = c->props.pwl_source.times;
-            double cycle = 0, base = 0, next = INFINITY;
-            if (points > 1 && c->props.pwl_source.repeat) {
-                cycle = c->props.pwl_source.repeat_period > 0 ? c->props.pwl_source.repeat_period : t[points-1];
+            double cycle, base = 0, next = INFINITY, from = c->props.pwl_source.repeat_from;
+            component_pwl_time(c, now, &cycle);
+            if (cycle > 0) {
                 if (!(cycle > 4 * dt)) break;
-                base = floor(now / cycle) * cycle;
+                base = floor(fmax(0, now - from) / cycle) * cycle;
             }
             for (int turn = 0; turn < (cycle > 0 ? 2 : 1); turn++, base += cycle)
                 for (int k = 0; k < points; k++) {
-                    bool jump = (k + 1 < points && t[k+1] - t[k] <= .5 * tol) || (cycle > 0 && k == 0);
+                    if (base > 0 && t[k] < from) continue;
+                    bool wraps = cycle > 0 && (k == 0 ? from <= 0 : t[k] >= from && t[k-1] < from);
+                    bool jump = (k + 1 < points && t[k+1] - t[k] <= .5 * tol) || wraps;
                     for (int side = 0; side < (jump ? 2 : 1); side++) {
                         double stop = base + t[k] + (!jump ? 0 : side ? .5 * tol : -tol);
                         if (stop > now + .1 * tol) next = fmin(next, stop);
@@ -5652,8 +5666,13 @@ static int formula_tangent(const Component *comp, const Vector *last, double tim
         }
     }
     if (f) *rest = formula_value(f, x, time, g_environment.temperature, slope);
-    /* Next to a division by zero the slope is beyond any use. A flatter one leads to the same answer. */
-    for (int k = 0; k < inputs; k++) slope[k] = CLAMP(slope[k], -1e12, 1e12);
+    /* Next to a division by zero, where many models start, the slope is beyond any use and is cut off. But Newton runs
+       away from the answer if the formula really is twice as steep as the cut, and switches of 1e15 S are in use.
+       What comes out of one of those is in proportion to what goes in. */
+    for (int k = 0; k < inputs; k++) {
+        double most = x[k] != 0 ? CLAMP(2 * fabs(*rest / x[k]), 1e12, 1e18) : 1e12;
+        slope[k] = CLAMP(slope[k], -most, most);
+    }
     bool sound = isfinite(*rest);
     for (int k = 0; k < inputs; k++) sound = sound && isfinite(slope[k]);
     if (!sound) *rest = 0, inputs = 0;
@@ -7634,18 +7653,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             double V = 0.0;
 
             if (num_pts > 0) {
-                double t = time;
-
-                // Handle repeat mode
-                if (comp->props.pwl_source.repeat && num_pts > 1) {
-                    double period = comp->props.pwl_source.repeat_period;
-                    if (period <= 0) {
-                        period = comp->props.pwl_source.times[num_pts - 1];
-                    }
-                    if (period > 0) {
-                        t = fmod(time, period);
-                    }
-                }
+                double cycle, t = component_pwl_time(comp, time, &cycle);
 
                 // Find the segment and interpolate
                 if (t <= comp->props.pwl_source.times[0]) {

@@ -5,9 +5,11 @@ Records every diagnostic and exit code. --self-test checks the classifier withou
 requiring the external course; cli_smoke.py includes those checks in the battery.
 """
 import argparse
+import cmath
 from collections import Counter
 import json
 import math
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -1486,7 +1488,7 @@ def analysis_tests(exe, path):
     check("a signal in step with the samples is followed", y is not None and
           max(abs(v - (math.sin(w*t*1e6) - w*math.cos(w*t*1e6))/(1 + w*w))
               for t, v in zip(y["time"], y["a"]) if t > 2e-5) < 1e-3)
-    log = run("V1 in 0 SIN(0 1 1G)\nR1 in a 1k\nC1 a 0 1p\n", "trace-dense", "1e-4", "1")
+    log = run("V1 in 0 SIN(0 1 20G)\nR1 in a 1k\nC1 a 0 .05p\n", "trace-dense", "5e-5", "1")
     check("a signal too fast to follow is reported",
           "FAILED" not in log and re.search(r"[1-9]\d* accuracy-limited", log) is not None)
     # Error control is on by default and reports itself. A fixed step does not have it.
@@ -1760,6 +1762,138 @@ def analysis_tests(exe, path):
         abs(20e-12*v - oxide*(2*math.sqrt(.7 - v) - flat2) + 40e-6*(t - 5e-9)) < 2e-14
         for t, g, v in zip(y["time"], y["g"], y["b"]) if g > 1.2) and
         "iteration limit" not in run(slide, "trace-dense", "3e-6", "30"))
+    # Twelve cycles of a ring in every sample are followed to the end, with nothing said about adaptive steps.
+    ring = "* r\nV1 a 0 PULSE(0 1 0 1n 1n 1 2)\nR1 a b .1\nL1 b c 10u\nC1 c 0 2.533n\n.end\n"
+    said = run(ring, "trace-steps", "24e-3", "2")
+    y = sweep(ring, 24e-3, 2, "trace-steps")
+    swing = max((abs(v - 1) for t, v in zip(y["time"], y["c"]) if 1e-4 < t < 1.02e-4), default=0) if y else 0
+    check("a ring far faster than the samples", abs(swing/math.exp(-.1/2e-5*1.01e-4) - 1) < .02 and
+          " 0 accuracy-limited" in said)
+    # A source given by its transfer function. A 10 ns ramp to 1 V goes in, and what comes out is known exactly.
+    def ramped(step, t, rise=1e-8):
+        """The response to the ramp, from the integral of the step response"""
+        return (step(t) - (step(t - rise) if t > rise else 0))/rise if t > 0 else 0
+
+    def laplace(ratio, form="E1 o 0 LAPLACE {{V(a)}} = {{{}}}", rest="Ro o 0 1k"):
+        return f"* t\nV1 a 0 PWL(0 0 1u 0 1.01u 1)\n{form.format(ratio)}\n{rest}\n.param tau=1u w=3meg q=5\n.end\n"
+
+    def fits(name, deck, step, tol=1e-3, span=1e-5):
+        y = sweep(deck, span, 50)
+        check(name, y is not None and len(y["o"]) > 100 and
+              max(abs(v - ramped(step, t - 1e-6)) for t, v in zip(y["time"], y["o"])) < tol)
+
+    def lowpass(t):
+        return t - 1e-6*(1 - math.exp(-t/1e-6))
+
+    fast, sharp = 3e6, 5
+    pole = complex(-fast/(2*sharp), fast*math.sqrt(1 - 1/(4*sharp*sharp)))
+
+    def resonance(t):
+        return t - (complex(1, pole.real/pole.imag)*(cmath.exp(pole*t) - 1)/pole).real
+
+    low = "1/(1+s*{tau})"
+    fits("LAPLACE: a low-pass filter", laplace(low), lowpass)
+    fits("LAPLACE without the = sign", laplace(low, "E1 o 0 LAPLACE {{V(a)}} {{{}}}"), lowpass)
+    fits("Laplace= after four nets", laplace("1/(1+s*{tau})", "E1 o 0 a 0 Laplace={} window=1m nfft=1024"), lowpass)
+    fits("Laplace= beside V=", laplace("1/(1+s*{tau})", "B1 o 0 V=V(a) Laplace={}"), lowpass)
+    fits("LAPLACE as a current", laplace(low, "G1 0 o LAPLACE {{V(a)}} = {{{}}}", "Ro o 0 1"), lowpass)
+    fits("LAPLACE: a resonance", laplace("{w}^2/(s*s + s*{w/q} + {w}**2)"), resonance, 3e-3)
+    fits("LAPLACE: a delay", laplace("exp(-s*2u)/(1+s*{tau})"), lambda t: lowpass(t - 2e-6) if t > 2e-6 else 0)
+    fits("LAPLACE: an average over 2 us", laplace("(1-exp(-(s+10m)*2u))/((s+10m)*2u)"),
+         lambda t: (t*t - (t - 2e-6)**2*(t > 2e-6))/4e-6)
+    fits("LAPLACE: an integrator with a zero", laplace("(1+s*{tau})/(s*4u)"), lambda t: (t*t/2 + 1e-6*t)/4e-6)
+    fits("LAPLACE: a constant", laplace("3k/1500"), lambda t: 2*t)
+    y = sweep(laplace("1+s*50n"), 1e-5, 50)
+    check("LAPLACE: a derivative", y is not None and max(y["o"]) > 5.5 and
+          max(abs(v - 1) for t, v in zip(y["time"], y["o"]) if t > 1.0101e-6) < 1e-2)
+    still = laplace("{w}^2/(s*s + s*{w/q} + {w}**2)", "E1 out 0 LAPLACE {{V(a)}} = {{{}}}", "Ro out 0 1k")
+    y = run(still.replace("PWL(0 0 1u 0 1.01u 1)", "DC 2 AC 1"), "ac", f"{fast/(2*math.pi):.9g}")
+    check("LAPLACE in a frequency response", abs(ac(y) - complex(0, -sharp)) < 1e-3)
+    y = run(still.replace("PWL(0 0 1u 0 1.01u 1)", "DC 2"), "solve")
+    check("LAPLACE at rest", abs(volts(y, "out") - 2) < 1e-8)
+    for ratio, reason in (("1/(1+sqrt(s))", "not a ratio"), ("s*s", "second derivative"), ("exp(s*1u)", "future"),
+                          ("(1-exp(-s*1u))/s", "0/0 for a constant"), ("1/(1+s", "bracket")):
+        check(f"LAPLACE {ratio} is refused with a reason", reason in run(laplace(ratio), "solve"))
+    y = sweep("* d\nV1 a 0 SIN(0 1 100k)\nE1 o 0 VALUE={DDT(V(a))*1u + 0*V(a)}\nE2 p 0 VALUE={ 1e6*SDT(V(a)) + {k} }\n"
+              "E3 q 0 VALUE={sdt(ddt(V(a)))}\nRo o p 1k\nRq q 0 1k\n.param k=3\n.end\n", 3e-5, 50)
+    turn = 2*math.pi*1e5
+    check("ddt() in a formula", y is not None and
+          max(abs(v - turn*1e-6*math.cos(turn*t)) for t, v in zip(y["time"], y["o"]) if t > 1e-7) < 3e-3)
+    check("sdt() in a formula", y is not None and
+          max(abs(v - 3 - 1e6/turn*(1 - math.cos(turn*t))) for t, v in zip(y["time"], y["p"])) < 3e-3)
+    check("sdt() of ddt()", y is not None and
+          max(abs(v - math.sin(turn*t)) for t, v in zip(y["time"], y["q"])) < 3e-3)
+    # A waveform with a part that goes round. 1 us at zero, then a triangle of 2 us for ever, or three times.
+    def triangle(t, turns=1e9):
+        t = t/1e-6 - 1
+        return max(0, 1 - abs(t % 2 - 1)) if 0 < t < 2*turns else 0
+
+    for name, wave, turns in (("for ever", "PWL TIME_SCALE_FACTOR={u} (0,0) (1,0) REPEAT FOREVER (0,0) (+1,1) (+1,0) ENDREPEAT", 1e9),
+                              ("for ever in one bracket", "PWL(0 0 1u 0 REPEAT FOREVER 0 0 1u 1 2u 0 ENDREPEAT)", 1e9),
+                              ("three times", "PWL VALUE_SCALE_FACTOR=.5 0 0 1u 0 REPEAT FOR 3 (0,0) (1u,2) (2u,0) ENDREPEAT", 3)):
+        y = sweep(f"* p\nV1 a 0 {wave}\nI1 0 b {wave}\nR1 b 0 1\nR2 a 0 1\n.param u=1e-6\n.end\n", 12e-6, 20)
+        for net, kind in (("a", "voltage"), ("b", "current")):
+            check(f"a {kind} that repeats {name}", y is not None and len(y[net]) > 100 and
+                  max(abs(v - triangle(t, turns)) for t, v in zip(y["time"], y[net])) < 1e-6)
+    # A switch that acts 3 us late, with sharp levels and with a soft step between them
+    for name, card in (("a sharp", "SW(VT=.5 VH=.1 RON=1 ROFF=1g TD=3u)"), ("a soft", "VSWITCH(VON=.9 VOFF=.1 RON=1 ROFF=1g TD=3u)")):
+        y = sweep(f"* s\nV1 a 0 1\nR1 a b 1k\nS1 b 0 c 0 SM\nVc c 0 PULSE(0 1 1u 1n 1n 2u 1)\n.model SM {card}\n.end\n", 10e-6, 50)
+        def shut(t):
+            return 4e-6 < t < 6e-6
+        check(f"{name} switch with a delay", y is not None and all(abs(v - (1/1001 if shut(t) else 1)) < 2e-5
+              for t, v in zip(y["time"], y["b"]) if not (3.99e-6 < t < 4.01e-6 or 5.99e-6 < t < 6.02e-6)))
+    # When the first attempt at an operating point runs to its limit of 150 or more, the slower ways have to find it.
+    def attempt(source):
+        path.write_text(source, encoding="utf8")
+        p = subprocess.run([str(Path(exe).resolve()), "--netlist-solve", str(path)], cwd=path.parent, timeout=30,
+                           capture_output=True, text=True, env={**os.environ, "NEWTON_TRACE": "1"})
+        return p.stdout, len(re.findall(r"^  newton", p.stderr, re.M))
+
+    # And a ratio of two voltages that are both still zero when the solver starts must not throw it off.
+    log, tries = attempt("* z\nV1 s 0 5\nR1 s in 1\nR2 g 0 1\nS1 in g in g SX\n.model SX VSWITCH VON=4.6 VOFF=3.6 RON=10 "
+                         "ROFF=60e6\nE1 h g TABLE {V(in,g)} = (2.5,.25) (5,.5)\nE2 t g VALUE {V(in,g)}\n"
+                         "E3 q g VALUE {V(h,g)/(V(t,g)+V(h,g))}\n.end\n")
+    check("a ratio of zero to zero at the start", "met its step tolerance" in log and 0 < tries < 100 and
+          abs(volts(log, "q") - volts(log, "g") - 1/11) < 2e-6)
+    # A formula that throws digits away moves in steps of 1.5e-8, and Newton goes to and fro across the edge of one.
+    log, tries = attempt("* r\nV1 in 0 5\nR1 in x 100\nB1 x 0 I=(1e8+V(x)*V(x))-1e8\n.end\n")
+    check("an answer that rattles in its last digits is one", "met its step tolerance" in log and 0 < tries < 40 and
+          abs(volts(log, "x") - (math.sqrt(1e-4 + .2) - .01)/2) < 1e-6)
+    # Large circuits keep their elimination order from one solve to the next. Here every other switch of a ladder closes
+    # as the ones between them open, so what was a good pivot is 1e12 times too small a moment later.
+    many = 80
+
+    def ladder(first):
+        on, off = (1e3, 1e-9) if first else (1e-9, 1e3)     # of the odd and of the even switches
+        g = [1e-3] + [on if k % 2 else off for k in range(1, many)]
+        diag = [g[k] + (g[k+1] if k + 1 < many else 0) + 1e-4 for k in range(many)]
+        ratio, level, v = [0.]*many, [0.]*many, [0.]*many
+        for k in range(many):                               # node k hangs on node k-1 through g[k]
+            left = diag[k] - (g[k]*ratio[k-1] if k else 0)
+            ratio[k] = g[k+1]/left if k + 1 < many else 0
+            level[k] = (g[k]*(level[k-1] if k else 5))/left
+        for k in reversed(range(many)):
+            v[k] = level[k] + (ratio[k]*v[k+1] if k + 1 < many else 0)
+        return v
+
+    y = sweep("* l\nV1 in 0 5\nR0 in n0 1k\nVc c 0 PULSE(0 1 1u 1n 1n 1u 2u)\nVd d 0 PULSE(1 0 1u 1n 1n 1u 2u)\n" +
+              "".join(f"Rg{k} n{k} 0 10k\n" for k in range(many)) +
+              "".join(f"S{k} n{k-1} n{k} {'c' if k % 2 else 'd'} 0 SM\n" for k in range(1, many)) +
+              ".model SM SW(VT=.5 VH=0 RON=1m ROFF=1g)\n.end\n", 8e-6, 5)
+    worst = 0 if y else 1
+    for k in (0, 1, 2, 3, 20, 31):
+        want = [ladder(False)[k], ladder(True)[k]]
+        for t, v in zip(y["time"], y[f"n{k}"]) if y else []:
+            turn = t/1e-6 % 2
+            if .01 < turn % 1 < .99:
+                worst = max(worst, abs(v - want[turn > 1]))
+    check("a ladder of switches that take turns", worst < 1e-8)    # 1 pS from every node to ground makes 4e-9
+    # From 1 GOhm to 1 fOhm at once. A formula 1e15 times as steep as its input must not make Newton run away.
+    y = sweep("* w\nV1 x 0 5\nVr r 0 PWL(0 0 1u 1)\nE1 on 0 VALUE {IF(V(r) > .33, 1, 0)}\nS1 x y on 0 SW\nR1 y 0 10k\n"
+              ".model SW VSWITCH(Roff=1G Ron=1f Voff=0 Von=1)\n.end\n", 1e-6, 10)
+    check("a switch over 24 decades", y is not None and
+          all(abs(v - (5 if t > .33e-6 else 5e4/(1e9 + 1e4))) < 1e-9
+              for t, v in zip(y["time"], y["y"]) if not .329e-6 < t < .331e-6))
     # The solver's own leak from every node must not load the circuit, at rest or later.
     giga = "V1 a 0 DC 10\nR1 a b 1G\nR2 b 0 1G\n"
     y = sweep(giga, 1e-3, 5)

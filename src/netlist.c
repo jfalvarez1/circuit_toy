@@ -1579,8 +1579,11 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                     if (!p || circuit_add_component(circuit, p) < 0) { if (p) component_free(p); skipped++; continue; }
                     snprintf(p->label, sizeof p->label, "%s", tok[0]);
                     nl_set_net(circuit, p, 0, tok[1]); nl_set_net(circuit, p, 1, tok[2]);
-                    int np = 0;
-                    for (int k = 4; k + 1 < nt && nt <= 4 + 2 * 32 + 1; k += 2) {
+                    int np = 0, end = nt;
+                    double from = 0;            /* PWL t0 v0 ... REPEAT t: what comes after t goes round */
+                    bool again = nt >= 8 && !_stricmp(tok[nt - 2], "REPEAT") && nl_value(tok[nt - 1], &from);
+                    if (again) end = nt - 2;
+                    for (int k = 4; k + 1 < end && end <= 4 + 2 * 32 + 1; k += 2) {
                         double tt = 0, vv = 0;
                         if (!nl_value(tok[k], &tt) || !nl_value(tok[k + 1], &vv)) break;
                         p->props.pwl_source.times[np] = tt;
@@ -1595,8 +1598,9 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                         continue;
                     }
                     p->props.pwl_source.num_points = np;
-                    p->props.pwl_source.repeat = false;
+                    p->props.pwl_source.repeat = again;
                     p->props.pwl_source.repeat_period = 0;
+                    p->props.pwl_source.repeat_from = from;
                 } else {
                     const char *val = !_stricmp(w, "DC") ? (nt > 4 ? tok[4] : NULL) : w;
                     if (nl_value(val, &v)) p->props.dc_voltage.voltage = v;

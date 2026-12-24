@@ -65,6 +65,7 @@ src_files = files(
   'src/simulation.c',
   'src/logic.c',
   'src/formula.c',
+  'src/transfer.c',
   'src/spice_deck.c',
   'src/render.c',
   'src/render_svg.c',
