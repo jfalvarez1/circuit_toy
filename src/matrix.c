@@ -14,31 +14,84 @@
 /* A circuit's matrix is nearly all zeros. From this size on it pays to know where the others are. */
 #define SPARSE_FROM 64
 
-/* Large matrices are used again rather than cleared from end to end */
+/* Large matrices are used again rather than made and cleared from end to end */
 static Matrix *g_spare[4];
+static Matrix *g_scratch;       /* the one of matrix_create_scratch() */
 
-void matrix_note(Matrix *m, int k) {
-    if (!m->used || m->seen[k >> 3] >> (k & 7) & 1) return;
+int matrix_note(Matrix *m, int k) {
+    if (!m->used) return k;
+    if (m->slot[k]) return m->slot[k] - 1;
     if (m->uses == m->room) {
         int room = 2 * m->room;
         int *more = realloc(m->used, (size_t)room * sizeof *more);
         if (!more) abort();
         m->used = more;
+        double *cell = realloc(m->cell, 2 * (size_t)room * sizeof *cell);
+        if (!cell) abort();
+        m->cell = cell;
         m->room = room;
     }
-    m->seen[k >> 3] |= (unsigned char)(1 << (k & 7));
-    m->used[m->uses++] = k;
+    m->cell[2 * m->uses] = m->cell[2 * m->uses + 1] = 0;
+    m->used[m->uses] = k;
+    m->slot[k] = ++m->uses;
+    return m->uses - 1;
 }
 
-static void forget_entries(Matrix *m) {
-    for (int i = 0; i < m->uses; i++) {
-        int k = m->used[i];
-        m->data[k] = m->low[k] = 0;
-        m->seen[k >> 3] = 0;
-    }
+/* Empty a large matrix, and its entries give up their places */
+static void forget_places(Matrix *m) {
+    for (int e = 0; e < m->uses; e++) m->slot[m->used[e]] = 0;
     m->uses = 0;
     m->extended = false;
     m->blocked = 0;
+}
+
+/* Empty a large matrix for its next use. The entries keep their places: the next use is nearly always the same
+   circuit again, which writes to the same ones in the same order, and then nothing has to be found or listed
+   anew. An entry nothing writes to any more stays as a zero. Now and then they are counted, and a matrix that is
+   mostly such zeros starts afresh. */
+#define RECOUNT_EVERY 256
+static void forget_entries(Matrix *m) {
+    if (++m->rounds % RECOUNT_EVERY == 0) {
+        int live = 0;
+        for (int e = 0; e < m->uses; e++) live += m->cell[2 * e] != 0 || m->cell[2 * e + 1] != 0;
+        if (m->uses > 2 * live + 64) {
+            forget_places(m);
+            return;
+        }
+    }
+    memset(m->cell, 0, 2 * (size_t)m->uses * sizeof *m->cell);
+    m->extended = false;
+    m->blocked = 0;
+}
+
+static Matrix *matrix_new(int rows, int cols, bool sparse) {
+    Matrix *m = calloc(1, sizeof(Matrix));
+    if (!m) return NULL;
+
+    m->rows = rows;
+    m->cols = cols;
+    m->extended = false;
+    m->blocked = 0;
+    if (sparse) m->room = 8 * rows;
+    m->cell = calloc(2 * (size_t)(sparse ? m->room : rows * cols), sizeof(double));
+
+    if (!m->cell) {
+        free(m);
+        return NULL;
+    }
+    if (sparse) {
+        m->used = malloc((size_t)m->room * sizeof *m->used);
+        m->slot = calloc((size_t)(rows * cols), sizeof *m->slot);
+        if (!m->used || !m->slot) {
+            free(m->used);
+            free(m->slot);
+            free(m->cell);
+            free(m);
+            return NULL;
+        }
+    }
+
+    return m;
 }
 
 Matrix *matrix_create(int rows, int cols) {
@@ -49,39 +102,30 @@ Matrix *matrix_create(int rows, int cols) {
             g_spare[i] = NULL;
             return again;
         }
-    Matrix *m = calloc(1, sizeof(Matrix));
-    if (!m) return NULL;
+    return matrix_new(rows, cols, sparse);
+}
 
-    m->rows = rows;
-    m->cols = cols;
-    m->extended = false;
-    m->blocked = 0;
-    m->data = calloc(2 * (size_t)(rows * cols), sizeof(double));
-
-    if (!m->data) {
-        free(m);
-        return NULL;
+Matrix *matrix_create_scratch(int rows, int cols) {
+    bool sparse = rows == cols && rows >= SPARSE_FROM;
+    if (sparse && g_scratch && g_scratch->rows == rows) {
+        Matrix *again = g_scratch;
+        g_scratch = NULL;
+        return again;
     }
-    m->low = m->data + rows * cols;
-    if (sparse) {
-        m->room = 8 * rows;
-        m->used = malloc((size_t)m->room * sizeof *m->used);
-        m->seen = calloc((size_t)(rows * cols) / 8 + 1, 1);
-        if (!m->used || !m->seen) {
-            free(m->used);
-            free(m->seen);
-            free(m->data);
-            free(m);
-            return NULL;
-        }
-    }
-
+    Matrix *m = matrix_new(rows, cols, sparse);
+    if (m) m->scratch = sparse;
     return m;
 }
 
 void matrix_free(Matrix *m) {
     if (!m) return;
-    if (m->used) {
+    if (m->scratch) {
+        forget_places(m);
+        Matrix *old = g_scratch;
+        g_scratch = m;
+        if (!old) return;
+        m = old;                /* of another size */
+    } else if (m->used) {
         forget_entries(m);
         for (int i = 0; i < 4; i++) {
             Matrix *old = g_spare[i];
@@ -93,16 +137,16 @@ void matrix_free(Matrix *m) {
         }
     }
     free(m->used);
-    free(m->seen);
-    free(m->data);
+    free(m->slot);
+    free(m->cell);
     free(m);
 }
 
 void matrix_zero(Matrix *m) {
     if (m && m->used) {
-        forget_entries(m);
-    } else if (m && m->data) {
-        memset(m->data, 0, 2 * (size_t)(m->rows * m->cols) * sizeof(double));
+        forget_places(m);
+    } else if (m && m->cell) {
+        memset(m->cell, 0, 2 * (size_t)(m->rows * m->cols) * sizeof(double));
     }
 }
 
@@ -110,14 +154,14 @@ double matrix_get(Matrix *m, int row, int col) {
     if (!m || row < 0 || row >= m->rows || col < 0 || col >= m->cols) {
         return 0.0;
     }
-    return m->data[row * m->cols + col];
+    return MAT(m, row * m->cols + col);
 }
 
 void matrix_set(Matrix *m, int row, int col, double val) {
     if (m && row >= 0 && row < m->rows && col >= 0 && col < m->cols) {
-        matrix_note(m, row * m->cols + col);
-        m->data[row * m->cols + col] = val;
-        m->low[row * m->cols + col] = 0;
+        int at = matrix_note(m, row * m->cols + col);
+        m->cell[2 * at] = val;
+        m->cell[2 * at + 1] = 0;
     }
 }
 
@@ -127,13 +171,12 @@ Matrix *matrix_clone(Matrix *m) {
     Matrix *clone = matrix_create(m->rows, m->cols);
     if (clone && m->used) {
         for (int i = 0; i < m->uses; i++) {
-            int k = m->used[i];
-            matrix_note(clone, k);
-            clone->data[k] = m->data[k];
-            clone->low[k] = m->low[k];
+            int at = matrix_note(clone, m->used[i]);
+            clone->cell[2 * at] = m->cell[2 * i];
+            clone->cell[2 * at + 1] = m->cell[2 * i + 1];
         }
     } else if (clone) {
-        memcpy(clone->data, m->data, 2 * (size_t)(m->rows * m->cols) * sizeof(double));
+        memcpy(clone->cell, m->cell, 2 * (size_t)(m->rows * m->cols) * sizeof(double));
     }
     return clone;
 }
@@ -270,7 +313,7 @@ bool matrix_holds(const Matrix *A, const Vector *b, const Vector *x, double most
     for (int i = 0; i < n; i++) sum[i] = -b->data[i], size[i] = fabs(sum[i]);
     for (int e = 0; e < (A->used ? A->uses : n * n); e++) {
         int k = A->used ? A->used[e] : e, i = k / n;
-        double term = A->data[k] * x->data[k - i * n];
+        double term = A->cell[2 * e] * x->data[k - i * n];
         sum[i] += term;
         size[i] += fabs(term);
     }
@@ -284,7 +327,7 @@ void matrix_residual(const Matrix *A, Vector *b, const Vector *x) {
     if (A->used) {
         for (int e = 0; e < A->uses; e++) {
             int k = A->used[e], i = k / A->cols;
-            Pair r = pair_less_product((Pair){ b->data[i], b->low[i] }, (Pair){ A->data[k], A->low[k] },
+            Pair r = pair_less_product((Pair){ b->data[i], b->low[i] }, (Pair){ A->cell[2 * e], A->cell[2 * e + 1] },
                                        (Pair){ x->data[k - i * A->cols], 0 });
             b->data[i] = r.hi;
             b->low[i] = r.lo;
@@ -295,8 +338,8 @@ void matrix_residual(const Matrix *A, Vector *b, const Vector *x) {
         Pair r = { b->data[i], b->low[i] };
         for (int j = 0; j < A->cols; j++) {
             int k = i * A->cols + j;
-            if (A->data[k] != 0 || A->low[k] != 0)
-                r = pair_less_product(r, (Pair){ A->data[k], A->low[k] }, (Pair){ x->data[j], 0 });
+            if (MAT(A, k) != 0 || MAT_LOW(A, k) != 0)
+                r = pair_less_product(r, (Pair){ MAT(A, k), MAT_LOW(A, k) }, (Pair){ x->data[j], 0 });
         }
         b->data[i] = r.hi;
         b->low[i] = r.lo;
@@ -314,7 +357,7 @@ static Vector *linear_solve_extended(Matrix *A, const Vector *b) {
         return NULL;
     }
     for (int i = 0; i < n; i++) {
-        for (int j = 0; j < n; j++) aug[i * w + j] = pair(A->data[i * n + j], A->low[i * n + j]);
+        for (int j = 0; j < n; j++) aug[i * w + j] = pair(MAT(A, i * n + j), MAT_LOW(A, i * n + j));
         aug[i * w + n] = pair(b->data[i], b->low[i]);
     }
     for (int col = 0; col < n; col++) {
@@ -477,7 +520,7 @@ static bool sparse_load(Sparse *s, const Matrix *A, const int *key, int keys, Ta
         !s->col_done || !s->pivot_row || !s->pivot_col) return false;
     for (int e = 0; e < keys; e++) {
         int k = key[e], r = k / n;
-        if (!row_append(s, r, k - r * n, pair(A->data[k], A->low[k]))) return false;
+        if (!row_append(s, r, k - r * n, pair(MAT(A, k), MAT_LOW(A, k)))) return false;
     }
     return true;
 }
@@ -593,10 +636,10 @@ static int *keys_in_use(const Matrix *A, const int *also, int others, int *count
     if (!key) return NULL;
     for (int e = 0; e < all; e++) {
         int k = A->used ? A->used[e] : e;
-        if (A->data[k] != 0 || A->low[k] != 0) key[n++] = k;
+        if (A->cell[2 * e] != 0 || A->cell[2 * e + 1] != 0) key[n++] = k;
     }
     int now = n;
-    for (int e = 0; e < others; e++) if (A->data[also[e]] == 0 && A->low[also[e]] == 0) key[n++] = also[e];
+    for (int e = 0; e < others; e++) if (MAT(A, also[e]) == 0 && MAT_LOW(A, also[e]) == 0) key[n++] = also[e];
     *count = 2 * n > 3 * now ? now : n;         /* too many: they were of another circuit */
     return key;
 }
@@ -671,10 +714,10 @@ ALWAYS_INLINE bool solve_in_order(const Matrix *A, const Vector *b, Pair *y, Pai
             Place want = { k, 0 };
             const Place *found = bsearch(&want, g_plan.sorted, (size_t)g_plan.keys, sizeof want, by_key);
             if (found) next = found->slot;
-            else if (A->data[k] == 0 && A->low[k] == 0) { next--; continue; }
+            else if (A->cell[2 * e] == 0 && A->cell[2 * e + 1] == 0) { next--; continue; }
             else return false;
         }
-        val[next] = pair(A->data[k], A->low[k]);
+        val[next] = pair(A->cell[2 * e], A->cell[2 * e + 1]);
     }
     for (int i = 0; i < n; i++) y[i] = pair(b->data[i], b->low[i]);
     const int *t = g_plan.down.at, *end = t + g_plan.down.count;
@@ -732,7 +775,7 @@ static Vector *linear_solve_sparse(Matrix *A, const Vector *b) {
     int found = -1;
     if (ok) {
         for (int i = 0; i < n; i++) ok = ok && isfinite(b->data[i]), y[i] = pair(b->data[i], b->low[i]);
-        for (int e = 0; e < A->uses; e++) ok = ok && isfinite(A->data[A->used[e]]);
+        for (int e = 0; e < A->uses; e++) ok = ok && isfinite(A->cell[2 * e]);
         found = ok ? sparse_reduce(&s, y) : -1;
     }
     /* What nothing determines is zero, as in linear_solve. A row left over with something in it is an
@@ -816,7 +859,7 @@ Vector *linear_solve(Matrix *A, Vector *b) {
     // Copy A and b into augmented matrix
     for (int i = 0; i < n; i++) {
         for (int j = 0; j < n; j++) {
-            double entry = A->data[i * n + j], size = fabs(entry);
+            double entry = MAT(A, i * n + j), size = fabs(entry);
             aug[i * (n + 1) + j] = entry;
             if (size > peak[j]) peak[j] = size;
         }

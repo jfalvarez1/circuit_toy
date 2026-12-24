@@ -280,7 +280,7 @@ static bool solved_to_rounding(const Matrix *A, const Vector *b, const Vector *x
     for (int i = 0; i < n; i++) {
         double sum = -b->data[i], size = fabs(sum);
         for (int j = 0; j < n; j++) {
-            double term = A->data[i * n + j] * x->data[j];
+            double term = MAT(A, i * n + j) * x->data[j];
             sum += term;
             size += fabs(term);
         }
@@ -2123,7 +2123,7 @@ static Vector *simulation_solve_step(Simulation *sim, double dt) {
             for (int i = 0; i < matrix_size; i++) {
                 double rhs = b->data[i];
                 for (int j = 0; j < matrix_size; j++) {
-                    double a = A->data[i * matrix_size + j];
+                    double a = MAT(A, i * matrix_size + j);
                     if (a != 0) rhs = fma(-a, current_solution->data[j], rhs);
                 }
                 vector_set(b, i, rhs);
@@ -2894,9 +2894,7 @@ static void clear_row(Matrix *A, Vector *b, int row) {
     if (row < 0 || row >= A->rows) return;
     if (A->used) matrix_zero(A);
     else {
-        size_t start = (size_t)row * A->cols, size = (size_t)A->cols * sizeof(double);
-        memset(A->data + start, 0, size);
-        memset(A->low + start, 0, size);
+        memset(A->cell + 2 * (size_t)row * A->cols, 0, 2 * (size_t)A->cols * sizeof(double));
     }
     vector_set(b, row, 0.0);
 }
@@ -2904,17 +2902,17 @@ static void clear_row(Matrix *A, Vector *b, int row) {
 /* The current that leaves a node into whatever is stamped on its row. */
 static double row_current(const Matrix *A, const Vector *b, const Vector *x, int row) {
     int first = row * A->cols;
-    const double *a = A->data + first;
     double sum = -b->data[row];
     if (A->used) {
         for (int e = 0; e < A->uses; e++) {
             int j = A->used[e] - first;
-            if (j >= 0 && j < A->cols) sum += a[j] * x->data[j];
+            if (j >= 0 && j < A->cols) sum += A->cell[2 * e] * x->data[j];
         }
         return sum;
     }
+    const double *a = A->cell + 2 * first;      /* a[2j] is column j */
     for (int j = 0; j < A->cols; j++)
-        if (a[j] != 0.0) sum += a[j] * x->data[j];
+        if (a[2 * j] != 0.0) sum += a[2 * j] * x->data[j];
     return sum;
 }
 
@@ -2991,7 +2989,7 @@ static void read_currents(Simulation *sim, bool sheet, bool heated) {
     int num_nodes = circuit->num_matrix_nodes;
     if (M <= 0 || sim->solution->size != M || (!sheet && !list_parts(sim, false))) return;
 
-    Matrix *A = matrix_create(M, M);
+    Matrix *A = matrix_create_scratch(M, M);
     Vector *b = vector_create(M);
     if (!A || !b) { matrix_free(A); vector_free(b); return; }
 

@@ -8257,6 +8257,90 @@ static int netlist_test(void) {
         if (c) circuit_free(c);
     }
 
+    /* A large matrix keeps only the entries in use, and each keeps its place from one use of the matrix to the
+       next. What an earlier use wrote has to read as nothing, what rounding dropped has to stay with its entry,
+       a matrix that has gathered mostly such leftovers has to start afresh, and the matrix that is filled with
+       one part at a time has to stay apart from those of the solves. */
+    {
+        total++;
+        enum { N = 97 };
+        double worst = 0;
+        /* First use: -1 2 -1 down the diagonal, for an answer of 1, 2, 3 and so on */
+        Matrix *a = matrix_create(N, N);
+        Vector *b = vector_create(N);
+        bool ok = a && b;
+        for (int i = 0; ok && i < N; i++) {
+            matrix_add(a, i, i, 2);
+            if (i > 0) matrix_add(a, i, i - 1, -1);
+            if (i + 1 < N) matrix_add(a, i, i + 1, -1);
+            vector_set(b, i, 2.0 * (i + 1) - (i > 0 ? i : 0) - (i + 1 < N ? i + 2 : 0));
+        }
+        Vector *x = ok ? linear_solve(a, b) : NULL;
+        ok = ok && x && matrix_holds(a, b, x, 1e-12);
+        for (int i = 0; ok && i < N; i++) worst = fmax(worst, fabs(vector_get(x, i) - (i + 1)));
+        Matrix *twin = ok ? matrix_clone(a) : NULL;
+        ok = ok && twin && matrix_get(twin, 5, 4) == -1 && matrix_get(twin, 5, 5) == 2 && matrix_get(twin, 5, 7) == 0;
+        if (ok) matrix_set(twin, 5, 5, 7);
+        ok = ok && matrix_get(twin, 5, 5) == 7 && matrix_get(a, 5, 5) == 2;
+        matrix_free(twin);
+        vector_free(x);
+        vector_free(b);
+        matrix_free(a);
+        /* Other uses, of other entries. The top one is 1e16 + 1, which no single number holds: it is 1e16 and the 1
+           that rounding dropped. The last row reads 1e16 x0 + x = 1e16 + 6, so with x0 = 1 from the top row its
+           answer is 6, and 5 if that 1 went missing anywhere. 3 down the rest of the diagonal. Often enough for
+           the places of the first use to be counted as leftovers. */
+        int places = 0;
+        for (int round = 0; ok && round < 600; round++) {
+            a = matrix_create(N, N);
+            b = vector_create(N);
+            ok = a && b && matrix_get(a, 5, 4) == 0 && matrix_get(a, 5, 5) == 0;
+            if (!ok) break;
+            matrix_add(a, 0, 0, 1e16);
+            matrix_add(a, 0, 0, 1);
+            for (int i = 1; i < N - 1; i++) matrix_add(a, i, i, 3);
+            matrix_add(a, N - 1, N - 1, 1);
+            matrix_add(a, N - 1, 0, 1e16);
+            vector_set(b, 0, 1e16);
+            b->low[0] = 1;
+            for (int i = 1; i < N - 1; i++) vector_set(b, i, 3.0 * (i + 1));
+            vector_set(b, N - 1, 10000000000000006.0);
+            /* The first of these solves finds its order of elimination, the second repeats it, and the last comes
+               after the places were given up and taken again */
+            if (round < 2 || round == 599) {
+                x = linear_solve(a, b);
+                ok = x && vector_get(x, 0) == 1;
+                worst = ok ? fmax(worst, fabs(vector_get(x, N - 1) - 6)) : 1;
+                for (int i = 1; ok && i < N - 1; i++) worst = fmax(worst, fabs(vector_get(x, i) - (i + 1)));
+                vector_free(x);
+            }
+            places = a->uses;
+            vector_free(b);
+            matrix_free(a);
+        }
+        ok = ok && places == N + 1 && worst < 1e-10;
+        /* One part at a time */
+        Matrix *one = ok ? matrix_create_scratch(N, N) : NULL;
+        ok = ok && one;
+        if (ok) {
+            matrix_add(one, 3, 3, 5);
+            matrix_add(one, 3, 4, -5);
+            ok = matrix_get(one, 3, 4) == -5 && one->uses == 2;
+            matrix_zero(one);
+            ok = ok && one->uses == 0 && matrix_get(one, 3, 3) == 0 && matrix_get(one, 3, 4) == 0;
+            matrix_add(one, 9, 9, 1);
+            ok = ok && one->uses == 1 && matrix_get(one, 9, 9) == 1;
+            matrix_free(one);
+            Matrix *solve = matrix_create(N, N), *again = matrix_create_scratch(N, N);
+            ok = ok && solve && again == one && solve != one && again->uses == 0 && matrix_get(again, 9, 9) == 0;
+            matrix_free(solve);
+            matrix_free(again);
+        }
+        printf("%s netlist a large matrix keeps its entries apart from one use to the next: %d places after 600 uses "
+               "of %d entries, the worst answer %.2g from the exact one\n", ok ? " OK " : "FAIL", places, N + 1, worst);
+        if (!ok) fails++;
+    }
+
     /* How far the comparisons of a formula are from turning over */
     {
         total++;

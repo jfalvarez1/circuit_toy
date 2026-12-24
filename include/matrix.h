@@ -13,13 +13,16 @@
 typedef struct {
     int rows;
     int cols;
-    double *data;
-    double *low;
+    double *cell;       // an entry is two numbers side by side: its sum, and what rounding dropped from it.
+                        // A small matrix keeps entry k at cell[2k]. A large one keeps only the entries in
+                        // use, the e-th of them at cell[2e]
     bool extended;      // linear_solve had to use extended precision for this one
     int blocked;        // the unknown linear_solve could not find, counted from 1
     int *used;          // large matrices only: the entries written so far, each once
     int uses, room;
-    unsigned char *seen;
+    int *slot;          // large matrices only: for each place, one more than where its entry is in `used`, or 0
+    unsigned rounds;    // times a large matrix was emptied with its entries keeping their places
+    bool scratch;       // from matrix_create_scratch()
 } Matrix;
 
 // Vector structure
@@ -28,6 +31,20 @@ typedef struct {
     double *data;
     double *low;
 } Vector;
+
+/* Where entry k is kept in `cell`, or -1 where a large matrix has nothing */
+static inline int matrix_place(const Matrix *m, int k) { return m->used ? m->slot[k] - 1 : k; }
+static inline double matrix_hi(const Matrix *m, int k) {
+    int at = matrix_place(m, k);
+    return at < 0 ? 0 : m->cell[2 * at];
+}
+static inline double matrix_lo(const Matrix *m, int k) {
+    int at = matrix_place(m, k);
+    return at < 0 ? 0 : m->cell[2 * at + 1];
+}
+/* Entry k of a matrix, to read */
+#define MAT(m, k) matrix_hi(m, k)
+#define MAT_LOW(m, k) matrix_lo(m, k)
 
 /* Add val to *sum and keep what rounding drops from the total in *low. */
 static inline void add_exact(double *sum, double *low, double val) {
@@ -38,21 +55,24 @@ static inline void add_exact(double *sum, double *low, double val) {
 
 // Matrix functions
 Matrix *matrix_create(int rows, int cols);
+/* The same, for a matrix that is filled with one part, read and emptied by matrix_zero(), over and over. It is
+   kept apart from those of the solves, whose entries keep their places. */
+Matrix *matrix_create_scratch(int rows, int cols);
 void matrix_free(Matrix *m);
 void matrix_zero(Matrix *m);
 double matrix_get(Matrix *m, int row, int col);
 void matrix_set(Matrix *m, int row, int col, double val);
 Matrix *matrix_clone(Matrix *m);
 
-/* Remember that a large matrix has something at place k */
-void matrix_note(Matrix *m, int k);
+/* Give entry k a place in `cell` if it has none, and say where it is */
+int matrix_note(Matrix *m, int k);
 
 /* Here because a large circuit calls it hundreds of millions of times */
 static inline void matrix_add(Matrix *m, int row, int col, double val) {
     if (!m || row < 0 || row >= m->rows || col < 0 || col >= m->cols) return;
     int k = row * m->cols + col;
-    if (m->used && !(m->seen[k >> 3] >> (k & 7) & 1)) matrix_note(m, k);
-    add_exact(&m->data[k], &m->low[k], val);
+    if (m->used) k = m->slot[k] ? m->slot[k] - 1 : matrix_note(m, k);
+    add_exact(&m->cell[2 * k], &m->cell[2 * k + 1], val);
 }
 
 // Vector functions
