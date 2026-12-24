@@ -712,7 +712,9 @@ void simulation_reset(Simulation *sim) {
     forget_steps(sim);
     sim->last_step_dt = 0;
     sim->restart_storage = sim->mid_sample = sim->settle_switches = sim->settle_corner = false;
-    sim->switch_by = sim->events_from = sim->events = 0;
+    sim->switch_by = sim->jump_by = sim->events_from = sim->events = 0;
+    sim->jump_taken = false;
+    sim->after_jump_dt = 0;
     sim->last_event = -INFINITY;
     sim->before_last_dt = 0;
     sim->dt_actual = sim->time_step;
@@ -1889,7 +1891,9 @@ bool simulation_dc_analysis(Simulation *sim) {
     forget_steps(sim);
     sim->last_step_dt = 0;
     sim->restart_storage = sim->mid_sample = sim->settle_switches = sim->settle_corner = false;
-    sim->switch_by = sim->events_from = sim->events = 0;
+    sim->switch_by = sim->jump_by = sim->events_from = sim->events = 0;
+    sim->jump_taken = false;
+    sim->after_jump_dt = 0;
     sim->last_event = -INFINITY;
     sim->before_last_dt = 0;
 
@@ -2296,6 +2300,48 @@ static double simulation_estimate_error(const Simulation *sim, const Vector *tri
         }
     }
     return worst;
+}
+
+#define MARGINS 64      /* comparisons of one formula that are followed */
+
+/* The step to take when a jump is `due` away: to just short of it, or across it if that is all that is left. */
+static double jump_aim(double due, double width) {
+    return due <= 1.5 * width ? fmax(due + .5 * width, width) : due - .5 * width;
+}
+
+/* Where in a trial step the first comparison of a formula turned over, as a share of the step, or 2 if none did.
+   What it reads has jumped with it by the end of the step, so this is only roughly where. */
+static double jump_in_trial(const Simulation *sim, const Vector *trial, double dt) {
+    double first = 2, from[MARGINS], to[MARGINS];
+    EACH_PART(sim, i, PART_DRIVES) {
+        const Component *p = sim->parts[i].part;
+        int n = component_margins(p, sim->solution, sim->time, from, MARGINS);
+        if (!n || component_margins(p, trial, sim->time + dt, to, MARGINS) != n) continue;
+        for (int k = 0; k < n; k++) {
+            if ((from[k] > 0) == (to[k] > 0) || !isfinite(from[k]) || !isfinite(to[k])) continue;
+            double all = fabs(from[k]) + fabs(to[k]);
+            first = fmin(first, all > 0 ? fabs(from[k]) / all : 0);
+        }
+    }
+    return first;
+}
+
+/* In how long the first comparison turns over if each goes on as it did over the last step, which has to have been
+   a smooth one. INFINITY if none is on its way there. */
+static double jump_due(const Simulation *sim) {
+    double due = INFINITY, then[MARGINS], now[MARGINS];
+    if (!sim->prev_step_solution || !(sim->last_step_dt > 0) || sim->smooth_steps < 1) return due;
+    EACH_PART(sim, i, PART_DRIVES) {
+        const Component *p = sim->parts[i].part;
+        int n = component_margins(p, sim->solution, sim->time, now, MARGINS);
+        if (!n || component_margins(p, sim->prev_step_solution, sim->time - sim->last_step_dt, then, MARGINS) != n)
+            continue;
+        for (int k = 0; k < n; k++) {
+            if ((then[k] > 0) != (now[k] > 0) || !(fabs(now[k]) < fabs(then[k]))) continue;
+            due = fmin(due, fabs(now[k]) * sim->last_step_dt / (fabs(then[k]) - fabs(now[k])));
+        }
+    }
+    return due;
 }
 
 /* Stop at the next change of slope even when an entire pulse fits
@@ -2910,7 +2956,19 @@ static void junction_read_heat(const Simulation *sim, Component *c, Matrix *A, V
 //
 // `sheet` leaves out what is inside the blocks. A model of hundreds of parts would take as long to
 // read as to solve, and nothing in it burns.
-static void read_currents(Simulation *sim, bool sheet) {
+/* Parts whose heat or recorded power comes from what the readout of their currents finds: the ones
+   thermal_update_components() has a model for, less those it heats from their voltage alone */
+static bool heat_reads_currents(const Component *c) {
+    switch (c->type) {
+        case COMP_NPN_BJT: case COMP_PNP_BJT: return true;
+        case COMP_NMOS: case COMP_PMOS: case COMP_MOS_BSIM3:
+        case COMP_CAPACITOR: case COMP_CAPACITOR_ELEC: case COMP_INDUCTOR:
+        case COMP_DIODE: case COMP_ZENER: case COMP_SCHOTTKY: return c->thermal.max_temperature > 0;
+        default: return false;
+    }
+}
+
+static void read_currents(Simulation *sim, bool sheet, bool heated) {
     if (!sim || !sim->circuit || !sim->solution) return;
     Circuit *circuit = sim->circuit;
     int M = sim->solution_size;
@@ -2932,6 +2990,7 @@ static void read_currents(Simulation *sim, bool sheet) {
     for (int i = 0; i < sim->num_parts; i++) {
         Component *comp = sim->parts[i].part;
         if (sheet && sim->parts[i].block) continue;
+        if (heated && !heat_reads_currents(comp) && !comp->watch_current) continue;
         for (int t = 0; t < MAX_TERMINALS; t++) comp->terminal_current[t] = 0.0;
         int held = sim->prev_step_solution ? -1 : start_row(circuit, comp);
         if (held >= 0) comp->terminal_current[0] = START_HOLD * (vector_get(sim->solution, held) - comp->props.text.start);
@@ -3054,7 +3113,7 @@ static void read_currents(Simulation *sim, bool sheet) {
     vector_free(b);
 }
 
-void simulation_compute_terminal_currents(Simulation *sim) { read_currents(sim, false); }
+void simulation_compute_terminal_currents(Simulation *sim) { read_currents(sim, false, false); }
 
 void simulation_update_flow_display(Simulation *sim) {
     if (!sim || !sim->circuit) return;
@@ -3256,7 +3315,27 @@ static bool step_on(Simulation *sim, double deadline) {
             instant = dt <= 2 * width;
         }
     }
+    /* A step from here to sim->jump_by was refused because it held a jump. End this one just short of where a
+       comparison turns over, and take the jump itself in a step as short as a jump is taken to be. Where nothing
+       says when, halve what lies between. */
+    bool closing = false;
+    if (sim->jump_by > 0) {
+        double gap = sim->jump_by - sim->time;
+        if (!place || !control || !(gap > .1 * width) || gap > remaining) sim->jump_by = 0;
+        else {
+            double due = jump_due(sim);
+            double aim = due < gap ? jump_aim(due, width) : gap <= 2 * width ? fmax(gap, width) : fmax(width, .5 * gap);
+            if (aim < dt) {
+                dt = aim;
+                closing = true;
+            }
+        }
+    }
+    /* What follows a jump is fast at first, and much the same from one jump to the next. */
+    bool after = sim->jump_taken && control && !settle && !closing;
+    if (after && sim->after_jump_dt > 0 && sim->after_jump_dt < dt) dt = fmax(sim->after_jump_dt, 2 * width);
     double dt_new = dt;
+    int misses = 0;             /* trials from here in which a comparison turned over */
     int retries = 0, tries = 0, rounds = 0;
     bool switching = false;     /* a part switches at the end of this step */
     double last_dt = sim->prev_step_solution ? sim->last_step_dt : 0;
@@ -3352,8 +3431,21 @@ static bool step_on(Simulation *sim, double deadline) {
         sim->error_estimate = error;
         bool unstable = !trial_solution || !sim->converged;
         if (control && (unstable || error > 1) && dt >= 2 * MIN_INTERNAL_STEP && retries < (sim->stuck ? 3 : 16)) {
+            /* Did a comparison turn over in it? Then the next one ends short of that. */
+            double first = !unstable && place ? jump_in_trial(sim, trial_solution, dt) : 2;
             if (trial_solution) vector_free(trial_solution);
             double shrink = unstable ? .5 : fmax(.2, .8 / sqrt(error));
+            if (first <= 1) {
+                double due = jump_due(sim);
+                if (!(due < dt)) due = first * dt;
+                sim->jump_by = sim->time + dt;
+                shrink = fmin(misses > 3 ? .125 : misses ? .5 : 1, jump_aim(due, width) / dt);
+                misses++;
+                closing = true;
+            } else if (!unstable && closing) {
+                sim->jump_by = sim->time + dt;
+                shrink = ++misses > 3 ? .125 : .5;
+            }
             dt = fmax(MIN_INTERNAL_STEP, fmin(remaining - MIN_INTERNAL_STEP, dt * shrink));
             if (place && !unstable && dt < width) dt = width;     /* short enough to call it a jump */
             retries++;
@@ -3372,10 +3464,16 @@ static bool step_on(Simulation *sim, double deadline) {
             double proposal = dt * growth;
             /* A short last step just to meet the output clock is not
                evidence of a fast circuit. Preserve the useful step size. */
-            if (instant || (error < .25 && (dt == remaining || cut) && !retries))
+            if (instant || closing || (error < .25 && (dt == remaining || cut) && !retries))
                 proposal = fmax(proposal, sim->dt_actual);
             dt_new = CLAMP(proposal, MIN_INTERNAL_STEP, sim->time_step);
         }
+        if (leapt || sim->time + dt >= sim->jump_by - .1 * width) sim->jump_by = 0;
+        if (after) {
+            if (!instant && !cut && error > 0) sim->after_jump_dt = dt * CLAMP(.9 / sqrt(error), .5, 8.);
+            sim->jump_taken = false;
+        }
+        if (leapt) sim->jump_taken = true;
 
         /* An unloaded pulse can start at zero and pass the DC check. Test
            the candidate before it can enter the scope or charge a capacitor. */
@@ -3711,12 +3809,14 @@ static bool step_on(Simulation *sim, double deadline) {
     sim->step_has_currents = false;
     for (int i = 0; i < circuit->num_components; i++) {
         Component *tc = circuit->components[i];
-        if (!tc || tc->thermal.max_temperature <= 0) continue;
-        if (tc->type == COMP_RESISTOR || tc->type == COMP_LAMP || tc->type == COMP_LED) continue;
+        if (!tc) continue;
+        bool heats = tc->thermal.max_temperature > 0 &&
+                     tc->type != COMP_RESISTOR && tc->type != COMP_LAMP && tc->type != COMP_LED;
+        if (!heats && !(sim->lean_currents && tc->watch_current)) continue;
         bool blocks = false;
         for (int k = 0; k < sim->num_parts && !blocks; k++) blocks = sim->parts[k].block != NULL;
-        read_currents(sim, blocks);
-        sim->step_has_currents = !blocks;
+        read_currents(sim, blocks, sim->lean_currents);
+        sim->step_has_currents = !blocks && !sim->lean_currents;
         break;
     }
 

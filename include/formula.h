@@ -45,9 +45,19 @@ int formula_inputs(const Formula *f, const FormulaInput **list);
 /* The value, and in slope[] how fast it moves with each input. slope may be NULL. */
 double formula_value(const Formula *f, const double *input, double time, double celsius, double *slope);
 
+/* How far each comparison and step() in it is from turning over: above zero on one side, not on the other.
+   Returns how many it put in margin[], at most `room`. Where one changes sign the formula may jump. */
+int formula_margins(const Formula *f, const double *input, double time, double celsius, double *margin, int room);
+
 /* The first moment after `now` at which the formula turns a corner or jumps because of the time alone,
    as at a point of table(time, ...) or in if(time < 1m, ...). INFINITY if there is none. */
 double formula_next_corner(const Formula *f, double now, bool *jump);
+
+/* Whether what it gives depends on the time itself, and not only on the inputs. */
+bool formula_reads_time(const Formula *f);
+
+/* Goes up each time the store of formula_shared() is emptied: a pointer from before then is to another formula. */
+unsigned formula_store_age(void);
 
 /* The fastest sine of time in it, in hertz, or 0. */
 double formula_frequency(const Formula *f);

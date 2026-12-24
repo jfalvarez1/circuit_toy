@@ -5728,7 +5728,7 @@ double component_sweep_turn(const Component *comp, double end, double dt) {
 static int formula_tangent(const Component *comp, const Vector *last, double time, double *rest,
                            double slope[FORMULA_INPUTS]) {
     const Formula *f = formula_of(comp);
-    double x[FORMULA_INPUTS];
+    double x[FORMULA_INPUTS + 2];
     int inputs = f ? formula_inputs(f, NULL) : 0;
     *rest = 0;
     for (int k = 0; k < inputs; k++) {
@@ -5739,7 +5739,19 @@ static int formula_tangent(const Component *comp, const Vector *last, double tim
                 x[k] += (side ? -1 : 1) * vector_get((Vector *)last, row - 1);
         }
     }
-    if (f) *rest = formula_value(f, x, time, g_environment.temperature, slope);
+    if (!f) return 0;
+    /* The same point as last time gives the same again. */
+    Component *keep = (Component *)comp;
+    const int asked = inputs;
+    const size_t point = (size_t)(asked + 2) * sizeof *x;
+    x[asked] = formula_reads_time(f) ? time : 0;
+    x[asked + 1] = g_environment.temperature;
+    if (keep->formula_seen == f && keep->formula_age == formula_store_age() && !memcmp(x, keep->formula_at, point)) {
+        memcpy(slope, keep->formula_gave, (size_t)keep->formula_gave_inputs * sizeof *slope);
+        *rest = keep->formula_gave[FORMULA_INPUTS];
+        return keep->formula_gave_inputs;
+    }
+    *rest = formula_value(f, x, time, g_environment.temperature, slope);
     /* Next to a division by zero, where many models start, the slope is beyond any use and is cut off. But Newton runs
        away from the answer if the formula really is twice as steep as the cut, and switches of 1e15 S are in use.
        What comes out of one of those is in proportion to what goes in. */
@@ -5751,7 +5763,29 @@ static int formula_tangent(const Component *comp, const Vector *last, double tim
     for (int k = 0; k < inputs; k++) sound = sound && isfinite(slope[k]);
     if (!sound) *rest = 0, inputs = 0;
     for (int k = 0; k < inputs; k++) *rest -= slope[k] * x[k];
+    keep->formula_seen = f;
+    keep->formula_age = formula_store_age();
+    keep->formula_gave_inputs = (short)inputs;
+    memcpy(keep->formula_at, x, point);
+    memcpy(keep->formula_gave, slope, (size_t)inputs * sizeof *slope);
+    keep->formula_gave[FORMULA_INPUTS] = *rest;
     return inputs;
+}
+
+int component_margins(const Component *comp, const Vector *at, double time, double *margin, int room) {
+    if (comp->type != COMP_EXPR_SOURCE && comp->type != COMP_EXPR_CURRENT) return 0;
+    const Formula *f = formula_of(comp);
+    if (!f || !at) return 0;
+    double x[FORMULA_INPUTS];
+    int inputs = formula_inputs(f, NULL);
+    for (int k = 0; k < inputs; k++) {
+        x[k] = 0;
+        for (int side = 0; side < 2; side++) {
+            int row = comp->formula_row[k][side];
+            if (row > 0 && row <= (int)at->size) x[k] += (side ? -1 : 1) * at->data[row - 1];
+        }
+    }
+    return formula_margins(f, x, time, g_environment.temperature, margin, room);
 }
 
 bool bsim3_resize(Component *c, double w, double l) {

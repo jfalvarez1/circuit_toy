@@ -33,6 +33,7 @@ struct Formula {
     FormulaCorner *corner;      /* rising */
     double frequency;
     int steps, points, corners, inputs;
+    bool timed;                 /* reads the time */
     FormulaInput input[FORMULA_INPUTS];
 };
 
@@ -241,6 +242,26 @@ double formula_value(const Formula *f, const double *input, double time, double 
             if (d[k][j] != 0) back[arg[j]] += back[k] * d[k][j];
     }
     return y;
+}
+
+int formula_margins(const Formula *f, const double *input, double time, double celsius, double *margin, int room) {
+    double v[STEPS], da, db, dc;
+    int found = 0;
+    for (int k = 0; k < f->steps && found < room; k++) {
+        const FormulaStep *s = &f->step[k];
+        int n = s->args;
+        switch (s->op) {
+            case F_NUMBER: v[k] = s->value; break;
+            case F_INPUT: v[k] = input ? input[s->a] : 0; break;
+            case F_TIME: v[k] = time; break;
+            case F_TEMP: v[k] = celsius; break;
+            default:
+                v[k] = work(f, s, v[s->a], n > 1 ? v[s->b] : 0, n > 2 ? v[s->c] : 0, &da, &db, &dc);
+        }
+        if (s->op == F_LESS || s->op == F_LESS_EQ) margin[found++] = v[s->b] - v[s->a];
+        else if (s->op == F_STEP || s->op == F_SGN) margin[found++] = v[s->a];
+    }
+    return found;
 }
 
 /* ---- reading the text ---------------------------------------------------------------------- */
@@ -645,6 +666,7 @@ Formula *formula_parse(const char *text, FormulaLookup find, void *context, char
     if (!p.failed) {
         /* The answer has to be the last step. It is not if the last thing read was dropped. */
         f->steps = last + 1;
+        for (int k = 0; k < f->steps; k++) f->timed = f->timed || f->step[k].op == F_TIME;
         find_corners(f);
         FormulaStep *fit = realloc(f->step, (size_t)f->steps * sizeof *fit);
         if (fit) f->step = fit;
@@ -669,6 +691,10 @@ bool formula_constant(const char *text, FormulaLookup find, void *context, doubl
 #define SHARED 4096
 static struct { char *text; Formula *f; } g_shared[SHARED];
 static int g_shared_count;
+static unsigned g_shared_age;
+
+bool formula_reads_time(const Formula *f) { return f->timed; }
+unsigned formula_store_age(void) { return g_shared_age; }
 
 int formula_slot(const char *text) {
     unsigned hash = 2166136261u;
@@ -681,6 +707,7 @@ int formula_slot(const char *text) {
             g_shared[k].f = NULL;
         }
         g_shared_count = 0;
+        g_shared_age++;
     }
     int k = (int)(hash % SHARED);
     while (g_shared[k].text && strcmp(g_shared[k].text, text)) k = (k + 1) % SHARED;

@@ -715,6 +715,7 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
     if (netlist_edge_warning(c, dt, edge, sizeof edge)) printf("%s\n", edge);
 
     Simulation *sim = simulation_create(c);
+    if (sim) sim->lean_currents = true;     /* the currents that are printed are read where they are */
     if (!sim || !simulation_dc_analysis(sim)) {
         printf("netlist-trace: %s: no DC starting point; the transient would begin from nowhere\n", path);
         if (sim) simulation_free(sim);
@@ -816,6 +817,7 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
             if (e == a || e == b) continue;
         }
         branches[nb++] = p;
+        p->watch_current = true;
         if (bjt) printf(" ic(%s) ib(%s) p(%s)", p->label, p->label, p->label);
         else if (mos) printf(" id(%s) ig(%s)", p->label, p->label);
         else printf(" i(%s)", p->label);
@@ -883,7 +885,7 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
                    interval so summing consecutive samples gives charge. */
                 double weight = internal ? 1 : sim->last_step_dt / dt;
                 for (int j = 0; j < ni; ++j) amps[j] += weight * vector_get(sim->solution, currents[j]);
-                if (nb && !sim->step_has_currents) simulation_compute_terminal_currents(sim);
+                if (nb && !sim->step_has_currents && !sim->lean_currents) simulation_compute_terminal_currents(sim);
                 for (int j = 0; j < nb; ++j) {
                     pin0[j] += weight * branches[j]->terminal_current[0];
                     pin1[j] += weight * branches[j]->terminal_current[1];
@@ -8172,6 +8174,147 @@ static int netlist_test(void) {
         if (!ok) fails++;
         if (sim) simulation_free(sim);
         if (c) circuit_free(c);
+    }
+
+    /* A formula jumps where a comparison in it turns over. The step is ended just short of that moment and the
+       jump taken in one that is as short as a jump is taken to be: found by following the comparison, a jump
+       costs a handful of solves, and found by halving it cost twenty. */
+    {
+        total++;
+        Circuit *c = circuit_create();
+        char err[160] = "";
+        int placed = c ? netlist_build(c,
+            "V1 in 0 SIN(0 1 10k)\nB1 out 0 V=if(V(in)>0.3,5,0)\nR1 out c 1k\nC1 c 0 10n\n", err, sizeof err) : 0;
+        Simulation *sim = placed == 5 ? simulation_create(c) : NULL;
+        Component *source = sim ? find_comp(c, COMP_EXPR_SOURCE, 0) : NULL;
+        Component *store = sim ? find_comp(c, COMP_CAPACITOR, 0) : NULL;
+        bool ok = source && store && simulation_dc_analysis(sim);
+        int jumps = 0;
+        double worst = 0;
+        unsigned long solves = 0;
+        if (ok) {
+            simulation_set_time_step(sim, 1e-6);
+            Node *out = circuit_get_node(c, source->node_ids[0]);
+            bool high = false;
+            const double first = asin(0.3) / (2 * M_PI * 1e4);
+            while (ok && sim->time < 1e-3 - 1e-12) {
+                ok = simulation_step_part(sim) && out;
+                if (!ok || (out->voltage > 2.5) == high) continue;
+                high = !high;
+                double turn = jumps / 2 * 1e-4 + (high ? first : .5e-4 - first);
+                worst = fmax(worst, fabs(sim->time - turn));
+                jumps++;
+            }
+            solves = sim->integration_steps + (unsigned long)sim->total_step_rejections;
+            Node *cap = circuit_get_node(c, store->node_ids[0]);
+            /* 2 us after the last fall, which was at 950 us less `first`: 5 V of charge less what has run off */
+            double since = 1e-3 - (9.5e-4 - first), up = 5 * (1 - exp(-(.5e-4 - 2 * first) / 1e-5));
+            /* 1584 solves when this was written, and 2464 with the jumps found by halving */
+            ok = ok && jumps == 20 && worst < 4e-11 && solves < 2000 && cap &&
+                 fabs(cap->voltage - up * exp(-since / 1e-5)) < 2e-3;
+        }
+        printf("%s netlist formula jumps are found where a comparison turns over: %d jumps, the worst %.3g s "
+               "from its moment, %lu solves\n", ok ? " OK " : "FAIL", jumps, worst, solves);
+        if (!ok) fails++;
+        if (sim) simulation_free(sim);
+        if (c) circuit_free(c);
+    }
+
+    /* How far the comparisons of a formula are from turning over */
+    {
+        total++;
+        Formula *f = formula_parse("if(V(a)>0.3,5,0)+u(V(b))+min(V(a),V(b))", NULL, NULL, NULL, 0);
+        double at[2] = {0.5, -1}, m[8] = {0};
+        int n = f ? formula_margins(f, at, 0, 27, m, 8) : -1;
+        bool ok = n == 2 && fabs(m[0] - 0.2) < 1e-15 && m[1] == -1;
+        at[0] = 0.25;
+        at[1] = 2;
+        ok = ok && formula_margins(f, at, 0, 27, m, 8) == 2 && m[0] < 0 && m[1] == 2 &&
+             formula_margins(f, at, 0, 27, m, 1) == 1 && !formula_reads_time(f);
+        Formula *timed = formula_parse("V(a)*time", NULL, NULL, NULL, 0);
+        ok = ok && timed && formula_reads_time(timed);
+        printf("%s netlist formula margins: %d of them, %.3g and %.3g\n", ok ? " OK " : "FAIL", n, m[0], m[1]);
+        if (!ok) fails++;
+        formula_free(f);
+        formula_free(timed);
+    }
+
+    /* A formula is not worked out again at the point it was last worked out at. The time, the temperature and
+       the text are part of that point. */
+    {
+        total++;
+        Circuit *c = circuit_create();
+        char err[160] = "";
+        int placed = c ? netlist_build(c,
+            "V1 a 0 1\nB1 b 0 V=V(a)*(1+1000*time)\nR1 b 0 1k\nB2 d 0 V=V(a)*temp\nR2 d 0 1k\n", err, sizeof err) : 0;
+        Simulation *sim = placed == 6 ? simulation_create(c) : NULL;
+        Component *timed = sim ? find_comp(c, COMP_EXPR_SOURCE, 0) : NULL;
+        Component *warm = sim ? find_comp(c, COMP_EXPR_SOURCE, 1) : NULL;
+        bool ok = timed && warm && simulation_dc_analysis(sim);
+        double was = g_environment.temperature, got[4] = {0};
+        if (ok) {
+            simulation_set_time_step(sim, 1e-5);
+            Node *b = circuit_get_node(c, timed->node_ids[0]);
+            Node *d = circuit_get_node(c, warm->node_ids[0]);
+            for (int step = 0; ok && step < 100; step++) ok = simulation_step(sim);
+            got[0] = b ? b->voltage : NAN;
+            got[1] = d ? d->voltage : NAN;
+            g_environment.temperature = was + 10;
+            ok = ok && component_set_formula(timed, "V(a)*3") && simulation_step(sim);
+            got[2] = b ? b->voltage : NAN;
+            got[3] = d ? d->voltage : NAN;
+            ok = ok && fabs(got[0] - 2) < 1e-9 && fabs(got[1] - was) < 1e-9 && fabs(got[2] - 3) < 1e-9 &&
+                 fabs(got[3] - (was + 10)) < 1e-9;
+        }
+        g_environment.temperature = was;
+        printf("%s netlist formula follows the time, the temperature and its text with inputs that stand still: "
+               "%.6g V, %.6g V, then %.6g V, %.6g V\n", ok ? " OK " : "FAIL", got[0], got[1], got[2], got[3]);
+        if (!ok) fails++;
+        if (sim) simulation_free(sim);
+        if (c) circuit_free(c);
+    }
+
+    /* A run that shows no flow of current reads, after each step, only the currents that heat a part and the ones
+       it asked for. The rest keep what they had until they are asked for. */
+    {
+        total++;
+        bool ok = true;
+        double seen[2][3] = {{0}};
+        for (int lean = 0; lean < 2; lean++) {
+            Circuit *c = circuit_create();
+            char err[160] = "";
+            int placed = c ? netlist_build(c, "V1 a 0 SIN(0 5 1k)\nR1 a b 100\nD1 b 0\nR2 a 0 1k\nR3 a 0 2k\n",
+                                           err, sizeof err) : 0;
+            Simulation *sim = placed == 6 ? simulation_create(c) : NULL;
+            Component *r1 = sim ? find_comp(c, COMP_RESISTOR, 0) : NULL, *d1 = sim ? find_comp(c, COMP_DIODE, 0) : NULL;
+            Component *r2 = sim ? find_comp(c, COMP_RESISTOR, 1) : NULL, *r3 = sim ? find_comp(c, COMP_RESISTOR, 2) : NULL;
+            ok = ok && r1 && r2 && r3 && d1 && simulation_dc_analysis(sim);
+            if (ok) {
+                sim->lean_currents = lean;
+                r2->watch_current = true;
+                simulation_set_time_step(sim, 1e-6);
+                for (int step = 0; ok && step < 250; step++) ok = simulation_step(sim);
+                Node *a = circuit_get_node(c, r2->node_ids[0]), *b = circuit_get_node(c, d1->node_ids[0]);
+                double through = a && b ? (a->voltage - b->voltage) / 100 : NAN;
+                seen[lean][0] = fabs(d1->terminal_current[0]);
+                seen[lean][1] = fabs(r2->terminal_current[0]);
+                seen[lean][2] = fabs(r3->terminal_current[0]);
+                ok = ok && sim->step_has_currents == !lean && a && fabs(a->voltage - 5) < 1e-6 &&
+                     fabs(seen[lean][0] - through) < 1e-9 && fabs(seen[lean][1] - 5e-3) < 1e-9 &&
+                     fabs(seen[lean][2] - (lean ? 0 : 2.5e-3)) < 1e-9 &&
+                     fabs(fabs(r1->terminal_current[0]) - (lean ? 0 : through)) < 1e-9;
+                if (ok && lean) {
+                    simulation_compute_terminal_currents(sim);
+                    ok = fabs(fabs(r3->terminal_current[0]) - 2.5e-3) < 1e-9;
+                }
+            }
+            if (sim) simulation_free(sim);
+            if (c) circuit_free(c);
+        }
+        printf("%s netlist lean readout of currents: diode %.6g A and %.6g A, asked for %.6g A and %.6g A, "
+               "not asked for %.6g A and %.6g A\n", ok ? " OK " : "FAIL", seen[0][0], seen[1][0], seen[0][1],
+               seen[1][1], seen[0][2], seen[1][2]);
+        if (!ok) fails++;
     }
 
     printf("\nnetlist-test: %d checks, %d that did not come out right\n", total, fails);

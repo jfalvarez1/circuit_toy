@@ -62,6 +62,9 @@ typedef struct Simulation {
     bool settle_switches;           // A part switched at the end of the last step, so the next one is an instant
     bool settle_corner;             // A source turned a corner there, which changes currents just as suddenly
     double switch_by;               // A trial step has shown that some part switches before this time
+    double jump_by;                 // and that something jumps before this one, with no part to say when
+    bool jump_taken;                // The step after the next is the first after a jump
+    double after_jump_dt;           // What the first step after the last jump showed the circuit takes there
     double events_from;             // Switchings are placed exactly up to a number per sample, counted from here
     int events;
     double last_event;
@@ -69,6 +72,8 @@ typedef struct Simulation {
     double sample_end;              // and where the sample ends
     bool stuck;                     // The last step was accepted without converging
     bool step_has_currents;         // Thermal update already recovered every accepted terminal current
+    bool lean_currents;             // Nothing averages every current over the steps: read only the parts
+                                    // that heat and the ones marked watch_current
     double error_estimate;          // Estimated local truncation error
     int step_rejections;            // Number of rejected steps (for UI)
     int total_step_rejections;      // Total rejections since start

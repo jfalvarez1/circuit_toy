@@ -1131,10 +1131,19 @@ typedef struct Component {
                                              // real terminal voltage the properties panel shows -
                                              // the two differ while Newton limiting is catching up.                           // Op-amps: rail flip-flops seen in this solve (>=2 -> use the linear stamp)
     double sweep_phase;                      // AC sources with a frequency sweep: accumulated phase (rad)
+    bool watch_current;                      // Its current is wanted after every step, see Simulation.lean_currents
     /* Formula sources: where each thing the formula reads is in the solution, as a row counted from 1 and
        the row to take away from it. 0 is ground. Found when the matrix is laid out, never saved. */
     short formula_row[FORMULA_INPUTS][2];
     short formula_slot;                      // where the formula itself was then
+    /* The point the formula was last worked out at (its inputs, then the time if it reads it and the temperature)
+       and what came of it (the slopes, then the rest). Most of a large circuit stands still while a corner of it
+       moves, and stands at the same point again. */
+    const void *formula_seen;                // the formula that was, NULL for nothing kept
+    unsigned formula_age;                    // and the age of the store it is from
+    short formula_gave_inputs;
+    double formula_at[FORMULA_INPUTS + 2];
+    double formula_gave[FORMULA_INPUTS + 1];
 
     // Properties
     ComponentProps props;
@@ -1352,6 +1361,10 @@ int component_role(const Component *comp);
 /* The text of a formula source, out[FORMULA_TEXT]. Setting one that does not fit returns false. */
 void component_formula(const Component *comp, char *out);
 bool component_set_formula(Component *comp, const char *text);
+
+/* A formula source: how far each of its comparisons is from turning over at a solution, see formula_margins.
+   Any other part has none. */
+int component_margins(const Component *comp, const Vector *at, double time, double *margin, int room);
 
 double component_pwl_time(const Component *c, double time, double *cycle);    /* where in its points a PWL source is */
 double component_next_edge(Component *comp, double now, double dt, double tol);
