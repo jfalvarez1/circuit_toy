@@ -51,7 +51,7 @@ static void advance_capacitor(Component *comp, const Vector *now, const Vector *
    temperature rises, never the capacitances. Exact for constant
    power even when the time step spans several fast time constants. */
 static void advance_junction(Component *c, double dt) {
-    double power = fmax(0, c->props.mosfet.op_id * c->props.mosfet.op_vds);
+    double power = larger(0, c->props.mosfet.op_id * c->props.mosfet.op_vds);
     double rise = 0, total_r = 0;
     for (int j = 0; j < THERMAL_POLES; ++j) {
         ThermalPole p = c->props.mosfet.poles[j];
@@ -300,7 +300,7 @@ typedef struct { Vector *from; double first; int count; } Dither;
 /* The largest change between two answers, where a large value may change by more */
 static double change_of(const Vector *x, const Vector *from) {
     double most = 0;
-    for (int i = 0; i < x->size; i++) most = fmax(most, fabs(x->data[i] - from->data[i]) / (1 + 5 * fabs(x->data[i])));
+    for (int i = 0; i < x->size; i++) most = larger(most, fabs(x->data[i] - from->data[i]) / (1 + 5 * fabs(x->data[i])));
     return most;
 }
 
@@ -1249,12 +1249,12 @@ static int settle_newton(Settling *w, Vector **x, const Vector *was, double g, b
         /* Back where it came from: go only part of the way until it stops turning round. The test above is
            always on the whole correction. */
         double now = vector_get(next, worst) - vector_get(*x, worst), then = vector_get(push, worst);
-        stride = now * then < 0 && fabs(now) > .5 * fabs(then) ? fmax(stride / 2, 1. / 64) : fmin(1, 1.5 * stride);
+        stride = now * then < 0 && fabs(now) > .5 * fabs(then) ? larger(stride / 2, 1. / 64) : smaller(1, 1.5 * stride);
         for (int i = 0; i < w->size; i++) {
             double from = vector_get(*x, i), d = vector_get(next, i) - from, before = vector_get(push, i), go = stride;
             if (pace && i < w->nodes && sim->sealed[i] & (SEAL_LEAKAGE | SEAL_PACED) && iter > 1) {
-                double had = fmax(1, vector_get(pace, i)), by = vector_get(moved, i), less = before - d;
-                double most = d * before < 0 ? fmax(1, had / 2) : fmin(reach, 4 * had);
+                double had = larger(1, vector_get(pace, i)), by = vector_get(moved, i), less = before - d;
+                double most = d * before < 0 ? larger(1, had / 2) : smaller(reach, 4 * had);
                 go = less * by > 0 ? CLAMP(by / less, 1, most) : most;
                 vector_set(pace, i, go);
             }
@@ -1373,7 +1373,7 @@ static bool fall_off(Settling *w, Vector **solution, Vector *tip) {
             next = linear_solve(A, pull);
         }
         double most = 0;
-        for (int i = 0; next && i < w->nodes; i++) most = fmax(most, fabs(vector_get(next, i)));
+        for (int i = 0; next && i < w->nodes; i++) most = larger(most, fabs(vector_get(next, i)));
         if (most > 0 && isfinite(most)) for (int i = 0; i < w->size; i++) vector_set(next, i, vector_get(next, i) / most);
         else {
             vector_free(next);
@@ -1402,7 +1402,7 @@ static bool fall_off(Settling *w, Vector **solution, Vector *tip) {
             }
             double moved = 0;
             for (int i = 0; i < w->size; i++) {
-                moved = fmax(moved, fabs(vector_get(x, i) - vector_get(was, i)));
+                moved = larger(moved, fabs(vector_get(x, i) - vector_get(was, i)));
                 vector_set(was, i, vector_get(x, i));
             }
             if ((moved < 1e-3 || g < 1e-9) && sign_held(w, x, 0, HOLD_ALL) == firm) {
@@ -1517,7 +1517,7 @@ static bool settle_operating_point(Settling *w, Vector **solution, Way way) {
         if (g < least) least = g, lost = 0;
         double moved = 0;
         for (int i = 0; i < w->size; i++) {
-            moved = fmax(moved, fabs(vector_get(x, i) - vector_get(was, i)));
+            moved = larger(moved, fabs(vector_get(x, i) - vector_get(was, i)));
             vector_set(was, i, vector_get(x, i));
         }
         if ((moved < 1e-3 || g < 1e-9) && g < tried / 30) {
@@ -2023,7 +2023,7 @@ bool simulation_dc_analysis(Simulation *sim) {
     for (int i = 0; i < circuit->num_components; ++i) {
         Component *part = circuit->components[i];
         if ((part->type == COMP_NPN_BJT || part->type == COMP_PNP_BJT) && part->thermal.max_temperature > 0)
-            part->thermal.power_dissipated = fmax(0, part->props.bjt.op_heat);
+            part->thermal.power_dissipated = larger(0, part->props.bjt.op_heat);
     }
 
     /* The two checks below read the answer. An iteration that never settled is not one. */
@@ -2251,8 +2251,8 @@ static double step_error(const Simulation *sim, const StepHistory *h, double tri
     /* Both estimates spread a change over the steps before it. After much longer ones, a jump inside this
        step looks like a gentle bend. So look at how far it is from where the curve was going, too. */
     double sudden = bend * h->dt * (h->dt + h->last) * (h->dt + h->last + h->before) / (SUDDEN * scale);
-    if (sudden > 1) return fmax(sudden, line);
-    return line <= 1 ? line : fmin(line, pow(4. / 3 * bend * h->dt * h->dt * h->dt / (.2 * scale), 2. / 3));
+    if (sudden > 1) return larger(sudden, line);
+    return line <= 1 ? line : smaller(line, pow(4. / 3 * bend * h->dt * h->dt * h->dt / (.2 * scale), 2. / 3));
 }
 
 static double simulation_estimate_error(const Simulation *sim, const Vector *trial, double dt, bool damped) {
@@ -2262,20 +2262,20 @@ static double simulation_estimate_error(const Simulation *sim, const Vector *tri
     double worst = 0;
     for (int i = 0; i < sim->circuit->num_matrix_nodes; ++i) {
         double b = sim->solution->data[i], c = trial->data[i];
-        double err = step_error(sim, &h, c, i, -1, 1e-3 + 0.005 * fmax(fabs(b), fabs(c)));
+        double err = step_error(sim, &h, c, i, -1, 1e-3 + 0.005 * larger(fabs(b), fabs(c)));
         if (err > 1) {
             const Component *coil = forced_winding(sim, i);
             if (coil) {
                 int k = sim->circuit->num_matrix_nodes + coil->voltage_var_idx;
                 b = sim->solution->data[k];
                 c = trial->data[k];
-                double band = fmin(coil->props.inductor.i_coerc, coil->props.inductor.i_sat);
-                double scale = .005 * (band + fmax(fabs(b), fabs(c)));
+                double band = smaller(coil->props.inductor.i_coerc, coil->props.inductor.i_sat);
+                double scale = .005 * (band + larger(fabs(b), fabs(c)));
                 /* Still resolve the narrowest feature of the loop. */
-                err = fmax(step_error(sim, &h, c, k, -1, scale), fabs(c-b) / (.1 * band));
+                err = larger(step_error(sim, &h, c, k, -1, scale), fabs(c-b) / (.1 * band));
             }
         }
-        worst = fmax(worst, err);
+        worst = larger(worst, err);
     }
     const Circuit *circuit = sim->circuit;
     EACH_PART(sim, i, PART_KEEPS) {
@@ -2287,14 +2287,14 @@ static double simulation_estimate_error(const Simulation *sim, const Vector *tri
             !p->props.opamp.ideal && p->props.opamp.crossover_i > 0 && p->voltage_var_idx >= 0) {
             int k = circuit->num_matrix_nodes + p->voltage_var_idx;
             double b = sim->solution->data[k], c = trial->data[k];
-            double scale = p->props.opamp.crossover_i + fmin(fabs(b), fabs(c));
-            worst = fmax(worst, fmax(step_error(sim, &h, c, k, -1, .005 * scale), fabs(c-b) / (.25 * scale)));
+            double scale = p->props.opamp.crossover_i + smaller(fabs(b), fabs(c));
+            worst = larger(worst, larger(step_error(sim, &h, c, k, -1, .005 * scale), fabs(c-b) / (.25 * scale)));
         }
         /* The nodes inside a Verilog-A model are ordinary nodes. */
         for (int j = 0, r; p->type == COMP_VA && (r = va_inner_row(p, j)) >= 0; j++) {
             int k = circuit->num_matrix_nodes + p->voltage_var_idx + r;
             double b = sim->solution->data[k], c = trial->data[k];
-            worst = fmax(worst, step_error(sim, &h, c, k, -1, 1e-3 + .005 * fmax(fabs(b), fabs(c))));
+            worst = larger(worst, step_error(sim, &h, c, k, -1, 1e-3 + .005 * larger(fabs(b), fabs(c))));
         }
         /* A common-mode swing can hide a sharp change in Vbe or Vbc.
            Measure the intrinsic base and collector, behind any series
@@ -2312,7 +2312,7 @@ static double simulation_estimate_error(const Simulation *sim, const Vector *tri
             double b = (base > 0 ? sim->solution->data[base-1] : 0) -
                        (pin > 0 ? sim->solution->data[pin-1] : 0);
             double c = (base > 0 ? trial->data[base-1] : 0) - (pin > 0 ? trial->data[pin-1] : 0);
-            worst = fmax(worst, step_error(sim, &h, c, base - 1, pin - 1, 5e-5 + 2e-4 * fmax(fabs(b), fabs(c))));
+            worst = larger(worst, step_error(sim, &h, c, base - 1, pin - 1, 5e-5 + 2e-4 * larger(fabs(b), fabs(c))));
         }
     }
     return worst;
@@ -2322,7 +2322,7 @@ static double simulation_estimate_error(const Simulation *sim, const Vector *tri
 
 /* The step to take when a jump is `due` away: to just short of it, or across it if that is all that is left. */
 static double jump_aim(double due, double width) {
-    return due <= 1.5 * width ? fmax(due + .5 * width, width) : due - .5 * width;
+    return due <= 1.5 * width ? larger(due + .5 * width, width) : due - .5 * width;
 }
 
 /* Where in a trial step the first comparison of a formula turned over, as a share of the step, or 2 if none did.
@@ -2336,7 +2336,7 @@ static double jump_in_trial(const Simulation *sim, const Vector *trial, double d
         for (int k = 0; k < n; k++) {
             if ((from[k] > 0) == (to[k] > 0) || !isfinite(from[k]) || !isfinite(to[k])) continue;
             double all = fabs(from[k]) + fabs(to[k]);
-            first = fmin(first, all > 0 ? fabs(from[k]) / all : 0);
+            first = smaller(first, all > 0 ? fabs(from[k]) / all : 0);
         }
     }
     return first;
@@ -2354,7 +2354,7 @@ static double jump_due(const Simulation *sim) {
             continue;
         for (int k = 0; k < n; k++) {
             if ((then[k] > 0) != (now[k] > 0) || !(fabs(now[k]) < fabs(then[k]))) continue;
-            due = fmin(due, fabs(now[k]) * sim->last_step_dt / (fabs(then[k]) - fabs(now[k])));
+            due = smaller(due, fabs(now[k]) * sim->last_step_dt / (fabs(then[k]) - fabs(now[k])));
         }
     }
     return due;
@@ -2365,47 +2365,47 @@ static double jump_due(const Simulation *sim) {
    Ignore a boundary already reached to within roundoff. */
 static double adaptive_step_limit(const Simulation *sim, double limit) {
     double now = sim->time;
-    double eps = fmax(1e-6 * MIN_INTERNAL_STEP, 16 * DBL_EPSILON * fabs(now));
+    double eps = larger(1e-6 * MIN_INTERNAL_STEP, 16 * DBL_EPSILON * fabs(now));
     EACH_PART(sim, i, PART_DRIVES) {
         const Component *p = sim->parts[i].part;
-        limit = fmin(limit, component_longest_step(sim->parts[i].part, now));
+        limit = smaller(limit, component_longest_step(sim->parts[i].part, now));
         if (p->type == COMP_PULSE_SOURCE || p->type == COMP_PULSE_CURRENT) {
             double period = p->props.pulse_source.period;
             if (!(period > 0) || p->props.pulse_source.v_high == p->props.pulse_source.v_low) continue;
             double t = now - p->props.pulse_source.delay;
-            if (t < -eps) { limit = fmin(limit, -t); continue; }
-            t = fmod(fmax(0, t), period);
+            if (t < -eps) { limit = smaller(limit, -t); continue; }
+            t = fmod(larger(0, t), period);
             if (period - t <= eps) t = 0;
-            double rise = fmax(0, p->props.pulse_source.rise_time);
-            double fall = fmax(0, p->props.pulse_source.fall_time);
+            double rise = larger(0, p->props.pulse_source.rise_time);
+            double fall = larger(0, p->props.pulse_source.fall_time);
             double width = p->props.pulse_source.pulse_width;
             if (p->type == COMP_PULSE_CURRENT || p->props.pulse_source.spice_timing) width += rise;
             else {
-                rise = fmin(rise, width * .5);
-                if (period > width) fall = fmin(fall, (period - width) * .5);
+                rise = smaller(rise, width * .5);
+                if (period > width) fall = smaller(fall, (period - width) * .5);
             }
-            limit = fmin(limit, period - t);
-            if (t + eps < rise) limit = fmin(limit, fmin(rise - t, rise / 24));
-            else if (t + eps < width) limit = fmin(limit, width - t);
-            else if (t + eps < width + fall) limit = fmin(limit, fmin(width + fall - t, fall / 24));
+            limit = smaller(limit, period - t);
+            if (t + eps < rise) limit = smaller(limit, smaller(rise - t, rise / 24));
+            else if (t + eps < width) limit = smaller(limit, width - t);
+            else if (t + eps < width + fall) limit = smaller(limit, smaller(width + fall - t, fall / 24));
         } else if (p->type == COMP_PWL_SOURCE) {
             int n = p->props.pwl_source.num_points;
             double period, from = p->props.pwl_source.repeat_from, t = component_pwl_time(p, now, &period);
             if (period > 0) {
                 if (from + period - t <= eps) t = from;
-                limit = fmin(limit, from + period - t);
+                limit = smaller(limit, from + period - t);
             }
             for (int j = 0; j < n; ++j) {
                 double next = p->props.pwl_source.times[j];
                 if (next <= t + eps) continue;
-                limit = fmin(limit, next - t);
+                limit = smaller(limit, next - t);
                 if (j && p->props.pwl_source.values[j] != p->props.pwl_source.values[j-1])
-                    limit = fmin(limit, (next - p->props.pwl_source.times[j-1]) / 24);
+                    limit = smaller(limit, (next - p->props.pwl_source.times[j-1]) / 24);
                 break;
             }
         }
     }
-    return fmax(MIN_INTERNAL_STEP, limit);
+    return larger(MIN_INTERNAL_STEP, limit);
 }
 
 /* The 25 C package rating sets Rth. Derate the available dissipation
@@ -2418,7 +2418,7 @@ double simulation_bjt_limit(const Component *c) {
     if (c->props.bjt.power_rating < 0) return -1;
     double max_t = c->thermal.max_temperature;
     double ambient = g_environment.temperature;
-    double fraction = ambient > 25 && max_t > 25 ? fmax(0, (max_t-ambient)/(max_t-25)) : 1;
+    double fraction = ambient > 25 && max_t > 25 ? larger(0, (max_t-ambient)/(max_t-25)) : 1;
     return bjt_rating_25(c) * fraction;
 }
 
@@ -2448,7 +2448,7 @@ void simulation_record_bjt_power(const Simulation *sim, BjtPowerWindow *window) 
                Charging them must not flag a reactive load or a startup. */
             double watts = c->props.bjt.op_heat;
             window->energy[i] += watts * dt;
-            window->peak[i] = fmax(window->peak[i], watts);
+            window->peak[i] = larger(window->peak[i], watts);
             window->base_energy[i] += c->props.bjt.op_base_heat * dt;
             window->base_charge[i] += fabs(c->terminal_current[0]) * dt;
             window->rb_energy[i] += bjt_rb_power(c) * dt;
@@ -2471,7 +2471,7 @@ static bool bjt_report(Circuit *circuit, const BjtPowerWindow *window, bool rate
         double power = window ? window->energy[i] / window->duration : c->props.bjt.op_heat;
         if (!(power > (rated ? limit : 0))) continue;
         count++;
-        Alert a = {c, power, limit, rated ? power/fmax(limit, 1e-15) : power, i};
+        Alert a = {c, power, limit, rated ? power/larger(limit, 1e-15) : power, i};
         for (int j = 0; j < 2; j++) {
             if (!top[j].part || a.score > top[j].score) {
                 if (j == 0) top[1] = top[0];
@@ -2560,14 +2560,14 @@ static void thermal_update_components(Circuit *circuit, double dt, double sim_ti
                so the caller refreshes them when a part like this is on the sheet. */
             case COMP_NPN_BJT:
             case COMP_PNP_BJT:
-                power = fmax(0, c->props.bjt.op_heat);
+                power = larger(0, c->props.bjt.op_heat);
                 break;
             case COMP_NMOS:
             case COMP_PMOS:
-                power = fmax(0, c->props.mosfet.op_id * c->props.mosfet.op_vds);
+                power = larger(0, c->props.mosfet.op_id * c->props.mosfet.op_vds);
                 break;
             case COMP_MOS_BSIM3:
-                power = fmax(0, c->props.bsim3.op_heat);
+                power = larger(0, c->props.bsim3.op_heat);
                 break;
             case COMP_CAPACITOR:
             case COMP_CAPACITOR_ELEC: {
@@ -2575,7 +2575,7 @@ static void thermal_update_components(Circuit *circuit, double dt, double sim_ti
                 if (ceramic ? c->props.capacitor.ideal : c->props.capacitor_elec.ideal) break;
                 double r = ceramic ? c->props.capacitor.esr : c->props.capacitor_elec.esr;
                 double leak = ceramic ? c->props.capacitor.leakage : c->props.capacitor_elec.leakage;
-                power = c->trap_i_prev * c->trap_i_prev * fmax(0, r);
+                power = c->trap_i_prev * c->trap_i_prev * larger(0, r);
                 if (ceramic) for (int j = 0; j < 3; ++j) {
                     double v = c->history.loss_v[j], loss = c->props.capacitor.loss_r[j];
                     if (loss > 0) power += v*v / loss;
@@ -2593,7 +2593,7 @@ static void thermal_update_components(Circuit *circuit, double dt, double sim_ti
                 Node *a = circuit_get_node(circuit, c->node_ids[0]);
                 Node *b = circuit_get_node(circuit, c->node_ids[1]);
                 if (!a || !b) continue;
-                double amps = c->terminal_current[0], r = fmax(0, c->props.inductor.dcr);
+                double amps = c->terminal_current[0], r = larger(0, c->props.inductor.dcr);
                 double vm = a->voltage - b->voltage - amps*r;
                 power = amps*amps*r;
                 if (c->props.inductor.i_coerc > 0) power += c->history.core.watts;
@@ -2615,7 +2615,7 @@ static void thermal_update_components(Circuit *circuit, double dt, double sim_ti
             case COMP_DIODE:
             case COMP_ZENER:
             case COMP_SCHOTTKY:
-                power = fmax(0, c->thermal.conduction);
+                power = larger(0, c->thermal.conduction);
                 break;
             default:
                 continue;  // No thermal model for this component
@@ -2743,7 +2743,7 @@ static void thermal_update_components(Circuit *circuit, double dt, double sim_ti
         // Power-based damage (exceeding rated power)
         if (!self_heating && power_rating > 0 && power > power_rating * c->thermal.damage_threshold) {
             double over_power = (power - power_rating) / power_rating;
-            damage_rate = fmax(damage_rate, over_power * 0.5);  // Scale with overpower
+            damage_rate = larger(damage_rate, over_power * 0.5);  // Scale with overpower
         }
 
         // Accumulate damage over time
@@ -3139,6 +3139,14 @@ void simulation_update_flow_display(Simulation *sim) {
 /* A sample that was left half done is finished first, unless the samples have become shorter since. */
 static bool step_on(Simulation *sim, double deadline);
 
+/* A step, in which no part has to look whether the text of its formula is still the one it knows */
+static bool step_held(Simulation *sim, double deadline) {
+    component_hold_formulas(true);
+    bool ok = step_on(sim, deadline);
+    component_hold_formulas(false);
+    return ok;
+}
+
 static double sample_end(const Simulation *sim) {
     double end = sim->time + sim->time_step;
     return sim->mid_sample && sim->sample_end > sim->time && sim->sample_end < end ? sim->sample_end : end;
@@ -3164,7 +3172,7 @@ bool simulation_advance_sample(Simulation *sim, double end, BjtPowerWindow *powe
     sim->step_rejections = 0;
     sim->sample_end = end;
     for (int i = 0; i < MAX_INTERVAL_STEPS; ++i) {
-        if (!(i ? step_on(sim, end) : simulation_step_toward(sim, end))) return false;
+        if (!(i ? step_held(sim, end) : simulation_step_toward(sim, end))) return false;
         if (power) simulation_record_bjt_power(sim, power);
         if (!sim->mid_sample) return true;
     }
@@ -3190,7 +3198,7 @@ static bool damp_jumps(Simulation *sim) {
 
 /* How closely the moment a part switches is placed, and how long the switching itself takes. */
 static double event_width(const Simulation *sim) {
-    return fmax(fmax(MIN_INTERNAL_STEP, 1e-5 * sim->time_step), 256 * DBL_EPSILON * fabs(sim->time));
+    return larger(larger(MIN_INTERNAL_STEP, 1e-5 * sim->time_step), 256 * DBL_EPSILON * fabs(sim->time));
 }
 
 /* A part with no hysteresis that switches itself straight back would do so for ever. After 16 of those
@@ -3216,9 +3224,9 @@ static int switch_crossings(const Simulation *sim, const Vector *trial, double *
 static bool phase_edges(const Simulation *sim, const Vector *trial, double dt, double *first) {
     double edge = INFINITY;
     EACH_PART(sim, i, PART_KEEPS)
-        edge = fmin(edge, component_phase_edge(sim->parts[i].part, sim->solution, trial,
+        edge = smaller(edge, component_phase_edge(sim->parts[i].part, sim->solution, trial,
                                                sim->circuit->node_map, dt));
-    *first = fmin(*first, edge);
+    *first = smaller(*first, edge);
     return edge <= 1;
 }
 
@@ -3253,7 +3261,7 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
         sim->dt_actual = sim->time_step;
     }
 
-    return list_parts(sim, false) && step_on(sim, deadline);
+    return list_parts(sim, false) && step_held(sim, deadline);
 }
 
 /* The parts on the sheet are those of the last step. */
@@ -3288,16 +3296,16 @@ static bool step_on(Simulation *sim, double deadline) {
         if (!sim->stuck) ++sim->accuracy_limited_steps;
         dt = remaining;
     } else if (sim->adaptive_enabled) {
-        double limit = adaptive_step_limit(sim, fmin(dt, sim->dt_actual));
+        double limit = adaptive_step_limit(sim, smaller(dt, sim->dt_actual));
         /* A DC solution constrains the explicit capacitor terminals but
            cannot resolve the first redistribution of stored PN charge. */
         if (!sim->integration_steps && circuit->resolve_startup) {
             /* A warm junction already holds its bias charge. Beginning
                at the finest internal step there magnifies cancellation
                in the small change of that charge divided by dt. */
-            limit = circuit->zero_junctions ? MIN_INTERNAL_STEP : fmin(limit, MIN_TIME_STEP);
+            limit = circuit->zero_junctions ? MIN_INTERNAL_STEP : smaller(limit, MIN_TIME_STEP);
         }
-        dt = fmin(limit, remaining);
+        dt = smaller(limit, remaining);
         /* Avoid leaving a sliver below the supported time resolution. */
         if (remaining - dt <= 16 * DBL_EPSILON * fabs(deadline)) dt = remaining;
         else if (remaining - dt < MIN_INTERNAL_STEP)
@@ -3319,13 +3327,13 @@ static bool step_on(Simulation *sim, double deadline) {
     double corner = INFINITY;
     if (place) {
         EACH_PART(sim, i, PART_DRIVES)
-            corner = fmin(corner, component_next_edge(sim->parts[i].part, sim->time, sim->time_step, width));
+            corner = smaller(corner, component_next_edge(sim->parts[i].part, sim->time, sim->time_step, width));
         double stop = corner;
-        if (locate) EACH_PART(sim, i, PART_KEEPS) stop = fmin(stop, component_switch_due(sim->parts[i].part));
-        if (locate && sim->switch_by > sim->time + .1 * width) stop = fmin(stop, sim->switch_by);
-        stop = settle ? fmin(stop - sim->time, sim->settle_corner ? 2 * width : width) : stop - sim->time;
+        if (locate) EACH_PART(sim, i, PART_KEEPS) stop = smaller(stop, component_switch_due(sim->parts[i].part));
+        if (locate && sim->switch_by > sim->time + .1 * width) stop = smaller(stop, sim->switch_by);
+        stop = settle ? smaller(stop - sim->time, sim->settle_corner ? 2 * width : width) : stop - sim->time;
         if (stop < dt) {
-            dt = whole - stop < MIN_INTERNAL_STEP ? whole : fmax(stop, MIN_INTERNAL_STEP);
+            dt = whole - stop < MIN_INTERNAL_STEP ? whole : larger(stop, MIN_INTERNAL_STEP);
             cut = true;
             instant = dt <= 2 * width;
         }
@@ -3339,7 +3347,7 @@ static bool step_on(Simulation *sim, double deadline) {
         if (!place || !control || !(gap > .1 * width) || gap > remaining) sim->jump_by = 0;
         else {
             double due = jump_due(sim);
-            double aim = due < gap ? jump_aim(due, width) : gap <= 2 * width ? fmax(gap, width) : fmax(width, .5 * gap);
+            double aim = due < gap ? jump_aim(due, width) : gap <= 2 * width ? larger(gap, width) : larger(width, .5 * gap);
             if (aim < dt) {
                 dt = aim;
                 closing = true;
@@ -3348,7 +3356,7 @@ static bool step_on(Simulation *sim, double deadline) {
     }
     /* What follows a jump is fast at first, and much the same from one jump to the next. */
     bool after = sim->jump_taken && control && !settle && !closing;
-    if (after && sim->after_jump_dt > 0 && sim->after_jump_dt < dt) dt = fmax(sim->after_jump_dt, 2 * width);
+    if (after && sim->after_jump_dt > 0 && sim->after_jump_dt < dt) dt = larger(sim->after_jump_dt, 2 * width);
     double dt_new = dt;
     int misses = 0;             /* trials from here in which a comparison turned over */
     int retries = 0, tries = 0, rounds = 0;
@@ -3389,11 +3397,11 @@ static bool step_on(Simulation *sim, double deadline) {
                     sim->switch_by = sim->time + dt;
                     double miss = dt * (1 - first), aim = dt - miss;
                     if (tries && cut_miss > miss)
-                        aim = fmax(.125 * aim, dt - miss * (cut_dt - dt) / (cut_miss - miss));
-                    if (tries++ > 2 && first < .75) aim = fmin(aim, .125 * dt * first);
+                        aim = larger(.125 * aim, dt - miss * (cut_dt - dt) / (cut_miss - miss));
+                    if (tries++ > 2 && first < .75) aim = smaller(aim, .125 * dt * first);
                     cut_dt = dt;
                     cut_miss = miss;
-                    dt = fmax(width, fmin(aim, dt - miss) + .5 * width);
+                    dt = larger(width, smaller(aim, dt - miss) + .5 * width);
                     cut = true;
                     vector_free(trial_solution);
                     continue;
@@ -3428,7 +3436,7 @@ static bool step_on(Simulation *sim, double deadline) {
                 vector_free(trial_solution);
                 jumps++;
                 if (closer || narrow) dt /= 8;
-                else if (cost > 1) dt = fmax(fmin(dt, MIN_INTERNAL_STEP), dt * fmax(.125, .8 / sqrt(cost)));
+                else if (cost > 1) dt = larger(smaller(dt, MIN_INTERNAL_STEP), dt * larger(.125, .8 / sqrt(cost)));
                 if (rings && split) {
                     damped = true;
                     begun = 0;
@@ -3449,19 +3457,19 @@ static bool step_on(Simulation *sim, double deadline) {
             /* Did a comparison turn over in it? Then the next one ends short of that. */
             double first = !unstable && place ? jump_in_trial(sim, trial_solution, dt) : 2;
             if (trial_solution) vector_free(trial_solution);
-            double shrink = unstable ? .5 : fmax(.2, .8 / sqrt(error));
+            double shrink = unstable ? .5 : larger(.2, .8 / sqrt(error));
             if (first <= 1) {
                 double due = jump_due(sim);
                 if (!(due < dt)) due = first * dt;
                 sim->jump_by = sim->time + dt;
-                shrink = fmin(misses > 3 ? .125 : misses ? .5 : 1, jump_aim(due, width) / dt);
+                shrink = smaller(misses > 3 ? .125 : misses ? .5 : 1, jump_aim(due, width) / dt);
                 misses++;
                 closing = true;
             } else if (!unstable && closing) {
                 sim->jump_by = sim->time + dt;
                 shrink = ++misses > 3 ? .125 : .5;
             }
-            dt = fmax(MIN_INTERNAL_STEP, fmin(remaining - MIN_INTERNAL_STEP, dt * shrink));
+            dt = larger(MIN_INTERNAL_STEP, smaller(remaining - MIN_INTERNAL_STEP, dt * shrink));
             if (place && !unstable && dt < width) dt = width;     /* short enough to call it a jump */
             retries++;
             sim->step_rejections++;
@@ -3480,7 +3488,7 @@ static bool step_on(Simulation *sim, double deadline) {
             /* A short last step just to meet the output clock is not
                evidence of a fast circuit. Preserve the useful step size. */
             if (instant || closing || (error < .25 && (dt == remaining || cut) && !retries))
-                proposal = fmax(proposal, sim->dt_actual);
+                proposal = larger(proposal, sim->dt_actual);
             dt_new = CLAMP(proposal, MIN_INTERNAL_STEP, sim->time_step);
         }
         if (leapt || sim->time + dt >= sim->jump_by - .1 * width) sim->jump_by = 0;
@@ -3652,7 +3660,7 @@ static bool step_on(Simulation *sim, double deadline) {
                     comp->props.spark_gap.last_conduct_time = sim->time;
                 }
             } else {
-                double i_arc = v / fmax(comp->props.spark_gap.r_on, 1e-3);
+                double i_arc = v / larger(comp->props.spark_gap.r_on, 1e-3);
                 if (fabs(i_arc) > comp->props.spark_gap.hold_current) comp->props.spark_gap.last_conduct_time = sim->time;
                 else if (sim->time - comp->props.spark_gap.last_conduct_time > comp->props.spark_gap.quench_time)
                     comp->props.spark_gap.conducting = false;
@@ -3787,7 +3795,7 @@ static bool step_on(Simulation *sim, double deadline) {
     }
 
     ++sim->integration_steps;
-    sim->min_accepted_dt = fmin(sim->min_accepted_dt, dt);
+    sim->min_accepted_dt = smaller(sim->min_accepted_dt, dt);
 
     // Update for next step
     if (sim->prev_solution) vector_free(sim->prev_solution);
@@ -3813,8 +3821,8 @@ static bool step_on(Simulation *sim, double deadline) {
     circuit_update_meter_readings(circuit);
     for (int p = 0; p < circuit->num_probes; ++p) {
         double v = circuit->probes[p].voltage;
-        sim->probe_min[p] = sim->integration_steps == 1 ? v : fmin(v, sim->probe_min[p]);
-        sim->probe_max[p] = sim->integration_steps == 1 ? v : fmax(v, sim->probe_max[p]);
+        sim->probe_min[p] = sim->integration_steps == 1 ? v : smaller(v, sim->probe_min[p]);
+        sim->probe_max[p] = sim->integration_steps == 1 ? v : larger(v, sim->probe_max[p]);
     }
 
     /* The parts whose dissipation can only come from a terminal current - transistors,

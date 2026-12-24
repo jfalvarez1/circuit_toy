@@ -8394,6 +8394,81 @@ static int netlist_test(void) {
         if (!ok) fails++;
     }
 
+    /* larger() and smaller() are the library's fmax and fmin in line. They have to give the same number bit for
+       bit: which of +0 and -0, a number over what is not one, and which of two that are not numbers. */
+    {
+        total++;
+        static const unsigned long long awkward[] = {
+            0x0000000000000000ull, 0x8000000000000000ull,                           /* +0 and -0 */
+            0x0000000000000001ull, 0x8000000000000001ull,                           /* the smallest there are */
+            0x3ff0000000000000ull, 0xbff0000000000000ull, 0x3ff0000000000001ull,    /* 1, -1, just over 1 */
+            0x7fefffffffffffffull, 0xffefffffffffffffull,                           /* the largest */
+            0x7ff0000000000000ull, 0xfff0000000000000ull,                           /* without end */
+            0x7ff8000000000000ull, 0xfff8000000000001ull, 0x7ff8000000000abcull,    /* not numbers, each its own */
+        };
+        enum { AWKWARD = sizeof awkward / sizeof awkward[0] };
+        long pairs = 0, same = 0;
+        unsigned long long seed = 88172645463325252ull;
+        for (long k = 0; k < AWKWARD * AWKWARD + 100000; k++) {
+            unsigned long long one, two;
+            if (k < AWKWARD * AWKWARD) one = awkward[k / AWKWARD], two = awkward[k % AWKWARD];
+            else {
+                seed ^= seed << 13, seed ^= seed >> 7, seed ^= seed << 17, one = seed;
+                seed ^= seed << 13, seed ^= seed >> 7, seed ^= seed << 17, two = seed;
+                if (k % 4 == 0) two = one ^ (seed & 1) << 63;                        /* equal but for the sign */
+            }
+            /* volatile, so that the library is asked as the program runs and not the compiler as it builds */
+            volatile double a, b;
+            double x, y;
+            memcpy(&x, &one, sizeof x);
+            memcpy(&y, &two, sizeof y);
+            a = x, b = y;
+            double got[2] = {larger(a, b), smaller(a, b)}, want[2] = {fmax(a, b), fmin(a, b)};
+            pairs += 2;
+            same += !memcmp(&got[0], &want[0], sizeof got[0]);
+            same += !memcmp(&got[1], &want[1], sizeof got[1]);
+        }
+        bool ok = same == pairs;
+        printf("%s netlist the larger and the smaller of two numbers are the library's, bit for bit: %ld of %ld\n",
+               ok ? " OK " : "FAIL", same, pairs);
+        if (!ok) fails++;
+    }
+
+    /* A formula source looks whether its text is still the one its formula was read from once in a step, and not
+       every time it is asked for the formula. A text that is changed between two steps is followed in the next. */
+    {
+        total++;
+        Circuit *c = circuit_create();
+        char err[160] = "", text[FORMULA_TEXT] = "";
+        int placed = c ? netlist_build(c, "V1 a 0 1\nB1 b 0 V=2*V(a)\nR1 b 0 1k\n", err, sizeof err) : 0;
+        Simulation *sim = placed == 4 ? simulation_create(c) : NULL;
+        Component *b1 = sim ? find_comp(c, COMP_EXPR_SOURCE, 0) : NULL, *r1 = sim ? find_comp(c, COMP_RESISTOR, 0) : NULL;
+        bool ok = b1 && r1 && simulation_dc_analysis(sim);
+        unsigned long asked = 0, compared = 0;
+        double before = NAN, after = NAN;
+        if (ok) {
+            simulation_set_time_step(sim, 1e-6);
+            asked = b1->formula_asked, compared = b1->formula_compared;
+            for (int step = 0; ok && step < 100; step++) ok = simulation_step(sim);
+            asked = b1->formula_asked - asked, compared = b1->formula_compared - compared;
+            Node *out = circuit_get_node(c, r1->node_ids[0]);
+            before = out ? fabs(out->voltage) : NAN;
+            component_formula(b1, text);
+            char *two = strchr(text, '2');
+            ok = ok && two;
+            if (two) *two = '3';
+            ok = ok && component_set_formula(b1, text) && simulation_step(sim);
+            after = out ? fabs(out->voltage) : NAN;
+        }
+        /* Once in each of the 100 steps, with a few more for what is asked between them */
+        ok = ok && asked >= 300 && compared >= 100 && compared <= 120 && fabs(before - 2) < 1e-9 && fabs(after - 3) < 1e-9;
+        printf("%s netlist formula source compares its text %lu times for %lu askings in 100 steps, and follows a text "
+               "changed between two steps: %.9g V, then %.9g V\n", ok ? " OK " : "FAIL", compared, asked, before, after);
+        if (sim) simulation_free(sim);
+        if (c) circuit_free(c);
+        if (!ok) fails++;
+    }
+
     /* How far the comparisons of a formula are from turning over */
     {
         total++;

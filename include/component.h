@@ -1136,6 +1136,12 @@ typedef struct Component {
        the row to take away from it. 0 is ground. Found when the matrix is laid out, never saved. */
     short formula_row[FORMULA_INPUTS][2];
     short formula_slot;                      // where the formula itself was then
+    /* The formula found for the text in the step with this number, and the age of the store then: see
+       component_hold_formulas */
+    unsigned long long formula_held;
+    unsigned formula_held_age;
+    const void *formula_is;
+    unsigned long formula_asked, formula_compared;   // how often it was asked for, and how often the text was compared
     /* The point the formula was last worked out at (its inputs, then the time if it reads it and the temperature)
        and what came of it (the slopes, then the rest). Most of a large circuit stands still while a corner of it
        moves, and stands at the same point again. */
@@ -1370,6 +1376,10 @@ int component_role(const Component *comp);
 /* The text of a formula source, out[FORMULA_TEXT]. Setting one that does not fit returns false. */
 void component_formula(const Component *comp, char *out);
 bool component_set_formula(Component *comp, const char *text);
+
+/* While a step is solved nobody changes the text of a formula. Between a call with true and the next with false
+   each part compares its text with its formula's once, and not at every asking. */
+void component_hold_formulas(bool on);
 
 /* A formula source: how far each of its comparisons is from turning over at a solution, see formula_margins.
    Any other part has none. */

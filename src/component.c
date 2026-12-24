@@ -2973,10 +2973,10 @@ double toroid_capacitance(const Component *comp) {
 
 void tline_params(const Component *comp, double *R, double *L, double *C_end) {
     const double w = 2.0 * M_PI * 60.0;
-    double len = fmax(comp->props.tline.length_mi, 1e-3);
-    *R = fmax(comp->props.tline.r_per_mi, 0.0) * len;
-    *L = (comp->props.tline.model >= 1) ? fmax(comp->props.tline.x_per_mi, 0.0) * len / w : 0.0;
-    *C_end = (comp->props.tline.model >= 2) ? fmax(comp->props.tline.b_us_per_mi, 0.0) * 1e-6 * len / w / 2.0 : 0.0;
+    double len = larger(comp->props.tline.length_mi, 1e-3);
+    *R = larger(comp->props.tline.r_per_mi, 0.0) * len;
+    *L = (comp->props.tline.model >= 1) ? larger(comp->props.tline.x_per_mi, 0.0) * len / w : 0.0;
+    *C_end = (comp->props.tline.model >= 2) ? larger(comp->props.tline.b_us_per_mi, 0.0) * 1e-6 * len / w / 2.0 : 0.0;
 }
 
 /* How many auxiliary matrix rows a component needs. A subcircuit needs one for every internal
@@ -3008,8 +3008,8 @@ double spark_gap_breakdown(const Component *comp) {
 /* What gets through a cable that has settled: i0 = own v0 - through v1, and the same from the other end.
    With no loss it is a wire, here of a fraction of a microohm. */
 static void delay_line_settled(const Component *comp, double *own, double *through) {
-    double a = comp->props.delay_line.ideal ? 1 : pow(10.0, -fmax(0, comp->props.delay_line.loss_db) / 20.0);
-    double g = 1 / (comp->props.delay_line.z0 * fmax(1e-7, 1 - a * a));
+    double a = comp->props.delay_line.ideal ? 1 : pow(10.0, -larger(0, comp->props.delay_line.loss_db) / 20.0);
+    double g = 1 / (comp->props.delay_line.z0 * larger(1e-7, 1 - a * a));
     *own = g * (1 + a * a);
     *through = g * 2 * a;
 }
@@ -3707,7 +3707,7 @@ static void lm741_accept_heat(Component *c, double delta, double pin, double amp
     double hi = c->props.opamp.vmax, lo = c->props.opamp.vmin;
     double iq = c->props.opamp.iq > 0 ? c->props.opamp.iq : .0017;
     double rail = amps >= 0 ? hi : lo;
-    double power = (hi - lo) * iq * (1 - .002 * delta) + fmax(0, (rail - pin) * amps);
+    double power = (hi - lo) * iq * (1 - .002 * delta) + larger(0, (rail - pin) * amps);
     ThermalPole package = c->props.opamp.package;
     /* TI PDIP RthetaJA. The default heat capacity is an estimate.
        Zero fields in older saved parts also select these defaults. */
@@ -3764,7 +3764,7 @@ static void opamp_rails(const Component *comp, double *lo, double *hi) {
 static double lm358_low_recovery(double vplus) {
     static const double us[] = {1.5, 12.5, 23, 34.5, 46, 59, 73.5, 93};
     double x = CLAMP(vplus / 4, 0, 7);
-    int i = (int)fmin(x, 6);
+    int i = (int)smaller(x, 6);
     return 1e-6 * (us[i] + (x-i)*(us[i+1]-us[i]));
 }
 
@@ -3819,15 +3819,15 @@ void component_opamp_accept(Component *c, const Vector *solution, const int *map
     if (!recover) return;
     bool limited = c->props.opamp.i_source > 0 || c->props.opamp.i_sink > 0;
     double drive = limited ? vector_get(solution, branch+1)
-                           : pin[2] - fmax(0, c->props.opamp.r_out) * vector_get(solution, branch);
+                           : pin[2] - larger(0, c->props.opamp.r_out) * vector_get(solution, branch);
     int plus = c->type == COMP_OPAMP ? 1 : 0;
     double error = pin[plus] - pin[1-plus] + c->props.opamp.voffset + delta * c->props.opamp.offset_tc;
     if (c->props.opamp.cmrr > 0) error += .5 * (pin[0]+pin[1]) / pow(10, c->props.opamp.cmrr/20);
     double command = error * c->props.opamp.gain;
     opamp_rails(c, &lo, &hi);
     double drop = c->history.swing_drop;
-    hi += fmin(0, drop);
-    lo += fmax(0, drop);
+    hi += smaller(0, drop);
+    lo += larger(0, drop);
     /* Scale stored charge with excess differential voltage. A follower
        resting a few mV below its swing limit is barely overloaded.
        The nominal storage knee is 100 mV unless specified. */
@@ -3844,12 +3844,12 @@ void component_opamp_accept(Component *c, const Vector *solution, const int *map
         limit = mcp6001_release(c->props.opamp.vmax-c->props.opamp.vmin, command < lo, false);
     double knee = c->props.opamp.recovery_knee > 0 ? c->props.opamp.recovery_knee : .1;
     double drive_v = excess / c->props.opamp.gain;
-    double target = limit * fmin(1, drive_v / knee);
+    double target = limit * smaller(1, drive_v / knee);
     /* An empirical bounded extension for deep saturation. The nominal
        delay remains the value at the knee. Excess drive eventually
        stops adding charge, even if the input keeps increasing. */
     if (drive_v > knee && c->props.opamp.recovery_span > 0) {
-        double x = fmin(1, (drive_v-knee)/c->props.opamp.recovery_span);
+        double x = smaller(1, (drive_v-knee)/c->props.opamp.recovery_span);
         target += (c->props.opamp.recovery_deep-limit) * x*(2-x);
     }
     double old = c->history.hold;
@@ -3916,7 +3916,7 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
     const DeviceHistory *hist = g_stamp_read_only ? &comp->history_solve : &comp->history;
     double delta = lm741_delta(comp, trans ? hist : NULL);
     double offset = comp->props.opamp.voffset + delta * comp->props.opamp.offset_tc;
-    double rout = fmax(0, comp->props.opamp.r_out);
+    double rout = larger(0, comp->props.opamp.r_out);
     if (limited) {
         /* Separate the pole and rail-limited drive from the output pin.
            Its voltage remains a state even when the load is a short. */
@@ -3934,7 +3934,7 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
             double i = CLAMP(delivered, -sink_max, source_max);
             intercept = lm741_output_tangent(i, knee, i < 0 ? sink_max : source_max, delta, &rout);
         }
-        double g = 1 / fmax(1e-9, rout);
+        double g = 1 / larger(1e-9, rout);
         double trial = g * (vi - vo - intercept), amps = trial;
         /* A flat current stamp can throw a light load past the opposite
            rail. Require both the last solved branch current and the
@@ -3942,15 +3942,15 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
            with the finite output slope before switching regions.
            At a fixed point the branch current is exactly the limit. */
         if (source_max > 0 && (g_stamp_read_only || delivered >= source_max * (1 - 1e-9)))
-            amps = fmin(amps, source_max);
+            amps = smaller(amps, source_max);
         if (sink_max > 0 && (g_stamp_read_only || delivered <= -sink_max * (1 - 1e-9)))
-            amps = fmax(amps, -sink_max);
+            amps = larger(amps, -sink_max);
         /* The LM358's pull-down is weak near the negative supply.
            Above a junction drop a second sink path takes over. Stamp
            dI/dVout on both rows to preserve KCL through the crossover. */
         double weak = comp->props.opamp.weak_sink;
         double over = vo - comp->props.opamp.vmin - .55;
-        double sink = weak + g * fmax(0, over);
+        double sink = weak + g * larger(0, over);
         if (weak > 0 && amps < -sink) {
             amps = -sink;
             if (over > 0 && out_idx > 0) {
@@ -4009,7 +4009,7 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
        Use the trial current only to choose the active constraint. */
     SwingLoad load = opamp_swing_load(comp, hist, trans ? dt : 0);
     double drop = load.offset + (prev_solution ? load.r * vector_get(prev_solution, volt_idx) : 0);
-    double upper = vmax + fmin(0, drop), lower = vmin + fmax(0, drop);
+    double upper = vmax + smaller(0, drop), lower = vmin + larger(0, drop);
     bool high_rail = vmax > vmin && hi >= upper;
     bool low_rail = vmax > vmin && lo <= lower;
     if (high_rail) hi = upper;
@@ -4231,8 +4231,8 @@ static double mos_limit(double vnew, double vold) {
     vnew = CLAMP(vnew, vold - step, vold + step);
     /* The slope past the knee says nothing about the other side of zero. A steep channel would be
        thrown back and forth across it for ever. */
-    if (vold > 0) return fmax(vnew, -.5);
-    if (vold < 0) return fmin(vnew, .5);
+    if (vold > 0) return larger(vnew, -.5);
+    if (vold < 0) return smaller(vnew, .5);
     return vnew;
 }
 
@@ -4243,17 +4243,17 @@ static double mos_limit(double vnew, double vold) {
 #define GATE_FADE .01
 static void mos_gate_partition(double vgs, double vds, double threshold, double phi,
                                double *gs, double *gd, double *gb) {
-    double overdrive = vgs - fmin(0, vds) - threshold;
+    double overdrive = vgs - smaller(0, vds) - threshold;
     double body = phi > 0 ? CLAMP(-overdrive / phi, 0.0, 1.0) : 0.0;
     *gb = body;
     *gs = *gd = 0;
     // Accumulation charges the oxide even with no conducting channel.
-    double inversion = phi > 0 ? fmax(0, 1.0 - 2.0 * body) : CLAMP(.5 + .5 * overdrive / GATE_FADE, 0, 1);
+    double inversion = phi > 0 ? larger(0, 1.0 - 2.0 * body) : CLAMP(.5 + .5 * overdrive / GATE_FADE, 0, 1);
     if (inversion <= 0) return;
     // Share the channel equally at zero Vds, then pinch off at the drain.
     // A thermal voltage keeps the partition finite near threshold.
-    double sat = fmax(overdrive, 0.025);
-    double delta = fmax(0, sat - fabs(vds));
+    double sat = larger(overdrive, 0.025);
+    double delta = larger(0, sat - fabs(vds));
     double fs = delta / (sat + delta), fd = sat / (sat + delta);
     double cs = (2.0 / 3.0) * inversion * (1.0 - fs * fs);
     double cd = (2.0 / 3.0) * inversion * (1.0 - fd * fd);
@@ -4347,7 +4347,7 @@ double component_resistance(const Component *c) {
     double r = c->props.resistor.resistance;
     // R(T) = R (1 + alpha (T - 25 C)), alpha in ppm. The ideal part has none.
     if (!c->props.resistor.ideal) r *= 1.0 + c->props.resistor.temp_coeff / 1e6 * (g_environment.temperature - 25.0);
-    return r > 0 ? fmax(r, 1e-6) : 1e-3;
+    return r > 0 ? larger(r, 1e-6) : 1e-3;
 }
 
 /* ---- SCR, TRIAC and DIAC ----
@@ -4385,11 +4385,11 @@ static Thyristor thyristor_read(const Component *c) {
         t = (Thyristor){ c->props.triac.vgt, c->props.triac.igt, c->props.triac.ih, c->props.triac.vf, 0,
                          c->props.triac.ideal, true, 2, 1 };                /* G, MT1, MT2 */
     else
-        t = (Thyristor){ 0, 0, DIAC_HOLD, c->props.diac.vf, fmax(c->props.diac.vbo, 1e-3),
+        t = (Thyristor){ 0, 0, DIAC_HOLD, c->props.diac.vf, larger(c->props.diac.vbo, 1e-3),
                          c->props.diac.ideal, true, 0, 1 };
     /* The panel accepts zero for a gate that fires on anything. */
-    t.vgt = fmax(t.vgt, 1e-3);
-    t.igt = fmax(t.igt, 1e-9);
+    t.vgt = larger(t.vgt, 1e-3);
+    t.igt = larger(t.igt, 1e-9);
     if (!(t.vf > 0)) t.ideal = true;
     return t;
 }
@@ -4398,12 +4398,12 @@ static Thyristor thyristor_read(const Component *c) {
    27 factors of e to reach the rated drop, where it widens so the rating is still met. */
 typedef struct { double knee, is; } RatedJunction;
 static RatedJunction rated_junction(double volts, double amps) {
-    double knee = fmax(8.617333262e-5 * (g_environment.temperature + 273.15), volts / 27);
+    double knee = larger(8.617333262e-5 * (g_environment.temperature + 273.15), volts / 27);
     return (RatedJunction){ knee, amps / expm1(volts / knee) };
 }
 
 static double rated_current(RatedJunction j, double v) {
-    return j.is * expm1(fmin(v / j.knee, 200));
+    return j.is * expm1(smaller(v / j.knee, 200));
 }
 
 /* Current through the main terminals in one direction, at a voltage across it in that direction. */
@@ -4417,11 +4417,11 @@ static double thyristor_main_current(const Thyristor *t, bool on, double tail, d
 static void stamp_rated_junction(Matrix *A, Vector *b, int p, int m, double raw, double *last, RatedJunction j) {
     double sign = raw < 0 ? -1 : 1, v = fabs(raw);
     if (!g_stamp_read_only) {
-        v = fmax(0, pn_limit(v, fmax(0, sign * *last), j.knee, j.is));
+        v = larger(0, pn_limit(v, larger(0, sign * *last), j.knee, j.is));
         if (v != fabs(raw)) g_junction_limited = true;
         *last = sign * v;
     }
-    double x = exp(fmin(v / j.knee, 200));
+    double x = exp(smaller(v / j.knee, 200));
     double g = j.is / j.knee * x, ieq = sign * (rated_current(j, v) - g * v);
     STAMP_CONDUCTANCE(p, m, g);
     if (p > 0) vector_add(b, p-1, -ieq);
@@ -4479,7 +4479,7 @@ bool component_thyristor_accept(Component *c, const Vector *solution, const int 
         bool was = c->latch.on[d], fire = gated || (t.vbo > 0 && (d ? -v : v) >= t.vbo);
         double amps = thyristor_main_current(&t, was, 0, d ? -v : v);
         bool on = fire || (was && (dt <= 0 || (amps > 0 && amps >= t.ih)));
-        c->latch.tail[d] = on ? 0 : was ? t.ih / fmax(t.vf, .1) : c->latch.tail[d] * decay;
+        c->latch.tail[d] = on ? 0 : was ? t.ih / larger(t.vf, .1) : c->latch.tail[d] * decay;
         if (c->latch.tail[d] < THYRISTOR_OFF_G) c->latch.tail[d] = 0;
         c->latch.on[d] = on;
         changed |= on != was;
@@ -4500,7 +4500,7 @@ static bool switches(const Component *c) {
 }
 
 static double switch_delay(const Component *c) {
-    return component_is_logic_gate(c->type) && !c->props.logic_gate.ideal ? fmax(0, c->props.logic_gate.prop_delay) : 0;
+    return component_is_logic_gate(c->type) && !c->props.logic_gate.ideal ? larger(0, c->props.logic_gate.prop_delay) : 0;
 }
 
 /* What the inputs last asked for. The output is still to follow while a change is due. */
@@ -4524,7 +4524,7 @@ static double switch_level(const Component *c, const double *v) {
             double vcc = v[0] - v[1];
             if (vcc < 0.5) vcc = c->props.timer_555.vcc;
             double reset = 2 * vcc / 3 - (v[3] - v[1]);
-            return switch_aim(c) ? reset : fmin(vcc / 3 - (v[2] - v[1]), reset);
+            return switch_aim(c) ? reset : smaller(vcc / 3 - (v[2] - v[1]), reset);
         }
         default: break;
     }
@@ -4534,10 +4534,10 @@ static double switch_level(const Component *c, const double *v) {
             double half = SCHMITT_HYSTERESIS / 2 * (c->props.logic_gate.v_high - c->props.logic_gate.v_low);
             return a + (switch_aim(c) ? half : -half);
         }
-        case COMP_AND_GATE: case COMP_NAND_GATE: return fmin(a, b);
-        case COMP_OR_GATE: case COMP_NOR_GATE: return fmax(a, b);
+        case COMP_AND_GATE: case COMP_NAND_GATE: return smaller(a, b);
+        case COMP_OR_GATE: case COMP_NOR_GATE: return larger(a, b);
         case COMP_XOR_GATE: case COMP_XNOR_GATE: {
-            double nearest = fmax(fmin(fabs(a), fabs(b)), DBL_MIN);
+            double nearest = larger(smaller(fabs(a), fabs(b)), DBL_MIN);
             return (a >= 0) != (b >= 0) ? nearest : -nearest;
         }
         default: return a;
@@ -4627,13 +4627,13 @@ int component_switch_crossings(Component *c, const Vector *from, const Vector *t
         pin_volts(c, from, map, a);
         for (int bit = 0; bit < inputs; bit++)
             if (moved >> bit & 1)
-                *first = fmin(*first, crossing_at(logic_level(c, a, bit), logic_level(c, b, bit)));
+                *first = smaller(*first, crossing_at(logic_level(c, a, bit), logic_level(c, b, bit)));
         return 1;
     }
     if (!switches(c)) return 0;
     double b = switch_level_at(c, to, map);
     if ((b >= 0) == switch_aim(c)) return 0;
-    *first = fmin(*first, crossing_at(switch_level_at(c, from, map), b));
+    *first = smaller(*first, crossing_at(switch_level_at(c, from, map), b));
     return 1;
 }
 
@@ -4682,7 +4682,7 @@ static void vco_frequency(const Component *c, const Vector *from, const Vector *
     for (int end = 0; end < 2; end++) {
         double v[MAX_TERMINALS];
         pin_volts(c, end ? to : from, map, v);
-        f[end] = fmax(0, c->props.ac_voltage.frequency + (v[0] - v[2]) * c->props.ac_voltage.hz_per_volt);
+        f[end] = larger(0, c->props.ac_voltage.frequency + (v[0] - v[2]) * c->props.ac_voltage.hz_per_volt);
     }
 }
 
@@ -4731,21 +4731,42 @@ bool component_set_formula(Component *comp, const char *text) {
     return true;
 }
 
+/* The number of the step being solved, another for every step, and 0 outside one */
+static unsigned long long g_formulas_held;
+
+void component_hold_formulas(bool on) {
+    static unsigned long long steps;
+    g_formulas_held = on ? ++steps : 0;
+}
+
 static const Formula *formula_of(const Component *comp) {
+    Component *keep = (Component *)comp;        /* what is kept is no part of what the part is */
+    keep->formula_asked++;
+    /* Found in this step already, and the store has not been emptied since */
+    if (g_formulas_held && comp->formula_held == g_formulas_held && comp->formula_held_age == formula_store_age())
+        return comp->formula_is;
     const char *head = comp->props.expr_source.expression, *tail = comp->props.expr_source.more, *known;
     const size_t first = sizeof comp->props.expr_source.expression;
     const Formula *f = formula_in_slot(comp->formula_slot, &known);
+    bool same = false;
+    keep->formula_compared++;
     if (known) {
         /* The part's text is the known one: all of it with its ending zero where it fits in `expression`, and
            else what fits there and the rest in `more`. */
         const size_t n = formula_slot_length(comp->formula_slot), rest = FORMULA_TEXT - 1 - first;
-        if (n < first ? !memcmp(head, known, n + 1)
-                      : !memcmp(head, known, first) && !memcmp(tail, known + first, n - first < rest ? n - first + 1 : rest))
-            return f;
+        same = n < first ? !memcmp(head, known, n + 1)
+                         : !memcmp(head, known, first) &&
+                           !memcmp(tail, known + first, n - first < rest ? n - first + 1 : rest);
     }
-    char text[FORMULA_TEXT];
-    component_formula(comp, text);
-    return formula_shared(text);
+    if (!same) {
+        char text[FORMULA_TEXT];
+        component_formula(comp, text);
+        f = formula_shared(text);
+    }
+    keep->formula_is = f;
+    keep->formula_held = g_formulas_held;
+    keep->formula_held_age = formula_store_age();
+    return f;
 }
 
 int component_role(const Component *comp) {
@@ -4795,7 +4816,7 @@ static double corner_wait(double at, double period, const Corner *c, int corners
         for (int side = 0; side < (c[k].jump ? 2 : 1); side++) {
             double wait = c[k].at + (!c[k].jump ? 0 : side ? .5 * tol : -tol) - at;
             while (wait <= .1 * tol) wait += period;
-            next = fmin(next, wait);
+            next = smaller(next, wait);
         }
     return next;
 }
@@ -4822,8 +4843,8 @@ double component_next_edge(Component *c, double now, double dt, double tol) {
             period = 1 / c->props.square_wave.frequency;
             shift = c->props.square_wave.phase / 360 * period;
             double high = c->props.square_wave.duty * period;
-            double rise = fmin(fmax(0, c->props.square_wave.rise_time), high * .5);
-            double fall = fmin(fmax(0, c->props.square_wave.fall_time), (period - high) * .5);
+            double rise = smaller(larger(0, c->props.square_wave.rise_time), high * .5);
+            double fall = smaller(larger(0, c->props.square_wave.fall_time), (period - high) * .5);
             bool up = rise <= .5 * tol, down = fall <= .5 * tol;
             at[n++] = (Corner){0, up};
             if (!up) at[n++] = (Corner){rise, false};
@@ -4853,12 +4874,12 @@ double component_next_edge(Component *c, double now, double dt, double tol) {
             if (c->props.pulse_source.v_high == c->props.pulse_source.v_low) break;
             period = c->props.pulse_source.period;
             shift = -c->props.pulse_source.delay;
-            double rise = fmax(0, c->props.pulse_source.rise_time), fall = fmax(0, c->props.pulse_source.fall_time);
+            double rise = larger(0, c->props.pulse_source.rise_time), fall = larger(0, c->props.pulse_source.fall_time);
             double width = c->props.pulse_source.pulse_width;
             if (c->type == COMP_PULSE_CURRENT || c->props.pulse_source.spice_timing) width += rise;
             else {
-                rise = fmin(rise, width * .5);
-                if (period > width) fall = fmin(fall, (period - width) * .5);
+                rise = smaller(rise, width * .5);
+                if (period > width) fall = smaller(fall, (period - width) * .5);
             }
             bool up = rise <= .5 * tol, down = fall <= .5 * tol;
             at[n++] = (Corner){0, up};
@@ -4890,7 +4911,7 @@ double component_next_edge(Component *c, double now, double dt, double tol) {
             component_pwl_time(c, now, &cycle);
             if (cycle > 0) {
                 if (!(cycle > 4 * dt)) break;
-                base = floor(fmax(0, now - from) / cycle) * cycle;
+                base = floor(larger(0, now - from) / cycle) * cycle;
             }
             for (int turn = 0; turn < (cycle > 0 ? 2 : 1); turn++, base += cycle)
                 for (int k = 0; k < points; k++) {
@@ -4899,7 +4920,7 @@ double component_next_edge(Component *c, double now, double dt, double tol) {
                     bool jump = (k + 1 < points && t[k+1] - t[k] <= .5 * tol) || wraps;
                     for (int side = 0; side < (jump ? 2 : 1); side++) {
                         double stop = base + t[k] + (!jump ? 0 : side ? .5 * tol : -tol);
-                        if (stop > now + .1 * tol) next = fmin(next, stop);
+                        if (stop > now + .1 * tol) next = smaller(next, stop);
                     }
                 }
             return next;
@@ -4979,7 +5000,7 @@ void component_core_accept(Component *c, const Vector *solution, const int *map,
     double rp = c->props.inductor.r_parallel;
     if (dt <= 0 && c->props.inductor.zero_start) i = 0;
     else if (rp > 0) {
-        double vm = -i * fmax(0, c->props.inductor.dcr);
+        double vm = -i * larger(0, c->props.inductor.dcr);
         for (int j = 0; j < 2; ++j) {
             int n = c->node_ids[j];
             if (map && n > 0) n = map[n];
@@ -5010,7 +5031,7 @@ static double ceramic_delta_q(const Component *comp, double v, double prev) {
     double a = fabs(v), b = fabs(prev);
     if ((v < 0) != (prev < 0))
         return copysign(c * h * (log1p(a/h) + log1p(b/h)), v - prev);
-    return copysign(c * h * log1p(fabs(v-prev)/(h + fmin(a,b))), v - prev);
+    return copysign(c * h * log1p(fabs(v-prev)/(h + smaller(a,b))), v - prev);
 }
 
 /* Capacitor branch companion: theta-method C, plus ESR / ESL / leakage when the part is
@@ -5038,7 +5059,7 @@ CapCompanion component_cap_companion(const Component *comp, double dt, bool tran
     cc.Geq = trans ? C / (THETA * dt) : C / dt;
     /* Models that want a node held for ever use a gigafarad. That is a siemens over the 1e9 s of an operating
        point, and through a gigohm it would take longer to charge than anyone waits. */
-    if (!trans && dt > 1e8) cc.Geq = fmin(cc.Geq, 1e-15);
+    if (!trans && dt > 1e8) cc.Geq = smaller(cc.Geq, 1e-15);
     cc.K   = trans ? (1.0 - THETA) / THETA : 0.0;
 
     double esr = 0, esl = 0, leak = 0;
@@ -5092,7 +5113,7 @@ CapCompanion component_cap_companion(const Component *comp, double dt, bool tran
            Its root lies between zero and drive, even on polarity reversal. */
         double r = esr + R_L, step = THETA * dt;
         double drive = (v_trial - vc_prev) - loss + (R_L + r * cc.K) * i_prev;
-        double lo = fmin(0, drive), hi = fmax(0, drive);
+        double lo = smaller(0, drive), hi = larger(0, drive);
         double d = drive / (1 + r * component_incremental_capacitance(comp, vc_prev) / step);
         for (int iter = 0; r > 0 && iter < 48; ++iter) {
             double vc = vc_prev + d;
@@ -5148,14 +5169,14 @@ static int storage_rates(const Component *comp, const Vector *now, const Vector 
     }
     double va = a > 0 ? vector_get((Vector *)now, a-1) : 0, vb = b > 0 ? vector_get((Vector *)now, b-1) : 0;
     /* A microvolt, plus a part in a million, is as closely as Newton knows a voltage. */
-    double v = va - vb, blur = 1e-6 * (1 + fmax(fabs(va), fabs(vb)));
+    double v = va - vb, blur = 1e-6 * (1 + larger(fabs(va), fabs(vb)));
     int k = nn + comp->voltage_var_idx;
     double pa = prev && a > 0 ? vector_get((Vector *)prev, a-1) : 0;
     double pb = prev && b > 0 ? vector_get((Vector *)prev, b-1) : 0;
     for (int i = 0; i < comp->charges; i++) {
         const DeviceCharge *q = &comp->charge[i];
         const int far[] = {q->a, q->c}, farther[] = {q->a, q->d}, across[] = {q->a, q->b};
-        double most = fmax(q->a > 0 ? fabs(vector_get(now, q->a-1)) : 0, q->b > 0 ? fabs(vector_get(now, q->b-1)) : 0);
+        double most = larger(q->a > 0 ? fabs(vector_get(now, q->a-1)) : 0, q->b > 0 ? fabs(vector_get(now, q->b-1)) : 0);
         rate[i] = q->g * volts_across(now, across) + q->gx * volts_across(now, far) + q->gy * volts_across(now, farther) - q->eq;
         /* What a junction stores while it is off grows a thousandfold a step, from next to nothing. A
            femtoamp moves even a gigohm by no more than that microvolt. */
@@ -5187,7 +5208,7 @@ static int storage_rates(const Component *comp, const Vector *now, const Vector 
             return 1;
         case COMP_INDUCTOR:
             if (!comp->props.inductor.ideal && comp->props.inductor.i_coerc > 0) return 0;   /* always theta = 1 */
-            hold[0] = comp->props.inductor.ideal ? 0 : fmax(0, comp->props.inductor.dcr);
+            hold[0] = comp->props.inductor.ideal ? 0 : larger(0, comp->props.inductor.dcr);
             rate[0] = v - hold[0] * vector_get((Vector *)now, k);
             noise[0] = blur;
             feed[0] = 1;
@@ -5316,7 +5337,7 @@ int component_storage_jumped(Component *comp, const Vector *now, const Vector *p
         /* Carry the smooth stretch forward, by a parabola once three points are known. */
         const double *r = s->rate[i];
         /* What is a lot next to the trickle at a supply rail is nothing next to the edge that led there. */
-        double guess = r[0], allowed = .5, peak = fmax(fabs(rate[i]), s->most[i]);
+        double guess = r[0], allowed = .5, peak = larger(fabs(rate[i]), s->most[i]);
         if (known > 1) {
             double slope = (r[0] - r[1]) / last_dt;
             guess += slope * dt;
@@ -5349,7 +5370,7 @@ void component_storage_accept(Component *comp, const Vector *now, const int *map
         s->rate[i][2] = s->rate[i][1];
         s->rate[i][1] = s->rate[i][0];
         s->rate[i][0] = rate[i];
-        s->most[i] = fmax(fabs(rate[i]), .98 * s->most[i]);     /* a swing that is left shows up later */
+        s->most[i] = larger(fabs(rate[i]), .98 * s->most[i]);     /* a swing that is left shows up later */
     }
     s->mean = s->theta == 1;
     s->known = s->mean || s->broken ? 1 : s->known < 3 ? s->known + 1 : 3;
@@ -5429,9 +5450,9 @@ static void stamp_terminal_charge(Component *comp, Matrix *A, Vector *b, int k, 
                                   double sign, double v, double cmin, double c0, double scale) {
     if (!g_stamp_prev_step) return;
     double prev = sign * volts_across(g_stamp_prev_step, n);
-    double u = 1 / (1 + fmax(0, -v) / scale);
+    double u = 1 / (1 + larger(0, -v) / scale);
     stamp_charge(comp, A, b, k, n, dt, sign, v, cmin + (c0-cmin)*u*u, v * (cmin + (c0-cmin)*u),
-                 prev * (cmin + (c0-cmin) / (1 + fmax(0, -prev) / scale)));
+                 prev * (cmin + (c0-cmin) / (1 + larger(0, -prev) / scale)));
 }
 
 /* The charge of a power MOSFET's gate over its drain. The capacitance runs from cmin far below zero to c0 far
@@ -5455,9 +5476,9 @@ static void stamp_diffusion(Component *comp, Matrix *A, Vector *b, int k, const 
                             double dt, double sign, double v, double nvt, double is) {
     if (transit <= 0 || dt <= 0 || !g_stamp_prev_step) return;
     double prev = g_stamp_zero_junctions ? 0 : sign * volts_across(g_stamp_prev_step, n);
-    double lim = 40 + fmax(0, log(1e-14 / is));
-    double q = transit * is * exp(fmin(v / nvt, lim));
-    stamp_charge(comp, A, b, k, n, dt, sign, v, q / nvt, q, transit * is * exp(fmin(prev / nvt, lim)));
+    double lim = 40 + larger(0, log(1e-14 / is));
+    double q = transit * is * exp(smaller(v / nvt, lim));
+    stamp_charge(comp, A, b, k, n, dt, sign, v, q / nvt, q, transit * is * exp(smaller(prev / nvt, lim)));
 }
 
 bool component_mos_self_heating(const Component *c) {
@@ -5472,7 +5493,7 @@ static double mos_temperature(const Component *c) {
     const DeviceHistory *st = g_stamp_read_only ? &c->history_solve : &c->history;
     double rise = 0;
     for (int j = 0; j < THERMAL_POLES; ++j) rise += st->rise[j];
-    return g_environment.temperature + fmin(rise, 300);  /* bound the fit beyond failure */
+    return g_environment.temperature + smaller(rise, 300);  /* bound the fit beyond failure */
 }
 
 /* Separate body junction and contact. With positive normalized Vds
@@ -5480,7 +5501,7 @@ static double mos_temperature(const Component *c) {
    junction voltage, so rejected steps cannot advance recovery. */
 static double mos_body_stamp(Component *c, Matrix *A, Vector *b, Vector *trial,
                              int src, int drain, int contact, double sign, double dt) {
-    double temp = fmax(1, mos_temperature(c) + 273.15);
+    double temp = larger(1, mos_temperature(c) + 273.15);
     double vt = 8.617333262e-5 * temp;
     double is = 1e-13 * pow(temp / 298.15, 3) * exp(1.11 / vt * (temp / 298.15 - 1));
     double vs = trial && src > 0 ? vector_get(trial, src-1) : 0;
@@ -5491,7 +5512,7 @@ static double mos_body_stamp(Component *c, Matrix *A, Vector *b, Vector *trial,
         if (raw != v) g_junction_limited = true;
         c->mos_body_lin = v;
     }
-    double fwd = is * exp(fmin(v/vt, 40 + fmax(0, log(1e-14/is))));
+    double fwd = is * exp(smaller(v/vt, 40 + larger(0, log(1e-14/is))));
     double g = fwd / vt;
     double rhs = sign * (g*v - (fwd - is));
     STAMP_CONDUCTANCE(contact, drain, 1 / c->props.mosfet.body_rs);
@@ -5525,7 +5546,7 @@ typedef struct { double v, slope; } Breakdown;
 static Breakdown diode_breakdown(const Component *c, double vt) {
     double off = diode_kelvin(c) - c->props.diode.tnom;
     double v = c->props.diode.vbr * (1 + off * (c->props.diode.tbv1 + off * c->props.diode.tbv2));
-    return (Breakdown){fmax(0, v), (c->props.diode.nbr > 0 ? c->props.diode.nbr : 1) * vt};
+    return (Breakdown){larger(0, v), (c->props.diode.nbr > 0 ? c->props.diode.nbr : 1) * vt};
 }
 
 /* The same limit on Newton's steps for both ends of such a diode, conducting and in breakdown */
@@ -5534,7 +5555,7 @@ static double diode_limit(Component *c, double raw) {
     Breakdown w = diode_breakdown(c, vt);
     if (g_stamp_read_only) return raw;
     if (!(c->props.diode.is > 0)) return c->mos_body_lin = raw;
-    if (w.v > 0 && raw < fmin(0, -w.v + 10 * w.slope))
+    if (w.v > 0 && raw < smaller(0, -w.v + 10 * w.slope))
         v = -w.v - pn_limit(-w.v - raw, -w.v - last, w.slope, c->props.diode.ibr);
     else v = pn_limit(raw, last, c->props.diode.n * vt, c->props.diode.is);
     if (v != raw) g_junction_limited = true;
@@ -5550,10 +5571,10 @@ static DiodePoint diode_point(const Component *c, double v) {
     double grow = c->props.diode.xti * log(ratio) + (ratio - 1) * c->props.diode.eg / vt;
     is *= exp(grow / n);
     isr *= exp(grow / nr);
-    double top = n * vt * (40 + fmax(0, log(1e-14 / is)) +
-                           (c->props.diode.ikf > 0 ? fmax(0, log(2.4e3 / c->props.diode.ikf)) : 0));
+    double top = n * vt * (40 + larger(0, log(1e-14 / is)) +
+                           (c->props.diode.ikf > 0 ? larger(0, log(2.4e3 / c->props.diode.ikf)) : 0));
     Breakdown w = diode_breakdown(c, vt);
-    double at = fmin(fmax(v, w.v > 0 ? -w.v - 40 * w.slope : -INFINITY), top), i, g;
+    double at = smaller(larger(v, w.v > 0 ? -w.v - 40 * w.slope : -INFINITY), top), i, g;
 
     double e = is * exp(at / (n * vt));
     i = e - is;
@@ -5577,12 +5598,12 @@ static DiodePoint diode_point(const Component *c, double v) {
         g += r / w.slope;
         if (c->props.diode.ibl > 0) {
             double soft = (c->props.diode.nbl > 0 ? c->props.diode.nbl : 1) * vt;
-            r = c->props.diode.ibl * exp(fmin(-(at + w.v) / soft, 40));
+            r = c->props.diode.ibl * exp(smaller(-(at + w.v) / soft, 40));
             i -= r;
             g += r / soft;
         }
     }
-    g = fmax(g, 1e-12);
+    g = larger(g, 1e-12);
     return (DiodePoint){i + g * (v - at), g, n * vt, is, stored, dstored};
 }
 
@@ -5618,17 +5639,17 @@ static DiodePoint diode_point_kept(Component *c, double v, int which) {
 
 static BjtTransport bjt_transport(const Component *p, double is, double vf, double vr,
                                   double be, double bc, double lim) {
-    double f = is * expm1(fmin(be / vf, lim));
-    double r = is * expm1(fmin(bc / vr, lim));
+    double f = is * expm1(smaller(be / vf, lim));
+    double r = is * expm1(smaller(bc / vr, lim));
     double ikf = p->props.bjt.ikf, ikr = p->props.bjt.ikr;
-    double hf = ikf > 0 ? fmax(0, f) / ikf : 0;
-    double hr = ikr > 0 ? fmax(0, r) / ikr : 0;
+    double hf = ikf > 0 ? larger(0, f) / ikf : 0;
+    double hr = ikr > 0 ? larger(0, r) / ikr : 0;
     double nk = p->props.bjt.nk > 0 ? p->props.bjt.nk : .5, under = 1 + 4 * (hf + hr);
     double root = nk == .5 ? sqrt(under) : pow(under, nk), q = .5 * (1 + root);
     double bend = nk == .5 ? 1 / root : 2 * nk * root / under;
     double vaf = p->props.bjt.ideal ? 0 : p->props.bjt.vaf, back = p->props.bjt.ideal ? 0 : p->props.bjt.var_rev;
     double width = (vaf > 0 ? 1 - bc / vaf : 1) - (back > 0 ? be / back : 0);
-    double factor = fmax(.1, width) / q;
+    double factor = larger(.1, width) / q;
     double dbe = hf > 0 ? -factor * (f + is) / (vf * ikf) * bend / q : 0;
     double dbc = hr > 0 ? -factor * (r + is) / (vr * ikr) * bend / q : 0;
     if (vaf > 0 && width > .1) dbc -= 1 / (q * vaf);
@@ -5639,7 +5660,7 @@ static BjtTransport bjt_transport(const Component *p, double is, double vf, doub
 /* The part of RB - RBM that is left when the base carries `x` times IRB, and its slope with x. The current
    crowds to the edge of the emitter, 3 (tan z - z) / (z tan^2 z). */
 static double base_crowding(double x, double *slope) {
-    x = fmax(x, 1e-9);
+    x = larger(x, 1e-9);
     double s = sqrt(1 + 14.59025 * x), r = 2.4317 * sqrt(x), z = (s - 1) / r;
     double dz = 7.295125 / (s * r) - (s - 1) / (r * 2 * x);
     if (z < .01) { *slope = -8. / 15 * z * dz; return 1 - 4. / 15 * z * z; }
@@ -5653,11 +5674,11 @@ static void transit_rise(const Component *p, double forward, double bc, double *
     double xtf = p->props.bjt.xtf, itf = p->props.bjt.itf, vtf = p->props.bjt.vtf;
     double part = xtf, slope = 0;
     if (xtf > 0 && itf > 0) {
-        double x = fmax(0, forward) / (fmax(0, forward) + itf);
+        double x = larger(0, forward) / (larger(0, forward) + itf);
         part = xtf * x * x;
-        slope = 2 * xtf * x * itf / ((fmax(0, forward) + itf) * (fmax(0, forward) + itf));
+        slope = 2 * xtf * x * itf / ((larger(0, forward) + itf) * (larger(0, forward) + itf));
     }
-    double wide = vtf > 0 ? exp(fmin(bc / (1.44 * vtf), 40)) : 1;
+    double wide = vtf > 0 ? exp(smaller(bc / (1.44 * vtf), 40)) : 1;
     *rise = 1 + part * wide;
     if (by_forward) *by_forward = slope * wide;
     if (by_bc) *by_bc = vtf > 0 ? part * wide / (1.44 * vtf) : 0;
@@ -5696,10 +5717,10 @@ static void stamp_forward_storage(Matrix *A, Vector *b, const int *n, Component 
    log1p and expm1 preserve the small-signal limit near zero bias. */
 static double junction_charge(double cj0, double vj, double m, double v, double *cap) {
     double knee = 0.5 * vj;
-    double l = log1p(-fmin(v, knee) / vj);
+    double l = log1p(-smaller(v, knee) / vj);
     double q = -cj0 * vj * expm1((1 - m) * l) / (1 - m);
     double c = cj0 * exp(-m * l);
-    double dv = fmax(0, v - knee);
+    double dv = larger(0, v - knee);
     double slope = 2 * m * c / vj;
     if (cap) *cap = c + slope * dv;
     return q + dv * (c + 0.5 * slope * dv);
@@ -5713,8 +5734,8 @@ static void warm_junction(double kelvin, double tnom, double m, double *cj, doub
     double ratio = kelvin / tnom, gap = 1.16 - 7.02e-4 * kelvin * kelvin / (kelvin + 1108);
     double before = 1.16 - 7.02e-4 * tnom * tnom / (tnom + 1108);
     double now = (*vj - before) * ratio + gap - 3 * 8.617333262e-5 * kelvin * log(ratio);
-    now = fmax(now, .1 * *vj);
-    *cj *= fmax(0, 1 + m * (4e-4 * (kelvin - tnom) + 1 - now / *vj));
+    now = larger(now, .1 * *vj);
+    *cj *= larger(0, 1 + m * (4e-4 * (kelvin - tnom) + 1 - now / *vj));
     *vj = now;
 }
 
@@ -5855,7 +5876,7 @@ static double body_root(double phi, double back, bool third, double *slope) {
         return root / under;
     }
     *slope = back > -2 * phi ? .5 / root : 0;
-    return fmax(0, root + .5 * back / root);
+    return larger(0, root + .5 * back / root);
 }
 
 typedef struct {
@@ -5874,9 +5895,9 @@ static void gate_charge_moved(const GateOxide *g, double v[2][3], double *moved)
     for (int now = 0; now < 2; now++) {
         double skip, start = sqrt(g->phi);
         drain[now] = v[now][0] - v[now][1];
-        raised[now] = g->gamma * (body_root(g->phi, v[now][2] - v[now][0] + fmin(0, drain[now]), g->third, &skip) - start);
+        raised[now] = g->gamma * (body_root(g->phi, v[now][2] - v[now][0] + smaller(0, drain[now]), g->third, &skip) - start);
         on[now] = v[now][0] - g->vto - raised[now] + g->feedback * fabs(drain[now]);
-        double lead = on[now] - fmin(0, drain[now]), part = lead + GATE_FADE;
+        double lead = on[now] - smaller(0, drain[now]), part = lead + GATE_FADE;
         double channel = lead > GATE_FADE ? lead : part > 0 ? part * part / (4 * GATE_FADE) : 0;
         body[now] = depletion_charge(v[now][2] - (g->vto - g->phi - g->gamma * start) - channel, g->gamma);
     }
@@ -6221,7 +6242,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             Vector *mem = g_stamp_prev_step ? g_stamp_prev_step : prev_solution;
             bool trans = (mem != NULL) && curr_idx < (int)mem->size;
             double Req = trans ? L / (TH * dt) : L / dt;
-            if (dt > 1e8) Req = fmin(Req, 1e-9);    /* the same for the gigahenry that opens a feedback loop */
+            if (dt > 1e8) Req = smaller(Req, 1e-9);    /* the same for the gigahenry that opens a feedback loop */
             /* Winding resistance. Without it an inductor is lossless, so any L-C loop it sits in
                rings for ever - which is what made the switching converters run away. The equation
                becomes V = L di/dt + R_dcr i, i.e. one more term on the current variable. */
@@ -6398,10 +6419,10 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                    with the reverse branch. Solve for u = log(Irev / 1 mA).
                    The equation is monotone. Starting from its upper bound avoids
                    exponentiating the full terminal voltage during a surge. */
-                double rz = fmax(comp->props.zener.rz, 1e-12);
+                double rz = larger(comp->props.zener.rz, 1e-12);
                 double over = -Vd - Vz;
                 double u = over / nVt;
-                if (over > 0) u = fmin(u, fmax(0, log(over / (1e-3 * rz))));
+                if (over > 0) u = smaller(u, larger(0, log(over / (1e-3 * rz))));
                 for (int k = 0; k < 16; k++) {
                     double drop = rz * 1e-3 * exp(u);
                     double step = (u * nVt + drop - over) / (nVt + drop);
@@ -6409,7 +6430,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                     if (fabs(step) < 1e-12) break;
                 }
                 double rev = 1e-3 * exp(u);
-                double vf = fmin(Vd, 40.0 * nVt);
+                double vf = smaller(Vd, 40.0 * nVt);
                 double fwd = Is * exp(vf / nVt);
                 double gd = fwd / nVt + rev / (nVt + rz * rev);
                 double ieq = fwd - Is - rev - gd * vf;
@@ -6577,16 +6598,16 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 comp->bjt_vbc_lin = Vbc;
                 /* At low temperatures the smaller IS requires more thermal
                    voltages for the same current. Keep the same current ceiling. */
-                double limit = 40 + fmax(0, log(comp->props.bjt.is / Is));
+                double limit = 40 + larger(0, log(comp->props.bjt.is / Is));
                 Vbe = CLAMP(Vbe, -5*nf*Vt, limit*nf*Vt);
                 Vbc = CLAMP(Vbc, -5*nr*Vt, limit*nr*Vt);
             }
 
             /* Retain actual reverse bias for the Early term even when
                the exponential has become insignificant. */
-            double be = fmin(Vbe, Vbe_raw), bc = fmin(Vbc, Vbc_raw);
+            double be = smaller(Vbe, Vbe_raw), bc = smaller(Vbc, Vbc_raw);
             double vf = nf * Vt, vr = ideal ? vf : comp->props.bjt.nr * Vt;
-            double lim = 40 + fmax(0, log(comp->props.bjt.is / Is));
+            double lim = 40 + larger(0, log(comp->props.bjt.is / Is));
             BjtTransport t = bjt_transport(comp, Is, vf, vr, be, bc, lim);
             double br = (comp->props.bjt.br > 0 ? comp->props.bjt.br : 1) * gain;
             double ise = ideal ? 0 : comp->props.bjt.ise * leak, isc = ideal ? 0 : comp->props.bjt.isc * leak_c;
@@ -6615,7 +6636,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                         by_bc = span * t.dbc;
                     }
                 }
-                rb = fmax(rb, 1e-6);
+                rb = larger(rb, 1e-6);
                 comp->props.bjt.op_rb = rb;
                 STAMP_CONDUCTANCE(pin_b, n[0], 1.0 / rb);
                 if (prev_solution && (by_be != 0 || by_bc != 0)) {
@@ -6729,8 +6750,8 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                         warm_junction(g_environment.temperature + 273.15, tnom, mje, &cje, &vje);
                         warm_junction(g_environment.temperature + 273.15, tnom, mjc, &cjc, &vjc);
                     }
-                    stamp_depletion(comp, A, b, 0, nbe, dt, sign, fmin(Vbe, Vbe_raw), cje, vje, mje);
-                    stamp_depletion(comp, A, b, 1, nbc, dt, sign, fmin(Vbc, Vbc_raw), cjc, vjc, mjc);
+                    stamp_depletion(comp, A, b, 0, nbe, dt, sign, smaller(Vbe, Vbe_raw), cje, vje, mje);
+                    stamp_depletion(comp, A, b, 1, nbc, dt, sign, smaller(Vbc, Vbc_raw), cjc, vjc, mjc);
                 }
             }
             break;
@@ -6756,7 +6777,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             // Temperature effects (non-ideal mode)
             // Reference temperature is 25°C (298.15K)
             if (!ideal) {
-                double T = fmax(1, mos_temperature(comp) + 273.15);
+                double T = larger(1, mos_temperature(comp) + 273.15);
                 double T0 = comp->props.mosfet.tnom > 0 ? comp->props.mosfet.tnom : 298.15;  // Reference temp (25°C) in Kelvin
                 double dT_C = T - T0;
 
@@ -6835,8 +6856,8 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             double open = 1;             // How fast the channel follows the gate, below 1 where it fades out
             if (!ideal && comp->props.mosfet.soft > 0) {
                 double fade = comp->props.mosfet.soft, x = Vov / fade;
-                open = 1 / (1 + exp(-fmax(x, -200)));
-                Vov = x > 40 ? Vov : fade * log1p(exp(fmax(x, -200)));
+                open = 1 / (1 + exp(-larger(x, -200)));
+                Vov = x > 40 ? Vov : fade * log1p(exp(larger(x, -200)));
             }
             double wide = !ideal && comp->props.mosfet.mtriode > 0 ? comp->props.mosfet.mtriode : 1;
             double tired = ideal || Vov <= 0 ? 0 : comp->props.mosfet.theta / (1 + comp->props.mosfet.theta * Vov);
@@ -6901,7 +6922,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             Gm = MAX(Gm, 0);
 
             // Cache the operating point for the properties panel (Vov <= 0 cutoff, Vds < Vov triode)
-            double limit = vsat * (1 + comp->props.mosfet.theta * fmax(0, Vov));
+            double limit = vsat * (1 + comp->props.mosfet.theta * larger(0, Vov));
             double pinched = !level3 ? Vov : vsat > 0 ? Vov / fall + limit - hypot(Vov / fall, limit) : Vov / fall;
             comp->props.mosfet.op_region = Vov <= 0 || open < .5 ? 0 : (wide * Vds < pinched ? 1 : 2);
             comp->props.mosfet.op_vov = Vov;
@@ -7452,8 +7473,8 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             // Three voltage sources A, B, C referenced to N, each with its own current variable
             // (voltage_var_idx + k) and a small series R (+ optional L, backward Euler) per phase.
             double w = 2.0 * M_PI * comp->props.source_3ph.frequency;
-            double Rs = fmax(comp->props.source_3ph.r_series, 1e-6);
-            double Ls = fmax(comp->props.source_3ph.l_series, 0.0);
+            double Rs = larger(comp->props.source_3ph.r_series, 1e-6);
+            double Ls = larger(comp->props.source_3ph.l_series, 0.0);
             Vector *mem = g_stamp_prev_step ? g_stamp_prev_step : prev_solution;
             for (int k = 0; k < 3; k++) {
                 int idx = num_nodes + comp->voltage_var_idx + k;
@@ -7560,7 +7581,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
         case COMP_SPARK_GAP: {
             // Hysteretic arc: open (1 pS) until breakdown, then r_on. The state is only
             // switched between accepted steps so Newton always sees a fixed conductance.
-            double G = comp->props.spark_gap.conducting ? 1.0 / fmax(comp->props.spark_gap.r_on, 1e-3) : 1e-12;
+            double G = comp->props.spark_gap.conducting ? 1.0 / larger(comp->props.spark_gap.r_on, 1e-3) : 1e-12;
             STAMP_CONDUCTANCE(n[0], n[1], G);
             break;
         }
