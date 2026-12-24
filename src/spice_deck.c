@@ -42,6 +42,7 @@ typedef struct Param {
     double value;
     enum { PARAM_TEXT, PARAM_BUSY, PARAM_KNOWN } state;
     bool used;
+    bool warm;                  /* its text leans on the temperature, so its value is the one at the nominal one */
 } Param;
 
 typedef struct Func {
@@ -109,6 +110,8 @@ typedef struct {
     const char *look[MAX_PROBES];
     int looks;
     double celsius, nominal, span, step;
+    int fixed;                  /* a value that has to be a number is being worked out */
+    int warmed;                 /* how often such a value took the temperature, to tell which parameters lean on it */
     bool uic, failed;
     SpiceKind to;               /* for another simulator */
     Param *sets;                /* what the user wants parameters of the file to be */
@@ -290,8 +293,9 @@ static Param *given(Param *list, const char *name) {
     return NULL;
 }
 
-/* A block sees its own parameters, then those around its definition, then those where it is used. */
-static bool param(Deck *d, const Env *e, const char *name, double *value) {
+/* A block sees its own parameters, then those around its definition, then those where it is used. `where` gets
+   the block the parameter was found in. */
+static Param *param_in(Deck *d, const Env *e, const char *name, const Env **where) {
     bool circle = false;
     for (int around = 0; around < 2; around++)
         for (const Env *at = e; at; at = around ? at->caller : at->home) {
@@ -302,15 +306,23 @@ static bool param(Deck *d, const Env *e, const char *name, double *value) {
             if (p->state == PARAM_TEXT) {
                 p->state = PARAM_BUSY;
                 char why[120] = "";
+                int before = d->warmed;
                 bool ok = worth_or(d, at, p->text, &p->value, why, sizeof why);
                 p->state = ok ? PARAM_KNOWN : PARAM_TEXT;
-                if (!ok) { leave(d, "%s: %s", p->name, why); return false; }
-            }
-            *value = p->value;
-            return true;
+                p->warm = ok && d->warmed != before;
+                if (!ok) { leave(d, "%s: %s", p->name, why); return NULL; }
+            } else if (p->warm) d->warmed++;        /* what is worked out from it leans on the temperature too */
+            if (where) *where = at;
+            return p;
         }
     if (circle) leave(d, "%s, which is defined by itself", name);
-    return false;
+    return NULL;
+}
+
+static bool param(Deck *d, const Env *e, const char *name, double *value) {
+    const Param *p = param_in(d, e, name, NULL);
+    if (p) *value = p->value;
+    return p != NULL;
 }
 
 static const Func *function(const Env *e, const char *name) {
@@ -367,16 +379,40 @@ static void rewrite(Deck *d, const Env *e, const char *s, Writer *w, const Func 
         const char *open = s;
         while (isspace((unsigned char)*open)) open++;
         if (*open != '(') {
-            double v;
+            Param *p;
+            const Env *home = e;
             int k = 0;
             while (of && k < of->args && !same(of->arg[k], name)) k++;
             if (of && k < of->args) { write_text(w, "(", 1); write_word(w, arg[k]); write_text(w, ")", 1); }
+            /* Where only a number will do, the temperature is the nominal one and not the one the file runs at:
+               makers' files count on a gain, a resistance or a .model parameter being worked out once, before
+               any temperature is set. */
+            else if (d->fixed && (same(name, "temp") || same(name, "temper"))) {
+                write_word(w, deck_text(d, "(%s)", digits(d, d->nominal)));
+                d->warmed++;
+            }
             else if (same(name, "time") || same(name, "temp") || same(name, "temper")) write_word(w, name[4] ? "temp" : name);
-            else if (param(d, e, name, &v)) {
-                if (v < 0) write_text(w, "(", 1);
-                write_word(w, digits(d, v));
-                if (v < 0) write_text(w, ")", 1);
-            } else write_word(w, name);
+            else if ((p = param_in(d, e, name, &home)) != NULL) {
+                if (p->warm && !d->fixed) {     /* in a formula it follows the temperature, so its text goes in */
+                    p->state = PARAM_BUSY;      /* in "a = a" the second one is the a of outside */
+                    write_text(w, "(", 1);
+                    rewrite(d, home, p->text, w, NULL, NULL, depth + 1);
+                    write_text(w, ")", 1);
+                    p->state = PARAM_KNOWN;
+                } else {
+                    if (p->value < 0) write_text(w, "(", 1);
+                    write_word(w, digits(d, p->value));
+                    if (p->value < 0) write_text(w, ")", 1);
+                }
+            }
+            /* Makers' files count on these two without defining them. VT follows the temperature in a formula,
+               and is the one at the nominal temperature in a number. */
+            else if (same(name, "vt")) {
+                write_word(w, d->fixed ? digits(d, 8.617333262e-5 * (d->nominal + 273.15)) : "(8.617333262e-5*(temp+273.15))");
+                d->warmed += d->fixed != 0;
+            }
+            else if (same(name, "gmin")) write_word(w, "1e-12");
+            else write_word(w, name);
             continue;
         }
         /* A call. Take its arguments apart at the commas that are not inside brackets. */
@@ -605,7 +641,9 @@ static bool worth_or(Deck *d, const Env *e, const char *text, double *value, cha
     size_t room = strlen(text) * 4 + 4 * FORMULA_TEXT;
     Writer w = {deck_new(d, room), 0, room, d};
     if (!w.text) return false;
+    d->fixed++;
     rewrite(d, e, text, &w, NULL, NULL, 0);
+    d->fixed--;
     return formula_constant(w.text, NULL, NULL, value, why, size);
 }
 
@@ -906,11 +944,21 @@ static void break_outs(Deck *d) {
     for (Model *m = at->models; m; m = m->next) m->kept = true;
 }
 
+/* An = by itself after the name of a part only separates: "R1 = a b 1k" is "R1 a b 1k". */
+static const char *name_alone(Deck *d, const char *s) {
+    const char *at = s + strcspn(s, " ");
+    while (*at == ' ') at++;
+    if (*at != '=' || (at[1] && at[1] != ' ')) return s;
+    char *copy = deck_copy(d, s, strlen(s));
+    if (copy) copy[at - s] = ' ';
+    return copy ? copy : s;
+}
+
 static void read_line(Deck *d, const char *s, const char *folder, Def **at, int depth) {
     if (*s == '.' && !(starts(s, ".ic") && isspace((unsigned char)s[3]))) { directive(d, s, folder, at, depth); return; }
     Line *l = deck_new(d, sizeof *l);
     if (!l) return;
-    l->text = s;
+    l->text = name_alone(d, s);
     if ((*at)->last) (*at)->last->next = l;
     else (*at)->first = l;
     (*at)->last = l;
@@ -940,9 +988,18 @@ static void read_text(Deck *d, const char *text, const char *folder, Def **at, i
         if (*line == '+' && held) {
             char *more = deck_new(d, strlen(held) + strlen(line) + 1);
             if (!more) return;
+            /* Between the brackets of a formula blanks do not count, so a name that a file cuts in two at the end
+               of a line is still one name. Two names side by side mean nothing in a formula. */
+            const char *rest = line + 1;
+            int open = 0;
+            for (const char *s = held; *s; s++) open += (*s == '{') - (*s == '}');
+            size_t n = strlen(held);
+            while (*rest == ' ') rest++;
+            bool one = open > 0 && n && (isalnum((unsigned char)held[n - 1]) || held[n - 1] == '_') &&
+                       (isalnum((unsigned char)*rest) || *rest == '_');
             strcpy(more, held);
-            strcat(more, " ");
-            strcat(more, line + 1);
+            if (!one) strcat(more, " ");
+            strcat(more, one ? rest : line + 1);
             held = more;
             continue;
         }
@@ -1799,7 +1856,7 @@ static const char *polynomial(const Row *r, char **x, int inputs, int from) {
     size_t room = 4 * FORMULA_TEXT;
     Writer w = {deck_new(r->d, room), 0, room, r->d};
     if (!w.text) return NULL;
-    int count = 0, pick[8] = {0}, degree = 0;
+    int count = 0, pick[20] = {0}, degree = 0;
     for (int k = from; k < r->n && !(k + 1 < r->n && !strcmp(r->w[k + 1], "=")); k++) count++;
     write_word(&w, "0");
     for (int k = 0; k < count; k++) {
@@ -1814,7 +1871,7 @@ static const char *polynomial(const Row *r, char **x, int inputs, int from) {
         int j = degree - 1;
         while (j >= 0 && pick[j] == inputs - 1) j--;
         if (j < 0) {
-            if (++degree > 8) return NULL;
+            if (++degree > 20) return NULL;
             for (j = 0; j < degree; j++) pick[j] = 0;
         } else for (int up = ++pick[j]; ++j < degree; ) pick[j] = up;
     }

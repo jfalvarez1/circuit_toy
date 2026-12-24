@@ -1595,6 +1595,44 @@ def analysis_tests(exe, path):
         check("a formula too long for one part, " + name, near(run(text, "solve"), "o", want))
     poly = "* poly\nV1 a 0 1\nV2 b 0 2\nE1 o 0 POLY(2) a 0 b 0 1 2 3 4 5 6\nR1 o 0 1k\n.end\n"
     check("a POLY source of two voltages", near(run(poly, "solve"), "o", 47))
+    # 1.5 A through V1: 1.5 + 0.1 * 1.5^4 + 0.01 * 1.5^10
+    tenth = "* tenth\nV1 a 0 0\nI1 0 a 1.5\nH1 o 0 POLY(1) V1 0 1 0 0 1e-1 0 0 0 0 0 1e-2\nR1 o 0 1k\n.end\n"
+    check("a POLY source to the tenth power", near(run(tenth, "solve"), "o", 1.5 + .1*1.5**4 + .01*1.5**10))
+    # What makers' files lean on: an = that only separates, a VT and a GMIN that nobody defines, and a
+    # name cut in two by the end of a line inside a formula.
+    equals = "* equals\n.param RQ=2\nVS s 0 6\nRQ = s m {RQ}\nRM m 0 1\n.end\n"
+    check("an = after the name of a part only separates", near(run(equals, "solve"), "m", 2))
+    kt = 8.617333262e-5*300.15
+    emission = .3/(kt*math.log(1 + 5e-3/1e-12))
+    thermal = run("* vt\n.param isp=1e-12\n.param np={0.3/(VT*LOG(1+5m/isp))}\n.model dz D(IS={isp} N={np})\n"
+                  "I1 0 a 1m\nD1 a 0 dz\nE5 b 0 VALUE={VT*1000}\nR5 b 0 1\nV3 c 0 {GMIN*1e12}\nR3 c 0 1\n.end\n", "solve")
+    check("VT is the thermal voltage and GMIN 1 pS where a file does not say",
+          near(thermal, "a", emission*kt*math.log(1 + 1e9), 2e-6) and near(thermal, "b", 1000*kt) and near(thermal, "c", 1))
+    own = run("* own\n.param VT=.7\nV1 a 0 {VT}\nR1 a 0 1k\nE2 b 0 VALUE={2*VT}\nR2 b 0 1k\n.end\n", "solve")
+    check("a VT of the file's own counts before that", near(own, "a", .7) and near(own, "b", 1.4))
+    split = "* split\nV1 n1 0 2\nE1 n2 0 VALUE = { V(n1,0) * 3 + V(n\n+ 1,0) }\nR2 n2 0 1\n.end\n"
+    check("a name cut in two by the end of a line in a formula", near(run(split, "solve"), "n2", 8))
+    apart = "* apart\nV1 a 0 2\nR1 a b\n+ 1k\nR2 b 0 1k\n.end\n"
+    check("the end of a line outside a formula still separates", near(run(apart, "solve"), "b", 1))
+    # A gain has to be a number, and is worked out once at the nominal temperature: 2 (1 + 0.01 (T - 25)) is 2.04
+    # at 27 C and 2.3 at 40 C whatever the file runs at. In a formula TEMP is the 77 C of the run: 3.04.
+    gain = ("* gain\n.temp 77\n.PARAM k = {2*(1+0.01*(TEMP-25))}\nV1 a 0 1\nE1 b 0 VALUE={V(a)*k}\nR1 b 0 1\n"
+            "E2 c 0 a 0 {k}\nR2 c 0 1\n.end\n")
+    cold, warm = run(gain, "solve"), run(gain.replace(".temp 77", ".options tnom=40\n.temp 77"), "solve")
+    check("TEMP in a value that has to be a number is the nominal temperature",
+          near(cold, "c", 2.04) and near(warm, "c", 2.3) and near(cold, "b", 3.04) and near(warm, "b", 3.04))
+    # The same for VT in a model card: an emission of 0.3 / (VT ln(1 + 5 mA / 1 pA)) is 0.4978 with VT at the nominal
+    # 40 C. A formula has the VT of the 77 C the file runs at, 30.1736 mV.
+    card = ("* card\n.options tnom=40\n.temp 77\n.param isp=1e-12\n.param np={0.3/(VT*LOG(1+5m/isp))}\n"
+            ".model dv D(IS={isp} N={np} XTI=0)\nI1 0 n 1m\nD1 n 0 dv\nR1 n 0 1k\nE4 f 0 VALUE={VT*1000}\nR4 f 0 1\n.end\n")
+    hot, base = 350.15, 313.15
+    slope = .3/(8.617333262e-5*base*math.log(1 + 5e-3/1e-12))*8.617333262e-5*hot
+    sat = 1e-12*math.exp((hot/base - 1)*1.11/slope)
+    drop = .2
+    for _ in range(100):
+        drop -= (sat*(math.exp(drop/slope) - 1) + drop/1e3 - 1e-3)/(sat*math.exp(drop/slope)/slope + 1e-3)
+    check("VT in a model card is the one at the nominal temperature",
+          near(run(card, "solve"), "n", drop, 1e-4) and near(run(card, "solve"), "f", 8.617333262e-2*hot))
     points = " ".join(f"({x},{x*x})" for x in range(60))
     table = f"* table\nV1 a 0 10.5\nE1 o 0 TABLE {{V(a)}} = {points}\nR1 o 0 1k\n.end\n"
     check("a long TABLE is followed to its end", near(run(table, "solve"), "o", 110.5) and
