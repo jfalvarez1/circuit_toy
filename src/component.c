@@ -4561,8 +4561,13 @@ static double switch_level(const Component *c, const double *v) {
     }
 }
 
+/* The volts at the pins a part has, and 0 at those it has not as far as PIN_VOLTS_AT_LEAST. A reader takes a pin by
+   its number whether the part has it or not, and the highest number any of them takes is 6. Past that and past the
+   part's own pins nothing is written. */
+enum { PIN_VOLTS_AT_LEAST = 16 };
 static void pin_volts(const Component *c, const Vector *x, const int *map, double v[MAX_TERMINALS]) {
-    for (int k = 0; k < MAX_TERMINALS; k++) {
+    const int pins = c->num_terminals > PIN_VOLTS_AT_LEAST ? c->num_terminals : PIN_VOLTS_AT_LEAST;
+    for (int k = 0; k < pins && k < MAX_TERMINALS; k++) {
         int node = k < c->num_terminals ? c->node_ids[k] : 0;
         if (map && node > 0) node = map[node];
         v[k] = x && node > 0 ? vector_get(x, node - 1) : 0;
@@ -4632,6 +4637,36 @@ void component_switch_move(Component *c, SwitchMove move) {
    already. */
 static double crossing_at(double a, double b) {
     return (a >= 0) == (b >= 0) ? 0 : a / (a - b);
+}
+
+/* The leak to ground at every pin of a logic cell but its output */
+#define CELL_PIN_LEAK 1e-12
+
+/* Must say what the stamp of a logic cell says while stepping. */
+bool component_cell_among(const Component *c, const int *map, int rows, double *diag, int *out) {
+    if (c->type != COMP_LOGIC_CELL || c->props.logic_cell.volts_out) return false;
+    int last = c->num_terminals - 1, row[MAX_TERMINALS];
+    if (last < 0 || last >= MAX_TERMINALS) return false;
+    for (int k = 0; k <= last; k++) {
+        row[k] = c->node_ids[k] > 0 ? map[c->node_ids[k]] : 0;
+        if (row[k] > rows) return false;
+    }
+    for (int k = 0; k < last; k++)
+        if (row[k] > 0) diag[row[k] - 1] += CELL_PIN_LEAK;
+    if (row[last] > 0) diag[row[last] - 1] += CELL_DRIVE;
+    *out = row[last];
+    return true;
+}
+
+/* Whether such a cell crosses or switches comes from reading these pins and from nothing else. */
+int component_cell_reads(const Component *c, const int *map, int *rows) {
+    if (c->type != COMP_LOGIC_CELL || c->props.logic_cell.volts_in) return 0;
+    int inputs = logic_inputs(c);
+    for (int bit = 0; bit < inputs; bit++) {
+        int node = 2 + bit < c->num_terminals ? c->node_ids[2 + bit] : 0;
+        rows[bit] = node > 0 ? map[node] : 0;
+    }
+    return inputs;
 }
 
 int component_switch_crossings(Component *c, const Vector *from, const Vector *to, const int *map, double *first) {
@@ -8462,12 +8497,13 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             bool one = g_stamp_prev_step ? (g_stamp_read_only ? comp->switched_solve : comp->switched)
                                          : logic_cell_out(comp, logic_held(comp, prev_solution, n));
             int out = comp->num_terminals - 1;
-            for (int k = 0; k < out; k++) STAMP_CONDUCTANCE(n[k], 0, 1e-12);
+            for (int k = 0; k < out; k++) STAMP_CONDUCTANCE(n[k], 0, CELL_PIN_LEAK);
             if (!comp->props.logic_cell.volts_out) {
-                /* Among cells: 0 V or 1 V behind an ohm */
+                /* Among cells: 0 V or 1 V behind an ohm. While stepping the solver adds this for all such
+                   cells at once, from what component_cell_among says. */
                 if (n[out] > 0) {
-                    matrix_add(A, n[out]-1, n[out]-1, 1);
-                    if (one) vector_add(b, n[out]-1, 1);
+                    matrix_add(A, n[out]-1, n[out]-1, CELL_DRIVE);
+                    if (one) vector_add(b, n[out]-1, CELL_DRIVE);
                 }
             } else {
                 /* On a net of volts: a resistance to ground and one to the supply, a pair for each state */

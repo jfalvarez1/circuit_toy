@@ -209,6 +209,22 @@ typedef struct Simulation {
        the block a part is in, or NULL, and `face` the part of the sheet that shows it. */
     struct { Component *part, *block, *face; int role; } *parts;     /* role: see component_role */
     int num_parts, parts_size;
+    /* Logic cells that only other cells read and drive: see "cells among cells" in simulation.c. */
+    struct {
+        int *reads;                 /* LOGIC_CELL_INPUTS a part: the matrix rows a cell reads, 0 for ground */
+        int *out;                   /* a part: the row of a summed cell's output, 0 for ground; -1 if not summed */
+        unsigned char *inputs;      /* a part: how many rows a cell that reads only cells reads; 0 for another */
+        unsigned char *mark;        /* a part, for the step that is being taken: CELL_SETTLED, CELL_WOKEN */
+        double *diag, *rhs;         /* a matrix row: what the summed cells add to the diagonal and to the right */
+        int parts, rows;            /* the room there is */
+        int summed;                 /* how many cells are summed */
+        const Vector *from;         /* the answer the step began with */
+        bool any;                   /* there is a cell on the sheet */
+        bool listed;                /* all but `mark`, `rhs` and `from` are of the parts as listed now */
+        bool on;                    /* `mark` and `from` are of this step */
+    } cells;
+    bool plain_cells;                       /* for tests: every cell is stamped and asked like any other part */
+    unsigned long cells_summed, cells_passed;       /* stamps and questions that were saved */
 } Simulation;
 
 // Create/destroy simulation

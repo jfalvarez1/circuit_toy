@@ -226,7 +226,7 @@ Manufacturers publish parts as SPICE subcircuits. Click **SPICE** on the toolbar
 Each `.SUBCKT` appears under **My Circuits** in the **Circuits** tab as a block you can place. Everything listed under [SPICE files](#spice-files) can be inside it: transistors, op-amp and converter models, formulas, `.param`, and files it includes. The block is solved as the parts inside it, so it gives the same result as the same lines in a netlist. Double-click a placed block to see them.
 
 - A file with more than eight subcircuits usually brings its own helpers. You then get the one named like the file, or if there is none, those that no other subcircuit uses.
-- A block has up to 40 pins. My Circuits holds 128 blocks.
+- A block has up to 128 pins and 8,192 parts inside. My Circuits holds 128 blocks.
 - Saving a circuit saves the blocks in it. Whoever opens the file does not need the vendor's.
 - The parameters of a block keep the values the file gives them.
 - The import message names every line that was left out. Without those lines the block is not the vendor's model, so read it before trusting the block.

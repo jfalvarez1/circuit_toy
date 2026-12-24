@@ -43,7 +43,7 @@ double logic_level(const Component *c, const double *v, int bit) {
     if (c->type == COMP_LOGIC_CELL) {
         /* A net shared only with other cells carries 0 V or 1 V. On a net of volts an input reads 0 below
            one level and 1 above another, and keeps the reading it had while it is between them. */
-        if (!(c->props.logic_cell.volts_in >> bit & 1)) return v[2 + bit] - .5;
+        if (!(c->props.logic_cell.volts_in >> bit & 1)) return v[2 + bit] - LOGIC_CELL_LEVEL;
         bool one = c->logic.in >> bit & 1;
         return v[2 + bit] - v[1] - (one ? c->props.logic_cell.v_low : c->props.logic_cell.v_high);
     }

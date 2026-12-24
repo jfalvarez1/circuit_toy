@@ -776,17 +776,39 @@ static const char *folder_of(Deck *d, const char *folder, const char *name) {
     return whole || !folder ? own : deck_text(d, "%s/%s", folder, own);
 }
 
-/* Takes the comment off the end of a line and turns the micro sign into u. */
+/* How many more bytes the letter that starts here has as UTF-8, if all of them are there; else 0 */
+static int utf8_more(const unsigned char *s) {
+    int more = *s >= 0xC2 && *s < 0xE0 ? 1 : *s >= 0xE0 && *s < 0xF0 ? 2 : *s >= 0xF0 && *s < 0xF5 ? 3 : 0;
+    for (int k = 1; k <= more; k++) if (s[k] < 0x80 || s[k] >= 0xC0) return 0;
+    return more;
+}
+
+/* Takes the comment off the end of a line, and turns the micro sign into u and a space that does not break into a
+   space. Files that went through a word processor have such spaces between their words: the byte A0, or C2 A0 as
+   UTF-8, or C3 82 C2 A0 where a UTF-8 file was read as Latin-1 and written as UTF-8 again. A0 is also a later byte
+   of other letters as UTF-8, and those stay whole. */
 static void clean(char *s) {
     char *to = s;
     bool quoted = false;
     for (char *from = s; *from; from++) {
         unsigned char c = (unsigned char)*from;
+        const unsigned char *next = (const unsigned char *)from + 1;
         if (c == '"') quoted = !quoted;
         if (!quoted && (c == ';' || (c == '$' && from > s && from[-1] == ' ' && (from[1] == ' ' || !from[1])))) break;
         if (c == 0xB5) c = 'u';
         else if (c == 0x1A) c = ' ';                /* how DOS ended a text file */
         else if ((c == 0xC2 && (unsigned char)from[1] == 0xB5) || (c == 0xCE && (unsigned char)from[1] == 0xBC)) c = 'u', from++;
+        else if (c == 0xC3 && next[0] == 0x82 && next[1] == 0xC2 && next[2] == 0xA0) c = ' ', from += 3;
+        else if (c == 0xC2 && next[0] == 0xA0) c = ' ', from++;
+        else if (c == 0xA0) c = ' ';
+        else {
+            int more = utf8_more((const unsigned char *)from);
+            if (more) {                             /* a letter of several bytes, kept whole */
+                memmove(to, from, (size_t)more + 1);
+                to += more + 1, from += more;
+                continue;
+            }
+        }
         *to++ = isspace(c) ? ' ' : (char)c;
     }
     while (to > s && to[-1] == ' ') to--;

@@ -7457,6 +7457,52 @@ static unsigned long sampled_steps(const char *text, int parts, double dt, int s
     return all;
 }
 
+/* A netlist run twice, sample by sample, the second time with every logic cell stamped and asked like any other
+   part. How far the two answers are ever apart, as a share of the larger of the two and of 1. -1 if one does not
+   place or run, if the two take different steps, or if the second took a shortcut after all. With `drop`, the
+   first cell whose output is among cells is taken off the sheet half-way, and both start again from there. */
+static double cells_apart(const char *text, int parts, double dt, int samples, bool drop, unsigned long *summed,
+                          unsigned long *passed) {
+    Circuit *c[2] = {circuit_create(), circuit_create()};
+    Simulation *sim[2] = {NULL, NULL};
+    char err[160] = "";
+    double apart = 0;
+    bool ran = c[0] && c[1];
+    for (int k = 0; ran && k < 2; k++) {
+        ran = netlist_build(c[k], text, err, sizeof err) == parts && (sim[k] = simulation_create(c[k])) != NULL;
+        if (ran) sim[k]->plain_cells = k == 1;
+        ran = ran && simulation_dc_analysis(sim[k]);
+        if (ran) simulation_set_time_step(sim[k], dt);
+    }
+    for (int n = 1; ran && n <= samples; n++) {
+        for (int k = 0; ran && drop && n == samples / 2 + 1 && k < 2; k++) {
+            const Component *cell = NULL;
+            for (int i = 0; !cell && i < c[k]->num_components; i++) {
+                const Component *p = c[k]->components[i];
+                if (p->type == COMP_LOGIC_CELL && !p->props.logic_cell.volts_out) cell = p;
+            }
+            ran = cell != NULL;
+            if (ran) circuit_remove_component(c[k], cell->id);
+            ran = ran && simulation_dc_analysis(sim[k]);
+        }
+        for (int k = 0; ran && k < 2; k++)
+            while (sim[k]->time < n * dt && (ran = simulation_step_toward(sim[k], n * dt))) { }
+        ran = ran && sim[0]->integration_steps == sim[1]->integration_steps && sim[0]->time == sim[1]->time &&
+              sim[0]->solution->size == sim[1]->solution->size;
+        for (int row = 0; ran && row < (int)sim[0]->solution->size; row++) {
+            double a = sim[0]->solution->data[row], b = sim[1]->solution->data[row];
+            apart = fmax(apart, fabs(a - b) / fmax(1, fmax(fabs(a), fabs(b))));
+        }
+    }
+    if (ran && (sim[1]->cells_summed || sim[1]->cells_passed)) ran = false;
+    if (ran) *summed = sim[0]->cells_summed, *passed = sim[0]->cells_passed;
+    for (int k = 0; k < 2; k++) {
+        if (sim[k]) simulation_free(sim[k]);
+        if (c[k]) circuit_free(c[k]);
+    }
+    return ran ? apart : -1;
+}
+
 static int netlist_test(void) {
     int fails = 0, total = 0;
     printf("netlist-test: circuits written as text, placed, solved and checked\n\n");
@@ -7470,6 +7516,15 @@ static int netlist_test(void) {
           "RF vm out 3k\n",
           "out", 4.0, 0.02,
           "gain 1 + RF/R1 = 4, and the op-amp is a VCVS - the element the course uses for all 48 of them" },
+
+        { "plates without charge, on the last net",
+          ".option neutral_plates\n"
+          "V1 ref 0 DC 3\n"
+          "C1 ref top 2p\n"
+          "C2 top 0 1p\n",
+          "top", 2.0, 0.001,
+          "two capacitors that start without charge divide by their sizes, 3 V x 2p / (2p + 1p), and the net between "
+          "them is the last one the matrix has" },
 
         { "divider, named nets only",
           "V1 in 0 DC 10\n"
@@ -8850,6 +8905,70 @@ static int netlist_test(void) {
             if (!ok) fails++;
             printf("%s netlist PWL, a round that starts again has the level it goes on with: %g V at 100 ns and %g V at 200 ns\n",
                    ok ? " OK " : "FAIL", seen[0], seen[1]);
+        }
+
+        /* A cell that only reads and drives other cells is not stamped by itself, and is not asked whether it
+           switches while its inputs stand as they stood. Every answer has to stay as it was: with two gates that
+           hold each other with no delay, with a pulse shorter than the delay of what reads it, with a ring that
+           has no operating point, and with a ring without delays, whose gates chase each other as long as it runs
+           and are never all settled when a step begins. */
+        static const struct { const char *what, *text; int parts; } among[] = {
+            {"a latch set and reset by pulses, and a pulse too short to pass",
+             "U1 STIM(1,1) $G_DPWR $G_DGND clk IO_STM 0 0 +0n 1 REPEAT FOREVER +50n 0 +50n 1 ENDREPEAT\n"
+             "U2 INV $G_DPWR $G_DGND clk nclk T1 IO_STD\nU3 BUF $G_DPWR $G_DGND clk clkd T2 IO_STD\n"
+             "U4 NAND(2) $G_DPWR $G_DGND clk nclk sb T0 IO_STD\nU5 NAND(2) $G_DPWR $G_DGND nclk clkd rb T0 IO_STD\n"
+             "U6 NAND(2) $G_DPWR $G_DGND sb qn q T0 IO_STD\nU7 NAND(2) $G_DPWR $G_DGND rb q qn T0 IO_STD\n"
+             "U8 INV $G_DPWR $G_DGND sb sbn T0 IO_STD\nU9 BUF $G_DPWR $G_DGND sbn g T3 IO_STD\n"
+             "U10 BUF $G_DPWR $G_DGND q y T1 IO_STD\nU11 BUF $G_DPWR $G_DGND g yg T1 IO_STD\n"
+             "R1 y 0 10k\nR2 yg 0 10k\n.model T0 UGATE\n.model T1 UGATE(TPLHTY=10n TPHLTY=10n)\n"
+             ".model T2 UGATE(TPLHTY=20n TPHLTY=20n)\n.model T3 UGATE(TPLHTY=15n TPHLTY=15n)\n", 16},
+            {"a ring of three inverters with delays",
+             "U1 INV $G_DPWR $G_DGND a b T1 IO_STD\nU2 INV $G_DPWR $G_DGND b c T1 IO_STD\n"
+             "U3 INV $G_DPWR $G_DGND c a T1 IO_STD\nU4 BUF $G_DPWR $G_DGND a y T1 IO_STD\nR1 y 0 10k\n"
+             ".model T1 UGATE(TPLHTY=10n TPHLTY=10n)\n", 8},
+            {"a ring of three inverters with none",
+             "U1 INV $G_DPWR $G_DGND a b T0 IO_STD\nU2 INV $G_DPWR $G_DGND b c T0 IO_STD\n"
+             "U3 INV $G_DPWR $G_DGND c a T0 IO_STD\nU4 BUF $G_DPWR $G_DGND a y T1 IO_STD\nR1 y 0 10k\n"
+             ".model T0 UGATE\n.model T1 UGATE(TPLHTY=10n TPHLTY=10n)\n", 8},
+        };
+        for (size_t k = 0; k <= sizeof among / sizeof *among; k++) {
+            /* Once more for the first: what is kept about the cells is of the sheet as it is, not as it was. */
+            bool drop = k == sizeof among / sizeof *among;
+            size_t at = drop ? 0 : k;
+            unsigned long summed = 0, passed = 0;
+            double apart = cells_apart(among[at].text, among[at].parts, 1e-9, 1000, drop, &summed, &passed);
+            bool ok = apart >= 0 && apart <= 1e-13 && summed > 0 && passed > 0;
+            total++;
+            if (!ok) fails++;
+            printf("%s netlist logic cell, cells among cells are summed and left asleep and nothing changes, %s%s: "
+                   "%.3g apart, %lu stamps and %lu questions saved\n",
+                   ok ? " OK " : "FAIL", among[at].what, drop ? ", with a cell taken off the sheet half-way" : "",
+                   apart, summed, passed);
+        }
+
+        /* What holds a net at the value it starts from carries a current while the operating point is found, and none
+           once time runs: the currents at a part's pins are cleared before each step's are worked out. */
+        {
+            Circuit *c = circuit_create();
+            char err[160] = "";
+            int placed = c ? netlist_build(c, "V1 s 0 5\nR1 s a 1k\nC1 a 0 1u\n.ic a 2\n", err, sizeof err) : 0;
+            Simulation *sim = placed > 0 ? simulation_create(c) : NULL;
+            bool ran = sim && simulation_dc_analysis(sim);
+            Component *hold = NULL;
+            for (int i = 0; c && i < c->num_components; i++)
+                if (c->components[i]->type == COMP_LABEL && c->components[i]->props.text.starts) hold = c->components[i];
+            if (ran) simulation_compute_terminal_currents(sim);
+            double first = hold ? hold->terminal_current[0] : 0;
+            ran = ran && simulation_step(sim);
+            if (ran) simulation_compute_terminal_currents(sim);
+            double after = hold ? hold->terminal_current[0] : 1;
+            bool ok = ran && fabs(fabs(first) - 3e-3) < 1e-5 && after == 0;
+            total++;
+            if (!ok) fails++;
+            printf("%s netlist a net held at its start: the hold carries %.4g A at the operating point and %.4g A after a "
+                   "step %s\n", ok ? " OK " : "FAIL", first, after, err);
+            if (sim) simulation_free(sim);
+            if (c) circuit_free(c);
         }
 
         /* A line that cannot be a cell is left out and named, and the rest is placed. */
@@ -12407,8 +12526,9 @@ static int sub_test(void) {
         }
     }
     /* ---- a block with many pins among other parts: every pin has a voltage of its own ---- */
-    for (int k = 0; k < 3; k++) {
-        const int pins = k == 0 ? 12 : k == 1 ? 29 : 40;
+    static const int MANY[] = {12, 29, 40, 41, 128};
+    for (int k = 0; k < (int)(sizeof MANY / sizeof MANY[0]); k++) {
+        const int pins = MANY[k];
         static char model[4000], sheet[8000];
         char msg[300] = "", path[600], why[200] = "";
         const char *tmp = getenv("TEMP");
@@ -12459,7 +12579,7 @@ static int sub_test(void) {
         for (int pins = 2; pins <= MAX_SUBCIRCUIT_PINS; pins++)
             for (int at = 0; at < 9; at++) {
                 static const char *const word[] = {"VCC", "GND", "IN", "OUT", "EN", "AGND", "VDD", "SW", "PGND"};
-                char model[1000], sheet[2000], msg[300];
+                char model[4000], sheet[4000], msg[300];
                 size_t m = (size_t)snprintf(model, sizeof model, ".SUBCKT BOX"), n = 0;
                 /* Names of up to 15 letters, for blocks of all widths */
                 for (int i = 0; i < pins; i++)
@@ -12482,7 +12602,7 @@ static int sub_test(void) {
             }
         total++; fails += touching > 0;
         printf("%s sub  blocks of 2 to %d pins stand clear of other parts", touching ? "FAIL" : " OK ", MAX_SUBCIRCUIT_PINS);
-        if (touching) printf(": %d of 351 sheets do not, the first with %d pins", touching, first);
+        if (touching) printf(": %d of %d sheets do not, the first with %d pins", touching, 9 * (MAX_SUBCIRCUIT_PINS - 1), first);
         printf("\n");
     }
     /* ---- blocks that cannot be solved say why ---- */
@@ -12638,21 +12758,90 @@ static int spice_test(void) {
 
     g_subcircuit_library.count = 0; g_subcircuit_library.next_id = 0;
     char msg[256] = "";
-    /* 17 blocks of 17 blocks of 17 resistors are too many for one circuit. The block after them still comes in. */
-    char *huge = malloc(65536);
-    size_t size = (size_t)snprintf(huge, 65536, ".subckt huge a b\n");
-    for (int i = 0; i < 17; i++) size += (size_t)snprintf(huge + size, 65536 - size, "X%d a b tens\n", i);
-    size += (size_t)snprintf(huge + size, 65536 - size, ".subckt tens a b\n");
-    for (int i = 0; i < 17; i++) size += (size_t)snprintf(huge + size, 65536 - size, "X%d a b ones\n", i);
-    size += (size_t)snprintf(huge + size, 65536 - size, ".ends\n.subckt ones a b\n");
-    for (int i = 0; i < 17; i++) size += (size_t)snprintf(huge + size, 65536 - size, "R%d a b 1k\n", i);
-    snprintf(huge + size, 65536 - size, ".ends\n.ends\n.subckt small a b\nR1 a b 1k\n.ends\n");
-    int came = spice_import_text(huge, msg, sizeof msg);
-    free(huge);
-    bool right = came == 1 && !strcmp(g_subcircuit_library.defs[0].name, "small") && strstr(msg, "parts there is room for");
-    total++; fails += !right;
-    printf("%s a block with too many parts: %d came in, %s\n", right ? " OK " : "FAIL", came, msg);
+    /* Blocks of blocks of resistors, `wide` of each to a block. 21 x 21 x 21 are too many for one circuit, and the
+       block after them still comes in. 17 x 17 x 17 are 4,913 resistors of 1 kohm side by side, and they fit. */
+    size_t size = 0;
+    int came = 0;
+    bool right = false;
+    for (int wide = 21; wide >= 17; wide -= 4) {
+        char *huge = malloc(65536);
+        size = (size_t)snprintf(huge, 65536, ".subckt huge a b\n");
+        for (int i = 0; i < wide; i++) size += (size_t)snprintf(huge + size, 65536 - size, "X%d a b tens\n", i);
+        size += (size_t)snprintf(huge + size, 65536 - size, ".subckt tens a b\n");
+        for (int i = 0; i < wide; i++) size += (size_t)snprintf(huge + size, 65536 - size, "X%d a b ones\n", i);
+        size += (size_t)snprintf(huge + size, 65536 - size, ".ends\n.subckt ones a b\n");
+        for (int i = 0; i < wide; i++) size += (size_t)snprintf(huge + size, 65536 - size, "R%d a b 1k\n", i);
+        snprintf(huge + size, 65536 - size, ".ends\n.ends\n.subckt small a b\nR1 a b 1k\n.ends\n");
+        g_subcircuit_library.count = 0; g_subcircuit_library.next_id = 0;
+        msg[0] = 0;
+        came = spice_import_text(huge, msg, sizeof msg);
+        free(huge);
+        if (wide == 21) {
+            right = came == 1 && !strcmp(g_subcircuit_library.defs[0].name, "small") && strstr(msg, "parts there is room for");
+            total++; fails += !right;
+            printf("%s a block with too many parts: %d came in, %s\n", right ? " OK " : "FAIL", came, msg);
+            continue;
+        }
+        Circuit *c = circuit_create();
+        char said[200] = "";
+        int placed = came == 2 ? netlist_build(c, "V1 s 0 10\nR1 s m 1\nX1 m 0 huge\n", said, sizeof said) : 0;
+        Simulation *sim = simulation_create(c);
+        bool ran = placed == 4 && simulation_dc_analysis(sim);          /* the three and the ground */
+        double beside = 1000.0 / (wide * wide * wide), want = 10 * beside / (1 + beside), got = ran ? net_volts(c, "m") : 0;
+        bool fits = ran && fabs(got - want) < 1e-6;
+        total++; fails += !fits;
+        printf("%s a block of %d parts comes in and carries what they carry: %.7f V for %.7f V%s%s%s%s\n",
+               fits ? " OK " : "FAIL", wide * wide * wide, got, want, msg[0] ? ", " : "", msg, said[0] ? ", " : "", said);
+        simulation_free(sim);
+        circuit_free(c);
+    }
     g_subcircuit_library.count = 0; g_subcircuit_library.next_id = 0;
+
+    /* A space that does not break, which files that went through a word processor have between their words: the
+       byte A0, C2 A0 as UTF-8, and C3 82 C2 A0 where a UTF-8 file was read as Latin-1 and written as UTF-8 again.
+       Each reads as a space, in a block and on the sheet. */
+    {
+        static const char *const gap[] = {" ", "\xA0", "\xC2\xA0", "\xC3\x82\xC2\xA0"};
+        static const char *const spelled[] = {"an ordinary space", "one byte", "two bytes", "four bytes"};
+        static const char plain[] = ".SUBCKT~GAP~A~B~PARAMS:~~R=3k\nR_R1~~~A~B~{R}~\n.ENDS\nV1~s~0~10\nR0~s~a~1k\nX1~a~0~GAP\n";
+        int parts = 0;
+        for (int k = 0; k < 4; k++) {
+            char text[600], said[200] = "";
+            size_t n = 0;
+            for (const char *s = plain; *s; s++) {
+                if (*s == '~') n += (size_t)snprintf(text + n, sizeof text - n, "%s", gap[k]);
+                else text[n++] = *s;
+            }
+            text[n] = 0;
+            g_subcircuit_library.count = 0; g_subcircuit_library.next_id = 0;
+            Circuit *c = circuit_create();
+            int placed = netlist_build(c, text, said, sizeof said);
+            Simulation *sim = simulation_create(c);
+            bool ran = placed > 0 && simulation_dc_analysis(sim);
+            double got = ran ? net_volts(c, "a") : 0;
+            if (!k) parts = placed;
+            bool ok = ran && placed == parts && fabs(got - 7.5) < 1e-6;     /* the leak of a node moves it by 1e-8 V */
+            total++; fails += !ok;
+            printf("%s a space that does not break, as %s: %d parts, %.6f V for 7.5 V %s\n", ok ? " OK " : "FAIL", spelled[k],
+                   placed, got, said);
+            simulation_free(sim);
+            circuit_free(c);
+        }
+        /* A0 is also a later byte of other letters as UTF-8, a with a grave accent (C3 A0) for one, and those stay
+           whole. An e with an acute accent as the one byte E9 does not start a letter of three bytes unless two more
+           of it follow, so the A0 after it is a space. */
+        char why[200] = "";
+        g_subcircuit_library.count = 0; g_subcircuit_library.next_id = 0;
+        int both = spice_import_text(".SUBCKT CAF\xC3\xA0 A B\nR1 A B 2k\n.ENDS\n.SUBCKT CAF\xE9\xA0" "A B\nR1 A B 2k\n.ENDS\n",
+                                     why, sizeof why);
+        const SubCircuitDef *d = g_subcircuit_library.defs;
+        bool whole = both == 2 && strstr(d[0].name, "\xC3\xA0") && d[0].num_pins == 2
+                     && strchr(d[1].name, '\xE9') && !strchr(d[1].name, '\xA0') && d[1].num_pins == 2;
+        total++; fails += !whole;
+        printf("%s a letter of several bytes stays whole beside such a space: %d blocks of %d and %d pins %s\n",
+               whole ? " OK " : "FAIL", both, both > 0 ? d[0].num_pins : 0, both > 1 ? d[1].num_pins : 0, why);
+        g_subcircuit_library.count = 0; g_subcircuit_library.next_id = 0;
+    }
 
     /* 70 things that no part here can do. A long message names them all, a short one says how many it leaves. */
     char *odd = malloc(65536), *said = malloc(65536);

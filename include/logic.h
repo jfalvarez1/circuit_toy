@@ -51,6 +51,8 @@ typedef enum {
 } LogicCellKind;
 
 #define LOGIC_CELL_INPUTS 8
+/* A net shared only by logic cells carries 0 V or 1 V. An input on it reads a 1 from this many volts up. */
+#define LOGIC_CELL_LEVEL .5
 
 const char *logic_cell_word(int kind);
 /* The kind a netlist's word stands for, as NAND is an AND turned over and DFFN a flip-flop's complement.

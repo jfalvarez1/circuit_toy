@@ -54,8 +54,8 @@
 #define MIN_ZOOM 0.03f
 
 // Limits
-#define MAX_COMPONENTS 4096
-#define MAX_NODES 8192
+#define MAX_COMPONENTS 8192
+#define MAX_NODES 16384
 #define MAX_WIRES 2048
 #define MAX_PROBES 8
 #define MAX_LABEL_LEN 32
@@ -534,7 +534,7 @@ typedef struct {
 // SUB-CIRCUIT / IC DEFINITION
 // ============================================================================
 
-#define MAX_SUBCIRCUIT_PINS 40
+#define MAX_SUBCIRCUIT_PINS 128
 #define MAX_SUBCIRCUIT_DEFS 128
 
 // Pin definition for a sub-circuit (external connection point)

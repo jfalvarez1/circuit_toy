@@ -12,7 +12,7 @@
 #include "veriloga.h"
 
 // Maximum terminals per component
-#define MAX_TERMINALS 40
+#define MAX_TERMINALS 128
 
 #define THERMAL_POLES 4
 typedef struct {
@@ -1369,6 +1369,16 @@ int component_switch_crossings(Component *comp, const Vector *from, const Vector
 bool component_switch_throw(Component *comp, const Vector *solution, const int *map, bool clocked, bool one, double now);
 /* When the first delayed gate is due, or INFINITY. */
 double component_switch_due(Component *comp);
+/* A logic cell whose output is among cells holds it at 0 V or 1 V behind this many siemens. */
+#define CELL_DRIVE 1.0
+/* Such a cell adds the same to the matrix in every iteration of a step, whatever the answer so far, so the
+   solver can add it for all of them at once. Adds what the cell adds to the diagonal to `diag`, one number a
+   matrix row, and gives the row of its output, 0 for ground: there it adds CELL_DRIVE to the right-hand side
+   for as long as it is switched on. False, with nothing added, for any other part. */
+bool component_cell_among(const Component *comp, const int *map, int rows, double *diag, int *out);
+/* The matrix rows a logic cell reads, 0 for a pin on ground, if it reads nothing but other cells. Returns how
+   many, 0 for any other part. What it reads there is a 1 from LOGIC_CELL_LEVEL up. */
+int component_cell_reads(const Component *comp, const int *map, int *rows);
 /* Make a logic cell one of the kinds in logic.h, with this many inputs. False if the kind cannot have that many. */
 bool component_cell_become(Component *comp, int kind, int inputs);
 /* Switch the gates whose time has come. */

@@ -10,6 +10,7 @@
 #include "simulation.h"
 #include "sketch.h"
 #include "component.h"
+#include "logic.h"
 #include "va_part.h"
 
 // External subcircuit library
@@ -129,12 +130,14 @@ static bool list_part(Simulation *sim, Component *part, Component *block, Compon
     sim->parts[sim->num_parts].block = block;
     sim->parts[sim->num_parts].role = component_role(part);
     sim->parts[sim->num_parts++].face = face;
+    if (part->type == COMP_LOGIC_CELL) sim->cells.any = true;
     return true;
 }
 
 /* Made afresh for every sample, because the sheet may have changed in between. `fresh`: nothing is laid out yet. */
 static bool list_parts(Simulation *sim, bool fresh) {
     sim->num_parts = 0;
+    sim->cells.any = sim->cells.listed = sim->cells.on = false;
     for (int i = 0; i < sim->circuit->num_components; i++) {
         Component *part = sim->circuit->components[i];
         if (part && !list_part(sim, part, NULL, part, fresh)) return false;
@@ -536,6 +539,12 @@ void simulation_free(Simulation *sim) {
     if (sim->last_linearization) vector_free(sim->last_linearization);
     if (sim->last_matrix) matrix_free(sim->last_matrix);
     free(sim->parts);
+    free(sim->cells.reads);
+    free(sim->cells.out);
+    free(sim->cells.inputs);
+    free(sim->cells.mark);
+    free(sim->cells.diag);
+    free(sim->cells.rhs);
     for (int i = 0; i < sim->mcu_count; i++) sketch_free((Sketch *)sim->mcu[i].sketch);
 
     free(sim);
@@ -1025,14 +1034,17 @@ static bool connect_formula(const Simulation *sim, int i, char *why, size_t size
 
 static void stamp_neutral_plates(const Simulation *sim, Matrix *A) {
     const Circuit *c = sim->circuit;
-    double totals[MAX_NODES] = {0};
+    /* One for each node of the matrix. Not on the stack: a sweep solves on a thread, whose stack can be small. */
+    const int nodes = c->num_matrix_nodes + 1;
+    double *totals = calloc((size_t)nodes, sizeof *totals);
+    if (!totals) return;
     for (int i = 0; i < sim->num_parts; i++) {
         Component *p = sim->parts[i].part;
         for (int j = 0; j < p->num_terminals; j++) {
             int id = p->node_ids[j];
             if (id < 0 || id >= MAX_NODES) continue;
             int node = c->node_map[id];
-            if (node <= 0 || node >= MAX_NODES || totals[node] < 0) continue;
+            if (node <= 0 || node >= nodes || totals[node] < 0) continue;
             if (p->type == COMP_OPAMP && j < 2) continue;
             if (p->type == COMP_CAPACITOR && p->props.capacitor.neutral_plates &&
                 p->props.capacitor.ideal && !p->props.capacitor.force_zero &&
@@ -1047,12 +1059,13 @@ static void stamp_neutral_plates(const Simulation *sim, Matrix *A) {
         if (p->type != COMP_CAPACITOR || !p->props.capacitor.neutral_plates) continue;
         for (int j = 0; j < 2; j++) {
             int a = c->node_map[p->node_ids[j]], b = c->node_map[p->node_ids[1-j]];
-            if (a <= 0 || a >= MAX_NODES || totals[a] <= 0 || a == b) continue;
+            if (a <= 0 || a >= nodes || totals[a] <= 0 || a == b) continue;
             double w = p->props.capacitor.capacitance / totals[a];
             matrix_add(A, a-1, a-1, w);
             if (b > 0) matrix_add(A, a-1, b-1, -w);
         }
     }
+    free(totals);
 }
 
 static void reset_trial_limits(Component *c);
@@ -2058,6 +2071,113 @@ static void reset_trial_limits(Component *c) {
     c->sat_last_rail = c->sat_flips = c->sat_left = c->sat_left_at = c->slew_latch = 0;
 }
 
+/* ---- cells among cells -----------------------------------------------------------------------------------
+   A model file can hold a thousand gates that only read and drive each other. Between two edges of its clock
+   none of them has anything to say, and at an edge a few have. So what such cells add to the matrix is added
+   once a row and not once a cell, and a cell whose inputs stand as they stood when the step began is not asked
+   whether it switches. Both leave the answer as it was, to the last digit or the one before it.
+   sim->plain_cells takes both out, for the tests that say so. */
+#define CELL_SETTLED 1      /* when the step began it had read what stood at its inputs */
+#define CELL_WOKEN 2        /* asked to switch since then: asked every time for the rest of the step */
+
+/* Room for every part and every matrix row */
+static bool cells_room(Simulation *sim, int rows) {
+    if (sim->cells.parts < sim->num_parts) {
+        size_t parts = (size_t)sim->num_parts + 64;
+        void *reads = realloc(sim->cells.reads, parts * LOGIC_CELL_INPUTS * sizeof *sim->cells.reads);
+        if (reads) sim->cells.reads = reads;
+        void *out = realloc(sim->cells.out, parts * sizeof *sim->cells.out);
+        if (out) sim->cells.out = out;
+        void *inputs = realloc(sim->cells.inputs, parts);
+        if (inputs) sim->cells.inputs = inputs;
+        void *mark = realloc(sim->cells.mark, parts);
+        if (mark) sim->cells.mark = mark;
+        if (!reads || !out || !inputs || !mark) return false;
+        sim->cells.parts = (int)parts;
+    }
+    if (sim->cells.rows < rows) {
+        void *diag = realloc(sim->cells.diag, (size_t)rows * sizeof *sim->cells.diag);
+        if (diag) sim->cells.diag = diag;
+        void *rhs = realloc(sim->cells.rhs, (size_t)rows * sizeof *sim->cells.rhs);
+        if (rhs) sim->cells.rhs = rhs;
+        if (!diag || !rhs) return false;
+        sim->cells.rows = rows;
+    }
+    return true;
+}
+
+/* Once for a list of parts: which cells are summed, what they add to the diagonal, and what each cell that
+   reads only cells reads. */
+static bool cells_list(Simulation *sim) {
+    if (sim->cells.listed) return true;
+    int rows = sim->solution_size;
+    if (!sim->cells.any || rows <= 0 || !cells_room(sim, rows)) return false;
+    const int *map = sim->circuit->node_map;
+    memset(sim->cells.diag, 0, (size_t)rows * sizeof *sim->cells.diag);
+    sim->cells.summed = 0;
+    for (int i = 0; i < sim->num_parts; i++) {
+        const Component *part = sim->parts[i].part;
+        int *reads = sim->cells.reads + (size_t)i * LOGIC_CELL_INPUTS, out = 0;
+        bool sums = component_cell_among(part, map, rows, sim->cells.diag, &out);
+        sim->cells.out[i] = sums ? out : -1;
+        sim->cells.summed += sums;
+        int inputs = component_cell_reads(part, map, reads);
+        for (int k = 0; k < inputs; k++)
+            if (reads[k] > rows) inputs = 0;
+        sim->cells.inputs[i] = (unsigned char)inputs;
+    }
+    sim->cells.on = false;
+    sim->cells.listed = true;
+    return true;
+}
+
+/* For one solve: what the summed cells put on the right-hand side as they are switched now. How many cells
+   are summed, and so are not to be stamped one by one. */
+static int sum_cells(Simulation *sim) {
+    if (sim->plain_cells || !g_stamp_prev_step || g_stamp_read_only || !cells_list(sim) || !sim->cells.summed) return 0;
+    memset(sim->cells.rhs, 0, (size_t)sim->solution_size * sizeof *sim->cells.rhs);
+    for (int i = 0; i < sim->num_parts; i++)
+        if (sim->cells.out[i] > 0 && sim->parts[i].part->switched) sim->cells.rhs[sim->cells.out[i] - 1] += CELL_DRIVE;
+    return sim->cells.summed;
+}
+
+/* At the start of a step: which cells have read what stands at their inputs, and so could sleep through it */
+static void cells_begin(Simulation *sim) {
+    sim->cells.on = false;
+    const Vector *x = sim->solution;
+    if (sim->plain_cells || !x || !cells_list(sim) || x->size != sim->solution_size) return;
+    for (int i = 0; i < sim->num_parts; i++) {
+        int inputs = sim->cells.inputs[i];
+        sim->cells.mark[i] = 0;
+        if (!inputs) continue;
+        const int *reads = sim->cells.reads + (size_t)i * LOGIC_CELL_INPUTS;
+        unsigned in = 0;
+        for (int k = 0; k < inputs; k++)
+            if (reads[k] > 0 && x->data[reads[k] - 1] - LOGIC_CELL_LEVEL >= 0) in |= 1u << k;
+        if (in == sim->parts[i].part->logic.in) sim->cells.mark[i] = CELL_SETTLED;
+    }
+    sim->cells.from = x;
+    sim->cells.on = true;
+}
+
+/* Has part i nothing to say about the answer `to`? Only a settled cell that has not been switched since the
+   step began, whose inputs stand in `to` as they stood then, and only while the answer the step began with is
+   the one `to` follows. What a cell last read changes only when it is switched. */
+static bool cell_sleeps(Simulation *sim, int i, const Vector *to) {
+    if (!sim->cells.on || sim->cells.mark[i] != CELL_SETTLED) return false;
+    const Vector *from = sim->cells.from;
+    if ((from != sim->solution && from != sim->prev_step_solution) || to->size != from->size) return false;
+    const int *reads = sim->cells.reads + (size_t)i * LOGIC_CELL_INPUTS;
+    for (int k = 0, inputs = sim->cells.inputs[i]; k < inputs; k++)
+        if (reads[k] > 0 && to->data[reads[k] - 1] != from->data[reads[k] - 1]) return false;
+    sim->cells_passed++;
+    return true;
+}
+
+static void cell_wake(Simulation *sim, int i) {
+    if (sim->cells.on) sim->cells.mark[i] = (unsigned char)(sim->cells.mark[i] | CELL_WOKEN);
+}
+
 static Vector *simulation_solve_step(Simulation *sim, double dt) {
     Circuit *circuit = sim->circuit;
     int num_nodes = circuit->num_matrix_nodes;
@@ -2080,6 +2200,7 @@ static Vector *simulation_solve_step(Simulation *sim, double dt) {
     EACH_PART(sim, i, PART_KEEPS)
         reset_trial_limits(sim->parts[i].part);
 
+    int summed = sum_cells(sim);
     int limit = MAX_ITERATIONS;
     bool extended = false;      /* the last iteration needed extended precision */
     double max_diff = INFINITY;
@@ -2104,9 +2225,17 @@ static Vector *simulation_solve_step(Simulation *sim, double dt) {
         g_junction_limited = false;
         // Stamp components
         for (int i = 0; i < sim->num_parts; i++) {
+            if (summed && sim->cells.out[i] >= 0) continue;
             component_stamp(sim->parts[i].part, A, b,
                            circuit->node_map, num_nodes,
                            sim->time + dt, current_solution, dt);
+        }
+        if (summed) {
+            for (int row = 0; row < matrix_size; row++) {
+                if (sim->cells.diag[row] != 0) matrix_add(A, row, row, sim->cells.diag[row]);
+                if (sim->cells.rhs[row] != 0) vector_add(b, row, sim->cells.rhs[row]);
+            }
+            sim->cells_summed += (unsigned long)summed;
         }
 
         stamp_leak(sim, A, b, current_solution, sim->solution, num_nodes, GMIN);
@@ -3006,7 +3135,9 @@ static void read_currents(Simulation *sim, bool sheet, bool heated, bool listed)
         Component *comp = sim->parts[i].part;
         if (sheet && sim->parts[i].block) continue;
         if (heated && !heat_reads_currents(comp) && !comp->watch_current) continue;
-        for (int t = 0; t < MAX_TERMINALS; t++) comp->terminal_current[t] = 0.0;
+        /* The pins it has, and the two that a reader of a part with two ends takes without asking. Nothing below
+           writes past a part's own pins. */
+        for (int t = 0; t < comp->num_terminals || t < 2; t++) comp->terminal_current[t] = 0.0;
         int held = sim->prev_step_solution ? -1 : start_row(circuit, comp);
         if (held >= 0) comp->terminal_current[0] = START_HOLD * (vector_get(sim->solution, held) - comp->props.text.start);
         if (comp->type == COMP_GROUND || comp->type == COMP_TEXT || comp->type == COMP_LABEL ||
@@ -3212,11 +3343,13 @@ static double event_width(const Simulation *sim) {
 #define SETTLE_ROUNDS 96
 #define SETTLE_TOGETHER 32
 
-static int switch_crossings(const Simulation *sim, const Vector *trial, double *first) {
+static int switch_crossings(Simulation *sim, const Vector *trial, double *first) {
     int found = 0;
-    EACH_PART(sim, i, PART_KEEPS)
+    EACH_PART(sim, i, PART_KEEPS) {
+        if (cell_sleeps(sim, i, trial)) continue;
         found += component_switch_crossings(sim->parts[i].part, sim->solution, trial,
                                             sim->circuit->node_map, first);
+    }
     return found;
 }
 
@@ -3232,11 +3365,14 @@ static bool phase_edges(const Simulation *sim, const Vector *trial, double dt, d
 
 /* Nothing is clocked until the gates have settled. Otherwise a flip-flop whose clock comes through a gate
    would see data that the same edge has just changed. */
-static void throw_switches(const Simulation *sim, const Vector *solution, bool one, double now) {
+static void throw_switches(Simulation *sim, const Vector *solution, bool one, double now) {
     bool thrown = false;
     for (int clocked = 0; clocked < 2 && !thrown; clocked++)
         EACH_PART(sim, i, PART_KEEPS) {
             if (one && thrown) break;
+            /* With no time to wait in, every cell is given its output at once, and every cell is asked. */
+            if (now >= 0 && cell_sleeps(sim, i, solution)) continue;
+            cell_wake(sim, i);
             thrown |= component_switch_throw(sim->parts[i].part, solution, sim->circuit->node_map,
                                              clocked, one, now);
         }
@@ -3272,6 +3408,7 @@ static bool step_on(Simulation *sim, double deadline) {
     /* Readback and rejection re-stamp using the start of this step.
        Snapshot after DC has seeded all storage, before the first trial. */
     EACH_PART(sim, i, PART_KEEPS) snapshot_companion_state(sim->parts[i].part);
+    cells_begin(sim);
 
     double remaining = deadline - sim->time;
     /* Without adaptive steps a sample is one step, unless something jumps inside it. */
