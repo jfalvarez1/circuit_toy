@@ -3189,7 +3189,8 @@ static double line_option(const Row *r, int from, const char *name, double other
    ENDREPEAT around what goes round. A time without a + is counted from the start. When it comes round again,
    such a time is as long after the step before it as it was the first time, but the first step of the round
    happens at once. After a GOTO that is so even for a time with a +. Written as corners of a source, at most
-   32 of them. */
+   32 of them. A change is two corners at one moment: a one or a zero has no slope, and a ramp would be followed
+   point by point like any other. */
 static const char *stimulus(const Row *r, int from, const char *name, const char *at) {
     enum { STEPS = 16 };
     Deck *d = r->d;
@@ -3244,7 +3245,7 @@ static const char *stimulus(const Row *r, int from, const char *name, const char
 
     /* Play it: all of it once, then what goes round as often as it says, or twice more if that is for ever */
     enum { CHANGES = 14 };
-    double when[CHANGES], edge = 2e-12, now = 0, turn[2] = {0, 0};
+    double when[CHANGES], now = 0, turn[2] = {0, 0};
     int to[CHANGES], changes = 0, level = 0, first = -1, turns = 0;
     bool again = false;
     for (int k = 0, left = times; k < steps; k++) {
@@ -3264,25 +3265,26 @@ static const char *stimulus(const Row *r, int from, const char *name, const char
     }
     if (first < 0) first = level;
     if (times < 0 && !(turn[1] > turn[0])) return "whose stimulus goes round in no time";
-    for (int k = 1; k < changes; k++) edge = fmin(edge, (when[k] - when[k - 1]) / 4);
     if (!changes) { deck_put(d, "%s %s 0 DC %d\n", name, at, first); return NULL; }
     if (when[changes - 1] <= turn[0]) times = 0;            /* it stands still once it goes round */
     deck_put(d, "%s %s 0 PWL 0 %d", name, at, first);
     level = first;
     for (int k = 0; k < changes; k++) {
-        deck_put(d, " %s %d %s %d", digits(d, when[k]), level, digits(d, when[k] + edge), to[k]);
+        const char *at_it = digits(d, when[k]);
+        deck_put(d, " %s %d %s %d", at_it, level, at_it, to[k]);
         level = to[k];
     }
     if (times < 0) {
-        /* What goes round is the second round, from just after its start to just after its end. A change at
-           the very start of a round is the last thing in it. */
+        /* What goes round is the second round, from its start to its end. A change at the very start of a
+           round is the first thing in it, and the round ends on the level it started with. */
         int start = first;
         for (int k = 0; k < changes; k++) if (when[k] <= turn[0]) start = to[k];
         if (when[changes - 1] < turn[1]) {
-            if (level != start) deck_put(d, " %s %d", digits(d, turn[1]), level);
-            deck_put(d, " %s %d", digits(d, turn[1] + edge), start);
+            const char *end = digits(d, turn[1]);
+            if (level != start) deck_put(d, " %s %d", end, level);
+            deck_put(d, " %s %d", end, start);
         }
-        deck_put(d, " REPEAT %s", digits(d, turn[0] + edge));
+        deck_put(d, " REPEAT %s", digits(d, turn[0]));
     }
     deck_put(d, "\n");
     return NULL;

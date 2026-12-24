@@ -4943,16 +4943,23 @@ double component_next_edge(Component *c, double now, double dt, double tol) {
             int points = c->props.pwl_source.num_points;
             const double *t = c->props.pwl_source.times;
             double cycle, base = 0, next = INFINITY, from = c->props.pwl_source.repeat_from;
+            bool coarse = false;
             component_pwl_time(c, now, &cycle);
             if (cycle > 0) {
-                if (!(cycle > 4 * dt)) break;
+                /* What goes round faster than the samples is left to the size of the steps, all but a jump
+                   written as two points at one time. A ramp is followed by short steps wherever they fall.
+                   Such a jump has no steps on it: it is seen only from a stop on either side, and a clock
+                   that is not stopped at loses pulses. */
+                coarse = !(cycle > 4 * dt);
                 base = floor(larger(0, now - from) / cycle) * cycle;
             }
             for (int turn = 0; turn < (cycle > 0 ? 2 : 1); turn++, base += cycle)
                 for (int k = 0; k < points; k++) {
                     if (base > 0 && t[k] < from) continue;
+                    bool pair = k + 1 < points && t[k+1] - t[k] <= .5 * tol;
                     bool wraps = cycle > 0 && (k == 0 ? from <= 0 : t[k] >= from && t[k-1] < from);
-                    bool jump = (k + 1 < points && t[k+1] - t[k] <= .5 * tol) || wraps;
+                    bool jump = pair || wraps;
+                    if (coarse && !pair) continue;
                     for (int side = 0; side < (jump ? 2 : 1); side++) {
                         double stop = base + t[k] + (!jump ? 0 : side ? .5 * tol : -tol);
                         if (stop > now + .1 * tol) next = smaller(next, stop);
@@ -7873,9 +7880,12 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
 
             if (num_pts > 0) {
                 double cycle, t = component_pwl_time(comp, time, &cycle);
+                /* Where a later round starts it is past whatever jumps there, as it is past a jump anywhere
+                   else: it has the level the round goes on with, not the one before the first round. */
+                bool again = cycle > 0 && time > t;
 
                 // Find the segment and interpolate
-                if (t <= comp->props.pwl_source.times[0]) {
+                if (t < comp->props.pwl_source.times[0] || (t == comp->props.pwl_source.times[0] && !again)) {
                     V = comp->props.pwl_source.values[0];
                 } else if (t >= comp->props.pwl_source.times[num_pts - 1]) {
                     V = comp->props.pwl_source.values[num_pts - 1];

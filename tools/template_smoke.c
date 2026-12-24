@@ -7404,9 +7404,10 @@ static int bjt_early_jacobian_test(void) {
 
 static double net_volts(const Circuit *c, const char *net);
 
-/* The times a net crosses a level while a netlist runs, and how many of them. -1 if it does not place or run. */
+/* The times a net crosses a level while a netlist runs, and how many of them. -1 if it does not place or run.
+   *steps, if asked for, is how many steps the run took. */
 static int net_edges(const char *text, int parts, const char *net, double level, double span, double *at, int room,
-                     double *first, double *last) {
+                     double *first, double *last, unsigned long *steps) {
     Circuit *c = circuit_create();
     char err[160] = "";
     int placed = c ? netlist_build(c, text, err, sizeof err) : 0, edges = -1;
@@ -7428,10 +7429,32 @@ static int net_edges(const char *text, int parts, const char *net, double level,
             then = sim->time;
         }
         *last = was;
+        if (steps) *steps = sim->integration_steps;
     }
     if (sim) simulation_free(sim);
     if (c) circuit_free(c);
     return edges;
+}
+
+/* The steps a netlist takes over so many samples, one sample at a time as a display takes them, and the most in any
+   one sample. 0 if it does not place or run. */
+static unsigned long sampled_steps(const char *text, int parts, double dt, int samples, unsigned long *most) {
+    Circuit *c = circuit_create();
+    char err[160] = "";
+    Simulation *sim = c && netlist_build(c, text, err, sizeof err) == parts ? simulation_create(c) : NULL;
+    bool ran = sim && simulation_dc_analysis(sim);
+    unsigned long all = 0;
+    *most = 0;
+    if (ran) simulation_set_time_step(sim, dt);
+    for (int k = 1; ran && k <= samples; k++) {
+        unsigned long before = sim->integration_steps;
+        while (sim->time < k * dt && (ran = simulation_step_toward(sim, k * dt))) { }
+        if (sim->integration_steps - before > *most) *most = sim->integration_steps - before;
+    }
+    if (ran) all = sim->integration_steps;
+    if (sim) simulation_free(sim);
+    if (c) circuit_free(c);
+    return all;
 }
 
 static int netlist_test(void) {
@@ -8744,13 +8767,89 @@ static int netlist_test(void) {
         #undef FILE_BRIDGE
         for (size_t k = 0; k < sizeof cell / sizeof *cell; k++) {
             double at[2] = {0, 0}, first, last;
-            int edges = net_edges(cell[k].text, cell[k].parts, cell[k].net, cell[k].level, cell[k].span, at, 2, &first, &last);
+            int edges = net_edges(cell[k].text, cell[k].parts, cell[k].net, cell[k].level, cell[k].span, at, 2, &first, &last, NULL);
             bool ok = edges == cell[k].edges && fabs(first - cell[k].first) < 1e-5 && fabs(last - cell[k].last) < 1e-5;
             for (int e = 0; ok && e < edges && e < 2; e++) ok = fabs(at[e] - cell[k].at[e]) < .25e-9;
             total++;
             if (!ok) fails++;
             printf("%s netlist logic cell, %s: %d edges at %.2f ns and %.2f ns, from %.6g V to %.6g V\n", ok ? " OK " : "FAIL",
                    cell[k].what, edges, at[0] * 1e9, at[1] * 1e9, first, last);
+        }
+
+        /* A file's clock of ones and zeros turns at the moment the file gives, not along a ramp: a buffer 10 ns
+           behind it turns at 60 ns and at 110 ns. And an edge that only logic reads costs a few steps, not the
+           forty that a ramp and the way back to the step before it took. */
+        {
+            static const char clock[] = "U1 STIM(1,1) $G_DPWR $G_DGND clk IO_STM 0 0 +0n 1 REPEAT FOREVER +50n 0 +50n 1 ENDREPEAT\n"
+                                        "U2 BUF $G_DPWR $G_DGND clk y T1 IO_STD\nR1 y 0 10k\n.model T1 UGATE(TPLHTY=10n TPHLTY=10n)\n";
+            double at[2] = {0, 0}, first, last;
+            unsigned long steps = 0;
+            int edges = net_edges(clock, 6, "y", 1.75, 400e-9, at, 2, &first, &last, NULL);
+            bool ok = edges == 7 && fabs(at[0] - 60e-9) < .5e-12 && fabs(at[1] - 110e-9) < .5e-12;
+            total++;
+            if (!ok) fails++;
+            printf("%s netlist logic cell, a file's clock turns when the file says: %d edges, %.2f ps after 60 ns and %.2f ps after 110 ns\n",
+                   ok ? " OK " : "FAIL", edges, (at[0] - 60e-9) * 1e12, (at[1] - 110e-9) * 1e12);
+            edges = net_edges(clock, 6, "y", 1.75, 40e-6, at, 2, &first, &last, &steps);
+            ok = edges == 799 && steps < 15ul * 800;        /* 50 ns takes five of its 10 ns steps by itself */
+            total++;
+            if (!ok) fails++;
+            printf("%s netlist logic cell, and each of its edges costs a few steps: %lu steps for %d edges\n",
+                   ok ? " OK " : "FAIL", steps, edges);
+            /* A jump is not a ramp that short steps would follow anyway: it has to be found however long the
+               samples are, or a clock loses pulses and whatever counts them is wrong. */
+            int half = net_edges(clock, 6, "y", 1.75, 200e-6, at, 2, &first, &last, NULL);
+            int five = net_edges(clock, 6, "y", 1.75, 2e-3, at, 2, &first, &last, NULL);
+            ok = half == 3999 && five == 39999;
+            total++;
+            if (!ok) fails++;
+            printf("%s netlist logic cell, and none is lost under samples of half its period or of five periods: "
+                   "%d of 3999 and %d of 39999\n", ok ? " OK " : "FAIL", half, five);
+            /* The instants either side of a jump say nothing about how fast the circuit is: the step after them
+               is as long as the one before, not one that has to grow back from nothing. */
+            unsigned long most = 0, coarse = sampled_steps(clock, 6, 5e-7, 400, &most);
+            ok = coarse > 0 && coarse < 8ul * 4000;
+            total++;
+            if (!ok) fails++;
+            printf("%s netlist logic cell, with the step it had before each: %lu steps for 4000 edges, a sample of five periods at a time\n",
+                   ok ? " OK " : "FAIL", coarse);
+            /* A jump on the very end of a sample is stopped at from either side like any other. The stop before
+               it is a step of its own, not left for a step that runs on to the jump and then has to be cut back
+               again and again to find it. */
+            ok = sampled_steps(clock, 6, 1e-8, 2000, &most) > 0 && most <= 4;
+            total++;
+            if (!ok) fails++;
+            printf("%s netlist logic cell, and a jump on the end of a sample is not searched for: at most %lu steps in a sample\n",
+                   ok ? " OK " : "FAIL", most);
+        }
+
+        /* A source that goes round is, at the very moment a round starts again, past whatever jumps at the start
+           of the round: it has the level it goes on with, not the one it had before the first round. */
+        {
+            Circuit *c = circuit_create();
+            char err[160] = "";
+            double seen[2] = {NAN, NAN};
+            Simulation *sim = c && netlist_build(c, "V1 a 0 PWL 0 0 0 1 30n 1 30n 0 60n 0 60n 1 100n 1 REPEAT 0\nR1 a 0 1k\n",
+                                                 err, sizeof err) == 3 ? simulation_create(c) : NULL;
+            double round = NAN;      /* as the source has it, to the last bit */
+            for (int i = 0; sim && i < c->num_components; i++)
+                if (c->components[i]->type == COMP_PWL_SOURCE)
+                    round = c->components[i]->props.pwl_source.times[c->components[i]->props.pwl_source.num_points - 1];
+            if (sim && simulation_dc_analysis(sim)) {
+                simulation_set_time_step(sim, 1e-9);
+                for (int k = 0; k < 2; k++) {
+                    double stop = (k + 1) * round;
+                    while (sim->time < stop && simulation_step_toward(sim, stop)) { }
+                    if (sim->time == stop) seen[k] = net_volts(c, "a");
+                }
+            }
+            if (sim) simulation_free(sim);
+            if (c) circuit_free(c);
+            bool ok = seen[0] == 1 && seen[1] == 1;
+            total++;
+            if (!ok) fails++;
+            printf("%s netlist PWL, a round that starts again has the level it goes on with: %g V at 100 ns and %g V at 200 ns\n",
+                   ok ? " OK " : "FAIL", seen[0], seen[1]);
         }
 
         /* A line that cannot be a cell is left out and named, and the rest is placed. */

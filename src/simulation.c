@@ -3333,9 +3333,16 @@ static bool step_on(Simulation *sim, double deadline) {
         if (locate && sim->switch_by > sim->time + .1 * width) stop = smaller(stop, sim->switch_by);
         stop = settle ? smaller(stop - sim->time, sim->settle_corner ? 2 * width : width) : stop - sim->time;
         if (stop < dt) {
-            dt = whole - stop < MIN_INTERNAL_STEP ? whole : larger(stop, MIN_INTERNAL_STEP);
+            /* What is left of the sample after the stop is taken along if it is too short to be a step. The
+               moment before a jump that falls on the end of a sample is as wide as the shortest step, give or
+               take the rounding of two times, and is not: a step that ran on to the jump would hold it. */
+            dt = whole - stop < .5 * MIN_INTERNAL_STEP ? whole : larger(stop, MIN_INTERNAL_STEP);
             cut = true;
             instant = dt <= 2 * width;
+        } else if (settle && dt <= 2 * width) {
+            /* Short already, for another reason: a corner of its own at the end of it, say. It is still the
+               instant that follows a corner, and says as little about how fast the circuit is. */
+            instant = true;
         }
     }
     /* A step from here to sim->jump_by was refused because it held a jump. End this one just short of where a
