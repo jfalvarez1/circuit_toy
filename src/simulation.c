@@ -971,7 +971,9 @@ static bool connect_formula(const Simulation *sim, int i, char *why, size_t size
     if (p->type != COMP_EXPR_SOURCE && p->type != COMP_EXPR_CURRENT) return true;
     char text[FORMULA_TEXT], reason[120];
     component_formula(p, text);
-    const Formula *f = formula_shared(text);
+    p->formula_slot = (short)formula_slot(text);
+    const char *same;
+    const Formula *f = formula_in_slot(p->formula_slot, &same);
     if (!f) {
         formula_free(formula_parse(text, NULL, NULL, reason, sizeof reason));
         snprintf(why, size, "%s: %s", p->label, reason);
@@ -2908,6 +2910,19 @@ void simulation_compute_terminal_currents(Simulation *sim) {
             double i_s = (r < M) ? vector_get(sim->solution, r) : 0.0;
             comp->terminal_current[0] = i_s + comp->tline_ic_prev[0];
             comp->terminal_current[1] = -i_s + comp->tline_ic_prev[1];
+            continue;
+        }
+
+        /* The current of a source is one of the unknowns, and that of a resistor needs no more than Ohm. One
+           that has burned is open, which its stamp knows. */
+        bool source = comp->type == COMP_DC_VOLTAGE || comp->type == COMP_EXPR_SOURCE;
+        int one = pin_row(circuit, comp, 0), two = pin_row(circuit, comp, 1);
+        if ((source || comp->type == COMP_RESISTOR) && one != two && !comp->thermal.failed) {
+            double amps = source ? vector_get(sim->solution, num_nodes + comp->voltage_var_idx) :
+                ((one >= 0 ? vector_get(sim->solution, one) : 0) - (two >= 0 ? vector_get(sim->solution, two) : 0)) /
+                component_resistance(comp);
+            comp->terminal_current[0] = amps;
+            comp->terminal_current[1] = -amps;
             continue;
         }
 

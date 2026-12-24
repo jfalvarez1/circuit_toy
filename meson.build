@@ -1,6 +1,6 @@
 project('circuit-playground', 'c',
   version : '3.2.3',
-  default_options : ['c_std=c11', 'warning_level=2', 'b_vscrt=mt']
+  default_options : ['c_std=c11', 'warning_level=2', 'b_vscrt=mt', 'buildtype=release']
 )
 
 # Calling a function no header declares returns the wrong type, and the program still builds.

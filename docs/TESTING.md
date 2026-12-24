@@ -13,6 +13,8 @@ meson setup build
 meson compile -C build
 ```
 
+This builds with optimization. A `build` folder from before that was the default keeps its old setting, and large circuits run about three times slower in it. Switch it over with `meson configure build --buildtype=release`.
+
 | System | Install first | Run |
 |---|---|---|
 | Windows x64 | Visual Studio Build Tools, Meson, Ninja | `./build/circuit-playground.exe` |

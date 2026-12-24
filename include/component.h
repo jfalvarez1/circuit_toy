@@ -1114,6 +1114,7 @@ typedef struct Component {
     /* Formula sources: where each thing the formula reads is in the solution, as a row counted from 1 and
        the row to take away from it. 0 is ground. Found when the matrix is laid out, never saved. */
     short formula_row[FORMULA_INPUTS][2];
+    short formula_slot;                      // where the formula itself was then
 
     // Properties
     ComponentProps props;

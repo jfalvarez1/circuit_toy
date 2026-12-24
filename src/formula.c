@@ -19,17 +19,8 @@
 #define POINTS 512
 #define CORNERS 512
 
-typedef enum {
-    F_NUMBER, F_INPUT, F_TIME, F_TEMP,
-    F_ADD, F_SUB, F_MUL, F_DIV, F_MOD, F_POW, F_PWR, F_PWRS, F_NEG,
-    F_LESS, F_LESS_EQ, F_SAME, F_AND, F_OR, F_NOT, F_IF,
-    F_ABS, F_SQRT, F_EXP, F_LN, F_LOG10, F_SIN, F_COS, F_TAN, F_ASIN, F_ACOS, F_ATAN, F_ATAN2,
-    F_SINH, F_COSH, F_TANH, F_HYPOT, F_SGN, F_STEP, F_RAMP, F_FLOOR, F_CEIL, F_ROUND, F_TRUNC,
-    F_MIN, F_MAX, F_LIMIT, F_TABLE
-} FormulaOp;
-
 typedef struct {
-    unsigned char op;
+    unsigned char op, args;     /* args: how many of a, b and c are steps */
     short a, b, c;              /* steps it takes. F_INPUT: a is the input. F_TABLE: b, c the points */
     double value;
 } FormulaStep;
@@ -118,11 +109,9 @@ static double table_at(const double *p, int n, double x, double *slope) {
     return y;
 }
 
-/* One step's result from the ones it takes. The slopes against them go to da, db and dc. */
-static double work(const Formula *f, const FormulaStep *s, double a, double b, double c,
-                   double *da, double *db, double *dc) {
+double formula_math(FormulaOp op, double a, double b, double c, double *da, double *db, double *dc) {
     *da = *db = *dc = 0;
-    switch ((FormulaOp)s->op) {
+    switch (op) {
         case F_ADD: *da = 1; *db = 1; return a + b;
         case F_SUB: *da = 1; *db = -1; return a - b;
         case F_MUL: *da = b; *db = a; return a * b;
@@ -141,9 +130,9 @@ static double work(const Formula *f, const FormulaStep *s, double a, double b, d
             double m = fabs(a), y = m > 0 ? pow(m, b) : b > 0 ? 0 : b == 0 ? 1 : grow(EXP_TOP);
             double sign = a < 0 ? -1 : 1;
             double d = m > 0 ? b * pow(m, b - 1) : b == 1 ? 1 : 0;
-            *da = s->op == F_PWRS ? d : d * sign;
-            if (m > 0) *db = y * log(m) * (s->op == F_PWRS ? sign : 1);
-            return s->op == F_PWRS ? y * sign : y;
+            *da = op == F_PWRS ? d : d * sign;
+            if (m > 0) *db = y * log(m) * (op == F_PWRS ? sign : 1);
+            return op == F_PWRS ? y * sign : y;
         }
         case F_NEG: *da = -1; return -a;
         case F_LESS: return a < b;
@@ -172,6 +161,9 @@ static double work(const Formula *f, const FormulaStep *s, double a, double b, d
         case F_SINH: { double u = grow(a), v = grow(-a); *da = .5 * (u + v); return .5 * (u - v); }
         case F_COSH: { double u = grow(a), v = grow(-a); *da = .5 * (u - v); return .5 * (u + v); }
         case F_TANH: { double t = tanh(a); *da = 1 - t * t; return t; }
+        case F_ASINH: *da = 1 / sqrt(a * a + 1); return asinh(a);
+        case F_ACOSH: a = fmax(1, a); *da = 1 / sqrt(fmax(1e-12, a * a - 1)); return acosh(a);
+        case F_ATANH: a = fmin(1 - 1e-15, fmax(1e-15 - 1, a)); *da = 1 / (1 - a * a); return atanh(a);
         case F_HYPOT: { double r = hypot(a, b); if (r > 0) { *da = a / r; *db = b / r; } return r; }
         case F_SGN: return (a > 0) - (a < 0);
         case F_STEP: return a > 0;
@@ -187,16 +179,24 @@ static double work(const Formula *f, const FormulaStep *s, double a, double b, d
             else { if (a < b) { *db = 1; return b; } if (a > c) { *dc = 1; return c; } }
             *da = 1;
             return a;
-        case F_TABLE: return table_at(f->point + 2 * s->b, s->c, a, da);
-        default: return s->value;
+        default: return 0;
     }
 }
 
-static int takes(int op) {
+/* One step's result from the ones it takes. The slopes against them go to da, db and dc. */
+static double work(const Formula *f, const FormulaStep *s, double a, double b, double c,
+                   double *da, double *db, double *dc) {
+    if (s->op != F_TABLE) return formula_math(s->op, a, b, c, da, db, dc);
+    *da = *db = *dc = 0;
+    return table_at(f->point + 2 * s->b, s->c, a, da);
+}
+
+int formula_takes(FormulaOp op) {
     if (op <= F_TEMP) return 0;
     switch (op) {
         case F_NEG: case F_NOT: case F_ABS: case F_SQRT: case F_EXP: case F_LN: case F_LOG10: case F_SIN:
         case F_COS: case F_TAN: case F_ASIN: case F_ACOS: case F_ATAN: case F_SINH: case F_COSH: case F_TANH:
+        case F_ASINH: case F_ACOSH: case F_ATANH:
         case F_SGN: case F_STEP: case F_RAMP: case F_FLOOR: case F_CEIL: case F_ROUND: case F_TRUNC:
         case F_TABLE: return 1;
         case F_IF: case F_LIMIT: return 3;
@@ -208,7 +208,7 @@ double formula_value(const Formula *f, const double *input, double time, double 
     double v[STEPS], d[STEPS][3], back[STEPS];
     for (int k = 0; k < f->steps; k++) {
         const FormulaStep *s = &f->step[k];
-        int n = takes(s->op);
+        int n = s->args;
         switch (s->op) {
             case F_NUMBER: v[k] = s->value; break;
             case F_INPUT: v[k] = input ? input[s->a] : 0; break;
@@ -228,7 +228,7 @@ double formula_value(const Formula *f, const double *input, double time, double 
         /* The branch if() did not take may hold a division by zero. Nothing of it counts. */
         if (back[k] == 0) continue;
         if (s->op == F_INPUT) { slope[s->a] += back[k]; continue; }
-        int n = takes(s->op), arg[3] = {s->a, s->b, s->c};
+        int n = s->args, arg[3] = {s->a, s->b, s->c};
         for (int j = 0; j < n; j++)
             if (d[k][j] != 0) back[arg[j]] += back[k] * d[k][j];
     }
@@ -248,8 +248,8 @@ static short put(Parser *p, FormulaOp op, short a, short b, short c, double valu
     Formula *f = p->f;
     if (p->failed) return 0;
     if (f->steps >= STEPS) return fail(p, "the formula is too long", NULL);
-    FormulaStep s = {(unsigned char)op, a, b, c, value};
-    int n = takes(op);
+    int n = formula_takes(op);
+    FormulaStep s = {(unsigned char)op, (unsigned char)n, a, b, c, value};
     short arg[3] = {a, b, c};
     bool fixed = n > 0;
     for (int k = 0; k < n; k++) fixed = fixed && f->step[arg[k]].op == F_NUMBER;
@@ -257,6 +257,7 @@ static short put(Parser *p, FormulaOp op, short a, short b, short c, double valu
         double x, y, z;
         s.value = work(f, &s, f->step[a].value, n > 1 ? f->step[b].value : 0, n > 2 ? f->step[c].value : 0, &x, &y, &z);
         s.op = F_NUMBER;
+        s.args = 0;
     }
     f->step[f->steps] = s;
     return (short)f->steps++;
@@ -279,7 +280,7 @@ static const struct { const char *name; FormulaOp op; } CALLS[] = {
     {"abs", F_ABS}, {"sqrt", F_SQRT}, {"exp", F_EXP}, {"ln", F_LN}, {"log", F_LN}, {"log10", F_LOG10},
     {"sin", F_SIN}, {"cos", F_COS}, {"tan", F_TAN}, {"asin", F_ASIN}, {"acos", F_ACOS}, {"atan", F_ATAN},
     {"arcsin", F_ASIN}, {"arccos", F_ACOS}, {"arctan", F_ATAN}, {"atan2", F_ATAN2}, {"sinh", F_SINH},
-    {"cosh", F_COSH}, {"tanh", F_TANH}, {"hypot", F_HYPOT}, {"sgn", F_SGN}, {"u", F_STEP}, {"stp", F_STEP},
+    {"cosh", F_COSH}, {"tanh", F_TANH}, {"asinh", F_ASINH}, {"acosh", F_ACOSH}, {"atanh", F_ATANH}, {"hypot", F_HYPOT}, {"sgn", F_SGN}, {"u", F_STEP}, {"stp", F_STEP},
     {"uramp", F_RAMP}, {"floor", F_FLOOR}, {"ceil", F_CEIL}, {"round", F_ROUND}, {"nint", F_ROUND},
     {"int", F_TRUNC}, {"pow", F_POW}, {"pwr", F_PWR}, {"pwrs", F_PWRS}, {"min", F_MIN}, {"max", F_MAX},
     {"limit", F_LIMIT}, {"if", F_IF}, {"table", F_TABLE}, {"tbl", F_TABLE}, {"pwl", F_TABLE},
@@ -365,7 +366,7 @@ static short call(Parser *p, const char *name) {
     if (op == F_TABLE) out = table(p);
     else {
         short arg[3] = {0};
-        int want = takes(op), n = 0;
+        int want = formula_takes(op), n = 0;
         do {
             short next = ternary(p);
             if (n < 3) arg[n] = next;
@@ -510,7 +511,7 @@ static bool find_corners(Formula *f) {
         const FormulaStep *s = &f->step[k];
         at[k] = by[k] = 0;
         line[k] = true;
-        int a = s->a, b = s->b, args = takes(s->op);
+        int a = s->a, b = s->b, args = formula_takes(s->op);
         bool la = args > 0 && line[a], lb = args > 1 && line[b];
         double at0[3] = {0}, by0[3] = {0};      /* the lines whose zero is a corner of this step */
         int zeros = 0;
@@ -640,7 +641,7 @@ bool formula_constant(const char *text, FormulaLookup find, void *context, doubl
 static struct { char *text; Formula *f; } g_shared[SHARED];
 static int g_shared_count;
 
-const Formula *formula_shared(const char *text) {
+int formula_slot(const char *text) {
     unsigned hash = 2166136261u;
     for (const char *s = text; *s; s++) hash = (hash ^ (unsigned char)*s) * 16777619u;
     if (g_shared_count > SHARED / 2) {
@@ -657,10 +658,19 @@ const Formula *formula_shared(const char *text) {
     if (!g_shared[k].text) {
         size_t n = strlen(text) + 1;
         g_shared[k].text = malloc(n);
-        if (!g_shared[k].text) return NULL;
+        if (!g_shared[k].text) return 0;
         memcpy(g_shared[k].text, text, n);
         g_shared[k].f = formula_parse(text, NULL, NULL, NULL, 0);
         g_shared_count++;
     }
-    return g_shared[k].f;
+    return k + 1;
+}
+
+const Formula *formula_in_slot(int slot, const char **text) {
+    *text = slot > 0 && slot <= SHARED ? g_shared[slot - 1].text : NULL;
+    return *text ? g_shared[slot - 1].f : NULL;
+}
+
+const Formula *formula_shared(const char *text) {
+    return formula_in_slot(formula_slot(text), &text);
 }

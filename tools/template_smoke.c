@@ -881,7 +881,7 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
                    interval so summing consecutive samples gives charge. */
                 double weight = internal ? 1 : sim->last_step_dt / dt;
                 for (int j = 0; j < ni; ++j) amps[j] += weight * vector_get(sim->solution, currents[j]);
-                if (nb) simulation_compute_terminal_currents(sim);
+                if (nb && !sim->step_has_currents) simulation_compute_terminal_currents(sim);
                 for (int j = 0; j < nb; ++j) {
                     pin0[j] += weight * branches[j]->terminal_current[0];
                     pin1[j] += weight * branches[j]->terminal_current[1];

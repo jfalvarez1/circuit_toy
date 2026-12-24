@@ -34,6 +34,11 @@ void formula_free(Formula *f);
    the pointer at once and look it up again next time. */
 const Formula *formula_shared(const char *text);
 
+/* Where in that store the text is, or 0. Looking there is quicker than looking for the text, but the store may have
+   been emptied since: compare the text that comes back. */
+int formula_slot(const char *text);
+const Formula *formula_in_slot(int slot, const char **text);
+
 /* The voltages and currents it reads, in the order formula_value wants them. */
 int formula_inputs(const Formula *f, const FormulaInput **list);
 
@@ -52,6 +57,22 @@ bool formula_constant(const char *text, FormulaLookup find, void *context, doubl
 
 /* True for a name with a meaning of its own, followed by a bracket (call) or not. */
 bool formula_reserved(const char *name, bool call);
+
+/* What a formula is made of. The first four stand for values, the rest work on one to three others. */
+typedef enum {
+    F_NUMBER, F_INPUT, F_TIME, F_TEMP,
+    F_ADD, F_SUB, F_MUL, F_DIV, F_MOD, F_POW, F_PWR, F_PWRS, F_NEG,
+    F_LESS, F_LESS_EQ, F_SAME, F_AND, F_OR, F_NOT, F_IF,
+    F_ABS, F_SQRT, F_EXP, F_LN, F_LOG10, F_SIN, F_COS, F_TAN, F_ASIN, F_ACOS, F_ATAN, F_ATAN2,
+    F_SINH, F_COSH, F_TANH, F_ASINH, F_ACOSH, F_ATANH, F_HYPOT, F_SGN, F_STEP, F_RAMP, F_FLOOR, F_CEIL, F_ROUND, F_TRUNC,
+    F_MIN, F_MAX, F_LIMIT, F_TABLE, F_OPS
+} FormulaOp;
+
+/* One of them worked out, F_TABLE excepted, and how fast the result moves with a, b and c */
+double formula_math(FormulaOp op, double a, double b, double c, double *da, double *db, double *dc);
+
+/* How many of a, b and c it takes */
+int formula_takes(FormulaOp op);
 
 /* A number with a SPICE suffix, as in 4k7 or 10uF. *end is where it stopped. */
 bool formula_number(const char *text, double *value, const char **end);

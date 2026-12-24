@@ -6,13 +6,10 @@
 #include <string.h>
 #include <math.h>
 #include "matrix.h"
-
-/* Add val to *sum and keep what rounding drops from the total in *low. */
-static void add_exact(double *sum, double *low, double val) {
-    double a = *sum, s = a + val, part = s - a;
-    *low += (a - (s - part)) + (val - part);
-    *sum = s;
-}
+#if defined(_MSC_VER) && defined(_M_X64)
+#include <intrin.h>
+#define FUSED_ON_REQUEST
+#endif
 
 /* A circuit's matrix is nearly all zeros. From this size on it pays to know where the others are. */
 #define SPARSE_FROM 64
@@ -20,7 +17,7 @@ static void add_exact(double *sum, double *low, double val) {
 /* Large matrices are used again rather than cleared from end to end */
 static Matrix *g_spare[4];
 
-static void note_entry(Matrix *m, int k) {
+void matrix_note(Matrix *m, int k) {
     if (!m->used || m->seen[k >> 3] >> (k & 7) & 1) return;
     if (m->uses == m->room) {
         int room = 2 * m->room;
@@ -118,16 +115,9 @@ double matrix_get(Matrix *m, int row, int col) {
 
 void matrix_set(Matrix *m, int row, int col, double val) {
     if (m && row >= 0 && row < m->rows && col >= 0 && col < m->cols) {
-        note_entry(m, row * m->cols + col);
+        matrix_note(m, row * m->cols + col);
         m->data[row * m->cols + col] = val;
         m->low[row * m->cols + col] = 0;
-    }
-}
-
-void matrix_add(Matrix *m, int row, int col, double val) {
-    if (m && row >= 0 && row < m->rows && col >= 0 && col < m->cols) {
-        note_entry(m, row * m->cols + col);
-        add_exact(&m->data[row * m->cols + col], &m->low[row * m->cols + col], val);
     }
 }
 
@@ -138,7 +128,7 @@ Matrix *matrix_clone(Matrix *m) {
     if (clone && m->used) {
         for (int i = 0; i < m->uses; i++) {
             int k = m->used[i];
-            note_entry(clone, k);
+            matrix_note(clone, k);
             clone->data[k] = m->data[k];
             clone->low[k] = m->low[k];
         }
@@ -177,23 +167,10 @@ void vector_zero(Vector *v) {
     }
 }
 
-double vector_get(Vector *v, int idx) {
-    if (!v || idx < 0 || idx >= v->size) {
-        return 0.0;
-    }
-    return v->data[idx];
-}
-
 void vector_set(Vector *v, int idx, double val) {
     if (v && idx >= 0 && idx < v->size) {
         v->data[idx] = val;
         v->low[idx] = 0;
-    }
-}
-
-void vector_add(Vector *v, int idx, double val) {
-    if (v && idx >= 0 && idx < v->size) {
-        add_exact(&v->data[idx], &v->low[idx], val);
     }
 }
 
@@ -236,11 +213,34 @@ static Pair pair(double hi, double lo) {
     return (Pair){ s, lo - (s - hi) };
 }
 
-/* What rounding dropped from p = a * b. Without an instruction for it, fma is a slow library call. */
-static double product_error(double a, double b, double p) {
+#ifdef FUSED_ON_REQUEST
+#define ALWAYS_INLINE static __forceinline
+/* Whether this processor multiplies and adds with one rounding, and the system keeps the registers it does that in */
+static bool fused_here(void) {
+    static int known = -1;
+    if (known < 0) {
+        int r[4];
+        __cpuid(r, 1);
+        known = r[2] >> 12 & 1 && r[2] >> 27 & 1 && (_xgetbv(0) & 6) == 6;
+    }
+    return known;
+}
+#else
+#define ALWAYS_INLINE static inline
+#endif
+
+/* What rounding dropped from p = a * b. Without an instruction for it, fma is a slow library call. `fused` says that
+   this processor has the instruction though the compiler could not count on it. The answer is the same. */
+ALWAYS_INLINE double product_error(double a, double b, double p, bool fused) {
 #ifdef FP_FAST_FMA
+    (void)fused;
     return fma(a, b, -p);
 #else
+#ifdef FUSED_ON_REQUEST
+    if (fused) return _mm_cvtsd_f64(_mm_fmsub_sd(_mm_set_sd(a), _mm_set_sd(b), _mm_set_sd(p)));
+#else
+    (void)fused;
+#endif
     double s = 134217729.0 * a, t = 134217729.0 * b;       /* 2^27 + 1 splits a double in halves */
     double ah = s - (s - a), al = a - ah, bh = t - (t - b), bl = b - bh;
     return ((ah * bh - p) + ah * bl + al * bh) + al * bl;
@@ -248,17 +248,20 @@ static double product_error(double a, double b, double p) {
 }
 
 /* a - f * b */
-static Pair pair_less_product(Pair a, Pair f, Pair b) {
-    double p = f.hi * b.hi, e = product_error(f.hi, b.hi, p) + (f.hi * b.lo + f.lo * b.hi);
+ALWAYS_INLINE Pair less_product(Pair a, Pair f, Pair b, bool fused) {
+    double p = f.hi * b.hi, e = product_error(f.hi, b.hi, p, fused) + (f.hi * b.lo + f.lo * b.hi);
     double s = a.hi - p, part = s - a.hi;
     return pair(s, (a.hi - (s - part)) - (p + part) + (a.lo - e));
 }
 
-static Pair pair_divide(Pair a, Pair b) {
+ALWAYS_INLINE Pair divide(Pair a, Pair b, bool fused) {
     double q = a.hi / b.hi;
-    Pair left = pair_less_product(a, (Pair){ q, 0 }, b);
+    Pair left = less_product(a, (Pair){ q, 0 }, b, fused);
     return pair(q, left.hi / b.hi);
 }
+
+static Pair pair_less_product(Pair a, Pair f, Pair b) { return less_product(a, f, b, false); }
+static Pair pair_divide(Pair a, Pair b) { return divide(a, b, false); }
 
 bool matrix_holds(const Matrix *A, const Vector *b, const Vector *x, double most) {
     int n = A->rows;
@@ -656,8 +659,8 @@ static void plan_keep(const Sparse *s, int *key, int keys) {
     g_plan.n = s->n;
 }
 
-/* False if there is no such order, or it no longer serves */
-static bool solve_again(const Matrix *A, const Vector *b, Pair *y, Pair *z, Vector *x) {
+/* False if there is no such order, or it no longer serves. A large circuit spends much of its time here. */
+ALWAYS_INLINE bool solve_in_order(const Matrix *A, const Vector *b, Pair *y, Pair *z, Vector *x, bool fused) {
     int n = A->rows;
     if (g_plan.n != n) return false;
     Pair *val = g_plan.val;
@@ -685,9 +688,9 @@ static bool solve_again(const Matrix *A, const Vector *b, Pair *y, Pair *z, Vect
             int count = *t++;
             if (factor.hi == 0) { t += 2 * count; continue; }
             if (!(fabs(factor.hi) <= AGAIN_MOST * fabs(top.hi))) return false;
-            factor = pair_divide(factor, top);
-            for (; count > 0; count--, t += 2) val[t[0]] = pair_less_product(val[t[0]], factor, val[t[1]]);
-            y[r] = pair_less_product(y[r], factor, y[p]);
+            factor = divide(factor, top, fused);
+            for (; count > 0; count--, t += 2) val[t[0]] = less_product(val[t[0]], factor, val[t[1]], fused);
+            y[r] = less_product(y[r], factor, y[p], fused);
         }
     }
     t = g_plan.up.at;
@@ -695,12 +698,19 @@ static bool solve_again(const Matrix *A, const Vector *b, Pair *y, Pair *z, Vect
     while (t < end) {
         Pair sum = y[t[0]], top = val[t[2]];
         int c = t[1], count = t[3];
-        for (t += 4; count > 0; count--, t += 2) sum = pair_less_product(sum, val[t[1]], z[t[0]]);
-        z[c] = pair_divide(sum, top);
+        for (t += 4; count > 0; count--, t += 2) sum = less_product(sum, val[t[1]], z[t[0]], fused);
+        z[c] = divide(sum, top, fused);
         x->data[c] = z[c].hi;
         if (!isfinite(z[c].hi)) return false;
     }
     return true;
+}
+
+static bool solve_again(const Matrix *A, const Vector *b, Pair *y, Pair *z, Vector *x) {
+#ifdef FUSED_ON_REQUEST
+    if (fused_here()) return solve_in_order(A, b, y, z, x, true);
+#endif
+    return solve_in_order(A, b, y, z, x, false);
 }
 
 static Vector *linear_solve_sparse(Matrix *A, const Vector *b) {

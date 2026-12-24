@@ -1603,6 +1603,9 @@ def analysis_tests(exe, path):
         for deck in (f"I1 0 out DC 0 AC 2 0 {wave}\nR1 out 0 1k\n", f"V1 in 0 DC 0 AC 2000 {wave}\nR1 in out 1k\nR2 out 0 1T\n"):
             drive = run("* ac\n.param x=1\n" + deck + ".end\n", "ac", "10")
             check(f"an AC size beside a {name}", drive and abs(abs(ac(drive)) - 2000) < .01)
+    back = lambda x: x + math.asinh(3*x) + math.acosh(1 + x*x) + math.atanh(x/4)
+    curves = f"* curves\nV1 a 0 {back(.7)}\nB1 o 0 V=V(a)-asinh(3*V(o))-acosh(1+V(o)^2)-atanh(V(o)/4)\nR1 o 0 1k\n.end\n"
+    check("the inverse hyperbolic functions", near(run(curves, "solve"), "o", .7, 1e-7))
     missing = run("* gone\nV1 a 0 1\nE1 o 0 VALUE={V(nowhere)}\nR1 o 0 1k\nR2 a 0 1k\n.end\n", "solve")
     check("a formula that names an unknown net is refused", "met its step tolerance" not in missing)
     # The B form, with time in it.

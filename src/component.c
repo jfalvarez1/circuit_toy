@@ -4711,6 +4711,11 @@ bool component_set_formula(Component *comp, const char *text) {
 }
 
 static const Formula *formula_of(const Component *comp) {
+    const char *head = comp->props.expr_source.expression, *tail = comp->props.expr_source.more, *known;
+    const size_t first = sizeof comp->props.expr_source.expression;
+    const Formula *f = formula_in_slot(comp->formula_slot, &known);
+    if (known && !strncmp(head, known, first) &&
+        (memchr(head, 0, first) || !strncmp(tail, known + first, FORMULA_TEXT - 1 - first))) return f;
     char text[FORMULA_TEXT];
     component_formula(comp, text);
     return formula_shared(text);

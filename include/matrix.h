@@ -29,23 +29,46 @@ typedef struct {
     double *low;
 } Vector;
 
+/* Add val to *sum and keep what rounding drops from the total in *low. */
+static inline void add_exact(double *sum, double *low, double val) {
+    double a = *sum, s = a + val, part = s - a;
+    *low += (a - (s - part)) + (val - part);
+    *sum = s;
+}
+
 // Matrix functions
 Matrix *matrix_create(int rows, int cols);
 void matrix_free(Matrix *m);
 void matrix_zero(Matrix *m);
 double matrix_get(Matrix *m, int row, int col);
 void matrix_set(Matrix *m, int row, int col, double val);
-void matrix_add(Matrix *m, int row, int col, double val);
 Matrix *matrix_clone(Matrix *m);
+
+/* Remember that a large matrix has something at place k */
+void matrix_note(Matrix *m, int k);
+
+/* Here because a large circuit calls it hundreds of millions of times */
+static inline void matrix_add(Matrix *m, int row, int col, double val) {
+    if (!m || row < 0 || row >= m->rows || col < 0 || col >= m->cols) return;
+    int k = row * m->cols + col;
+    if (m->used && !(m->seen[k >> 3] >> (k & 7) & 1)) matrix_note(m, k);
+    add_exact(&m->data[k], &m->low[k], val);
+}
 
 // Vector functions
 Vector *vector_create(int size);
 void vector_free(Vector *v);
 void vector_zero(Vector *v);
-double vector_get(Vector *v, int idx);
 void vector_set(Vector *v, int idx, double val);
-void vector_add(Vector *v, int idx, double val);
 Vector *vector_clone(Vector *v);
+
+static inline double vector_get(const Vector *v, int idx) {
+    return v && idx >= 0 && idx < v->size ? v->data[idx] : 0;
+}
+
+static inline void vector_add(Vector *v, int idx, double val) {
+    if (v && idx >= 0 && idx < v->size) add_exact(&v->data[idx], &v->low[idx], val);
+}
 double vector_norm(Vector *v);
 
 // Linear solver - solves Ax = b, returns x
