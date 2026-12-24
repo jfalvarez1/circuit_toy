@@ -2498,7 +2498,7 @@ static void fit_components(App *app, int first, float max_zoom) {
             w = (float)widest * CANVAS_TEXT_PX * fs;
             h = (float)nl * (CANVAS_TEXT_PX * fs + 2);
         }
-        if (c->type == COMP_VA) { w = 140; h = 20.0f * ((c->num_terminals + 1) / 2) + 60; }
+        if (c->type == COMP_VA || c->type == COMP_LOGIC_CELL) { w = 140; h = 20.0f * ((c->num_terminals + 1) / 2) + 60; }
         float x0 = (c->type == COMP_TEXT) ? c->x : c->x - w / 2;
         float y0 = (c->type == COMP_TEXT) ? c->y : c->y - h / 2;
         if (x0 < minx) minx = x0; if (y0 < miny) miny = y0;

@@ -18,10 +18,12 @@
 #include <string.h>
 
 #include "spice_deck.h"
+#include "blocks.h"
 #include "bsim3.h"
 #include "circuit.h"
 #include "component.h"
 #include "formula.h"
+#include "logic.h"
 #include "transfer.h"
 #include "types.h"
 #include "va_part.h"
@@ -94,6 +96,8 @@ typedef struct Env {
 
 typedef struct Chunk { struct Chunk *next; } Chunk;
 
+enum { DECK_VOLTS = 256 };
+
 typedef struct {
     Chunk *chunks;
     size_t taken;
@@ -118,6 +122,11 @@ typedef struct {
     Line *asks, *last_ask;      /* its .tran, .ac, .dc and .op lines */
     Kept *kept;
     Param *stands;              /* parts whose current is that of another one, by name */
+    NetName *volts[DECK_VOLTS]; /* the nets that a part other than a digital one is on */
+    struct Logic *logic, *last_logic;   /* the digital parts, which are written when every net is known */
+    int quiet;                  /* while this is set, to name a net is not to put a part on it */
+    bool high, power, earth;    /* the digital parts need a net that is always 1, their 5 V, its return */
+    bool fed_power, fed_earth;  /* a source of the file is on that 5 V, or on its return */
 } Deck;
 
 static void *deck_new(Deck *d, size_t size) {
@@ -253,15 +262,37 @@ static const char *fit(Deck *d, const char *full, size_t room, const char *lead)
 
 static bool ground(const char *net) { return !strcmp(net, "0") || same(net, "gnd") || same(net, "gnd!"); }
 
+static unsigned net_hash(const char *s) {
+    unsigned h = 5381;
+    for (; *s; s++) h = h * 33 ^ (unsigned)tolower((unsigned char)*s);
+    return h;
+}
+
+/* Note that a part which works in volts is on a net. A digital part asks afterwards. */
+static const char *on(Deck *d, const char *full) {
+    if (d->quiet || d->to) return full;
+    if (!strcmp(full, "$D_HI")) { d->high = true; return full; }       /* always 1, whatever is on it */
+    NetName **slot = &d->volts[net_hash(full) % DECK_VOLTS];
+    for (const NetName *k = *slot; k; k = k->next) if (same(k->name, full)) return full;
+    NetName *k = deck_new(d, sizeof *k);
+    if (!k) return full;
+    k->name = full;
+    k->next = *slot;
+    *slot = k;
+    return full;
+}
+
 static const char *net(Deck *d, const Env *e, const char *name) {
-    if (!strcmp(name, "0")) return "0";
-    for (NetName *p = e->ports; p; p = p->next) if (same(p->name, name)) return p->full;    /* a pin may be called GND */
-    if (ground(name)) return "0";
-    if (!_strnicmp(name, "$G_", 3)) return fit(d, name, NET_NAME_MAX, "");      /* the same everywhere */
-    for (NetName *p = d->globals; p; p = p->next) if (same(p->name, name)) return fit(d, p->name, NET_NAME_MAX, "");
+    if (!strcmp(name, "0")) return on(d, "0");
+    for (NetName *p = e->ports; p; p = p->next) if (same(p->name, name)) return on(d, p->full);     /* a pin may be called GND */
+    if (ground(name)) return on(d, "0");
+    if (!_strnicmp(name, "$G_", 3)) return on(d, fit(d, name, NET_NAME_MAX, ""));       /* the same everywhere */
+    if (!d->to && same(name, "$D_HI")) return on(d, "$D_HI");                           /* so are a 1 and a 0 */
+    if (!d->to && (same(name, "$D_LO") || same(name, "$D_X"))) return on(d, "0");
+    for (NetName *p = d->globals; p; p = p->next) if (same(p->name, name)) return on(d, fit(d, p->name, NET_NAME_MAX, ""));
     char *clean = deck_copy(d, name, strlen(name));
     for (char *s = clean; *s; s++) if (*s == ':') *s = '.';
-    return fit(d, *e->path ? deck_text(d, "%s.%s", e->path, clean) : clean, NET_NAME_MAX, "");
+    return on(d, fit(d, *e->path ? deck_text(d, "%s.%s", e->path, clean) : clean, NET_NAME_MAX, ""));
 }
 
 static const char *part(Deck *d, const Env *e, const char *name) {
@@ -2812,6 +2843,103 @@ static bool module_line(const Row *r, int kind) {
 
 static void expand(Deck *d, const Env *e);
 
+/* A digital part waits until the whole circuit has been read, see the digital parts of a model file below. */
+typedef struct Logic { struct Logic *next; Row row; } Logic;
+
+static void logic_wait(const Row *r, const char *name, const char **w, int n) {
+    Deck *d = r->d;
+    Logic *l = deck_new(d, sizeof *l);
+    const char **own = deck_new(d, (size_t)n * sizeof *own);
+    if (!l || !own) return;
+    memcpy(own, w, (size_t)n * sizeof *own);
+    l->row = *r;
+    l->row.w = own;
+    l->row.n = n;
+    l->row.name = name;
+    if (d->last_logic) d->last_logic->next = l;
+    else d->logic = l;
+    d->last_logic = l;
+}
+
+/* The gate blocks that such a file calls without holding them. AND2 to AND8, NAN2, OR2, NOR2 and so on take
+   their inputs and then the output, as BUF, INV and XOR do. DFF takes data, the clock and its two outputs. An R
+   or an S after it adds a clear or a preset that acts when low, after the clock and in that order; an H after
+   those makes them act when high; and DFFC has a clock enable after the clock. The supply and the ground may
+   follow the pins. None of them has a delay. */
+typedef struct { const char *kind; int inputs; bool flop, enable, clear, preset, high; } GateBlock;
+
+static bool gate_named(const char *called, GateBlock *g) {
+    static const struct { const char *lead, *kind; } many[] = {{"AND", "AND"}, {"NAN", "NAND"}, {"NOR", "NOR"}, {"OR", "OR"}};
+    memset(g, 0, sizeof *g);
+    if (known_part(called, 'X') || block_called(called)) return false;       /* one of this program's, or of the user's */
+    if (same(called, "BUF") || same(called, "INV")) { g->kind = same(called, "BUF") ? "BUF" : "INV"; g->inputs = 1; return true; }
+    if (same(called, "XOR")) { g->kind = "XOR"; g->inputs = 2; return true; }
+    if (!_strnicmp(called, "DFF", 3)) {
+        const char *s = called + 3;
+        if (toupper((unsigned char)*s) == 'C') g->enable = true, s++;
+        if (toupper((unsigned char)*s) == 'R') g->clear = true, s++;
+        if (toupper((unsigned char)*s) == 'S') g->preset = true, s++;
+        if (toupper((unsigned char)*s) == 'H' && (g->clear || g->preset)) g->high = true, s++;
+        g->flop = !*s;
+        return g->flop;
+    }
+    for (int k = 0; k < 4; k++) {
+        size_t n = strlen(many[k].lead);
+        const char *s = called + n;
+        if (_strnicmp(called, many[k].lead, n) || !isdigit((unsigned char)*s) || s[strspn(s, "0123456789")]) continue;
+        g->inputs = atoi(s);
+        g->kind = many[k].kind;
+        return g->inputs >= 2 && g->inputs <= LOGIC_CELL_INPUTS;
+    }
+    return false;
+}
+
+static bool gate_block(const Row *r, const char *called, int nets) {
+    Deck *d = r->d;
+    GateBlock g;
+    if (!gate_named(called, &g)) return false;
+    const char *kind = g.kind;
+    int inputs = g.inputs;
+    bool flop = g.flop, enable = g.enable, clear = g.clear, preset = g.preset, high = g.high;
+    int pins = flop ? 4 + enable + clear + preset : inputs + 1;
+    if (nets != pins && nets != pins + 2) return false;
+    const char *power = nets > pins ? r->w[pins + 1] : "$G_DPWR", *ground = nets > pins ? r->w[pins + 2] : "$G_DGND";
+    const char *w[8 + LOGIC_CELL_INPUTS];
+    int n = 0;
+    if (!flop) {
+        w[n++] = r->w[0];
+        w[n++] = kind;
+        if (inputs > 1 && strcmp(kind, "XOR")) w[n++] = deck_text(d, "%d", inputs);
+        w[n++] = power;
+        w[n++] = ground;
+        for (int k = 1; k <= pins; k++) w[n++] = r->w[k];
+        w[n++] = "D_PLD_GATE";
+        w[n++] = "IO_PLD";
+        logic_wait(r, own_part(d, 'U', r->name, "g"), w, n);
+        return true;
+    }
+    int at = 2;
+    const char *clock = r->w[at++], *low[2] = {"$D_HI", "$D_HI"};           /* clear, preset */
+    if (enable) {
+        const char *gated = deck_text(d, "%s.CLKO", r->w[0]);
+        const char *gate[] = {r->w[0], "AND", "2", power, ground, clock, r->w[at++], gated, "D_PLD_GATE", "IO_PLD"};
+        logic_wait(r, own_part(d, 'U', r->name, "c"), gate, 10);
+        clock = gated;
+    }
+    for (int k = 0; k < 2; k++) {
+        if (!(k ? preset : clear)) continue;
+        low[k] = r->w[at++];
+        if (!high) continue;
+        const char *turned = deck_text(d, "%s.%s", r->w[0], k ? "SBAR" : "RBAR");
+        const char *turn[] = {r->w[0], "INV", power, ground, low[k], turned, "D_PLD_GATE", "IO_PLD"};
+        logic_wait(r, own_part(d, 'U', r->name, k ? "s" : "r"), turn, 8);
+        low[k] = turned;
+    }
+    const char *ff[] = {r->w[0], "DFF", "1", power, ground, low[1], low[0], clock, r->w[1], r->w[at], r->w[at + 1], "D_PLD_EFF", "IO_PLD"};
+    logic_wait(r, own_part(d, 'U', r->name, "f"), ff, 13);
+    return true;
+}
+
 static void block_line(const Row *r) {
     Deck *d = r->d;
     int end = block_word(r->w, r->n);
@@ -2833,6 +2961,7 @@ static void block_line(const Row *r) {
             deck_put(d, "\n");
             return;
         }
+        if (gate_block(r, called, end - 2)) return;
         deck_put(d, "%s", r->name);
         int nets = end - 2;
         for (int k = 2; k < end; k++) if (known_part(r->w[k], 'X') || (k > 2 && num(r, k, &v) && isalpha((unsigned char)r->w[k - 1][0]) &&
@@ -2860,7 +2989,9 @@ static void block_line(const Row *r) {
         NetName *p = deck_new(d, sizeof *p);
         if (!p) return;
         p->name = def->port[k];
+        d->quiet++;             /* a pin is not a part: what is on its net is said inside */
         p->full = k < end - 2 ? at_net(r, k + 1) : net(d, home, def->otherwise[k]);
+        d->quiet--;
         p->next = in->ports;
         in->ports = p;
     }
@@ -2878,6 +3009,438 @@ static void block_line(const Row *r) {
     expand(d, in);
 }
 
+/* ---- the digital parts of a model file ------------------------------------------------------ */
+
+/* A model file writes a gate as U1 AND(2) power ground in in out timing io, a flip-flop as U1 DFF(1) power ground
+   preset clear clock d q qbar timing io, and a source of ones and zeros as U1 STIM(1,1) power ground out io 0 0
+   +10n 1. Each becomes one or two logic cells, see logic.h. A net that only such parts are on carries 0 V or 1 V.
+   On a net that other parts are on too, an input reads the levels of the DOUTPUT card and an output is the
+   resistances of the DINPUT card that the bridge blocks of its I/O model name. Such a part therefore waits until
+   the whole circuit has been read. */
+
+/* The analog side of a digital part: the levels its inputs read, and the ohms of its output to ground and to the
+   supply at 0 and then at 1 */
+typedef struct { double low, high, r[4]; bool reads, drives; } Bridge;
+
+static const char *bare(Deck *d, const char *text) {           /* without its quotes */
+    while (isspace((unsigned char)*text)) text++;
+    size_t n = strlen(text);
+    while (n && isspace((unsigned char)text[n - 1])) n--;
+    if (n >= 2 && (*text == '"' || *text == '\'') && text[n - 1] == *text) text++, n -= 2;
+    return deck_copy(d, text, n);
+}
+
+static const Def *find_block(const Env *e, const char *name, const Env **home) {
+    for (int around = 0; around < 2; around++)
+        for (const Env *at = e; at; at = around ? at->caller : at->home)
+            for (const Def *s = at->def->subs; s; s = s->next) if (same(s->name, name)) { *home = at; return s; }
+    return NULL;
+}
+
+/* The state of a DINPUT or DOUTPUT card that is called "0" or "1", -1 if it has none */
+static int card_state(Deck *d, const Card *c, const char *called) {
+    for (int k = 0; k < 20; k++) {
+        Param *p = given(c->m->params, deck_text(d, "s%dname", k));
+        if (p && same(bare(d, p->text), called)) return k;
+    }
+    return -1;
+}
+
+/* The bridges that every such file can count on without holding them: a 5 V logic family that reads 0 below
+   0.8 V and 1 above 2 V and drives 0.09 V behind 7 ohms and 3.5 V behind 140 ohms, and a stimulus that is
+   half an ohm from either rail */
+static bool usual_bridge(const char *name, bool out, Bridge *b) {
+    static const double family[4] = {7.13, 389, 467, 200}, stimulus[4] = {.5, 1e3, 1e3, .5};
+    if (!out && (same(name, "AtoD_STD") || same(name, "AtoD_STD_NX") || same(name, "AtoDDEFAULT"))) {
+        b->low = .8;
+        b->high = 2;
+        return true;
+    }
+    if (out && (same(name, "DtoA_STD") || same(name, "DtoADEFAULT") || same(name, "DtoA_STM"))) {
+        memcpy(b->r, same(name, "DtoA_STM") ? stimulus : family, sizeof b->r);
+        return true;
+    }
+    return false;
+}
+
+/* What an I/O model makes of the inputs or of the output of a part. NULL, or why it cannot be read. */
+static const char *bridge_read(const Row *r, const char *io, int level, bool out, Bridge *b) {
+    Deck *d = r->d;
+    Card card = {0}, state = {0};
+    const char *name;
+    if (find_model(r->e, io, &card)) {
+        Param *p = given(card.m->params, deck_text(d, "%s%d", out ? "DtoA" : "AtoD", level));
+        name = p ? bare(d, p->text) : out ? "DtoADEFAULT" : "AtoDDEFAULT";
+    } else if (same(io, "IO_STD")) name = out ? "DtoA_STD" : "AtoD_STD";
+    else if (same(io, "IO_PLD")) name = out ? "DtoADEFAULT" : "AtoDDEFAULT";
+    else if (same(io, "IO_STM") && out) name = "DtoA_STM";
+    else return deck_text(d, "whose I/O model %s is not in the file", io);
+    const Env *home = NULL;
+    const Def *def = find_block(r->e, name, &home);
+    if (!def) return usual_bridge(name, out, b) ? NULL : deck_text(d, "whose bridge %s is not in the file", name);
+    const char *model = NULL;
+    for (const Line *l = def->first; l; l = l->next) {
+        const char *w[48];
+        int kind = toupper((unsigned char)l->text[0]), n = words(d, l->text, w, 48);
+        if (kind == '.' || kind == 'C') continue;           /* the fraction of a picofarad it adds is left out */
+        if (kind != (out ? 'N' : 'O') || model || n <= (out ? 4 : 3))
+            return deck_text(d, "whose bridge %s holds more than its one part", name);
+        model = w[out ? 4 : 3];
+    }
+    bool found = false;
+    if (!model) return deck_text(d, "whose bridge %s names no card", name);
+    for (Model *m = def->models; m && !found; m = m->next) if (same(m->name, model)) state = (Card){m, home}, found = true;
+    if (!(found || find_model(home, model, &state))) return deck_text(d, "whose bridge %s names no card", name);
+    int zero = card_state(d, &state, "0"), one = card_state(d, &state, "1");
+    if (zero < 0 || one < 0) return deck_text(d, "whose card %s has no state for 0 or for 1", state.m->name);
+    if (out) {
+        const char *const end[4] = {"rlo", "rhi", "rlo", "rhi"};
+        for (int k = 0; k < 4; k++) b->r[k] = fmin(1e12, fmax(1e-3, of(d, &state, deck_text(d, "s%d%s", k < 2 ? zero : one, end[k]), 1e3)));
+    } else {
+        b->low = of(d, &state, deck_text(d, "s%dvhi", zero), .8);
+        b->high = of(d, &state, deck_text(d, "s%dvlo", one), 2);
+        if (!isfinite(b->low) || !isfinite(b->high)) return deck_text(d, "whose card %s gives no level for 0 or for 1", state.m->name);
+        if (b->low > b->high) b->low = b->high = (b->low + b->high) / 2;
+    }
+    return NULL;
+}
+
+static bool on_volts(const Deck *d, const char *full) {
+    for (const NetName *k = d->volts[net_hash(full) % DECK_VOLTS]; k; k = k->next) if (same(k->name, full)) return true;
+    return false;
+}
+
+/* The net of a pin of a digital part. $D_HI is always 1, $D_LO and $D_X are read as 0, and $D_NC goes nowhere. */
+static const char *digital_net(const Row *r, const char *word, const char *spare) {
+    Deck *d = r->d;
+    if (same(word, "$D_HI")) return "$D_HI";
+    if (same(word, "$D_LO") || same(word, "$D_X")) return "0";
+    if (same(word, "$D_NC")) return own_net(d, r->name, spare);
+    return net(d, r->e, word);
+}
+
+typedef struct {
+    const char *name, *kind, *in[LOGIC_CELL_INPUTS], *out;
+    int inputs;
+    double t[4];                /* TR, TF, TSR and TSF of the cell */
+} Cell;
+
+typedef struct {
+    const Row *r;
+    const char *io, *power, *ground;
+    int level;
+    Bridge b;
+} Digital;
+
+/* Write the cells of one part, or say why it cannot be made. */
+static bool cells_put(Digital *g, const Cell *cell, int cells) {
+    Deck *d = g->r->d;
+    static const char *const word[4] = {"TR", "TF", "TSR", "TSF"};
+    for (int pass = 0; pass < 2; pass++)
+        for (int c = 0; c < cells; c++) {
+            unsigned mask = 0;
+            for (int k = 0; k < cell[c].inputs; k++) if (strcmp(cell[c].in[k], "0") && on_volts(d, cell[c].in[k])) mask |= 1u << k;
+            bool volts = on_volts(d, cell[c].out);
+            if (!pass) {
+                const char *why = NULL;
+                if (mask && !g->b.reads && !(why = bridge_read(g->r, g->io, g->level, false, &g->b))) g->b.reads = true;
+                if (!why && volts && !g->b.drives && !(why = bridge_read(g->r, g->io, g->level, true, &g->b))) g->b.drives = true;
+                if (why) { refuse(g->r, why); return false; }
+                continue;
+            }
+            deck_put(d, "%s %s %s", cell[c].name, g->power, g->ground);
+            for (int k = 0; k < cell[c].inputs; k++) {
+                deck_put(d, " %s", cell[c].in[k]);
+                d->high = d->high || !strcmp(cell[c].in[k], "$D_HI");
+            }
+            deck_put(d, " %s %s", cell[c].out, cell[c].kind);
+            for (int k = 0; k < 4; k++) if (cell[c].t[k] > 0) deck_put(d, " %s %s", word[k], digits(d, cell[c].t[k]));
+            if (mask) deck_put(d, " VIN %u LOW %s HIGH %s", mask, digits(d, g->b.low), digits(d, g->b.high));
+            if (volts) deck_put(d, " VOUT 1 R0L %s R0H %s R1L %s R1H %s", digits(d, g->b.r[0]), digits(d, g->b.r[1]),
+                                digits(d, g->b.r[2]), digits(d, g->b.r[3]));
+            deck_put(d, "\n");
+            d->power = d->power || same(g->power, "$G_DPWR");
+            d->earth = d->earth || same(g->ground, "$G_DGND");
+        }
+    return true;
+}
+
+/* A delay of a timing card: its typical one, or the least or the greatest if the line asks for that */
+static double card_delay(const Row *r, const Card *c, const char *name, int pick) {
+    Deck *d = r->d;
+    const char *asked = deck_text(d, "%s%s", name, pick == 1 ? "MN" : pick == 3 ? "MX" : "TY");
+    if (!said(c, asked)) {
+        static const char *const other[3] = {"MN", "TY", "MX"};
+        for (int k = 0; k < 3; k++)
+            if (said(c, deck_text(d, "%s%s", name, other[k]))) leave(d, "%s of model %s, which gives another of its three", asked, c->m->name);
+        return 0;
+    }
+    return fmax(0, of(d, c, asked, 0));
+}
+
+static double line_option(const Row *r, int from, const char *name, double otherwise) {
+    double v;
+    for (int k = from; k + 2 < r->n; k++)
+        if (same(r->w[k], name) && !strcmp(r->w[k + 1], "=") && num(r, k + 2, &v)) return v;
+    return otherwise;
+}
+
+/* The ones and zeros of a stimulus: 0 0 +10n 1, with LABEL=name ... time GOTO name n TIMES or REPEAT FOREVER ...
+   ENDREPEAT around what goes round. A time without a + is counted from the start. When it comes round again,
+   such a time is as long after the step before it as it was the first time, but the first step of the round
+   happens at once. After a GOTO that is so even for a time with a +. Written as corners of a source, at most
+   32 of them. */
+static const char *stimulus(const Row *r, int from, const char *name, const char *at) {
+    enum { STEPS = 16 };
+    Deck *d = r->d;
+    struct { double wait; int value; bool fixed; } step[STEPS];     /* value -1: the end of what goes round */
+    int steps = 0, round = -1, times = 0, loops = 0;
+    const char *label = NULL;
+    bool jumps = false;                                             /* it goes round with a GOTO */
+    double clock = 0, v;
+    bool open = false;
+    for (int k = from; k < r->n; k++) {
+        const char *w = r->w[k];
+        if (same(w, "LABEL") && k + 2 < r->n && !strcmp(r->w[k + 1], "=")) { round = steps; label = r->w[k + 2]; k += 2; loops++; jumps = true; continue; }
+        if (same(w, "REPEAT") && k + 1 < r->n) {
+            if (same(r->w[k + 1], "FOREVER")) times = -1, k += 1;
+            else if (k + 2 < r->n && num(r, k + 1, &v) && v >= 1 && v <= 1000 && same(r->w[k + 2], "TIMES")) times = (int)v - 1, k += 2;
+            else return "whose stimulus is not read here";
+            round = steps;
+            open = true;
+            loops++;
+            continue;
+        }
+        if (steps == STEPS) return "whose stimulus has more steps than are read here";
+        if (same(w, "ENDREPEAT")) {
+            if (!open) return "whose stimulus is not read here";
+            open = false;
+            step[steps].wait = 0;
+            step[steps].fixed = false;
+            step[steps++].value = -1;
+            continue;
+        }
+        size_t n = strlen(w);
+        bool more = *w == '+';
+        if (n && (w[n - 1] == 'c' || w[n - 1] == 'C') && isdigit((unsigned char)w[n > 1 ? n - 2 : 0])) return "whose stimulus counts in cycles";
+        if (!worth(d, r->e, w + more, &v) || !isfinite(v) || k + 1 >= r->n) return "whose stimulus is not read here";
+        step[steps].wait = more ? v : v - clock;
+        step[steps].fixed = !more;
+        clock = more ? clock + v : v;
+        if (step[steps].wait < 0) return "whose stimulus goes back in time";
+        const char *what = r->w[++k];
+        if (same(what, "GOTO")) {
+            if (round < 0 || open || !label || k + 3 >= r->n || !same(r->w[k + 1], label) || !num(r, k + 2, &v) || v < -1 || v > 1000 ||
+                !same(r->w[k + 3], "TIMES")) return "whose stimulus is not read here";
+            times = (int)v;
+            step[steps++].value = -1;
+            k += 3;
+        } else if (!strcmp(what, "0") || !strcmp(what, "1")) step[steps++].value = *what - '0';
+        else return "whose stimulus has a state that is neither 0 nor 1";
+    }
+    int back = -1, ends = 0;
+    for (int k = 0; k < steps; k++) if (step[k].value < 0) back = k, ends++;
+    if (open || loops > 1 || ends > 1 || (back >= 0 && back != steps - 1) || (back < 0 && loops)) return "whose stimulus is not read here";
+
+    /* Play it: all of it once, then what goes round as often as it says, or twice more if that is for ever */
+    enum { CHANGES = 14 };
+    double when[CHANGES], edge = 2e-12, now = 0, turn[2] = {0, 0};
+    int to[CHANGES], changes = 0, level = 0, first = -1, turns = 0;
+    bool again = false;
+    for (int k = 0, left = times; k < steps; k++) {
+        if (!(again && k == round && (jumps || step[k].fixed))) now += step[k].wait;
+        if (step[k].value < 0) {
+            if (times < 0 && turns < 2) turn[turns++] = now;
+            if (times < 0 ? turns < 2 : left-- > 0) k = round - 1, again = true;
+            continue;
+        }
+        if (now <= 0 && first < 0) { level = step[k].value; continue; }
+        if (first < 0) first = level;
+        if (step[k].value == level) continue;
+        if (changes == CHANGES) return "whose stimulus has more steps than are read here";
+        if (changes && now - when[changes - 1] <= 0) { level = to[changes - 1] = step[k].value; continue; }
+        when[changes] = now;
+        level = to[changes++] = step[k].value;
+    }
+    if (first < 0) first = level;
+    if (times < 0 && !(turn[1] > turn[0])) return "whose stimulus goes round in no time";
+    for (int k = 1; k < changes; k++) edge = fmin(edge, (when[k] - when[k - 1]) / 4);
+    if (!changes) { deck_put(d, "%s %s 0 DC %d\n", name, at, first); return NULL; }
+    if (when[changes - 1] <= turn[0]) times = 0;            /* it stands still once it goes round */
+    deck_put(d, "%s %s 0 PWL 0 %d", name, at, first);
+    level = first;
+    for (int k = 0; k < changes; k++) {
+        deck_put(d, " %s %d %s %d", digits(d, when[k]), level, digits(d, when[k] + edge), to[k]);
+        level = to[k];
+    }
+    if (times < 0) {
+        /* What goes round is the second round, from just after its start to just after its end. A change at
+           the very start of a round is the last thing in it. */
+        int start = first;
+        for (int k = 0; k < changes; k++) if (when[k] <= turn[0]) start = to[k];
+        if (when[changes - 1] < turn[1]) {
+            if (level != start) deck_put(d, " %s %d", digits(d, turn[1]), level);
+            deck_put(d, " %s %d", digits(d, turn[1] + edge), start);
+        }
+        deck_put(d, " REPEAT %s", digits(d, turn[0] + edge));
+    }
+    deck_put(d, "\n");
+    return NULL;
+}
+
+/* The kinds of digital part that are read: the word of each, the cell it becomes, the card its delays are on,
+   whether it is a gate, a flip-flop or a stimulus, how many numbers stand in its brackets and its data pins */
+enum { DIGITAL_GATE, DIGITAL_FLOP, DIGITAL_STIM };
+typedef struct { const char *word, *cell, *card; int shape, numbers, data; } DigitalKind;
+static const DigitalKind DIGITAL[] = {
+    {"BUF", "BUF", "UGATE", DIGITAL_GATE, 0, 1}, {"INV", "INV", "UGATE", DIGITAL_GATE, 0, 1},
+    {"XOR", "XOR", "UGATE", DIGITAL_GATE, 0, 2}, {"NXOR", "XNOR", "UGATE", DIGITAL_GATE, 0, 2},
+    {"AND", "AND", "UGATE", DIGITAL_GATE, 1, 0}, {"NAND", "NAND", "UGATE", DIGITAL_GATE, 1, 0},
+    {"OR", "OR", "UGATE", DIGITAL_GATE, 1, 0}, {"NOR", "NOR", "UGATE", DIGITAL_GATE, 1, 0},
+    {"DFF", "DFF", "UEFF", DIGITAL_FLOP, 1, 1}, {"JKFF", "JKFF", "UEFF", DIGITAL_FLOP, 1, 2},
+    {"DLTCH", "LATCH", "UGFF", DIGITAL_FLOP, 1, 1}, {"SRFF", "SR", "UGFF", DIGITAL_FLOP, 1, 2},
+    {"STIM", NULL, NULL, DIGITAL_STIM, 2, 0},
+};
+enum { DIGITALS = sizeof DIGITAL / sizeof *DIGITAL };
+
+/* U1 AND(2) ... and U1 STIM(1,1) ...: a digital part as a model file writes it, with its kind second */
+static bool digital_start(const char *s, size_t n) {
+    size_t k = strcspn(s, " \t"), len = 0;
+    if (k >= n) return false;
+    k += strspn(s + k, " \t");
+    while (k + len < n && (isalnum((unsigned char)s[k + len]) || s[k + len] == '_')) len++;
+    if (!len) return false;
+    if (k + len < n && s[k + len] == '(') return true;
+    for (int i = 0; i < DIGITALS; i++) if (strlen(DIGITAL[i].word) == len && !_strnicmp(s + k, DIGITAL[i].word, len)) return true;
+    return false;
+}
+
+/* Where the kind of one of this program's own cells stands in a U line, 0 if the line is not one: after the
+   supply, ground, one to eight inputs and the output, with pairs of a name and a value behind it. `w` gets the
+   words without their = signs. A net called like a kind does not make a model file's line one of these. */
+static int own_cell(const char *const *from, int count, const char **w, int cap, int *n) {
+    *n = 0;
+    for (int k = 0; k < count && *n < cap; k++) if (strcmp(from[k], "=")) w[(*n)++] = from[k];
+    for (int k = 0; k < DIGITALS && *n > 1; k++) if (same(w[1], DIGITAL[k].word)) return 0;
+    for (int k = 5; k < *n && k <= 4 + LOGIC_CELL_INPUTS; k++) {
+        bool invert;
+        int kind = (*n - k) % 2 == 1 ? logic_cell_named(w[k], &invert) : -1, takes = logic_cell_takes(kind);
+        if (kind >= 0 && (!takes || takes == k - 4)) return k;
+    }
+    return 0;
+}
+
+static void digital_line(const Row *r) {
+    enum { GATE = DIGITAL_GATE, FLOP = DIGITAL_FLOP, STIM = DIGITAL_STIM, KNOWN = DIGITALS, FLOPS = 4 };
+    const DigitalKind *known = DIGITAL;
+    Deck *d = r->d;
+    int which = 0, k = 2;
+    double number[2] = {1, 1};
+    if (r->n < 2) { refuse(r, "a line that is cut short"); return; }
+    while (which < KNOWN && !same(r->w[1], known[which].word)) which++;
+    if (which == KNOWN) { refuse(r, deck_text(d, "a digital part of a kind not built here, %s", r->w[1])); return; }
+    for (int i = 0; i < known[which].numbers; i++, k++)
+        if (!num(r, k, &number[i]) || number[i] != floor(number[i]) || number[i] < 1 || number[i] > 64) { refuse(r, "a line that is cut short"); return; }
+    int shape = known[which].shape, many = shape == FLOP ? (int)number[0] : 1;
+    int inputs = shape == GATE ? (known[which].numbers ? (int)number[0] : known[which].data) : 0;
+    int pins = shape == GATE ? inputs + 1 : shape == FLOP ? 3 + (known[which].data + 2) * many : 1;
+    int after = k + 2 + pins + (shape == STIM ? 1 : 2);        /* past the names of its models */
+    if (after > r->n) { refuse(r, "a line that is cut short"); return; }
+    if (inputs > LOGIC_CELL_INPUTS) { refuse(r, "a gate with more inputs than a cell has"); return; }
+    if (many > FLOPS) { refuse(r, "more flip-flops in one part than are read here"); return; }
+    if (shape == STIM && (number[0] != 1 || number[1] != 1)) { refuse(r, "a stimulus of more than one bit"); return; }
+    const char **pin = r->w + k + 2;
+    double asked = line_option(r, after, "IO_LEVEL", 0);
+    int level = asked >= 1 && asked <= 4 ? (int)asked : 1;
+    Digital g = {.r = r, .io = r->w[after - 1], .power = net(d, r->e, r->w[k]), .ground = net(d, r->e, r->w[k + 1]),
+                 .level = level};
+    Cell cell[2 * FLOPS] = {{0}};
+    int cells = 0;
+    if (shape == STIM) {
+        const char *out = digital_net(r, pin[0], "nc"), *inside = on_volts(d, out) ? own_net(d, r->name, "d") : out;
+        int from = after;
+        while (from + 2 < r->n && !strcmp(r->w[from + 1], "=") && !same(r->w[from], "LABEL")) from += 3;    /* IO_LEVEL=0 TIMESTEP=1n */
+        size_t mark = d->out_size;
+        bool power = d->power, earth = d->earth;
+        cell[0] = (Cell){.name = r->name, .kind = "BUF", .in = {inside}, .out = out, .inputs = 1};
+        if (inside != out && !cells_put(&g, cell, 1)) return;
+        const char *why = stimulus(r, from, own_part(d, 'V', r->name, "s"), inside);    /* writes nothing if it cannot */
+        if (why) {
+            d->out_size = mark;
+            if (d->out) d->out[mark] = 0;
+            d->power = power;
+            d->earth = earth;
+            refuse(r, why);
+        }
+        return;
+    }
+    /* A file may leave out the three timing models that have no delay at all. */
+    static Model none = {.name = "", .type = ""};
+    Card timing = {0};
+    const char *model = r->w[after - 2];
+    if (!find_model(r->e, model, &timing)) {
+        if (!same(model, "D_PLD_GATE") && !same(model, "D_PLD_EFF") && !same(model, "D_PLD_GFF")) {
+            refuse(r, deck_text(d, "whose timing model %s is not in the file", model));
+            return;
+        }
+        timing = (Card){&none, r->e};
+    } else if (!same(timing.m->type, known[which].card)) {
+        refuse(r, deck_text(d, "whose timing model %s is a %s and not a %s", model, timing.m->type, known[which].card));
+        return;
+    }
+    asked = line_option(r, after, "MNTYMXDLY", 0);
+    int pick = asked == 1 ? 1 : asked == 3 ? 3 : 2;
+    if (shape == GATE) {
+        cell[0] = (Cell){.name = r->name, .kind = known[which].cell, .out = digital_net(r, pin[inputs], "nc"), .inputs = inputs,
+                         .t = {card_delay(r, &timing, "TPLH", pick), card_delay(r, &timing, "TPHL", pick)}};
+        for (int i = 0; i < inputs; i++) cell[0].in[i] = digital_net(r, pin[i], "nc");
+        cells = 1;
+    } else {
+        bool edge = !strcmp(known[which].card, "UEFF");
+        const char *own = edge ? "TPCLKQ" : said(&timing, "TPDQLHTY") || said(&timing, "TPDQHLTY") ? "TPDQ" : "TPGQ";
+        double t[4] = {card_delay(r, &timing, deck_text(d, "%sLH", own), pick), card_delay(r, &timing, deck_text(d, "%sHL", own), pick),
+                       card_delay(r, &timing, "TPPCQLH", pick), card_delay(r, &timing, "TPPCQHL", pick)};
+        int data = known[which].data;
+        for (int i = 0; i < many; i++)
+            for (int side = 0; side < 2; side++) {
+                const char *out = pin[3 + (data + side) * many + i];
+                if (same(out, "$D_NC")) continue;
+                Cell *c = &cell[cells++];
+                const char *tag = many > 1 ? deck_text(d, "%s%d", side ? "n" : "q", i + 1) : "n";
+                c->name = side || many > 1 ? own_part(d, 'U', r->name, tag) : r->name;
+                c->kind = side ? deck_text(d, "%sN", known[which].cell) : known[which].cell;
+                c->out = digital_net(r, out, "nc");
+                c->inputs = 3 + data;
+                for (int j = 0; j < 3; j++) c->in[j] = digital_net(r, pin[j], "nc");
+                for (int j = 0; j < data; j++) c->in[3 + j] = digital_net(r, pin[3 + j * many + i], "nc");
+                memcpy(c->t, t, sizeof t);
+            }
+    }
+    cells_put(&g, cell, cells);
+}
+
+/* U1 vcc gnd a b y NAND TR 27n: one of this program's own logic cells, see netlist.c. Its kind stands after
+   the supply, ground, one to eight inputs and the output, and pairs of a name and a value follow it. Any other
+   U line is a digital part of a model file, and waits. */
+static void logic_line(const Row *r) {
+    Deck *d = r->d;
+    const char *w[4 + LOGIC_CELL_INPUTS + 2 + 24];
+    int n = 0, at = own_cell(r->w, r->n, w, (int)(sizeof w / sizeof *w), &n);
+    if (d->to) { refuse(r, "a kind of part not built here"); return; }
+    if (!at) { logic_wait(r, r->name, r->w, r->n); return; }
+    d->quiet++;                 /* its line says itself what its nets carry */
+    deck_put(d, "%s", r->name);
+    for (int k = 1; k < at; k++) deck_put(d, " %s", net(d, r->e, w[k]));
+    d->quiet--;
+    deck_put(d, " %s", w[at]);
+    for (int k = at + 1; k + 1 < n; k += 2) {
+        double v;
+        if (worth(d, r->e, w[k + 1], &v)) deck_put(d, " %s %s", w[k], dig(r, v));
+        else leave(d, "%s of %s", w[k], r->name);
+    }
+    deck_put(d, "\n");
+}
+
 /* .ic V(net)=value ... */
 static void start_line(const Row *r) {
     for (int k = 1; k < r->n; k++) {
@@ -2889,6 +3452,28 @@ static void start_line(const Row *r) {
         if (amps || !num(r, ++k, &v)) leave(r->d, "the start of %s", part(r->d, r->e, name));
         else if (!ground(net(r->d, r->e, name))) deck_put(r->d, ".ic %s %s\n", net(r->d, r->e, name), dig(r, v));
     }
+}
+
+static void expand(Deck *d, const Env *e);
+/* A whole circuit: its parts, then the digital ones, which had to wait for the rest, and what they lean on. `pins`
+   are the nets that reach the outside, where anything may be on them. */
+static void expand_whole(Deck *d, const Env *e) {
+    memset(d->volts, 0, sizeof d->volts);
+    d->logic = d->last_logic = NULL;
+    d->high = d->power = d->earth = d->fed_power = d->fed_earth = false;
+    d->quiet = 0;
+    for (const NetName *p = e->ports; p; p = p->next) on(d, p->full);
+    expand(d, e);
+    d->quiet++;
+    for (const Logic *l = d->logic; l && !d->failed; l = l->next) digital_line(&l->row);
+    d->quiet--;
+    if (d->high) deck_put(d, "%s $D_HI 0 1\n", own_part(d, 'V', "logic", "one"));
+    if (d->power && !d->fed_power) {                        /* the 5 V that such parts have unless the file gives it */
+        deck_put(d, "%s $G_DPWR $G_DGND 5\n", own_part(d, 'V', "logic", "supply"));
+        d->earth = true;
+    }
+    if (d->earth && !d->fed_earth) deck_put(d, "%s $G_DGND 0 0\n", own_part(d, 'V', "logic", "ground"));
+    d->logic = d->last_logic = NULL;
 }
 
 static void expand(Deck *d, const Env *e) {
@@ -2910,6 +3495,15 @@ static void expand(Deck *d, const Env *e) {
         if (kind == '.') { d->parts--; start_line(&r); continue; }
         if (n < (kind == 'B' || kind == 'V' || kind == 'I' || kind == 'X' ? 3 : 4)) { refuse(&r, "a line that is cut short"); continue; }
         if (strchr("NXMQDJ", kind) && module_line(&r, kind)) continue;
+        if (strchr("VEH", kind) && !d->to) {            /* a source on the 5 V of the digital parts, or on its return */
+            d->quiet++;
+            for (int k = 1; k <= 2; k++) {
+                const char *at = net(d, e, w[k]);
+                d->fed_power = d->fed_power || same(at, "$G_DPWR");
+                d->fed_earth = d->fed_earth || same(at, "$G_DGND");
+            }
+            d->quiet--;
+        }
         switch (kind) {
             case 'R': resistor_line(&r); break;
             case 'C': case 'L': storage_line(&r); break;
@@ -2925,6 +3519,7 @@ static void expand(Deck *d, const Env *e) {
             case 'T': line_line(&r); break;
             case 'X': block_line(&r); break;
             case 'N': refuse(&r, "whose model is not in any Verilog-A file read with .hdl"); break;
+            case 'U': logic_line(&r); break;
             default: refuse(&r, "a kind of part not built here"); break;
         }
     }
@@ -2938,7 +3533,12 @@ static bool is_part(Deck *d, const Env *e, const char *line) {
     const char *w[96];
     int n = words(d, line, w, 96), kind = toupper((unsigned char)line[0]);
     double v;
-    if (n < 3 || !strchr("RCLKVIEGFHBDQMJSWTXN", kind)) return false;
+    if (n < 3 || !strchr("RCLKVIEGFHBDQMJSWTXNU", kind)) return false;
+    if (kind == 'U') {
+        const char *own[4 + LOGIC_CELL_INPUTS + 2 + 24];
+        int count;
+        return digital_start(line, strlen(line)) || own_cell(w, n, own, (int)(sizeof own / sizeof *own), &count) > 0;
+    }
     if (strchr("RCL", kind)) return n > 3 && (worth(d, e, w[3], &v) || strchr(line, '='));
     if (strchr("VI", kind)) {
         static const char *start[] = {"DC", "AC", "SIN", "SINE", "PULSE", "PWL", "EXP", "SFFM", "TRI"};
@@ -2990,6 +3590,18 @@ static bool translate(const char *text) {
         if (strchr("FHJSWfhjsw", *s) && isdigit((unsigned char)s[1]) && blanks >= 4) return true;
         if ((*s == 'B' || *s == 'b') && blanks >= 2 && memchr(s, '=', n)) return true;
         if ((*s == 'K' || *s == 'k') && blanks > 3) return true;
+        if ((*s == 'U' || *s == 'u') && digital_start(s, n)) return true;
+        if ((*s == 'X' || *s == 'x') && blanks >= 2) {          /* X1 a b y AND2: a gate block that no file has to hold */
+            size_t from = n;
+            char called[16];
+            GateBlock g;
+            while (from && !isspace((unsigned char)s[from - 1])) from--;
+            if (n - from < sizeof called) {
+                memcpy(called, s + from, n - from);
+                called[n - from] = 0;
+                if (gate_named(called, &g)) return true;
+            }
+        }
         const char *close = memchr(s, ')', n);          /* V1 a 0 PWL(0 0 1u 1) r=0 */
         for (const char *k = close; k && k + 3 < s + n; k++)
             if (isspace((unsigned char)*k) && (!_strnicmp(k + 1, "r=", 2) || !_strnicmp(k + 1, "td=", 3))) return true;
@@ -3150,7 +3762,7 @@ char *spice_deck_read(const char *text, const char *folder, SpiceDeck *deck) {
     Env top = {.def = &d->root, .params = d->root.params, .path = ""};
     if (d->maybe_title && !is_part(d, &top, d->maybe_title)) d->title = d->maybe_title;
     if (d->uic) deck_put(d, ".option cold_start\n.option zero_inductors\n");
-    expand(d, &top);
+    expand_whole(d, &top);
     char *out = deck_take(d, deck);
     size_t used = 0;
     for (int k = 0; k < d->looks; k++) {
@@ -3180,6 +3792,16 @@ static void mark_used(Deck *d, const Def *in, const Def *outer) {
     for (const Def *s = in->subs; s; s = s->next) mark_used(d, s, outer);
 }
 
+/* The bridge between a digital part and a net of volts is read by the parts that use it. It is not a block to
+   place. */
+static bool is_bridge(const Def *def) {
+    for (const Line *l = def->first; l; l = l->next) {
+        int kind = toupper((unsigned char)l->text[0]);
+        for (const char *s = l->text; (kind == 'O' || kind == 'N') && *s; s++) if (!_strnicmp(s, "DGTLNET", 7)) return true;
+    }
+    return false;
+}
+
 static SpiceFile *file_open(const char *text, const char *folder, SpiceKind to) {
     SpiceFile *f = calloc(1, sizeof *f);
     if (!f || !(f->deck = deck_open(text, folder, to))) { free(f); return NULL; }
@@ -3189,6 +3811,7 @@ static SpiceFile *file_open(const char *text, const char *folder, SpiceKind to) 
     if (!f->block) { spice_file_close(f); return NULL; }
     int k = f->blocks;                  /* the last one read is the first in the list */
     for (const Def *s = d->root.subs; s; s = s->next) { f->block[--k] = s; mark_used(d, s, s); }
+    for (Def *s = d->root.subs; s; s = s->next) s->used = s->used || is_bridge(s);
     f->lefts = d->lefts;
     return f;
 }
@@ -3283,11 +3906,12 @@ char *spice_file_inside(SpiceFile *f, int k, SpiceDeck *deck) {
         d->lefts = lefts;               /* one that has no value matters only where it is used */
         if (*fixed) deck_put(d, "=*\t* Written for%s\n", fixed);
     }
-    expand(d, &in);
+    expand_whole(d, &in);
     d->kept = kept;
     char *out = deck_take(d, deck);
     /* What it took to write this one out is of no use to the next. */
     while (d->chunks != before) { Chunk *next = d->chunks->next; free(d->chunks); d->chunks = next; }
+    memset(d->volts, 0, sizeof d->volts);
     d->taken = taken;
     d->shortened = shortened;
     d->lefts = f->lefts;
@@ -3380,7 +4004,7 @@ char *spice_file_main(SpiceFile *f, SpiceDeck *deck, int *parts) {
     if (d->nominal != 27) deck_put(d, "=.\t.options tnom=%s\n", digits(d, d->nominal));
     d->library = d->root.subs != NULL;
     for (const Line *l = d->root.first; l && d->library; l = l->next) d->library = !is_part(d, &top, l->text);
-    expand(d, &top);
+    expand_whole(d, &top);
     *parts = d->parts;
     for (const Line *l = d->asks; l; l = l->next) ask_line(d, &top, l->text);
     if (d->looks) deck_put(d, ".look");

@@ -34,6 +34,7 @@
 #include "circuit.h"
 #include "circuits.h"
 #include "blocks.h"
+#include "logic.h"
 #include "spice.h"
 #include "spice_out.h"
 #include "netlist.h"
@@ -2624,7 +2625,7 @@ static const char *const frozen_type_keys[] = {
     "led_array", "led_matrix", "dc_motor", "antenna_tx", "antenna_rx", "bus", "bus_tap",
     "voltmeter", "ammeter", "wattmeter", "test_point", "text", "label", "pin", "subcircuit",
     "toroid", "tline", "delay_line", "source_3ph", "load_hp", "arb_source", "mcu",
-    "spdt_driven",
+    "spdt_driven", "pulse_current", "shift8", "expr_current", "mos_bsim3", "verilog_a", "logic_cell",
 };
 
 static char *slurp(const char *path) {
@@ -7401,6 +7402,38 @@ static int bjt_early_jacobian_test(void) {
     return fails;
 }
 
+static double net_volts(const Circuit *c, const char *net);
+
+/* The times a net crosses a level while a netlist runs, and how many of them. -1 if it does not place or run. */
+static int net_edges(const char *text, int parts, const char *net, double level, double span, double *at, int room,
+                     double *first, double *last) {
+    Circuit *c = circuit_create();
+    char err[160] = "";
+    int placed = c ? netlist_build(c, text, err, sizeof err) : 0, edges = -1;
+    Simulation *sim = placed == parts ? simulation_create(c) : NULL;
+    *first = *last = NAN;
+    if (sim && simulation_dc_analysis(sim)) {
+        double was = net_volts(c, net), then = 0;
+        *first = was;
+        edges = 0;
+        simulation_set_time_step(sim, span / 4000);
+        while (sim->time < span * (1 - 1e-12)) {
+            if (!simulation_step_toward(sim, span)) { edges = -1; break; }
+            double v = net_volts(c, net);
+            if ((was < level) != (v < level)) {
+                if (edges < room) at[edges] = then + (sim->time - then) * (level - was) / (v - was);
+                edges++;
+            }
+            was = v;
+            then = sim->time;
+        }
+        *last = was;
+    }
+    if (sim) simulation_free(sim);
+    if (c) circuit_free(c);
+    return edges;
+}
+
 static int netlist_test(void) {
     int fails = 0, total = 0;
     printf("netlist-test: circuits written as text, placed, solved and checked\n\n");
@@ -8617,6 +8650,210 @@ static int netlist_test(void) {
                "not asked for %.6g A and %.6g A\n", ok ? " OK " : "FAIL", seen[0][0], seen[1][0], seen[0][1],
                seen[1][1], seen[0][2], seen[1][2]);
         if (!ok) fails++;
+    }
+
+    /* A logic cell: one output that follows up to eight inputs after a delay. On a net of volts an input reads 0
+       below one level and 1 above another, and the output is a pair of resistances to ground and to the supply for
+       each state: 7.13 and 389 ohms at 0, 467 and 200 ohms at 1, which into 10k on 5 V are 0.0899 V and 3.4524 V.
+       Among cells a net is 0 V or 1 V. */
+    {
+        #define CELL_FF "V1 vcc 0 5\nVP pre 0 1\nVD d 0 1\nVC clr 0 PULSE(0 1 200n 1n 1n 399n 1)\n" \
+                        "VK clk 0 PULSE(0 1 250n 1n 1n 49n 100n)\n" \
+                        "U1 vcc 0 pre clr clk d q DFF TR 25n TF 40n TSR 15n TSF 12n\n" \
+                        "U2 vcc 0 pre clr clk d qn DFFN TR 25n TF 40n TSR 15n TSF 12n\nR1 q 0 1k\nR2 qn 0 1k\n"
+        /* The same kinds of part as a model file writes them, with its cards. Its supply is 5 V unless it says more. */
+        #define FILE_FF "VCLR clr 0 PWL(0 0 200n 0 201n 5)\nVCLK clk 0 PULSE(0 5 250n 1n 1n 49n 100n)\n" \
+                        "VD d 0 PWL(0 5 520n 5 521n 0)\nVPRE pre 0 5\n" \
+                        "U5 DFF(1) $G_DPWR $G_DGND pre clr clk d q qb TF IO_STD\nR5 q 0 10k\nR6 qb 0 10k\n" \
+                        ".model TF UEFF(TPCLKQLHTY=25n TPCLKQHLTY=40n)\n"
+        #define FILE_SR "VH h 0 5\nVRR rr 0 PWL(0 0 300n 0 301n 5 400n 5 401n 0)\n" \
+                        "VS s 0 PWL(0 0 350n 0 351n 5 450n 5 451n 0)\nVC0 c0 0 PWL(0 0 30n 0 31n 5)\n" \
+                        "U4 SRFF(1) $G_DPWR $G_DGND h c0 h s rr q qb TG IO_STD\nR4 q 0 10k\nR4B qb 0 10k\n.model TG UGFF\n"
+        #define FILE_BRIDGE "VA a 0 PULSE(0 5 0 100n 100n 1u 1)\nU1 BUF $G_DPWR $G_DGND a y T0 IO_X\nR1 y 0 10k\n" \
+                        ".model T0 UGATE\n.model IO_X UIO(DtoA1=\"DA\" AtoD1=\"AD\")\n" \
+                        ".subckt AD A D DPWR DGND params: CAPACITANCE=0\nO1 A DGND DO1 DGTLNET=D IO_X\n.ends\n" \
+                        ".subckt DA D A DPWR DGND params: DRVL=0 DRVH=0 CAPACITANCE=0\n" \
+                        "N1 A DGND DPWR DIN1 DGTLNET=D IO_X\nC1 A DGND 0.1p\n.ends\n" \
+                        ".model DO1 DOUTPUT(s0name=\"0\" s0vlo=-1 s0vhi=1.2 s1name=\"1\" s1vlo=1.2 s1vhi=6)\n" \
+                        ".model DIN1 DINPUT(s0name=\"0\" s0tsw=1n s0rlo=10 s0rhi=1k s1name=\"1\" s1tsw=1n s1rlo=1k s1rhi=10)\n"
+        static const struct { const char *what, *text; int parts; const char *net; double level, span;
+                              int edges; double at[2], first, last; } cell[] = {
+            { "a NAND falls 19 ns after its input passes 2 V and rises 27 ns after it passes 0.8 V",
+              "V1 vcc 0 5\nVA a 0 PULSE(0 5 100n 1n 1n 40n 1)\nU1 vcc 0 a vcc y NAND TR 27n TF 19n VIN 3 VOUT 1\nR1 y 0 10k\n",
+              5, "y", 1.75, 300e-9, 2, {119.4e-9, 168.84e-9}, 3.452405, 3.452405 },
+            { "a pulse shorter than the delay of an AND leaves no trace",
+              "V1 vcc 0 5\nVA a 0 PULSE(0 5 100n 1n 1n 10n 1)\nU1 vcc 0 a vcc y AND TR 27n TF 19n VIN 3 VOUT 1\nR1 y 0 10k\n",
+              5, "y", 1.75, 300e-9, 0, {0, 0}, 0.0899325, 0.0899325 },
+            { "an input between its two levels keeps what it read",
+              "V1 vcc 0 5\nVA a 0 PULSE(0 5 0 100n 100n 1n 1)\nU1 vcc 0 a y BUF VIN 1 VOUT 1\nR1 y 0 10k\n",
+              5, "y", 1.75, 300e-9, 2, {40e-9, 185e-9}, 0.0899325, 0.0899325 },
+            { "a D flip-flop takes its data 25 ns after the clock rises and is cleared 12 ns after clear falls",
+              CELL_FF, 10, "q", .5, 700e-9, 2, {275.5e-9, 612.5e-9}, 0, 0 },
+            { "its complement falls 40 ns after the clock and rises 15 ns after clear",
+              CELL_FF, 10, "qn", .5, 700e-9, 2, {290.5e-9, 615.5e-9}, 1 / 1.001, 1 / 1.001 },
+            { "three inverters in a row stand at their operating point, from a 1",
+              "V1 vcc 0 5\nVA a 0 1\nU1 vcc 0 a b INV\nU2 vcc 0 b c INV\nU3 vcc 0 c y INV VOUT 1\nR1 y 0 10k\n",
+              7, "y", 1.75, 10e-9, 0, {0, 0}, 0.0899325, 0.0899325 },
+            { "and from a 0",
+              "V1 vcc 0 5\nVA a 0 0\nU1 vcc 0 a b INV\nU2 vcc 0 b c INV\nU3 vcc 0 c y INV VOUT 1\nR1 y 0 10k\n",
+              7, "y", 1.75, 10e-9, 0, {0, 0}, 3.452405, 3.452405 },
+            { "a model file's AND with its timing card rises 27 ns and falls 19 ns after its input",
+              "VA a 0 PULSE(0 5 100n 1n 1n 40n 1)\nVB b 0 5\nU1 AND(2) $G_DPWR $G_DGND a b y T1 IO_STD\nR1 y 0 10k\n"
+              ".model T1 UGATE(TPLHTY=27n TPHLTY=19n)\n",
+              7, "y", 1.75, 300e-9, 2, {127.4e-9, 160.84e-9}, 0.0899325, 0.0899325 },
+            { "a model file's D flip-flop is cleared, takes a 1 at one clock and a 0 at a later one",
+              FILE_FF, 11, "q", 1.75, 700e-9, 2, {275.4e-9, 590.4e-9}, 0.0899325, 0.0899325 },
+            { "and its second output is the complement",
+              FILE_FF, 11, "qb", 1.75, 700e-9, 2, {290.4e-9, 575.4e-9}, 3.452405, 3.452405 },
+            { "a stimulus that jumps back starts its round at once",
+              "U1 STIM(1,1) $G_DPWR $G_DGND s IO_STM 0 0 10n 1 LABEL=L 20n 0 30n 1 40n GOTO L -1 TIMES\nR1 s 0 10k\n",
+              6, "s", 2.5, 65e-9, 6, {10e-9, 20e-9}, 0.00249863, 0.00249863 },
+            { "a stimulus that jumps back twice goes round three times",
+              "U1 STIM(1,1) $G_DPWR $G_DGND s IO_STM 0 0 LABEL=L +10n 1 +10n 0 +10n GOTO L 2 TIMES\nR1 s 0 10k\n",
+              6, "s", 2.5, 200e-9, 6, {10e-9, 20e-9}, 0.00249863, 0.00249863 },
+            { "with no wait before the first step of a round: the second has its edges at 30 and 40 ns",
+              "U1 STIM(1,1) $G_DPWR $G_DGND s IO_STM 0 0 LABEL=L +10n 1 +10n 0 +10n GOTO L 2 TIMES\nR1 s 0 10k\n",
+              6, "s", 2.5, 45e-9, 4, {10e-9, 20e-9}, 0.00249863, 0.00249863 },
+            { "a stimulus that repeats twice keeps the wait before the first step of a round",
+              "U1 STIM(1,1) $G_DPWR $G_DGND s IO_STM 0 0 +30n 1 REPEAT 2 TIMES +20n 0 +20n 1 ENDREPEAT\nR1 s 0 10k\n",
+              6, "s", 2.5, 200e-9, 5, {30e-9, 50e-9}, 0.00249863, 4.997252 },
+            { "a gate block that a file calls without holding it",
+              "VD d 0 5\nVK clk 0 PULSE(0 5 100n 1n 1n 49n 100n)\nX2 d clk y NAN2\nR2 y 0 10k\n",
+              7, "y", 1.75, 190e-9, 2, {100.4e-9, 150.84e-9}, 3.452405, 3.452405 },
+            { "a flip-flop block with a clock enable and a clear",
+              "VD d 0 PWL(0 5 520n 5 521n 0)\nVK clk 0 PULSE(0 5 100n 1n 1n 49n 100n)\nVE ce 0 PWL(0 0 270n 0 271n 5)\n"
+              "VR r 0 PWL(0 0 30n 0 31n 5)\nX1 d clk ce r q qb DFFCR\nR1 q 0 10k\n",
+              12, "q", 1.75, 650e-9, 2, {300.4e-9, 600.4e-9}, 0.0899325, 0.0899325 },
+            { "a gated SR latch is set while reset is still high",
+              FILE_SR, 11, "q", 1.75, 500e-9, 1, {350.4e-9, 0}, 0.0899325, 3.452405 },
+            { "and its second output stays high until reset falls",
+              FILE_SR, 11, "qb", 1.75, 500e-9, 1, {400.84e-9, 0}, 3.452405, 0.0899325 },
+            { "the bridge cards of a file set the level an input reads and the ohms of an output",
+              FILE_BRIDGE, 6, "y", 2.5, 200e-9, 1, {24e-9, 0}, 0.0494560, 4.945598 },
+            { "the net that is always 1 is the same net two blocks down",
+              ".subckt G a b y\nU1 AND(2) $G_DPWR $G_DGND a b y T0 IO_STD\n.ends\n.subckt OUTER a y\nX1 a $D_HI y G\n.ends\n"
+              ".model T0 UGATE\nVA a 0 PULSE(0 5 100n 1n 1n 40n 1)\nX0 a y OUTER\nR1 y 0 10k\n",
+              7, "y", 1.75, 300e-9, 2, {100.4e-9, 141.84e-9}, 0.0899325, 0.0899325 },
+            { "a resistor to the 5 V of the digital parts does not take that supply away",
+              "VA a 0 PULSE(0 5 100n 1n 1n 40n 1)\nU1 INV $G_DPWR $G_DGND a y T0 IO_STD\nR1 y $G_DPWR 10k\n.model T0 UGATE\n",
+              6, "y", 1.75, 300e-9, 2, {100.4e-9, 141.84e-9}, 3.521454, 3.521454 },
+        };
+        #undef CELL_FF
+        #undef FILE_FF
+        #undef FILE_SR
+        #undef FILE_BRIDGE
+        for (size_t k = 0; k < sizeof cell / sizeof *cell; k++) {
+            double at[2] = {0, 0}, first, last;
+            int edges = net_edges(cell[k].text, cell[k].parts, cell[k].net, cell[k].level, cell[k].span, at, 2, &first, &last);
+            bool ok = edges == cell[k].edges && fabs(first - cell[k].first) < 1e-5 && fabs(last - cell[k].last) < 1e-5;
+            for (int e = 0; ok && e < edges && e < 2; e++) ok = fabs(at[e] - cell[k].at[e]) < .25e-9;
+            total++;
+            if (!ok) fails++;
+            printf("%s netlist logic cell, %s: %d edges at %.2f ns and %.2f ns, from %.6g V to %.6g V\n", ok ? " OK " : "FAIL",
+                   cell[k].what, edges, at[0] * 1e9, at[1] * 1e9, first, last);
+        }
+
+        /* A line that cannot be a cell is left out and named, and the rest is placed. */
+        static const char *const wrong[] = {
+            "U1 a 0 a a a y XOR", "U1 a 0 a y BUF TR -1n", "U1 a 0 a y BUF VIN 2", "U1 a 0 a y BUF LOW 3 HIGH 2", "U1 a 0 a y NOPE",
+        };
+        int left = 0;
+        for (size_t k = 0; k < sizeof wrong / sizeof *wrong; k++) {
+            Circuit *c = circuit_create();
+            char text[160], err[160] = "";
+            snprintf(text, sizeof text, "V1 a 0 1\n%s\nR1 y 0 1k\n", wrong[k]);
+            if (c && netlist_build(c, text, err, sizeof err) == 3 && strstr(err, "U1")) left++;
+            if (c) circuit_free(c);
+        }
+        total++;
+        if (left != (int)(sizeof wrong / sizeof *wrong)) fails++;
+        printf("%s netlist logic cell, a line that cannot be one is left out and named: %d of %d\n",
+               left == (int)(sizeof wrong / sizeof *wrong) ? " OK " : "FAIL", left, (int)(sizeof wrong / sizeof *wrong));
+
+        /* A digital part of a model file that cannot be read is left out and named, and the rest is placed. */
+        static const char *const unread[] = {
+            "U1 LOGICEXP(2,1) $G_DPWR $G_DGND a a y T0 IO_STD LOGIC: y = { a & a }",
+            "U1 AND(2) $G_DPWR $G_DGND a a y NOSUCH IO_STD",
+            "U1 BUF $G_DPWR $G_DGND a y T0 IO_NONE",
+            "U1 STIM(1,1) $G_DPWR $G_DGND y IO_STM 0 0 +10n Z",
+            "U1 AND(9) $G_DPWR $G_DGND a a a a a a a a a y T0 IO_STD",
+            "U1 STIM(1,1) $G_DPWR $G_DGND y IO_STM 0 0 LABEL=L +10n 1 +10n GOTO L 2 TIMES +10n 0 +10n GOTO L 3 TIMES",
+        };
+        int named = 0, bare = 0;
+        for (size_t k = 0; k <= sizeof unread / sizeof *unread; k++) {
+            Circuit *c = circuit_create();
+            char text[240], err[240] = "";
+            snprintf(text, sizeof text, "V1 a 0 PULSE(0 5 10n 1n 1n 10n 1)\n%s\nR1 y 0 1k\n.model T0 UGATE\n",
+                     k ? unread[k - 1] : "");
+            int placed = c ? netlist_build(c, text, err, sizeof err) : 0;
+            if (!k) bare = placed;
+            else if (bare > 0 && placed == bare && strstr(err, "U1")) named++;
+            if (c) circuit_free(c);
+        }
+        total++;
+        if (named != (int)(sizeof unread / sizeof *unread)) fails++;
+        printf("%s netlist logic cell, a digital part that cannot be read is left out and named: %d of %d\n",
+               named == (int)(sizeof unread / sizeof *unread) ? " OK " : "FAIL", named, (int)(sizeof unread / sizeof *unread));
+
+        /* A title that begins with a U is still the title. */
+        {
+            Circuit *c = circuit_create();
+            char err[240] = "";
+            int placed = c ? netlist_build(c, "UA741 inverting amplifier with gain 10\n.param g=2\nV1 a 0 {g}\nR1 a 0 1k\n", err, sizeof err) : 0;
+            bool ok = placed == 3 && !strstr(err, "UA741");     /* the source, the resistor and the ground */
+            total++;
+            if (!ok) fails++;
+            printf("%s netlist logic cell, a title that begins with a U is not a part: %d parts%s%s\n", ok ? " OK " : "FAIL",
+                   placed, *err ? ", " : "", err);
+            if (c) circuit_free(c);
+        }
+
+        /* A cell has two more pins than inputs. One whose saved kind and inputs cannot be is the cell as it is
+           made; one that can be keeps them. */
+        {
+            static const int saved[][3] = {{99, 2, 0}, {CELL_DFF, 8, 0}, {CELL_AND, 200, 0}, {CELL_AND, 0, 0}, {CELL_AND, 3, 1}, {CELL_JKFF, 5, 1}};
+            Component *p = component_create(COMP_LOGIC_CELL, 0, 0);
+            int right = 0;
+            for (size_t k = 0; p && k < sizeof saved / sizeof *saved; k++) {
+                ComponentProps props = p->props;
+                props.logic_cell.kind = (uint8_t)saved[k][0];
+                props.logic_cell.inputs = (uint8_t)saved[k][1];
+                component_adopt_props(p, &props);
+                int in = p->props.logic_cell.inputs, kind = p->props.logic_cell.kind, takes = logic_cell_takes(kind);
+                bool sound = p->num_terminals == in + 3 && in >= 1 && in <= LOGIC_CELL_INPUTS && kind < CELL_KINDS && (!takes || takes == in);
+                bool kept = kind == saved[k][0] && in == saved[k][1];
+                if (sound && kept == (saved[k][2] != 0)) right++;
+            }
+            total++;
+            if (right != (int)(sizeof saved / sizeof *saved)) fails++;
+            printf("%s netlist logic cell, the pins of a loaded cell follow from its kind and inputs: %d of %d\n",
+                   right == (int)(sizeof saved / sizeof *saved) ? " OK " : "FAIL", right, (int)(sizeof saved / sizeof *saved));
+            if (p) component_free(p);
+        }
+
+        /* A cell with two inputs comes back from a saved file with its five pins on the same nets, its kind
+           and its delays. */
+        {
+            Circuit *c = circuit_create(), *back = circuit_create();
+            char err[240] = "", path[600];
+            const char *tmp = getenv("TEMP");
+            snprintf(path, sizeof path, "%s\\ct_cell.ckt", tmp ? tmp : ".");
+            netlist_build(c, "VCC vcc 0 5\nVA a 0 5\nVB b 0 5\nU1 vcc 0 a b y NAND TR 27n TF 19n VIN 3 VOUT 1\nR1 y 0 10k\n", err, sizeof err);
+            const Component *was = NULL, *is = NULL;
+            bool ok = file_save_circuit(c, path) && file_load_circuit(back, path);
+            for (int i = 0; i < c->num_components; i++) if (c->components[i]->type == COMP_LOGIC_CELL) was = c->components[i];
+            for (int i = 0; ok && i < back->num_components; i++) if (back->components[i]->type == COMP_LOGIC_CELL) is = back->components[i];
+            ok = ok && was && is && was->num_terminals == 5 && is->num_terminals == 5 &&
+                 !memcmp(&is->props.logic_cell, &was->props.logic_cell, sizeof is->props.logic_cell);
+            for (int k = 0; ok && k < 5; k++) ok = is->node_ids[k] == was->node_ids[k];
+            total++;
+            if (!ok) fails++;
+            printf("%s netlist logic cell, a NAND of two inputs comes back from a saved file as it was: %d pins\n", ok ? " OK " : "FAIL",
+                   is ? is->num_terminals : 0);
+            remove(path);
+            circuit_free(c);
+            circuit_free(back);
+        }
     }
 
     printf("\nnetlist-test: %d checks, %d that did not come out right\n", total, fails);
@@ -12169,6 +12406,22 @@ static int sub_test(void) {
         printf("%s sub  %-26s %s\n", ok ? " OK " : "FAIL", k ? "a block inside itself" : "a block nobody knows",
                ran ? "was solved" : simulation_get_error(sim));
         simulation_free(sim);
+        circuit_free(c);
+    }
+    /* ---- a saved block keeps its name: a gate block called the same does not take its place ---- */
+    {
+        static const char *const pin[] = {"a", "b", "c"};
+        block_of("AND2", "R1 a c 1k\nR2 b c 1k\n", pin, 3);
+        Circuit *c = circuit_create();
+        char msg[300] = "";
+        int placed = netlist_build(c, "V1 a 0 4\nV2 b 0 2\nX1 a b y AND2\nR3 y 0 1k\n", msg, sizeof msg), blocks = 0, cells = 0;
+        for (int i = 0; i < c->num_components; i++) {
+            blocks += c->components[i]->type == COMP_SUBCIRCUIT;
+            cells += c->components[i]->type == COMP_LOGIC_CELL;
+        }
+        bool ok = placed == 5 && blocks == 1 && !cells;     /* two sources, the block, the resistor and the ground */
+        total++; fails += !ok;
+        printf("%s sub  %-26s %d parts, %d blocks, %d logic cells\n", ok ? " OK " : "FAIL", "a saved block named AND2", placed, blocks, cells);
         circuit_free(c);
     }
     /* ---- Ctrl+G: only what is selected, with the wires between ---- */

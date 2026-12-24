@@ -5,6 +5,7 @@
 #include "logic.h"
 #include <float.h>
 #include <math.h>
+#include <string.h>
 
 static const LogicPins PINS[COMP_TYPE_COUNT] = {
     [COMP_D_FLIPFLOP]   = {2, {0, 1}, 2, 2},            // D, CLK
@@ -39,6 +40,13 @@ bool logic_clocked(ComponentType type) {
 }
 
 double logic_level(const Component *c, const double *v, int bit) {
+    if (c->type == COMP_LOGIC_CELL) {
+        /* A net shared only with other cells carries 0 V or 1 V. On a net of volts an input reads 0 below
+           one level and 1 above another, and keeps the reading it had while it is between them. */
+        if (!(c->props.logic_cell.volts_in >> bit & 1)) return v[2 + bit] - .5;
+        bool one = c->logic.in >> bit & 1;
+        return v[2 + bit] - v[1] - (one ? c->props.logic_cell.v_low : c->props.logic_cell.v_high);
+    }
     double in = v[PINS[c->type].in[bit]];
     switch (c->type) {
         case COMP_SHIFT8:                               // Its levels come from its supply pins
@@ -55,7 +63,7 @@ double logic_level(const Component *c, const double *v, int bit) {
 
 unsigned logic_read(const Component *c, const double *v) {
     unsigned in = 0;
-    for (int bit = 0; bit < PINS[c->type].inputs; bit++)
+    for (int bit = 0, bits = logic_inputs(c); bit < bits; bit++)
         if (logic_level(c, v, bit) >= 0) in |= 1u << bit;
     return in;
 }
@@ -90,6 +98,21 @@ LogicMemory logic_next(const Component *c, LogicMemory m, unsigned in) {
             }
             break;
         case COMP_MONOSTABLE: if (rose) m.bits = 1; break;              // component.c ends the pulse
+        case COMP_LOGIC_CELL: {
+            unsigned fell = was & ~in, data = was >> 3, level = in >> 3;
+            switch (c->props.logic_cell.kind) {
+                case CELL_DFF: if (rose & 4) m.bits = data & 1; break;
+                case CELL_JKFF:
+                    if (fell & 4) m.bits = (data & 3) == 3 ? !(m.bits & 1) : (data & 3) ? data & 1 : m.bits;
+                    break;
+                case CELL_LATCH: if (in & 4) m.bits = level & 1; break;
+                case CELL_SR: if ((in & 4) && (level & 3)) m.bits = (level & 3) == 1; break;    // After both, reset
+                default: break;
+            }
+            /* Preset and clear hold the register for as long as they are low. */
+            if (c->props.logic_cell.kind >= CELL_DFF && (in & 3) != 3) m.bits = !(in & 1);
+            break;
+        }
         default: break;
     }
     return m;
@@ -120,6 +143,66 @@ bool logic_out(const Component *c, LogicMemory m, int k) {
         }
         default: return (m.bits & 1) != (unsigned)k;        // Q and its complement
     }
+}
+
+static const struct { const char *word; int takes; } CELLS[CELL_KINDS] = {
+    [CELL_BUF] = {"BUF", 1}, [CELL_AND] = {"AND", 0}, [CELL_OR] = {"OR", 0}, [CELL_XOR] = {"XOR", 2},
+    [CELL_DFF] = {"DFF", 4}, [CELL_JKFF] = {"JKFF", 5}, [CELL_LATCH] = {"LATCH", 4}, [CELL_SR] = {"SR", 5},
+};
+
+const char *logic_cell_word(int kind) { return kind >= 0 && kind < CELL_KINDS ? CELLS[kind].word : ""; }
+int logic_cell_takes(int kind) { return kind >= 0 && kind < CELL_KINDS ? CELLS[kind].takes : 0; }
+
+int logic_cell_named(const char *word, bool *invert) {
+    static const struct { const char *word; int kind; } turned[] = {
+        {"INV", CELL_BUF}, {"NAND", CELL_AND}, {"NOR", CELL_OR}, {"XNOR", CELL_XOR},
+        {"DFFN", CELL_DFF}, {"JKFFN", CELL_JKFF}, {"LATCHN", CELL_LATCH}, {"SRN", CELL_SR},
+    };
+    for (int kind = 0; kind < CELL_KINDS; kind++)
+        if (!_stricmp(word, CELLS[kind].word)) { *invert = false; return kind; }
+    for (size_t k = 0; k < sizeof turned / sizeof *turned; k++)
+        if (!_stricmp(word, turned[k].word)) { *invert = true; return turned[k].kind; }
+    return -1;
+}
+
+int logic_inputs(const Component *c) {
+    if (c->type != COMP_LOGIC_CELL) return PINS[c->type].inputs;
+    int n = c->props.logic_cell.inputs;
+    return n < 1 ? 1 : n > LOGIC_CELL_INPUTS ? LOGIC_CELL_INPUTS : n;
+}
+
+bool logic_waits(const Component *c) {
+    if (c->type != COMP_LOGIC_CELL) return logic_clocked(c->type);
+    return c->props.logic_cell.kind == CELL_DFF || c->props.logic_cell.kind == CELL_JKFF;
+}
+
+bool logic_cell_out(const Component *c, LogicMemory m) {
+    unsigned in = m.in, all = (1u << logic_inputs(c)) - 1, data = in >> 3;
+    bool q;
+    switch (c->props.logic_cell.kind) {
+        case CELL_BUF: q = in & 1; break;
+        case CELL_AND: q = (in & all) == all; break;
+        case CELL_OR:  q = in & all; break;
+        case CELL_XOR: q = (in ^ in >> 1) & 1; break;
+        default:
+            if (!(in & 3)) return true;             // Preset and clear together: Q and its complement are both high
+            q = (in & 3) != 3 ? !(in & 1) : m.bits & 1;
+            /* An open latch shows its data before the register has taken it, as at an operating point. */
+            if ((in & 7) == 7 && c->props.logic_cell.kind == CELL_LATCH) q = data & 1;
+            if ((in & 7) == 7 && c->props.logic_cell.kind == CELL_SR && (data & 3)) {
+                if ((data & 3) == 3) return true;   // Set and reset together: Q and its complement are both high
+                q = (data & 3) == 1;
+            }
+            break;
+    }
+    return q != c->props.logic_cell.invert;
+}
+
+double logic_cell_delay(const Component *c, LogicMemory m, bool rising) {
+    bool forced = c->props.logic_cell.kind >= CELL_DFF && (m.in & 3) != 3;
+    double t = forced ? (rising ? c->props.logic_cell.t_set_rise : c->props.logic_cell.t_set_fall)
+                      : (rising ? c->props.logic_cell.t_rise : c->props.logic_cell.t_fall);
+    return t > 0 ? t : 0;
 }
 
 /* A 555 one-shot runs until its capacitor has charged to two thirds of the supply. */

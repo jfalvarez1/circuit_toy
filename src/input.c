@@ -2335,12 +2335,18 @@ bool input_apply_property_edit(InputState *input, Component *comp) {
             if ((comp->type == COMP_PULSE_SOURCE || comp->type == COMP_PULSE_CURRENT) && value >= 0) {
                 comp->props.pulse_source.rise_time = value;
                 applied = true;
+            } else if (comp->type == COMP_LOGIC_CELL && value >= 0 && value <= 1.0) {
+                comp->props.logic_cell.t_rise = value;      /* from its inputs to a rising output */
+                applied = true;
             }
             break;
 
         case PROP_FALL_TIME:
             if ((comp->type == COMP_PULSE_SOURCE || comp->type == COMP_PULSE_CURRENT) && value >= 0) {
                 comp->props.pulse_source.fall_time = value;
+                applied = true;
+            } else if (comp->type == COMP_LOGIC_CELL && value >= 0 && value <= 1.0) {
+                comp->props.logic_cell.t_fall = value;
                 applied = true;
             }
             break;

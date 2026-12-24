@@ -593,7 +593,8 @@ static bool json_uses_old_numbering(const char *buffer, int version) {
         if (!tp || (next && tp > next)) continue;
         int pins = json_list_length(tp + strlen("\"terminals\": ["));
         ComponentType now = (ComponentType)t, then = (ComponentType)(t + 1);
-        if (now == COMP_SUBCIRCUIT || then == COMP_SUBCIRCUIT || now == COMP_VA || then == COMP_VA) continue;   /* pins vary */
+        if (now == COMP_SUBCIRCUIT || then == COMP_SUBCIRCUIT || now == COMP_VA || then == COMP_VA ||
+            now == COMP_LOGIC_CELL || then == COMP_LOGIC_CELL) continue;   /* pins vary */
         int pins_now = component_get_info(now)->num_terminals;
         int pins_then = component_get_info(then)->num_terminals;
         if (pins_now == pins_then) continue;
@@ -1102,6 +1103,7 @@ static const char* svg_component_name(ComponentType type) {
         case COMP_NMOS: return "NMOS";
         case COMP_MOS_BSIM3: return "BSIM3";
         case COMP_VA: return "Verilog-A Model";
+        case COMP_LOGIC_CELL: return "Logic Cell";
         case COMP_PMOS: return "PMOS";
         case COMP_OPAMP: return "Op-Amp";
         case COMP_OPAMP_REAL: return "Op-Amp (real)";
@@ -1460,6 +1462,9 @@ static void svg_render_component(FILE *f, Component *comp) {
             break;
         case COMP_VA:
             svg_render_generic_ic(f, x, y, rot, comp->props.va.module);
+            break;
+        case COMP_LOGIC_CELL:
+            svg_render_generic_ic(f, x, y, rot, "Logic");
             break;
         case COMP_EXPR_SOURCE:
         case COMP_EXPR_CURRENT:

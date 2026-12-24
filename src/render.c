@@ -8,6 +8,7 @@
 #include <math.h>
 #include "render.h"
 #include "va_part.h"
+#include "logic.h"
 #include "render_svg.h"
 #include "label.h"
 #ifdef _WIN32
@@ -1203,9 +1204,18 @@ float render_ui_scale(int device_h) {
 static void render_shift8(RenderContext *ctx, const Component *comp);
 static void render_chip(RenderContext *ctx, const Component *comp, const char *name);
 
-/* A part whose equations are a Verilog-A module: a chip with the names of the module and of its pins */
+/* A logic cell's pins: the supply, ground, its inputs and the output */
+static const char *cell_pin(const Component *part, int k) {
+    static const char *in[] = {"A", "B", "C", "D", "E", "F", "G", "H"};
+    if (k < 2) return k ? "V-" : "V+";
+    return k == part->num_terminals - 1 ? "Y" : k - 2 < 8 ? in[k - 2] : "?";
+}
+
+/* A part whose equations are a Verilog-A module, or a logic cell: a chip with its name and those of its pins */
 static void render_module(RenderContext *ctx, const Component *part) {
-    const VaModule *m = va_kept(part->props.va.source, part->props.va.module);
+    bool cell = part->type == COMP_LOGIC_CELL;
+    const VaModule *m = cell ? NULL : va_kept(part->props.va.source, part->props.va.module);
+    const char *title = cell ? logic_cell_word(part->props.logic_cell.kind) : part->props.va.module;
     double turn = part->rotation * M_PI / 180.0;
     float co = (float)cos(turn), si = (float)sin(turn), top, low, side;
     va_pin_place(part->num_terminals, 0, &side, &top);
@@ -1228,14 +1238,14 @@ static void render_module(RenderContext *ctx, const Component *part) {
         render_set_color(ctx, (Color){180, 180, 180, 255});
         render_draw_line(ctx, part->x + dx * co - dy * si, part->y + dx * si + dy * co,
                          part->x + in * co - dy * si, part->y + in * si + dy * co);
-        const char *name = m && k < va_ports(m) ? va_port(m, k) : "?";
+        const char *name = cell ? cell_pin(part, k) : m && k < va_ports(m) ? va_port(m, k) : "?";
         int wide = text_wide(ctx, name);
         float at = in + (dx < 0 ? 1 : -1) * (5 + (part->rotation % 180 ? (float)half : wide * .5f) / ctx->zoom);
         render_world_to_screen(ctx, part->x + at * co - dy * si, part->y + at * si + dy * co, &sx, &sy);
         render_draw_text_small(ctx, name, sx - wide / 2, sy - half, (Color){200, 200, 220, 255});
     }
     render_world_to_screen(ctx, part->x + (x1 + x2) / 2, part->y + fmaxf(y1, y2) + 10, &sx, &sy);
-    render_draw_text_small(ctx, part->props.va.module, sx - text_wide(ctx, part->props.va.module) / 2, sy - half,
+    render_draw_text_small(ctx, title, sx - text_wide(ctx, title) / 2, sy - half,
                            (Color){200, 200, 220, 255});
 }
 
@@ -1906,7 +1916,7 @@ void render_component(RenderContext *ctx, Component *comp) {
         case COMP_LOAD_HP:
             render_load_hp(ctx, comp->x, comp->y, comp->rotation);
             break;
-        case COMP_VA: render_module(ctx, comp); break;
+        case COMP_VA: case COMP_LOGIC_CELL: render_module(ctx, comp); break;
         case COMP_PWL_SOURCE:
         case COMP_EXPR_SOURCE:
         case COMP_EXPR_CURRENT: {

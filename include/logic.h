@@ -38,4 +38,34 @@ bool logic_out(const Component *c, LogicMemory memory, int k);
 /* How long a one-shot stays high. */
 double logic_pulse_width(const Component *c);
 
+/* A logic cell (COMP_LOGIC_CELL) has one output that follows up to eight inputs. Its terminals are the
+   supply, ground, the inputs and then the output. The flip-flops and latches take preset and clear first,
+   each acting while it is low, then the clock or gate, then their data. */
+typedef enum {
+    CELL_BUF, CELL_AND, CELL_OR, CELL_XOR,
+    CELL_DFF,           // preset, clear, clock, D: takes D as the clock rises
+    CELL_JKFF,          // preset, clear, clock, J, K: acts as the clock falls
+    CELL_LATCH,         // preset, clear, gate, D: follows D while the gate is high
+    CELL_SR,            // preset, clear, gate, S, R: set or reset while the gate is high
+    CELL_KINDS
+} LogicCellKind;
+
+#define LOGIC_CELL_INPUTS 8
+
+const char *logic_cell_word(int kind);
+/* The kind a netlist's word stands for, as NAND is an AND turned over and DFFN a flip-flop's complement.
+   -1 for a word that is none of them. */
+int logic_cell_named(const char *word, bool *invert);
+int logic_cell_takes(int kind);                 // how many inputs it has to have, 0 for 1 to 8
+
+/* The same questions as logic_pins and logic_clocked, for any part. */
+int logic_inputs(const Component *c);
+bool logic_waits(const Component *c);
+
+/* What the cell's output is heading for, before any inversion is undone and before its delay. */
+bool logic_cell_out(const Component *c, LogicMemory memory);
+
+/* How long the output takes to get there (s). */
+double logic_cell_delay(const Component *c, LogicMemory memory, bool rising);
+
 #endif // LOGIC_H

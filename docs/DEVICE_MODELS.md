@@ -323,6 +323,7 @@ Four pins each: `C+`/`C-` for a voltage input, `I+`/`I-` for a current input and
 - BCD to 7-segment decoder (7447)
 - Counter - four bits, a reset and a carry-out, with a settable modulus
 - D, JK and T flip-flops and an SR latch
+- Logic cell - one output that follows up to eight inputs after a delay. The [digital parts of an imported model file](NETLISTS.md#spice-files) become these
 - Shift registers (two and eight bits)
 - 2:1 multiplexer, 1:2 demultiplexer and decoder
 - Half and full adders and a tri-state buffer

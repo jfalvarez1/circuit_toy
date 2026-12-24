@@ -257,6 +257,7 @@ typedef enum {
     COMP_EXPR_CURRENT,      // Current that is a formula of voltages, currents and time (see formula.h)
     COMP_MOS_BSIM3,         // MOSFET with a body pin and a BSIM3 model card (see bsim3.h)
     COMP_VA,                // Part whose equations are a Verilog-A module (see va_part.h)
+    COMP_LOGIC_CELL,        // One logic output that follows up to eight inputs after a delay (see logic.h)
 
     COMP_TYPE_COUNT
 } ComponentType;

@@ -82,7 +82,7 @@ static int nl_split(char *line, char *tok[NL_MAX_TOK]) {
     /* MOS geometry and op-amp calibration can exceed 24 fields. */
     while (*p == ' ') ++p;
     int kind = toupper((unsigned char)*p);
-    int limit = strchr("MXQDVIN", kind) ? NL_MAX_TOK : 24;
+    int limit = strchr("MXQDVINU", kind) ? NL_MAX_TOK : 24;
     while (*p && n < limit) {
         while (*p == ' ') p++;
         if (!*p) break;
@@ -360,6 +360,59 @@ static bool nl_switch(Component *p, char **tok, int nt) {
     if (!nl_fields(tok, nt, 5, field, 4)) return false;
     if (!field[1].seen) p->props.analog_switch.v_off = p->props.analog_switch.v_on;
     return p->props.analog_switch.v_off <= p->props.analog_switch.v_on;
+}
+
+/* U1 vcc gnd a b y NAND TR 27n TF 19n: a logic cell. Its nets are the supply, ground, one to eight inputs
+   and the output, then the kind. A flip-flop or latch takes preset, clear, the clock or gate and its data,
+   and the kinds that end in N give its complement. TR and TF are the delays to a rising and a falling
+   output, TSR and TSF the same from preset and clear. VIN is the sum of 1, 2, 4... for each input that is on
+   a net of volts, which reads 0 below LOW and 1 above HIGH. VOUT 1 puts the output on a net of volts,
+   between ground and the supply through R0L and R0H at 0 and R1L and R1H at 1. Pins without them talk
+   to other cells in 0 V and 1 V. */
+static const char *const NL_CELL_FIELD[] = {"TR", "TF", "TSR", "TSF", "LOW", "HIGH", "R0L", "R0H", "R1L", "R1H", "VIN", "VOUT"};
+enum { NL_CELL_FIELDS = sizeof NL_CELL_FIELD / sizeof *NL_CELL_FIELD };
+
+static bool nl_cell(Component *p, char **tok, int nt, int at) {
+    int inputs = at - 4;
+    bool invert = false;
+    int kind = logic_cell_named(tok[at], &invert);
+    double v[NL_CELL_FIELDS] = {0, 0, 0, 0, p->props.logic_cell.v_low, p->props.logic_cell.v_high,
+                                p->props.logic_cell.r[0], p->props.logic_cell.r[1], p->props.logic_cell.r[2],
+                                p->props.logic_cell.r[3], 0, 0};
+    bool seen[NL_CELL_FIELDS] = {false};
+    for (int k = at + 1; k < nt; k += 2) {
+        int j = 0;
+        while (j < NL_CELL_FIELDS && _stricmp(tok[k], NL_CELL_FIELD[j])) j++;
+        if (j == NL_CELL_FIELDS || seen[j] || k + 1 >= nt || !nl_value(tok[k + 1], &v[j]) || !isfinite(v[j])) return false;
+        seen[j] = true;
+        if (j < 4 && v[j] < 0) return false;                        /* a delay */
+        if (j >= 6 && j < 10 && !(v[j] > 0)) return false;          /* a resistance */
+        if (j == 10 && (v[j] < 0 || v[j] >= (double)(1 << inputs) || v[j] != floor(v[j]))) return false;
+        if (j == 11 && v[j] != 0 && v[j] != 1) return false;
+    }
+    if (v[4] > v[5] || !component_cell_become(p, kind, inputs)) return false;
+    p->props.logic_cell.invert = invert;
+    p->props.logic_cell.t_rise = v[0];
+    p->props.logic_cell.t_fall = v[1];
+    p->props.logic_cell.t_set_rise = v[2];
+    p->props.logic_cell.t_set_fall = v[3];
+    p->props.logic_cell.v_low = v[4];
+    p->props.logic_cell.v_high = v[5];
+    for (int k = 0; k < 4; k++) p->props.logic_cell.r[k] = v[6 + k];
+    p->props.logic_cell.volts_in = (uint8_t)v[10];
+    p->props.logic_cell.volts_out = v[11] != 0;
+    return true;
+}
+
+/* Where on a U line the kind of cell stands, 0 if it is not such a line. Before it come the name, the
+   supply, ground, the inputs and the output; after it pairs of a name and a value. */
+static int nl_cell_at(char **tok, int nt) {
+    for (int at = 5; at < nt && at <= 4 + LOGIC_CELL_INPUTS; at++) {
+        bool invert;
+        int kind = (nt - at) % 2 == 1 ? logic_cell_named(tok[at], &invert) : -1, takes = logic_cell_takes(kind);
+        if (kind >= 0 && (!takes || takes == at - 4)) return at;
+    }
+    return 0;
 }
 
 /* X1 in out NOT_GATE or SCHMITT_INVERTER, then TPD. Without it the gate answers at once. */
@@ -775,7 +828,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         const SubCircuitDef *block = NULL;
         const VaModule *module = NULL;
         VaId module_in = 0;
-        int module_at = 0;
+        int module_at = 0, cell_at = 0;
         int amp_part = -1;
         double param = 0, gain = 0, xtal[4] = {0};
         double rout = -1, isource = -1, isink = -1, recovery = -1;
@@ -801,6 +854,13 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                 module = nl_module(tok, nt, &module_at, &module_in);
                 nnodes = module_at - 1;
                 if (module && nnodes <= va_ports(module) && nnodes <= MAX_TERMINALS) { ty = COMP_VA; break; }
+                skipped++;
+                if (!first_bad[0]) snprintf(first_bad, sizeof first_bad, "%s", tok[0]);
+                continue;
+            case 'U':
+                cell_at = nl_cell_at(tok, nt);
+                nnodes = cell_at - 1;
+                if (cell_at) { ty = COMP_LOGIC_CELL; break; }
                 skipped++;
                 if (!first_bad[0]) snprintf(first_bad, sizeof first_bad, "%s", tok[0]);
                 continue;
@@ -1124,6 +1184,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
             (gummel && !nl_gummel(p, tok, nt)) || (kind == 'J' && !nl_jfet(p, tok, nt)) ||
             (ty == COMP_MOS_BSIM3 && !nl_bsim3(p, tok, nt)) ||
             (ty == COMP_VA && !nl_va(p, tok, nt, module_at, module_in, module)) ||
+            (ty == COMP_LOGIC_CELL && !nl_cell(p, tok, nt, cell_at)) ||
             (ty == COMP_ANALOG_SWITCH && !nl_switch(p, tok, _stricmp(tok[4], "ANALOG_SWITCH") ? 5 : nt)) ||
             ((ty == COMP_NOT_GATE || ty == COMP_SCHMITT_INV) && !nl_gate(p, tok, nt)) ||
             (logic && !nl_logic(p, tok, nt)) ||

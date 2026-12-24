@@ -4216,6 +4216,21 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                 break;
             }
 
+            case COMP_LOGIC_CELL: {
+                /* How long after its inputs the output follows, to a 1 and to a 0 */
+                const PropertyType fields[] = {PROP_RISE_TIME, PROP_FALL_TIME};
+                for (int i = 0; i < 2; i++) {
+                    bool edit = input && input->editing_property && input->editing_prop_type == fields[i];
+                    format_engineering(i ? selected->props.logic_cell.t_fall : selected->props.logic_cell.t_rise, "s", buf, sizeof(buf));
+                    draw_property_field(renderer, x + 10, prop_y, prop_w, i ? "Fall delay:" : "Rise delay:", buf, edit, edit_buf, cursor);
+                    (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
+                    (*ui_prop_slot(ui)).prop_type = fields[i];
+                    ui->num_properties++;
+                    prop_y += 18;
+                }
+                break;
+            }
+
             case COMP_VA: {
                 const PropertyType fields[] = {PROP_VA_SETTINGS, PROP_VA_MANY};
                 const char *text = selected->props.va.given, *shared = va_settings(selected->props.va.settings);

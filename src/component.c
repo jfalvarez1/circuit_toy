@@ -887,6 +887,15 @@ static const ComponentTypeInfo component_info[COMP_TYPE_COUNT] = {
         { .va = { .many = 1 } }
     },
 
+    [COMP_LOGIC_CELL] = {
+        "Logic Cell", "U", 4,           /* two more pins than it has inputs, see component_cell_become */
+        {{ 0, -40, "V+" }, { 0, 40, "V-" }, { -60, 0, "A" }, { 60, 0, "Y" }},
+        80, 60,
+        /* The levels and resistances of a standard 5 V logic family: 0.09 V behind 7 ohms and 3.5 V behind
+           140 ohms, with inputs that read 0 below 0.8 V and 1 above 2 V */
+        { .logic_cell = { .v_low = 0.8, .v_high = 2.0, .r = {7.13, 389, 467, 200}, .kind = 0, .inputs = 1 } }
+    },
+
     // === ADDITIONAL DIODES ===
 
     [COMP_VARACTOR] = {
@@ -2092,6 +2101,7 @@ const char *component_search_keywords(ComponentType type) {
         case COMP_EXPR_SOURCE: return "formula expression behavioral arbitrary b source voltage equation f(t)";
         case COMP_EXPR_CURRENT: return "formula expression behavioral arbitrary b source current equation f(t)";
         case COMP_SHIFT8: return "spi 8 spi8 serial shift register 8 bit daisy chain active low chip select";
+        case COMP_LOGIC_CELL: return "logic cell digital gate flip-flop latch delay threshold model file u part";
         case COMP_GROUND:          return "ground gnd earth";
         case COMP_TRANSFORMER: case COMP_TRANSFORMER_CT: return "transformer xfmr coil";
         case COMP_TLINE:           return "transmission line power line tline";
@@ -2943,7 +2953,7 @@ static const char *const component_type_keys[COMP_TYPE_COUNT] = {
     [COMP_MCU] = "mcu", [COMP_SPDT_DRIVEN] = "spdt_driven",
     [COMP_PULSE_CURRENT] = "pulse_current", [COMP_SHIFT8] = "shift8",
     [COMP_EXPR_CURRENT] = "expr_current", [COMP_MOS_BSIM3] = "mos_bsim3",
-    [COMP_VA] = "verilog_a",
+    [COMP_VA] = "verilog_a", [COMP_LOGIC_CELL] = "logic_cell",
 };
 
 const char *component_type_key(ComponentType type) {
@@ -3334,6 +3344,13 @@ void component_adopt_props(Component *comp, const ComponentProps *p) {
         count = comp->props.delay_line.count;
     }
     comp->props = *p;
+    if (comp->type == COMP_LOGIC_CELL &&
+        !component_cell_become(comp, comp->props.logic_cell.kind, comp->props.logic_cell.inputs)) {
+        /* A cell has two more pins than inputs. A file that gives it a kind or inputs it cannot have
+           gets the cell as it is made. */
+        comp->props = component_get_info(COMP_LOGIC_CELL)->default_props;
+        component_cell_become(comp, comp->props.logic_cell.kind, comp->props.logic_cell.inputs);
+    }
     if (comp->type == COMP_INDUCTOR && !(comp->props.inductor.sat_floor > 0 &&
                                         comp->props.inductor.sat_floor < 0.7)) {
         /* Older files had no saturation curve. Their untouched 1 A
@@ -3471,7 +3488,7 @@ void component_get_terminal_pos(Component *comp, int terminal_idx, float *x, flo
             dx = info->terminals[terminal_idx].dx;
             dy = info->terminals[terminal_idx].dy;
         }
-    } else if (comp->type == COMP_VA) {
+    } else if (comp->type == COMP_VA || comp->type == COMP_LOGIC_CELL) {
         va_pin_place(comp->num_terminals, terminal_idx, &dx, &dy);
     } else {
         int pin = terminal_idx;
@@ -3543,7 +3560,7 @@ bool component_contains_point(Component *comp, float px, float py) {
 
     float half_w = info->width / 2 + 5;
     float half_h = info->height / 2 + 5;
-    if (comp->type == COMP_VA) {
+    if (comp->type == COMP_VA || comp->type == COMP_LOGIC_CELL) {
         float side, top, low;
         va_pin_place(comp->num_terminals, 0, &side, &top);
         va_pin_place(comp->num_terminals, (comp->num_terminals + 1) / 2 - 1, &side, &low);
@@ -4618,7 +4635,7 @@ static double crossing_at(double a, double b) {
 }
 
 int component_switch_crossings(Component *c, const Vector *from, const Vector *to, const int *map, double *first) {
-    int inputs = logic_pins(c->type)->inputs;
+    int inputs = logic_inputs(c);
     if (inputs) {
         double a[MAX_TERMINALS], b[MAX_TERMINALS];
         pin_volts(c, to, map, b);
@@ -4638,8 +4655,8 @@ int component_switch_crossings(Component *c, const Vector *from, const Vector *t
 }
 
 bool component_switch_throw(Component *c, const Vector *solution, const int *map, bool clocked, bool one, double now) {
-    if (logic_clocked(c->type) != clocked) return false;
-    if (logic_pins(c->type)->inputs) {
+    if (logic_waits(c) != clocked) return false;
+    if (logic_inputs(c)) {
         double v[MAX_TERMINALS];
         pin_volts(c, solution, map, v);
         unsigned in = logic_read(c, v);
@@ -4647,6 +4664,14 @@ bool component_switch_throw(Component *c, const Vector *solution, const int *map
         if (now < 0) c->logic.in = (uint8_t)in;     /* what the inputs are at the start is not an edge */
         else if (in == was.in) return false;
         c->logic = logic_next(c, c->logic, in);
+        if (c->type == COMP_LOGIC_CELL) {
+            /* The output follows after the cell's delay. Inputs that turn back within it leave no trace. */
+            bool aim = logic_cell_out(c, c->logic);
+            double delay = now < 0 ? 0 : logic_cell_delay(c, c->logic, aim);
+            if (aim == c->switched) c->switch_due = 0;
+            else if (!(delay > 0)) c->switched = aim, c->switch_due = 0;
+            else if (!(c->switch_due > 0)) c->switch_due = now + delay;
+        }
         if (c->type == COMP_MONOSTABLE && c->logic.bits && !was.bits) c->switch_due = now + logic_pulse_width(c);
         logic_show(c);
         return c->logic.in != was.in || c->logic.bits != was.bits;
@@ -4674,6 +4699,16 @@ bool component_switch_follow(Component *c, double now, double tol) {
     if (c->type == COMP_MONOSTABLE) c->logic.bits = 0;
     else c->switched = !c->switched;
     c->switch_due = 0;
+    return true;
+}
+
+bool component_cell_become(Component *c, int kind, int inputs) {
+    if (c->type != COMP_LOGIC_CELL || kind < 0 || kind >= CELL_KINDS) return false;
+    int takes = logic_cell_takes(kind);
+    if (inputs < 1 || inputs > LOGIC_CELL_INPUTS || (takes && inputs != takes)) return false;
+    c->props.logic_cell.kind = (uint8_t)kind;
+    c->props.logic_cell.inputs = (uint8_t)inputs;
+    c->num_terminals = inputs + 3;
     return true;
 }
 
@@ -8410,6 +8445,28 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
         }
 
         // === DIGITAL ICs: what they do is in logic.c ===
+
+        case COMP_LOGIC_CELL: {
+            /* While stepping the output is where its delay has brought it. An operating point has no
+               history, so there it is whatever the inputs of this iteration ask for. */
+            bool one = g_stamp_prev_step ? (g_stamp_read_only ? comp->switched_solve : comp->switched)
+                                         : logic_cell_out(comp, logic_held(comp, prev_solution, n));
+            int out = comp->num_terminals - 1;
+            for (int k = 0; k < out; k++) STAMP_CONDUCTANCE(n[k], 0, 1e-12);
+            if (!comp->props.logic_cell.volts_out) {
+                /* Among cells: 0 V or 1 V behind an ohm */
+                if (n[out] > 0) {
+                    matrix_add(A, n[out]-1, n[out]-1, 1);
+                    if (one) vector_add(b, n[out]-1, 1);
+                }
+            } else {
+                /* On a net of volts: a resistance to ground and one to the supply, a pair for each state */
+                const double *r = comp->props.logic_cell.r + (one ? 2 : 0);
+                STAMP_CONDUCTANCE(n[out], n[1], conductance_of(r[0]));
+                STAMP_CONDUCTANCE(n[out], n[0], conductance_of(r[1]));
+            }
+            break;
+        }
 
         case COMP_SHIFT8: {
             // The output draws from the chosen rail through the configured output resistance.

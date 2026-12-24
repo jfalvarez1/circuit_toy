@@ -25,7 +25,7 @@ A circuit file written for LTspice, PSpice or ngspice opens the same way. Every 
 | Kind | What is read |
 |---|---|
 | Commands | `.param`, `.func`, `.subckt` with parameters and nesting, `.model` including `AKO`, `.include`, `.lib`, `.hdl`, `.global`, `.temp`, `.ic`, `.tran` with `uic`, and `temp` and `tnom` from `.options` |
-| Parts | `R C L K V I E G F H B D Q M J S W T X` |
+| Parts | `R C L K V I E G F H B D Q M J S W T X`, and `U` for the digital parts described below |
 | Sources | `DC`, `AC`, `SIN`, `PULSE`, `PWL` with `REPEAT`, `EXP`, `SFFM`, formulas as `VALUE`, `TABLE`, `POLY` or `V=...` on a `B` line, and transfer functions as `LAPLACE` |
 | Models | `D`, `NPN`, `PNP`, `NJF`, `PJF`, `VDMOS`, `NMOS` and `PMOS` of level 1 to 3 and BSIM3 (level 7, 49 or 53, and 8 up to version 3), `SW`, `CSW`, `VSWITCH`, `ISWITCH` |
 
@@ -35,6 +35,7 @@ The message after opening names whatever was left out. Not supported:
 - Sources given by a table of their frequency response, `FREQ`
 - Capacitors and inductors given as a formula
 - Transmission lines whose shield is not grounded
+- Digital parts other than those under **Digital parts** below: tri-state parts, `LOGICEXP`, `PINDLY`, delay lines, converters and memories
 - A separate body connection on a MOSFET that has no model card. With a card, the body moves the threshold and has its own diodes
 - `.step`, and analyses other than `.tran`. `.meas`, `.ac` and `.dc` lines are ignored without a message, since they do not change the circuit
 
@@ -45,6 +46,12 @@ The message after opening names whatever was left out. Not supported:
 **Starting values.** `.ic V(n)=2` holds net `n` at 2 V while the operating point is found, then lets go. The net's label shows the value. `IC=2` on a capacitor holds the voltage across it the same way, with or without `uic`. With `uic` on the `.tran` line, an inductor starts from the current its `IC=` gives.
 
 **Currents.** `I(R3)` or `I(D1)` in the formula of an imported file puts a source of 0 V in series with that part to measure it. In a netlist typed for this program, `I()` takes a voltage source or an inductor.
+
+**Digital parts.** A `U` line such as `U1 AND(2) $G_DPWR $G_DGND a b y T1 IO_STD` becomes a [logic cell](#other-parts). The gates `BUF`, `INV`, `AND`, `NAND`, `OR`, `NOR`, `XOR` and `NXOR` are read with up to eight inputs, as are `DFF`, `JKFF`, `DLTCH` and `SRFF`, and a `STIM` source of one bit with its `REPEAT` or `GOTO` loop. Delays are the typical ones of the `UGATE`, `UEFF` or `UGFF` card, or the least or greatest with `MNTYMXDLY`. A net that only digital parts are on carries 0 V or 1 V. On a net that other parts share, an input reads the levels and an output has the resistances of the file's `UIO`, `DINPUT` and `DOUTPUT` cards. Without those cards it is a 5 V logic family that reads 0 below 0.8 V and 1 above 2 V. The supply is 5 V from `$G_DPWR` to `$G_DGND` unless the file drives those nets itself.
+
+A file may call gate blocks that it does not hold: `AND2` to `AND8`, `NAN2`, `OR2`, `NOR2` and so on, `BUF`, `INV` and `XOR`, and the D flip-flops from `DFF` to `DFFCRSH`, where `C` adds a clock enable, `R` a clear, `S` a preset and `H` makes those two act when high. None of them has a delay. A block in **My Circuits** with one of these names is used in its place.
+
+Three things differ from a simulator with an unknown logic state. A flip-flop that nothing has set starts at 0. An output on a shared net changes at once, where the card's switching time would spread the edge over a few nanoseconds, and the fraction of a picofarad it adds is left out. Set-up, hold and pulse-width checks are not made.
 
 **Temperature.** Model cards are for 27 °C unless they give `TNOM` or `T_MEASURED`. Junction capacitances, saturation currents and MOSFET thresholds follow the band gap of silicon from there to the temperature of the circuit.
 
@@ -121,6 +128,7 @@ Three-pin op-amps have internal supplies, so a supply drawn elsewhere on the she
 - `X1 a g k SCR VGT=0.7 IGT=10m IH=10m VF=1.2` lists the anode, gate and cathode. A TRIAC is `X1 mt2 g mt1 TRIAC` with the same options, and a DIAC is `X1 a b DIAC VBO=30 VF=2`. Every option can be left out. Without `VF` the part is ideal once it conducts. [Thyristors](DEVICE_MODELS.md#thyristors) describes the model.
 - `X1 a b ctl ANALOG_SWITCH VON=0.6 VOFF=0.4 RON=1 ROFF=1T` closes above 0.6 V on `ctl` and opens below 0.4 V. Every option can be left out. Without `VOFF` it opens at the level it closed at.
 - `X1 in out NOT_GATE TPD=10n` answers 10 ns after its input. Without `TPD` it answers at once. `X1 in out SCHMITT_INVERTER` takes the same option.
+- `U1 vcc gnd a b y NAND TR 27n TF 19n` is a logic cell: one output that follows up to eight inputs after a rise and a fall delay. The supply and ground come first, then the inputs, the output and the kind, which is `BUF`, `INV`, `AND`, `NAND`, `OR`, `NOR`, `XOR` or `XNOR`. `DFF` and `JKFF` take preset, clear, clock and data, `LATCH` and `SR` a gate in place of the clock, and an `N` after any of the four gives the complementary output. Preset and clear act when low, with their own delays `TSR` and `TSF`. A pulse shorter than the delay does not pass. Among cells a net carries 0 V or 1 V. `VIN 3` puts the first two inputs on nets of volts, where they read 0 below `LOW` and 1 above `HIGH` (0.8 V and 2 V), and `VOUT 1` does the same for the output, which is then a resistance to ground and one to the supply for each state: `R0L`, `R0H`, `R1L` and `R1H`.
 - `X1 d clk q qn D_FLIPFLOP VDD=5` is a clocked part. The digital parts list every pin in the order below. `VDD` sets the high output level, and the input threshold to half of it.
 
   | Part | Pins |

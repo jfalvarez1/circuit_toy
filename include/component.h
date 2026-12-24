@@ -331,6 +331,18 @@ typedef union {
         char module[48];
         char given[400];                // Its own values, "NAME=VALUE NAME=VALUE"
     } va;
+    // A gate, flip-flop or latch as a model file's digital part is, see logic.h
+    struct {
+        double t_rise, t_fall;          // From an input or the clock to a rising and to a falling output (s)
+        double t_set_rise, t_set_fall;  // The same from preset and clear
+        double v_low, v_high;           // On a net of volts an input reads 0 below v_low and 1 above v_high (V)
+        double r[4];                    // The output on a net of volts: ohms to ground and to the supply at 0, then at 1
+        uint8_t kind;                   // LogicCellKind
+        uint8_t inputs;                 // 1 to 8
+        uint8_t volts_in;               // Bit k: input k is on a net of volts. The others read 0 V or 1 V
+        bool volts_out;                 // The output is on a net of volts. Otherwise it is 0 V or 1 V
+        bool invert;                    // NAND, NOR, the complement of a flip-flop
+    } logic_cell;
     /* Quartz crystal: the motional arm (Ls, Cs, Rs in series - the mechanical resonance seen
        electrically) in parallel with Cp, the capacitance of the plates and the holder. The
        series resonance is 1/(2 pi sqrt(Ls Cs)) and the Q is 2 pi f Ls / Rs, which for a real
@@ -1357,6 +1369,8 @@ int component_switch_crossings(Component *comp, const Vector *from, const Vector
 bool component_switch_throw(Component *comp, const Vector *solution, const int *map, bool clocked, bool one, double now);
 /* When the first delayed gate is due, or INFINITY. */
 double component_switch_due(Component *comp);
+/* Make a logic cell one of the kinds in logic.h, with this many inputs. False if the kind cannot have that many. */
+bool component_cell_become(Component *comp, int kind, int inputs);
 /* Switch the gates whose time has come. */
 bool component_switch_follow(Component *comp, double now, double tol);
 /* Where in a step a voltage-controlled oscillator next flips, from 0 to 1, or more than 1 if it does not.
