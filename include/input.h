@@ -252,6 +252,7 @@ typedef enum {
     PROP_FORMULA,                 // Text of a formula source
     PROP_VA_SETTINGS,             // NAME=VALUE ... of a Verilog-A part
     PROP_VA_MANY,                 // How many of it stand side by side
+    PROP_BLOCK_SETTINGS,          // NAME=VALUE ... of a block that came from a SPICE file
     PROP_TYPE_COUNT               /* so an audit can walk every property's action code */
 } PropertyType;
 

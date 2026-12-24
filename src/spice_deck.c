@@ -45,6 +45,7 @@ typedef struct Param {
     enum { PARAM_TEXT, PARAM_BUSY, PARAM_KNOWN } state;
     bool used;
     bool warm;                  /* its text leans on the temperature, so its value is the one at the nominal one */
+    bool loose, asked;          /* set by the user for a name the file never defines, and whether anything read it */
 } Param;
 
 typedef struct Func {
@@ -119,6 +120,10 @@ typedef struct {
     bool uic, failed;
     SpiceKind to;               /* for another simulator */
     Param *sets;                /* what the user wants parameters of the file to be */
+    bool sets_for_block;        /* they are for the one block that is written out, see spice_file_open_set */
+    const char *refused;        /* the first of them that cannot be as given, and why */
+    const char *unread;         /* those for a name the file never defines that the block did not read either */
+    const char *twice;          /* the first name among them that is set more than once */
     Line *asks, *last_ask;      /* its .tran, .ac, .dc and .op lines */
     Kept *kept;
     Param *stands;              /* parts whose current is that of another one, by name */
@@ -344,6 +349,7 @@ static Param *param_in(Deck *d, const Env *e, const char *name, const Env **wher
                 if (!ok) { leave(d, "%s: %s", p->name, why); return NULL; }
             } else if (p->warm) d->warmed++;        /* what is worked out from it leans on the temperature too */
             if (where) *where = at;
+            p->asked = true;
             return p;
         }
     if (circle) leave(d, "%s, which is defined by itself", name);
@@ -2990,7 +2996,9 @@ static void block_line(const Row *r) {
                                           !isalpha((unsigned char)r->w[k][0]))) { nets = k - 1; break; }
         for (int k = 1; k < r->n; k++) {
             if (!strcmp(r->w[k], "=")) continue;
-            deck_put(d, " %s", k <= nets ? at_net(r, k) : num(r, k, &v) ? dig(r, v) : r->w[k]);
+            /* What stands before an = is the name of a parameter of the block, whatever the circuit calls its own. */
+            bool name = k + 1 < r->n && !strcmp(r->w[k + 1], "=");
+            deck_put(d, " %s", k <= nets ? at_net(r, k) : !name && num(r, k, &v) ? dig(r, v) : r->w[k]);
         }
         deck_put(d, "\n");
         return;
@@ -3736,6 +3744,9 @@ static char *deck_take(Deck *d, SpiceDeck *deck) {
     memset(deck, 0, sizeof *deck);
     deck->celsius = d->celsius;
     deck->span = d->span;
+    if (d->refused) snprintf(deck->refused, sizeof deck->refused, "%s", d->refused);
+    if (d->unread) snprintf(deck->unread, sizeof deck->unread, "%s", d->unread);
+    d->refused = d->unread = NULL;
     size_t n = 0, size = 1;
     for (int k = 0; k < d->lefts; k++) size += strlen(d->left[k]) + 1;
     deck->left_out = d->lefts ? malloc(size) : NULL;
@@ -3891,7 +3902,20 @@ bool spice_file_block(SpiceFile *f, int k, SpiceBlock *b) {
         snprintf(b->pin[i], sizeof b->pin[i], "%s", def->port[i]);
         snprintf(b->net[i], sizeof b->net[i], "%s", pin_net(f->deck, def, i));
     }
+    size_t n = 0;
+    for (const Param *p = def->params; p; p = p->next) {
+        int more = snprintf(b->params + n, sizeof b->params - n, "%s%s=%s", n ? " " : "", p->name, p->text);
+        if (more < 0 || (size_t)more >= sizeof b->params - n) { b->params[n] = 0; break; }     /* as many as fit */
+        n += (size_t)more;
+    }
     return true;
+}
+
+/* A parameter the user set that cannot be as set. The caller hears of the first. */
+static void refuse_set(Deck *d, const char *why) {
+    if (!why) return;
+    if (!d->refused) d->refused = why;
+    leave(d, "%s", why);
 }
 
 char *spice_file_inside(SpiceFile *f, int k, SpiceDeck *deck) {
@@ -3930,7 +3954,21 @@ char *spice_file_inside(SpiceFile *f, int k, SpiceDeck *deck) {
         d->lefts = lefts;               /* one that has no value matters only where it is used */
         if (*fixed) deck_put(d, "=*\t* Written for%s\n", fixed);
     }
+    if (d->sets_for_block) {
+        if (d->twice) refuse_set(d, deck_text(d, "%s is set twice", d->twice));
+        /* Each has to come to a number here, where the block's own parameters can be read. */
+        for (const Param *p = d->sets; p; p = p->next) {
+            double v;
+            if (!param(d, &in, p->name, &v))
+                refuse_set(d, deck_text(d, "%s=%s: that is no value that can be worked out", p->name, p->text));
+        }
+        for (Param *p = d->root.params; p; p = p->next) p->asked = false;
+    }
     expand_whole(d, &in);
+    if (d->sets_for_block)
+        for (const Param *p = d->root.params; p; p = p->next)
+            if (p->loose && !p->asked && !given(def->params, p->name))
+                d->unread = deck_text(d, "%s %s", d->unread ? d->unread : "", p->name);
     d->kept = kept;
     char *out = deck_take(d, deck);
     /* What it took to write this one out is of no use to the next. */
@@ -3955,6 +3993,26 @@ SpiceFile *spice_file_open_for(const char *text, const char *folder, SpiceKind t
         if (!known) leave(d, "the setting %s: no parameter of the file has that name", p->name);
     }
     f->lefts = d->lefts;
+    return f;
+}
+
+SpiceFile *spice_file_open_set(const char *text, const char *folder, const char *sets) {
+    SpiceFile *f = file_open(text, folder, SPICE_HERE);
+    if (!f || !sets) return f;
+    Deck *d = f->deck;
+    Param *last = NULL;
+    d->sets_for_block = true;
+    const char *mine = deck_copy(d, sets, strlen(sets));
+    if (mine) read_params(d, mine, &d->sets, &last, NULL);
+    for (const Param *p = d->sets; p && !d->twice; p = p->next)     /* which of two values is meant is not ours to say */
+        for (const Param *q = p->next; q && !d->twice; q = q->next)
+            if (same(q->name, p->name)) d->twice = p->name;
+    /* Each also stands before the file's own of that name, or alone where the file has none: the block may read
+       a name that its maker left to the circuit around it. */
+    for (const Param *p = d->sets; p; p = p->next) {
+        Param *over = add_param(d, &d->root.params, NULL, p->name, p->text);
+        if (over) over->loose = !given(over->next, p->name);
+    }
     return f;
 }
 

@@ -23,7 +23,8 @@ void block_lay_out(SubCircuitDef *def);
    twice. Returns its id, or 0 if the library is full. */
 int block_keep(SubCircuitDef *def);
 
-/* The latest definition of that name, whatever its case, or NULL */
+/* The latest definition of that name, whatever its case, or NULL. One that was made with parameters of its
+   own (spice_block_with) is not found by its name. */
 const SubCircuitDef *block_called(const char *name);
 
 /* Make `part`, a new COMP_SUBCIRCUIT that is not on a sheet yet, a block of this kind. */

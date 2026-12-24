@@ -9,6 +9,7 @@
 #include <math.h>
 #include "ui.h"
 #include "va_part.h"
+#include "spice.h"
 
 /* Defined below, next to the panel it serves; declared here because draw_sweep_config
    emits rows before that point. */
@@ -4258,6 +4259,43 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                 prop_y += 12;
                 snprintf(buf, sizeof buf, "%s in %s", selected->props.va.module, va_source_name(selected->props.va.source));
                 ui_draw_text(renderer, buf, x + 10, prop_y + 2);
+                prop_y += 14;
+                break;
+            }
+
+            case COMP_SUBCIRCUIT: {
+                /* A block that came from a SPICE file can be made with other parameters than its file gives. */
+                const SubCircuitDef *def = subcircuit_find_def(selected->props.subcircuit.def_id);
+                const char *own = def ? spice_block_params(def) : "";
+                if (!def || (!def->settings[0] && !own[0])) break;      /* nothing in it can be set */
+                bool edit = input && input->editing_property && input->editing_prop_type == PROP_BLOCK_SETTINGS;
+                draw_property_field(renderer, x + 10, prop_y, prop_w, "Settings", def->settings, edit, edit_buf, cursor);
+                (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
+                (*ui_prop_slot(ui)).prop_type = PROP_BLOCK_SETTINGS;
+                ui->num_properties++;
+                prop_y += 18;
+                /* The whole of long settings, what its file gives, and how to write them */
+                SDL_SetRenderDrawColor(renderer, SYNTH_TEXT_DIM, 0xff);
+                int room = (prop_w - 10) / 8;
+                if (room > (int)sizeof buf - 1) room = (int)sizeof buf - 1;
+                for (int part = 0; part < 2 && room > 8; part++) {
+                    const char *all = part ? own : (int)strlen(def->settings) > (prop_w - 96) / 8 ? def->settings : "";
+                    if (part && *all) { ui_draw_text(renderer, "Its file gives:", x + 10, prop_y + 2); prop_y += 12; }
+                    for (int lines = 0; *all && lines < 12; lines++, prop_y += 12) {
+                        size_t n = strlen(all);
+                        if ((int)n > room) {                    /* break between two of them where one can */
+                            n = (size_t)room;
+                            while (n > 1 && all[n] != ' ') n--;
+                            if (n <= 1) n = (size_t)room;
+                        }
+                        snprintf(buf, sizeof buf, "%.*s", (int)n, all);
+                        ui_draw_text(renderer, buf, x + 10, prop_y + 2);
+                        all += n;
+                        while (*all == ' ') all++;
+                    }
+                }
+                if (strstr(own, "=?")) { ui_draw_text(renderer, "A ? is a name its file leaves to you", x + 10, prop_y + 2); prop_y += 12; }
+                ui_draw_text(renderer, own[0] ? "Write them as VOUT=3.3 SS=1" : "Open its file again to change them", x + 10, prop_y + 2);
                 prop_y += 14;
                 break;
             }
@@ -9191,6 +9229,7 @@ void ui_sync_subcircuit_items(UIState *ui) {
     for (int i = 0; i < g_subcircuit_library.count && ui->num_subcircuit_items < MAX_SUBCIRCUIT_DEFS; i++) {
         SubCircuitDef *def = &g_subcircuit_library.defs[i];
         if (def->id < 0) continue;
+        if (def->settings[0]) continue;         /* one made with other parameters: place the block, then set them */
         SubcircuitPaletteItem *item = &ui->subcircuit_items[ui->num_subcircuit_items];
         item->def_id = def->id;
         strncpy(item->label, def->name, sizeof(item->label) - 1);

@@ -7,6 +7,7 @@
 #include <math.h>
 #include "input.h"
 #include "va_part.h"
+#include "spice.h"
 #include "app.h"
 #include "logic.h"
 #include "circuits.h"
@@ -3209,6 +3210,11 @@ bool input_apply_property_edit(InputState *input, Component *comp) {
 
         case PROP_VA_MANY:
             if (comp->type == COMP_VA && value > 0 && isfinite(value)) { comp->props.va.many = value; applied = true; }
+            break;
+
+        case PROP_BLOCK_SETTINGS:           /* the block is made again from its file; nothing typed means as the file gives it */
+            if (comp->type == COMP_SUBCIRCUIT)
+                applied = spice_block_set(comp, input->input_buffer, input->refused, sizeof input->refused);
             break;
 
         case PROP_TEXT_SIZE:

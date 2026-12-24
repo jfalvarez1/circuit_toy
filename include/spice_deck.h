@@ -22,6 +22,8 @@ typedef struct {
     char *left_out;         // What was not carried over, one thing to a line, or NULL if nothing
     int lefts;              // How many
     char look_at[600];      // The nets its .print, .plot, .probe and .save lines name, with a blank before each
+    char refused[200];      // Why a parameter given to spice_file_open_set cannot be as given, "" if all of them can
+    char unread[400];       // Those of them that the file never defines and the block did not read, a blank before each
 } SpiceDeck;
 
 /* The plain form of `text`, to be freed, or NULL if the text needs no translation. Files it includes are
@@ -41,6 +43,7 @@ typedef struct {
     int pins;                                               // May be more than there is room for below
     char pin[MAX_SUBCIRCUIT_PINS][NET_NAME_MAX];            // What the file calls them
     char net[MAX_SUBCIRCUIT_PINS][NET_NAME_MAX];            // The net each is on in the plain form
+    char params[512];                                       // Its parameters as written, "NAME=VALUE NAME=VALUE"
 } SpiceBlock;
 
 SpiceFile *spice_file_open(const char *text, const char *folder);
@@ -59,6 +62,11 @@ char *spice_file_inside(SpiceFile *file, int k, SpiceDeck *deck);
 SpiceFile *spice_file_open_for(const char *text, const char *folder, SpiceKind to, const char *sets);
 /* What stands outside the subcircuits, and how many parts that is. */
 char *spice_file_main(SpiceFile *file, SpiceDeck *deck, int *parts);
+/* The file with parameters set for one of its blocks, "NAME=VALUE NAME=VALUE": the block's own parameters, a
+   .param of the file, or a name that the block uses and nothing defines. spice_file_inside then says in
+   SpiceDeck.refused which one has a value that does not work out, and in SpiceDeck.unread which were for a name
+   the file never defines and were not read: a name may go unread because of what the others were set to. */
+SpiceFile *spice_file_open_set(const char *text, const char *folder, const char *sets);
 /* The cards outside the subcircuits that nothing has used yet. */
 char *spice_file_cards(SpiceFile *file, SpiceDeck *deck);
 

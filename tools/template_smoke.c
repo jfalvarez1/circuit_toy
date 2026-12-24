@@ -12843,6 +12843,133 @@ static int spice_test(void) {
         g_subcircuit_library.count = 0; g_subcircuit_library.next_id = 0;
     }
 
+    /* A block's parameters. The file gives each a value, and the line that places the block may give another. A
+       name that the file uses and never defines is one too: the maker's own drawing would have set it. */
+    {
+        static const char *lib =
+            ".subckt AMP in out PARAMS: GAIN=2 OFFSET=0\nE1 mid 0 in 0 {GAIN}\nV1 out mid {OFFSET}\nR1 out 0 1k\n.ends\n"
+            ".subckt REF out\nV1 out 0 {VSET}\nR1 out 0 1k\n.ends\n"
+            ".subckt PICK out\nV1 out 0 {IF(SEL > 0, VA, VB)}\nR1 out 0 1k\n.ends\n"
+            ".subckt DIV out\nV1 out 0 {RB}\nR1 out 0 1k\n.ends\n.param RB={VX*2}\n"
+            ".subckt LOC out\n.param K=2\nV1 out 0 {K}\nR1 out 0 1k\n.ends\n";
+        static const struct { const char *what, *lines, *net; double volts; const char *says; } set[] = {
+            {"as the file gives them", "V1 in 0 1\nX1 in out AMP\n", "out", 2, NULL},
+            {"one given on the line", "V1 in 0 1\nX1 in out AMP GAIN=5\n", "out", 5, NULL},
+            {"two after PARAMS:", "V1 in 0 1\nX1 in out AMP PARAMS: GAIN=5 OFFSET=0.5\n", "out", 5.5, NULL},
+            {"the first of two blocks set differently", "V1 in 0 1\nX1 in a AMP GAIN=3\nX2 in out AMP GAIN=7\n", "a", 3, NULL},
+            {"the second of them", "V1 in 0 1\nX1 in a AMP GAIN=3\nX2 in out AMP GAIN=7\n", "out", 7, NULL},
+            {"one worked out from a parameter of the circuit", ".param G=4\nV1 in 0 1\nX1 in out AMP GAIN={G}\n", "out", 4, NULL},
+            {"one whose name the circuit's own parameter has", ".param GAIN=4\n.param OFS=.25\nV1 in 0 1\n"
+             "X1 in out AMP PARAMS: GAIN={GAIN} OFFSET={OFS*2}\n", "out", 4.5, NULL},
+            {"a name the file uses and never defines", "X1 out REF VSET=3.3\nR9 out 0 1k\n", "out", 3.3, NULL},
+            {"three such names in one formula", "X1 out PICK SEL=1 VA=2 VB=3\nR9 out 0 1k\n", "out", 2, NULL},
+            {"such a name that a parameter of the file is worked out from", "X1 out DIV VX=3\nR9 out 0 1k\n", "out", 6, NULL},
+            {"that parameter set too, which leaves the name unread", "X1 out DIV RB=4 VX=1\nR9 out 0 1k\n", "out", 4, NULL},
+            {"a parameter the block gives itself inside", "X1 out LOC K=5\nR9 out 0 1k\n", "out", 5, NULL},
+            {"that block as its file gives it", "X1 out LOC\nR9 out 0 1k\n", "out", 2, NULL},
+            {"a name nothing in the block uses", "V1 in 0 1\nX1 in out AMP GIAN=5\nR9 out 0 1k\n", "out", 0, "GIAN"},
+            {"a value that is no number", "V1 in 0 1\nX1 in out AMP GAIN=much\nR9 out 0 1k\n", "out", 0, "GAIN"},
+            {"a name without a value", "V1 in 0 1\nX1 in out AMP GAIN\nR9 out 0 1k\n", "out", 0, "has no value"},
+            {"the same name twice", "V1 in 0 1\nX1 in out AMP GAIN=6 gain=9\nR9 out 0 1k\n", "out", 0, "GAIN is set twice"},
+#define TEN_NOUGHTS "0000000000"
+#define A_HUNDRED TEN_NOUGHTS TEN_NOUGHTS TEN_NOUGHTS TEN_NOUGHTS TEN_NOUGHTS TEN_NOUGHTS TEN_NOUGHTS TEN_NOUGHTS TEN_NOUGHTS TEN_NOUGHTS
+            {"more of them than fit", "V1 in 0 1\nX1 in out AMP OFFSET=0." A_HUNDRED A_HUNDRED A_HUNDRED A_HUNDRED "\nR9 out 0 1k\n",
+             "out", 0, "too long"},
+#undef A_HUNDRED
+#undef TEN_NOUGHTS
+        };
+        char why[400] = "";
+        g_subcircuit_library.count = 0; g_subcircuit_library.next_id = 0;
+        spice_forget();
+        int blocks = spice_import_text(lib, why, sizeof why);
+        const SubCircuitDef *amp = block_called("AMP"), *ref = block_called("REF");
+        bool listed = blocks == 5 && amp && ref && !strcmp(spice_block_params(amp), "GAIN=2 OFFSET=0")
+                      && !strcmp(spice_block_params(ref), "VSET=?");
+        total++; fails += !listed;
+        printf("%s a block's parameters as its file gives them: \"%s\", and \"%s\" for a name it never defines\n",
+               listed ? " OK " : "FAIL", amp ? spice_block_params(amp) : "", ref ? spice_block_params(ref) : "");
+        /* Both blocks have a ground inside, which is numbered anew each time it is drawn. */
+        int again = spice_import_text(lib, why, sizeof why);
+        bool one_each = again == 5 && g_subcircuit_library.count == 5;
+        total++; fails += !one_each;
+        printf("%s a file opened twice makes each of its blocks once: %d blocks the second time, %d in My Circuits\n",
+               one_each ? " OK " : "FAIL", again, g_subcircuit_library.count);
+        for (int pass = 0, kept = 0; pass < 2; pass++) {
+            for (int k = 0; k < (int)(sizeof set / sizeof *set); k++) {
+                Circuit *c = circuit_create();
+                char said[300] = "";
+                int placed = netlist_build(c, set[k].lines, said, sizeof said), block_parts = 0;
+                for (int i = 0; i < c->num_components; i++) block_parts += c->components[i]->type == COMP_SUBCIRCUIT;
+                Simulation *sim = simulation_create(c);
+                bool ran = placed > 0 && simulation_dc_analysis(sim);
+                double got = ran ? net_volts(c, set[k].net) : 0;
+                bool ok = set[k].says ? !block_parts && strstr(said, set[k].says) != NULL
+                                      : ran && !strstr(said, "skipped") && fabs(got - set[k].volts) < 1e-6;
+                if (!pass) {
+                    total++; fails += !ok;
+                    if (set[k].says) printf("%s a block's parameters, %s: not placed, \"%s\"\n", ok ? " OK " : "FAIL", set[k].what, said);
+                    else printf("%s a block's parameters, %s: %.6f V for %g V %s\n", ok ? " OK " : "FAIL", set[k].what, got,
+                                set[k].volts, said);
+                }
+                simulation_free(sim);
+                circuit_free(c);
+            }
+            /* The same parameters again are the same block again, and the block as the file gives it keeps its name. */
+            if (!pass) { kept = g_subcircuit_library.count; continue; }
+            const SubCircuitDef *plain = block_called("AMP");
+            bool once = g_subcircuit_library.count == kept && kept == 16 && plain && !plain->settings[0];
+            total++; fails += !once;
+            printf("%s a block's parameters, set the same again: %d blocks, then %d\n", once ? " OK " : "FAIL", kept,
+                   g_subcircuit_library.count);
+        }
+
+        /* Saved and opened again it is the block it was. To set it differently its file has to be open again. */
+        Circuit *c = circuit_create();
+        char said[300] = "", path[] = "block_set_rt.cpg";
+        netlist_build(c, "V1 in 0 1\nX1 in out AMP GAIN=5\nR9 out 0 1k\nX2 in b AMP\n", said, sizeof said);
+        bool saved = file_save_circuit(c, path);
+        circuit_free(c);
+        g_subcircuit_library.count = 0; g_subcircuit_library.next_id = 0;
+        spice_forget();
+        c = circuit_create();
+        bool loaded = saved && file_load_circuit(c, path);
+        remove(path);
+        Component *x = NULL, *as_filed = NULL;
+        for (int i = 0; loaded && i < c->num_components; i++) {
+            Component *p = c->components[i];
+            const SubCircuitDef *its = p->type == COMP_SUBCIRCUIT ? subcircuit_find_def(p->props.subcircuit.def_id) : NULL;
+            if (its && its->settings[0]) x = p;
+            else if (its) as_filed = p;
+        }
+        const SubCircuitDef *def = x ? subcircuit_find_def(x->props.subcircuit.def_id) : NULL;
+        Simulation *sim = simulation_create(c);
+        double first = x && simulation_dc_analysis(sim) ? net_volts(c, "out") : 0;
+        simulation_free(sim);
+        bool closed = x && !spice_block_set(x, "GAIN=6", why, sizeof why) && strstr(why, "AMP");
+        char later[200] = "";
+        /* The block as its file gives it is in the circuit too, so no parameters needs no file. */
+        int with = x ? x->props.subcircuit.def_id : -1;
+        bool plain_there = x && as_filed && spice_block_set(x, "", later, sizeof later)
+                           && x->props.subcircuit.def_id == as_filed->props.subcircuit.def_id;
+        if (x) x->props.subcircuit.def_id = with;
+        spice_import_text(lib, said, sizeof said);
+        bool open = x && spice_block_set(x, "GAIN=6", later, sizeof later);
+        sim = simulation_create(c);
+        double second = open && simulation_dc_analysis(sim) ? net_volts(c, "out") : 0;
+        simulation_free(sim);
+        bool back = open && spice_block_set(x, "", later, sizeof later) && block_called("AMP")
+                    && x->props.subcircuit.def_id == block_called("AMP")->id;
+        bool ok = def && !strcmp(def->settings, "GAIN=5") && fabs(first - 5) < 1e-6 && closed && plain_there
+                  && fabs(second - 6) < 1e-6 && back;
+        total++; fails += !ok;
+        printf("%s a block's parameters after a save: \"%s\" and %.6f V for 5 V, \"%s\" without its file, no parameters %s"
+               " without it, %.6f V for 6 V with it, and no parameters are those of the file %s\n", ok ? " OK " : "FAIL",
+               def ? def->settings : "", first, why, plain_there ? "work" : "FAIL", second, back ? "" : later);
+        circuit_free(c);
+        g_subcircuit_library.count = 0; g_subcircuit_library.next_id = 0;
+        spice_forget();
+    }
+
     /* 70 things that no part here can do. A long message names them all, a short one says how many it leaves. */
     char *odd = malloc(65536), *said = malloc(65536);
     size = (size_t)snprintf(odd, 65536, ".subckt odd a b\nR1 a b 1k\n");

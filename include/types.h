@@ -582,6 +582,10 @@ typedef struct {
        name. Formulas in the block go by these, and its inside is drawn with them. */
     char (*net_names)[NET_NAME_MAX];
     int num_nets;               // Entries in net_names, the unused one for net 0 included
+
+    /* The parameters of its SPICE file that it was made with in place of the file's own, "NAME=VALUE NAME=VALUE".
+       Empty for a block as its file gives it, and for one that is no SPICE model. */
+    char settings[400];
 } SubCircuitDef;
 
 // Global sub-circuit library

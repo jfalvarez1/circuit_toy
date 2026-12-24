@@ -55,6 +55,9 @@ bool block_define(SubCircuitDef *def, Circuit *c, bool selected) {
         *q = *p;
         component_disown(q);
         q->selected = q->highlighted = false;
+        /* A ground is numbered by the sheet it was drawn on. In a block that number would make two that are
+           alike differ. */
+        if (q->type == COMP_GROUND) snprintf(q->label, sizeof q->label, "GND");
         q->x += 40 - left;
         q->y += 40 - top;
         for (int t = 0; t < q->num_terminals && t < MAX_TERMINALS; t++) {
@@ -180,6 +183,11 @@ static void describe(Text *t, const SubCircuitDef *def) {
     add_word(t, def->name);
     add_word(t, def->description);
     add(t, " %.9g %.9g %.9g %.9g\n", def->internal_width, def->internal_height, def->block_width, def->block_height);
+    if (def->settings[0]) {
+        add_bytes(t, "set", 3);
+        add_word(t, def->settings);
+        add_bytes(t, "\n", 1);
+    }
     for (int i = 0; i < def->num_pins; i++) {
         const SubCircuitPin *pin = &def->pins[i];
         add_bytes(t, "pin", 3);
@@ -306,6 +314,7 @@ static bool read_line(SubCircuitDef *def, const char *s) {
         return read_word(&s, def->name, sizeof def->name) && read_word(&s, def->description, sizeof def->description) &&
                read_float(&s, &def->internal_width) && read_float(&s, &def->internal_height) &&
                read_float(&s, &def->block_width) && read_float(&s, &def->block_height);
+    if (!strcmp(what, "set")) return read_word(&s, def->settings, sizeof def->settings);
     if (!strcmp(what, "pin")) {
         if (def->num_pins >= MAX_SUBCIRCUIT_PINS) return false;
         SubCircuitPin *pin = &def->pins[def->num_pins++];
@@ -345,8 +354,10 @@ int block_keep(SubCircuitDef *def) {
 }
 
 const SubCircuitDef *block_called(const char *name) {
-    for (int i = g_subcircuit_library.count - 1; i >= 0; i--)
-        if (!_stricmp(g_subcircuit_library.defs[i].name, name)) return &g_subcircuit_library.defs[i];
+    for (int i = g_subcircuit_library.count - 1; i >= 0; i--) {
+        const SubCircuitDef *def = &g_subcircuit_library.defs[i];
+        if (!def->settings[0] && !_stricmp(def->name, name)) return def;
+    }
     return NULL;
 }
 

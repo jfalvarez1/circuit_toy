@@ -1923,6 +1923,10 @@ void app_handle_events(App *app) {
                             snprintf(current_value, sizeof current_value, "%s", c->props.va.given);
                         else if (prop_type == PROP_VA_MANY && c->type == COMP_VA)
                             snprintf(current_value, sizeof current_value, "%.6g", c->props.va.many);
+                        else if (prop_type == PROP_BLOCK_SETTINGS && c->type == COMP_SUBCIRCUIT) {
+                            const SubCircuitDef *made = subcircuit_find_def(c->props.subcircuit.def_id);
+                            snprintf(current_value, sizeof current_value, "%s", made ? made->settings : "");
+                        }
                         else if (prop_type == PROP_FORMULA) {
                             if (c->type == COMP_EXPR_SOURCE || c->type == COMP_EXPR_CURRENT)
                                 component_formula(c, current_value);

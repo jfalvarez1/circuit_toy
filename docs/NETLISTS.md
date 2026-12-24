@@ -228,7 +228,8 @@ Each `.SUBCKT` appears under **My Circuits** in the **Circuits** tab as a block 
 - A file with more than eight subcircuits usually brings its own helpers. You then get the one named like the file, or if there is none, those that no other subcircuit uses.
 - A block has up to 128 pins and 8,192 parts inside. My Circuits holds 128 blocks.
 - Saving a circuit saves the blocks in it. Whoever opens the file does not need the vendor's.
-- The parameters of a block keep the values the file gives them.
+- A block starts with the parameters its file gives. To change them, select the placed block and type them in **Settings** in Properties, as `VOUT=3.3 SS=1`, or write them after the block's name on its line in a netlist: `X1 in out sw MYREG VOUT=3.3`. Properties lists what the file gives; a `?` there is a name the file uses and leaves to the circuit around it. A name the block does not have, or a value that is no number, is refused with the reason.
+- A block with changed parameters is saved with the circuit and works when it is opened again. To change them once more, open its SPICE file again first.
 - The import message names every line that was left out. Without those lines the block is not the vendor's model, so read it before trusting the block.
 
 A netlist can use imported blocks as well: with `--import-spice opa.lib --netlist test.cir`, an `X` line in `test.cir` finds the block by name.

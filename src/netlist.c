@@ -19,6 +19,7 @@
 #include "formula.h"
 #include "spice_deck.h"
 #include "blocks.h"
+#include "spice.h"
 
 /* A MOSFET carrying W, L and LAMBDA is already 11 tokens - "M1C n1 n1 0 NMOS W 90u L 1u LAMBDA
    0.02", since '=' is a delimiter here. At the old cap of 12 the next parameter anyone added
@@ -712,7 +713,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
     bool trapezoidal = false;
     bool cold_start = false, neutral_plates = false, zero_junctions = false;
     int adaptive = -1;
-    char first_bad[64] = "";
+    char first_bad[128] = "";           /* a part's name, and where there is one the reason */
     char first_approx[64] = "";
     /* below anything already on the sheet, so a paste does not land on top of it */
     float base_y = 0;
@@ -1025,8 +1026,31 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                    course's DAC bit switches put vref there and ground on B. Stored (C, NC, NO,
                    CTL), so the order is remapped below. */
                 if (nt == 6 && !_stricmp(tok[5], "SPDT_SWITCH")) { ty = COMP_SPDT_DRIVEN; nnodes = 4; break; }
-                block = nt >= 3 ? block_called(tok[nt-1]) : NULL;       /* one from My Circuits */
-                if (block && block->num_pins == nt - 2) { ty = COMP_SUBCIRCUIT; nnodes = nt - 2; break; }
+                {
+                    /* One from My Circuits. Its name follows its nets, and NAME VALUE pairs after the name, or
+                       after PARAMS:, set parameters of its SPICE file. */
+                    int at = nt - 1;
+                    while (at >= 2 && !((block = block_called(tok[at])) != NULL && block->num_pins == at - 1)) at--;
+                    if (at < 2) block = NULL;
+                    int from = at + 1 + (block && at + 1 < nt && !_stricmp(tok[at + 1], "PARAMS:"));
+                    if (block && at + 1 < nt) {
+                        char sets[sizeof block->settings] = "", why[80] = "";
+                        size_t w = 0;
+                        bool pairs = !((nt - from) & 1), fits = true;
+                        for (int k = from; k < nt && pairs && fits; k++) {
+                            const char *gap = (k - from) & 1 ? "=" : w ? " " : "";
+                            fits = w + strlen(gap) + strlen(tok[k]) < sizeof sets;
+                            if (fits) w += (size_t)snprintf(sets + w, sizeof sets - w, "%s%s", gap, tok[k]);
+                        }
+                        int id = pairs && fits ? spice_block_with(block, sets, why, sizeof why) : 0;
+                        if (!id && !first_bad[0])
+                            snprintf(first_bad, sizeof first_bad, "%.40s, %s", tok[0],
+                                     !pairs ? "a parameter has no value" : !fits ? "its parameters are too long" : why);
+                        block = id ? subcircuit_find_def(id) : NULL;
+                        if (!block) { skipped++; continue; }
+                    }
+                    if (block) { ty = COMP_SUBCIRCUIT; nnodes = at - 1; nt = at + 1; break; }
+                }
                 skipped++;
                 if (!first_bad[0]) snprintf(first_bad, sizeof first_bad, "%s", tok[0]);
                 continue;
