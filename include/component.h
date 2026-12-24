@@ -1144,6 +1144,15 @@ typedef struct Component {
     short formula_gave_inputs;
     double formula_at[FORMULA_INPUTS + 2];
     double formula_gave[FORMULA_INPUTS + 1];
+    /* A diode with a model card is asked for its current at a voltage it was asked at before more often than not:
+       at the voltage of the step before in every iteration of a step, at the solved one again when its currents are
+       read, and wherever a junction stands still. Its last two answers are kept, one for each of the two voltages a
+       stamp asks at, with the diode's own values and the temperature they were worked out from. They hold only for
+       exactly those. */
+    unsigned char diode_kept;                // which of the two hold something
+    double diode_kept_at[2], diode_kept_gave[2][6], diode_kept_warm;
+    unsigned char diode_kept_of[sizeof(((ComponentProps *)0)->diode)];
+    unsigned long diode_asked, diode_worked; // how often it was asked, and how often that took working it out
 
     // Properties
     ComponentProps props;

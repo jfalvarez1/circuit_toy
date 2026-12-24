@@ -689,7 +689,7 @@ bool formula_constant(const char *text, FormulaLookup find, void *context, doubl
 }
 
 #define SHARED 4096
-static struct { char *text; Formula *f; } g_shared[SHARED];
+static struct { char *text; Formula *f; size_t length; } g_shared[SHARED];
 static int g_shared_count;
 static unsigned g_shared_age;
 
@@ -716,6 +716,7 @@ int formula_slot(const char *text) {
         g_shared[k].text = malloc(n);
         if (!g_shared[k].text) return 0;
         memcpy(g_shared[k].text, text, n);
+        g_shared[k].length = n - 1;
         g_shared[k].f = formula_parse(text, NULL, NULL, NULL, 0);
         g_shared_count++;
     }
@@ -725,6 +726,10 @@ int formula_slot(const char *text) {
 const Formula *formula_in_slot(int slot, const char **text) {
     *text = slot > 0 && slot <= SHARED ? g_shared[slot - 1].text : NULL;
     return *text ? g_shared[slot - 1].f : NULL;
+}
+
+size_t formula_slot_length(int slot) {
+    return slot > 0 && slot <= SHARED && g_shared[slot - 1].text ? g_shared[slot - 1].length : 0;
 }
 
 const Formula *formula_shared(const char *text) {

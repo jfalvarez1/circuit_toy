@@ -38,6 +38,8 @@ const Formula *formula_shared(const char *text);
    been emptied since: compare the text that comes back. */
 int formula_slot(const char *text);
 const Formula *formula_in_slot(int slot, const char **text);
+/* How long the text in a slot is, without its ending zero */
+size_t formula_slot_length(int slot);
 
 /* The voltages and currents it reads, in the order formula_value wants them. */
 int formula_inputs(const Formula *f, const FormulaInput **list);

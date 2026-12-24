@@ -4328,8 +4328,9 @@ static void mos_gate_average(double g0, double d0, double g1, double d1,
  * well behaved and nothing is touched. */
 static double pn_limit(double vnew, double vold, double vt, double is) {
     if (!(vt > 0) || !(is > 0) || g_junctions_free) return vnew;
+    if (!(fabs(vnew - vold) > 2.0 * vt)) return vnew;       /* most of the time, and no logarithm is needed */
     double vcrit = vt * log(vt / (1.41421356 * is));
-    if (vnew > vcrit && fabs(vnew - vold) > 2.0 * vt) {
+    if (vnew > vcrit) {
         if (vold > 0) {
             double arg = 1.0 + (vnew - vold) / vt;
             vnew = (arg > 0) ? vold + vt * log(arg) : vcrit;
@@ -4734,8 +4735,14 @@ static const Formula *formula_of(const Component *comp) {
     const char *head = comp->props.expr_source.expression, *tail = comp->props.expr_source.more, *known;
     const size_t first = sizeof comp->props.expr_source.expression;
     const Formula *f = formula_in_slot(comp->formula_slot, &known);
-    if (known && !strncmp(head, known, first) &&
-        (memchr(head, 0, first) || !strncmp(tail, known + first, FORMULA_TEXT - 1 - first))) return f;
+    if (known) {
+        /* The part's text is the known one: all of it with its ending zero where it fits in `expression`, and
+           else what fits there and the rest in `more`. */
+        const size_t n = formula_slot_length(comp->formula_slot), rest = FORMULA_TEXT - 1 - first;
+        if (n < first ? !memcmp(head, known, n + 1)
+                      : !memcmp(head, known, first) && !memcmp(tail, known + first, n - first < rest ? n - first + 1 : rest))
+            return f;
+    }
     char text[FORMULA_TEXT];
     component_formula(comp, text);
     return formula_shared(text);
@@ -5579,6 +5586,36 @@ static DiodePoint diode_point(const Component *c, double v) {
     return (DiodePoint){i + g * (v - at), g, n * vt, is, stored, dstored};
 }
 
+/* diode_point() at a voltage it may have been asked at before. `which` is 0 for the voltage of this iteration and
+   1 for that of the step before. Each has its own last answer, and one found under the other is taken over. */
+static DiodePoint diode_point_kept(Component *c, double v, int which) {
+    c->diode_asked++;
+    if (c->diode_kept && (c->diode_kept_warm != g_environment.temperature ||
+                          memcmp(c->diode_kept_of, &c->props.diode, sizeof c->diode_kept_of)))
+        c->diode_kept = 0;
+    double *mine = c->diode_kept_gave[which];
+    for (int k = 0; k < 2; k++) {
+        int e = k ? !which : which;
+        if (!(c->diode_kept >> e & 1) || memcmp(&c->diode_kept_at[e], &v, sizeof v)) continue;
+        if (e != which) {
+            memcpy(mine, c->diode_kept_gave[e], sizeof c->diode_kept_gave[e]);
+            c->diode_kept_at[which] = v;
+            c->diode_kept |= (unsigned char)(1 << which);
+        }
+        return (DiodePoint){mine[0], mine[1], mine[2], mine[3], mine[4], mine[5]};
+    }
+    DiodePoint p = diode_point(c, v);
+    c->diode_worked++;
+    if (!c->diode_kept) {
+        memcpy(c->diode_kept_of, &c->props.diode, sizeof c->diode_kept_of);
+        c->diode_kept_warm = g_environment.temperature;
+    }
+    c->diode_kept |= (unsigned char)(1 << which);
+    c->diode_kept_at[which] = v;
+    mine[0] = p.i, mine[1] = p.g, mine[2] = p.vt, mine[3] = p.is, mine[4] = p.stored, mine[5] = p.dstored;
+    return p;
+}
+
 static BjtTransport bjt_transport(const Component *p, double is, double vf, double vr,
                                   double be, double bc, double lim) {
     double f = is * expm1(fmin(be / vf, lim));
@@ -6279,20 +6316,26 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                     raw = volts_across(prev_solution, n);
                     v = diode_limit(comp, raw);
                 }
-                DiodePoint at = diode_point(comp, v);
+                /* The charge in transit at the voltage of the step before: asked first, while the answer of the
+                   last read-out, which was at that voltage, is still kept. */
+                const double tt = comp->props.diode.tt;
+                const bool transit = tt > 0 && dt > 0 && g_stamp_prev_step;
+                double stored_before = 0;
+                if (transit) {
+                    double before = g_stamp_zero_junctions ? 0 : volts_across(g_stamp_prev_step, n);
+                    stored_before = diode_point_kept(comp, before, 1).stored;
+                }
+                DiodePoint at = diode_point_kept(comp, v, 0);
                 double rest = at.i - at.g * v;
                 STAMP_CONDUCTANCE(n[0], n[1], at.g);
                 if (n[0] > 0) vector_add(b, n[0]-1, -rest);
                 if (n[1] > 0) vector_add(b, n[1]-1, rest);
-                if (comp->props.diode.tt > 0 && dt > 0 && g_stamp_prev_step) {
-                    double tt = comp->props.diode.tt;
-                    double before = g_stamp_zero_junctions ? 0 : volts_across(g_stamp_prev_step, n);
-                    stamp_charge(comp, A, b, 0, n, dt, 1, v, tt * at.dstored, tt * at.stored,
-                                 tt * diode_point(comp, before).stored);
-                }
+                if (transit) stamp_charge(comp, A, b, 0, n, dt, 1, v, tt * at.dstored, tt * at.stored, tt * stored_before);
                 double cj = comp->props.diode.cjo, vj = comp->props.diode.vj;
-                warm_junction(diode_kelvin(comp), comp->props.diode.tnom, comp->props.diode.grading, &cj, &vj);
-                stamp_depletion(comp, A, b, 0, n, dt, 1, raw, cj, vj, comp->props.diode.grading);
+                if (cj > 0) {       /* without one there is nothing to warm and nothing to stamp */
+                    warm_junction(diode_kelvin(comp), comp->props.diode.tnom, comp->props.diode.grading, &cj, &vj);
+                    stamp_depletion(comp, A, b, 0, n, dt, 1, raw, cj, vj, comp->props.diode.grading);
+                }
                 break;
             }
             double Is = comp->props.diode.is;

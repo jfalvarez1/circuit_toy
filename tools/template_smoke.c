@@ -8341,6 +8341,59 @@ static int netlist_test(void) {
         if (!ok) fails++;
     }
 
+    /* The order of elimination found for one large matrix serves another that holds the same entries in another
+       order, and an entry it never had as long as that is zero. When that entry is not zero the order is found
+       afresh, and what was remembered of where the entries went goes with the old one. The matrix has a diagonal
+       near 3 with numbers near -1 beside it, no two entries alike, and the answer is 1, 2, 3 and so on: one put
+       together from entries in the wrong places would be another matrix, with another answer. */
+    {
+        total++;
+        enum { N = 97 };
+        double worst = 0;
+        /* Two at once, so that each keeps its own places: one filled with its rows upward, one downward */
+        Matrix *up = matrix_create(N, N), *down = matrix_create(N, N);
+        Vector *b = vector_create(N);
+        bool ok = up && down && b && up != down;
+        for (int step = 0; ok && step < N; step++)
+            for (int which = 0; which < 2; which++) {
+                Matrix *a = which ? down : up;
+                int i = which ? N - 1 - step : step;
+                matrix_add(a, i, i, 3 + .01 * i);
+                if (i > 0) matrix_add(a, i, i - 1, -1 - .001 * i);
+                if (i + 1 < N) matrix_add(a, i, i + 1, -1 - .002 * i);
+                if (i == 20) matrix_add(a, 20, 60, 0);
+            }
+        for (int i = 0; ok && i < N; i++)
+            vector_set(b, i, (3 + .01 * i) * (i + 1) + (i > 0 ? (-1 - .001 * i) * i : 0) +
+                             (i + 1 < N ? (-1 - .002 * i) * (i + 2) : 0));
+        /* up finds the order. down repeats it from other places, up from its own again, and once more with every
+           entry where it was. Then up has an entry the order never had, finds a new order, and repeats that. */
+        static const int upward[] = {1, 0, 1, 1, 1, 1, 0, 1};
+        int solves = 0;
+        for (int k = 0; ok && k < (int)(sizeof upward / sizeof upward[0]); k++) {
+            if (k == 4) {
+                matrix_add(up, 20, 60, .5);
+                vector_set(b, 20, vector_get(b, 20) + .5 * 61);
+            }
+            if (!upward[k] && k > 4) vector_set(b, 20, vector_get(b, 20) - .5 * 61);     /* down has no such entry */
+            Matrix *a = upward[k] ? up : down;
+            Vector *x = linear_solve(a, b);
+            ok = x && matrix_holds(a, b, x, 1e-12);
+            for (int i = 0; ok && i < N; i++) worst = fmax(worst, fabs(vector_get(x, i) - (i + 1)));
+            ok = ok && worst < 1e-10;
+            if (!upward[k] && k > 4) vector_set(b, 20, vector_get(b, 20) + .5 * 61);
+            vector_free(x);
+            solves += ok;
+        }
+        vector_free(b);
+        matrix_free(up);
+        matrix_free(down);
+        printf("%s netlist two large matrices with their entries in opposite orders, and an entry that turns up later, "
+               "solve the same: %d of 8 solves, the worst answer %.2g from the exact one\n", ok ? " OK " : "FAIL",
+               solves, worst);
+        if (!ok) fails++;
+    }
+
     /* How far the comparisons of a formula are from turning over */
     {
         total++;
@@ -8393,6 +8446,59 @@ static int netlist_test(void) {
         if (!ok) fails++;
         if (sim) simulation_free(sim);
         if (c) circuit_free(c);
+    }
+
+    /* A diode with a model card is not worked out again at the voltage it was last worked out at. The temperature
+       and the diode's own values are part of that point: after either changes, the current is that of a circuit
+       built anew, which has nothing kept. The current read back moves by a part in 1e10 from one step to the next,
+       kept or not; an answer kept for the temperature or the values of before is off by half or more. */
+    {
+        total++;
+        const char *deck = "V1 a 0 0.65\nD1 a 0 DM\n.model DM D(IS=1e-14 N=1.2 TT=20n ISR=1e-12 CJO=2p)\n";
+        const double was = g_environment.temperature;
+        double got[3] = {0}, anew[3] = {0};
+        unsigned long asked = 0, worked[3] = {0};
+        bool ok = true;
+        /* 0: one circuit taken through all three. 1: a new one, 10 degrees warmer. 2: a new one, with IS tripled too. */
+        for (int run = 0; ok && run < 3; run++) {
+            Circuit *c = circuit_create();
+            char err[160] = "";
+            int placed = c ? netlist_build(c, deck, err, sizeof err) : 0;
+            Simulation *sim = placed == 3 ? simulation_create(c) : NULL;
+            Component *d = sim ? find_comp(c, COMP_DIODE, 0) : NULL;
+            ok = d && d->props.diode.tnom > 0 && d->props.diode.tt > 0;
+            if (ok && run > 0) g_environment.temperature = was + 10;
+            if (ok && run > 1) d->props.diode.is *= 3;
+            ok = ok && simulation_dc_analysis(sim);
+            if (ok) {
+                simulation_set_time_step(sim, 1e-7);
+                for (int step = 0; ok && step < (run ? 1 : 100); step++) ok = simulation_step(sim);
+                if (run) anew[run] = d->terminal_current[0];
+                else {
+                    got[0] = d->terminal_current[0];
+                    asked = d->diode_asked;
+                    worked[0] = d->diode_worked;
+                    g_environment.temperature = was + 10;
+                    ok = ok && simulation_step(sim);
+                    got[1] = d->terminal_current[0];
+                    worked[1] = d->diode_worked;
+                    d->props.diode.is *= 3;
+                    ok = ok && simulation_step(sim);
+                    got[2] = d->terminal_current[0];
+                    worked[2] = d->diode_worked;
+                }
+            }
+            g_environment.temperature = was;
+            if (sim) simulation_free(sim);
+            if (c) circuit_free(c);
+        }
+        ok = ok && asked >= 200 && worked[0] <= 8 && worked[1] > worked[0] && worked[2] > worked[1] &&
+             fabs(got[1] - got[0]) > .1 * fabs(got[0]) && fabs(got[2]) > 2 * fabs(got[1]) &&
+             fabs(got[1] - anew[1]) <= 1e-8 * fabs(anew[1]) && fabs(got[2] - anew[2]) <= 1e-8 * fabs(anew[2]);
+        printf("%s netlist diode with a model card standing at one voltage is worked out %lu times for %lu askings, and "
+               "follows the temperature and its own values: %.9g A, then %.9g A (%.9g A anew), then %.9g A (%.9g A anew)\n",
+               ok ? " OK " : "FAIL", worked[0], asked, got[0], got[1], anew[1], got[2], anew[2]);
+        if (!ok) fails++;
     }
 
     /* A run that shows no flow of current reads, after each step, only the currents that heat a part and the ones

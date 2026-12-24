@@ -658,6 +658,9 @@ static struct {
     Place *sorted;
     Tape down, up;                              /* the elimination, and the way back through the pivots */
     Pair *val;
+    /* Where the entry at each position of the last matrix went: its key, and its slot or -1 for none. The next
+       matrix is nearly always filled in the same order, and then needs no search. */
+    int *seen_key, *seen_slot, seen, seen_room;
 } g_plan;
 
 static int by_key(const void *a, const void *b) {
@@ -674,6 +677,7 @@ static void plan_drop(void) {
     g_plan.val = NULL;
     g_plan.n = g_plan.keys = 0;
     g_plan.down.count = g_plan.up.count = 0;
+    g_plan.seen = 0;
 }
 
 /* Takes over `key` */
@@ -681,6 +685,7 @@ static void plan_keep(const Sparse *s, int *key, int keys) {
     g_plan.key = key;
     g_plan.keys = keys;
     g_plan.slots = s->slots;
+    g_plan.seen = 0;
     g_plan.sorted = malloc((size_t)keys * sizeof *g_plan.sorted);
     g_plan.val = malloc((size_t)s->slots * sizeof *g_plan.val);
     if (!g_plan.sorted || !g_plan.val) { plan_drop(); return; }
@@ -708,17 +713,37 @@ ALWAYS_INLINE bool solve_in_order(const Matrix *A, const Vector *b, Pair *y, Pai
     if (g_plan.n != n) return false;
     Pair *val = g_plan.val;
     memset(val, 0, (size_t)g_plan.slots * sizeof *val);
-    for (int e = 0, next = 0; e < A->uses; e++, next++) {
-        int k = A->used[e];
-        if (next >= g_plan.keys || g_plan.key[next] != k) {     /* a part was stamped another way than then */
-            Place want = { k, 0 };
-            const Place *found = bsearch(&want, g_plan.sorted, (size_t)g_plan.keys, sizeof want, by_key);
-            if (found) next = found->slot;
-            else if (A->cell[2 * e] == 0 && A->cell[2 * e + 1] == 0) { next--; continue; }
-            else return false;
-        }
-        val[next] = pair(A->cell[2 * e], A->cell[2 * e + 1]);
+    if (A->uses > g_plan.seen_room) {
+        int room = A->uses + A->uses / 2 + 16;
+        int *keys = realloc(g_plan.seen_key, (size_t)room * sizeof *keys);
+        if (!keys) return false;
+        g_plan.seen_key = keys;
+        int *slots = realloc(g_plan.seen_slot, (size_t)room * sizeof *slots);
+        if (!slots) return false;
+        g_plan.seen_slot = slots;
+        g_plan.seen_room = room;
     }
+    for (int e = 0, next = 0; e < A->uses; e++) {
+        int k = A->used[e], at;
+        if (e < g_plan.seen && g_plan.seen_key[e] == k) at = g_plan.seen_slot[e];
+        else {
+            if (next < g_plan.keys && g_plan.key[next] == k) at = next;
+            else {                                              /* a part was stamped another way than then */
+                Place want = { k, 0 };
+                const Place *found = bsearch(&want, g_plan.sorted, (size_t)g_plan.keys, sizeof want, by_key);
+                at = found ? found->slot : -1;
+            }
+            g_plan.seen_key[e] = k;
+            g_plan.seen_slot[e] = at;
+        }
+        if (at < 0) {                                           /* the order has no such entry: fine while it is zero */
+            if (A->cell[2 * e] == 0 && A->cell[2 * e + 1] == 0) continue;
+            return false;
+        }
+        val[at] = pair(A->cell[2 * e], A->cell[2 * e + 1]);
+        next = at + 1;
+    }
+    if (A->uses > g_plan.seen) g_plan.seen = A->uses;
     for (int i = 0; i < n; i++) y[i] = pair(b->data[i], b->low[i]);
     const int *t = g_plan.down.at, *end = t + g_plan.down.count;
     while (t < end) {
@@ -744,7 +769,7 @@ ALWAYS_INLINE bool solve_in_order(const Matrix *A, const Vector *b, Pair *y, Pai
         for (t += 4; count > 0; count--, t += 2) sum = less_product(sum, val[t[1]], z[t[0]], fused);
         z[c] = divide(sum, top, fused);
         x->data[c] = z[c].hi;
-        if (!isfinite(z[c].hi)) return false;
+        if (!(fabs(z[c].hi) < INFINITY)) return false;          /* not finite, without a call to ask */
     }
     return true;
 }

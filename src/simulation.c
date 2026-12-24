@@ -2150,7 +2150,7 @@ static Vector *simulation_solve_step(Simulation *sim, double dt) {
         int worst = 0;
         for (int i = 0; i < matrix_size; i++) {
             double diff = fabs(vector_get(new_solution, i) - vector_get(current_solution, i));
-            if (!isfinite(diff)) {
+            if (!(diff < INFINITY)) {                   /* not finite, without a call to ask */
                 vector_free(new_solution);
                 vector_free(current_solution);
                 vector_free(dither.from);
@@ -2982,12 +2982,13 @@ static bool heat_reads_currents(const Component *c) {
     }
 }
 
-static void read_currents(Simulation *sim, bool sheet, bool heated) {
+/* `listed`: the parts were listed for the step this is read after, and the sheet has not changed since. */
+static void read_currents(Simulation *sim, bool sheet, bool heated, bool listed) {
     if (!sim || !sim->circuit || !sim->solution) return;
     Circuit *circuit = sim->circuit;
     int M = sim->solution_size;
     int num_nodes = circuit->num_matrix_nodes;
-    if (M <= 0 || sim->solution->size != M || (!sheet && !list_parts(sim, false))) return;
+    if (M <= 0 || sim->solution->size != M || (!sheet && !listed && !list_parts(sim, false))) return;
 
     Matrix *A = matrix_create_scratch(M, M);
     Vector *b = vector_create(M);
@@ -3127,7 +3128,7 @@ static void read_currents(Simulation *sim, bool sheet, bool heated) {
     vector_free(b);
 }
 
-void simulation_compute_terminal_currents(Simulation *sim) { read_currents(sim, false, false); }
+void simulation_compute_terminal_currents(Simulation *sim) { read_currents(sim, false, false, false); }
 
 void simulation_update_flow_display(Simulation *sim) {
     if (!sim || !sim->circuit) return;
@@ -3829,7 +3830,7 @@ static bool step_on(Simulation *sim, double deadline) {
         if (!heats && !(sim->lean_currents && tc->watch_current)) continue;
         bool blocks = false;
         for (int k = 0; k < sim->num_parts && !blocks; k++) blocks = sim->parts[k].block != NULL;
-        read_currents(sim, blocks, sim->lean_currents);
+        read_currents(sim, blocks, sim->lean_currents, true);
         sim->step_has_currents = !blocks && !sim->lean_currents;
         break;
     }
