@@ -56,7 +56,7 @@ bool formula_number(const char *text, double *value, const char **end) {
     if (!isdigit((unsigned char)*p) && !(*p == '.' && isdigit((unsigned char)p[1]))) return false;
     if (*p == '0' && (p[1] == 'x' || p[1] == 'X')) return false;
     char *stop = NULL;
-    double v = strtod(text, &stop), scale = 1;
+    double v = strtod(text, &stop), scale = 1, under = 1;   /* 50/1e6 is exactly rounded and 50*1e-6 is not */
     const char *s = stop;
     if (!_strnicmp(s, "meg", 3)) scale = 1e6, s += 3;
     else if (!_strnicmp(s, "mil", 3)) scale = 25.4e-6, s += 3;
@@ -64,19 +64,19 @@ bool formula_number(const char *text, double *value, const char **end) {
         case 't': scale = 1e12; s++; break;
         case 'g': scale = 1e9; s++; break;
         case 'k': scale = 1e3; s++; break;
-        case 'm': scale = 1e-3; s++; break;
-        case 'u': scale = 1e-6; s++; break;
-        case 'n': scale = 1e-9; s++; break;
-        case 'p': scale = 1e-12; s++; break;
-        case 'f': scale = 1e-15; s++; break;
+        case 'm': under = 1e3; s++; break;
+        case 'u': under = 1e6; s++; break;
+        case 'n': under = 1e9; s++; break;
+        case 'p': under = 1e12; s++; break;
+        case 'f': under = 1e15; s++; break;
         case 'r': s++; break;
         default: break;
     }
-    v *= scale;
+    v = v * scale / under;
     if (s > stop && isdigit((unsigned char)*s)) {       /* 4k7 */
         double tenth = 0.1, more = 0;
         for (; isdigit((unsigned char)*s); s++, tenth *= 0.1) more += (*s - '0') * tenth;
-        v += copysign(more * scale, v);
+        v += copysign(more * scale / under, v);
     }
     while (isalpha((unsigned char)*s)) s++;             /* the unit in 10uF */
     *value = v;
@@ -202,6 +202,14 @@ int formula_takes(FormulaOp op) {
         case F_IF: case F_LIMIT: return 3;
         default: return 2;
     }
+}
+
+int formula_size(const Formula *f) { return f->steps; }
+
+FormulaNode formula_node(const Formula *f, int k) {
+    const FormulaStep *s = &f->step[k];
+    bool table = s->op == F_TABLE;
+    return (FormulaNode){(FormulaOp)s->op, s->a, s->b, s->c, s->value, table ? f->point + 2 * s->b : NULL, table ? s->c : 0};
 }
 
 double formula_value(const Formula *f, const double *input, double time, double celsius, double *slope) {
@@ -330,10 +338,29 @@ static short reading(Parser *p, bool current) {
     return put(p, F_INPUT, (short)k, 0, 0, 0);
 }
 
+static bool add_point(Parser *p, int *n, double x, double y) {
+    Formula *f = p->f;
+    if (f->points >= POINTS) { fail(p, "table() has too many points", NULL); return false; }
+    double *q = f->point + 2 * f->points++;
+    q[0] = x; q[1] = y;
+    ++*n;
+    return true;
+}
+
+/* Two values at one place are a jump. It gets a width too small to notice, and stays below `next`. */
+static bool add_jump(Parser *p, int *n, double x, double y, double next) {
+    double at = x + fmin(fmax(1e-15, 1e-9 * fabs(x)), (next - x) / 2);
+    return at <= x || add_point(p, n, at, y);
+}
+
+/* A table is read in the order of its points: the first one at or above x ends the line that x is on, and the one
+   before it in the list begins it. So a point that is no higher than an earlier one is never an end, only a beginning. */
 static short table(Parser *p) {
     Formula *f = p->f;
     short x = ternary(p);
     int first = f->points, n = 0;
+    double top = 0, high = 0, px = 0, py = 0;       /* the last point that rose, and the last one of the list */
+    bool behind = false;
     while (!p->failed && taken(p, ",")) {
         /* The points are numbers, so their steps are not kept. */
         int keep = f->steps;
@@ -342,17 +369,19 @@ static short table(Parser *p) {
         short b = ternary(p);
         if (p->failed) return 0;
         if (f->step[a].op != F_NUMBER || f->step[b].op != F_NUMBER) return fail(p, "the points of table() must be numbers", NULL);
-        if (f->points >= POINTS) return fail(p, "table() has too many points", NULL);
-        double px = f->step[a].value, py = f->step[b].value;
+        double at = f->step[a].value, value = f->step[b].value;
         f->steps = keep;
-        double *q = f->point + 2 * f->points;
-        if (n && px < q[-2]) return fail(p, "the points of table() must rise", NULL);
-        /* Two values at one place are a jump. It gets a width too small to notice. */
-        if (n && px == q[-2]) px += fmax(1e-15, 1e-9 * fabs(px));
-        q[0] = px; q[1] = py;
-        f->points++; n++;
+        if (!n || at > top) {
+            double start = behind ? py + (value - py) * (top - px) / (at - px) : high;
+            if (start != high && !add_jump(p, &n, top, start, at)) return 0;
+            if (!add_point(p, &n, at, value)) return 0;
+            top = at; high = value;
+            behind = false;
+        } else behind = true;
+        px = at; py = value;
     }
     if (n < 1) return fail(p, "table() needs points", NULL);
+    if (behind && py != high && !add_jump(p, &n, top, py, INFINITY)) return 0;
     return put(p, F_TABLE, x, (short)first, (short)n, 0);
 }
 

@@ -19,7 +19,7 @@ A free circuit simulator for Windows. Draw a schematic, put probes on it and wat
 - **Measure it.** The scope has 8 channels, triggering, cursors, FFT and an X-Y mode. It also pops out into its own window.
 - **Use real parts.** Choose a 2N3904, IRF540N, LM741 or LM317 and get its gain, limits and speed. Parts overheat when you overload them.
 - **Analyze it.** Run Bode plots and Monte Carlo tolerance checks, or change the temperature and light level.
-- **Bring in a netlist.** Load a SPICE `.cir` file, or import a vendor's model as a block you can place and save with the circuit.
+- **Bring in a netlist.** Load a SPICE `.cir` file, or import a vendor's model as a block you can place and save with the circuit. Compact models in Verilog-A work [from their source](docs/NETLISTS.md#verilog-a-models), and **Convert** [rewrites a file](docs/NETLISTS.md#convert-a-file) for ngspice, LTspice or PSpice.
 - **Experiment freely.** Ctrl+Z takes back any edit, including replacing the whole circuit.
 
 ## Beyond the basics
@@ -101,7 +101,7 @@ Windows x64 is the main platform and the one CI tests. Linux and macOS build fro
 | [Circuits](docs/CIRCUITS.md) | Every built-in circuit, with notes on the power, interview and battery sets |
 | [Schematics](docs/SCHEMATICS.md) | All 211 circuits as vector drawings |
 | [Device models](docs/DEVICE_MODELS.md) | What each part simulates, data sheet sources and known limits |
-| [Netlists](docs/NETLISTS.md) | SPICE syntax, solver options and command-line traces |
+| [Netlists](docs/NETLISTS.md) | SPICE syntax, Verilog-A, file conversion, solver options and command-line traces |
 | [EE Review circuits](docs/EE_DIRECT.md) | Running the [EE Review](https://github.com/jfalvarez1/EE_Review) course circuits |
 | [Building and testing](docs/TESTING.md) | Linux and macOS builds, the test suite, scripting the app |
 

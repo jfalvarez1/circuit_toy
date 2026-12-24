@@ -16,6 +16,8 @@ owned the row it was writing to.
 Collect every case whose body mentions voltage_var_idx. Accept a conditional allocation
 only when the stamp uses the same test as the row count. For example, a BJT with a nonzero
 base resistance needs a private voltage unknown, while a generic BJT uses no extra row.
+A part whose number of rows depends on its model counts them with a function of its own,
+x_rows(comp). Then all of them have to go to its x_stamp and nowhere else.
 
 Exit 1 and name the type if any part stamps a row it was never given.
 """
@@ -85,6 +87,12 @@ def conditional_rows(src):
     return rows
 
 
+def counted_rows(src):
+    """The types whose rows are counted by a function of their own, with the prefix of its name."""
+    count = re.search(r'int component_aux_count\([^)]*\)\s*\{(.*?)\n\}', src, re.S)
+    return dict(re.findall(r'if\s*\(comp->type == (COMP_\w+)\)\s*return (\w+)_rows\(comp\);', count[1])) if count else {}
+
+
 def inside_switch(body):
     """Cut a case body at the brace that closes the switch around it.
 
@@ -138,6 +146,7 @@ def main():
         return 1
 
     conditional = conditional_rows(src)
+    counted = counted_rows(src)
     problems = []
     for t in sorted(stamping.keys() - declared):
         if t in conditional:
@@ -152,6 +161,11 @@ def main():
             if (stamping[t].count('voltage_var_idx') != 1 or not re.search(guard, stamping[t])
                     or bool(re.search(guard + pair, stamping[t])) != (size == 2)):
                 problems.append((t, "stamp does not match the conditional auxiliary row allocation"))
+            continue
+        if t in counted:
+            handed = r'\b' + counted[t] + r'_stamp\([^;]*\bnum_nodes \+ comp->voltage_var_idx,[^;]*\);'
+            if stamping[t].count('voltage_var_idx') != 1 or not re.search(handed, stamping[t]):
+                problems.append((t, "counts its rows with %s_rows and does not hand them to %s_stamp" % ((counted[t],) * 2)))
             continue
         problems.append((t, "stamps num_nodes + voltage_var_idx and is not in needs_voltage_var, "
                             "so it writes into the first voltage source's row"))

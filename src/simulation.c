@@ -10,6 +10,7 @@
 #include "simulation.h"
 #include "sketch.h"
 #include "component.h"
+#include "va_part.h"
 
 // External subcircuit library
 extern SubCircuitLibrary g_subcircuit_library;
@@ -91,38 +92,62 @@ static void rest(Component *comp);
 /* ---- What there is to solve ----
    A block is solved as the parts inside it. Those stand on the sheet's nets where the block has a pin, and
    everywhere else on net numbers that no node on the sheet has. */
-static bool list_part(Simulation *sim, Component *part, Component *block, Component *face) {
+static bool list_part(Simulation *sim, Component *part, Component *block, Component *face, bool fresh) {
     if (part->type == COMP_SUBCIRCUIT) {
         Component *inner = NULL;
         int n = component_subcircuit_instance(part, &inner);
-        for (int i = 0; i < n; i++) if (!list_part(sim, &inner[i], part, face)) return false;
+        for (int i = 0; i < n; i++) if (!list_part(sim, &inner[i], part, face, fresh)) return false;
         return true;
     }
     if (sim->num_parts == sim->parts_size) {
         int size = 2 * sim->parts_size + 64;
         void *more = realloc(sim->parts, size * sizeof *sim->parts);
-        if (!more) return false;
+        if (!more) {
+            simulation_set_error(sim, "Memory allocation failed");
+            return false;
+        }
         sim->parts = more;
         sim->parts_size = size;
     }
+    if (part->type == COMP_VA) {
+        const VaCard *card = part->va.card;
+        unsigned long long key = part->va.key;
+        int rows = va_rows(part), rates = va_rates(part);
+        char why[300];
+        if (!va_ready(part, why, sizeof why)) {
+            simulation_set_error(sim, why);
+            return false;
+        }
+        /* Other settings can take other unknowns, and those are only laid out for an operating point. */
+        if (!fresh && card && (va_rows(part) != rows || va_rates(part) != rates)) {
+            part->va.card = card;
+            part->va.key = key;
+            sim->circuit->topology_dirty = true;
+        }
+    }
     sim->parts[sim->num_parts].part = part;
     sim->parts[sim->num_parts].block = block;
+    sim->parts[sim->num_parts].role = component_role(part);
     sim->parts[sim->num_parts++].face = face;
     return true;
 }
 
-/* Made afresh for every step, because the sheet may have changed in between. */
-static bool list_parts(Simulation *sim) {
+/* Made afresh for every sample, because the sheet may have changed in between. `fresh`: nothing is laid out yet. */
+static bool list_parts(Simulation *sim, bool fresh) {
     sim->num_parts = 0;
     for (int i = 0; i < sim->circuit->num_components; i++) {
         Component *part = sim->circuit->components[i];
-        if (part && !list_part(sim, part, NULL, part)) {
-            simulation_set_error(sim, "Memory allocation failed");
-            return false;
-        }
+        if (part && !list_part(sim, part, NULL, part, fresh)) return false;
     }
     return true;
 }
+
+static int next_part(const Simulation *sim, int i, int role) {
+    while (i < sim->num_parts && !(sim->parts[i].role & role)) i++;
+    return i;
+}
+#define EACH_PART(sim, i, role) \
+    for (int i = next_part(sim, 0, role); i < (sim)->num_parts; i = next_part(sim, i + 1, role))
 
 typedef struct { int next; bool used[MAX_NODES]; } SpareNets;
 
@@ -204,7 +229,7 @@ static bool open_blocks(Simulation *sim) {
         ok = open_block(sim, c->components[i], spare, 0);
     }
     free(spare);
-    return ok && list_parts(sim);
+    return ok && list_parts(sim, true);
 }
 
 /* The current into a pin of a block is what the parts on that net inside draw. */
@@ -550,6 +575,7 @@ static void rest(Component *comp) {
     comp->sweep_phase = 0.0;
     comp->trap_i_prev = comp->trap_i_solve = 0.0;
     comp->storage = (StorageRule){ .known = 1 };
+    if (comp->type == COMP_VA) memset(comp->held, 0, sizeof comp->held);
     comp->cap_vc = comp->cap_vc_solve = 0.0;
     comp->history = comp->history_solve = (DeviceHistory){0};
     comp->tline_ic_prev[0] = comp->tline_ic_prev[1] = 0.0;
@@ -1112,6 +1138,7 @@ static int leaky_pins(const Component *p, int pair[2][2]) {
         case COMP_PHOTODIODE:
             if (p->thermal.failed) return 0;
             break;
+        case COMP_VA: return va_leaks(p, pair);
         default: return 0;
     }
     pair[0][0] = from;
@@ -1269,6 +1296,17 @@ static int hold_stores(const Settling *w, Matrix *A, double g) {
             case COMP_NMOS: case COMP_PMOS: case COMP_MOS_BSIM3: case COMP_NJFET: case COMP_PJFET:
                 bridge(w, A, p, 0, 2, g);
                 stores++;
+                break;
+            case COMP_VA:
+                for (int k = 0; k < va_rates(p); k++) {
+                    unsigned long long pins = va_charged(p, k);
+                    for (int one = -1, pin = 0; pin < p->num_terminals; pin++) {
+                        if (!(pins >> pin & 1)) continue;
+                        if (one >= 0) bridge(w, A, p, one, pin, g);
+                        one = pin;
+                        stores++;
+                    }
+                }
                 break;
             case COMP_INDUCTOR: case COMP_OPAMP: case COMP_OPAMP_FLIPPED: case COMP_OPAMP_REAL: case COMP_OTA:
                 matrix_add(A, w->nodes + p->voltage_var_idx, w->nodes + p->voltage_var_idx, -g);
@@ -2026,7 +2064,7 @@ static Vector *simulation_solve_step(Simulation *sim, double dt) {
     Vector *current_solution = vector_clone(sim->solution);
     if (!current_solution) return NULL;
 
-    for (int i = 0; i < sim->num_parts; i++)
+    EACH_PART(sim, i, PART_KEEPS)
         reset_trial_limits(sim->parts[i].part);
 
     int limit = MAX_ITERATIONS;
@@ -2220,7 +2258,7 @@ static double simulation_estimate_error(const Simulation *sim, const Vector *tri
         worst = fmax(worst, err);
     }
     const Circuit *circuit = sim->circuit;
-    for (int i = 0; i < sim->num_parts; ++i) {
+    EACH_PART(sim, i, PART_KEEPS) {
         const Component *p = sim->parts[i].part;
         /* A grounded output has zero voltage error even during a rapid
            current reversal. Resolve curvature on the class AB current
@@ -2231,6 +2269,12 @@ static double simulation_estimate_error(const Simulation *sim, const Vector *tri
             double b = sim->solution->data[k], c = trial->data[k];
             double scale = p->props.opamp.crossover_i + fmin(fabs(b), fabs(c));
             worst = fmax(worst, fmax(step_error(sim, &h, c, k, -1, .005 * scale), fabs(c-b) / (.25 * scale)));
+        }
+        /* The nodes inside a Verilog-A model are ordinary nodes. */
+        for (int j = 0, r; p->type == COMP_VA && (r = va_inner_row(p, j)) >= 0; j++) {
+            int k = circuit->num_matrix_nodes + p->voltage_var_idx + r;
+            double b = sim->solution->data[k], c = trial->data[k];
+            worst = fmax(worst, step_error(sim, &h, c, k, -1, 1e-3 + .005 * fmax(fabs(b), fabs(c))));
         }
         /* A common-mode swing can hide a sharp change in Vbe or Vbc.
            Measure the intrinsic base and collector, behind any series
@@ -2260,7 +2304,7 @@ static double simulation_estimate_error(const Simulation *sim, const Vector *tri
 static double adaptive_step_limit(const Simulation *sim, double limit) {
     double now = sim->time;
     double eps = fmax(1e-6 * MIN_INTERNAL_STEP, 16 * DBL_EPSILON * fabs(now));
-    for (int i = 0; i < sim->num_parts; ++i) {
+    EACH_PART(sim, i, PART_DRIVES) {
         const Component *p = sim->parts[i].part;
         limit = fmin(limit, component_longest_step(sim->parts[i].part, now));
         if (p->type == COMP_PULSE_SOURCE || p->type == COMP_PULSE_CURRENT) {
@@ -2682,7 +2726,7 @@ static void simulation_clamp_opamps(Simulation *sim, double dt) {
     // Voltage-source auxiliary variables live after all node voltages
     int num_nodes = circuit->num_matrix_nodes;
 
-    for (int i = 0; i < sim->num_parts; i++) {
+    EACH_PART(sim, i, PART_KEEPS) {
         Component *comp = sim->parts[i].part;
 
         // All VCVS-style op-amp models: ideal, flipped-symbol and realistic
@@ -2863,12 +2907,15 @@ static void junction_read_heat(const Simulation *sim, Component *c, Matrix *A, V
 // Storage elements use prev_step_solution as their memory, so the capacitor current is the
 // true C*dv/dt of the last step. Aux (voltage-source) rows are ignored; a single grounded
 // terminal gets the negated sum of the others (charge conservation).
-void simulation_compute_terminal_currents(Simulation *sim) {
+//
+// `sheet` leaves out what is inside the blocks. A model of hundreds of parts would take as long to
+// read as to solve, and nothing in it burns.
+static void read_currents(Simulation *sim, bool sheet) {
     if (!sim || !sim->circuit || !sim->solution) return;
     Circuit *circuit = sim->circuit;
     int M = sim->solution_size;
     int num_nodes = circuit->num_matrix_nodes;
-    if (M <= 0 || sim->solution->size != M || !list_parts(sim)) return;
+    if (M <= 0 || sim->solution->size != M || (!sheet && !list_parts(sim, false))) return;
 
     Matrix *A = matrix_create(M, M);
     Vector *b = vector_create(M);
@@ -2884,6 +2931,7 @@ void simulation_compute_terminal_currents(Simulation *sim) {
 
     for (int i = 0; i < sim->num_parts; i++) {
         Component *comp = sim->parts[i].part;
+        if (sheet && sim->parts[i].block) continue;
         for (int t = 0; t < MAX_TERMINALS; t++) comp->terminal_current[t] = 0.0;
         int held = sim->prev_step_solution ? -1 : start_row(circuit, comp);
         if (held >= 0) comp->terminal_current[0] = START_HOLD * (vector_get(sim->solution, held) - comp->props.text.start);
@@ -2987,7 +3035,7 @@ void simulation_compute_terminal_currents(Simulation *sim) {
     g_stamp_zero_junctions = false;
     /* The pins of the blocks, so that the flow display does not stop at their edge. What goes into a
        single grounded pin is what comes out of the others. */
-    for (int i = 0; i < circuit->num_components; i++) {
+    for (int i = 0; !sheet && i < circuit->num_components; i++) {
         Component *block = circuit->components[i];
         if (!block || block->type != COMP_SUBCIRCUIT) continue;
         double sum = 0;
@@ -3006,6 +3054,8 @@ void simulation_compute_terminal_currents(Simulation *sim) {
     vector_free(b);
 }
 
+void simulation_compute_terminal_currents(Simulation *sim) { read_currents(sim, false); }
+
 void simulation_update_flow_display(Simulation *sim) {
     if (!sim || !sim->circuit) return;
     simulation_compute_terminal_currents(sim);
@@ -3013,6 +3063,8 @@ void simulation_update_flow_display(Simulation *sim) {
 }
 
 /* A sample that was left half done is finished first, unless the samples have become shorter since. */
+static bool step_on(Simulation *sim, double deadline);
+
 static double sample_end(const Simulation *sim) {
     double end = sim->time + sim->time_step;
     return sim->mid_sample && sim->sample_end > sim->time && sim->sample_end < end ? sim->sample_end : end;
@@ -3038,7 +3090,7 @@ bool simulation_advance_sample(Simulation *sim, double end, BjtPowerWindow *powe
     sim->step_rejections = 0;
     sim->sample_end = end;
     for (int i = 0; i < MAX_INTERVAL_STEPS; ++i) {
-        if (!simulation_step_toward(sim, end)) return false;
+        if (!(i ? step_on(sim, end) : simulation_step_toward(sim, end))) return false;
         if (power) simulation_record_bjt_power(sim, power);
         if (!sim->mid_sample) return true;
     }
@@ -3051,11 +3103,11 @@ static bool damp_jumps(Simulation *sim) {
     Circuit *c = sim->circuit;
     Vector *rhs = vector_create(sim->solution_size);
     if (!rhs) return false;
-    for (int i = 0; i < sim->num_parts; i++)
+    EACH_PART(sim, i, PART_KEEPS)
         component_storage_feed(sim->parts[i].part, c->node_map, c->num_matrix_nodes, rhs);
     Vector *response = linear_solve(sim->last_matrix, rhs);
     bool damped = false;
-    for (int i = 0; i < sim->num_parts; i++)
+    EACH_PART(sim, i, PART_KEEPS)
         if (component_storage_damp(sim->parts[i].part, c->node_map, c->num_matrix_nodes, response)) damped = true;
     vector_free(rhs);
     if (response) vector_free(response);
@@ -3080,7 +3132,7 @@ static double event_width(const Simulation *sim) {
 
 static int switch_crossings(const Simulation *sim, const Vector *trial, double *first) {
     int found = 0;
-    for (int i = 0; i < sim->num_parts; i++)
+    EACH_PART(sim, i, PART_KEEPS)
         found += component_switch_crossings(sim->parts[i].part, sim->solution, trial,
                                             sim->circuit->node_map, first);
     return found;
@@ -3089,7 +3141,7 @@ static int switch_crossings(const Simulation *sim, const Vector *trial, double *
 /* Does an oscillator flip before the end of the step, and before *first? */
 static bool phase_edges(const Simulation *sim, const Vector *trial, double dt, double *first) {
     double edge = INFINITY;
-    for (int i = 0; i < sim->num_parts; i++)
+    EACH_PART(sim, i, PART_KEEPS)
         edge = fmin(edge, component_phase_edge(sim->parts[i].part, sim->solution, trial,
                                                sim->circuit->node_map, dt));
     *first = fmin(*first, edge);
@@ -3101,21 +3153,21 @@ static bool phase_edges(const Simulation *sim, const Vector *trial, double dt, d
 static void throw_switches(const Simulation *sim, const Vector *solution, bool one, double now) {
     bool thrown = false;
     for (int clocked = 0; clocked < 2 && !thrown; clocked++)
-        for (int i = 0; i < sim->num_parts && !(one && thrown); i++)
+        EACH_PART(sim, i, PART_KEEPS) {
+            if (one && thrown) break;
             thrown |= component_switch_throw(sim->parts[i].part, solution, sim->circuit->node_map,
                                              clocked, one, now);
+        }
 }
 
 static void move_switches(const Simulation *sim, SwitchMove move) {
-    for (int i = 0; i < sim->num_parts; i++)
+    EACH_PART(sim, i, PART_KEEPS)
         component_switch_move(sim->parts[i].part, move);
 }
 
 bool simulation_step_toward(Simulation *sim, double deadline) {
     if (!sim || !sim->circuit || !(deadline > sim->time)) return false;
     if (sim->preview) simulation_clear_preview(sim);
-
-    Circuit *circuit = sim->circuit;
 
     // Ensure we have a solution (run DC analysis if needed)
     if (!sim->solution) {
@@ -3127,11 +3179,17 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
         sim->dt_actual = sim->time_step;
     }
 
-    if (!list_parts(sim)) return false;
+    return list_parts(sim, false) && step_on(sim, deadline);
+}
+
+/* The parts on the sheet are those of the last step. */
+static bool step_on(Simulation *sim, double deadline) {
+    if (!(deadline > sim->time)) return false;
+    Circuit *circuit = sim->circuit;
 
     /* Readback and rejection re-stamp using the start of this step.
        Snapshot after DC has seeded all storage, before the first trial. */
-    for (int i = 0; i < sim->num_parts; i++) snapshot_companion_state(sim->parts[i].part);
+    EACH_PART(sim, i, PART_KEEPS) snapshot_companion_state(sim->parts[i].part);
 
     double remaining = deadline - sim->time;
     /* Without adaptive steps a sample is one step, unless something jumps inside it. */
@@ -3186,11 +3244,10 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
     bool cut = false, instant = false;
     double corner = INFINITY;
     if (place) {
-        for (int i = 0; i < sim->num_parts; i++)
+        EACH_PART(sim, i, PART_DRIVES)
             corner = fmin(corner, component_next_edge(sim->parts[i].part, sim->time, sim->time_step, width));
         double stop = corner;
-        for (int i = 0; locate && i < sim->num_parts; i++)
-            stop = fmin(stop, component_switch_due(sim->parts[i].part));
+        if (locate) EACH_PART(sim, i, PART_KEEPS) stop = fmin(stop, component_switch_due(sim->parts[i].part));
         if (locate && sim->switch_by > sim->time + .1 * width) stop = fmin(stop, sim->switch_by);
         stop = settle ? fmin(stop - sim->time, sim->settle_corner ? 2 * width : width) : stop - sim->time;
         if (stop < dt) {
@@ -3209,7 +3266,7 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
     bool damped = false;        /* the whole circuit is */
     for (;;) {
         if (begun != dt) {
-            for (int i = 0; i < sim->num_parts; i++)
+            EACH_PART(sim, i, PART_KEEPS)
                 component_storage_begin(sim->parts[i].part, dt, last_dt,
                                         sim->restart_storage || settle || damped);
             move_switches(sim, SWITCH_RESTORE);
@@ -3264,7 +3321,7 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
            swing, take that step damped. */
         if (trial_solution && sim->converged && jumps < 4) {
             int jumped = 0;
-            for (int i = 0; i < sim->num_parts; i++)
+            EACH_PART(sim, i, PART_KEEPS)
                 jumped |= component_storage_jumped(sim->parts[i].part, trial_solution, sim->solution,
                                                    circuit->node_map, circuit->num_matrix_nodes,
                                                    dt, last_dt, sim->before_last_dt);
@@ -3369,7 +3426,7 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
            Newton iteration inside the stamp. Explicit Euler on the mechanical side, using the
            torque from the current at the start of the step, which is what the stamp assumed when
            it was doing this itself - the difference is only that it now happens once. */
-        for (int i = 0; i < sim->num_parts; i++) {
+        EACH_PART(sim, i, PART_KEEPS) {
             Component *comp = sim->parts[i].part;
             if (!comp || comp->type != COMP_DC_MOTOR) continue;
             double R_a = comp->props.dc_motor.r_armature;
@@ -3407,7 +3464,7 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
         /* A battery's remaining charge. Integrated once per accepted step, from the accepted
            solution, for the same reason as the two below: it used to be counted inside the stamp
            and the DC operating point's 1e9 pseudo-step emptied it before the run began. */
-        for (int i = 0; i < sim->num_parts; i++) {
+        EACH_PART(sim, i, PART_KEEPS) {
             Component *comp = sim->parts[i].part;
             if (!comp || comp->type != COMP_BATTERY) continue;
             if (comp->props.battery.ideal) continue;
@@ -3431,7 +3488,7 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
         /* A relay's coil current, and the pull-in/drop-out decision made from it - once per
            accepted step, for the same reason as the motor above it. Hysteresis belongs here too:
            energizing is a decision about a step's converged current, not about a Newton iterate. */
-        for (int i = 0; i < sim->num_parts; i++) {
+        EACH_PART(sim, i, PART_KEEPS) {
             Component *comp = sim->parts[i].part;
             if (!comp || comp->type != COMP_RELAY) continue;
             double R_coil = comp->props.relay.r_coil;
@@ -3456,7 +3513,7 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
                 comp->props.relay.energized = false;
         }
 
-        for (int i = 0; i < sim->num_parts; i++) {
+        EACH_PART(sim, i, PART_KEEPS) {
             Component *comp = sim->parts[i].part;
             if (comp->type == COMP_AC_VOLTAGE && comp->props.ac_voltage.frequency_sweep.enabled) {
                 comp->sweep_phase += component_sweep_turn(comp, sim->time + dt, dt);
@@ -3471,7 +3528,7 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
         mcu_advance(sim, sim->time);
 
         // Spark gaps: switch state from the accepted solution (never inside Newton)
-        for (int i = 0; i < sim->num_parts; i++) {
+        EACH_PART(sim, i, PART_KEEPS) {
             Component *comp = sim->parts[i].part;
             if (comp->type != COMP_SPARK_GAP) continue;
             int n0 = circuit->node_map[comp->node_ids[0]], n1 = circuit->node_map[comp->node_ids[1]];
@@ -3488,7 +3545,7 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
                     comp->props.spark_gap.conducting = false;
             }
         }
-        for (int i = 0; i < sim->num_parts; i++) {
+        EACH_PART(sim, i, PART_KEEPS) {
             Component *comp = sim->parts[i].part;
             if (comp->type != COMP_TOROID) continue;
             int n0 = circuit->node_map[comp->node_ids[0]];
@@ -3496,7 +3553,7 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
         }
 
         // Transmission-line shunt capacitor state (theta method, see the TLINE stamp)
-        for (int i = 0; i < sim->num_parts; i++) {
+        EACH_PART(sim, i, PART_KEEPS) {
             Component *comp = sim->parts[i].part;
             if (comp->type != COMP_TLINE) continue;
             double R, L, Cend; tline_params(comp, &R, &L, &Cend);
@@ -3511,7 +3568,7 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
 
         /* Trapezoidal capacitor state: i_new = (2C/dt)(v_new - v_prev) - i_prev. */
         bool switched = false;
-        for (int sub = 0; sub < sim->num_parts; sub++) {
+        EACH_PART(sim, sub, PART_KEEPS) {
             Component *p = sim->parts[sub].part;
             if (p->type == COMP_FUSE && p->node_ids[0] >= 0 && p->node_ids[1] >= 0)
                 advance_fuse(p, sim->solution, circuit->node_map[p->node_ids[0]],
@@ -3523,10 +3580,10 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
             switched |= component_thyristor_accept(p, sim->solution, circuit->node_map, dt);
         }
         move_switches(sim, SWITCH_ACCEPT);
-        for (int i = 0; i < sim->num_parts; i++)
+        EACH_PART(sim, i, PART_KEEPS)
             component_phase_accept(sim->parts[i].part, sim->prev_step_solution, sim->solution, circuit->node_map, dt);
         bool followed = false;
-        for (int i = 0; i < sim->num_parts; i++)
+        EACH_PART(sim, i, PART_KEEPS)
             followed |= component_switch_follow(sim->parts[i].part, sim->time + dt, width);
         if (switching) throw_switches(sim, sim->solution, false, sim->time + dt);
         if (switching) {
@@ -3546,7 +3603,7 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
            has to happen once per ACCEPTED step, with the solution that was accepted.
              i_k = (v_k - E_k) / Z0 is the current flowing into the line at port k, where E_k is
            the wave that arrived there; the launched wave is v_k + Z0 i_k. */
-        for (int i = 0; i < sim->num_parts; i++) {
+        EACH_PART(sim, i, PART_KEEPS) {
             Component *comp = sim->parts[i].part;
             if (comp->type != COMP_DELAY_LINE) continue;
             double z0 = comp->props.delay_line.z0, td = comp->props.delay_line.delay;
@@ -3578,7 +3635,7 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
 
         /* Crystal: the motional capacitor's voltage and the holder capacitor's current, both
            carried forward from the arm current the solve just produced. */
-        for (int i = 0; i < sim->num_parts; i++) {
+        EACH_PART(sim, i, PART_KEEPS) {
             Component *comp = sim->parts[i].part;
             if (comp->type != COMP_CRYSTAL) continue;
             int idx = circuit->num_matrix_nodes + comp->voltage_var_idx;
@@ -3598,13 +3655,13 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
                 comp->trap_i_prev = (Cp / (th * dt)) * (vn - vp) - (1 - th) / th * comp->trap_i_prev;
             }
         }
-        for (int i = 0; i < sim->num_parts; i++) {
+        EACH_PART(sim, i, PART_KEEPS) {
             Component *comp = sim->parts[i].part;
             if (comp->type != COMP_CAPACITOR && comp->type != COMP_CAPACITOR_ELEC && comp->type != COMP_TOROID) continue;
             int n0 = circuit->node_map[comp->node_ids[0]], n1 = (comp->type == COMP_TOROID) ? 0 : circuit->node_map[comp->node_ids[1]];
             advance_capacitor(comp, sim->solution, sim->prev_step_solution, n0, n1, dt);
         }
-        for (int i = 0; i < sim->num_parts; i++)
+        EACH_PART(sim, i, PART_KEEPS)
             component_storage_accept(sim->parts[i].part, sim->solution, circuit->node_map,
                                      circuit->num_matrix_nodes);
         sim->before_last_dt = sim->last_step_dt;
@@ -3656,8 +3713,10 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
         Component *tc = circuit->components[i];
         if (!tc || tc->thermal.max_temperature <= 0) continue;
         if (tc->type == COMP_RESISTOR || tc->type == COMP_LAMP || tc->type == COMP_LED) continue;
-        simulation_compute_terminal_currents(sim);
-        sim->step_has_currents = true;
+        bool blocks = false;
+        for (int k = 0; k < sim->num_parts && !blocks; k++) blocks = sim->parts[k].block != NULL;
+        read_currents(sim, blocks);
+        sim->step_has_currents = !blocks;
         break;
     }
 

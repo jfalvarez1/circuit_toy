@@ -2,7 +2,7 @@
 
 Circuit Playground opens SPICE-style netlists with one part per line. This page covers the part syntax, the solver options and the command-line traces.
 
-[Open a netlist](#open-a-netlist) · [SPICE files](#spice-files) · [Capture settings](#capture-settings) · [Part syntax](#part-syntax) · [Warnings](#warnings) · [Command-line traces](#command-line-traces) · [How the solver steps](#how-the-solver-steps) · [Vendor subcircuits](#vendor-subcircuits)
+[Open a netlist](#open-a-netlist) · [SPICE files](#spice-files) · [Capture settings](#capture-settings) · [Part syntax](#part-syntax) · [Warnings](#warnings) · [Command-line traces](#command-line-traces) · [How the solver steps](#how-the-solver-steps) · [Vendor subcircuits](#vendor-subcircuits) · [Verilog-A models](#verilog-a-models) · [Convert a file](#convert-a-file)
 
 ## Open a netlist
 
@@ -24,7 +24,7 @@ A circuit file written for LTspice, PSpice or ngspice opens the same way. Every 
 
 | Kind | What is read |
 |---|---|
-| Commands | `.param`, `.func`, `.subckt` with parameters and nesting, `.model` including `AKO`, `.include`, `.lib`, `.global`, `.temp`, `.ic`, `.tran` with `uic`, and `temp` and `tnom` from `.options` |
+| Commands | `.param`, `.func`, `.subckt` with parameters and nesting, `.model` including `AKO`, `.include`, `.lib`, `.hdl`, `.global`, `.temp`, `.ic`, `.tran` with `uic`, and `temp` and `tnom` from `.options` |
 | Parts | `R C L K V I E G F H B D Q M J S W T X` |
 | Sources | `DC`, `AC`, `SIN`, `PULSE`, `PWL` with `REPEAT`, `EXP`, `SFFM`, formulas as `VALUE`, `TABLE`, `POLY` or `V=...` on a `B` line, and transfer functions as `LAPLACE` |
 | Models | `D`, `NPN`, `PNP`, `NJF`, `PJF`, `VDMOS`, `NMOS` and `PMOS` of level 1 to 3 and BSIM3 (level 7, 49 or 53, and 8 up to version 3), `SW`, `CSW`, `VSWITCH`, `ISWITCH` |
@@ -32,19 +32,21 @@ A circuit file written for LTspice, PSpice or ngspice opens the same way. Every 
 The message after opening names whatever was left out. Not supported:
 
 - Encrypted models, and other MOSFET models such as level 6 and BSIM4
-- For level 3, the junction depth, narrow channel and weak inversion terms (`XJ`, `DELTA`, `NFS`), and how the bend of the curve changes when the body is away from the source
 - Sources given by a table of their frequency response, `FREQ`
 - Capacitors and inductors given as a formula
-- Coupling of more than two windings with a factor below 1
 - Transmission lines whose shield is not grounded
 - A separate body connection on a MOSFET that has no model card. With a card, the body moves the threshold and has its own diodes
 - `.step`, and analyses other than `.tran`. `.meas`, `.ac` and `.dc` lines are ignored without a message, since they do not change the circuit
 
-**Formulas.** `B1 out 0 V=V(a)*sin(6283*time)` sets a voltage and `B1 0 out I=1m*V(a,b)^2` a current. A formula can read `V(net)`, `V(a,b)`, `I(V1)`, `time` and `temp`, and use the usual functions along with `if`, `limit`, `min`, `max` and `table`. `^` is a power and `log` is the natural logarithm. Select the source and edit **Formula** in **Properties** to change it.
+**Formulas.** `B1 out 0 V=V(a)*sin(6283*time)` sets a voltage and `B1 0 out I=1m*V(a,b)^2` a current. A formula can read `V(net)`, `V(a,b)`, `I(V1)`, `time` and `temp`, and use the usual functions along with `if`, `limit`, `min`, `max` and `table`. `^` is a power and `log` is the natural logarithm. A `table` is read in the order of its points, so one that is no higher than an earlier one only sets where the next line starts. Select the source and edit **Formula** in **Properties** to change it.
 
 **Transfer functions.** `E1 out 0 LAPLACE {V(in)} = {1/(1+s*1u)}` can be any ratio of polynomials in `s`, up to the 12th power, times delays such as `exp(-s*2u)`. It becomes capacitors, sources and delay lines with the exact same response, so its output follows the error control like any other net. One more power of `s` above the line than below gives a derivative. `ddt(x)` and `sdt(x)` in the formula of an imported file work the same way.
 
-**Starting voltages.** `.ic V(n)=2` holds net `n` at 2 V while the operating point is found, then lets go. The net's label shows the value.
+**Starting values.** `.ic V(n)=2` holds net `n` at 2 V while the operating point is found, then lets go. The net's label shows the value. With `uic` on the `.tran` line, an inductor starts from the current its `IC=` gives.
+
+**Currents.** `I(R3)` or `I(D1)` in the formula of an imported file puts a source of 0 V in series with that part to measure it. In a netlist typed for this program, `I()` takes a voltage source or an inductor.
+
+**Temperature.** Model cards are for 27 °C unless they give `TNOM` or `T_MEASURED`. Junction capacitances, saturation currents and MOSFET thresholds follow the band gap of silicon from there to the temperature of the circuit.
 
 ## Capture settings
 
@@ -222,3 +224,45 @@ Each `.SUBCKT` appears under **My Circuits** in the **Circuits** tab as a block 
 - The import message names every line that was left out. Without those lines the block is not the vendor's model, so read it before trusting the block.
 
 A netlist can use imported blocks as well: with `--import-spice opa.lib --netlist test.cir`, an `X` line in `test.cir` finds the block by name.
+
+## Verilog-A models
+
+A Verilog-A module is a device written as equations. The program reads the source text itself, so there is nothing to compile. Open a `.va` file with **Load** or **SPICE** to place its module as a part, or name it in a netlist:
+
+```spice
+.hdl "square.va"
+.model sn square(K=2m VT=.5)
+VDD vdd 0 5
+VG g 0 1
+RD vdd d 2k
+N1 d g 0 sn
+```
+
+`.ahdl_include` is the same as `.hdl`. Select the part to set its parameters in **Properties**. The text of the module is saved in the circuit file, so check the license of a model before you share a circuit with it.
+
+- The slopes that the solver needs come from the equations themselves and are exact.
+- `ddt()` stores charge or flux, and the step size follows its error like that of a capacitor.
+- `idt()` without a reset works in time but not in a frequency sweep.
+- Noise sources are read and add nothing.
+- Not supported: modules inside modules, buses, parameters with several values, events such as `@(cross())`, `$limit`, and compiled `.osdi` files.
+
+If a file uses something that is not supported, the message gives the line and the part is not made.
+
+## Convert a file
+
+**Convert** on the toolbar writes a SPICE file or a vendor library in the words of another simulator. Pick the file, then the simulator under **Save as type**. The same from the command line:
+
+```powershell
+./build/circuit-playground.exe --convert opa.lib --to ngspice -o opa-ngspice.lib
+```
+
+| Option | Effect |
+|---|---|
+| `--to ngspice`, `ltspice` or `pspice` | Which simulator the new file is for. ngspice if not given |
+| `-o FILE` | Where to write it. On the screen if not given |
+| `NAME=VALUE` | Sets a `.param`, or a parameter of a subcircuit, before it is worked out |
+| `--allow-loss` | Exit code 0 even if something was left out |
+
+The parts, cards and formulas are the ones this program would run. Formulas use only functions that the other simulator has, and get a small `.func` where one is missing. Parameters become numbers and subcircuits inside subcircuits are written out in place, so the new file is longer and has fewer names than the old one.
+
+What the other simulator cannot do is listed as `Left out` on the screen and at the top of the new file, for example a parameter that its cards do not have. The exit code is 0 if everything was written, 3 if something was left out and 1 if nothing was written. Verilog-A models and parts that only this program has, such as `OPAMP`, are not converted.

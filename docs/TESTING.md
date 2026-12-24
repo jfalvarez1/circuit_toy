@@ -75,6 +75,7 @@ If a value only matches at one time step, the step is producing the answer. `--p
 | `--thermal-test`, `--battery-test` | Overload damage, battery packs and sag |
 | `--xtal-test`, `--ic-test`, `--line-test` | Crystal impedance, pre-charged capacitors and transmission line delay |
 | `--sub-test`, `--spice-test` | Subcircuit blocks and `.SUBCKT` import |
+| `--va-test`, `--va-part-test` | The Verilog-A reader and its slopes, and parts made from modules |
 | `--sketch-test`, `--mcu-test` | The Arduino-style interpreter and the programmable block |
 | `--pair-test` | Two circuits on one sheet do not affect each other |
 

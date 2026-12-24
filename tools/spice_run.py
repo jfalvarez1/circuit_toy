@@ -1668,6 +1668,50 @@ def analysis_tests(exe, path):
                 "VG g 0 3\nM1 d g 0 0 MM W=10u L=2u\n.end\n")
         want = level_three(vds, 2, 5e-4, .1, .8, .7, 5e4, 500, 2e-6)
         check(f"a level 3 card with a velocity limit at {vds} V", abs(abs(amps(run(deck, "solve"), "VD")) - want) < 1e-5*want)
+    # The rest of LEVEL 3, from the memorandum UCB/ERL M80/7: the body effect of a short or narrow channel, the current
+    # below the threshold, and a channel that gets shorter past saturation.
+    def whole(vg, vd, vb, w, ld, vto=.8, kp=60e-6, gamma=.5, phi=.65, tox=25e-9, uo=550, vmax=0, theta=0, eta=0, kappa=.2,
+              delta=0, xj=0, nsub=0, nfs=0):
+        q, eps, l, heat = 1.6021918e-19, 8.854214871e-12, 1.6e-6 - 2*ld, 8.617087e-5*300.15
+        cox, alpha = 3.9*eps/tox, 2*11.7*eps/(q*nsub*1e6) if nsub else 0
+        root = math.sqrt(phi - vb) if vb <= 0 else math.sqrt(phi)/(1 + vb/2/phi)
+        narrow = delta*math.pi/2*11.7*eps/(cox*w)
+        if xj and nsub:
+            wp = math.sqrt(alpha)*root/xj
+            gamma *= 1 - xj/l*((.0631353 + .8013292*wp - .01110777*wp**2 + ld/xj)*math.sqrt(1 - (wp/(1 + wp))**2) - ld/xj)
+        fb = 1 + gamma/4/root + narrow
+        vth = vto - .5*math.sqrt(phi) - eta*8.15e-22/(cox*l**3)*vd + gamma*root + narrow*root**2
+        n = 1 + q*nfs*1e4/cox + (gamma*root + narrow*root**2)/2/root**2
+        von = vth + n*heat if nfs else vth
+        if not nfs and vg <= vth:
+            return 0
+        over = max(vg, von) - vth
+        fg = 1/(1 + theta*over)
+        vc = l*vmax/(uo*1e-4*fg) if vmax else math.inf
+        sat = over/fb + vc - math.hypot(over/fb, vc) if vmax else over/fb
+        x = min(vd, sat)
+        i = kp*w/l*fg*(over - fb*x/2)*x/(1 + x/vc)
+        if vd > sat and alpha:
+            field = alpha*kappa*i/l/2/(i*(1 - 1/(1 + x/vc))/vc) if vmax else 0
+            cut = math.sqrt(field**2 + kappa*alpha*(vd - sat)) - field
+            i /= 1 - (cut if cut <= l/2 else l - l*l/4/cut)/l
+        return i*math.exp((vg - von)/n/heat) if vg < von else i
+    shape = "VTO={} KP=60u GAMMA=.5 PHI=.65 TOX=25n UO=550 IS=1e-30 TNOM=27"
+    for what, more, size in (
+            ("a body of its own", dict(theta=.05), {}),
+            ("shortens past saturation", dict(nsub=2e16, kappa=.3), {}),
+            ("shortens with a velocity limit", dict(nsub=2e15, kappa=1.5, vmax=1.2e5, theta=.08), {}),
+            ("a short and narrow channel", dict(nsub=2e16, xj=.4e-6, delta=1.5, kappa=0), dict(ld=.1e-6)),
+            ("current below the threshold", dict(nfs=3e11, eta=.05), {})):
+        card = " ".join(f"{k.upper()}={v}" for k, v in {**more, **size}.items())
+        for kind, sign in (("NMOS", 1), ("PMOS", -1)):
+            bias = [(.7, .5, 0), (1.1, 3, 0), (1.5, .4, -2), (3, 5, -2), (4, 1, .3)]
+            deck = "* l3\n" + "".join(f"VD{k} d{k} 0 {sign*d}\nVG{k} g{k} 0 {sign*g}\nVB{k} b{k} 0 {sign*b}\nH{k} o{k} 0 VD{k} -1e6\n"
+                                      f"M{k} d{k} g{k} 0 b{k} MX W=6u L=1.6u\n" for k, (g, d, b) in enumerate(bias))
+            out = run(deck + f".model MX {kind}(LEVEL=3 {shape.format(sign*.8)} {card})\n.end\n", "solve")
+            far = [abs(sign*(volts_of(out, f"o{k}") or 0)*1e-6 - i) - 1e-5*i for k, i in enumerate(
+                whole(g, d, b, 6e-6, size.get("ld", 0), **more) for g, d, b in bias)]
+            check(f"LEVEL 3, {kind}, {what}", "Left out" not in out and max(far) < 2e-11)
     spare = run("* b\nI1 0 a 1m\nD1 a 0 Dbreak\nR1 a b 1k\nR2 b 0 Rbreak 1k\n.end\n", "solve")
     drop = volts(spare, "a")
     check("break-out parts need no card", abs(drop - (.1*(1e-3 - drop/2e3) + vt*math.log(1 + (1e-3 - drop/2e3)/1e-14))) < 5e-6)
@@ -1968,6 +2012,91 @@ def analysis_tests(exe, path):
     check("two transistors without the gain for it stay even", abs(volts(out, "a") - volts(out, "b")) < 1e-6 and
           volts(out, "a") > 1)
 
+    # Models in Verilog-A come from a file of their own. The square law: K/2 (VGS - VT)^2, or -1 times it for a P channel.
+    model = path.with_name("square.va")
+    model.write_text('''`include "disciplines.vams"
+module square(d, g, s);
+  inout d, g, s; electrical d, g, s;
+  parameter real K = 1m from (0:inf); parameter real VT = 1; parameter integer P = 1 from [-1:1] exclude 0;
+  parameter real W = 1; real over;
+  analog begin
+    over = P*V(g, s) - VT;
+    if (over < 0) over = 0;
+    I(d, s) <+ P*W*K/2*over*over + 1n*V(d, s);
+  end
+endmodule
+''', encoding="utf8")
+    head = ('* va\n.hdl "square.va"\n.model sn square(K=2m VT=.5)\n.model sp square(K=1m P=-1)\n'
+            "V1 p 0 5\nVG g 0 1.5\n")
+    out = run(head + "N1 a g 0 sn\nR1 p a 1k\nN2 b g p sp W=.5\nR2 b 0 100\nM3 c g 0 sn W=2\nR3 p c 1k\nX4 e g 0 square K=4m\n"
+              "R4 p e 1k\n.subckt in a b params: u=1\nM1 a b 0 sn W={u}\n.ends\nX5 f g in u=3\nR5 p f 1k\n.end\n", "solve")
+    for name, want in (("a", 4), ("b", .15625), ("c", 3), ("e", 4.5), ("f", 2)):
+        check(f"a Verilog-A model at {name}", near(out, name, want, 3e-5))
+    check("nothing of the Verilog-A models is left out", "met its step tolerance" in out and "Left out" not in out)
+    out = run(head + "N1 a g 0 sn W=2 SPEED=3\nR1 p a 1k\nN2 a 0 elsewhere\n.end\n", "solve")
+    check("what a Verilog-A model does not know is named", "SPEED of N1" in out and "N2" in out.split("Left out")[-1] and
+          near(out, "a", 3, 3e-5))
+    out = run('* va\n.hdl "missing.va"\nV1 a 0 1\nR1 a 0 1k\n.end\n', "solve")
+    check("a Verilog-A file that is not there is named", "missing.va" in out.split("Left out")[-1])
+    out = run("* va\n.control\npre_osdi square.osdi\nrun\n.endc\nV1 a 0 1\nR1 a 0 1k\n.end\n", "solve")
+    check("a compiled model is named", "square.osdi" in out.split("Left out")[-1])
+    # The same corner as an ordinary RC, a stage with a gate that holds charge, and an integral, which AC cannot do.
+    model.write_text('''`include "disciplines.vams"
+module vcap(a, b); inout a, b; electrical a, b; parameter real C = 1u; analog I(a, b) <+ ddt(C*V(a, b)); endmodule
+module inside(a, b); inout a, b; electrical a, b, m; parameter real C = 1u; parameter real R = 1k;
+  analog begin I(a, m) <+ V(a, m)/R; I(m, b) <+ ddt(C*V(m, b)); end endmodule
+module gate(d, g, s); inout d, g, s; electrical d, g, s; parameter real K = 2m; parameter real VT = 1; parameter real CG = 10p;
+  analog begin if (V(g, s) > VT) I(d, s) <+ K/2*pow(V(g, s) - VT, 2); else I(d, s) <+ 0; I(g, s) <+ ddt(CG*V(g, s)); end endmodule
+module sum(a, b); inout a, b; electrical a, b; analog I(a, b) <+ 1m*idt(V(a, b), 0); endmodule
+''', encoding="utf8")
+    top = '* va\n.hdl "square.va"\n'
+    out = run(top + "V1 in 0 AC 1\nR1 in out 1k\nN1 out 0 vcap\n.end\n", "ac", corner)
+    check("a Verilog-A capacitor in AC", abs(ac(out) - complex(.5, -.5)) < 1e-5)
+    out = run(top + "V1 in 0 AC 1\nR1 in out 1k\nN1 out 0 inside\n.end\n", "ac", corner)
+    check("a node inside a Verilog-A model in AC", abs(ac(out) - (1 - 1j)/(2 - 1j)) < 1e-5)
+    out = run(top + "V1 in 0 DC 2 AC 1\nR1 in g 1k\nVD p 0 5\nR2 p out 1k\nN1 out g 0 gate\n.end\n", "ac",
+              str(1/(2*math.pi*1e-8)))
+    check("a Verilog-A transistor in AC", abs(ac(out) + 2*(.5 - .5j)) < 1e-4)
+    out = subprocess.run([str(Path(exe).resolve()), "--netlist-ac", str(path), corner], cwd=path.parent, capture_output=True,
+                         text=True, timeout=30) if path.write_text(top + "V1 in 0 AC 1\nR1 in out 1k\nN1 out 0 sum\n.end\n",
+                                                                   encoding="utf8") else None
+    check("an integral in AC is refused", out is not None and "Unsupported AC model" in out.stdout + out.stderr)
+    # A node that only the model sees sets the step, too: 1 kohm and 1 nF inside, driven by a step of 1 V in 1 ns.
+    y = sweep(top + "V1 a 0 PULSE(0 1 1u 1n 1n 1 2)\nR1 a out 1k\nN1 out 0 inside C=1n\n.end\n", 1e-5, 25, "trace-steps")
+    check("a node inside a Verilog-A model over time", y is not None and max(
+        abs(v - (1 - .5*math.exp(-(t - 1.0005e-6)/2e-6))) for t, v in zip(y["time"], y["out"]) if t > 1.01e-6) < 2e-4)
+    # A card of any length, nets named like modules, and names of any length
+    many = [f"a_rather_long_name_{k}" for k in range(300)]
+    called = "a_module_with_a_name_that_goes_on_for_much_longer_than_most_of_them"
+    model.write_text("module big(a, b); inout a, b; electrical a, b; parameter real r = 1k;\n" +
+                     "".join(f"parameter real {n} = 0;\n" for n in many) + "analog I(a, b) <+ V(a, b)/r + " + many[-1] + ";\nendmodule\n"
+                     f"module {called}(a, b); inout a, b; electrical a, b; analog I(a, b) <+ V(a, b)/1k; endmodule\n", encoding="utf8")
+    out = run(top + "V1 in 0 1\nR1 in out 1k\nN1 out 0 card\n.model card big(r=3k\n" + "".join(f"+ {n}=0.000\n" for n in many) + "+)\n.end\n", "solve")
+    check("a Verilog-A card with 301 parameters", abs(volts(out, "out") - .75) < 1e-6)
+    out = run(top + "V1 big 0 1\nX1 0 big div\n.subckt div a b\nR1 a m 1k\nR2 m b 1k\nR3 m 0 1k\n.ends\nX2 big mid card\nR4 mid 0 1k\n"
+              ".model card big(r=1k)\n.end\n", "solve")
+    check("a net with the name of a module", abs(volts(out, "mid") - .5) < 1e-6 and "I(X1" not in out and abs(volts(out, "X1.m") - 1/3) < 1e-6)
+    out = run(top + f"V1 in 0 1\nR1 in out 1k\nN1 out 0 {called}\n.end\n", "solve")
+    check("a module with a long name", abs(volts(out, "out") - .5) < 1e-6)
+    model.unlink()
+    out = run("* l\nV1 a 0 1\nR2 out 0 1k\nB1 out 0 V=0*ddt(V(a))\n" + "+ +1.00000000000000000000000000000000000*V(a)\n"*150 + ".end\n", "solve")
+    check("a long formula with a ddt()", abs(volts(out, "out") - 150) < 1e-6)
+    ring = "* k\nV1 c 0 5\nI1 0 b 10u\nQ1 c1 b 0 QX\nR1 c c1 1k\n.model QX NPN(IS=1e-14 BF=100)\n.model QX AKO:QX NPN(BF=50)\n.end\n"
+    other = ring.replace("QX NPN(IS", "QY NPN(IS").replace("AKO:QX", "AKO:QY")
+    check("a card that starts from one of the same name", abs(volts(run(ring, "solve"), "c1") - 4.5) < 1e-3 and
+          abs(volts(run(ring, "solve"), "c1") - volts(run(other, "solve"), "c1")) < 1e-9)
+    around = other.replace("QY NPN(IS", "QY AKO:QX NPN(IS")
+    check("two cards that start from each other", abs(volts(run(around, "solve"), "c1") - 4.5) < 1e-3)
+
+    # Each capacitor's current comes to nearly nothing between the edges of a ring oscillator. That it is gone from one
+    # step to the next must not count as a jump and shorten the steps.
+    ring = ("* ring\n.model n nmos level=8 VTH0=.6 TOX=10n U0=430\n.model p pmos level=8 VTH0=-.55 TOX=10n U0=100\nVDD v 0 2.5\n" +
+            "".join(f"MN{k} n{(k+1)%5} n{k} 0 0 n W=5u L=.5u\nMP{k} n{(k+1)%5} n{k} v v p W=15u L=.5u\nC{k} n{k} 0 50f\n"
+                    for k in range(5)) + ".ic V(n0)=0\n.end\n")
+    out = run(ring, "trace-steps", "1e-8", "12")
+    taken = re.search(r"Adaptive: (\d+) accepted steps", out)
+    check("a ring oscillator in few steps", taken is not None and int(taken[1]) < 2300)
+
     # The files in examples/hard-cases each say what the right answer is.
     def hard(name, span, groups=25):
         file = Path(__file__).resolve().parent.parent / "examples" / "hard-cases" / (name + ".cir")
@@ -1988,6 +2117,233 @@ def analysis_tests(exe, path):
     check("example: a transfer function with a delay", abs(top - 1.5266) < 5e-4 and
           abs(y["time"][y["out"].index(top)] - 37.1e-6) < 3e-7 and
           all(v == 0 for s, v in zip(y["time"], y["out"]) if s < 5e-6))
+
+    # The capacitance of a junction grows with temperature as its built-in potential falls.
+    def warm(cj, vj, m, celsius, nominal=27):
+        hot, cold, k = celsius + 273.15, nominal + 273.15, 8.617333262e-5
+        gap = [1.16 - 7.02e-4*x*x/(x + 1108) for x in (hot, cold)]
+        now = vj*hot/cold - 3*k*hot*math.log(hot/cold) - gap[1]*hot/cold + gap[0]
+        return cj*(1 + m*(4e-4*(hot - cold) + 1 - now/vj)), now
+
+    def shunt(part, card, bias, hertz=1e6):
+        """What the capacitance is, from the current that 1 V of AC sends through 1 ohm into it"""
+        got = ac(run(f"* c\n.temp 127\nV1 in 0 DC {bias} AC 1\nR1 in out 1\n{part}\nR2 q 0 1\n{card}\n.end\n", "ac", str(hertz)))
+        return ((1 - got)/got).imag/(2*math.pi*hertz)
+    c, vj = warm(1e-9, .8, .4, 127)
+    c *= (1 + 3/vj)**-.4
+    check("a warm diode's capacitance", abs(shunt("D1 0 out DD", ".model DD D(IS=1e-20 CJO=1n VJ=.8 M=.4)", 3)/c - 1) < 1e-4)
+    check("a warm transistor's capacitances", all(abs(shunt(line, f".model QQ NPN(IS=1e-20 {name}=1n V{name[1:]}=.8 M{name[1:]}=.4)", 3)/c - 1)
+          < 1e-4 for name, line in (("CJE", "Q1 q 0 out QQ"), ("CJC", "Q1 out 0 q QQ"))))
+    cold = shunt("D1 0 out DD", ".model DD D(IS=1e-20 CJO=1n VJ=.8 M=.4 TNOM=127)", 3)
+    check("a card made at this temperature stays as it is", abs(cold/(1e-9*(1 + 3/.8)**-.4) - 1) < 1e-4)
+
+    # Two names for one thing, and a card's own temperature under PSpice's name for it
+    def bias(card, line, celsius=27):
+        return volts(run(f"* n\n.temp {celsius}\nV1 in 0 5\nR1 in out 1k\n{line}\n{card}\n.end\n", "solve"), "out")
+    check("VT0 is VTO", abs(bias(".model MM NMOS(VT0=2 KP=1m)", "M1 out in 0 0 MM L=1u W=1u") -
+                            bias(".model MM NMOS(VTO=2 KP=1m)", "M1 out in 0 0 MM L=1u W=1u")) < 1e-9 and
+          abs(bias(".model JJ NJF(VT0=-3 BETA=1m)", "J1 out 0 0 JJ") - bias(".model JJ NJF(VTO=-3 BETA=1m)", "J1 out 0 0 JJ")) < 1e-9)
+    # The threshold of a MOSFET follows the band gap. 1 MV/K of slope in VTO would be -2 mV, and silicon has less with a body.
+    def silicon(vto, gamma, phi, celsius, nominal=27):
+        hot, cold, k = celsius + 273.15, nominal + 273.15, 8.617333262e-5
+        gap = [1.16 - 7.02e-4*x*x/(x + 1108) for x in (hot, cold)]
+        now = phi*hot/cold - 3*k*hot*math.log(hot/cold) - gap[1]*hot/cold + gap[0]
+        return vto + gamma*(math.sqrt(now) - math.sqrt(phi)) + (now - phi)/2 + (gap[1] - gap[0])/2, now
+    for gamma, phi, back in ((0, .6, 0), (.5, .7, 0), (.5, .7, 2)):
+        v = volts(run(f"* m\n.temp 127\nVDD vdd 0 8\nVG g 0 2.5\nR1 vdd out 5k\nVB x 0 {-back}\nM1 out g 0 x X L=2u W=20u\n"
+                      f".model X NMOS(VTO=.8 KP=60u GAMMA={gamma} PHI={phi})\n.end\n", "solve"), "out")
+        vto, now = silicon(.8, gamma, phi, 127)
+        vto += gamma*(math.sqrt(now + back) - math.sqrt(now))
+        check(f"a warm MOSFET's threshold, gamma {gamma}, body {back}",
+              abs(v - (8 - 5e3*3e-4*(300.15/400.15)**1.5*(2.5 - vto)**2)) < 1e-5)
+    own, usual, none = (bias(f".model DD D(IS=1e-14{x})", "D1 out 0 DD", 75) for x in (" T_MEASURED=75", " TNOM=75", ""))
+    check("T_MEASURED is TNOM", abs(own - usual) < 1e-9 and abs(own - none) > .05)
+
+    # A formula can ask for the current of any part, and nothing else changes.
+    y = run("* i\nV1 in 0 6\nR1 in a 1k\nR2 a 0 1k\nD1 0 b DD\nR3 b c 1k\nV2 c 0 -3\n.model DD D(IS=1e-14)\n"
+            "E1 out 0 VALUE={I(R2)*1k+I(R1)*10k}\nE2 d 0 VALUE={I(D1)*1k}\nG1 0 e VALUE={I(E1)}\nR4 e 0 1k\nR5 out 0 1k\n.end\n", "solve")
+    check("the current of a resistor in a formula", abs(volts(y, "out") - 33) < 1e-6 and abs(volts(y, "e") + 33) < 1e-6)
+    check("the current of a diode in a formula", abs(volts(y, "d") - (volts(y, "b") + 3)) < 1e-6 and volts(y, "d") > 2)
+
+    # Three windings that share some of their field: 1 V on the first, loads on the others.
+    size, load, w = (10e-6, 40e-6, 20e-6), (0, 30, 50), 2*math.pi*1e5
+    z = [[1j*w*math.sqrt(a*b)*(1 if i == j else .8) + (load[i] if i == j else 0) for j, b in enumerate(size)] + [1.0 if i == 0 else 0.0]
+         for i, a in enumerate(size)]
+    for i in range(3):                              # Gauss and Jordan, for the three currents
+        z[i] = [x/z[i][i] for x in z[i]]
+        for j in range(3):
+            if j != i:
+                z[j] = [x - z[j][i]*y for x, y in zip(z[j], z[i])]
+    coils = "V1 a 0 AC 1\nL1 a 0 10u\nL2 {} 0 40u\nL3 {} 0 20u\nR2 {} 0 30\nR3 {} 0 50\n{}\n.end\n"
+    pairs = "K1 L1 L2 .8\nK2 L1 L3 .8\nK3 L2 L3 .8"
+    for name, how in (("one K line", "K1 L1 L2 L3 .8"), ("three K lines", pairs)):
+        second = ac(run("* k\n" + coils.format("out", "g", "out", "g", how), "ac", "1e5"))
+        third = ac(run("* k\n" + coils.format("g", "out", "g", "out", how), "ac", "1e5"))
+        check("three loosely coupled coils, " + name, abs(second + z[1][3]*30) < 1e-6 and abs(third + z[2][3]*50) < 1e-6)
+    y = sweep("* l\nL1 b 0 1m IC=10m\nR1 b 0 5\n.tran 1u 1m uic\n.end\n", 1e-3, 50)
+    check("a coil starts with its current", y is not None and
+          all(abs(v + .05*math.exp(-5000*s)) < 1e-5 for s, v in zip(y["time"], y["b"]) if s > 2e-6))
+    y = sweep("* r\nV1 out 0 PWL(0 0 2u 4 3u 0) r=1u\nR1 out 0 1k\n.end\n", 1e-5, 50)
+    check("a PWL that repeats from a time", y is not None and all(
+        abs(v - (2e6*s if s < 1e-6 else (lambda u: 2 + 2e6*u if u < 1e-6 else 12 - 4e6*(u + 1e-6))((s - 1e-6) % 2e-6))) < 1e-2
+        or abs((s + 1e-9) % 2e-6 - 1e-6) < 1.2e-8 for s, v in zip(y["time"], y["out"])))
+
+    # A circuit of PNP transistors is the mirror image of the same one with NPN, and so is every step of Newton.
+    def steps(kind, way):
+        path.write_text(f"* m\n.model q {kind}(IS=1e-15 BF=200 VAF=80 RB=50 RC=2 IKF=.1)\nVp p 0 {5*way}\nVi i 0 {.3*way}\nR1 p a 10k\n"
+                        f"R2 p b 10k\nR3 p e 4.7k\nQ1 a i t q\nQ2 b o t q\nQ3 t e 0 q\nQ4 e e 0 q\nQ5 p b o q\nR4 o 0 2k\n.end\n")
+        p = subprocess.run([str(Path(exe).resolve()), "--netlist-solve", str(path)], cwd=path.parent, capture_output=True, text=True,
+                           timeout=30, env=dict(os.environ, NEWTON_TRACE="1"))
+        return [abs(float(x)) for x in re.findall(r"max step\s+(\S+)", p.stderr)], volts(p.stdout, "o")
+    (one, up), (two, down) = steps("NPN", 1), steps("PNP", -1)
+    check(f"PNP and NPN take the same way to the operating point, {len(one)} and {len(two)} steps", abs(up + down) < 1e-9 and
+          len(one) == len(two) and all(abs(a - b) <= 1e-5*a + 1e-12 for a, b in zip(one[:-2], two)))
+
+    # The first point at or above x ends the line, and the one before it in the list begins it.
+    def walk(points, x):
+        for k, (at, value) in enumerate(points):
+            if x <= at:
+                back = points[k - 1] if k else (at - 1, value)
+                return back[1] + (value - back[1])*(x - back[0])/(at - back[0])
+        return points[-1][1]
+    wrong = []
+    for points in ([(0, 0), (4, 4), (2, 1), (6, 9)], [(0, 0), (4, 4), (2, 1), (3, 7), (6, 9), (5, 2)], [(12, 1), (44, 5), (15, 2), (20, 3)],
+                   [(0, 0), (1, 1), (1, 5), (1, 6), (2, 7)], [(12, 3), (44, 3), (15, 3), (20, 3)], [(0, 1), (1, 1 + 1e-13), (1, 2)]):
+        for x in (-1, .5, 1, 1.5, 3.9, 4, 4.01, 5, 6, 6.01, 13, 30, 44, 50):
+            got = volts(run(f"* t\nV1 a 0 {x}\nE1 b 0 TABLE {{V(a)}} = {' '.join(f'({p}, {q!r})' for p, q in points)}\nR1 b 0 1k\n.end\n",
+                            "solve"), "b")
+            if not abs(got - walk(points, x)) <= 1e-6: wrong.append((points, x, got, walk(points, x)))
+    check(f"tables whose points do not rise {wrong[:2]}", not wrong)
+
+    # Any of these files written for any of the programs has to read back as the same circuit.
+    def convert(source, *options):
+        old, new = path.with_name("old.cir"), path.with_name("new.cir")
+        old.write_text(source, encoding="utf8")
+        new.unlink(missing_ok=True)
+        p = subprocess.run([str(Path(exe).resolve()), "--convert", str(old), "-o", str(new), *options], cwd=path.parent,
+                           capture_output=True, text=True, timeout=30)
+        return p.returncode, new.read_text(encoding="utf8") if new.exists() else "", p.stderr
+
+    def alike(one, two, names):
+        return all(abs(volts(one, n) - volts(two, n)) < 1e-6*max(1, abs(volts(one, n))) for n in names)
+    whole = """* a bit of everything
+.param rl=1k vt={2*0.6}
+.func gain(x) {x*2}
+.temp 50
+V1 in 0 DC 1.5 AC 1 90 SIN(1.5 1 1k 0 0 30)
+VCC vcc 0 12
+R1 in b {rl} TC=1m,2u
+R3 vcc c 1k
+Q1 c b 0 QX 2
+.model QX NPN(IS=1e-15 BF=120 VA=80 IK=.1 RB=10 CJE=2p TF=.3n T_MEASURED=25)
+E1 e1 0 in 0 3
+E2 e2 0 VALUE={limit(V(in)*gain(V(b)),0,vt)+I(R3)*1k}
+G1 0 g1 VALUE={if(V(in)>1 & time<1,1m,-1m)*table(V(c),-1,-1,20,1)}
+RG1 g1 0 1k
+F1 0 f1 V1 2
+RF1 f1 0 100
+E3 b2 0 VALUE={atan2(-V(in),-2)+sqrt(V(in))+pwrs(-V(in),1.5)+V(in)**3}
+S1 vcc s1 in 0 SWM
+RS1 s1 0 1k
+.model SWM VSWITCH(RON=1 ROFF=1meg VON=2 VOFF=1)
+D1 0 d1 DZ
+RD1 vcc d1 1k
+.model DZ D(IS=1e-14 RS=2 BV=5.1 IBV=1m CJO=50p)
+X1 in out AMP G=5
+RO out 0 1k
+.subckt AMP i o G=2
+R1 i m 10k
+C1 m 0 1n
+E1 o 0 VALUE={G*V(m)}
+.ends
+L1 in l1 1m
+L2 l2 0 4m
+K1 L1 L2 .9
+RL1 l1 0 1k
+RL2 l2 0 1k
+.tran 1u 2m
+.end
+"""
+    nets = ("b", "c", "e1", "e2", "g1", "f1", "b2", "s1", "d1", "out")
+    first, texts = run(whole, "solve"), {}
+    for target in ("ngspice", "ltspice", "pspice"):
+        code, texts[target], said = convert(whole, "--to", target)
+        check("convert for " + target, code == 0 and not said and "\n.end" in texts[target] and
+              all(len(s) <= 100 for s in texts[target].splitlines()))
+        check("read back what was written for " + target, alike(first, run(texts[target], "solve"), nets))
+    check("each in its own words", "V1 in 0 DC 1.5 AC 1 90 SINE(" in texts["ltspice"] and "VAF=80 IKF=0.1" in texts["ngspice"] and
+          "TNOM=25" in texts["ngspice"] and "TNOM=25" in texts["ltspice"] and "T_MEASURED=25" in texts["pspice"] and
+          "VSWITCH(" in texts["pspice"] and "VSWITCH(" not in texts["ltspice"] and " M=2" in texts["ngspice"] and
+          "VALUE={" in texts["pspice"] and "VALUE={" not in texts["ngspice"] and ".probe" in texts["pspice"])
+    with tempfile.TemporaryDirectory() as folder:
+        old = Path(folder) / "old.cir"
+        old.write_text("* s\nR1 a 0 1k\nV1 a 0 1\n.end\n")
+        spelled = f"{folder}/./old.cir"
+        ran = subprocess.run([str(Path(exe).resolve()), "--convert", str(old), "-o", spelled], capture_output=True, text=True, timeout=30)
+        check("the new file does not replace the old one", ran.returncode == 1 and "would replace" in ran.stderr and
+              old.read_text() == "* s\nR1 a 0 1k\nV1 a 0 1\n.end\n")
+    code, new, said = convert("* n\nR1 a 0 1k\n(\nV1 a 0 1\n.end\n")
+    check("a line that names no part", code == 3 and "R1 a 0 1000" in new and "V1 a 0" in new and "names no part" in said)
+    late = "* s\nV1 a 0 PULSE(0 1 1u 1n 1n 1 2)\nE1 b 0 LAPLACE {V(a)} = {%s}\nR1 b 0 1k\n.end\n"
+    y = sweep(late % ("-"*5000 + "s^2*0 + -2^2 + --7/(1 + s*1u)"), 1e-5, 50)
+    check("5000 signs in a transfer function", y is not None and abs(y["b"][-1] - 3) < 2e-3)
+    code, new, said = convert(late % ("2^"*5000 + "1"))
+    check("5000 powers in a transfer function", code == 3 and "too many powers" in said)
+    code, new, said = convert(".subckt a x y\n"*5000 + "R1 x y 1k\n")
+    check("5000 .subckt lines without an end", code == 1 and not new)
+    looks = {to: convert("* o\nV1 in 0 SIN(0 1 1k)\nR1 in a.b 1k\nR2 a.b 0 1k\n.print tran V(a.b) V(in)\n.tran 1u 1m\n.end\n", "--to", to)[1]
+             for to in ("ngspice", "ltspice", "pspice")}
+    check("the nets that a file asks to see", ".print tran v(a_b) v(in)\n" in looks["ngspice"] and ".pr" not in looks["ltspice"] and
+          ".probe V([a_b]) V([in])\n" in looks["pspice"])
+    plain = "* p\nV1 in 0 SIN(0 1 1000)\nR1 in out 50u\nC1 out 0 4.7n\nD1 out 0 DD\n.model DD D(IS=1e-14 N=1.05)\n.tran 1e-6 0.001\n.end\n"
+    once = convert(plain)[1]
+    check("a plain file stays plain", "R1 in out 5e-05\n" in once and "C1 out 0 4.7e-09\n" in once and "D1 out 0 DD\n" in once and
+          ".tran 1e-06 0.001\n" in once and convert(once)[1] == once)
+    parts = """* two
+.subckt HALF a b PARAMS: R=1k
+R1 a b {R}
+R2 b 0 {R}
+.ends
+.subckt THREE a b
+X1 a b HALF R=2k
+R3 b 0 2k
+.ends
+"""
+    code, library, said = convert(parts, "--to", "ltspice")
+    used = "* u\n" + library + "V1 in 0 3\nX1 in out THREE\n.end\n"
+    check("a library stays a library", code == 0 and ".subckt THREE" in library and ".ends" in library and "\n.end\n" not in library and
+          abs(volts(run(used, "solve"), "out") - 1) < 1e-6)
+    code, given, said = convert("* g\n.param R=1k\nV1 in 0 3\nR1 in out {R}\nR2 out 0 1k\n.end\n", "R=2k")
+    check("a parameter given to the converter", code == 0 and "R1 in out 2000" in given)
+    lost = convert("* l\nV1 a 0 1\nR1 a 0 1k\nD1 a 0 NOWHERE\n.end\n")
+    kept = convert("* l\nV1 a 0 1\nR1 a 0 1k\nD1 a 0 NOWHERE\n.end\n", "--allow-loss")
+    check("what cannot be converted is named", lost[0] == 3 and "NOWHERE" in lost[2] and kept[0] == 0 and "D1" in kept[1] and "R1 a 0 1000" in kept[1])
+    code, new, said = convert(parts + "$\n-----\n(\nConnections:\n")
+    check("marks beside the subcircuits of a library", code == 0 and not said.count("Left out") and ".subckt THREE" in new)
+    def imported(source):
+        file = path.with_name("import.lib")
+        file.write_text(source, encoding="utf8")
+        path.write_text("V1 a 0 1\nR1 a 0 1k\n", encoding="utf8")
+        p = subprocess.run([str(Path(exe).resolve()), "--import-spice", str(file), "--netlist-solve", str(path)], cwd=path.parent,
+                           capture_output=True, text=True, timeout=60)
+        file.unlink()
+        return p.stdout + p.stderr
+    one, two = imported(parts + "$\n---\n"), imported(parts + "A1 in out weird\nV1 in 0 1\n")
+    check("import says what it does not take", "in My Circuits" in one and "beside" not in one and "2 lines beside the blocks" in two)
+    code, new, said = convert(parts + "A1 in out weird\nZ1 in out 0 mesfet\n")
+    check("lines beside the subcircuits of a library", code == 3 and "A1" in said and "Z1" in said and ".subckt THREE" in new)
+    swept = "* w\n.param rval=1k V2=7\nV1 in 0 DC 5 SIN(0 1 1k 0 0 0 5)\nV2 b 0 2\nR1 in b {rval}\n%s\n.end\n"
+    code, new, said = convert(swept % ".dc PARAM rval 1k 10k 1k")
+    check("a parameter cannot be swept in the new file", code == 3 and "rval" in said and "\n.dc" not in new)
+    code, new, said = convert(swept % ".dc V2 0 {rval/200} 0.1")
+    check("a source can", "\n.dc V2 0 5 0.1\n" in new and ".dc" not in said)
+    code, new, said = convert(swept % ".dc TEMP -40 125 5")
+    check("and the temperature", "\n.dc TEMP -40 125 5\n" in new and ".dc" not in said)
+    code, new, said = convert(swept % ".dc V1 0 5 0.1")
+    check("a source that became a formula cannot", code == 3 and "\n.dc" not in new and ".dc V1" in said and "DC value of V1" in said)
+    code, new, said = convert(swept % ".op", "--to", "ltspice")
+    check("LTspice counts the cycles of a sine itself", code == 0 and "V1 in 0 DC 5 SINE(0 1 1000 0 0 0 5)" in new)
+    check("nothing to convert", convert("* nothing\n.end\n")[0] == 1 and convert("* n\n.end\n", "--to", "nospice")[0] == 1)
     return checks, failures
 
 
@@ -2043,6 +2399,8 @@ def cli_test(exe):
         ("coupled forward reference", "K1 l1 L2 0.9\nV1 input 0 DC 1\nR1 input a 100\n"
          "L1 a 0 1m\nL2 b 0 2m\nR2 b 0 20\n", True),
         ("reused winding", "K1 L1 L2 0.8\nK2 L2 L3 0.7\n"
+         "L1 a 0 1m\nL2 b 0 2m\nL3 c 0 1m\n", True),
+        ("missing winding", "K1 L1 L2 0.8\nK2 L2 L4 0.7\n"
          "L1 a 0 1m\nL2 b 0 2m\nL3 c 0 1m\n", False),
         ("bad model arity", "X1 a b 0 LINE_DRIVER\n", False),
         ("SCR without a cathode", "X1 a g SCR\n", False),

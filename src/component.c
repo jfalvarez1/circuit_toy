@@ -10,6 +10,7 @@
 #include <ctype.h>   /* toupper, in component_apply_part */
 #include "component.h"
 #include "logic.h"
+#include "va_part.h"
 
 // Global environment state (affects LDR and thermistor components)
 Vector *g_stamp_prev_step = NULL;
@@ -877,6 +878,13 @@ static const ComponentTypeInfo component_info[COMP_TYPE_COUNT] = {
 #undef X
             }
         }}
+    },
+
+    [COMP_VA] = {
+        "Verilog-A Model", "N", 2,      /* as many pins as its module has, see va_become */
+        {{ -60, 0, "1" }, { 60, 0, "2" }},
+        100, 60,
+        { .va = { .many = 1 } }
     },
 
     // === ADDITIONAL DIODES ===
@@ -2073,6 +2081,7 @@ const char *component_search_keywords(ComponentType type) {
         case COMP_PNP_BJT:         return "transistor bjt pnp bipolar";
         case COMP_NMOS:            return "transistor mosfet fet nmos n-channel 2n7000 2n7002 irf540n";
         case COMP_PMOS:            return "transistor mosfet fet pmos p-channel";
+        case COMP_VA:              return "verilog-a veriloga va model module compact device";
         case COMP_MOS_BSIM3:       return "transistor mosfet fet nmos pmos bsim bsim3 body substrate cmos vlsi level 8 49";
         case COMP_OPAMP: case COMP_OPAMP_FLIPPED: return "opamp op-amp amplifier operational";
         case COMP_DC_VOLTAGE:      return "battery dc voltage source supply";
@@ -2934,6 +2943,7 @@ static const char *const component_type_keys[COMP_TYPE_COUNT] = {
     [COMP_MCU] = "mcu", [COMP_SPDT_DRIVEN] = "spdt_driven",
     [COMP_PULSE_CURRENT] = "pulse_current", [COMP_SHIFT8] = "shift8",
     [COMP_EXPR_CURRENT] = "expr_current", [COMP_MOS_BSIM3] = "mos_bsim3",
+    [COMP_VA] = "verilog_a",
 };
 
 const char *component_type_key(ComponentType type) {
@@ -2977,6 +2987,7 @@ void tline_params(const Component *comp, double *R, double *L, double *C_end) {
 int component_aux_count(const Component *comp) {
     if (!comp) return 0;
     if (comp->type == COMP_SOURCE_3PH) return 3;
+    if (comp->type == COMP_VA) return va_rows(comp);
     if ((comp->type == COMP_NMOS || comp->type == COMP_PMOS) &&
         comp->props.mosfet.rd > 0) return 2;
     if ((comp->type == COMP_OPAMP || comp->type == COMP_OPAMP_FLIPPED) &&
@@ -3460,6 +3471,8 @@ void component_get_terminal_pos(Component *comp, int terminal_idx, float *x, flo
             dx = info->terminals[terminal_idx].dx;
             dy = info->terminals[terminal_idx].dy;
         }
+    } else if (comp->type == COMP_VA) {
+        va_pin_place(comp->num_terminals, terminal_idx, &dx, &dy);
     } else {
         int pin = terminal_idx;
         if (comp->type == COMP_COUNTER) {
@@ -3530,6 +3543,13 @@ bool component_contains_point(Component *comp, float px, float py) {
 
     float half_w = info->width / 2 + 5;
     float half_h = info->height / 2 + 5;
+    if (comp->type == COMP_VA) {
+        float side, top, low;
+        va_pin_place(comp->num_terminals, 0, &side, &top);
+        va_pin_place(comp->num_terminals, (comp->num_terminals + 1) / 2 - 1, &side, &low);
+        half_h = (low - top) / 2 + 15;
+        local_y -= (low + top) / 2;
+    }
 
     return (fabs(local_x) <= half_w && fabs(local_y) <= half_h);
 }
@@ -4721,6 +4741,15 @@ static const Formula *formula_of(const Component *comp) {
     return formula_shared(text);
 }
 
+int component_role(const Component *comp) {
+    switch (comp->type) {
+        case COMP_RESISTOR: case COMP_DC_VOLTAGE: case COMP_DC_CURRENT:
+        case COMP_GROUND: case COMP_TEXT: case COMP_LABEL: case COMP_PIN: return 0;
+        case COMP_EXPR_SOURCE: case COMP_EXPR_CURRENT: return PART_DRIVES;
+        default: return PART_KEEPS | PART_DRIVES;
+    }
+}
+
 double component_longest_step(Component *c, double now) {
     double f = 0;
     switch (c->type) {
@@ -5128,6 +5157,16 @@ static int storage_rates(const Component *comp, const Vector *now, const Vector 
         hold[i] = q->gy ? q->g + q->gx + q->gy : q->g;
     }
     if (comp->charges) return comp->charges;
+    if (comp->type == COMP_VA) {        /* each rate is an unknown of its own */
+        int n = va_rates(comp);
+        if (n > STORAGE_RATES) return 0;
+        for (int i = 0; i < n; i++) {
+            rate[i] = vector_get(now, k + va_rate_row(comp, i));
+            noise[i] = comp->va.blur[i] + 1e-15;
+            feed[i] = 1;
+        }
+        return n;
+    }
     switch (comp->type) {
         case COMP_CAPACITOR: case COMP_CAPACITOR_ELEC: case COMP_TOROID:
             rate[0] = comp->trap_i_prev;
@@ -5202,6 +5241,12 @@ static bool storage_ends(const Component *comp, int i, const int *map, int *a, i
    it returns what comes back for rate i, given the solution x for that rhs. */
 static double storage_echo(const Component *comp, int i, const int *map, int nn, Vector *rhs, const Vector *x) {
     const StorageRule *s = &comp->storage;
+    if (comp->type == COMP_VA) {
+        int row = nn + comp->voltage_var_idx + va_rate_row(comp, i);
+        if (x) return vector_get(x, row);
+        vector_add(rhs, row, -s->jump[i]);
+        return 0;
+    }
     int a, b;
     bool winding = storage_ends(comp, i, map, &a, &b);
     int k = nn + comp->voltage_var_idx;
@@ -5220,7 +5265,7 @@ static double storage_echo(const Component *comp, int i, const int *map, int nn,
 
 void component_storage_feed(const Component *comp, const int *map, int nn, Vector *rhs) {
     if (comp->storage.broken)
-        for (int i = 0; i < DEVICE_CHARGES; i++)
+        for (int i = 0; i < STORAGE_RATES; i++)
             if (comp->storage.jump[i] != 0) storage_echo(comp, i, map, nn, rhs, NULL);
 }
 
@@ -5229,7 +5274,7 @@ bool component_storage_damp(Component *comp, const int *map, int nn, const Vecto
     StorageRule *s = &comp->storage;
     if (!s->broken || s->theta == 1) return false;
     /* Half of it or less dies out by itself. */
-    for (int i = 0; i < DEVICE_CHARGES && !damped; i++)
+    for (int i = 0; i < STORAGE_RATES && !damped; i++)
         damped = s->jump[i] != 0 && !(response && storage_echo(comp, i, map, nn, NULL, response) / s->jump[i] > -.5);
     if (damped) s->theta = 1;
     return damped;
@@ -5244,6 +5289,7 @@ void component_storage_begin(Component *comp, double dt, double last_dt, bool re
     StorageRule *s = &comp->storage;
     s->theta = restart ? 1 : s->mean && last_dt > 0 ? (last_dt + dt) / (last_dt + 2 * dt) : .5;
     if (storage_lossless(comp)) s->theta = .5;
+    if (comp->type == COMP_VA && va_rates(comp) > STORAGE_RATES) s->theta = 1;     /* nobody watches them */
     s->broken = false;
 }
 
@@ -5253,7 +5299,7 @@ int component_storage_jumped(Component *comp, const Vector *now, const Vector *p
     if (s->theta == 1 || storage_lossless(comp)) return 0;
     s->broken = false;
     int result = 0;
-    double rate[DEVICE_CHARGES] = {0}, noise[DEVICE_CHARGES] = {0};
+    double rate[STORAGE_RATES] = {0}, noise[STORAGE_RATES] = {0};
     int n = storage_rates(comp, now, prev, map, nn, dt, rate, noise, s->feed, s->hold);
     int known = last_dt > 0 ? (before_dt > 0 ? s->known : s->known > 2 ? 2 : s->known) : 1;
     /* A slope over an instant is no guide to a step a thousand times longer. */
@@ -5262,16 +5308,15 @@ int component_storage_jumped(Component *comp, const Vector *now, const Vector *p
     for (int i = 0; i < n; i++) {
         /* Carry the smooth stretch forward, by a parabola once three points are known. */
         const double *r = s->rate[i];
-        double guess = r[0], allowed = .5, peak = fmax(fabs(rate[i]), fabs(r[0]));
+        /* What is a lot next to the trickle at a supply rail is nothing next to the edge that led there. */
+        double guess = r[0], allowed = .5, peak = fmax(fabs(rate[i]), s->most[i]);
         if (known > 1) {
             double slope = (r[0] - r[1]) / last_dt;
             guess += slope * dt;
-            peak = fmax(peak, fabs(r[1]));
             allowed = .25;
             if (known > 2) {
                 double bend = (slope - (r[1] - r[2]) / before_dt) / (last_dt + before_dt);
                 guess += bend * dt * (dt + last_dt);
-                peak = fmax(peak, fabs(r[2]));
                 allowed = .1;
             }
         }
@@ -5282,7 +5327,7 @@ int component_storage_jumped(Component *comp, const Vector *now, const Vector *p
             s->broken = true;
             result |= STORAGE_JUMPED;
             /* Before the first step everything was at rest. */
-            if (!comp->charges && (known > 2 || !(last_dt > 0)))
+            if (!comp->charges && comp->type != COMP_VA && (known > 2 || !(last_dt > 0)))
                 result |= STORAGE_WAS_SMOOTH | (miss > .5 * peak ? STORAGE_LOUD : 0);
         }
     }
@@ -5291,12 +5336,13 @@ int component_storage_jumped(Component *comp, const Vector *now, const Vector *p
 
 void component_storage_accept(Component *comp, const Vector *now, const int *map, int nn) {
     StorageRule *s = &comp->storage;
-    double rate[DEVICE_CHARGES] = {0}, unused[3][DEVICE_CHARGES];
+    double rate[STORAGE_RATES] = {0}, unused[3][STORAGE_RATES];
     int n = storage_rates(comp, now, NULL, map, nn, 1, rate, unused[0], unused[1], unused[2]);
     for (int i = 0; i < n; i++) {
         s->rate[i][2] = s->rate[i][1];
         s->rate[i][1] = s->rate[i][0];
         s->rate[i][0] = rate[i];
+        s->most[i] = fmax(fabs(rate[i]), .98 * s->most[i]);     /* a swing that is left shows up later */
     }
     s->mean = s->theta == 1;
     s->known = s->mean || s->broken ? 1 : s->known < 3 ? s->known + 1 : 3;
@@ -5620,6 +5666,19 @@ static double junction_charge(double cj0, double vj, double m, double v, double 
     double slope = 2 * m * c / vj;
     if (cap) *cap = c + slope * dv;
     return q + dv * (c + 0.5 * slope * dv);
+}
+
+/* A warmer junction has a lower built-in potential and a larger capacitance: Vj follows the band gap of silicon,
+   and Cj grows with 1 - Vj(T)/Vj and by 4e-4 per kelvin, as every SPICE has it. A potential low from the start, as a
+   Schottky diode's, would pass zero in great heat and stops at a tenth. */
+static void warm_junction(double kelvin, double tnom, double m, double *cj, double *vj) {
+    if (!(tnom > 0) || !(kelvin > 0) || !(*vj > 0) || fabs(kelvin - tnom) < 1e-6) return;
+    double ratio = kelvin / tnom, gap = 1.16 - 7.02e-4 * kelvin * kelvin / (kelvin + 1108);
+    double before = 1.16 - 7.02e-4 * tnom * tnom / (tnom + 1108);
+    double now = (*vj - before) * ratio + gap - 3 * 8.617333262e-5 * kelvin * log(ratio);
+    now = fmax(now, .1 * *vj);
+    *cj *= fmax(0, 1 + m * (4e-4 * (kelvin - tnom) + 1 - now / *vj));
+    *vj = now;
 }
 
 /* Newton linearization of I = (Q(v) - Q(previous))/dt. The derivative
@@ -6181,6 +6240,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             }
             if (comp->props.diode.tnom > 0) {           /* from a model card */
                 double v = 0.6, raw = 0;
+                if (!prev_solution && !g_stamp_read_only) comp->mos_body_lin = v;
                 if (prev_solution) {
                     raw = volts_across(prev_solution, n);
                     v = diode_limit(comp, raw);
@@ -6196,8 +6256,9 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                     stamp_charge(comp, A, b, 0, n, dt, 1, v, tt * at.dstored, tt * at.stored,
                                  tt * diode_point(comp, before).stored);
                 }
-                stamp_depletion(comp, A, b, 0, n, dt, 1, raw, comp->props.diode.cjo, comp->props.diode.vj,
-                                comp->props.diode.grading);
+                double cj = comp->props.diode.cjo, vj = comp->props.diode.vj;
+                warm_junction(diode_kelvin(comp), comp->props.diode.tnom, comp->props.diode.grading, &cj, &vj);
+                stamp_depletion(comp, A, b, 0, n, dt, 1, raw, cj, vj, comp->props.diode.grading);
                 break;
             }
             double Is = comp->props.diode.is;
@@ -6230,10 +6291,11 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             if (n[0] > 0) vector_add(b, n[0]-1, -Ieq);
             if (n[1] > 0) vector_add(b, n[1]-1, Ieq);
             stamp_diffusion(comp, A, b, 0, n, comp->props.diode.tt, dt, 1, Vd, nVt, Is);
-            if (comp->props.diode.vj > 0)
-                stamp_depletion(comp, A, b, 0, n, dt, 1, v1_raw - v2_raw, comp->props.diode.cjo,
-                                comp->props.diode.vj, comp->props.diode.grading);
-            else
+            if (comp->props.diode.vj > 0) {
+                double cj = comp->props.diode.cjo, vj = comp->props.diode.vj;
+                warm_junction(g_environment.temperature + 273.15, 298.15, comp->props.diode.grading, &cj, &vj);
+                stamp_depletion(comp, A, b, 0, n, dt, 1, v1_raw - v2_raw, cj, vj, comp->props.diode.grading);
+            } else
                 stamp_junction_cap(comp, A, b, 0, n, comp->props.diode.cjo, dt);
             break;
         }
@@ -6406,9 +6468,12 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             // For PNP, invert voltage polarities
             double sign = (comp->type == COMP_PNP_BJT) ? -1.0 : 1.0;
 
-            double Vbe = 0.6 * sign;
+            /* Without a solution yet, every transistor starts out conducting. The limiter has to know, or it takes
+               the next step for one from cut-off. */
+            double Vbe = 0.6;
             double Vbc = 0.0;
-            double Vce_real = 0.2 * sign;
+            double Vce_real = 0.2;
+            if (!prev_solution && !g_stamp_read_only) { comp->bjt_vbe_lin = Vbe; comp->bjt_vbc_lin = Vbc; }
             /* The terminal voltages before the exp() clamps. The clamp holds a reverse-biased
                junction at about -0.13 V, which is fine for the exponential and useless for
                deciding what region the device is in - every cut-off transistor would read as
@@ -6580,10 +6645,15 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                     int nbc[2] = { n[0], n[1] };
                     stamp_forward_storage(A, b, n, comp, dt, sign, be, bc, Is, vf, vr, lim, t);
                     stamp_diffusion(comp, A, b, 1, nbc, tr, dt, sign, bc, vr, Is);
-                    stamp_depletion(comp, A, b, 0, nbe, dt, sign, fmin(Vbe, Vbe_raw), cje, comp->props.bjt.vje,
-                                    comp->props.bjt.mje > 0 ? comp->props.bjt.mje : 0.33);
-                    stamp_depletion(comp, A, b, 1, nbc, dt, sign, fmin(Vbc, Vbc_raw), cjc, comp->props.bjt.vjc,
-                                    comp->props.bjt.mjc > 0 ? comp->props.bjt.mjc : 0.33);
+                    double mje = comp->props.bjt.mje > 0 ? comp->props.bjt.mje : 0.33, vje = comp->props.bjt.vje;
+                    double mjc = comp->props.bjt.mjc > 0 ? comp->props.bjt.mjc : 0.33, vjc = comp->props.bjt.vjc;
+                    double tnom = comp->props.bjt.tnom > 0 ? comp->props.bjt.tnom : 298.15;
+                    if (!ideal) {
+                        warm_junction(g_environment.temperature + 273.15, tnom, mje, &cje, &vje);
+                        warm_junction(g_environment.temperature + 273.15, tnom, mjc, &cjc, &vjc);
+                    }
+                    stamp_depletion(comp, A, b, 0, nbe, dt, sign, fmin(Vbe, Vbe_raw), cje, vje, mje);
+                    stamp_depletion(comp, A, b, 1, nbc, dt, sign, fmin(Vbc, Vbc_raw), cjc, vjc, mjc);
                 }
             }
             break;
@@ -8851,6 +8921,10 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             if (n[0] > 0) matrix_add(A, n[0]-1, n[0]-1, 1e-15);
             break;
         }
+
+        case COMP_VA:
+            va_stamp(comp, A, b, n, num_nodes + comp->voltage_var_idx, prev_solution, dt, time, storage_theta(comp));
+            break;
 
         case COMP_SUBCIRCUIT:       /* solved as the parts inside it, see open_block */
             break;

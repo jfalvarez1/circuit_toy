@@ -55,6 +55,15 @@ static void say(Message *m, const char *form, ...) {
     m->size = n < 0 ? m->size : m->size + (size_t)n < m->room ? m->size + (size_t)n : m->room - 1;
 }
 
+/* What there is to say about one that came in */
+typedef struct { char name[64], said[256]; SpiceDeck deck; } Note;
+
+static void say_left(Message *m, const SpiceDeck *deck) {
+    if (!m->text || m->size + 1 >= m->room) return;
+    spice_deck_left(deck, m->text + m->size, m->room - m->size);
+    m->size += strlen(m->text + m->size);
+}
+
 /* The node of the net a pin is on. A net that only a formula reads has no part on it, and gets a node here. */
 static int pin_node(Circuit *c, const char *net) {
     for (int i = 0; i < c->num_nodes; i++) if (!_stricmp(c->nodes[i].name, net)) return c->nodes[i].id;
@@ -64,8 +73,8 @@ static int pin_node(Circuit *c, const char *net) {
     return node ? id : -1;
 }
 
-/* Returns the id of the block, or 0 with the reason in `why`. `notes` gets what is missing in it. */
-static int import_one(SpiceFile *file, int k, const SpiceBlock *b, Message *why, Message *notes) {
+/* Returns the id of the block, or 0 with the reason in `why`. `note` gets what is missing in it. */
+static int import_one(SpiceFile *file, int k, const SpiceBlock *b, Message *why, Note *note) {
     if (b->pins > MAX_SUBCIRCUIT_PINS) {
         say(why, "it has %d pins and a block can have %d", b->pins, MAX_SUBCIRCUIT_PINS);
         return 0;
@@ -78,7 +87,8 @@ static int import_one(SpiceFile *file, int k, const SpiceBlock *b, Message *why,
     SubCircuitDef def = {0};
     int id = 0;
     if (!plain || !c) say(why, "there is no memory for it");
-    else if (parts <= 0) say(why, "%s", deck.left_out[0] ? deck.left_out : "there are no parts in it");
+    else if (parts <= 0 && deck.lefts) say_left(why, &deck);
+    else if (parts <= 0) say(why, "there are no parts in it");
     else if (c->num_components >= MAX_COMPONENTS) say(why, "it has more than the %d parts there is room for", MAX_COMPONENTS);
     else {
         snprintf(def.name, sizeof def.name, "%s", b->name);
@@ -93,12 +103,15 @@ static int import_one(SpiceFile *file, int k, const SpiceBlock *b, Message *why,
         else if (!(id = block_keep(&def))) say(why, "My Circuits is full, it holds %d blocks", MAX_SUBCIRCUIT_DEFS);
         else {
             const char *more = strchr(said, ',');           /* after "placed 12 parts" */
-            if (more) say(notes, ". %s: %s", b->name, more + 2);
-            if (deck.left_out[0]) say(notes, ". Left out of %s: %s", b->name, deck.left_out);
+            snprintf(note->name, sizeof note->name, "%s", b->name);
+            snprintf(note->said, sizeof note->said, "%s", more ? more + 2 : "");
+            note->deck = deck;
+            memset(&deck, 0, sizeof deck);
         }
     }
     if (c) circuit_free(c);
     free(plain);
+    spice_deck_done(&deck);
     return id;
 }
 
@@ -117,26 +130,37 @@ static int import_all(const char *text, const char *folder, const char *called_l
     }
     bool every = count <= EVERY_BLOCK || !outer;
     if (every) main_one = -1;
-    char names[128] = "", notes[640] = "", first[256] = "";
-    Message called = {names, 0, sizeof names}, extra = {notes, 0, sizeof notes}, reason = {first, 0, sizeof first};
-    for (int k = 0; k < count; k++) {
+    char names[128] = "", first[256] = "";
+    Message called = {names, 0, sizeof names}, reason = {first, 0, sizeof first};
+    Note *note = calloc((size_t)count + 1, sizeof *note);
+    for (int k = 0; note && k < count; k++) {
         spice_file_block(file, k, &b);
         if (!every && (main_one >= 0 ? k != main_one : b.used)) continue;
         char why[200] = "";
         Message w = {why, 0, sizeof why};
-        if (import_one(file, k, &b, &w, &extra)) {
+        if (import_one(file, k, &b, &w, &note[done])) {
             if (done < 5) say(&called, "%s%s", done ? ", " : "", b.name);
             else if (done == 5) say(&called, ", ...");
             done++;
         } else if (!failed++) say(&reason, "%s: %s", b.name, why);
     }
+    int beside = spice_file_beside(file);
     spice_file_close(file);
     if (!count) say(&m, "there is no .subckt in it. Load opens a whole circuit");
     if (done) say(&m, "%d block%s in My Circuits: %s", done, done == 1 ? "" : "s", names);
     if (failed > 1) say(&m, "%s%d could not be made, the first %s", done ? ". " : "", failed, first);
     else if (failed) say(&m, "%s%s", done ? ". Not " : "", first);
     if (main_one >= 0 && outer > 1) say(&m, ". %d more in the file %s not part of it", outer - 1, outer > 2 ? "are" : "is");
-    say(&m, "%s", notes);
+    if (count && beside) say(&m, ". %d line%s beside the blocks not taken. Load opens a whole circuit", beside, beside == 1 ? "" : "s");
+    for (int k = 0; note && k < done; k++) {
+        if (note[k].said[0]) say(&m, ". %s: %s", note[k].name, note[k].said);
+        if (note[k].deck.lefts) {
+            say(&m, ". Left out of %s: ", note[k].name);
+            say_left(&m, &note[k].deck);
+        }
+        spice_deck_done(&note[k].deck);
+    }
+    free(note);
     return done;
 }
 

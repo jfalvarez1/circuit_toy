@@ -9,10 +9,12 @@
 #include <SDL.h>
 #include <SDL_main.h>
 #include "app.h"
+#include "va_part.h"
 #include "file_io.h"
 #include "simulation.h"
 #include "circuits.h"
 #include "spice.h"
+#include "spice_out.h"
 #include "netlist.h"
 #include "sketch.h"
 #include "version.h"
@@ -685,7 +687,8 @@ static int prop_test(void) {
                current under a microamp - so one number cannot tell "this row is dead" from "that
                number was silly for this row". The row is fine if any of them lands. */
             static const char *candidates[] = { "3.3", "0.33", "33", "3.3m", "3.3u", "3.3n",
-                                                "3.3p", "3.3k", "3.3M", "0.5" };
+                                                "3.3p", "3.3k", "3.3M", "0.5", "R=2k" };
+            static const char module[] = "module leak(p, n); electrical p, n; parameter real R = 1k; analog I(p, n) <+ V(p, n)/R; endmodule";
             Component *fresh = NULL;
             ComponentProps before;
             bool applied = false, changed = false;
@@ -694,6 +697,12 @@ static int prop_test(void) {
                 if (fresh) component_free(fresh);
                 fresh = component_create((ComponentType)ct, 200, 200);
                 if (!fresh) break;
+                if (ct == COMP_VA) {
+                    char why[200];
+                    VaId id = va_keep(module, "leak.va", NULL, NULL, why, sizeof why);
+                    const VaModule *leak = va_kept_at(id, 0);
+                    if (leak) va_become(fresh, id, leak, va_ports(leak));
+                }
                 before = fresh->props;
                 memset(in, 0, sizeof *in);
                 in->selected_component = fresh;
@@ -1093,6 +1102,7 @@ static int place_test(void) {
         { UI_ACTION_UPDATE, "update" }, { UI_ACTION_SCOPE_POPUP, "scope popout" },
         { UI_ACTION_SCOPE_STACK, "scope stack" }, { UI_ACTION_SCOPE_AC, "scope AC" },
         { UI_ACTION_SCOPE_FIT, "scope fit" }, { UI_ACTION_IMPORT_SPICE, "import SPICE" },
+        { UI_ACTION_CONVERT, "convert" },
         { UI_ACTION_EXPORT_SVG, "export SVG" }, { UI_ACTION_SCREENSHOT, "screenshot" },
         { UI_ACTION_ZOOM_IN, "zoom in" }, { UI_ACTION_ZOOM_OUT, "zoom out" },
         { UI_ACTION_ZOOM_FIT, "zoom fit" }, { UI_ACTION_CREATE_SUBCIRCUIT, "create subcircuit" },
@@ -2277,7 +2287,7 @@ static int layout_test(void) {
             Button *strip[] = { &ui->btn_run, &ui->btn_pause, &ui->btn_step, &ui->btn_reset,
                                 &ui->btn_clear, &ui->btn_save, &ui->btn_load, &ui->btn_export_svg,
                                 &ui->btn_screenshot, &ui->btn_zoom_out, &ui->btn_zoom_in,
-                                &ui->btn_zoom_fit, &ui->btn_import_spice, &ui->btn_paste_netlist,
+                                &ui->btn_zoom_fit, &ui->btn_import_spice, &ui->btn_convert, &ui->btn_paste_netlist,
                                 &ui->btn_style, &ui->btn_shot_region };
             int sn = (int)(sizeof strip / sizeof strip[0]);
             for (int i = 0; i < sn; i++) {
@@ -2549,8 +2559,8 @@ static int layout_test(void) {
 
         ui->window_width = 1280; ui->window_height = 720;
         ui_update_layout(ui);
-        Button *zb[4] = { &ui->btn_zoom_out, &ui->btn_zoom_in, &ui->btn_zoom_fit, &ui->btn_import_spice };
-        for (int i = 0; i < 4; i++) {
+        Button *zb[5] = { &ui->btn_zoom_out, &ui->btn_zoom_in, &ui->btn_zoom_fit, &ui->btn_import_spice, &ui->btn_convert };
+        for (int i = 0; i < 5; i++) {
             if (zb[i]->bounds.y < 0 || zb[i]->bounds.y + zb[i]->bounds.h > TOOLBAR_HEIGHT) {
                 printf("[FAIL] zoom button '%s' is not inside the toolbar\n", zb[i]->label); fails++;
             }
@@ -2563,13 +2573,13 @@ static int layout_test(void) {
             if (rects_overlap(&zb[i]->bounds, &ui->speed_slider)) {
                 printf("[FAIL] zoom button '%s' overlaps the speed slider\n", zb[i]->label); fails++;
             }
-            for (int j = i + 1; j < 4; j++)
+            for (int j = i + 1; j < 5; j++)
                 if (rects_overlap(&zb[i]->bounds, &zb[j]->bounds)) {
                     printf("[FAIL] zoom buttons '%s' and '%s' overlap\n", zb[i]->label, zb[j]->label); fails++;
                 }
             int cx = zb[i]->bounds.x + zb[i]->bounds.w / 2, cy = zb[i]->bounds.y + zb[i]->bounds.h / 2;
             int want = (i == 0) ? UI_ACTION_ZOOM_OUT : (i == 1) ? UI_ACTION_ZOOM_IN
-                     : (i == 2) ? UI_ACTION_ZOOM_FIT : UI_ACTION_IMPORT_SPICE;
+                     : (i == 2) ? UI_ACTION_ZOOM_FIT : (i == 3) ? UI_ACTION_IMPORT_SPICE : UI_ACTION_CONVERT;
             if (ui_handle_click(ui, cx, cy, true) != want) {
                 printf("[FAIL] clicking '%s' does not return its zoom action\n", zb[i]->label); fails++;
             }
@@ -2781,6 +2791,7 @@ int main(int argc, char *argv[]) {
            half, and the comment on the pre-pass says the FIRST order is the one it exists for. */
         else if (!strcmp(argv[i], "--shard") && i + 1 < argc) i++;
         else if (!strcmp(argv[i], "--import-spice") && i + 1 < argc) cli_spice = argv[++i];
+        else if (!strcmp(argv[i], "--convert")) return spice_convert_command(argc - i - 1, argv + i + 1);
         else if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) { usage(); return 0; }
         else if (!strcmp(argv[i], "--inspect") && i + 1 < argc) cli_inspect = argv[++i];
         else if (!strcmp(argv[i], "--netlist") && i + 1 < argc) cli_netlist = argv[++i];
@@ -2897,7 +2908,7 @@ int main(int argc, char *argv[]) {
     printf("Press F1 for keyboard shortcuts\n\n");
 
     if (cli_spice) {
-        char msg[256] = "";
+        static char msg[65536];                 /* room for all that it leaves out */
         int n = spice_import_file(cli_spice, msg, sizeof msg);
         if (n > 0) printf("SPICE import: %s\n", msg);
         else fprintf(stderr, "SPICE import failed: %s\n", msg);
@@ -3015,7 +3026,7 @@ int main(int argc, char *argv[]) {
             { "load", &app.ui.btn_load }, { "svg", &app.ui.btn_export_svg },
             { "screenshot", &app.ui.btn_screenshot }, { "zoom_out", &app.ui.btn_zoom_out },
             { "zoom_in", &app.ui.btn_zoom_in }, { "zoom_fit", &app.ui.btn_zoom_fit },
-            { "spice", &app.ui.btn_import_spice }, { "paste", &app.ui.btn_paste_netlist },
+            { "spice", &app.ui.btn_import_spice }, { "convert", &app.ui.btn_convert }, { "paste", &app.ui.btn_paste_netlist },
             { "style", &app.ui.btn_style }, { "shot_region", &app.ui.btn_shot_region },
         };
         printf("ui_scale %.4f\n", s);

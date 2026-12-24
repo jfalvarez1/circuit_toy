@@ -24,10 +24,13 @@
 #include "formula.h"
 #include "transfer.h"
 #include "types.h"
+#include "va_part.h"
+#include "level3_va.h"
 
 #define DECK_SIZE (8 * 1024 * 1024)
 #define DECK_FILES 16           /* files inside files */
 #define DECK_LEVELS 20          /* subcircuits inside subcircuits */
+#define DECK_NEST 200           /* .subckt lines before an .ends */
 #define DECK_TOKENS 2200
 #define DECK_PARTS (4 * MAX_COMPONENTS)
 
@@ -52,7 +55,12 @@ typedef struct Model {
     const char *name, *type, *like;     /* like: the card it starts from */
     Param *params;
     bool told;                  /* its left-out parameters have been named */
+    bool kept;                  /* written out for another simulator, or not one of the file's own */
+    bool busy;                  /* its other card is being looked for */
 } Model;
+
+/* A card written out for another simulator */
+typedef struct Kept { struct Kept *next; const char *name, *text; } Kept;
 
 typedef struct Line {
     struct Line *next;
@@ -63,7 +71,7 @@ typedef struct Def {
     struct Def *next, *up, *subs;
     const char *name;
     const char **port, **otherwise;     /* the net a pin gets if the user leaves it out */
-    int ports, needed;
+    int ports, needed, deep;
     Param *params, *last_param;
     Func *funcs;
     Model *models;
@@ -94,13 +102,19 @@ typedef struct {
     int short_names, parts, rates;
     Def root;
     NetName *globals;
-    const char *left[64];
-    int lefts;
+    const char **left;
+    int lefts, left_room;
     const char *maybe_title, *title;
+    bool library;               /* it has subcircuits, and nothing beside them that could be read */
     const char *look[MAX_PROBES];
     int looks;
     double celsius, nominal, span, step;
     bool uic, failed;
+    SpiceKind to;               /* for another simulator */
+    Param *sets;                /* what the user wants parameters of the file to be */
+    Line *asks, *last_ask;      /* its .tran, .ac, .dc and .op lines */
+    Kept *kept;
+    Param *stands;              /* parts whose current is that of another one, by name */
 } Deck;
 
 static void *deck_new(Deck *d, size_t size) {
@@ -119,12 +133,29 @@ static char *deck_copy(Deck *d, const char *s, size_t n) {
 }
 
 static char *deck_text(Deck *d, const char *form, ...) {
-    char text[4096];
-    va_list more;
+    va_list more, again;
     va_start(more, form);
-    vsnprintf(text, sizeof text, form, more);
+    va_copy(again, more);
+    int n = vsnprintf(NULL, 0, form, more);
     va_end(more);
-    return deck_copy(d, text, strlen(text));
+    char *text = n < 0 ? NULL : deck_new(d, (size_t)n + 1);
+    if (text) vsnprintf(text, (size_t)n + 1, form, again);
+    va_end(again);
+    return text ? text : (char *)"";
+}
+
+static void deck_add(Deck *d, const char *text, size_t n) {
+    if (d->out_size + n + 1 > DECK_SIZE) { d->failed = true; return; }
+    if (d->out_size + n + 1 > d->out_room) {
+        size_t room = 2 * (d->out_size + n) + 4096;
+        char *bigger = realloc(d->out, room);
+        if (!bigger) { d->failed = true; return; }
+        d->out = bigger;
+        d->out_room = room;
+    }
+    memcpy(d->out + d->out_size, text, n);
+    d->out_size += n;
+    d->out[d->out_size] = 0;
 }
 
 static void deck_put(Deck *d, const char *form, ...) {
@@ -133,27 +164,30 @@ static void deck_put(Deck *d, const char *form, ...) {
     va_start(more, form);
     int n = vsnprintf(line, sizeof line, form, more);
     va_end(more);
-    if (n < 0 || n >= (int)sizeof line || d->out_size + (size_t)n + 1 > DECK_SIZE) { d->failed = true; return; }
-    if (d->out_size + (size_t)n + 1 > d->out_room) {
-        size_t room = 2 * (d->out_size + (size_t)n) + 4096;
-        char *bigger = realloc(d->out, room);
-        if (!bigger) { d->failed = true; return; }
-        d->out = bigger;
-        d->out_room = room;
-    }
-    memcpy(d->out + d->out_size, line, (size_t)n + 1);
-    d->out_size += (size_t)n;
+    if (n < 0 || n >= (int)sizeof line) { d->failed = true; return; }
+    deck_add(d, line, (size_t)n);
 }
 
 /* Name something the drawing will not have. Each thing once. */
 static void leave(Deck *d, const char *form, ...) {
-    char text[200];
-    va_list more;
+    va_list more, again;
     va_start(more, form);
-    vsnprintf(text, sizeof text, form, more);
+    va_copy(again, more);
+    int n = vsnprintf(NULL, 0, form, more);
     va_end(more);
+    char *text = n < 0 ? NULL : deck_new(d, (size_t)n + 1);
+    if (text) vsnprintf(text, (size_t)n + 1, form, again);
+    va_end(again);
+    if (!text) return;
     for (int k = 0; k < d->lefts; k++) if (!strcmp(d->left[k], text)) return;
-    if (d->lefts < (int)(sizeof d->left / sizeof *d->left)) d->left[d->lefts++] = deck_copy(d, text, strlen(text));
+    if (d->lefts == d->left_room) {
+        int room = d->left_room ? 2 * d->left_room : 64;
+        const char **list = realloc((void *)d->left, (size_t)room * sizeof *list);
+        if (!list) { d->failed = true; return; }
+        d->left = list;
+        d->left_room = room;
+    }
+    d->left[d->lefts++] = text;
 }
 
 static bool same(const char *a, const char *b) { return a && b && !_stricmp(a, b); }
@@ -202,6 +236,7 @@ static int words(Deck *d, const char *s, const char **word, int room) {
 
 /* A name too long for the drawing gets a short one of its own. */
 static const char *fit(Deck *d, const char *full, size_t room, const char *lead) {
+    if (d->to) room = FORMULA_NAME;         /* only a formula sets a limit there */
     if (strlen(full) < room) return full;
     for (NetName *k = d->shortened; k; k = k->next) if (same(k->full, full)) return k->name;
     NetName *k = deck_new(d, sizeof *k);
@@ -238,6 +273,11 @@ static const char *own_net(Deck *d, const char *of, const char *what) {
 static const char *own_part(Deck *d, char kind, const char *of, const char *what) {
     char lead[2] = {kind, 0};
     return fit(d, deck_text(d, "%c%s.%s", kind, what, of), MAX_LABEL_LEN, lead);
+}
+
+/* PSpice refuses a net that only capacitors and current sources reach. 1e15 ohms change nothing. */
+static void anchor(Deck *d, const char *whose, const char *what, const char *net) {
+    if (d->to == SPICE_PSPICE) deck_put(d, "%s %s 0 1e15\n", own_part(d, 'R', whose, what), net);
 }
 
 /* ---- values -------------------------------------------------------------------------------- */
@@ -287,7 +327,10 @@ static void write_text(Writer *w, const char *s, size_t n) {
         char *more = deck_new(w->grows, room);
         if (more) { memcpy(more, w->text, w->size + 1); w->text = more; w->room = room; }
     }
-    if (w->size + n >= w->room) n = w->room - w->size - 1;
+    if (w->size + n >= w->room) {
+        if (w->grows) w->grows->failed = true;
+        n = w->room - w->size - 1;
+    }
     memcpy(w->text + w->size, s, n);
     w->size += n;
     w->text[w->size] = 0;
@@ -515,7 +558,10 @@ static const char *without_rates(Deck *d, const char *text, const char *whose) {
             now = deck_text(d, "(1e6*I(%s))", seen);
         } else {
             deck_put(d, "%s 0 %s AMPS= 1m*(%s)\n", own_part(d, 'B', whose, deck_text(d, "rate%d", k)), held, x);
-            deck_put(d, "%s %s 0 %s IC 0\n", own_part(d, 'C', whose, deck_text(d, "rate%d", k)), held, digits(d, 1e-3 / PER_SDT));
+            deck_put(d, "%s %s 0 %s%s\n", own_part(d, 'C', whose, deck_text(d, "rate%d", k)), held, digits(d, 1e-3 / PER_SDT),
+                     d->to ? "" : " IC 0");
+            anchor(d, whose, deck_text(d, "rate%d", k), held);
+            if (d->to) deck_put(d, ".ic %s 0\n", held);        /* it starts from nothing with or without UIC */
             now = deck_text(d, "(V(%s)/%s)", held, digits(d, PER_SDT));
             if (pieces > 1) now = deck_text(d, "(%s+(%.*s))", now, (int)(at - piece[1]), piece[1]);
         }
@@ -703,6 +749,33 @@ static void look_at(Deck *d, const char *s) {
     }
 }
 
+/* What a text in Verilog-A includes stands next to it. */
+typedef struct { Deck *d; const char *folder; } Beside;
+static char *open_beside(void *context, const char *name) {
+    const Beside *b = context;
+    const char *text = read_file(b->d, b->folder, name);
+    char *own = text ? malloc(strlen(text) + 1) : NULL;
+    return own ? strcpy(own, text) : NULL;
+}
+
+static void verilog_file(Deck *d, const char *folder, const char *name) {
+    char *text = read_file(d, folder, name), why[300];
+    if (!text) { leave(d, "the file %s, which could not be opened", name); return; }
+    const char *called = name;
+    for (const char *s = name; *s; s++) if (*s == '/' || *s == '\\') called = s + 1;
+    Beside b = {d, folder_of(d, folder, name)};
+    if (!va_keep(text, called, open_beside, &b, why, sizeof why)) leave(d, "the models in %s: %s", called, why);
+}
+
+static void ask(Deck *d, const char *s) {
+    Line *l = d->to ? deck_new(d, sizeof *l) : NULL;
+    if (!l) return;
+    l->text = s;
+    if (d->last_ask) d->last_ask->next = l;
+    else d->asks = l;
+    d->last_ask = l;
+}
+
 static void directive(Deck *d, const char *s, const char *folder, Def **at, int depth) {
     static const char *w[DECK_TOKENS];
     int n = words(d, s, w, DECK_TOKENS);
@@ -714,6 +787,8 @@ static void directive(Deck *d, const char *s, const char *folder, Def **at, int 
     } else if (same(what, ".subckt") && n >= 2) {
         Def *sub = deck_new(d, sizeof *sub);
         if (!sub) return;
+        sub->deep = (*at)->deep + 1;
+        if (sub->deep > DECK_NEST) { leave(d, "%s, %d subcircuits deep", w[1], sub->deep); d->failed = true; return; }
         sub->name = w[1];
         sub->up = *at;
         sub->port = deck_new(d, (size_t)n * sizeof *sub->port);
@@ -759,10 +834,12 @@ static void directive(Deck *d, const char *s, const char *folder, Def **at, int 
         }
         m->next = (*at)->models;
         (*at)->models = m;
-    } else if ((same(what, ".include") || same(what, ".inc") || same(what, ".lib")) && n >= 2) {
+    } else if ((same(what, ".include") || same(what, ".inc") || same(what, ".lib") || same(what, ".hdl") ||
+                same(what, ".ahdl_include")) && n >= 2) {
         char *name = deck_copy(d, w[1], strlen(w[1]));
         size_t size = strlen(name);
         if (size > 1 && (name[0] == '"' || name[0] == '\'')) { name[size - 1] = 0; name++; }
+        if (same(what, ".hdl") || same(what, ".ahdl_include")) { verilog_file(d, folder, name); return; }
         char *inside = depth < DECK_FILES ? read_file(d, folder, name) : NULL;
         if (inside) read_text(d, inside, folder_of(d, folder, name), at, depth + 1);
         else leave(d, "the file %s, which could not be opened", name);
@@ -800,9 +877,16 @@ static void directive(Deck *d, const char *s, const char *folder, Def **at, int 
         }
         if (numbers) d->span = number[numbers > 1];
         if (numbers > 1) d->step = number[0];
+        ask(d, s);
     } else if (same(what, ".scope")) deck_put(d, "%s\n", s);
     else {
         if (same(what, ".print") || same(what, ".plot") || same(what, ".probe") || same(what, ".save")) look_at(d, s);
+        if (same(what, ".ac") || same(what, ".dc") || same(what, ".op")) ask(d, s);
+        else if (d->to && !same(what, ".print") && !same(what, ".plot") && !same(what, ".probe") && !same(what, ".save") &&
+                 !same(what, ".backanno") && !same(what, ".title") && !same(what, ".width") && !same(what, ".end")) {
+            leave(d, "%s", what);
+            return;
+        }
         /* What only asks for an analysis or a printout changes nothing about the circuit. */
         static const char *asks[] = {".op", ".ac", ".dc", ".tf", ".print", ".plot", ".probe", ".save", ".backanno",
                                      ".title", ".width", ".nodeset", ".end", ".meas", ".measure", ".four", ".noise",
@@ -819,6 +903,7 @@ static void break_outs(Deck *d) {
                                  ".model Lbreak IND L=1", ".model Sbreak VSWITCH ROFF=1e6 RON=1 VOFF=0 VON=1"};
     Def *at = &d->root;
     for (size_t k = 0; k < sizeof card / sizeof *card; k++) directive(d, card[k], NULL, &at, 0);
+    for (Model *m = at->models; m; m = m->next) m->kept = true;
 }
 
 static void read_line(Deck *d, const char *s, const char *folder, Def **at, int depth) {
@@ -845,7 +930,13 @@ static void read_text(Deck *d, const char *text, const char *folder, Def **at, i
         clean(line);
         if (!*line) continue;
         if (starts(line, ".control")) commands = true;
-        if (commands) { commands = !starts(line, ".endc"); continue; }
+        if (commands) {
+            const char *file = line + strcspn(line, " ");
+            if (starts(line, "pre_osdi") || starts(line, "osdi"))
+                leave(d, "the compiled model%s. Its source can be read with .hdl", file);
+            commands = !starts(line, ".endc");
+            continue;
+        }
         if (*line == '+' && held) {
             char *more = deck_new(d, strlen(held) + strlen(line) + 1);
             if (!more) return;
@@ -873,14 +964,18 @@ static bool find_model(const Env *e, const char *name, Card *card) {
     for (int around = 0; around < 2; around++)
         for (const Env *at = e; at; at = around ? at->caller : at->home)
             for (Model *m = at->def->models; m; m = m->next)
-                if (same(m->name, name)) {
+                if (same(m->name, name) && !m->busy) {
                     Card base;
                     const char *like = m->like;
                     m->like = NULL;
-                    if (like && find_model(at, like, &base)) {
-                        /* Its own values first, then the other card's for the rest */
-                        Param **end = &m->params;
-                        while (*end) end = &(*end)->next;
+                    m->busy = true;             /* AKO:QX in a card called QX means the other one */
+                    bool based = like && find_model(at, like, &base);
+                    m->busy = false;
+                    /* Its own values first, then the other card's for the rest */
+                    Param **end = &m->params, *last = NULL;
+                    while (*end) last = *end, end = &last->next;
+                    for (const Param *p = based && last ? base.m->params : NULL; p; p = p->next) if (p == last) { based = false; break; }
+                    if (based) {
                         *end = base.m->params;
                         if (!*m->type) m->type = base.m->type;
                     } else if (like) m->like = like;
@@ -890,9 +985,34 @@ static bool find_model(const Env *e, const char *name, Card *card) {
     return false;
 }
 
+/* What cards can say, and what else they call it */
+enum { CARD_D, CARD_Q, CARD_J, CARD_M1, CARD_M2, CARD_M3, CARD_V, CARD_OTHER };
+static const struct { int kind; const char *from, *to; } ALSO[] = {
+    {CARD_D, "cj0", "cjo"}, {CARD_D, "cj", "cjo"}, {CARD_D, "pb", "vj"}, {CARD_D, "ik", "ikf"}, {CARD_Q, "va", "vaf"},
+    {CARD_Q, "vb", "var"}, {CARD_Q, "ik", "ikf"}, {CARD_Q, "ccs", "cjs"}, {CARD_Q, "pc", "vjc"}, {CARD_Q, "pe", "vje"},
+    {CARD_Q, "ps", "vjs"}, {CARD_Q, "mc", "mjc"}, {CARD_Q, "me", "mje"}, {CARD_Q, "ms", "mjs"}, {CARD_J, "vt0", "vto"},
+    {CARD_M1, "vt0", "vto"}, {CARD_M1, "vth0", "vto"}, {CARD_M1, "u0", "uo"}, {CARD_V, "vt0", "vto"}, {CARD_V, "vth0", "vto"},
+    {CARD_V, "cj0", "cjo"}, {CARD_OTHER, "t_measured", "tnom"}, {CARD_OTHER, "tref", "tnom"},
+};
+
+/* The usual one of two names */
+static const char *usual(const char *name, int kind) {
+    if (kind == CARD_M2 || kind == CARD_M3) kind = CARD_M1;
+    for (size_t k = 0; k < sizeof ALSO / sizeof *ALSO; k++)
+        if ((ALSO[k].kind == kind || ALSO[k].kind == CARD_OTHER) && same(ALSO[k].from, name)) return ALSO[k].to;
+    return name;
+}
+
+/* What the card says of a parameter under any of its names, or NULL */
+static Param *said(const Card *c, const char *name) {
+    Param *p = given(c->m->params, name);
+    for (size_t k = 0; !p && k < sizeof ALSO / sizeof *ALSO; k++) if (same(ALSO[k].to, name)) p = given(c->m->params, ALSO[k].from);
+    return p;
+}
+
 /* A parameter of a model, and what it is if the card does not say */
 static double of(Deck *d, const Card *c, const char *name, double otherwise) {
-    Param *p = given(c->m->params, name);
+    Param *p = said(c, name);
     double v;
     if (!p) return otherwise;
     p->used = true;
@@ -905,9 +1025,8 @@ static double of(Deck *d, const Card *c, const char *name, double otherwise) {
 /* Name the parameters nothing here has used. Those for noise and for the part's catalogue do not count. */
 static void tell(Deck *d, const Card *c) {
     static const char *quiet[] = {"kf", "af", "fc", "mfg", "type", "vpk", "iave", "irms", "ipk", "vceo", "icrating", "vds",
-                                  "qg", "ron", "level", "t_measured", "gdsnoi", "nlev", "ffe", "pd", "vdsmax", "version"};
-    char list[160] = "";
-    size_t n = 0;
+                                  "qg", "ron", "level", "gdsnoi", "nlev", "ffe", "pd", "vdsmax", "version"};
+    const char *list = "";
     if (c->m->told) return;
     c->m->told = true;
     if (c->m->like) leave(d, "the card %s that %s starts from", c->m->like, c->m->name);
@@ -916,10 +1035,12 @@ static void tell(Deck *d, const Card *c) {
         for (size_t k = 0; k < sizeof quiet / sizeof *quiet; k++) skip = skip || same(p->name, quiet[k]);
         double v;
         skip = skip || given(c->m->params, p->name) != p;       /* said twice, the first counts */
-        if (skip || (worth(d, c->e, p->text, &v) && v == 0) || n + strlen(p->name) + 2 >= sizeof list) continue;
-        n += (size_t)snprintf(list + n, sizeof list - n, " %s", p->name);
+        if (skip || (worth(d, c->e, p->text, &v) && v == 0)) continue;
+        size_t n = strlen(list) + strlen(p->name) + 2;
+        char *more = deck_new(d, n);
+        if (more) snprintf(more, n, "%s %s", list, p->name), list = more;
     }
-    if (n) leave(d, "of model %s:%s", c->m->name, list);
+    if (*list) leave(d, "of model %s:%s", c->m->name, list);
 }
 
 static bool known_part(const char *name, char kind) {
@@ -963,6 +1084,194 @@ static const char *held_at(const Row *r, const Card *c) {
     return given(c->m->params, "T_ABS") ? deck_text(r->d, " T_ABS %s", dig(r, of(r->d, c, "T_ABS", 27))) : "";
 }
 
+/* ---- for another simulator --------------------------------------------------------------------- */
+
+/* What a card can say: in all three of them, and besides that in ngspice, LTspice and PSpice. From their manuals and
+   from asking them. Whatever else is on a card is left out and named, since they would skip it or stop there. */
+#define MOS_BOTH "vto kp gamma phi rd rs rsh cbd cbs is js pb cj mj cjsw mjsw cgso cgdo cgbo fc tox nsub nss tpg ld uo tnom kf af l w"
+#define MOS_MORE "rg rb rds jssw n tt wd"
+static const char *const KNOWS[][4] = {
+    [CARD_D] = {"is n rs ikf isr nr xti eg cjo vj m fc tt bv ibv nbv trs1 trs2 kf af tnom", "tcv vp ns cjsw vjsw mjsw",
+                "tbv1 tbv2 ibvl nbvl tikf vp ns cjsw vjsw mjsw", "tbv1 tbv2 ibvl nbvl tikf"},
+    [CARD_Q] = {"is bf nf vaf ikf ise ne br nr var ikr isc nc nk rb rbm irb re rc cje vje mje cjc vjc mjc xcjc cjs vjs mjs fc tf "
+                "xtf vtf itf ptf tr eg xtb xti trb1 trb2 trc1 trc2 tre1 tre2 trm1 trm2 iss ns qco rco vo gamma quasimod kf af "
+                "tnom cn d vg", "subs", "xcjc2 bvcbo bvbe", "xcjc2"},
+    [CARD_J] = {"vto beta lambda rd rs cgs cgd pb n is xti vtotc betatce fc kf af tnom", "b eg", "m isr nr alpha vk",
+                "m isr nr alpha vk"},
+    [CARD_M1] = {MOS_BOTH " lambda", "", MOS_MORE, MOS_MORE " pbsw nlev gdsnoi"},
+    [CARD_M2] = {MOS_BOTH " lambda delta uexp ucrit vmax xj neff nfs", "", MOS_MORE, MOS_MORE " pbsw nlev gdsnoi utra"},
+    [CARD_M3] = {MOS_BOTH " vmax xj nfs eta delta theta kappa", "wd", MOS_MORE, MOS_MORE " pbsw nlev gdsnoi"},
+    [CARD_V] = {"", "vto kp phi lambda theta rd rs rg rds rb tnom kf af rq vq mtriode vtotc bex trd1 trd2 trs1 trs2 trb1 trb2 "
+                "trg1 trg2 subshift ksubthres tksubthres1 tksubthres2 bv ibv nbv n tt eg xti is vj vp cjo m fc cgdmin cgdmax a cgs",
+                "vto kp phi lambda theta rd rs rg rds rb tnom kf af mtriode vtotc bex trd1 trd2 trs1 trs2 trb1 trb2 trg1 trg2 "
+                "subthres ksubthres tksubthres1 tksubthres2 bv ibv nbv n tt eg xti is vj vp cjo m fc cgdmin cgdmax a cgs coxp", ""},
+};
+static const char *const SIMULATOR[] = {"this program", "ngspice", "LTspice", "PSpice"};
+
+static bool has_word(const char *list, const char *name) {
+    size_t n = strlen(name);
+    for (const char *s = list; *s; s += strcspn(s, " "), s += *s == ' ')
+        if (!_strnicmp(s, name, n) && (s[n] == ' ' || !s[n])) return true;
+    return false;
+}
+
+/* Writes a finished card unless it is there already, and gives the name it goes by. The same name can stand for one card
+   in this subcircuit and for another in the next. */
+static const char *keep_text(Deck *d, const char *name, char lead, const char *text) {
+    char *plain = deck_text(d, "%c%s", lead, name);
+    for (char *s = plain; *s; s++) if (!isalnum((unsigned char)*s)) *s = '_';
+    if (!(d->to == SPICE_PSPICE && isdigit((unsigned char)plain[1]))) plain++;      /* there a name starts with a letter */
+    const char *own = plain;
+    for (int again = 2; ; again++) {
+        const Kept *k = d->kept;
+        while (k && !same(k->name, own)) k = k->next;
+        if (!k) break;
+        if (!strcmp(k->text, text)) return own;
+        own = deck_text(d, "%s_%d", plain, again);
+    }
+    Kept *k = deck_new(d, sizeof *k);
+    if (!k) return "";
+    *k = (Kept){d->kept, own, text};
+    d->kept = k;
+    deck_put(d, "=.\t.model %s ", own);
+    deck_add(d, text, strlen(text));
+    deck_put(d, "\n");
+    return own;
+}
+
+typedef struct { const char *name, *more; } CardUse;        /* more: what the part's own line has to say for it */
+
+static CardUse keep_card(Deck *d, const Card *c, int kind) {
+    CardUse use = {c->m->name, ""};
+    SpiceKind to = d->to;
+    size_t room = 4096;
+    Writer w = {deck_new(d, room), 0, room, d};
+    if (!w.text) return use;
+    const char *type = c->m->type, *lacks = "", *baked = "", *letter = "DQJMMMMM";
+    double off = d->celsius - of(d, c, "TNOM", d->nominal), v;
+    int count = 0;
+    for (const Param *p = c->m->params; p; p = p->next) count++;
+    const Param **list = deck_new(d, (size_t)(count + 1) * sizeof *list);
+    if (!list) return use;
+    for (const Param *p = c->m->params; p; p = p->next) list[--count] = p;      /* back in the order of the file */
+    c->m->kept = true;
+    if (kind == CARD_Q && same(type, "LPNP") && to == SPICE_NGSPICE) write_word(&w, "PNP(SUBS=-1");
+    else { write_word(&w, type); write_word(&w, "("); }
+    for (char *s = w.text; *s; s++) *s = (char)toupper((unsigned char)*s);
+    if (kind == CARD_M1) {
+        double level = of(d, c, "LEVEL", 1);
+        bool eight = level == 8, fourth = level == 14 || level == 54 ||
+                                          (eight && (of(d, c, "VERSION", 3.2) >= 4 || given(c->m->params, "TOXE")));
+        if (level == 2) kind = CARD_M2;
+        else if (level == 3) kind = CARD_M3;
+        else if (level != 1) {
+            kind = CARD_OTHER;
+            if (fourth) level = to == SPICE_PSPICE ? 8 : 14;
+            else if (eight || level == 7 || level == 49 || level == 53) level = to == SPICE_PSPICE ? 7 : 8;
+            else if (level != 4) leave(d, "what level %g is in model %s: each simulator has its own numbers", level, c->m->name);
+        }
+        if (level != 1) write_word(&w, deck_text(d, "LEVEL=%s", digits(d, level)));
+    }
+    double bv = kind == CARD_D ? of(d, c, "BV", 0) : 0, ibv = kind == CARD_D ? of(d, c, "IBV", 1e-10) : 0;
+    bool faint = bv > 0 && isfinite(bv) && ibv > 0 && ibv < 1e-6;
+    if (kind <= CARD_J && of(d, c, "LEVEL", 1) > 1) leave(d, "level %g of model %s", of(d, c, "LEVEL", 1), c->m->name);
+    for (const Param *p; (p = *list); list++) {
+        if (given(c->m->params, p->name) != p || same(p->name, "LEVEL")) continue;      /* said twice, one counts */
+        const char *name = usual(p->name, kind), *value = p->text;
+        v = 0;
+        if (name != p->name && given(c->m->params, name)) continue;
+        bool number = !_strnicmp(p->text, "inf", 3) ? false : worth(d, c->e, p->text, &v) && isfinite(v);
+        if (!_strnicmp(p->text, "inf", 3)) continue;        /* what it is without the parameter */
+        if (number) value = digits(d, v);
+        if (same(name, "tnom")) name = to == SPICE_PSPICE ? "t_measured" : "tnom";
+        else if (!_strnicmp(name, "t_", 2) && to != SPICE_PSPICE) {
+            if (same(name, "t_abs")) use.more = deck_text(d, " TEMP=%s", value);
+            else if (same(name, "t_rel_global") && v != 0)
+                use.more = to == SPICE_NGSPICE ? deck_text(d, " DTEMP=%s", value) : deck_text(d, " TEMP=%s", digits(d, d->celsius + v));
+            else if (v != 0) lacks = deck_text(d, "%s %s", lacks, p->name);
+            continue;
+        } else if (kind == CARD_V && (same(name, "nchan") || same(name, "pchan"))) {
+            if (v != 0) write_word(&w, deck_text(d, "%s%s", w.text[w.size - 1] == '(' ? "" : " ", name));
+            continue;
+        } else if (kind == CARD_Q && (same(name, "c2") || same(name, "c4"))) {
+            value = digits(d, v * of(d, c, "IS", 1e-16));
+            name = same(name, "c2") ? "ise" : "isc";
+        } else if (kind == CARD_D && to == SPICE_NGSPICE && same(name, "tbv1")) {
+            if (!(bv > 0) || v == 0) continue;
+            name = "tcv";                       /* there it is volts per degree, and downwards */
+            value = digits(d, -bv * v);
+        } else if (kind == CARD_D && to == SPICE_NGSPICE && same(name, "ibv") && faint) continue;
+        else if (kind == CARD_D && to == SPICE_NGSPICE && same(name, "bv") && (faint || of(d, c, "TBV2", 0) != 0)) {
+            /* ngspice raises a small IBV to what leaks through the junction at BV, so the voltage is given at 1 mA. */
+            double more = faint ? of(d, c, "NBV", 1) * 8.617333262e-5 * (d->celsius + 273.15) * log(1e-3 / ibv) : 0;
+            value = digits(d, bv * (1 + of(d, c, "TBV2", 0) * off * off) + more);
+            if (of(d, c, "TBV2", 0) != 0) baked = deck_text(d, "%s TBV2", baked);
+            if (faint) baked = deck_text(d, "%s IBV", baked);
+        } else if (kind == CARD_D && to == SPICE_NGSPICE && same(name, "ikf") && of(d, c, "TIKF", 0) != 0) {
+            value = digits(d, v * (1 + of(d, c, "TIKF", 0) * off));
+            baked = deck_text(d, "%s TIKF", baked);
+        } else if (kind == CARD_D && to == SPICE_NGSPICE && (same(name, "tbv2") || same(name, "tikf"))) continue;
+        else if (kind != CARD_OTHER && !has_word(KNOWS[kind][0], name) && !has_word(KNOWS[kind][to], name) &&
+                 !(to == SPICE_PSPICE && !_strnicmp(name, "t_", 2))) {
+            static const char *catalogue[] = {"mfg", "type", "vpk", "iave", "irms", "ipk", "diss", "vceo", "icrating", "vds", "ron",
+                                              "qg", "level", "version", "pd", "vdsmax", "ffe", "nlev", "gdsnoi", "fc"};
+            bool skip = number && v == 0;
+            for (size_t k = 0; k < sizeof catalogue / sizeof *catalogue; k++) skip = skip || same(name, catalogue[k]);
+            /* The other levels' parameters do nothing here. */
+            for (int k = CARD_M1; kind >= CARD_M1 && kind <= CARD_M3 && k <= CARD_M3; k++) skip = skip || has_word(KNOWS[k][0], name);
+            /* These become parts, or a narrower channel. */
+            bool fet = kind >= CARD_M1 && kind <= CARD_M3;
+            skip = skip || (fet && has_word("rg rb rds wd", name));
+            if (!skip) lacks = deck_text(d, "%s %s", lacks, p->name);
+            continue;
+        }
+        if (!number && !(value[0] && isalnum((unsigned char)value[0]))) { lacks = deck_text(d, "%s %s", lacks, p->name); continue; }
+        char *big = deck_copy(d, name, strlen(name));
+        for (char *s = big; *s; s++) *s = (char)toupper((unsigned char)*s);
+        if (w.text[w.size - 1] != '(') write_word(&w, " ");
+        write_word(&w, big);
+        write_word(&w, "=");
+        write_word(&w, value);
+    }
+    if (faint && to == SPICE_NGSPICE) write_word(&w, " IBV=0.001");
+    write_word(&w, ")");
+    if (*lacks) leave(d, "of model %s:%s, not in %s", c->m->name, lacks, SIMULATOR[to]);
+    size_t before = d->out_size;
+    use.name = keep_text(d, c->m->name, letter[kind], w.text);
+    if (kind == CARD_D && to == SPICE_NGSPICE && d->out_size > before && of(d, c, "IKF", INFINITY) < 1e3)
+        deck_put(d, "=*\t* %s: ngspice has an equation of its own for the bend at IKF\n", use.name);
+    if (*baked && d->out_size > before) deck_put(d, "=*\t* %s holds for %g C only:%s worked out\n", use.name, d->celsius, baked);
+    return use;
+}
+
+/* A switch with a threshold and a hysteresis. One that turns on in between, smoothly, is a card only in PSpice. */
+static const char *keep_switch(Deck *d, const char *name, double on, double off, bool ramp, double one, double two) {
+    const char *ohms = deck_text(d, "RON=%s ROFF=%s", digits(d, on), digits(d, off));
+    return keep_text(d, name, 'S', deck_text(d, ramp ? "%s(%s VON=%s VOFF=%s)" : "%s(%s VT=%s VH=%s)",
+                                             d->to == SPICE_PSPICE ? "VSWITCH" : "SW", ohms, digits(d, one), digits(d, two)));
+}
+
+/* The nets of words from to to of a line, with blanks in front */
+static const char *some_nets(const Row *r, int from, int to) {
+    const char *all = "";
+    for (int k = from; k <= to; k++) all = deck_text(r->d, "%s %s", all, at_net(r, k));
+    return all;
+}
+
+/* The name=value pairs of a line from word k on that `takes` names, worked out. The others are named and left out. */
+static const char *some_pairs(const Row *r, int k, const char *takes, const char *but) {
+    const char *all = "";
+    double v;
+    for (; k < r->n; k++) {
+        bool value = k + 2 < r->n && !strcmp(r->w[k + 1], "=");
+        if (value && has_word(but, r->w[k])) { k += 2; continue; }
+        if (value && has_word(takes, r->w[k]) && num(r, k + 2, &v)) all = deck_text(r->d, "%s %s=%s", all, r->w[k], dig(r, v));
+        else if (value || !num(r, k, &v)) leave(r->d, "%s of %s", r->w[k], r->name);
+        if (value) k += 2;
+    }
+    return all;
+}
+
 static void resistor(const Row *r, const char *what, const char *a, const char *b, double ohms) {
     deck_put(r->d, "%s %s %s %s\n", own_part(r->d, 'R', r->name, what), a, b, dig(r, ohms));
 }
@@ -1002,11 +1311,20 @@ static void resistor_line(const Row *r) {
     pair(r, next, "TC2", &tc2);
     double many = 1, warm = celsius - r->d->nominal;
     pair(r, next, "M", &many);
+    if (r->d->to && v != 0 && celsius == r->d->celsius) {
+        const char *with_heat = tc1 == 0 && tc2 == 0 ? "" : deck_text(r->d, r->d->to == SPICE_NGSPICE ? " TC1=%s TC2=%s" : " TC=%s,%s",
+                                                                      dig(r, tc1), dig(r, tc2));
+        deck_put(r->d, "=%s %s %s\t%s%s\n", r->name, a, b, dig(r, v / many), with_heat);
+        return;
+    }
     v *= (1 + tc1 * warm + tc2 * warm * warm) / many;
     if (v == 0) { leave(r->d, "%s is 0 ohms and became 1 milliohm", r->name); v = 1e-3; }
     if (v < 0) source_formula(r, r->name, a, b, true, deck_text(r->d, "V(%s,%s)/(%s)", a, b, dig(r, v)));
     else deck_put(r->d, "%s %s %s %s\n", r->name, a, b, dig(r, v));
 }
+
+/* Whoever reads the current of `name` gets that of `of`, a voltage source. */
+static void stand_in(Deck *d, const char *name, const char *of) { add_param(d, &d->stands, NULL, name, of); }
 
 /* The line of the winding with this name in the same block */
 static bool winding(const Row *r, const char *name, Row *out, const char **w) {
@@ -1028,6 +1346,52 @@ static bool tight(const Row *r, const char *text, const char **w, int *n) {
     double k;
     *n = words(r->d, text, w, 32);
     return *n >= 4 && worth(r->d, r->e, w[*n - 1], &k) && fabs(k) == 1;
+}
+
+/* The windings that this one shares some of its field with, and how much, from every K line that is not a tight one */
+static int partners(const Row *r, const char *name, const char **other, double *k, int most) {
+    int count = 0;
+    for (const Line *l = r->e->def->first; l; l = l->next) {
+        const char *w[32];
+        int n, here = 0;
+        double share;
+        if ((l->text[0] != 'K' && l->text[0] != 'k') || tight(r, l->text, w, &n) || n < 4 || !worth(r->d, r->e, w[n - 1], &share)) continue;
+        for (int j = 1; j < n - 1; j++) if (same(w[j], name)) here = j;
+        for (int j = 1; here && j < n - 1 && count < most; j++) if (j != here) { other[count] = w[j]; k[count++] = share; }
+    }
+    return count;
+}
+
+/* Two windings are a transformer. When one of them has a third for company, each is a coil in series with a source
+   that adds what the others induce in it. */
+static bool crowded(const Row *r, const char *name) {
+    const char *other[32], *more[32];
+    double k[32];
+    int n = partners(r, name, other, k, 32);
+    return n > 1 || (n == 1 && partners(r, other[0], more, k, 32) > 1);
+}
+
+/* With v = L di/dt across another coil, M di/dt = k sqrt(L1/L2) v. */
+static void crowded_line(const Row *r, const char *a, const char *b, double own) {
+    Deck *d = r->d;
+    const char *other[32], *w[32], *sum = "";
+    double k[32], size, many;
+    const char *far = own_net(d, r->name, "m");
+    int n = partners(r, r->w[0], other, k, 32);
+    for (int j = 0; j < n; j++) {
+        Row coil;
+        if (!winding(r, other[j], &coil, w) || !num(&coil, same(coil.w[3], "L") ? 5 : 3, &size) || !(size > 0)) {
+            refuse(r, "a winding is missing");
+            return;
+        }
+        many = 1;
+        pair(&coil, 4, "M", &many);
+        sum = deck_text(d, "%s%s(%s)*V(%s,%s)", sum, j ? "+" : "", dig(r, k[j] * sqrt(own * many / size)), at_net(&coil, 1),
+                        own_net(d, coil.name, "m"));
+    }
+    deck_put(d, "%s %s %s %s\n", r->name, a, far, dig(r, own));
+    if (strlen(sum) >= FORMULA_TEXT) refuse(r, "coupled to too many others");
+    else source_formula(r, own_part(d, 'B', r->name, "m"), far, b, false, sum);
 }
 
 static void storage_line(const Row *r) {
@@ -1062,11 +1426,23 @@ static void storage_line(const Row *r) {
         if (self > 0) n += (size_t)snprintf(extra + n, sizeof extra - n, " LSER %s", dig(r, self / many));
         if (across > 0) n += (size_t)snprintf(extra + n, sizeof extra - n, " RPAR %s", dig(r, across / many));
         if (!(v * many > 0)) { if (v) refuse(r, "whose value is negative"); return; }
+        if (d->to) {                /* what it loses energy in as parts of its own */
+            if (across > 0) resistor(r, "par", a, b, across / many);
+            if (series > 0) { const char *in = own_net(d, r->name, "r"); resistor(r, "ser", a, in, series / many); a = in; }
+            if (self > 0) {
+                const char *in = own_net(d, r->name, "l");
+                deck_put(d, "%s %s %s %s\n", own_part(d, 'L', r->name, "ser"), a, in, dig(r, self / many));
+                a = in;
+            }
+            *extra = 0;
+            if (ic) snprintf(extra, sizeof extra, " IC %s", dig(r, start));
+        }
         deck_put(d, "%s %s %s %s%s\n", r->name, a, b, dig(r, v * many), extra);
+        if (d->to) a = at_net(r, 1);
         if (beside > 0) deck_put(d, "%s %s %s %s\n", own_part(d, 'C', r->name, "par"), a, b, dig(r, beside * many));
         return;
     }
-    if (ic && start != 0) leave(d, "%s's starting current", r->name);
+    if (ic && start != 0 && !d->to && !d->uic) leave(d, "%s's starting current, which counts only with UIC", r->name);
     if (!(v > 0)) { refuse(r, "whose value is not above zero"); return; }
     const char *inner = b;
     if (series > 0) {
@@ -1075,6 +1451,18 @@ static void storage_line(const Row *r) {
     }
     if (across > 0) resistor(r, "par", a, b, across / many);
     if (beside > 0) deck_put(d, "%s %s %s %s\n", own_part(d, 'C', r->name, "par"), a, b, dig(r, beside * many));
+    if (d->to) {
+        deck_put(d, "%s %s %s %s%s\n", r->name, a, inner, dig(r, v / many), ic ? deck_text(d, " IC %s", dig(r, start)) : "");
+        return;
+    }
+    if (ic && start != 0 && d->uic) {       /* the same as one that starts from nothing beside a steady current */
+        const char *from_a = own_net(d, r->name, "i"), *all = own_part(d, 'V', r->name, "all");
+        deck_put(d, "%s %s %s 0\n", all, a, from_a);
+        deck_put(d, "%s %s %s DC %s\n", own_part(d, 'I', r->name, "ic"), from_a, inner, dig(r, start));
+        stand_in(d, r->name, all);
+        a = from_a;
+    }
+    if (crowded(r, r->w[0])) { crowded_line(r, a, inner, v / many); return; }
     /* The windings after the first of a tight set are drawn as transformers at the K line. */
     for (const Line *l = r->e->def->first; l; l = l->next) {
         const char *w[32];
@@ -1089,8 +1477,18 @@ static void coupling_line(const Row *r) {
     const char *w[32], *w1[32], *w2[32];
     int n;
     double k, l1, l2, series;
+    if (r->d->to) {
+        if (r->n < 4 || !num(r, r->n - 1, &k)) { refuse(r, "whose coupling could not be read"); return; }
+        for (int i = 1; i < r->n - 1; i++)
+            for (int j = i + 1; j < r->n - 1; j++)
+                deck_put(r->d, "%s %s %s %s\n", r->n == 4 ? r->name : own_part(r->d, 'K', r->name, deck_text(r->d, "%d_%d", i, j)),
+                         part(r->d, r->e, r->w[i]), part(r->d, r->e, r->w[j]), dig(r, k));
+        return;
+    }
     if (!tight(r, r->raw, w, &n)) {
-        if (n != 4 || !num(r, 3, &k)) { refuse(r, "loose coupling of more than two windings"); return; }
+        if (n < 4 || !num(r, n - 1, &k) || !(fabs(k) < 1)) { refuse(r, "whose coupling could not be read"); return; }
+        for (int j = 1; j < n - 1; j++) if (!winding(r, w[j], &(Row){0}, w1)) { refuse(r, "a winding is missing"); return; }
+        if (crowded(r, w[1])) return;
         deck_put(r->d, "%s %s %s %s\n", r->name, part(r->d, r->e, w[1]), part(r->d, r->e, w[2]), dig(r, k));
         return;
     }
@@ -1233,13 +1631,74 @@ static void beside_ac(const Row *r, const char *a, const char *b, double size) {
     deck_put(r->d, "%s %s %s SIN 0 0 1000 AC %s\n", own_part(r->d, 'I', r->name, "ac"), a, b, dig(r, size));
 }
 
+/* Every simulator has these waveforms, so they stay what they are. False for the one that needs a formula. */
+static bool keep_source(const Row *r, const char *a, const char *b, const char *steady, const char *wave, const double *v,
+                        int n, double again, double span) {
+    Deck *d = r->d;
+    double x[8] = {0};
+    size_t room = 1024;
+    Writer w = {deck_new(d, room), 0, room, d};
+    if (!w.text) return true;
+    bool forever = false;
+    double start = again;
+    for (int k = 0; k < n && k < 8; k++) x[k] = v[k];
+    double tick = d->step > 0 ? d->step : 1e-9;
+    int count = 0;
+    if (same(wave, "PULSE") && n >= 2) {
+        x[3] = x[3] > 0 ? x[3] : tick;
+        x[4] = x[4] > 0 ? x[4] : tick;
+        x[5] = x[5] > 0 ? x[5] : 1e6;
+        x[6] = x[6] > 0 ? x[6] : 1e6 + x[5];
+        count = 7;
+        if (x[7] > 0 && d->to == SPICE_LTSPICE) count = 8;
+        else if (x[7] > 0) leave(d, "the number of pulses of %s", r->name);
+    } else if (same(wave, "SIN") && n >= 2) {
+        if (!(x[2] > 0)) x[2] = 1 / span;
+        count = x[6] > 0 ? 7 : n > 3 ? 6 : 3;
+        if (count == 7 && d->to != SPICE_LTSPICE) {         /* so many cycles and no more */
+            if (*steady == 'D') leave(d, "the DC value of %s, whose waveform is a formula now", r->name);
+            return false;
+        }
+    } else if (same(wave, "EXP") && n >= 2) {
+        if (n < 5) x[4] = x[2] + tick;
+        x[3] = x[3] > 0 ? x[3] : tick;
+        x[5] = x[5] > 0 ? x[5] : tick;
+        count = 6;
+    } else if (same(wave, "SFFM") && n >= 2) {
+        x[2] = x[2] > 0 ? x[2] : 1 / span;
+        x[4] = x[4] > 0 ? x[4] : 1 / span;
+        count = 5;
+    } else if (same(wave, "PWL") && n >= 2) forever = again >= 0;
+    else { refuse(r, "whose waveform could not be read"); return true; }
+    write_word(&w, steady);
+    write_word(&w, *steady ? " " : "");
+    write_word(&w, same(wave, "SIN") && d->to == SPICE_LTSPICE ? "SINE(" : forever && d->to != SPICE_NGSPICE ? "PWL" : deck_text(d, "%s(", wave));
+    for (int k = 0; k < count; k++) write_word(&w, deck_text(d, "%s%s", k ? " " : "", dig(r, x[k])));
+    if (!forever || d->to == SPICE_NGSPICE) again = n > 0 ? INFINITY : 0;
+    bool round = false;
+    for (int k = 0; !count && k < n; k += 2) {
+        if (!round && v[k] >= again) {
+            write_word(&w, d->to == SPICE_LTSPICE ? " REPEAT FOREVER (" : " REPEAT FOREVER");
+            round = true;
+        }
+        double t = round ? v[k] - again : v[k];
+        write_word(&w, deck_text(d, forever && d->to == SPICE_PSPICE ? " (%s,%s)" : " %s %s", dig(r, t), dig(r, v[k + 1])));
+    }
+    write_word(&w, !forever ? ")" : d->to == SPICE_NGSPICE ? deck_text(d, ") r=%s", dig(r, start)) :
+                   d->to == SPICE_LTSPICE ? ") ENDREPEAT" : " ENDREPEAT");
+    deck_put(d, "=%s %s %s\t", r->name, a, b);
+    deck_add(d, w.text, w.size);
+    deck_put(d, "\n");
+    return true;
+}
+
 static void source_line(const Row *r) {
     static const char *waves[] = {"SIN", "SINE", "PULSE", "PWL", "EXP", "SFFM"};
     static double v[DECK_TOKENS];
     Deck *d = r->d;
     bool amps = r->name[0] == 'I' || r->name[0] == 'i';
     const char *a = at_net(r, 1), *b = at_net(r, 2), *wave = NULL;
-    double dc = 0, ac = 0, phase = 0, series = 0, beside = 0, again = -1;
+    double dc = 0, ac = 0, phase = 0, series = 0, beside = 0, again = -1, late = 0;
     bool has_ac = false;
     int n = 0;
     for (int k = 3; k < r->n; k++) {
@@ -1251,6 +1710,10 @@ static void source_line(const Row *r) {
             else if (same(s, "CPAR")) num(r, k + 2, &beside);
             else if (same(s, "DC")) num(r, k + 2, &dc);
             else if (same(s, "AC")) has_ac = num(r, k + 2, &ac);
+            else if (wave && same(wave, "PWL") && same(s, "R") && num(r, k + 2, &again)) again = again >= 0 ? again : -1;
+            else if (wave && same(wave, "PWL") && same(s, "TD") && num(r, k + 2, &late)) {
+                for (int j = 0; j < n; j += 2) v[j] += late;
+            }
             else leave(d, "%s of %s", s, r->name);
             k += 2;
         } else if (same(s, "DC")) { if (num(r, k + 1, &dc)) k++; }
@@ -1260,12 +1723,14 @@ static void source_line(const Row *r) {
             if (num(r, k + 1, &ac)) k++;
             if (num(r, k + 1, &phase)) k++;
         } else if (is_wave) {
+            if (wave) { refuse(r, "with two waveforms"); return; }
             wave = same(s, "SINE") ? "SIN" : s;
             if (same(wave, "PWL")) {
                 k = corner_points(r, k + 1, v, &n, &again) - 1;
                 if (k < 0) { refuse(r, "whose waveform could not be read"); return; }
             } else while (k + 1 < r->n && !(k + 2 < r->n && !strcmp(r->w[k + 2], "=")) && num(r, k + 1, &v[n])) k++, n++;
         } else if (same(s, "TRI")) {            /* this program's own */
+            if (d->to) { refuse(r, "whose triangle wave is this program's own"); return; }
             deck_put(d, "%s %s %s", r->name, a, b);
             for (int j = 3; j < r->n; j++) deck_put(d, " %s", r->w[j]);
             deck_put(d, "\n");
@@ -1276,7 +1741,8 @@ static void source_line(const Row *r) {
             leave(d, "%s of %s", s, r->name);
         }
     }
-    if (phase != 0) leave(d, "the AC phase of %s", r->name);
+    if (again >= 0) again += late;
+    if (phase != 0 && !d->to) leave(d, "the AC phase of %s", r->name);
     if (series > 0 && !amps) {
         const char *inner = own_net(d, r->name, "r");
         resistor(r, "ser", inner, a, series);
@@ -1285,6 +1751,12 @@ static void source_line(const Row *r) {
     if (beside > 0) deck_put(d, "%s %s %s %s\n", own_part(d, 'C', r->name, "par"), a, b, dig(r, beside));
     double span = d->span > 0 ? d->span : 1e-3;
     const char *magnitude = has_ac ? deck_text(d, " AC %s", dig(r, ac)) : "";
+    if (d->to) {
+        const char *sweep = !has_ac ? "" : deck_text(d, "%s%s", magnitude, phase != 0 ? deck_text(d, " %s", dig(r, phase)) : "");
+        const char *steady = wave && dc == 0 ? sweep + (*sweep == ' ') : deck_text(d, "DC %s%s", dig(r, dc), sweep);
+        if (!wave) { deck_put(d, "=%s %s %s\t%s\n", r->name, a, b, steady); return; }
+        if (keep_source(r, a, b, steady, wave, v, n, again, span)) return;
+    }
     if (!wave) {
         /* The size for an AC analysis is not a sine in the time domain. */
         if (has_ac) deck_put(d, "%s %s %s SIN %s 0 1000%s\n", r->name, a, b, dig(r, dc), magnitude);
@@ -1310,7 +1782,9 @@ static void source_line(const Row *r) {
     if (has_ac) {
         /* The part that draws this waveform has no size for an AC analysis. One that does nothing else has. */
         const char *inner = amps ? a : own_net(d, r->name, "ac");
-        if (amps) beside_ac(r, a, b, ac);
+        if (d->to) deck_put(d, "=%s %s %s\tDC 0%s%s\n", own_part(d, amps ? 'I' : 'V', r->name, "ac"), a, amps ? b : inner, magnitude,
+                            phase != 0 ? deck_text(d, " %s", dig(r, phase)) : "");
+        else if (amps) beside_ac(r, a, b, ac);
         else deck_put(d, "%s %s %s SIN 0 0 1000%s\n", own_part(d, 'V', r->name, "ac"), a, inner, magnitude);
         a = inner;
     }
@@ -1415,6 +1889,7 @@ static void transfer_source(const Row *r, const char *a, const char *b, bool amp
         const char *what = deck_text(d, "z%d", j);
         source_formula(r, own_part(d, 'B', r->name, what), "0", state, true, deck_text(d, "%s*(%s)", dig(r, STATE_SIEMENS), sum));
         deck_put(d, "%s %s 0 %s\n", own_part(d, 'C', r->name, what), state, dig(r, STATE_SIEMENS / fast));
+        anchor(d, r->name, what, state);
     }
     source_formula(r, r->name, a, b, amps, y);
 }
@@ -1550,25 +2025,42 @@ static void switch_line(const Row *r) {
     const char *a = at_net(r, 1), *b = at_net(r, 2), *seen;
     seen = by_current ? deck_text(d, "I(%s)", part(d, r->e, r->w[3]))
                       : deck_text(d, "V(%s,%s)", at_net(r, 3), at_net(r, 4));
-    double on = of(d, &c, "RON", 1), off = of(d, &c, "ROFF", 1e6), up, down;
+    double on = of(d, &c, "RON", 1), off = of(d, &c, "ROFF", 1e6), up, down, middle, half;
     bool ramp = given(c.m->params, by_current ? "ION" : "VON") || same(c.m->type, "VSWITCH") || same(c.m->type, "ISWITCH");
     if (given(c.m->params, by_current ? "IT" : "VT") && !given(c.m->params, by_current ? "ION" : "VON")) ramp = false;
     if (ramp) {
         up = of(d, &c, by_current ? "ION" : "VON", by_current ? 1e-3 : 1);
         down = of(d, &c, by_current ? "IOFF" : "VOFF", 0);
+        middle = up;
+        half = 0;
     } else {
-        double middle = of(d, &c, by_current ? "IT" : "VT", 0), half = of(d, &c, by_current ? "IH" : "VH", 0);
+        middle = of(d, &c, by_current ? "IT" : "VT", 0);
+        half = of(d, &c, by_current ? "IH" : "VH", 0);
         ramp = half < 0;
         up = middle + fabs(half);
         down = middle - fabs(half);
     }
     double wait = of(d, &c, "TD", 0);
     tell(d, &c);
+    c.m->kept = true;
     if (!(on > 0) || !(off > 0)) { refuse(r, "whose resistance is not above zero"); return; }
     if (wait > 0) {             /* it acts on what the control was a while ago */
         const char *now = own_net(d, r->name, "now");
         source_formula(r, own_part(d, 'B', r->name, "now"), now, "0", false, seen);
         seen = deck_text(d, "V(%s)", later(r, now, "late", wait));
+    }
+    if (d->to && !(ramp && up != down && (d->to != SPICE_PSPICE || by_current || wait > 0))) {
+        const char *nets = by_current ? "" : some_nets(r, 3, 4);
+        if (by_current || wait > 0) {
+            const char *control = own_net(d, r->name, "c");
+            source_formula(r, own_part(d, 'B', r->name, "ctl"), control, "0", false, seen);
+            nets = deck_text(d, " %s 0", control);
+        }
+        const char *name = deck_text(d, "%s%s", toupper((unsigned char)r->name[0]) == 'S' ? "" : "S", r->name);
+        bool slope = ramp && up != down;
+        const char *card = keep_switch(d, c.m->name, on, off, slope, slope ? up : middle, slope ? down : fabs(half));
+        deck_put(d, "=%s%s%s\t%s\n", name, some_nets(r, 1, 2), nets, card);
+        return;
     }
     if (ramp && up != down) {
         /* Between the two levels the resistance goes from one value to the other along a smooth curve. */
@@ -1603,14 +2095,15 @@ static void diode(const Row *r, const char *name, const char *a, const char *k, 
     ikf *= warm(d, c, "TIKF", NULL);
     deck_put(d, "%s %s %s DIODE IS %s N %s CJO %s VJ %s M %s TT %s EG %s XTI %s TNOM %s", name, a, k,
              dig(r, fmax(1e-300, size * of(d, c, "IS", 1e-14))), dig(r, of(d, c, "N", 1)),
-             dig(r, size * of(d, c, given(c->m->params, "CJ0") ? "CJ0" : "CJO", 0)),
-             dig(r, of(d, c, given(c->m->params, "PB") ? "PB" : "VJ", 1)), dig(r, fmin(.99, of(d, c, "M", .5))),
+             dig(r, size * of(d, c, "CJO", 0)),
+             dig(r, of(d, c, "VJ", 1)), dig(r, fmin(.99, of(d, c, "M", .5))),
              dig(r, of(d, c, "TT", 0)), dig(r, of(d, c, "EG", 1.11)), dig(r, fmax(1e-9, of(d, c, "XTI", 3))),
              dig(r, of(d, c, "TNOM", d->nominal)));
     if (!isfinite(bv)) of(d, c, "IBV", 0);
     if (isfinite(bv) && bv > 0)
         deck_put(d, " BV %s IBV %s NBV %s", dig(r, bv), dig(r, size * of(d, c, "IBV", 1e-10)), dig(r, of(d, c, "NBV", 1)));
     double soft = of(d, c, "IBVL", 0), slope = of(d, c, "NBVL", 1), t1 = of(d, c, "TBV1", 0), t2 = of(d, c, "TBV2", 0);
+    if (bv > 0 && isfinite(bv)) t1 -= of(d, c, "TCV", 0) / bv;
     if (isfinite(bv) && bv > 0 && soft > 0) deck_put(d, " IBVL %s NBVL %s", dig(r, size * soft), dig(r, slope));
     if (isfinite(bv) && bv > 0 && (t1 != 0 || t2 != 0)) deck_put(d, " TBV1 %s TBV2 %s", dig(r, t1), dig(r, t2));
     if (isfinite(ikf) && ikf > 0) deck_put(d, " IKF %s", dig(r, size * ikf));
@@ -1624,6 +2117,12 @@ static const char *corner(const Row *r, const char *u, double soft, double ohms)
     if (!(soft > 0)) return deck_text(r->d, "max(0,%s)/%s", u, dig(r, ohms));
     return deck_text(r->d, "(min(max(0,%s),%s)**2/%s+max(0,%s-%s))/%s", u, dig(r, soft), dig(r, 2 * soft), u, dig(r, soft),
                      dig(r, ohms));
+}
+
+/* ngspice takes a bare number for the name of a model, and its AREA leaves IBV as it is. */
+static const char *size_word(const Row *r, double size) {
+    if (size == 1) return "";
+    return deck_text(r->d, r->d->to == SPICE_NGSPICE ? " M=%s" : " %s", dig(r, size));
 }
 
 static double times(const Row *r, int k) {
@@ -1642,6 +2141,11 @@ static void diode_line(const Row *r) {
     double size = times(r, 4), v;
     if (!find_model(r->e, r->w[3], &c)) {
         static const char *ours[] = {"DIODE", "ZENER", "SCHOTTKY", "VARACTOR"};
+        if (d->to) {
+            leave(d, "model %s, which the file does not have", r->w[3]);
+            deck_put(d, "=%s %s %s\t%s%s\n", r->name, a, k, r->w[3], size_word(r, size));
+            return;
+        }
         bool own = known_part(r->w[3], 'D');
         for (size_t j = 0; j < sizeof ours / sizeof *ours; j++) own = own || same(ours[j], r->w[3]);
         if (!own) leave(d, "model %s, so %s is an ordinary diode", r->w[3], r->name);
@@ -1662,6 +2166,11 @@ static void diode_line(const Row *r) {
         tell(d, &c);
         return;
     }
+    if (d->to) {
+        CardUse use = keep_card(d, &c, CARD_D);
+        deck_put(d, "=%s %s %s\t%s%s%s\n", r->name, a, k, use.name, size_word(r, size), use.more);
+        return;
+    }
     double rs = of(d, &c, "RS", 0) / size * warm(d, &c, "TRS1", "TRS2");
     const char *inner = a;
     if (rs > 0) {
@@ -1680,6 +2189,21 @@ static void bjt_line(const Row *r) {
         (find_model(r->e, r->w[5], &c) || known_part(r->w[5], 'Q'))) at = 5;
     if (r->n <= at) return;
     const char *col = at_net(r, 1), *b = at_net(r, 2), *e = at_net(r, 3), *under = at == 5 ? at_net(r, 4) : "0";
+    if (d->to) {
+        bool have = find_model(r->e, r->w[at], &c);
+        if (have && !same(c.m->type, "NPN") && !same(c.m->type, "PNP") && !same(c.m->type, "LPNP")) {
+            refuse(r, "whose model is not a transistor");
+            return;
+        }
+        if (!have) leave(d, "model %s, which the file does not have", r->w[at]);
+        CardUse use = have ? keep_card(d, &c, CARD_Q) : (CardUse){r->w[at], ""};
+        double size = times(r, at + 1);
+        const char *under_it = at < 5 ? "" : d->to == SPICE_PSPICE && !isdigit((unsigned char)under[0]) ? deck_text(d, " [%s]", under)
+                                                                                                   : deck_text(d, " %s", under);
+        deck_put(d, "=%s%s%s\t%s%s%s\n", r->name, some_nets(r, 1, 3), under_it, use.name,
+                 size_word(r, size), use.more);
+        return;
+    }
     if (!find_model(r->e, r->w[at], &c)) {
         if (!known_part(r->w[at], 'Q') && _strnicmp(r->w[at], "EM_", 3) && !same(r->w[at], "Q2N2222") &&
             !same(r->w[at], "NPN") && !same(r->w[at], "PNP"))
@@ -1690,10 +2214,10 @@ static void bjt_line(const Row *r) {
     bool pnp = same(c.m->type, "PNP") || same(c.m->type, "LPNP");
     if (!pnp && !same(c.m->type, "NPN")) { refuse(r, "whose model is not a transistor"); return; }
     double size = times(r, at + 1), rb = of(d, &c, "RB", 0) / size, rc = of(d, &c, "RC", 0) / size, re = of(d, &c, "RE", 0) / size;
-    double is = of(d, &c, "IS", 1e-16), cjs = of(d, &c, given(c.m->params, "CCS") ? "CCS" : "CJS", 0) * size;
+    double is = of(d, &c, "IS", 1e-16), cjs = of(d, &c, "CJS", 0) * size;
     double cjc = size * of(d, &c, "CJC", 0), within = fmin(1, fmax(0, of(d, &c, "XCJC", 1)));
-    double vjc = of(d, &c, given(c.m->params, "PC") ? "PC" : "VJC", .75);
-    double mjc = of(d, &c, given(c.m->params, "MC") ? "MC" : "MJC", .33);
+    double vjc = of(d, &c, "VJC", .75);
+    double mjc = fmax(1e-9, of(d, &c, "MJC", .33)), tnom = of(d, &c, "TNOM", d->nominal);
     bool outer = within < 1 && cjc > 0 && rb > 0;       /* part of CJC sits outside RB */
     const char *pin = b;
     rb *= warm(d, &c, "TRB1", "TRB2");
@@ -1701,8 +2225,8 @@ static void bjt_line(const Row *r) {
     re *= warm(d, &c, "TRE1", "TRE2");
     if (re > 0) { const char *in = own_net(d, r->name, "e"); resistor(r, "e", in, e, re); e = in; }
     if (rc > 0 && (!(rb > 0) || outer || cjs > 0)) { const char *in = own_net(d, r->name, "c"); resistor(r, "c", col, in, rc); col = in; rc = 0; }
-    double vaf = of(d, &c, given(c.m->params, "VA") ? "VA" : "VAF", 0), var = of(d, &c, given(c.m->params, "VB") ? "VB" : "VAR", 0);
-    double ikf = of(d, &c, given(c.m->params, "IK") ? "IK" : "IKF", 0), ikr = of(d, &c, "IKR", 0);
+    double vaf = of(d, &c, "VAF", 0), var = of(d, &c, "VAR", 0);
+    double ikf = of(d, &c, "IKF", 0), ikr = of(d, &c, "IKR", 0);
     double ise = of(d, &c, "ISE", 0), isc = of(d, &c, "ISC", 0);
     if (given(c.m->params, "C2")) ise = is * of(d, &c, "C2", 0);
     if (given(c.m->params, "C4")) isc = is * of(d, &c, "C4", 0);
@@ -1714,8 +2238,8 @@ static void bjt_line(const Row *r) {
              dig(r, size * isc), dig(r, of(d, &c, "NC", 2)));
     deck_put(d, " RB %s RBM %s RC %s CJE %s VJE %s MJE %s CJC %s VJC %s MJC %s TF %s XTF %s VTF %s ITF %s TR %s EG %s XTI %s "
              "XTB %s TNOM %s", dig(r, rb), dig(r, of(d, &c, "RBM", rb * size) / size), dig(r, rc),
-             dig(r, size * of(d, &c, "CJE", 0)), dig(r, of(d, &c, given(c.m->params, "PE") ? "PE" : "VJE", .75)),
-             dig(r, of(d, &c, given(c.m->params, "ME") ? "ME" : "MJE", .33)), dig(r, outer ? within * cjc : cjc),
+             dig(r, size * of(d, &c, "CJE", 0)), dig(r, of(d, &c, "VJE", .75)),
+             dig(r, fmax(1e-9, of(d, &c, "MJE", .33))), dig(r, outer ? within * cjc : cjc),
              dig(r, vjc), dig(r, mjc), dig(r, of(d, &c, "TF", 0)),
              dig(r, of(d, &c, "XTF", 0)), dig(r, FIN(of(d, &c, "VTF", 0))), dig(r, size * FIN(of(d, &c, "ITF", 0))),
              dig(r, of(d, &c, "TR", 0)), dig(r, of(d, &c, "EG", 1.11)), dig(r, of(d, &c, "XTI", 3)), dig(r, of(d, &c, "XTB", 0)),
@@ -1727,15 +2251,15 @@ static void bjt_line(const Row *r) {
     /* Without a saturation current a junction only stores */
     if (outer)
         deck_put(d, "%s %s %s DIODE IS 0 N 1 CJO %s VJ %s M %s TNOM %s\n", own_part(d, 'D', r->name, "bx"),
-                 pnp ? col : pin, pnp ? pin : col, dig(r, (1 - within) * cjc), dig(r, vjc), dig(r, mjc), dig(r, d->nominal));
+                 pnp ? col : pin, pnp ? pin : col, dig(r, (1 - within) * cjc), dig(r, vjc), dig(r, mjc), dig(r, tnom));
     if (cjs > 0) {
         bool side = same(c.m->type, "LPNP");
         const char *of_net = side ? b : col;
         deck_put(d, "%s %s %s DIODE IS %s N %s CJO %s VJ %s M %s TNOM %s\n", own_part(d, 'D', r->name, "sub"),
                  pnp && !side ? of_net : under, pnp && !side ? under : of_net,
                  dig(r, size * of(d, &c, "ISS", 0)), dig(r, of(d, &c, "NS", 1)), dig(r, cjs),
-                 dig(r, of(d, &c, given(c.m->params, "PS") ? "PS" : "VJS", .75)),
-                 dig(r, of(d, &c, given(c.m->params, "MS") ? "MS" : "MJS", 0)), dig(r, d->nominal));
+                 dig(r, of(d, &c, "VJS", .75)),
+                 dig(r, of(d, &c, "MJS", 0)), dig(r, tnom));
     } else {
         of(d, &c, "VJS", 0);
         of(d, &c, "MJS", 0);
@@ -1844,6 +2368,54 @@ static bool own_fet(const char *name) {
     return false;
 }
 
+static void keep_mosfet(const Row *r, int at) {
+    Deck *d = r->d;
+    Card c;
+    if (!find_model(r->e, r->w[at], &c)) {
+        leave(d, "model %s, which the file does not have", r->w[at]);
+        deck_put(d, "=%s%s\t%s%s\n", r->name, some_nets(r, 1, at - 1), r->w[at],
+                 some_pairs(r, at + 1, "l w ad as pd ps nrd nrs m", ""));
+        return;
+    }
+    bool power = same(c.m->type, "VDMOS");
+    if (!power && !same(c.m->type, "NMOS") && !same(c.m->type, "PMOS")) { refuse(r, "whose model is not a MOSFET"); return; }
+    if (power && d->to == SPICE_PSPICE) { refuse(r, "a VDMOS transistor, which PSpice does not have"); return; }
+    double level = power ? 0 : of(d, &c, "LEVEL", 1), w = 0, l = 0;
+    const char *dr = at_net(r, 1), *g = at_net(r, 2), *s = at_net(r, 3), *b = at == 5 ? at_net(r, 4) : s;
+    const char *takes = d->to == SPICE_NGSPICE ? "l w ad as pd ps nrd nrs m" : "l w ad as pd ps nrd nrs nrg nrb m";
+    const char *pairs = some_pairs(r, at + 1, takes, "");
+    if (d->to == SPICE_NGSPICE && level >= 1 && level <= 3) {       /* its cards do not have these */
+        double many = 1, x, narrow = level < 3 ? of(d, &c, "WD", 0) : 0;
+        pair(r, at + 1, "M", &many);
+        if ((x = of(d, &c, "RDS", 0)) > 0 && isfinite(x)) resistor(r, "ds", dr, s, x / many);
+        if ((x = of(d, &c, "RG", 0)) > 0) { const char *in = own_net(d, r->name, "g"); resistor(r, "g", g, in, x / many); g = in; }
+        if ((x = of(d, &c, "RB", 0)) > 0) { const char *in = own_net(d, r->name, "b"); resistor(r, "b", b, in, x / many); b = in; }
+        if (of(d, &c, "RSH", 0) > 0)    /* one square each where the line does not say, and nothing in the others */
+            for (int k = 0; k < 2; k++) if (!pair(r, at + 1, k ? "NRS" : "NRD", &x)) pairs = deck_text(d, "%s %s=0", pairs, k ? "NRS" : "NRD");
+        if (narrow != 0) {
+            const char *squares = strstr(pairs, " NRD=0") ? strstr(pairs, " NRD=0") : strstr(pairs, " NRS=0");
+            w = of(d, &c, "W", 1e-4);
+            pair(r, at + 1, "W", &w);
+            pair(r, at + 1, "L", &l);
+            pairs = deck_text(d, " W=%s%s", dig(r, w - 2 * narrow), some_pairs(r, at + 1, takes, "w"));
+            if (squares && !strstr(pairs, squares)) pairs = deck_text(d, "%s%s", pairs, squares);
+        }
+    }
+    CardUse use = keep_card(d, &c, power ? CARD_V : CARD_M1);
+    deck_put(d, "=%s %s %s %s%s%s\t%s%s%s\n", r->name, dr, g, s, power ? "" : " ", power ? "" : b, use.name, pairs, use.more);
+}
+
+/* The threshold and the surface potential of a card for `tnom` at another temperature, both in celsius. The potential
+   follows the band gap of silicon, and the threshold follows the potential and the gap. */
+static double warm_threshold(double vto, double gamma, double *phi, double tnom, double celsius, bool p) {
+    double hot = celsius + 273.15, cold = tnom + 273.15, ratio = hot / cold;
+    double before = 1.16 - 7.02e-4 * cold * cold / (cold + 1108), gap = 1.16 - 7.02e-4 * hot * hot / (hot + 1108);
+    double now = fmax(.01, (*phi - before) * ratio + gap - 3 * 8.617333262e-5 * hot * log(ratio));
+    double shift = gamma * (sqrt(now) - sqrt(*phi)) + (now - *phi) / 2;
+    *phi = now;
+    return vto + (p ? -shift : shift) + (before - gap) / 2;
+}
+
 static void mosfet_line(const Row *r) {
     Deck *d = r->d;
     Card c;
@@ -1858,6 +2430,7 @@ static void mosfet_line(const Row *r) {
     if (r->n > 5 && find_model(r->e, r->w[5], &c)) at = 5;
     else if (r->n > 5 && !find_model(r->e, r->w[4], &c) && known_part(r->w[5], 'M')) at = 5;
     if (r->n <= at) return;
+    if (d->to) { keep_mosfet(r, at); return; }
     const char *dr = at_net(r, 1), *g = at_net(r, 2), *s = at_net(r, 3), *b = at == 5 ? at_net(r, 4) : s;
     const char *top = dr, *low = s;
     double w = 100e-6, l = 100e-6, many = 1, v;
@@ -1888,14 +2461,16 @@ static void mosfet_line(const Row *r) {
     l = of(d, &c, "L", l);
     pair(r, at + 1, "W", &w);
     pair(r, at + 1, "L", &l);
-    l -= 2 * of(d, &c, "LD", 0);
+    double under_gate = of(d, &c, "LD", 0);
+    l -= 2 * under_gate;
+    w -= 2 * of(d, &c, "WD", 0);
     if (power) w = l = 1e-6;
     if (!(l > 0) || !(w > 0)) { refuse(r, "whose channel has no size"); return; }
     double tox = of(d, &c, "TOX", level > 1 ? 1e-7 : 0), kp = of(d, &c, "KP", power ? 1 : 2e-5);
-    const char *mobility = given(c.m->params, "U0") ? "U0" : "UO";
-    if (!given(c.m->params, "KP") && given(c.m->params, mobility) && tox > 0)
+    const char *mobility = "UO";
+    if (!given(c.m->params, "KP") && said(&c, mobility) && tox > 0)
         kp = of(d, &c, mobility, 600) * 1e-4 * 3.9 * 8.854187817e-12 / tox;
-    double vto = of(d, &c, given(c.m->params, "VTH0") ? "VTH0" : "VTO", 0);
+    double vto = of(d, &c, "VTO", 0);
     double rd = of(d, &c, "RD", 0) / many, rs = of(d, &c, "RS", 0) / many, rg = of(d, &c, "RG", 0) / many;
     double sheet = of(d, &c, "RSH", 0), squares = 0;
     if (sheet > 0) {
@@ -1916,33 +2491,62 @@ static void mosfet_line(const Row *r) {
     }
     if (!(phi > 0)) phi = .6;
     if (given(c.m->params, "KP")) of(d, &c, mobility, 0);       /* KP has the mobility in it */
+    double tnom = of(d, &c, "TNOM", d->nominal), slope = 0, wet = phi;
+    if (!power) {               /* the part has a slope for it, taken from here to the temperature of the file */
+        double to = fabs(d->celsius - tnom) > 1 ? d->celsius : tnom + 1;
+        slope = (warm_threshold(vto, gamma, &wet, tnom, to, p) - vto) / (to - tnom);
+        if (p) slope = -slope;
+        if (to != d->celsius) wet = phi;
+    }
     const char *gate = g;
-    if (gamma > 0 && strcmp(b, low)) {
+    /* A body of its own, a doping, the depth of the wells, the edges of a narrow channel or the current below the threshold */
+    VaId whole = 0;
+    if (level == 3 && !power && ((gamma > 0 && strcmp(b, low)) || (doping > 0 && (of(d, &c, "KAPPA", .2) > 0 || of(d, &c, "XJ", 0) > 0)) ||
+                                 of(d, &c, "DELTA", 0) != 0 || of(d, &c, "NFS", 0) > 0)) {
+        char why[160];
+        whole = va_keep(LEVEL3_TEXT, "level3.va", NULL, NULL, why, sizeof why);
+    }
+    if (whole) {
+        static const struct { const char *name; double usual; } same_name[] = {
+            {"VMAX", 0}, {"THETA", 0}, {"ETA", 0}, {"KAPPA", .2}, {"DELTA", 0}, {"XJ", 0}, {"NSUB", 0}, {"NFS", 0}};
+        const char *card = deck_text(d, "TYPE=%d LD=%s KP=%s VTO=%s GAMMA=%s PHI=%s TOX=%s UO=%s TNOM=%s", p ? -1 : 1,
+                                     dig(r, under_gate), dig(r, kp), dig(r, vto), dig(r, gamma), dig(r, phi), dig(r, tox),
+                                     dig(r, of(d, &c, mobility, 600)), dig(r, of(d, &c, "TNOM", d->nominal)));
+        for (size_t j = 0; j < sizeof same_name / sizeof *same_name; j++) {
+            double x = of(d, &c, same_name[j].name, same_name[j].usual);
+            if (x != same_name[j].usual) card = deck_text(d, "%s %s=%s", card, same_name[j].name, dig(r, x));
+        }
+        deck_put(d, "%s %s %s %s %s VA %s FROM %llx SET %llx W %s L %s M %s%s\n", own_part(d, 'N', r->name, "va"), top, g, low, b,
+                 LEVEL3_MODULE, whole, va_keep_settings(card), dig(r, w), dig(r, l), dig(r, many), held_at(r, &c));
+    }
+    if (!whole && gamma > 0 && strcmp(b, low)) {
         /* A body away from the source moves the threshold. A voltage in series with the gate does the same. Where the
-           body is above the source, the root goes on as a straight line to zero, or as a hyperbola in LEVEL 3. */
+           body is above the source, the root goes on as a straight line to zero. */
         const char *back = p ? deck_text(d, "V(%s)-max(V(%s),V(%s))", b, low, top)
                              : deck_text(d, "min(V(%s),V(%s))-V(%s)", low, top, b);
         gate = own_net(d, r->name, "b");
         source_formula(r, own_part(d, 'B', r->name, "body"), gate, g, false,
-                       level == 3 ? deck_text(d, "%s*(sqrt(%s+max(0,%s))+%s*(1/(1-min(0,%s)/%s)-2))", dig(r, p ? gamma : -gamma),
-                                              dig(r, phi), back, dig(r, sqrt(phi)), back, dig(r, 2 * phi)) :
-                       deck_text(d, "%s*(sqrt(%s+max(0,%s))+max(%s,min(0,%s)/%s)-%s)", dig(r, p ? gamma : -gamma), dig(r, phi),
-                                 back, dig(r, -sqrt(phi)), back, dig(r, 2 * sqrt(phi)), dig(r, sqrt(phi))));
+                       deck_text(d, "%s*(sqrt(%s+max(0,%s))+max(%s,min(0,%s)/%s)-%s)", dig(r, p ? gamma : -gamma), dig(r, wet),
+                                 back, dig(r, -sqrt(wet)), back, dig(r, 2 * sqrt(wet)), dig(r, sqrt(wet))));
     }
     double area, cgs = of(d, &c, "CGSO", 0) * w, cgd = of(d, &c, "CGDO", 0) * w, cgd0 = 0;
-    deck_put(d, "%s %s %s %s %s W %s L %s KP %s VTH %s LAMBDA %s TNOM %s", r->name, top, gate, low, p ? "PMOS" : "NMOS",
-             dig(r, w * many), dig(r, l), dig(r, kp), dig(r, vto), dig(r, level == 3 && !power ? 0 : of(d, &c, "LAMBDA", 0)),
-             dig(r, of(d, &c, "TNOM", d->nominal)));
     double theta = of(d, &c, "THETA", 0), leak = of(d, &c, "RDS", 0);
-    if (theta > 0) deck_put(d, " THETA %s", dig(r, theta));
-    if (level == 3 && !power) {
+    if (!whole) {
+        deck_put(d, "%s %s %s %s %s W %s L %s KP %s VTH %s LAMBDA %s TNOM %s", r->name, top, gate, low, p ? "PMOS" : "NMOS",
+                 dig(r, w * many), dig(r, l), dig(r, kp), dig(r, vto),
+                 dig(r, level == 3 && !power ? 0 : of(d, &c, "LAMBDA", 0)), dig(r, of(d, &c, "TNOM", d->nominal)));
+        if (theta > 0) deck_put(d, " THETA %s", dig(r, theta));
+        if (!power) deck_put(d, " VTOTC %s", dig(r, slope));
+    }
+    if (whole) of(d, &c, "LAMBDA", 0);
+    else if (level == 3 && !power) {
         double top = of(d, &c, "VMAX", 0), eta = of(d, &c, "ETA", 0), speed = of(d, &c, mobility, 600) * 1e-4;
         if (top > 0) deck_put(d, " VSATL %s", dig(r, l * top / speed));
         if (gamma > 0) deck_put(d, " FBODY %s", dig(r, gamma / (4 * sqrt(phi))));
         if (eta > 0 && tox > 0) deck_put(d, " SIGMA %s", dig(r, eta * 8.15e-22 / (3.9 * 8.854214871e-12 / tox * l * l * l)));
-        if (!(doping > 0)) of(d, &c, "KAPPA", 0);       /* it lengthens a region that has no size without a doping */
+        if (!(doping > 0)) { of(d, &c, "KAPPA", 0); of(d, &c, "XJ", 0); }     /* no doping, no size of what they change */
     } else if (!power) { of(d, &c, "VMAX", 0); of(d, &c, "ETA", 0); }
-    if (given(c.m->params, "VTO") || given(c.m->params, "VTH0")) of(d, &c, "TPG", 0);   /* only for a VTO left out */
+    if (said(&c, "VTO")) of(d, &c, "TPG", 0);   /* only for a VTO left out */
     if (power) {
         cgs = of(d, &c, "CGS", 0);
         cgd0 = of(d, &c, "CGDMAX", 0);
@@ -1960,19 +2564,20 @@ static void mosfet_line(const Row *r) {
         if (wide != 1 && wide > 0) deck_put(d, " MTRIODE %s", dig(r, wide));
     }
     double cgb = power ? 0 : of(d, &c, "CGBO", 0) * l;
-    bool apart = !power && strcmp(b, low) && (tox > 0 || cgb > 0);      /* its body gets a part of the gate's charge */
+    bool apart = whole || (!power && strcmp(b, low) && (tox > 0 || cgb > 0));   /* its body gets a part of the gate's charge */
     if (!apart) cgs += cgb;
-    if (apart) deck_put(d, " CGS 0 CGD 0");
+    if (whole) ;
+    else if (apart) deck_put(d, " CGS 0 CGD 0");
     else if (tox > 0 && !power)
-        deck_put(d, " TOX %s CGSO %s CGDO %s GAMMA %s PHI %s", dig(r, tox), dig(r, cgs / w), dig(r, cgd / w), dig(r, gamma), dig(r, phi));
+        deck_put(d, " TOX %s CGSO %s CGDO %s GAMMA %s PHI %s", dig(r, tox), dig(r, cgs / w), dig(r, cgd / w), dig(r, gamma), dig(r, wet));
     else deck_put(d, " CGS %s CGD %s", dig(r, cgs * many), dig(r, cgd * many));
-    if (gamma > 0 && !power && !(tox > 0) && !strcmp(b, low)) deck_put(d, " GAMMA %s PHI %s", dig(r, gamma), dig(r, phi));
+    if (!whole && gamma > 0 && !power && !(tox > 0) && !strcmp(b, low)) deck_put(d, " GAMMA %s PHI %s", dig(r, gamma), dig(r, wet));
     if (power && cgd0 > cgd) deck_put(d, " CGD0 %s ACGD %s", dig(r, cgd0 * many), dig(r, v));
-    deck_put(d, "%s\n", held_at(r, &c));
+    if (!whole) deck_put(d, "%s\n", held_at(r, &c));
     if (apart)
         deck_put(d, "%s %s %s %s %s %s W %s L %s M %s TOX %s VTO %s GAMMA %s PHI %s CGSO %s CGDO %s CGBO %s\n",
                  own_part(d, 'M', r->name, "gate"), top, g, low, b, p ? "GATEP" : "GATEN", dig(r, w), dig(r, l), dig(r, many),
-                 dig(r, tox > 0 ? tox : 1), dig(r, vto), dig(r, gamma), dig(r, phi), dig(r, cgs / w), dig(r, cgd / w), dig(r, cgb / l));
+                 dig(r, tox > 0 ? tox : 1), dig(r, vto + (p ? -slope : slope) * (d->celsius - tnom)), dig(r, gamma), dig(r, wet), dig(r, cgs / w), dig(r, cgd / w), dig(r, cgb / l));
     if (power) {
         /* One diode from source to drain, with a card of its own */
         const char *in = low;
@@ -2010,6 +2615,11 @@ static void jfet_line(const Row *r) {
         refuse(r, "a JFET with no model");
         return;
     }
+    if (d->to) {
+        CardUse use = keep_card(d, &c, CARD_J);
+        deck_put(d, "=%s%s\t%s%s%s\n", r->name, some_nets(r, 1, 3), use.name, size_word(r, times(r, 5)), use.more);
+        return;
+    }
     bool p = same(c.m->type, "PJF");
     double size = times(r, 5), vto = of(d, &c, "VTO", -2), beta = of(d, &c, "BETA", 1e-4) * size;
     double off = d->celsius - of(d, &c, "TNOM", d->nominal);
@@ -2042,11 +2652,13 @@ static void line_line(const Row *r) {
     if (!pair(r, 5, "Z0", &z0)) pair(r, 5, "ZO", &z0);
     if (!pair(r, 5, "TD", &td) && pair(r, 5, "F", &f) && f > 0) { pair(r, 5, "NL", &nl); td = nl / f; }
     if (!(z0 > 0) || !(td > 0)) { refuse(r, "whose impedance or delay is missing"); return; }
+    if (r->d->to) {
+        deck_put(r->d, "=%s%s\tZ0=%s TD=%s\n", r->name, some_nets(r, 1, 4), dig(r, z0), dig(r, td));
+        return;
+    }
     if (!ground(at_net(r, 2)) || !ground(at_net(r, 4))) { refuse(r, "a line whose shield is not grounded"); return; }
     deck_put(r->d, "%s %s %s %s %s\n", r->name, at_net(r, 1), at_net(r, 3), dig(r, z0), dig(r, td));
 }
-
-static void expand(Deck *d, const Env *e);
 
 /* The word after the name of the subcircuit that an X line uses */
 static int block_word(const char **w, int n) {
@@ -2054,6 +2666,94 @@ static int block_word(const char **w, int n) {
     while (end < n && !same(w[end], "params:") && !(end + 1 < n && !strcmp(w[end + 1], "="))) end++;
     return end;
 }
+
+/* N1 d g s b CARD W=1u, or with the module itself in place of a card. X, M, Q, D and J lines can use one, too.
+   False if there is no Verilog-A in this line. */
+static bool module_line(const Row *r, int kind) {
+    Deck *d = r->d;
+    const VaModule *m = NULL;
+    VaId in = 0;
+    Card c = {0};
+    int at = 2;
+    double v;
+    while (at + 1 < r->n && !(same(r->w[at], "VA") && (m = va_find(r->w[at + 1], &in)) != NULL)) at++;     /* our own way */
+    bool pairs = m != NULL;
+    if (!m) {
+        /* A net can have the name of a module or a card, so this starts from the end. Other lines can have an area there. */
+        int least = strchr("NX", kind) ? 2 : kind == 'D' ? 3 : 4;
+        for (at = block_word(r->w, r->n) - 1; at >= least; at--) {
+            if (find_model(r->e, r->w[at], &c)) {
+                if (!(m = va_find(c.m->type, &in))) return false;
+                break;
+            }
+            if (!strchr("NX", kind)) continue;
+            m = va_find(r->w[at], &in);
+            break;
+        }
+    }
+    if (!m) return false;
+    if (at - 1 > va_ports(m)) {
+        refuse(r, deck_text(d, "which connects %d nets to the %d pins of %s", at - 1, va_ports(m), va_name(m)));
+        return true;
+    }
+    if (d->to) {
+        if (d->to != SPICE_NGSPICE) {
+            refuse(r, deck_text(d, "whose model %s is in Verilog-A, which %s does not read", va_name(m), SIMULATOR[d->to]));
+            return true;
+        }
+        Writer w = {deck_new(d, 4096), 0, 4096, d};
+        if (!w.text) return true;
+        write_word(&w, deck_text(d, "%s(", va_name(m)));
+        for (Param *p = c.m ? c.m->params : NULL; p; p = p->next) {
+            if (given(c.m->params, p->name) != p) continue;
+            write_word(&w, deck_text(d, "%s%s=%s", w.text[w.size - 1] == '(' ? "" : " ", p->name,
+                                     worth(d, c.e, p->text, &v) ? digits(d, v) : p->text));
+        }
+        write_word(&w, ")");
+        if (c.m) c.m->kept = true;
+        const char *card = keep_text(d, c.m ? c.m->name : va_name(m), 'N', w.text);
+        deck_put(d, "=%s%s\t%s", kind == 'N' ? r->name : own_part(d, 'N', r->name, "va"), some_nets(r, 1, at - 1), card);
+        for (int k = pairs ? at + 2 : at + 1; k < r->n; k += 2) {
+            const char *name = r->w[k];
+            if (k + 1 < r->n && !strcmp(r->w[k + 1], "=")) k++;
+            else if (!pairs) { if (!same(name, "params:")) leave(d, "%s of %s", name, r->name); k--; continue; }
+            if (k + 1 < r->n) deck_put(d, " %s=%s", name, num(r, k + 1, &v) ? dig(r, v) : r->w[k + 1]);
+        }
+        deck_put(d, "\n");
+        leave(d, "the source of %s: compile %s with OpenVAF and load it with pre_osdi", va_name(m), va_source_name(in));
+        return true;
+    }
+    deck_put(d, "%s", kind == 'N' ? r->name : own_part(d, 'N', r->name, "va"));
+    for (int k = 1; k < at; k++) deck_put(d, " %s", at_net(r, k));
+    deck_put(d, " VA %s FROM %llx", va_name(m), in);
+    if (c.m) {
+        Writer w = {deck_new(d, 4096), 0, 4096, d};
+        if (!w.text) return true;
+        for (Param *p = c.m->params; p; p = p->next) {
+            if (given(c.m->params, p->name) != p || !va_has(m, p->name)) continue;      /* said twice, the first counts */
+            p->used = true;
+            write_word(&w, w.size ? " " : "");
+            write_word(&w, p->name);
+            write_word(&w, "=");
+            write_word(&w, worth(d, c.e, p->text, &v) ? digits(d, v) : p->text);
+        }
+        if (w.size) deck_put(d, " SET %llx", va_keep_settings(w.text));
+        tell(d, &c);
+    }
+    for (int k = pairs ? at + 2 : at + 1; k < r->n; k += 2) {
+        const char *name = r->w[k];
+        if (k + 1 < r->n && !strcmp(r->w[k + 1], "=")) k++;
+        else if (!pairs) { if (!same(name, "params:")) leave(d, "%s of %s", name, r->name); k--; continue; }
+        if (k + 1 >= r->n) break;
+        if (same(name, "FROM") || same(name, "SET")) continue;
+        if (same(name, "M") || va_has(m, name)) deck_put(d, " %s %s", name, num(r, k + 1, &v) ? dig(r, v) : r->w[k + 1]);
+        else leave(d, "%s of %s", name, r->name);
+    }
+    deck_put(d, "\n");
+    return true;
+}
+
+static void expand(Deck *d, const Env *e);
 
 static void block_line(const Row *r) {
     Deck *d = r->d;
@@ -2068,6 +2768,14 @@ static void block_line(const Row *r) {
     if (!def) {
         /* One of this program's own, as X1 a b c OPAMP. The reader says so if it is not. */
         double v;
+        if (d->to) {
+            leave(d, "subcircuit %s, which the file does not have", called);
+            deck_put(d, "=%s%s\t%s", r->name, some_nets(r, 1, end - 2), called);
+            for (int k = end; k + 2 < r->n; k++)
+                if (!strcmp(r->w[k + 1], "=")) deck_put(d, " %s=%s", r->w[k], num(r, k + 2, &v) ? dig(r, v) : r->w[k + 2]), k += 2;
+            deck_put(d, "\n");
+            return;
+        }
         deck_put(d, "%s", r->name);
         int nets = end - 2;
         for (int k = 2; k < end; k++) if (known_part(r->w[k], 'X') || (k > 2 && num(r, k, &v) && isalpha((unsigned char)r->w[k - 1][0]) &&
@@ -2137,10 +2845,14 @@ static void expand(Deck *d, const Env *e) {
             n = w ? words(d, l->text, w, DECK_TOKENS) : -1;
             if (n < 0) { leave(d, "%.20s..., a line with too much on it", l->text); continue; }
         }
+        /* Vendors leave a $ or a row of dashes between the subcircuits of a library. */
+        if (d->library && e->def == &d->root && l->text[0] != '.' && (n < 3 || !isalpha((unsigned char)l->text[0]))) { d->parts--; continue; }
+        if (!n) { leave(d, "%.20s, a line that names no part", l->text); continue; }
         Row r = {d, e, l->text, w, n, part(d, e, w[0])};
         int kind = toupper((unsigned char)w[0][0]);
         if (kind == '.') { d->parts--; start_line(&r); continue; }
         if (n < (kind == 'B' || kind == 'V' || kind == 'I' || kind == 'X' ? 3 : 4)) { refuse(&r, "a line that is cut short"); continue; }
+        if (strchr("NXMQDJ", kind) && module_line(&r, kind)) continue;
         switch (kind) {
             case 'R': resistor_line(&r); break;
             case 'C': case 'L': storage_line(&r); break;
@@ -2155,6 +2867,7 @@ static void expand(Deck *d, const Env *e) {
             case 'J': jfet_line(&r); break;
             case 'T': line_line(&r); break;
             case 'X': block_line(&r); break;
+            case 'N': refuse(&r, "whose model is not in any Verilog-A file read with .hdl"); break;
             default: refuse(&r, "a kind of part not built here"); break;
         }
     }
@@ -2168,7 +2881,7 @@ static bool is_part(Deck *d, const Env *e, const char *line) {
     const char *w[96];
     int n = words(d, line, w, 96), kind = toupper((unsigned char)line[0]);
     double v;
-    if (n < 3 || !strchr("RCLKVIEGFHBDQMJSWTX", kind)) return false;
+    if (n < 3 || !strchr("RCLKVIEGFHBDQMJSWTXN", kind)) return false;
     if (strchr("RCL", kind)) return n > 3 && (worth(d, e, w[3], &v) || strchr(line, '='));
     if (strchr("VI", kind)) {
         static const char *start[] = {"DC", "AC", "SIN", "SINE", "PULSE", "PWL", "EXP", "SFFM", "TRI"};
@@ -2185,11 +2898,29 @@ static bool is_part(Deck *d, const Env *e, const char *line) {
 }
 
 /* Whether anything in the text is SPICE's and not part of the plain form */
+/* Two K lines about the same winding are three windings or more. */
+static bool shared_winding(const char *text) {
+    char seen[64][MAX_LABEL_LEN];
+    int count = 0;
+    for (const char *s = text; *s; s += strcspn(s, "\n"), s += *s == '\n') {
+        while (*s == ' ' || *s == '\t') s++;
+        if (*s != 'K' && *s != 'k') continue;
+        char word[3][MAX_LABEL_LEN] = {""};
+        if (sscanf(s, "%31s %31s %31s", word[0], word[1], word[2]) != 3) continue;
+        for (int j = 1; j < 3; j++) {
+            for (int k = 0; k < count; k++) if (same(seen[k], word[j])) return true;
+        }
+        for (int j = 1; j < 3 && count < 64; j++) strcpy(seen[count++], word[j]);
+    }
+    return false;
+}
+
 static bool translate(const char *text) {
     static const char *plain[] = {".option", ".scope", ".end", ".title"};
     for (const char *s = text; *s; s += strcspn(s, "\n"), s += *s == '\n') {
         while (*s == ' ' || *s == '\t' || *s == '\r') s++;
         size_t n = strcspn(s, "\n;");
+        while (n && isspace((unsigned char)s[n - 1])) n--;
         if (*s == '*' || *s == '#' || !n) continue;
         if (*s == '+' || memchr(s, '{', n)) return true;
         if (*s == '.') {
@@ -2201,6 +2932,10 @@ static bool translate(const char *text) {
         for (size_t k = 1; k < n; k++) blanks += isspace((unsigned char)s[k]) && !isspace((unsigned char)s[k - 1]);
         if (strchr("FHJSWfhjsw", *s) && isdigit((unsigned char)s[1]) && blanks >= 4) return true;
         if ((*s == 'B' || *s == 'b') && blanks >= 2 && memchr(s, '=', n)) return true;
+        if ((*s == 'K' || *s == 'k') && blanks > 3) return true;
+        const char *close = memchr(s, ')', n);          /* V1 a 0 PWL(0 0 1u 1) r=0 */
+        for (const char *k = close; k && k + 3 < s + n; k++)
+            if (isspace((unsigned char)*k) && (!_strnicmp(k + 1, "r=", 2) || !_strnicmp(k + 1, "td=", 3))) return true;
         for (size_t k = 1; k + 5 <= n && strchr("CDLMQRScdlmqrs", *s); k++) {       /* D1 a 0 Dbreak */
             size_t end = k + 5 + (k + 5 < n && strchr("NPnp", s[k + 5]));
             if (!_strnicmp(s + k, "break", 5) && isspace((unsigned char)s[k - 2 + (k == 1)]) &&
@@ -2214,12 +2949,13 @@ static bool translate(const char *text) {
                 if (!_strnicmp(way, form[k], strlen(form[k])) && !isalnum((unsigned char)way[strlen(form[k])])) return true;
         }
     }
-    return false;
+    return shared_winding(text);
 }
 
-static Deck *deck_open(const char *text, const char *folder) {
+static Deck *deck_open(const char *text, const char *folder, SpiceKind to) {
     Deck *d = calloc(1, sizeof *d);
     if (!d) return NULL;
+    d->to = to;
     d->celsius = d->nominal = 27;
     Def *at = &d->root;
     break_outs(d);
@@ -2228,18 +2964,92 @@ static Deck *deck_open(const char *text, const char *folder) {
     return d;
 }
 
+/* Where the formula of a line of the plain form begins, or NULL */
+static const char *formula_of(const char *line, const char *end) {
+    for (const char *s = line; s < end; s++) {
+        if (*s != '=') continue;
+        return (s - line > 5 && !strncmp(s - 5, "VOLTS", 5)) || (s - line > 4 && !strncmp(s - 4, "AMPS", 4)) ? s + 1 : NULL;
+    }
+    return NULL;
+}
+
+/* The part whose current is read at `s`, or NULL */
+static const char *current_at(Deck *d, const char *s) {
+    if (toupper((unsigned char)*s) != 'I' || s[1] != '(' || isalnum((unsigned char)s[-1]) || s[-1] == '_' || s[-1] == '.') return NULL;
+    size_t n = strcspn(s + 2, "),\n");
+    return s[2 + n] == ')' ? deck_copy(d, s + 2, n) : NULL;
+}
+
+/* A formula can read the current of a voltage source or a coil and of nothing else, but files ask for that of a
+   resistor or a diode as well. Such a part gets a source of 0 V in series with its first pin. */
+static void read_currents(Deck *d) {
+    bool asked = false;
+    if (d->to || d->failed || !d->out_size) return;
+    const char *text = deck_copy(d, d->out, d->out_size), *end;
+    for (const char *line = text; *line; line = end + (*end == '\n')) {
+        end = line + strcspn(line, "\n");
+        const char *s = formula_of(line, end), *name;
+        for (; s && s < end; s++) {
+            if (!(name = current_at(d, s))) continue;
+            asked = true;
+            if (!strchr("VLvl", *name) && !given(d->stands, name)) stand_in(d, name, "");
+        }
+    }
+    if (!asked || !d->stands) return;
+    d->out_size = 0;
+    for (const char *line = text; *line; line = end + (*end == '\n')) {
+        end = line + strcspn(line, "\n");
+        const char *name = deck_copy(d, line, strcspn(line, " \n")), *at = line, *f = formula_of(line, end);
+        Param *p = given(d->stands, name);
+        if (!p && *name == 'X') p = given(d->stands, name + 1);         /* a switch, S1, is called XS1 */
+        if (p && !*p->text) {
+            const char *net_at = line + strlen(name) + 1, *in = own_net(d, p->name, "amps");
+            size_t n = strcspn(net_at, " \n");
+            if (f && f[-2] == 'S' && f[-3] == 'T') p->text = p->name;   /* VOLTS=, which has a current of its own */
+            else {
+                p->text = own_part(d, 'V', p->name, "amps");
+                deck_put(d, "%s %.*s %s 0\n%s %s", p->text, (int)n, net_at, in, name, in);
+                at = net_at + n;
+            }
+        }
+        deck_add(d, at, (size_t)(end - at));
+        deck_add(d, "\n", 1);
+    }
+    text = deck_copy(d, d->out, d->out_size);
+    d->out_size = 0;
+    for (const char *line = text; *line; line = end + (*end == '\n')) {
+        end = line + strcspn(line, "\n");
+        const char *f = formula_of(line, end), *from = line, *name;
+        size_t start = d->out_size;
+        for (const char *s = f; s && s < end; s++) {
+            Param *p = (name = current_at(d, s)) ? given(d->stands, name) : NULL;
+            if (!p || !*p->text) continue;
+            deck_add(d, from, (size_t)(s + 2 - from));
+            deck_add(d, p->text, strlen(p->text));
+            s = from = s + 2 + strlen(name);
+        }
+        if (from != line && d->out_size - start + (size_t)(end - from) - (size_t)(f - line) >= FORMULA_TEXT)
+            leave(d, "%.*s, whose formula is too long", (int)strcspn(line, " "), line);
+        deck_add(d, from, (size_t)(end - from));
+        deck_add(d, "\n", 1);
+    }
+}
+
 /* Hands over what was written, and says what was not. */
 static char *deck_take(Deck *d, SpiceDeck *deck) {
+    read_currents(d);
+    d->stands = NULL;
     deck_put(d, "\n");
     memset(deck, 0, sizeof *deck);
     deck->celsius = d->celsius;
     deck->span = d->span;
-    size_t n = 0;
-    for (int k = 0; k < d->lefts && n + 8 < sizeof deck->left_out; k++) {
-        size_t room = sizeof deck->left_out - n;
-        if (strlen(d->left[k]) + 8 > room) { snprintf(deck->left_out + n, room, "; ..."); break; }
-        n += (size_t)snprintf(deck->left_out + n, room, "%s%s", k ? "; " : "", d->left[k]);
-    }
+    size_t n = 0, size = 1;
+    for (int k = 0; k < d->lefts; k++) size += strlen(d->left[k]) + 1;
+    deck->left_out = d->lefts ? malloc(size) : NULL;
+    if (deck->left_out) {
+        deck->lefts = d->lefts;
+        for (int k = 0; k < d->lefts; k++) n += (size_t)snprintf(deck->left_out + n, size - n, "%s%s", k ? "\n" : "", d->left[k]);
+    } else if (d->lefts) d->failed = true;
     char *out = d->out;
     if (d->failed) { free(out); out = NULL; }
     d->out = NULL;
@@ -2249,13 +3059,36 @@ static char *deck_take(Deck *d, SpiceDeck *deck) {
 
 static void deck_close(Deck *d) {
     free(d->out);
+    free((void *)d->left);
     for (Chunk *c = d->chunks; c; ) { Chunk *next = c->next; free(c); c = next; }
     free(d);
 }
 
+void spice_deck_done(SpiceDeck *deck) {
+    free(deck->left_out);
+    deck->left_out = NULL;
+    deck->lefts = 0;
+}
+
+void spice_deck_left(const SpiceDeck *deck, char *out, size_t size) {
+    if (!out || !size) return;
+    out[0] = 0;
+    size_t used = 0;
+    const char *at = deck->left_out;
+    for (int k = 0; at && k < deck->lefts; k++) {
+        size_t n = strcspn(at, "\n"), after = k + 1 < deck->lefts ? sizeof "; and 1000000 more" : 1;
+        if (used + 2 + n + after > size) {
+            snprintf(out + used, size - used, "%s%d more", k ? "; and " : "", deck->lefts - k);
+            return;
+        }
+        used += (size_t)snprintf(out + used, size - used, "%s%.*s", k ? "; " : "", (int)n, at);
+        at += n + (at[n] == '\n');
+    }
+}
+
 char *spice_deck_read(const char *text, const char *folder, SpiceDeck *deck) {
     memset(deck, 0, sizeof *deck);
-    Deck *d = text && translate(text) ? deck_open(text, folder) : NULL;
+    Deck *d = text && translate(text) ? deck_open(text, folder, SPICE_HERE) : NULL;
     if (!d) return NULL;
     Env top = {.def = &d->root, .params = d->root.params, .path = ""};
     if (d->maybe_title && !is_part(d, &top, d->maybe_title)) d->title = d->maybe_title;
@@ -2290,9 +3123,9 @@ static void mark_used(Deck *d, const Def *in, const Def *outer) {
     for (const Def *s = in->subs; s; s = s->next) mark_used(d, s, outer);
 }
 
-SpiceFile *spice_file_open(const char *text, const char *folder) {
+static SpiceFile *file_open(const char *text, const char *folder, SpiceKind to) {
     SpiceFile *f = calloc(1, sizeof *f);
-    if (!f || !(f->deck = deck_open(text, folder))) { free(f); return NULL; }
+    if (!f || !(f->deck = deck_open(text, folder, to))) { free(f); return NULL; }
     Deck *d = f->deck;
     for (const Def *s = d->root.subs; s; s = s->next) f->blocks++;
     f->block = calloc((size_t)f->blocks + 1, sizeof *f->block);
@@ -2302,6 +3135,8 @@ SpiceFile *spice_file_open(const char *text, const char *folder) {
     f->lefts = d->lefts;
     return f;
 }
+
+SpiceFile *spice_file_open(const char *text, const char *folder) { return file_open(text, folder, SPICE_HERE); }
 
 void spice_file_close(SpiceFile *f) {
     if (!f) return;
@@ -2321,10 +3156,24 @@ static bool mentions(const Def *def, const char *name) {
    ground's. */
 static const char *pin_net(Deck *d, const Def *def, int k) {
     const char *name = def->port[k];
-    if (!strcmp(name, "0") || (!ground(name) && strlen(name) < NET_NAME_MAX)) return name;
+    size_t room = d->to ? FORMULA_NAME : NET_NAME_MAX;
+    if (!strcmp(name, "0") || (!ground(name) && strlen(name) < room)) return name;
     name = deck_text(d, "pin%d", k + 1);
     while (*name && mentions(def, name) && strlen(name) + 1 < NET_NAME_MAX) name = deck_text(d, "%s_", name);
     return name;
+}
+
+int spice_file_beside(SpiceFile *f) {
+    Deck *d = f->deck;
+    Env top = {.def = &d->root, .params = d->root.params, .path = ""};
+    const char *w[96];
+    int count = 0;
+    for (const Line *l = d->root.first; l; l = l->next) {
+        if (!isalpha((unsigned char)l->text[0]) || (l->text == d->maybe_title && !is_part(d, &top, l->text))) continue;
+        int n = words(d, l->text, w, 96);
+        count += n < 0 || n > 2;
+    }
+    return count;
 }
 
 bool spice_file_block(SpiceFile *f, int k, SpiceBlock *b) {
@@ -2359,10 +3208,26 @@ char *spice_file_inside(SpiceFile *f, int k, SpiceDeck *deck) {
         in.ports = p;
     }
     for (const Param *p = def->params; p; p = p->next) add_param(d, &in.params, NULL, p->name, p->text);
+    for (const Param *p = d->sets; p; p = p->next) if (given(def->params, p->name)) add_param(d, &in.params, NULL, p->name, p->text);
     d->lefts = f->lefts;                /* what the file as a whole lacks, and not what the last block did */
     d->parts = 0;
     d->out_size = 0;
+    Kept *kept = d->kept;
+    if (d->to) {
+        d->kept = NULL;                 /* the cards of a subcircuit are its own */
+        deck_put(d, "=.subckt %s", def->name);
+        for (int i = 0; i < def->ports; i++) deck_put(d, " %s", pin_net(d, def, i));
+        deck_put(d, "\n");
+        const char *fixed = "";
+        double v;
+        int lefts = d->lefts;
+        for (const Param *p = def->params; p; p = p->next)
+            if (param(d, &in, p->name, &v)) fixed = deck_text(d, "%s %s=%s", fixed, p->name, digits(d, v));
+        d->lefts = lefts;               /* one that has no value matters only where it is used */
+        if (*fixed) deck_put(d, "=*\t* Written for%s\n", fixed);
+    }
     expand(d, &in);
+    d->kept = kept;
     char *out = deck_take(d, deck);
     /* What it took to write this one out is of no use to the next. */
     while (d->chunks != before) { Chunk *next = d->chunks->next; free(d->chunks); d->chunks = next; }
@@ -2370,4 +3235,127 @@ char *spice_file_inside(SpiceFile *f, int k, SpiceDeck *deck) {
     d->shortened = shortened;
     d->lefts = f->lefts;
     return out;
+}
+
+SpiceFile *spice_file_open_for(const char *text, const char *folder, SpiceKind to, const char *sets) {
+    SpiceFile *f = file_open(text, folder, to);
+    if (!f || !sets) return f;
+    Deck *d = f->deck;
+    Param *last = NULL;
+    read_params(d, sets, &d->sets, &last, NULL);
+    for (const Param *p = d->sets; p; p = p->next) {
+        bool known = given(d->root.params, p->name) != NULL;
+        if (known) add_param(d, &d->root.params, NULL, p->name, p->text);
+        for (int k = 0; k < f->blocks; k++) known = known || given(f->block[k]->params, p->name);
+        if (!known) leave(d, "the setting %s: no parameter of the file has that name", p->name);
+    }
+    f->lefts = d->lefts;
+    return f;
+}
+
+/* .dc NAME FROM TO STEP, for two of them at most, or NAME LIST and values, with LIN, DEC or OCT before the name.
+   NULL if the new file has nothing that can be swept like that: its parameters are numbers. */
+static const char *sweep_line(Deck *d, const Env *e, const char **w, int n) {
+    Writer out = {deck_new(d, 256), 0, 256, d};
+    bool list = false;
+    int due = 0;                            /* numbers still to come */
+    double v;
+    if (!out.text) return NULL;
+    for (int k = 1; k < n; k++) {
+        bool number = due > 0 && worth(d, e, w[k], &v);
+        bool way = !number && (same(w[k], "dec") || same(w[k], "oct") || same(w[k], "list"));
+        if (!number && same(w[k], "lin")) continue;
+        if (way && d->to == SPICE_NGSPICE) return NULL;
+        if (way && same(w[k], "list")) { list = true; due = n; }
+        else if (number) due--;
+        else if (!way) {
+            const char *line = deck_text(d, "\n=%s ", w[k]);
+            size_t size = strlen(line);
+            bool there = same(w[k], "temp");
+            if (due > 0 && !list) return NULL;
+            for (const char *s = strchr("VvIi", *w[k]) ? d->out : NULL; s && !there; s = strchr(s + 1, '\n'))
+                there = !_strnicmp(s, line, size) || (s == d->out && !_strnicmp(s, line + 1, size - 1));
+            if (!there) return NULL;
+            list = false;
+            due = 3;
+        }
+        write_word(&out, " ");
+        write_word(&out, number ? digits(d, v) : w[k]);
+    }
+    return out.size && (list || due == 0) ? out.text : NULL;
+}
+
+/* A line that asks for an analysis, with its numbers worked out */
+static void ask_line(Deck *d, const Env *e, const char *text) {
+    const char *w[64];
+    int n = words(d, text, w, 64), numbers = 0;
+    double v, first[2] = {0};
+    bool tran = n > 0 && same(w[0], ".tran");
+    if (n < 1) return;
+    for (int k = 1; tran && k < n; k++) if (numbers < 2 && worth(d, e, w[k], &v)) first[numbers++] = v;
+    if (tran && !numbers) { leave(d, "%s, which names no time", text); return; }
+    if (same(w[0], ".dc")) {
+        const char *sweep = sweep_line(d, e, w, n);
+        if (sweep) deck_put(d, "=.\t%s%s\n", w[0], sweep);
+        else leave(d, "%s, which only a source or the temperature can do in the new file", text);
+        return;
+    }
+    double span = first[numbers > 1];
+    deck_put(d, "=.\t%s", w[0]);
+    if (tran) deck_put(d, " %s %s", digits(d, numbers > 1 && first[0] > 0 ? first[0] : span / 1000), digits(d, span));
+    for (int k = 1, seen = 0; k < n; k++) {
+        bool number = worth(d, e, w[k], &v);
+        if (tran && number && seen++ < 2) continue;
+        if (tran && !number && !same(w[k], "uic")) { if (!same(w[k], "startup")) leave(d, "%s on its .tran line", w[k]); continue; }
+        deck_put(d, " %s", number ? digits(d, v) : w[k]);
+    }
+    deck_put(d, "\n");
+}
+
+char *spice_file_main(SpiceFile *f, SpiceDeck *deck, int *parts) {
+    Deck *d = f->deck;
+    Env top = {.def = &d->root, .params = d->root.params, .path = ""};
+    if (d->maybe_title && !is_part(d, &top, d->maybe_title)) d->title = d->maybe_title;
+    d->lefts = f->lefts;
+    d->out_size = 0;
+    d->parts = 0;
+    if (d->celsius != 27) deck_put(d, "=.\t.temp %s\n", digits(d, d->celsius));
+    if (d->nominal != 27) deck_put(d, "=.\t.options tnom=%s\n", digits(d, d->nominal));
+    d->library = d->root.subs != NULL;
+    for (const Line *l = d->root.first; l && d->library; l = l->next) d->library = !is_part(d, &top, l->text);
+    expand(d, &top);
+    *parts = d->parts;
+    for (const Line *l = d->asks; l; l = l->next) ask_line(d, &top, l->text);
+    if (d->looks) deck_put(d, ".look");
+    for (int k = 0; k < d->looks; k++) deck_put(d, " %s", net(d, &top, d->look[k]));
+    if (d->looks) deck_put(d, "\n");
+    return deck_take(d, deck);
+}
+
+char *spice_file_cards(SpiceFile *f, SpiceDeck *deck) {
+    static const struct { const char *type; int kind; } made[] = {
+        {"D", CARD_D}, {"NPN", CARD_Q}, {"PNP", CARD_Q}, {"LPNP", CARD_Q}, {"NJF", CARD_J}, {"PJF", CARD_J}, {"NMOS", CARD_M1},
+        {"PMOS", CARD_M1}, {"VDMOS", CARD_V},
+    };
+    Deck *d = f->deck;
+    Env top = {.def = &d->root, .params = d->root.params, .path = ""};
+    d->lefts = f->lefts;
+    d->out_size = 0;
+    int n = 0;
+    for (const Model *m = d->root.models; m; m = m->next) n++;
+    Model **list = deck_new(d, (size_t)(n + 1) * sizeof *list);
+    if (!list) return NULL;
+    int at = n;
+    for (Model *m = d->root.models; m; m = m->next) list[--at] = m;         /* back in the order of the file */
+    for (int k = 0; k < n; k++) {
+        Card c;
+        if (list[k]->kept || !find_model(&top, list[k]->name, &c) || c.m->kept) continue;
+        int kind = CARD_OTHER;
+        for (size_t j = 0; j < sizeof made / sizeof *made; j++) if (same(made[j].type, c.m->type)) kind = made[j].kind;
+        if (c.m->told) continue;        /* a resistor's or a switch's, which has gone into the parts */
+        if (kind == CARD_OTHER || (kind == CARD_V && d->to == SPICE_PSPICE))
+            leave(d, "model %s, of a kind (%s) that is not written out for %s", c.m->name, c.m->type, SIMULATOR[d->to]);
+        else keep_card(d, &c, kind);
+    }
+    return deck_take(d, deck);
 }

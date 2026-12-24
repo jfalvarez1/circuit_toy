@@ -17,6 +17,7 @@
 #endif
 
 #include "app.h"
+#include "va_part.h"
 #include "spice.h"
 #include "blocks.h"
 #include "netlist.h"
@@ -49,6 +50,7 @@ static Component *app_find_mcu(App *app) {
 #include "label.h"   /* label_wrap: framing has to measure text the way it is drawn */
 #include "settings.h"
 #include "file_io.h"
+#include "spice_out.h"
 #include "circuits.h"
 #include "analysis.h"
 /* Last, because it redefines the two SDL colour calls everything draws through. */
@@ -199,6 +201,10 @@ bool app_init(App *app) {
     return true;
 }
 
+static bool is_model(const char *path);
+static bool pick_new_file(char *out, size_t out_size, int *kind, const char *title, const char *filter);
+static bool open_model(App *app, const char *path);
+
 void app_shutdown(App *app) {
     /* Scripted layout and density checks must not persist their window size. */
     if (!app->cli_exit && !app->cli_shot_path[0] && !app->cli_record_dir[0] && !app->cli_state_path[0])
@@ -232,6 +238,7 @@ void app_shutdown(App *app) {
         circuit_free(app->circuit);
         app->circuit = NULL;
     }
+    va_forget();
 
     if (app->render) {
         render_free(app->render);
@@ -438,10 +445,12 @@ void app_handle_events(App *app) {
             case UI_ACTION_IMPORT_SPICE: {
                 char picked[512];
                 if (!app_pick_file(picked, sizeof picked, "Import a SPICE model",
-                                   "SPICE netlists (*.cir;*.sp;*.lib;*.mod;*.txt)\0*.cir;*.sp;*.lib;*.mod;*.txt\0All files (*.*)\0*.*\0")) {
+                                   "SPICE and Verilog-A models (*.cir;*.sp;*.lib;*.mod;*.txt;*.va)\0*.cir;*.sp;*.lib;*.mod;*.txt;*.va\0"
+                                   "All files (*.*)\0*.*\0")) {
                     ui_set_status(&app->ui, "Import cancelled");
                     break;
                 }
+                if (is_model(picked)) { open_model(app, picked); break; }
                 char msg[256] = "";
                 int n = spice_import_file(picked, msg, sizeof msg);
                 if (n > 0) {
@@ -452,6 +461,32 @@ void app_handle_events(App *app) {
                     snprintf(fail, sizeof fail, "Nothing imported%s%s", msg[0] ? ": " : "", msg);
                     ui_set_status(&app->ui, fail);
                 }
+                break;
+            }
+            case UI_ACTION_CONVERT: {
+                char from[512], to[512], why[600];
+                int kind = SPICE_NGSPICE;
+                if (!app_pick_file(from, sizeof from, "Convert a SPICE file",
+                                   "SPICE files (*.cir;*.sp;*.spi;*.net;*.lib;*.mod;*.txt)\0*.cir;*.sp;*.spi;*.net;*.lib;*.mod;*.txt\0"
+                                   "All files (*.*)\0*.*\0")) {
+                    ui_set_status(&app->ui, "Nothing converted");
+                    break;
+                }
+                const char *dot = strrchr(from, '.');
+                if (!dot || strpbrk(dot, "/\\")) dot = from + strlen(from);
+                snprintf(to, sizeof to, "%.*s-converted%s", (int)(dot - from), from, dot);
+                if (!pick_new_file(to, sizeof to, &kind, "Save as type picks the simulator",
+                                   "For ngspice\0*.*\0For LTspice\0*.*\0For PSpice\0*.*\0")) {
+                    ui_set_status(&app->ui, "Nothing converted");
+                    break;
+                }
+                SpiceDeck left;
+                int code = spice_convert_file(from, to, (SpiceKind)kind, NULL, &left, why, sizeof why);
+                if (code == 0) snprintf(why, sizeof why, "Wrote %s", to);
+                if (code == 3) snprintf(why, sizeof why, "Left out %d thing%s, listed at the top of the new file. Wrote %s",
+                                        left.lefts, left.lefts == 1 ? "" : "s", to);
+                ui_set_status(&app->ui, why);
+                spice_deck_done(&left);
                 break;
             }
             case UI_ACTION_EXPORT_SVG:
@@ -1120,7 +1155,7 @@ void app_handle_events(App *app) {
                         ui_set_status(&app->ui, "Property updated (Ctrl+Z to undo)");
                     } else {
                         char msg[160];
-                        snprintf(msg, sizeof msg, "%s%s", app->input.refused[0] ? "Formula not changed: " : "Invalid value",
+                        snprintf(msg, sizeof msg, "%s%s", app->input.refused[0] ? "Not changed: " : "Invalid value",
                                  app->input.refused);
                         ui_set_status(&app->ui, msg);
                     }
@@ -1884,6 +1919,10 @@ void app_handle_events(App *app) {
                                 else if (offset == 3) snprintf(current_value, sizeof(current_value), "%d", sweep->num_steps);
                             }
                         }
+                        else if (prop_type == PROP_VA_SETTINGS && c->type == COMP_VA)
+                            snprintf(current_value, sizeof current_value, "%s", c->props.va.given);
+                        else if (prop_type == PROP_VA_MANY && c->type == COMP_VA)
+                            snprintf(current_value, sizeof current_value, "%.6g", c->props.va.many);
                         else if (prop_type == PROP_FORMULA) {
                             if (c->type == COMP_EXPR_SOURCE || c->type == COMP_EXPR_CURRENT)
                                 component_formula(c, current_value);
@@ -2459,6 +2498,7 @@ static void fit_components(App *app, int first, float max_zoom) {
             w = (float)widest * CANVAS_TEXT_PX * fs;
             h = (float)nl * (CANVAS_TEXT_PX * fs + 2);
         }
+        if (c->type == COMP_VA) { w = 140; h = 20.0f * ((c->num_terminals + 1) / 2) + 60; }
         float x0 = (c->type == COMP_TEXT) ? c->x : c->x - w / 2;
         float y0 = (c->type == COMP_TEXT) ? c->y : c->y - h / 2;
         if (x0 < minx) minx = x0; if (y0 < miny) miny = y0;
@@ -2480,6 +2520,27 @@ void app_zoom_to_fit(App *app) {
     fit_components(app, 0, 2.0f);
     char msg[64]; snprintf(msg, sizeof msg, "Zoom to fit: %.0f %%", app->render->zoom * 100.0f);
     ui_set_status(&app->ui, msg);
+}
+
+/* The Save dialog. `out` holds the name it suggests, and `kind` gets the number of the type that was picked, from 1. */
+static bool pick_new_file(char *out, size_t out_size, int *kind, const char *title, const char *filter) {
+#ifdef _WIN32
+    OPENFILENAMEA ofn;
+    memset(&ofn, 0, sizeof ofn);
+    ofn.lStructSize = sizeof ofn;
+    ofn.lpstrFilter = filter;
+    ofn.nFilterIndex = (DWORD)*kind;
+    ofn.lpstrFile = out;
+    ofn.nMaxFile = (DWORD)out_size;
+    ofn.lpstrTitle = title;
+    ofn.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_EXPLORER;
+    if (!GetSaveFileNameA(&ofn)) return false;
+    *kind = (int)ofn.nFilterIndex;
+    return true;
+#else
+    (void)out; (void)out_size; (void)kind; (void)title; (void)filter;
+    return false;
+#endif
 }
 
 /* The Open dialog. Everything else in this program draws its own UI, but a file picker that is
@@ -3354,6 +3415,42 @@ static bool is_netlist(const char *path) {
     return false;
 }
 
+static bool is_model(const char *path) {
+    const char *dot = strrchr(path, '.');
+    return dot && (!_stricmp(dot, ".va") || !_stricmp(dot, ".vams"));
+}
+
+/* Put one part on the sheet for each module of a Verilog-A file, next to what is there already. */
+static bool open_model(App *app, const char *path) {
+    char why[256];
+    VaId source = va_keep_file(path, why, sizeof why);
+    int first = app->circuit->num_components, n = 0;
+    const VaModule *m;
+    float x = 0, y = 0;
+    for (int i = 0; i < first; i++) {
+        const Component *c = app->circuit->components[i];
+        x = i ? fmaxf(x, c->x + 240) : c->x + 240;
+        y = i ? fminf(y, c->y) : c->y;
+    }
+    for (; source && (m = va_kept_at(source, n)) != NULL; n++) {
+        Component *part = component_create(COMP_VA, floorf(x / 20) * 20 + 160.0f * n, floorf(y / 20) * 20);
+        if (!part) break;
+        va_become(part, source, m, va_ports(m));
+        if (circuit_add_component(app->circuit, part) < 0) { component_free(part); break; }
+        circuit_push_undo(app->circuit, UNDO_ADD_COMPONENT, part->id, NULL, 0, 0);
+    }
+    if (!source || !n) {
+        ui_set_status(&app->ui, source ? "There is no module in this file" : why);
+        return false;
+    }
+    app->circuit->modified = app->circuit->topology_dirty = true;
+    app_reset_simulation(app);
+    fit_components(app, 0, 1.0f);
+    snprintf(why, sizeof why, "Placed %s%s. Its settings are in the panel", va_name(va_kept_at(source, 0)), n > 1 ? " and more" : "");
+    ui_set_status(&app->ui, why);
+    return true;
+}
+
 static bool open_netlist(App *app, const char *path) {
     /* Built off the sheet first, so a file with no circuit in it costs nothing. */
     char said[200] = "";
@@ -3378,6 +3475,7 @@ static bool open_netlist(App *app, const char *path) {
 
 bool app_open_file(App *app, const char *path) {
     if (is_netlist(path)) return open_netlist(app, path);
+    if (is_model(path)) return open_model(app, path);
     FILE *f = fopen(path, "rb");
     if (!f) {
         char why[256];
@@ -3414,8 +3512,8 @@ bool app_open_file(App *app, const char *path) {
 void app_load_circuit(App *app) {
     char picked[512];
     bool asked = app_pick_file(picked, sizeof picked, "Open circuit",
-                               "Circuits and SPICE netlists (*.json;*.ckt;*.cir;*.sp;*.spi;*.net)\0"
-                               "*.json;*.ckt;*.cir;*.sp;*.spi;*.net\0All files (*.*)\0*.*\0");
+                               "Circuits, SPICE netlists, Verilog-A (*.json;*.ckt;*.cir;*.sp;*.spi;*.net;*.va)\0"
+                               "*.json;*.ckt;*.cir;*.sp;*.spi;*.net;*.va\0All files (*.*)\0*.*\0");
 #ifdef _WIN32
     if (!asked) { ui_set_status(&app->ui, "Nothing opened"); return; }
 #endif

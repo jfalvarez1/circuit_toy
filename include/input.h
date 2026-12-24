@@ -250,6 +250,8 @@ typedef enum {
     PROP_VARACTOR_VJ,             // Built-in potential
     PROP_VARACTOR_M,              // Junction grading coefficient
     PROP_FORMULA,                 // Text of a formula source
+    PROP_VA_SETTINGS,             // NAME=VALUE ... of a Verilog-A part
+    PROP_VA_MANY,                 // How many of it stand side by side
     PROP_TYPE_COUNT               /* so an audit can walk every property's action code */
 } PropertyType;
 

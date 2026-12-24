@@ -35,11 +35,13 @@
 #include "circuits.h"
 #include "blocks.h"
 #include "spice.h"
+#include "spice_out.h"
 #include "netlist.h"
 #include "sketch.h"
 #include "simulation.h"
 #include "analysis.h"
 #include "file_io.h"
+#include "va_part.h"
 #include "label.h"   /* render_component_value_label: the audit measures the text that is drawn */
 
 /* Defined by the UI layer in the real app; the engine only reads it. */
@@ -11855,6 +11857,33 @@ static int spice_test(void) {
     printf("%s a block with too many parts: %d came in, %s\n", right ? " OK " : "FAIL", came, msg);
     g_subcircuit_library.count = 0; g_subcircuit_library.next_id = 0;
 
+    /* 70 things that no part here can do. A long message names them all, a short one says how many it leaves. */
+    char *odd = malloc(65536), *said = malloc(65536);
+    size = (size_t)snprintf(odd, 65536, ".subckt odd a b\nR1 a b 1k\n");
+    for (int i = 0; i < 70; i++)
+        size += (size_t)snprintf(odd + size, 65536 - size, "D%d a b M%d\n.model M%d D(IS=1f NOSUCHPARAMETER%d=1)\n", i, i, i, i);
+    snprintf(odd + size, 65536 - size, ".ends\n");
+    came = spice_import_text(odd, said, 65536);
+    int named = 0;
+    for (int i = 0; i < 70; i++) {
+        char what[40];
+        snprintf(what, sizeof what, "NOSUCHPARAMETER%d%s", i, i < 69 ? ";" : "");
+        named += strstr(said, what) != NULL;
+    }
+    char brief[256];
+    g_subcircuit_library.count = 0; g_subcircuit_library.next_id = 0;
+    spice_import_text(odd, brief, sizeof brief);
+    int shown = 0, rest = 0;
+    for (const char *s = brief; (s = strstr(s, "NOSUCHPARAMETER")) != NULL; s++) shown++;
+    const char *end = strstr(brief, "and ");
+    if (end) rest = atoi(end + 4);
+    right = came == 1 && named == 70 && shown > 0 && shown + rest == 70 && strlen(brief) + 1 < sizeof brief;
+    total++; fails += !right;
+    printf("%s what is left out: %d of 70 named, or %d and %d more\n", right ? " OK " : "FAIL", named, shown, rest);
+    free(odd);
+    free(said);
+    g_subcircuit_library.count = 0; g_subcircuit_library.next_id = 0;
+
     int n = spice_import_text(SPICE_NETLIST, msg, sizeof msg);
     total++;
     int pass = (n == 2);
@@ -12075,6 +12104,8 @@ static int series_template(const char *filter, double t_end, int node_id) {
 }
 
 #include "netlist_ac.h"
+#include "va_test.h"
+#include "va_part_test.h"
 
 static bool set_ambient_c(const char *value) {
     char *end;
@@ -12147,6 +12178,9 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--bias-test")) return bias_test();
         else if (!strcmp(argv[i], "--netlist-test")) return netlist_test();
         else if (!strcmp(argv[i], "--spice-test")) return spice_test();
+        else if (!strcmp(argv[i], "--va-test")) return va_test();
+        else if (!strcmp(argv[i], "--va-part-test")) return va_part_test();
+        else if (!strcmp(argv[i], "--va-info") && i + 1 < argc) return va_info(argv[i + 1], argc - i - 2, argv + i + 2);
         else if (!strcmp(argv[i], "--xtal-test")) return xtal_test();
         else if (!strcmp(argv[i], "--part-step-test")) return part_step_test();
         else if (!strcmp(argv[i], "--osc-dt") && i + 1 < argc) g_osc_dt_forced = atof(argv[++i]);
@@ -12178,11 +12212,12 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--text-test")) return text_test();
         else if (!strcmp(argv[i], "--wire-test")) return wire_test();
         else if (!strcmp(argv[i], "--import-spice") && i + 1 < argc) {      /* before the netlist that uses it */
-            char msg[400];
+            static char msg[65536];             /* room for all that it leaves out */
             int n = spice_import_file(argv[++i], msg, sizeof msg);
             printf("import-spice: %s\n", msg);
             if (n <= 0) return 1;
         }
+        else if (!strcmp(argv[i], "--convert")) return spice_convert_command(argc - i - 1, argv + i + 1);
         else if (!strcmp(argv[i], "--netlist-solve") && i + 1 < argc) return netlist_solve(argv[i + 1]);
         else if (!strcmp(argv[i], "--netlist-ac") && i + 2 < argc)
             return netlist_ac(argv[i+1], argc-i-2, argv+i+2, NULL);

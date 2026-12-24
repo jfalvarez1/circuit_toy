@@ -74,6 +74,17 @@ double formula_math(FormulaOp op, double a, double b, double c, double *da, doub
 /* How many of a, b and c it takes */
 int formula_takes(FormulaOp op);
 
+/* Its steps in the order they are worked out, each using only ones before it. The last one is the value of the whole. */
+typedef struct {
+    FormulaOp op;
+    int a, b, c;                /* the steps it takes. F_INPUT: a is the number of the input */
+    double value;               /* F_NUMBER */
+    const double *point;        /* F_TABLE: x and y in turn */
+    int points;
+} FormulaNode;
+int formula_size(const Formula *f);
+FormulaNode formula_node(const Formula *f, int k);
+
 /* A number with a SPICE suffix, as in 4k7 or 10uF. *end is where it stopped. */
 bool formula_number(const char *text, double *value, const char **end);
 

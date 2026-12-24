@@ -170,21 +170,25 @@ static void atom(Reader *r, Ratio *out) {
     number(out, v);
 }
 
+static void power(Reader *r, Ratio *out);
 static void factor(Reader *r, Ratio *out) {
-    if (take(r, '-')) {
-        factor(r, out);
-        for (int k = 0; k < out->paths; k++) for (int i = 0; i < ROOM; i++) out->over[k][i] = -out->over[k][i];
-        return;
-    }
-    if (take(r, '+')) { factor(r, out); return; }
+    bool less = false;
+    for (bool minus; (minus = take(r, '-')) || take(r, '+'); ) less ^= minus;
+    power(r, out);
+    if (less) for (int k = 0; k < out->paths; k++) for (int i = 0; i < ROOM; i++) out->over[k][i] = -out->over[k][i];
+}
+
+static void power(Reader *r, Ratio *out) {
     atom(r, out);
     skip(r);
-    bool power = !r->why && (*r->at == '^' || (r->at[0] == '*' && r->at[1] == '*'));
-    if (!power) return;
+    bool raised = !r->why && (*r->at == '^' || (r->at[0] == '*' && r->at[1] == '*'));
+    if (!raised) return;
     r->at += *r->at == '^' ? 1 : 2;
     Ratio by, base = *out;
     double n, v;
+    if (++r->depth > 60) { r->why = "has too many powers"; return; }
     factor(r, &by);
+    r->depth--;
     if (r->why) return;
     if (!plain(&by, &n)) { r->why = "has s in a power"; return; }
     if (plain(&base, &v)) { number(out, pow(v, n)); return; }

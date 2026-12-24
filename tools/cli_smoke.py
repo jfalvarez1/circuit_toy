@@ -662,6 +662,23 @@ def c_import_spice():
     return None
 
 
+def c_convert():
+    f = write("conv.cir", "* smoke\nV1 in 0 1\nR1 in out 1k\nD1 out 0 DX\n.model DX D(IS=1e-14)\n.end\n")
+    out = os.path.join(TMP, "conv-out.cir")
+    p = app(["--convert", f, "--to", "ltspice", "-o", out])
+    if not p:
+        return "timed out"
+    if p.returncode != 0:
+        return "exit %d: %s" % (p.returncode, (p.stderr or "").strip()[:100])
+    text = open(out, encoding="utf-8").read() if os.path.exists(out) else ""
+    if "D1 out 0 DX" not in text or ".model DX D(" not in text:
+        return "the converted file does not hold the diode and its card"
+    p = app(["--convert", f, "-o", f])
+    if not p or p.returncode == 0 or "smoke" not in open(f, encoding="utf-8").read():
+        return "converted a file onto itself"
+    return None
+
+
 def c_inspect():
     p = app(["--inspect", "\x01nothing\x01", "--size", "800x600", "--frame", "5",
              "--exit", "--no-update-check"])
@@ -786,6 +803,7 @@ CASES = [
     ("--scope", c_netlist), ("--ac-rser", c_netlist), ("--svg", c_svg),
     ("--external-mos-caps", c_netlist), ("--no-ac-preview", c_no_ac_preview),
     ("--xy", c_xy), ("--sketch", c_sketch), ("--import-spice", c_import_spice),
+    ("--convert", c_convert),
     ("--inspect", c_inspect), ("--popout", c_popout), ("--dump-layout", c_dump_layout),
     ("--shard", c_shard), ("--no-update-check", c_no_update_check),
     ("--no-auto-update", c_no_auto_update), ("--update-check", c_update_check),

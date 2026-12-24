@@ -9,6 +9,7 @@
 #include "bsim3.h"
 #include "matrix.h"
 #include "formula.h"
+#include "veriloga.h"
 
 // Maximum terminals per component
 #define MAX_TERMINALS 40
@@ -321,6 +322,15 @@ typedef union {
         bool gate_only;
         double gate_vto, gate_gamma, gate_phi;
     } bsim3;
+
+    // A module in Verilog-A, see va_part.h
+    struct {
+        unsigned long long source;      // The text it is in, 0 for one that comes with the program
+        unsigned long long settings;    // Values that it shares with other parts, 0 for none
+        double many;                    // This many side by side
+        char module[48];
+        char given[400];                // Its own values, "NAME=VALUE NAME=VALUE"
+    } va;
     /* Quartz crystal: the motional arm (Ls, Cs, Rs in series - the mechanical resonance seen
        electrically) in parallel with Cp, the capacitance of the plates and the holder. The
        series resonance is 1/(2 pi sqrt(Ls Cs)) and the Q is 2 pi f Ls / Rs, which for a real
@@ -1023,7 +1033,8 @@ typedef struct {
 /* The charge a device keeps between two of its nodes, as the last solve saw it. Its current out of a is
    g (va - vb) + gx (va - vc) + gy (va - vd) - eq. A MOSFET has the most, to the gate twice, the drain and
    the body. */
-enum { DEVICE_CHARGES = 4 };
+enum { DEVICE_CHARGES = 4,
+       STORAGE_RATES = 8 };     /* and as many as a part can have of any kind */
 typedef struct {
     int a, b, c, d;
     double g, gx, gy, eq;
@@ -1034,12 +1045,13 @@ typedef struct {
    transistor or an op-amp one for each of its charges. */
 typedef struct {
     double theta;          // Weight of the rate at the end of the step, 1/2 to 1
-    double rate[DEVICE_CHARGES][3];    // Each rate at the last accepted steps, newest first
+    double rate[STORAGE_RATES][3];     // Each rate at the last accepted steps, newest first
     int known;             // How many of those belong to the present smooth stretch
     bool mean;             // The newest is the average over its step, not the value at its end
     bool broken;           // A rate jumped in the trial step, whether or not that needed damping
-    double jump[DEVICE_CHARGES];       // How far each rate landed from where it was heading, 0 if close
-    double feed[DEVICE_CHARGES], hold[DEVICE_CHARGES];  // How the companion passes an error in its
+    double jump[STORAGE_RATES];        // How far each rate landed from where it was heading, 0 if close
+    double most[STORAGE_RATES];     /* how large the rate has been lately */
+    double feed[STORAGE_RATES], hold[STORAGE_RATES];    // How the companion passes an error in its
                                                         // history on, see storage_echo
 } StorageRule;
 
@@ -1091,7 +1103,15 @@ typedef struct Component {
        that one has to report the real terminal voltage to the properties panel. */
     double bjt_vbe_lin, bjt_vbc_lin;
     StorageRule storage;                     // Everything that stores energy, never saved
-    DeviceCharge charge[DEVICE_CHARGES];     // Diodes, transistors and op-amp inputs, never saved
+    union {
+        DeviceCharge charge[DEVICE_CHARGES]; // Diodes, transistors and op-amp inputs, never saved
+        VaHold held[VA_HOLDS];               // COMP_VA, see veriloga.h
+    };
+    struct {
+        const VaCard *card;                  // COMP_VA: its equations, which belong to va_part.c
+        unsigned long long key;              // What they were made from
+        double blur[STORAGE_RATES];          // As closely as Newton knows each rate
+    } va;
     int charges;
     double charge_solve[DEVICE_CHARGES];     // Their currents when the current step began
     /* SCR, TRIAC and DIAC: the live state, never saved. latch_solve is the state the current step was
@@ -1324,6 +1344,11 @@ void component_phase_accept(Component *comp, const Vector *from, const Vector *t
    ends, `tol` before it and half that after, so that no longer step contains it. Skips a source too
    fast for steps of `dt`. */
 double component_longest_step(Component *c, double now);
+
+/* What a step has to ask a part besides its equations. A big model is mostly parts that do neither. */
+enum { PART_KEEPS = 1,      // Holds something from one step to the next: a charge, a position, a count
+       PART_DRIVES = 2 };   // Changes with time by itself, so it has edges or a frequency
+int component_role(const Component *comp);
 /* The text of a formula source, out[FORMULA_TEXT]. Setting one that does not fit returns false. */
 void component_formula(const Component *comp, char *out);
 bool component_set_formula(Component *comp, const char *text);

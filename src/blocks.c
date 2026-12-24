@@ -17,6 +17,7 @@
 #include "circuits.h"
 #include "component.h"
 #include "types.h"
+#include "va_part.h"
 
 /* ---- making one ---------------------------------------------------------------------------- */
 
@@ -273,7 +274,7 @@ static bool read_part(SubCircuitDef *def, const char *s) {
     p->rotation = rotation;
     snprintf(p->label, sizeof p->label, "%s", label);
     snprintf(p->part, sizeof p->part, "%s", number);
-    if (type == COMP_SUBCIRCUIT) p->num_terminals = pins;
+    if (type == COMP_SUBCIRCUIT || type == COMP_VA) p->num_terminals = pins < MAX_TERMINALS ? pins : MAX_TERMINALS;
     for (int k = 0; k < p->num_terminals && k < MAX_TERMINALS; k++) p->node_ids[k] = k < pins ? net[k] : 0;
     Component *q = &more[def->num_components++];
     *q = *p;
@@ -357,6 +358,43 @@ void block_become(Component *part, const SubCircuitDef *def) {
 
 /* ---- with a saved circuit ------------------------------------------------------------------ */
 
+/* The Verilog-A that parts are made of, each text once */
+typedef struct { VaId *id; int count, size; } Saved;
+static void save_model(Text *t, Saved *saved, const Component *part) {
+    if (part->type != COMP_VA) return;
+    const VaId use[2] = {part->props.va.source, part->props.va.settings};
+    for (int k = 0; k < 2; k++) {
+        bool there = !use[k];
+        for (int i = 0; i < saved->count && !there; i++) there = saved->id[i] == use[k];
+        if (there) continue;
+        if (saved->count == saved->size) {
+            VaId *more = realloc(saved->id, (size_t)(2 * saved->size + 8) * sizeof *more);
+            if (!more) { t->failed = true; return; }
+            saved->id = more;
+            saved->size = 2 * saved->size + 8;
+        }
+        saved->id[saved->count++] = use[k];
+        char *line = va_save(use[k]);
+        if (line) add_bytes(t, line, strlen(line));
+        free(line);
+    }
+}
+
+/* What the parts in a definition need, and in the ones it is made of */
+static void save_models(Text *t, Saved *saved, int id, bool *done) {
+    for (int i = 0; i < g_subcircuit_library.count; i++) {
+        const SubCircuitDef *def = &g_subcircuit_library.defs[i];
+        if (def->id != id || done[i]) continue;
+        done[i] = true;
+        const Component *part = def->component_data;
+        for (int k = 0; k < def->num_components; k++) {
+            save_model(t, saved, &part[k]);
+            if (part[k].type == COMP_SUBCIRCUIT) save_models(t, saved, part[k].props.subcircuit.def_id, done);
+        }
+        return;
+    }
+}
+
 /* A definition goes after the ones it is made of, so that they are known when it is read. */
 static void save_def(Text *t, int id, bool *done) {
     for (int i = 0; i < g_subcircuit_library.count; i++) {
@@ -374,7 +412,16 @@ static void save_def(Text *t, int id, bool *done) {
 
 char *blocks_save(const Circuit *c) {
     Text t = {0};
+    Saved saved = {0};
     bool done[MAX_SUBCIRCUIT_DEFS] = {false};
+    for (int i = 0; i < c->num_components; i++) {
+        const Component *p = c->components[i];
+        if (!p) continue;
+        save_model(&t, &saved, p);
+        if (p->type == COMP_SUBCIRCUIT) save_models(&t, &saved, p->props.subcircuit.def_id, done);
+    }
+    free(saved.id);
+    memset(done, 0, sizeof done);
     for (int i = 0; i < c->num_components; i++)
         if (c->components[i] && c->components[i]->type == COMP_SUBCIRCUIT)
             save_def(&t, c->components[i]->props.subcircuit.def_id, done);
@@ -407,6 +454,7 @@ void blocks_load(Circuit *c, const char *text) {
     int id = 0;
     bool good = true;
     for (const char *s = text; s && *s; s += strcspn(s, "\n"), s += *s == '\n') {
+        if (va_load(s)) continue;
         if (strncmp(s, "block ", 6)) { good = good && read_line(&def, s); continue; }
         finish(&def, id, good, &r);
         s += 6;

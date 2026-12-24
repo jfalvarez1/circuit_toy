@@ -8,6 +8,7 @@
 
 #include <math.h>
 #include "ui.h"
+#include "va_part.h"
 
 /* Defined below, next to the panel it serves; declared here because draw_sweep_config
    emits rows before that point. */
@@ -206,6 +207,7 @@ void ui_init(UIState *ui) {
     ui->btn_zoom_in  = (Button){{0}, "+", "Zoom in (+)", false, false, true, false};
     ui->btn_zoom_fit = (Button){{0}, "Fit", "Zoom to fit the whole circuit", false, false, true, false};
     ui->btn_import_spice = (Button){{0}, "SPICE", "Import a vendor .SUBCKT model", false, false, true, false};
+    ui->btn_convert = (Button){{0}, "Convert", "Write a SPICE file for ngspice, LTspice or PSpice", false, false, true, false};
     ui->btn_paste_netlist = (Button){{0}, "Paste", "Build a circuit from a parts list on the clipboard: one part per line, R1 in vm1 10k", false, false, true, false};
     /* The two things a screenshot needs deciding before you take it: what it looks like, and
        what is in it. Next to Scr, because that is when you want them. */
@@ -886,6 +888,7 @@ void ui_render_toolbar(UIState *ui, SDL_Renderer *renderer) {
     draw_button(renderer, &ui->btn_zoom_in);
     draw_button(renderer, &ui->btn_zoom_fit);
     draw_button(renderer, &ui->btn_import_spice);
+    draw_button(renderer, &ui->btn_convert);
     draw_button(renderer, &ui->btn_paste_netlist);
     /* Both of these are settings, not commands, so they show what they are set to rather than
        what pressing them would do - BW lights up while the canvas IS a schematic, and the region
@@ -4210,6 +4213,37 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                     }
                     ui_draw_text(renderer, buf, x + 10, prop_y + 2);
                 }
+                break;
+            }
+
+            case COMP_VA: {
+                const PropertyType fields[] = {PROP_VA_SETTINGS, PROP_VA_MANY};
+                const char *text = selected->props.va.given, *shared = va_settings(selected->props.va.settings);
+                int room = (prop_w - 10) / 8;
+                for (int i = 0; i < 2; i++) {
+                    bool edit = input && input->editing_property && input->editing_prop_type == fields[i];
+                    snprintf(buf, sizeof buf, "%.4g", selected->props.va.many);
+                    draw_property_field(renderer, x + 10, prop_y, prop_w, i ? "In parallel" : "Settings", i ? buf : text, edit, edit_buf, cursor);
+                    (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
+                    (*ui_prop_slot(ui)).prop_type = fields[i];
+                    ui->num_properties++;
+                    prop_y += 18;
+                }
+                /* The whole of long settings, those of its model card, and how to write them */
+                SDL_SetRenderDrawColor(renderer, SYNTH_TEXT_DIM, 0xff);
+                for (int part = 0; part < 2 && room > 8; part++) {
+                    const char *all = part ? shared : (int)strlen(text) > (prop_w - 96) / 8 ? text : "";
+                    if (part && *all) { ui_draw_text(renderer, "From the model card:", x + 10, prop_y + 2); prop_y += 12; }
+                    for (size_t at = 0, lines = 0; at < strlen(all) && lines < 12; at += (size_t)room, lines++, prop_y += 12) {
+                        snprintf(buf, sizeof buf, "%.*s", room < (int)sizeof buf - 1 ? room : (int)sizeof buf - 1, all + at);
+                        ui_draw_text(renderer, buf, x + 10, prop_y + 2);
+                    }
+                }
+                ui_draw_text(renderer, "Write them as W=5u L=1u", x + 10, prop_y + 2);
+                prop_y += 12;
+                snprintf(buf, sizeof buf, "%s in %s", selected->props.va.module, va_source_name(selected->props.va.source));
+                ui_draw_text(renderer, buf, x + 10, prop_y + 2);
+                prop_y += 14;
                 break;
             }
 
@@ -8229,6 +8263,7 @@ int ui_handle_click(UIState *ui, int x, int y, bool is_down) {
         if (point_in_rect(x, y, &ui->btn_zoom_in.bounds)  && ui->btn_zoom_in.enabled)  return UI_ACTION_ZOOM_IN;
         if (point_in_rect(x, y, &ui->btn_zoom_fit.bounds) && ui->btn_zoom_fit.enabled) return UI_ACTION_ZOOM_FIT;
         if (point_in_rect(x, y, &ui->btn_import_spice.bounds) && ui->btn_import_spice.enabled) return UI_ACTION_IMPORT_SPICE;
+        if (point_in_rect(x, y, &ui->btn_convert.bounds) && ui->btn_convert.enabled) return UI_ACTION_CONVERT;
         if (point_in_rect(x, y, &ui->btn_paste_netlist.bounds) && ui->btn_paste_netlist.enabled) return UI_ACTION_PASTE_NETLIST;
         if (point_in_rect(x, y, &ui->btn_style.bounds) && ui->btn_style.enabled) return UI_ACTION_STYLE_TOGGLE;
         if (point_in_rect(x, y, &ui->btn_shot_region.bounds) && ui->btn_shot_region.enabled) return UI_ACTION_SHOT_REGION;
@@ -8870,6 +8905,7 @@ int ui_handle_motion(UIState *ui, int x, int y, bool popup_mode) {
         ui->btn_zoom_in.hovered  = point_in_rect(x, y, &ui->btn_zoom_in.bounds);
         ui->btn_zoom_fit.hovered = point_in_rect(x, y, &ui->btn_zoom_fit.bounds);
         ui->btn_import_spice.hovered = point_in_rect(x, y, &ui->btn_import_spice.bounds);
+        ui->btn_convert.hovered = point_in_rect(x, y, &ui->btn_convert.bounds);
         ui->btn_paste_netlist.hovered = point_in_rect(x, y, &ui->btn_paste_netlist.bounds);
         ui->btn_style.hovered = point_in_rect(x, y, &ui->btn_style.bounds);
         ui->btn_shot_region.hovered = point_in_rect(x, y, &ui->btn_shot_region.bounds);
@@ -8892,7 +8928,7 @@ int ui_handle_motion(UIState *ui, int x, int y, bool popup_mode) {
         const char *tip = NULL;
         char tipbuf[160];
         Button *tb[] = { &ui->btn_run, &ui->btn_pause, &ui->btn_step, &ui->btn_reset, &ui->btn_clear, &ui->btn_save, &ui->btn_load,
-                         &ui->btn_export_svg, &ui->btn_screenshot, &ui->btn_style, &ui->btn_shot_region, &ui->btn_zoom_out, &ui->btn_zoom_in, &ui->btn_zoom_fit, &ui->btn_import_spice, &ui->btn_paste_netlist, &ui->btn_timestep_up, &ui->btn_timestep_down, &ui->btn_timestep_auto, &ui->btn_update };
+                         &ui->btn_export_svg, &ui->btn_screenshot, &ui->btn_style, &ui->btn_shot_region, &ui->btn_zoom_out, &ui->btn_zoom_in, &ui->btn_zoom_fit, &ui->btn_import_spice, &ui->btn_convert, &ui->btn_paste_netlist, &ui->btn_timestep_up, &ui->btn_timestep_down, &ui->btn_timestep_auto, &ui->btn_update };
         for (unsigned i = 0; i < sizeof tb / sizeof tb[0] && !tip; i++)
             if (!popup_mode && tb[i]->bounds.w > 0 && point_in_rect(x, y, &tb[i]->bounds)) tip = tb[i]->tooltip;
         for (int i = 0; i < SCOPE_BTN_N && !tip; i++)
@@ -9195,6 +9231,7 @@ void ui_layout_toolbar_left(UIState *ui) {
         { &ui->btn_zoom_in,       24,  4 },
         { &ui->btn_zoom_fit,      32, 10 },
         { &ui->btn_import_spice,  46, 10 },
+        { &ui->btn_convert,       60, 10 },
         { &ui->btn_paste_netlist, 46, 10 },
         { &ui->btn_style,         34,  6 },
         { &ui->btn_shot_region,   56,  0 },

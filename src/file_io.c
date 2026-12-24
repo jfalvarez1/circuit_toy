@@ -203,7 +203,7 @@ bool file_load_circuit(Circuit *circuit, const char *filename) {
             /* A subcircuit's pin count is not a property of its type - whoever places it sets it
                from the definition, so a loaded one kept the default four and its fifth and sixth
                pins did not exist to be reconnected. The 555 has six. */
-            if (version >= 2 && comp->type == COMP_SUBCIRCUIT &&
+            if (version >= 2 && (comp->type == COMP_SUBCIRCUIT || comp->type == COMP_VA) &&
                 saved_terminals > 0 && saved_terminals <= MAX_TERMINALS)
                 comp->num_terminals = saved_terminals;
             circuit_add_component(circuit, comp);
@@ -593,7 +593,7 @@ static bool json_uses_old_numbering(const char *buffer, int version) {
         if (!tp || (next && tp > next)) continue;
         int pins = json_list_length(tp + strlen("\"terminals\": ["));
         ComponentType now = (ComponentType)t, then = (ComponentType)(t + 1);
-        if (now == COMP_SUBCIRCUIT || then == COMP_SUBCIRCUIT) continue;   /* pins vary */
+        if (now == COMP_SUBCIRCUIT || then == COMP_SUBCIRCUIT || now == COMP_VA || then == COMP_VA) continue;   /* pins vary */
         int pins_now = component_get_info(now)->num_terminals;
         int pins_then = component_get_info(then)->num_terminals;
         if (pins_now == pins_then) continue;
@@ -858,7 +858,7 @@ bool file_import_json(Circuit *circuit, const char *filename) {
                         /* same as the binary path: a subcircuit's pin count comes from the
                            file, not from its type */
                         char *tcount_ptr = strstr(ptr, "\"terminals\": [");
-                        if (comp->type == COMP_SUBCIRCUIT && tcount_ptr &&
+                        if ((comp->type == COMP_SUBCIRCUIT || comp->type == COMP_VA) && tcount_ptr &&
                             (!end_of_comp || tcount_ptr < end_of_comp)) {
                             int cnt = 0;
                             for (const char *q = tcount_ptr + strlen("\"terminals\": ["); *q && *q != ']'; q++)
@@ -1101,6 +1101,7 @@ static const char* svg_component_name(ComponentType type) {
         case COMP_PNP_BJT: return "PNP BJT";
         case COMP_NMOS: return "NMOS";
         case COMP_MOS_BSIM3: return "BSIM3";
+        case COMP_VA: return "Verilog-A Model";
         case COMP_PMOS: return "PMOS";
         case COMP_OPAMP: return "Op-Amp";
         case COMP_OPAMP_REAL: return "Op-Amp (real)";
@@ -1456,6 +1457,9 @@ static void svg_render_component(FILE *f, Component *comp) {
             break;
         case COMP_PULSE_CURRENT:
             svg_render_generic_ic(f, x, y, rot, "Pulse I");
+            break;
+        case COMP_VA:
+            svg_render_generic_ic(f, x, y, rot, comp->props.va.module);
             break;
         case COMP_EXPR_SOURCE:
         case COMP_EXPR_CURRENT:

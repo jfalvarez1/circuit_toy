@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <math.h>
 #include "render.h"
+#include "va_part.h"
 #include "render_svg.h"
 #include "label.h"
 #ifdef _WIN32
@@ -1202,6 +1203,42 @@ float render_ui_scale(int device_h) {
 static void render_shift8(RenderContext *ctx, const Component *comp);
 static void render_chip(RenderContext *ctx, const Component *comp, const char *name);
 
+/* A part whose equations are a Verilog-A module: a chip with the names of the module and of its pins */
+static void render_module(RenderContext *ctx, const Component *part) {
+    const VaModule *m = va_kept(part->props.va.source, part->props.va.module);
+    double turn = part->rotation * M_PI / 180.0;
+    float co = (float)cos(turn), si = (float)sin(turn), top, low, side;
+    va_pin_place(part->num_terminals, 0, &side, &top);
+    va_pin_place(part->num_terminals, (part->num_terminals + 1) / 2 - 1, &side, &low);
+    top -= 10;
+    low += 10;
+    const float corner[5][2] = {{-50, top}, {50, top}, {50, low}, {-50, low}, {-50, top}};
+    int sx, sy, half = render_text_px(ctx, 1) / 2;
+    render_set_color(ctx, (Color){44, 52, 72, 255});
+    float x1 = -50 * co - top * si, y1 = -50 * si + top * co, x2 = 50 * co - low * si, y2 = 50 * si + low * co;
+    render_fill_rect(ctx, part->x + fminf(x1, x2), part->y + fminf(y1, y2), fabsf(x2 - x1), fabsf(y2 - y1));
+    render_set_color(ctx, (Color){130, 130, 160, 255});
+    for (int k = 0; k < 4; k++)
+        render_draw_line(ctx, part->x + corner[k][0] * co - corner[k][1] * si, part->y + corner[k][0] * si + corner[k][1] * co,
+                         part->x + corner[k+1][0] * co - corner[k+1][1] * si, part->y + corner[k+1][0] * si + corner[k+1][1] * co);
+    for (int k = 0; k < part->num_terminals; k++) {
+        float dx, dy;
+        va_pin_place(part->num_terminals, k, &dx, &dy);
+        float in = dx < 0 ? -50.0f : 50.0f;
+        render_set_color(ctx, (Color){180, 180, 180, 255});
+        render_draw_line(ctx, part->x + dx * co - dy * si, part->y + dx * si + dy * co,
+                         part->x + in * co - dy * si, part->y + in * si + dy * co);
+        const char *name = m && k < va_ports(m) ? va_port(m, k) : "?";
+        int wide = text_wide(ctx, name);
+        float at = in + (dx < 0 ? 1 : -1) * (5 + (part->rotation % 180 ? (float)half : wide * .5f) / ctx->zoom);
+        render_world_to_screen(ctx, part->x + at * co - dy * si, part->y + at * si + dy * co, &sx, &sy);
+        render_draw_text_small(ctx, name, sx - wide / 2, sy - half, (Color){200, 200, 220, 255});
+    }
+    render_world_to_screen(ctx, part->x + (x1 + x2) / 2, part->y + fmaxf(y1, y2) + 10, &sx, &sy);
+    render_draw_text_small(ctx, part->props.va.module, sx - text_wide(ctx, part->props.va.module) / 2, sy - half,
+                           (Color){200, 200, 220, 255});
+}
+
 void render_component(RenderContext *ctx, Component *comp) {
     if (!comp) return;
 
@@ -1869,6 +1906,7 @@ void render_component(RenderContext *ctx, Component *comp) {
         case COMP_LOAD_HP:
             render_load_hp(ctx, comp->x, comp->y, comp->rotation);
             break;
+        case COMP_VA: render_module(ctx, comp); break;
         case COMP_PWL_SOURCE:
         case COMP_EXPR_SOURCE:
         case COMP_EXPR_CURRENT: {
@@ -2326,6 +2364,11 @@ void render_circuit(RenderContext *ctx, Circuit *circuit) {
         const SubCircuitDef *def = block->type == COMP_SUBCIRCUIT ? subcircuit_find_def(block->props.subcircuit.def_id) : NULL;
         for (int t = 0; def && t < block->num_terminals && t < def->num_pins; t++)
             if (block->node_ids[t] > 0 && block->node_ids[t] < MAX_NODES) side[block->node_ids[t]] = (unsigned char)def->pins[t].side;
+        for (int t = 0; block->type == COMP_VA && t < block->num_terminals; t++) {
+            static const unsigned char around[4] = {0, 2, 1, 3};
+            int turns = (t < (block->num_terminals + 1) / 2 ? 0 : 2) + block->rotation / 90 % 4 + 4;
+            if (block->node_ids[t] > 0 && block->node_ids[t] < MAX_NODES) side[block->node_ids[t]] = around[turns % 4];
+        }
         if (block->type == COMP_MOS_BSIM3) {
             /* Its body pin is right below its drain. Clockwise from the left, and the quarter turns of each pin. */
             static const unsigned char around[4] = {0, 2, 1, 3}, turns[4] = {0, 1, 3, 2};

@@ -87,6 +87,10 @@ The 2N7000, 2N7002 and BS250 use constant terminal capacitances. The three power
 
 The power presets include a channel behind a series drain resistance and a separate body diode. Channel gain and threshold approximate the transfer knee. Series resistance and its temperature coefficient approximate the on-state curves. The diode stores diffusion charge, which briefly reverses current when the device switches off. Its transit time is fitted to typical reverse recovery charge at 25 °C and about 100 A/µs, with terminal capacitances disabled to isolate the diode.
 
+### Level 3 cards
+
+An imported level 3 card with a doping, a junction depth, a narrow channel or a body of its own runs the full equations of Vladimirescu and Liu (UCB/ERL M80/7, 1980): `XJ`, `DELTA`, `NFS`, `ETA`, `THETA`, `KAPPA` and `VMAX`. Without `VMAX`, the triode region ends at the peak of the published equation.
+
 ### BSIM3 transistors
 
 This part takes the values of a BSIM3 model card and has a fourth pin for the body. Place it from **Parts**, or [import a file](NETLISTS.md#spice-files) that contains a card. The panel edits width, length, the number in parallel and the channel type, and shows the operating point. Values the card leaves out take BSIM3's defaults.

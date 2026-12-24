@@ -141,5 +141,25 @@ with tempfile.TemporaryDirectory() as tmp:
         said(s.get("components") == before.get("components") and err != "" and "Unknown option" not in err,
              "%s has no circuit in it and leaves the sheet alone" % os.path.basename(path), (s.get("components"), err))
 
+    # A Verilog-A file adds its modules to the circuit. So does a netlist that names one beside it.
+    module, bad, uses = (os.path.join(tmp, n) for n in ("parts.va", "bad.va", "uses.cir"))
+    with open(module, "w") as fh:
+        fh.write('`include "disciplines.vams"\nmodule leak(p, n); inout p, n; electrical p, n; parameter real R = 1k from (0:inf);\n'
+                 'analog I(p, n) <+ V(p, n)/R; endmodule\n'
+                 'module pair(a, b, c); inout a, b, c; electrical a, b, c; analog I(a, b) <+ 1m*V(c, b); endmodule\n')
+    with open(bad, "w") as fh:
+        fh.write("module broken(p, n); electrical p, n; analog I(p, n) <+ ; endmodule\n")
+    with open(uses, "w") as fh:
+        fh.write('* a module\n.hdl "parts.va"\nV1 in 0 3\nR1 in out 1k\nN1 out 0 leak R=2k\n.scope 1m out\n.end\n')
+    s, err = state(module)
+    said(s.get("components") == before.get("components") + 2, "a Verilog-A file adds its two modules", (s.get("components"), err))
+    s, err = state(module, "--keys", "~z~z", "40", "5")
+    said(s.get("components") == before.get("components"), "Ctrl+Z twice takes them away", (s.get("components"), err))
+    s, err = state(bad)
+    said(s.get("components") == before.get("components") and err != "", "a file with a mistake adds nothing and says so",
+         (s.get("components"), err))
+    s, err = state(uses)
+    said((s.get("components"), s.get("probes")) == (4, 1), "a netlist finds the module beside it", (s.get("components"), err))
+
 print("\nundo-gui: %d failed" % fails)
 sys.exit(1 if fails else 0)

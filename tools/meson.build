@@ -18,10 +18,12 @@ template_smoke = executable(
     'template_smoke',
     ['template_smoke.c',
      '../src/matrix.c', '../src/component.c', '../src/circuit.c', '../src/circuits.c',
-     '../src/simulation.c', '../src/logic.c', '../src/formula.c', '../src/transfer.c', '../src/spice_deck.c', '../src/analysis.c', '../src/threadpool.c',
-     '../src/file_io.c', '../src/spice.c', '../src/blocks.c', '../src/bsim3.c', '../src/label.c', '../src/netlist.c',
+     '../src/simulation.c', '../src/logic.c', '../src/formula.c', '../src/transfer.c', '../src/spice_deck.c', '../src/spice_out.c', '../src/analysis.c', '../src/threadpool.c',
+     '../src/file_io.c', '../src/spice.c', '../src/blocks.c', '../src/bsim3.c', '../src/veriloga.c', '../src/va_part.c', '../src/label.c', '../src/netlist.c',
      '../src/sketch.c'],
     include_directories: include_directories('..', '../include'),
     dependencies: smoke_deps,
+    # The stack of the app, see ../meson.build, so that a deep file is refused or runs here as it does there.
+    link_args : host_machine.system() == 'windows' ? ['/STACK:8388608'] : [],
     install: false
 )

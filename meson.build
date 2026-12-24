@@ -67,6 +67,7 @@ src_files = files(
   'src/formula.c',
   'src/transfer.c',
   'src/spice_deck.c',
+  'src/spice_out.c',
   'src/render.c',
   'src/render_svg.c',
   'src/label.c',
@@ -81,6 +82,8 @@ src_files = files(
   'src/spice.c',
   'src/blocks.c',
   'src/bsim3.c',
+  'src/veriloga.c',
+  'src/va_part.c',
   'src/netlist.c',
   'src/sketch.c'
 )

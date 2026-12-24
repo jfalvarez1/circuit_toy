@@ -68,7 +68,7 @@ typedef struct Simulation {
     int sample_steps;               // Steps accepted so far in this sample
     double sample_end;              // and where the sample ends
     bool stuck;                     // The last step was accepted without converging
-    bool step_has_currents;         // Thermal update already recovered the accepted terminal currents
+    bool step_has_currents;         // Thermal update already recovered every accepted terminal current
     double error_estimate;          // Estimated local truncation error
     int step_rejections;            // Number of rejected steps (for UI)
     int total_step_rejections;      // Total rejections since start
@@ -202,7 +202,7 @@ typedef struct Simulation {
     int dc_floating_count;
     /* What is solved: the parts on the sheet, with the parts inside it in place of every block. `block` is
        the block a part is in, or NULL, and `face` the part of the sheet that shows it. */
-    struct { Component *part, *block, *face; } *parts;
+    struct { Component *part, *block, *face; int role; } *parts;     /* role: see component_role */
     int num_parts, parts_size;
 } Simulation;
 

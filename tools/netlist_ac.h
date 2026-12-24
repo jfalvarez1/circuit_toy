@@ -14,6 +14,7 @@ static bool ac_supported(const Component *p) {
             return true;
         case COMP_CAPACITOR: return true;
         case COMP_OPAMP: return true;
+        case COMP_VA: return !va_integrates(p);
         default: return false;
     }
 }

@@ -82,7 +82,7 @@ static int nl_split(char *line, char *tok[NL_MAX_TOK]) {
     /* MOS geometry and op-amp calibration can exceed 24 fields. */
     while (*p == ' ') ++p;
     int kind = toupper((unsigned char)*p);
-    int limit = strchr("MXQDVI", kind) ? NL_MAX_TOK : 24;
+    int limit = strchr("MXQDVIN", kind) ? NL_MAX_TOK : 24;
     while (*p && n < limit) {
         while (*p == ' ') p++;
         if (!*p) break;
@@ -104,6 +104,7 @@ static void nl_set_net(Circuit *c, Component *p, int term, const char *net) {
 }
 
 #include "netlist_models.h"
+#include "va_part.h"
 
 static bool nl_voltage_driver(ComponentType t) {
     return t == COMP_DC_VOLTAGE || t == COMP_AC_VOLTAGE || t == COMP_PULSE_SOURCE ||
@@ -605,6 +606,38 @@ static bool nl_bsim3(Component *p, char **tok, int nt) {
     return p->props.bsim3.many > 0 && bsim3_resize(p, p->props.bsim3.w, p->props.bsim3.l);
 }
 
+/* N1 d g s b VA module FROM text SET settings M 2 NAME VALUE ...
+   FROM and SET are the numbers of a text and of values that many parts share, see va_part.h. Without FROM it is the
+   module of that name that was read last. */
+static const VaModule *nl_module(char **tok, int nt, int *at, VaId *source) {
+    for (*at = 2; *at + 1 < nt && _stricmp(tok[*at], "VA"); ++*at) {}
+    if (*at + 1 >= nt) return NULL;
+    if (*at + 3 < nt && !_stricmp(tok[*at + 2], "FROM")) {
+        *source = strtoull(tok[*at + 3], NULL, 16);
+        return va_kept(*source, tok[*at + 1]);
+    }
+    return va_find(tok[*at + 1], source);
+}
+
+static bool nl_va(Component *p, char **tok, int nt, int at, VaId source, const VaModule *module) {
+    char *given = p->props.va.given;
+    size_t size = sizeof p->props.va.given, used = 0;
+    va_become(p, source, module, at - 1);
+    for (int k = at + 2; k < nt; k += 2) {
+        if (k + 1 >= nt) return false;
+        if (!_stricmp(tok[k], "FROM")) continue;
+        if (!_stricmp(tok[k], "SET")) p->props.va.settings = strtoull(tok[k+1], NULL, 16);
+        else if (!_stricmp(tok[k], "M") && !va_has(module, "M")) {
+            if (!nl_value(tok[k+1], &p->props.va.many) || !(p->props.va.many > 0)) return false;
+        } else {
+            int n = snprintf(given + used, size - used, "%s%s=%s", used ? " " : "", tok[k], tok[k+1]);
+            if (n < 0 || (size_t)n >= size - used) return false;
+            used += (size_t)n;
+        }
+    }
+    return true;
+}
+
 /* Where a .ic line starts the net of this pin. 0 if there is none. */
 static double nl_start(Circuit *c, const Component *p, int term) {
     Node *n = circuit_get_node(c, p->node_ids[term]);
@@ -740,6 +773,9 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         bool open_drain = false, power_switch = false;
         ComponentType logic = COMP_NONE;
         const SubCircuitDef *block = NULL;
+        const VaModule *module = NULL;
+        VaId module_in = 0;
+        int module_at = 0;
         int amp_part = -1;
         double param = 0, gain = 0, xtal[4] = {0};
         double rout = -1, isource = -1, isink = -1, recovery = -1;
@@ -761,6 +797,13 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                 }
                 break;
             case 'J': ty = COMP_NJFET;     nnodes = 3; break;
+            case 'N':
+                module = nl_module(tok, nt, &module_at, &module_in);
+                nnodes = module_at - 1;
+                if (module && nnodes <= va_ports(module) && nnodes <= MAX_TERMINALS) { ty = COMP_VA; break; }
+                skipped++;
+                if (!first_bad[0]) snprintf(first_bad, sizeof first_bad, "%s", tok[0]);
+                continue;
             case 'E': ty = COMP_VCVS;      nnodes = 4; break;
             case 'G': ty = COMP_VCCS;      nnodes = 4; break;
             /* T1 near far 50 5n - a lossless line, written the way SPICE writes it except that
@@ -1080,6 +1123,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         if (((kind == 'C' || kind == 'L') && !nl_passive(p, tok, nt)) ||
             (gummel && !nl_gummel(p, tok, nt)) || (kind == 'J' && !nl_jfet(p, tok, nt)) ||
             (ty == COMP_MOS_BSIM3 && !nl_bsim3(p, tok, nt)) ||
+            (ty == COMP_VA && !nl_va(p, tok, nt, module_at, module_in, module)) ||
             (ty == COMP_ANALOG_SWITCH && !nl_switch(p, tok, _stricmp(tok[4], "ANALOG_SWITCH") ? 5 : nt)) ||
             ((ty == COMP_NOT_GATE || ty == COMP_SCHMITT_INV) && !nl_gate(p, tok, nt)) ||
             (logic && !nl_logic(p, tok, nt)) ||
@@ -1088,6 +1132,12 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
             skipped++;
             if (!first_bad[0]) snprintf(first_bad, sizeof first_bad, "%s", tok[0]);
             continue;
+        }
+        if (ty == COMP_VA && nnodes > 12) {         /* too tall for the rows of parts */
+            float tall = 10.0f * (float)nnodes;
+            p->x = -200.0f;
+            p->y = block_y + tall / 2;
+            block_y += tall + 80.0f;
         }
         if (circuit_add_component(circuit, p) < 0) { component_free(p); skipped++; continue; }
         snprintf(p->label, sizeof p->label, "%s", tok[0]);
@@ -1672,7 +1722,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                 case COMP_PULSE_SOURCE: case COMP_PULSE_CURRENT: case COMP_PWL_SOURCE:
                     edges = true; break;
                 case COMP_CAPACITOR: case COMP_INDUCTOR: case COMP_NPN_BJT: case COMP_PNP_BJT:
-                case COMP_NMOS: case COMP_PMOS: case COMP_DIODE: case COMP_VARACTOR: case COMP_MOS_BSIM3:
+                case COMP_NMOS: case COMP_PMOS: case COMP_DIODE: case COMP_VARACTOR: case COMP_MOS_BSIM3: case COMP_VA:
                 case COMP_OPAMP: case COMP_OPAMP_FLIPPED: case COMP_SCR: case COMP_TRIAC:
                 case COMP_DIAC:
                     analog = true; break;
@@ -1746,7 +1796,12 @@ static int nl_build(Circuit *circuit, const char *text, char *err, size_t err_si
         snprintf(warm, sizeof warm, "%.4g", deck->celsius);
         nl_remark(err, err_size, ", written for %s C", warm);
     }
-    if (plain && n > 0 && deck->left_out[0]) nl_remark(err, err_size, ". Left out: %s", deck->left_out);
+    if (plain && n > 0 && deck->lefts && err) {
+        nl_remark(err, err_size, "%s", ". Left out: ");
+        size_t used = strlen(err);
+        spice_deck_left(deck, err + used, err_size - used);
+    }
+    spice_deck_done(deck);
     free(plain);
     return n;
 }
@@ -1918,6 +1973,7 @@ int netlist_build_preview(Circuit *circuit, const char *path, char *err, size_t 
     char *plain = spice_deck_read(buf, folder, &deck);
     if (plain && empty) g_environment.temperature = deck.celsius;       /* a whole circuit brings its temperature */
     free(plain);
+    spice_deck_done(&deck);
     int n = nl_build(circuit, buf, err, err_size, ac_preview, folder, &deck);
     if (preview && n > 0) {
         preview->span = nl_preview(circuit, buf, &preview->steps);

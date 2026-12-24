@@ -10,18 +10,27 @@
 #define SPICE_DECK_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include "types.h"
+
+/* The simulators a file can be written for, see spice_out.h */
+typedef enum { SPICE_HERE, SPICE_NGSPICE, SPICE_LTSPICE, SPICE_PSPICE } SpiceKind;
 
 typedef struct {
     double celsius;         // Temperature the file asks for, 27 if it does not say
     double span;            // Length of its .tran run in seconds, 0 for none
-    char left_out[600];     // What was not carried over, "" if nothing
+    char *left_out;         // What was not carried over, one thing to a line, or NULL if nothing
+    int lefts;              // How many
     char look_at[600];      // The nets its .print, .plot, .probe and .save lines name, with a blank before each
 } SpiceDeck;
 
 /* The plain form of `text`, to be freed, or NULL if the text needs no translation. Files it includes are
    looked for in `folder`, which may be NULL. */
 char *spice_deck_read(const char *text, const char *folder, SpiceDeck *deck);
+/* Frees the list in it. */
+void spice_deck_done(SpiceDeck *deck);
+/* Writes what was left out as "a; b; c", or as much of it as fits followed by "and 12 more". */
+void spice_deck_left(const SpiceDeck *deck, char *out, size_t size);
 
 /* The subcircuits in a file, one at a time */
 typedef struct SpiceFile SpiceFile;
@@ -38,7 +47,19 @@ SpiceFile *spice_file_open(const char *text, const char *folder);
 void spice_file_close(SpiceFile *file);
 /* The k-th that is not itself inside another, in the order of the file. False past the last one. */
 bool spice_file_block(SpiceFile *file, int k, SpiceBlock *block);
+
+/* How many lines beside its subcircuits could be parts. A title is none, and neither are the marks between them. */
+int spice_file_beside(SpiceFile *file);
 /* The plain form of what is in it, to be freed, or NULL if there is no memory for it. */
 char *spice_file_inside(SpiceFile *file, int k, SpiceDeck *deck);
+
+/* The same for spice_out.c, which writes the file for another simulator. Transistors, diodes, sources and switches keep
+   their cards and stay lines of SPICE with every value worked out. Such a line starts with '=' and has a tab after its
+   nets. `sets` holds NAME=VALUE for parameters of the file, or is NULL. */
+SpiceFile *spice_file_open_for(const char *text, const char *folder, SpiceKind to, const char *sets);
+/* What stands outside the subcircuits, and how many parts that is. */
+char *spice_file_main(SpiceFile *file, SpiceDeck *deck, int *parts);
+/* The cards outside the subcircuits that nothing has used yet. */
+char *spice_file_cards(SpiceFile *file, SpiceDeck *deck);
 
 #endif // SPICE_DECK_H

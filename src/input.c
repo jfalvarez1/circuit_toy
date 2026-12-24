@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <math.h>
 #include "input.h"
+#include "va_part.h"
 #include "app.h"
 #include "logic.h"
 #include "circuits.h"
@@ -3184,6 +3185,24 @@ bool input_apply_property_edit(InputState *input, Component *comp) {
                 applied = f && component_set_formula(comp, input->input_buffer);
                 formula_free(f);
             }
+            break;
+
+        case PROP_VA_SETTINGS:
+            if (comp->type == COMP_VA) {
+                char was[sizeof comp->props.va.given];
+                memcpy(was, comp->props.va.given, sizeof was);
+                if (strlen(input->input_buffer) >= sizeof was) {
+                    snprintf(input->refused, sizeof input->refused, "Too long. %d characters fit", (int)sizeof was - 1);
+                    break;
+                }
+                snprintf(comp->props.va.given, sizeof was, "%s", input->input_buffer);
+                applied = va_ready(comp, input->refused, sizeof input->refused);
+                if (!applied) memcpy(comp->props.va.given, was, sizeof was);
+            }
+            break;
+
+        case PROP_VA_MANY:
+            if (comp->type == COMP_VA && value > 0 && isfinite(value)) { comp->props.va.many = value; applied = true; }
             break;
 
         case PROP_TEXT_SIZE:
