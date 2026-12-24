@@ -8220,6 +8220,43 @@ static int netlist_test(void) {
         if (c) circuit_free(c);
     }
 
+    /* A smooth circuit is solved in two iterations a step: the first starts from where the last two steps were
+       heading, and the second is the last one once the corrections shrink fast enough to leave less than the
+       tolerance. The node obeys v + v^3 = vin, which has no memory, so every step has an exact answer. */
+    {
+        total++;
+        Circuit *c = circuit_create();
+        char err[160] = "";
+        int placed = c ? netlist_build(c,
+            "V1 in 0 SIN(0 2 1k)\nR1 in n 1k\nB1 n 0 I=1e-3*V(n)*V(n)*V(n)\n", err, sizeof err) : 0;
+        Simulation *sim = placed == 4 ? simulation_create(c) : NULL;
+        Component *cube = sim ? find_comp(c, COMP_EXPR_CURRENT, 0) : NULL;
+        bool ok = cube && simulation_dc_analysis(sim);
+        long iterations = 0, steps = 0;
+        double worst = 0;
+        if (ok) {
+            simulation_set_time_step(sim, 1e-6);
+            Node *n = circuit_get_node(c, cube->node_ids[0]);
+            while (ok && sim->time < 2e-3 - 1e-12) {
+                ok = simulation_step_part(sim) && n;
+                if (!ok) break;
+                iterations += sim->iteration_count;
+                steps++;
+                double vin = 2 * sin(2 * M_PI * 1e3 * sim->time), v = vin / 2;
+                for (int k = 0; k < 60; k++) v -= (v + v * v * v - vin) / (1 + 3 * v * v);
+                worst = fmax(worst, fabs(n->voltage - v));
+            }
+            /* 2.00 iterations a step when this was written. 3.18 before, 2.77 with only the early end and 2.43
+               with only the start, each with the same answers to within a nanovolt. */
+            ok = ok && steps > 1000 && iterations <= 2.1 * steps && worst < 1e-8;
+        }
+        printf("%s netlist a smooth circuit takes two iterations a step: %.2f over %ld steps, the worst answer "
+               "%.2g V from the exact one\n", ok ? " OK " : "FAIL", steps ? (double)iterations / steps : 0, steps, worst);
+        if (!ok) fails++;
+        if (sim) simulation_free(sim);
+        if (c) circuit_free(c);
+    }
+
     /* How far the comparisons of a formula are from turning over */
     {
         total++;

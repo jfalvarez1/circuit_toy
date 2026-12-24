@@ -2067,6 +2067,15 @@ static Vector *simulation_solve_step(Simulation *sim, double dt) {
     sim->iteration_count = 0;
     Vector *current_solution = vector_clone(sim->solution);
     if (!current_solution) return NULL;
+    /* Start from where the last two steps were heading. While nothing jumps, a line through them ends closer to
+       the answer than the last point is, and the first correction is then a small one. */
+    const Vector *before_it = sim->prev_step_solution;
+    if (before_it && before_it->size == matrix_size && sim->last_step_dt > 0 && sim->smooth_steps >= 2 &&
+        dt <= 4 * sim->last_step_dt) {
+        double ratio = dt / sim->last_step_dt;
+        for (int i = 0; i < matrix_size; i++)
+            current_solution->data[i] += ratio * (sim->solution->data[i] - before_it->data[i]);
+    }
 
     EACH_PART(sim, i, PART_KEEPS)
         reset_trial_limits(sim->parts[i].part);
@@ -2136,6 +2145,7 @@ static Vector *simulation_solve_step(Simulation *sim, double dt) {
         }
 
         // Check convergence
+        double last_diff = max_diff;
         max_diff = 0;
         int worst = 0;
         for (int i = 0; i < matrix_size; i++) {
@@ -2156,7 +2166,13 @@ static Vector *simulation_solve_step(Simulation *sim, double dt) {
         current_solution = new_solution;
 
         sim->iteration_count = iter + 1;
-        if (!g_junction_limited && (max_diff < (rounding ? ROUNDING_STEP : CONVERGENCE_TOL) ||
+        /* Corrections that shrink by the same share every time leave max_diff * share / (1 - share) still to
+           go, and Newton's shrink faster than that. Once that is under the tolerance, another iteration would
+           only confirm it. The last correction has to be a small one itself, so that every part was looked at
+           close to the answer, and the half steps further down do not count. */
+        bool settled = iter > 0 && iter + 1 < MAX_ITERATIONS && max_diff < ROUNDING_STEP && max_diff < last_diff &&
+                       max_diff * max_diff / (last_diff - max_diff) < CONVERGENCE_TOL;
+        if (!g_junction_limited && (settled || max_diff < (rounding ? ROUNDING_STEP : CONVERGENCE_TOL) ||
                                     only_dither(&dither, current_solution, sim->last_linearization))) {
             sim->converged = true;
             break;
