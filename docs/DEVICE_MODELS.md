@@ -190,7 +190,7 @@ The solver uses modified nodal analysis. Each part adds its terms to one matrix,
 | **DIAC** | Fires at its breakover voltage in either direction, then holds until the current falls below 1 mA |
 | **UJT** | Placeholder. A fixed 1 kΩ between the bases |
 | **Lamp** | Fixed at its cold resistance |
-| **Transmission line** | `COMP_DELAY_LINE` is a lossless signal line with exact delay (Bergeron's method). At DC it is a plain connection. `COMP_TLINE` is a 60 Hz power line with per-mile R, X and B |
+| **Transmission line** | `COMP_DELAY_LINE` is a lossless signal line with exact delay (Bergeron's method). What arrives was launched between two solver steps: it is read off the cubic through the four steps around that moment where the wave is smooth, and off a straight line at an edge. At DC it is a plain connection. `COMP_TLINE` is a 60 Hz power line with per-mile R, X and B |
 
 ### Thyristors
 

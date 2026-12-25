@@ -3077,16 +3077,17 @@ static int conn_test(void) {
 static Component *pt_add(Circuit *c, ComponentType t, float x, float y, int rot);   /* defined with the part-test helpers */
 static int pt_node(Circuit *c, float x, float y);
 
-typedef struct { double t_far_rise, t_near_rise, v_far, v_src_after_2t, v_far_final; int ok; } LineRun;
+typedef struct { double t_far_rise, t_near_rise, v_far, v_src_after_2t, v_far_final, far_lo, far_hi; int ok; } LineRun;
 
-static LineRun line_run(double rl_ohm, int open_end, double z0, double td, double rs) {
+static LineRun line_run_for(double rl_ohm, int open_end, double z0, double td, double rs, double delays) {
     LineRun out = {0};
     Circuit *c = circuit_create();
     Component *src = pt_add(c, COMP_PULSE_SOURCE, 0, 100, 0);
     src->props.pulse_source.v_low = 0; src->props.pulse_source.v_high = 2.0;
     src->props.pulse_source.delay = 0;
     src->props.pulse_source.rise_time = src->props.pulse_source.fall_time = td / 20.0;
-    src->props.pulse_source.pulse_width = td * 20.0; src->props.pulse_source.period = td * 100.0;
+    src->props.pulse_source.pulse_width = td * fmax(20.0, 2 * delays);
+    src->props.pulse_source.period = td * fmax(100.0, 5 * delays);
     Component *g0 = pt_add(c, COMP_GROUND, 0, 200, 0);
     Component *rsc = pt_add(c, COMP_RESISTOR, 140, 60, 0);
     rsc->props.resistor.resistance = rs;
@@ -3115,7 +3116,7 @@ static LineRun line_run(double rl_ohm, int open_end, double z0, double td, doubl
     if (out.ok) {
         simulation_set_time_step(sim, td / 40.0);
         simulation_start(sim);
-        double t_end = td * 6.0;
+        double t_end = td * delays;
         int seen_far = 0, seen_near = 0;
         while (sim->time < t_end) {
             if (!simulation_step(sim)) { out.ok = 0; break; }
@@ -3126,7 +3127,84 @@ static LineRun line_run(double rl_ohm, int open_end, double z0, double td, doubl
             if (sim->time > td * 1.4 && sim->time < td * 1.9) out.v_far = vf;
             if (sim->time > td * 2.4 && sim->time < td * 2.9) out.v_src_after_2t = vn;
             out.v_far_final = vf;
+            if (vf < out.far_lo) out.far_lo = vf;
+            if (vf > out.far_hi) out.far_hi = vf;
         }
+    }
+    if (sim) simulation_free(sim);
+    circuit_free(c);
+    return out;
+}
+
+static LineRun line_run(double rl_ohm, int open_end, double z0, double td, double rs) {
+    return line_run_for(rl_ohm, open_end, z0, td, rs, 6.0);
+}
+
+static double net_volts(const Circuit *c, const char *net);     /* with the netlist tests, further down */
+
+/* A sine into a line at even steps: `per` of them a period, the delay `steps` of them long. With the source
+   resistance and the load at Z0 nothing comes back, and the far end is the near end one delay earlier, exactly:
+   all that stands between the two is how the line reads its past between two stored steps. With `open` the far
+   end is open, and behind a small `rs` the line rings: what it reads it reads again on every pass. The last five
+   periods are fitted with a sine of the source's frequency. With `uneven` the steps take turns at 1 + uneven
+   and 1 - uneven of their mean, as they do where the end of a sample cuts one short. */
+typedef struct { double far_err, near_err, amplitude, rest; int ok; } LineWave;
+
+static LineWave line_wave(double per, double steps, double rs, int open, double periods, double uneven) {
+    enum { TAIL = 2048 };
+    static double kept[TAIL], at[TAIL];
+    LineWave out = {0};
+    const double A = 2.0, Z0 = 50.0, TD = 10e-9;
+    double h = TD / steps, f = 1 / (per * h), w = 2 * M_PI * f;
+    Circuit *c = circuit_create();
+    Component *src = pt_add(c, COMP_AC_VOLTAGE, 0, 100, 0);
+    src->props.ac_voltage.amplitude = A; src->props.ac_voltage.frequency = f;
+    src->props.ac_voltage.phase = 0; src->props.ac_voltage.offset = 0; src->props.ac_voltage.ideal = true;
+    Component *g0 = pt_add(c, COMP_GROUND, 0, 200, 0);
+    Component *rsc = pt_add(c, COMP_RESISTOR, 140, 60, 0);
+    rsc->props.resistor.resistance = rs; rsc->props.resistor.power_rating = 1e9;
+    Component *ln = pt_add(c, COMP_DELAY_LINE, 320, 60, 0);
+    ln->props.delay_line.z0 = Z0; ln->props.delay_line.delay = TD; ln->props.delay_line.ideal = true;
+    int sp = pt_node(c, 0, 60), near = pt_node(c, 200, 60), gnd = pt_node(c, 0, 180), far = pt_node(c, 440, 60);
+    src->node_ids[0] = sp; src->node_ids[1] = gnd; g0->node_ids[0] = gnd;
+    rsc->node_ids[0] = sp; rsc->node_ids[1] = near;
+    ln->node_ids[0] = near; ln->node_ids[1] = far;
+    if (!open) {
+        Component *rload = pt_add(c, COMP_RESISTOR, 520, 140, 90);
+        rload->props.resistor.resistance = Z0; rload->props.resistor.power_rating = 1e9;
+        Component *gl = pt_add(c, COMP_GROUND, 520, 260, 0);
+        int lb = pt_node(c, 520, 180);
+        rload->node_ids[0] = far; rload->node_ids[1] = lb; gl->node_ids[0] = lb;
+    }
+    Simulation *sim = simulation_create(c);
+    out.ok = sim && simulation_dc_analysis(sim);
+    if (out.ok) {
+        simulation_enable_adaptive(sim, false);
+        simulation_set_time_step(sim, h);
+        simulation_start(sim);
+        sim->retune_done = 2;       /* the step stays as set: the display would refine it after 600 steps */
+        long n = lround(periods * per), tail = lround(5 * per);
+        if (tail > TAIL) tail = TAIL;
+        double si = 0, co = 0;
+        for (long k = 1; k <= n; k++) {
+            if (uneven > 0) simulation_set_time_step(sim, h * (k % 2 ? 1 + uneven : 1 - uneven));
+            if (!simulation_step(sim)) { out.ok = 0; break; }
+            Node *nf = circuit_get_node(c, far), *nn = circuit_get_node(c, near);
+            double vf = nf ? nf->voltage : 0, vn = nn ? nn->voltage : 0, t = sim->time;
+            if (t > TD + 1 / f) {
+                out.far_err = fmax(out.far_err, fabs(vf - .5 * A * sin(w * (t - TD))) / (.5 * A));
+                out.near_err = fmax(out.near_err, fabs(vn - .5 * A * sin(w * t)) / (.5 * A));
+            }
+            if (k > n - tail) {
+                kept[k - (n - tail) - 1] = vf; at[k - (n - tail) - 1] = t;
+                si += vf * sin(w * t); co += vf * cos(w * t);
+            }
+        }
+        si *= 2.0 / tail; co *= 2.0 / tail;
+        out.amplitude = hypot(si, co);
+        for (long k = 0; k < tail && out.ok; k++)
+            out.rest = fmax(out.rest, fabs(kept[k] - si * sin(w * at[k]) - co * cos(w * at[k])));
+        if (out.amplitude > 0) out.rest /= out.amplitude;
     }
     if (sim) simulation_free(sim);
     circuit_free(c);
@@ -3179,6 +3257,164 @@ static int line_test(void) {
         if (!pass) fails++;
         printf("%s line  %-16s a 10 ns cable measures %.2f ns  the delay follows the cable, not the time step\n",
                pass ? " OK " : "FAIL", "delay scales", measured * 1e9);
+    }
+
+    /* What arrives was launched between two stored steps. A straight line between them cuts the corner of a sine:
+       at forty steps a period by up to (w h)^2 / 8 = 0.31 % of it, and nothing else is wrong with a matched line. */
+    {
+        LineWave r = line_wave(40, 2.37, Z0, 0, 6, 0);
+        total++;
+        int pass = r.ok && r.near_err < 1e-6 && r.far_err < 2e-4;
+        if (!pass) fails++;
+        printf("%s line  %-16s forty steps a period, a delay of 2.37 steps: the far end is %.4f %% of its amplitude off"
+               " (the near end %.2g %%)\n", pass ? " OK " : "FAIL", "a sine", 100 * r.far_err, 100 * r.near_err);
+    }
+    /* Twelve steps a period is as coarse as a source is ever stepped. */
+    {
+        LineWave r = line_wave(12, 2.37, Z0, 0, 6, 0);
+        total++;
+        int pass = r.ok && r.near_err < 1e-6 && r.far_err < 5e-3;
+        if (!pass) fails++;
+        printf("%s line  %-16s twelve steps a period: %.3f %% off (a straight line between steps: up to 3.4 %%)\n",
+               pass ? " OK " : "FAIL", "a coarse sine", 100 * r.far_err);
+    }
+    /* Steps are seldom even: the end of a sample cuts one short. Here they take turns at 1.9 and 0.1 of their
+       mean, nineteen to one. A short step is no instant, and the sine is read as well as at even steps: the long
+       step alone, read off a straight line, would lose up to (1.9 w h)^2 / 8 = 1.1 %. */
+    {
+        LineWave r = line_wave(40, 2.37, Z0, 0, 6, .9);
+        total++;
+        int pass = r.ok && r.near_err < 1e-6 && r.far_err < 1e-3;
+        if (!pass) fails++;
+        printf("%s line  %-16s steps of 1.9 and 0.1 in turn, forty a period: the far end is %.4f %% of its amplitude off\n",
+               pass ? " OK " : "FAIL", "an uneven sine", 100 * r.far_err);
+    }
+    /* An edge comes out as it went in: nothing above its top, nothing below its bottom. */
+    {
+        LineRun r = line_run(50.0, 0, Z0, TD, RS);
+        total++;
+        int pass = r.ok && r.far_lo >= -1e-9 && r.far_hi <= 1 + 1e-9;
+        if (!pass) fails++;
+        printf("%s line  %-16s the far end of the matched line stays between %.3g V and 1 V %+.3g V\n",
+               pass ? " OK " : "FAIL", "an edge", r.far_lo, r.far_hi - 1);
+    }
+    /* A ramp that turns a mild corner, 10 V/us into 11 V/us. The solver ends a step on the corner and takes an
+       instant after it, and nothing is bent across an instant: the far end is the ramp one delay late, to the
+       digit. A cubic laid across the corner would bend the ramp on both sides of it. */
+    {
+        Circuit *c = circuit_create();
+        char err[240] = "";
+        int placed = c ? netlist_build(c, "V1 in 0 PWL(0 0 100n 1 200n 2.1)\nR1 in a 50\nT1 a b 50 13.7n\nR2 b 0 50\n",
+                                       err, sizeof err) : 0;
+        Simulation *sim = placed > 0 && !strstr(err, "skipped") ? simulation_create(c) : NULL;
+        bool ok = sim && simulation_dc_analysis(sim);
+        if (ok) simulation_set_time_step(sim, 1e-9);
+        double worst = 0;
+        while (ok && sim->time < 190e-9) {
+            ok = simulation_step(sim);
+            double t = sim->time - 13.7e-9, want = t <= 0 ? 0 : t <= 100e-9 ? t * 1e7 : 1 + (t - 100e-9) * 1.1e7;
+            worst = fmax(worst, fabs(net_volts(c, "b") - .5 * want));
+        }
+        total++;
+        int pass = ok && worst < 1e-9;
+        if (!pass) fails++;
+        printf("%s line  %-16s 10 V/us turning into 11 V/us: the far end is %.3g V off at most%s\n",
+               pass ? " OK " : "FAIL", "a mild corner", worst, ok ? "" : "  [sim failed]");
+        if (sim) simulation_free(sim);
+        if (c) circuit_free(c);
+    }
+    /* With the circuit's steps fixed nothing stops at a corner: an edge falls where it falls between even steps, and
+       the steps around it are of one length. What keeps the cubic off it then is how unevenly it bends. The far end
+       of the matched line is the pulses at half their height, one delay late: never below 0 V and never above 1 V,
+       wherever between two steps each of the 52 edges falls. */
+    {
+        Circuit *c = circuit_create();
+        char err[240] = "";
+        int placed = c ? netlist_build(c, "V1 in 0 PULSE(0 2 3.3n 4.22n 4.22n 30n 77n)\nR1 in a 50\nT1 a b 50 10n\nR2 b 0 50\n",
+                                       err, sizeof err) : 0;
+        if (c) c->fixed_steps = true;
+        Simulation *sim = placed > 0 && !strstr(err, "skipped") ? simulation_create(c) : NULL;
+        bool ok = sim && simulation_dc_analysis(sim);
+        double lo = 0, hi = 0;
+        if (ok) {
+            simulation_enable_adaptive(sim, false);
+            simulation_set_time_step(sim, 4.22e-9);
+            simulation_start(sim);
+            sim->retune_done = 2;
+        }
+        for (int k = 0; ok && k < 474; k++) {
+            ok = simulation_step(sim);
+            double v = net_volts(c, "b");
+            lo = fmin(lo, v); hi = fmax(hi, v);
+        }
+        total++;
+        int pass = ok && lo >= -1e-9 && hi <= 1 + 1e-9 && hi > .99;
+        if (!pass) fails++;
+        printf("%s line  %-16s edges of one step between even steps: the far end stays between %.3g V and 1 V %+.3g V%s\n",
+               pass ? " OK " : "FAIL", "an unplaced edge", lo, hi - 1, ok ? "" : "  [sim failed]");
+        if (sim) simulation_free(sim);
+        if (c) circuit_free(c);
+    }
+    /* A delay of a step and a half is read in the newest stored step, which has no step after it to bend towards.
+       A second run of the same circuit finds the first run's steps still in the store, past its own newest, and
+       has to leave them there: it gives what the first run gave, to the last digit. */
+    {
+        enum { RUN = 240 };
+        static double first[RUN];
+        Circuit *c = circuit_create();
+        char err[240] = "";
+        int placed = c ? netlist_build(c, "V1 in 0 SIN(0 2 5.9242Meg)\nR1 in a 50\nT1 a b 50 6.33n\nR2 b 0 50\n",
+                                       err, sizeof err) : 0;
+        Simulation *sim = placed > 0 && !strstr(err, "skipped") ? simulation_create(c) : NULL;
+        bool ok = sim != NULL;
+        double apart = 0, swing = 0;
+        for (int run = 0; ok && run < 2; run++) {
+            if (run) simulation_reset(sim);
+            ok = simulation_dc_analysis(sim);
+            if (!ok) break;
+            simulation_enable_adaptive(sim, false);
+            simulation_set_time_step(sim, 4.22e-9);
+            simulation_start(sim);
+            sim->retune_done = 2;
+            for (int k = 0; ok && k < RUN; k++) {
+                ok = simulation_step(sim);
+                double v = net_volts(c, "b");
+                if (run) apart = fmax(apart, fabs(v - first[k]));
+                else { first[k] = v; swing = fmax(swing, fabs(v)); }
+            }
+        }
+        total++;
+        int pass = ok && apart == 0 && swing > .9;
+        if (!pass) fails++;
+        printf("%s line  %-16s a delay of a step and a half, run twice: the second run is %.3g V from the first (swing %.3f V)%s\n",
+               pass ? " OK " : "FAIL", "the newest step", apart, swing, ok ? "" : "  [sim failed]");
+        if (sim) simulation_free(sim);
+        if (c) circuit_free(c);
+    }
+    /* A line open at the far end behind 1 ohm rings for hundreds of passes, each one read from the last. The first
+       swing is the largest there can be: twice what was launched, 2 * 2 V * 50/51. Anything above it was made up. */
+    {
+        LineRun r = line_run_for(0.0, 1, Z0, TD, 1.0, 400.0);
+        double top = 2 * 2.0 * Z0 / (Z0 + 1.0);
+        total++;
+        int pass = r.ok && r.far_lo >= -1e-9 && r.far_hi <= top + 1e-9 && fabs(r.v_far_final - 2.0) < .01;
+        if (!pass) fails++;
+        printf("%s line  %-16s open behind 1 ohm, 200 times there and back: the far end stays between %.3g V and"
+               " %.4f V %+.3g V and ends at %.4f V (2)\n", pass ? " OK " : "FAIL", "a ringing edge", r.far_lo, top,
+               r.far_hi - top, r.v_far_final);
+    }
+    /* The same line driven by a sine with w T = 1: after 400 passes the far end is the source over cos(w T), less
+       what 1 ohm takes, and nothing else. Every pass reads the one before, so what a reading loses is lost 400
+       times over, and what it gained would grow. */
+    {
+        LineWave r = line_wave(40, 40 / (2 * M_PI), 1.0, 1, 135, 0);
+        double zin = Z0 / tan(1.0), want = 2.0 * zin / hypot(1.0, zin) / cos(1.0);
+        total++;
+        int pass = r.ok && fabs(r.amplitude / want - 1) < 5e-5 && r.rest < 1e-5;
+        if (!pass) fails++;
+        printf("%s line  %-16s open behind 1 ohm with w T = 1: %.5f V at the far end for %.5f V (%+.4f %%), and"
+               " %.3g %% of it is not that sine\n", pass ? " OK " : "FAIL", "a ringing sine", r.amplitude, want,
+               100 * (r.amplitude / want - 1), 100 * r.rest);
     }
 
     printf("\nline-test: %d checks, %d failed\n", total, fails);
@@ -9975,6 +10211,31 @@ static int fft_check(const char *name, const char *what, double got, double want
     return bad;
 }
 
+/* A Gaussian number, the same on every machine. */
+static double fft_noise(unsigned long long *state) {
+    double u[2];
+    for (int k = 0; k < 2; k++) {
+        *state = *state * 6364136223846793005ULL + 1442695040888963407ULL;
+        u[k] = ((double)(*state >> 11) + .5) / 9007199254740992.0;
+    }
+    return sqrt(-2 * log(u[0])) * cos(2 * M_PI * u[1]);
+}
+
+/* One of the waves of the readings check, at `ph` periods from its start. */
+static double fft_wave(int kind, double ph) {
+    double p = fmod(ph, 1.0), s = sin(2 * M_PI * ph);
+    switch (kind) {
+        case 1: return s + 6.4e-5 * sin(4 * M_PI * ph + 1);
+        case 2: return s + .01 * sin(6 * M_PI * ph) + .005 * sin(4 * M_PI * ph + 1);
+        case 3: return p < .5 ? 1.0 : -1.0;
+        case 4: return p < .5 ? 4 * p - 1 : 3 - 4 * p;
+        case 5: return 5 + s;
+        case 6: return s + .01 * sin(4 * M_PI * ph + 1);
+        case 7: return s + .01 * sin(20 * M_PI * ph + 1);
+        default: return s;
+    }
+}
+
 static int fft_test(void) {
     enum { N = FFT_SIZE, BIN = 50 };
     const double FS = 102400.0;               /* so bin 50 is exactly 5000 Hz */
@@ -10057,7 +10318,161 @@ static int fft_test(void) {
         if (!bad) printf("[ OK ] fft   %-10s %.2f Hz and THD %.3f %% from %d samples of a tone 0.37 of a bin off, "
                          "with 1 %% of third and 0.5 %% of second harmonic\n", name, f->fundamental_freq, f->thd, record);
     }
-    printf("\nfft-test: %d checks over 6 synthetic spectra, %d failed\n", checks, fails);
+    /* THD and SNR were read off the spectrum, where a tone between two bins has a skirt that reaches the bins of
+       its own harmonics and counts as noise. A sine with nothing else in it read 0.04 % of distortion with ten
+       periods in the record and 0.9 % with four and a half, at an SNR near 40 dB; 1 % of third harmonic with
+       half as much second read 0.7 % with four and a half periods, and a square wave 19 % for its 42.9 %. They
+       are read from the samples now, by a fit of the tone and its harmonics.
+
+       The waves are those of fft_wave: 0 a sine, 1 with 0.0064 % of second harmonic, 2 with 1 % of third and
+       0.5 % of second, 3 a square wave, 4 a triangle, 5 a sine on 5 V, 6 with 1 % of second, 7 with 1 % of tenth.
+       SNR counts everything but the fundamental as noise: for wave 2 that is 10 log(1 / 0.000125) = 39.03 dB. A
+       wave with nothing but its sine in it has to clear 100 dB. The frequency is held in periods of the record. */
+    {
+        static const struct { const char *name; int record; double periods; int kind; double thd, tol, snr, f_tol; } wave[] = {
+            {"ten periods",    N, 10.24, 0, 0,        1e-4, 0,     1e-4},
+            {"few periods",    N, 4.475, 0, 0,        1e-4, 0,     1e-4},
+            {"under two",      N, 1.6,   0, 0,        1e-4, 0,     1e-4},
+            {"on 5 V",         N, 10.24, 5, 0,        1e-4, 0,     1e-4},
+            {"faint second",   N, 10.24, 1, .0064,    1e-4, 83.88, 1e-4},
+            {"distorted",      N, 10.24, 2, 1.118034, 1e-3, 39.03, 1e-4},
+            {"few, distorted", N, 4.475, 2, 1.118034, 2e-3, 38.8,  1e-4},
+            {"short record", 100, 4.3,   2, 1.118034, 2e-3, 38.8,  1e-4},
+            {"few, square",    N, 4.475, 3, 42.879,   .5,   6.4,   .02},
+            {"few, triangle",  N, 4.475, 4, 12.047,   .1,   18.4,  .02},
+            {"a fifth of fs",  N, 204.8, 6, 1.0,      1e-3, 40.0,  1e-4},
+            {"tenth harmonic", N, 10.24, 7, 1.0,      1e-3, 40.0,  1e-4},
+        };
+        for (int k = 0; k < (int)(sizeof wave / sizeof *wave); k++) {
+            int record = wave[k].record;
+            for (int i = 0; i < record; i++) s[i] = fft_wave(wave[k].kind, (double)i * wave[k].periods / record);
+            analysis_init(&st);
+            analysis_fft_compute(&st, s, record, FS, 0);
+            FFTResult *f = &st.fft_results[0];
+            double found = f->fundamental_freq * record / FS;
+            checks += 3;
+            int bad = !(fabs(f->thd - wave[k].thd) <= wave[k].tol);
+            bad += wave[k].snr > 0 ? !(fabs(f->snr - wave[k].snr) <= .25) : !(f->snr >= 100);
+            bad += !(fabs(found - wave[k].periods) <= wave[k].f_tol) ||
+                   !(fabs(f->fundamental_bin * FS / N - f->fundamental_freq) <= 1e-9 * FS);
+            fails += bad;
+            printf("[%s] fft   %-14s THD %.5f %% for %.5f, SNR %.2f dB%s, %.5f periods found of %.5g, in %d samples\n",
+                   bad ? "FAIL" : " OK ", wave[k].name, f->thd, wave[k].thd, f->snr,
+                   wave[k].snr > 0 ? "" : " (a clean sine: 100 at least)", found, wave[k].periods, record);
+        }
+        /* Wherever the tone falls: a sine from 1.6 periods in the record to 0.44 of the sample rate, and the
+           distorted wave, the square and the triangle up to 45 periods, where the tenth harmonic is still under
+           half the sample rate. Each at three places of its first sample in the period. */
+        {
+            static const struct { const char *name; int kind; double from, to; int count; double thd, tol, f_tol; } sweep[] = {
+                {"any sine",      0, 1.6, 450, 200, 0,        1e-4, 1e-5},
+                {"any distorted", 2, 1.6, 45,  120, 1.118034, 1e-4, 1e-5},
+                {"any square",    3, 1.6, 45,  120, 42.879,   1.5,  .03},
+                {"any triangle",  4, 1.6, 45,  120, 12.047,   .1,   .001},
+            };
+            for (int k = 0; k < (int)(sizeof sweep / sizeof *sweep); k++) {
+                double worst = 0, worst_at = 0, off = 0, off_at = 0;
+                for (int j = 0; j < 3 * sweep[k].count; j++) {
+                    double periods = sweep[k].from * pow(sweep[k].to / sweep[k].from, (double)(j / 3) / (sweep[k].count - 1));
+                    for (int i = 0; i < N; i++) s[i] = fft_wave(sweep[k].kind, (double)i * periods / N + .13 + .21 * (j % 3));
+                    analysis_init(&st);
+                    analysis_fft_compute(&st, s, N, FS, 0);
+                    double thd_off = fabs(st.fft_results[0].thd - sweep[k].thd);
+                    double f_off = fabs(st.fft_results[0].fundamental_freq * N / FS - periods);
+                    if (!(thd_off <= worst)) { worst = thd_off; worst_at = periods; }
+                    if (!(f_off <= off)) { off = f_off; off_at = periods; }
+                }
+                checks++;
+                int bad = !(worst <= sweep[k].tol) || !(off <= sweep[k].f_tol);
+                fails += bad;
+                printf("[%s] fft   %-14s THD within %.2g %% of %.4g at %d frequencies of %g to %g periods (worst at %.4g), "
+                       "the frequency within %.2g of a period (worst at %.4g)\n", bad ? "FAIL" : " OK ", sweep[k].name, worst,
+                       sweep[k].thd, sweep[k].count, sweep[k].from, sweep[k].to, worst_at, off, off_at);
+            }
+        }
+        /* The window shapes the picture of the spectrum and nothing else: the readings are the same under all four. */
+        {
+            double thd[4], snr[4], apart = 0;
+            for (int w = 0; w < 4; w++) {
+                for (int i = 0; i < N; i++) s[i] = fft_wave(2, (double)i * 4.475 / N);
+                analysis_init(&st);
+                st.fft_window_type = w;
+                analysis_fft_compute(&st, s, N, FS, 0);
+                thd[w] = st.fft_results[0].thd; snr[w] = st.fft_results[0].snr;
+                apart = fmax(apart, fmax(fabs(thd[w] - thd[0]), fabs(snr[w] - snr[0])));
+            }
+            checks++;
+            int bad = !(apart <= 1e-9);
+            fails += bad;
+            printf("[%s] fft   %-14s THD %.4f, %.4f, %.4f and %.4f %% under the four windows\n", bad ? "FAIL" : " OK ",
+                   "any window", thd[0], thd[1], thd[2], thd[3]);
+        }
+        /* Noise of 1 % of the sine's amplitude is 10 log(0.5 / 0.0001) = 36.99 dB below it. */
+        {
+            unsigned long long seed = 20261224;
+            for (int i = 0; i < N; i++) s[i] = fft_wave(0, (double)i * 10.24 / N) + .01 * fft_noise(&seed);
+            analysis_init(&st);
+            analysis_fft_compute(&st, s, N, FS, 0);
+            checks++;
+            int bad = !(fabs(st.fft_results[0].snr - 36.99) <= .6);
+            fails += bad;
+            printf("[%s] fft   %-14s SNR %.2f dB for 36.99 with 1 %% of noise on a sine (THD reads %.3f %%)\n",
+                   bad ? "FAIL" : " OK ", "noise", st.fft_results[0].snr, st.fft_results[0].thd);
+        }
+        /* With hardly more than one period there is too little to fit: the spectrum answers, as it did. */
+        {
+            for (int i = 0; i < N; i++) s[i] = fft_wave(0, (double)i * 1.2 / N);
+            analysis_init(&st);
+            analysis_fft_compute(&st, s, N, FS, 0);
+            FFTResult *f = &st.fft_results[0];
+            checks++;
+            int bad = !(isfinite(f->thd) && isfinite(f->snr) && f->thd == analysis_calculate_thd(f) &&
+                        f->snr == analysis_calculate_snr(f));
+            fails += bad;
+            printf("[%s] fft   %-14s 1.2 periods in the record: THD %.3g %% and SNR %.3g dB, the spectrum's own\n",
+                   bad ? "FAIL" : " OK ", "too few", f->thd, f->snr);
+        }
+    }
+    /* The same readings on what the solver hands the scope: a node's voltage, one sample a step, 4.475 periods
+       of 1 kHz in 1024 samples. A sine through a resistor and a capacitor comes out a sine. A source that adds
+       1 % of the square of its input puts a second harmonic of half a percent on it and nothing else, since
+       sin^2 = (1 - cos 2wt) / 2: THD 0.5 %, and 10 log(1 / 0.005^2) = 46.02 dB between the tone and the rest. */
+    {
+        static const struct { const char *name, *text; double thd, snr; } run[] = {
+            {"a linear circuit", "V1 in 0 SIN(0 1 1k)\nR1 in out 1k\nC1 out 0 100n\n", 0, 0},
+            {"a known bend", "V1 in 0 SIN(0 1 1k)\nB1 out 0 V=V(in)+0.01*V(in)^2\nR1 out 0 1k\n", .5, 46.02},
+        };
+        for (int k = 0; k < (int)(sizeof run / sizeof *run); k++) {
+            Circuit *c = circuit_create();
+            char err[240] = "";
+            int placed = c ? netlist_build(c, run[k].text, err, sizeof err) : 0;
+            Simulation *sim = placed > 0 && !strstr(err, "skipped") ? simulation_create(c) : NULL;
+            bool ok = sim && simulation_dc_analysis(sim);
+            double h = 4.475e-3 / N;
+            if (ok) {
+                simulation_set_time_step(sim, h);
+                simulation_start(sim);
+                sim->retune_done = 2;       /* the step stays as set: the display would refine it after 600 steps */
+            }
+            for (int i = 0; ok && i < 3 * N; i++) ok = simulation_step(sim);        /* thirteen periods to settle in */
+            double from = ok ? sim->time : 0;
+            for (int i = 0; ok && i < N; i++) { ok = simulation_step(sim); s[i] = net_volts(c, "out"); }
+            ok = ok && fabs(sim->time - from - N * h) <= 1e-9 * N * h;              /* a sample a step, evenly */
+            analysis_init(&st);
+            if (ok) analysis_fft_compute(&st, s, N, 1 / h, 0);
+            FFTResult *f = &st.fft_results[0];
+            checks += 2;
+            int bad = !ok || !(fabs(f->thd - run[k].thd) <= 1e-4);
+            bad += !ok || (run[k].snr > 0 ? !(fabs(f->snr - run[k].snr) <= .05) : !(f->snr >= 100));
+            fails += bad;
+            printf("[%s] fft   %-16s THD %.5f %% for %.5f, SNR %.2f dB%s, %.2f Hz, from %d solver steps%s\n",
+                   bad ? "FAIL" : " OK ", run[k].name, f->thd, run[k].thd, f->snr,
+                   run[k].snr > 0 ? " for 46.02" : " (100 at least)", f->fundamental_freq, N, ok ? "" : "  [sim failed]");
+            if (sim) simulation_free(sim);
+            if (c) circuit_free(c);
+        }
+    }
+    printf("\nfft-test: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
 }
 

@@ -73,7 +73,7 @@
 | **Trigger** | Auto, Normal or Single, on a rising, falling or either edge of any channel |
 | **CUR** | Cycles Off, Waveform and Screen cursors |
 | **X-Y** | Plots one channel against another |
-| **FFT** | Spectrum with THD and SNR. A tone need not fall on a bin: its whole line is added up, each harmonic where it is |
+| **FFT** | Spectrum with THD, SNR and the fundamental's frequency. Those three are read from the samples themselves, by a fit of the tone and its harmonics up to the tenth, so they depend neither on the window nor on where between two bins the tone falls, and hold with as few as two periods on screen |
 
 - **Reading a point.** Move over the screen for the time, pointer voltage and signal voltage. With cursors off, click a trace to select its channel. Missing samples show as unavailable.
 - **Cursors.** Waveform cursors ride the trigger channel and read t, V, Δt, 1/Δt, ΔV and dV/dt, with peak-to-peak, mean and RMS between them. Screen cursors add two horizontal voltage bars. Drag any bar. A `*` marks the active one.

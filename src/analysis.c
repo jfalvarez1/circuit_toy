@@ -602,6 +602,149 @@ static double fft_fundamental(const FFTResult *fft) {
     return best;
 }
 
+/* THD, SNR and the frequency from the samples themselves.
+
+   Read off the spectrum, a tone that does not fit the record a whole number of times has a skirt, and the skirt
+   reaches the bins of its own harmonics and is counted as noise: a sine with nothing else in it read 0.04 % of
+   distortion with ten periods in the record, 0.9 % with four and a half, and an SNR near 40 dB. A fit has no
+   skirt. The samples are taken as a constant and sines and cosines at f, 2f .. 10f, as many as lie below 0.49 of
+   the sample rate, and f is the frequency at which that leaves least of them over.
+
+   The sums of products of those sines and cosines over n even samples need no pass over the samples. Each is
+   half a sum or a difference of C(m) = sum cos(m t i) and S(m) = sum sin(m t i), and those are
+   sin(n a / 2) / sin(a / 2) times cos((n - 1) a / 2) and sin((n - 1) a / 2), with a = m t. One pass gives the
+   sums with the samples, and a fit is the solution of at most 21 equations. */
+#define FIT_HARMONICS 10
+#define FIT_SIZE (2 * FIT_HARMONICS + 1)
+
+typedef struct { const double *x; int n; double xx; } FitSamples;     /* xx: the sum of their squares */
+
+/* What a fit with `harmonics` at `nu` cycles a sample leaves of the samples, as a sum of squares. c gets the
+   constant, then a sine and a cosine for each harmonic. Negative: there is no such fit. */
+static double fit_left(const FitSamples *f, double nu, int harmonics, double *c) {
+    double cs[2 * FIT_HARMONICS + 1], sn[2 * FIT_HARMONICS + 1], g[FIT_SIZE][FIT_SIZE], b[FIT_SIZE];
+    int size = 2 * harmonics + 1, n = f->n;
+    double t = 2 * M_PI * nu;
+    cs[0] = n; sn[0] = 0;
+    for (int m = 1; m <= 2 * harmonics; m++) {
+        double a = m * t, d = sin(a / 2);
+        if (!(fabs(d) > 1e-9)) return -1;
+        d = sin(n * a / 2) / d;
+        cs[m] = d * cos((n - 1) * a / 2);
+        sn[m] = d * sin((n - 1) * a / 2);
+    }
+    g[0][0] = n;
+    for (int h = 1; h <= harmonics; h++) {
+        g[0][2 * h - 1] = g[2 * h - 1][0] = sn[h];
+        g[0][2 * h] = g[2 * h][0] = cs[h];
+        for (int k = 1; k <= harmonics; k++) {
+            int lo = h > k ? h - k : k - h;
+            g[2 * h - 1][2 * k - 1] = .5 * (cs[lo] - cs[h + k]);                                /* sine by sine */
+            g[2 * h][2 * k] = .5 * (cs[lo] + cs[h + k]);                                        /* cosine by cosine */
+            g[2 * h - 1][2 * k] = g[2 * k][2 * h - 1] = .5 * (sn[h + k] + (h >= k ? sn[lo] : -sn[lo]));
+        }
+    }
+    /* The sums with the samples. The angle turns by t from one sample to the next and is set afresh every 64;
+       the harmonics follow from it by cos(h a) = 2 cos(a) cos((h - 1) a) - cos((h - 2) a), and the same for sin. */
+    for (int k = 0; k < size; k++) b[k] = 0;
+    double turn_c = cos(t), turn_s = sin(t), c1 = 1, s1 = 0;
+    for (int i = 0; i < n; i++) {
+        if (!(i & 63)) { c1 = cos(t * i); s1 = sin(t * i); }
+        double x = f->x[i], c_before = 1, s_before = 0, c_at = c1, s_at = s1;
+        b[0] += x;
+        for (int h = 1; h <= harmonics; h++) {
+            b[2 * h - 1] += x * s_at;
+            b[2 * h] += x * c_at;
+            double c_next = 2 * c1 * c_at - c_before, s_next = 2 * c1 * s_at - s_before;
+            c_before = c_at; s_before = s_at; c_at = c_next; s_at = s_next;
+        }
+        double c_turned = c1 * turn_c - s1 * turn_s;
+        s1 = s1 * turn_c + c1 * turn_s;
+        c1 = c_turned;
+    }
+    /* Cholesky in place, then the two triangles */
+    for (int j = 0; j < size; j++) {
+        double d = g[j][j];
+        for (int k = 0; k < j; k++) d -= g[j][k] * g[j][k];
+        if (!(d > 1e-12 * n)) return -1;
+        g[j][j] = d = sqrt(d);
+        for (int i = j + 1; i < size; i++) {
+            double v = g[i][j];
+            for (int k = 0; k < j; k++) v -= g[i][k] * g[j][k];
+            g[i][j] = v / d;
+        }
+    }
+    for (int i = 0; i < size; i++) {
+        double v = b[i];
+        for (int k = 0; k < i; k++) v -= g[i][k] * c[k];
+        c[i] = v / g[i][i];
+    }
+    for (int i = size - 1; i >= 0; i--) {
+        double v = c[i];
+        for (int k = i + 1; k < size; k++) v -= g[k][i] * c[k];
+        c[i] = v / g[i][i];
+    }
+    double left = f->xx;
+    for (int k = 0; k < size; k++) left -= b[k] * c[k];
+    if (!isfinite(left)) return -1;
+    return left > 0 ? left : 0;
+}
+
+/* The frequency at which the fit leaves least. Three points a step apart: where the parabola through them bends
+   upward, has its lowest point between them and the fit there is the best of all, that point; else the best of
+   the three. The step is quartered each round. False: no fit. */
+static bool fit_refine(const FitSamples *f, double *nu, double step, int harmonics, int rounds) {
+    double c[FIT_SIZE], mid = fit_left(f, *nu, harmonics, c);
+    if (mid < 0) return false;
+    for (int r = 0; r < rounds; r++, step *= .25) {
+        double lo = fit_left(f, *nu - step, harmonics, c), hi = fit_left(f, *nu + step, harmonics, c);
+        if (lo < 0 || hi < 0) return false;
+        double bend = lo - 2 * mid + hi, move = bend > 0 ? .5 * (lo - hi) / bend : 2;
+        if (fabs(move) <= 1) {
+            double at = fit_left(f, *nu + move * step, harmonics, c);
+            if (at < 0) return false;
+            if (at <= mid && at <= lo && at <= hi) { *nu += move * step; mid = at; continue; }
+        }
+        if (lo < mid && lo <= hi) { *nu -= step; mid = lo; }
+        else if (hi < mid) { *nu += step; mid = hi; }
+    }
+    return true;
+}
+
+/* THD, SNR and the fundamental of `fft` from the n samples x, whose mean has been taken off. The fundamental is
+   looked for within a bin of the record of where the spectrum has it: first with the tone alone, then, from
+   0.04 of a bin, with its harmonics in, which the tone alone is drawn towards when few periods are there.
+   False: the readings are left to the spectrum - under one and a half periods in the record, a tone in the top
+   tenth of the band, or samples that are no numbers. */
+static bool fit_readings(FFTResult *fft, const double *x, int n, double sample_rate) {
+    double nu = fft->fundamental_bin / FFT_SIZE, c[FIT_SIZE];           /* cycles a sample */
+    if (n < 16 || !(nu > 0) || !(nu <= .45)) return false;
+    FitSamples f = {x, n, 0};
+    for (int i = 0; i < n; i++) f.xx += x[i] * x[i];
+    if (!fit_refine(&f, &nu, .5 / n, 1, 6)) return false;
+    /* with one or two periods in the record the spectrum cannot say how many: that is known only now */
+    if (!(nu * n >= 1.5) || !(nu <= .45)) return false;
+    int harmonics = (int)(.49 / nu);
+    if (harmonics > FIT_HARMONICS) harmonics = FIT_HARMONICS;
+    if (harmonics < 1) return false;
+    if (harmonics > 1 && !fit_refine(&f, &nu, .04 / n, harmonics, 4)) return false;
+    if (fit_left(&f, nu, harmonics, c) < 0) return false;
+    double first = c[1] * c[1] + c[2] * c[2], rest = 0, noise = 0;
+    if (!(first > 0)) return false;
+    for (int h = 2; h <= harmonics; h++) rest += c[2 * h - 1] * c[2 * h - 1] + c[2 * h] * c[2 * h];
+    /* noise is all that is not the constant or the fundamental, the harmonics too, as it is off the spectrum */
+    for (int i = 0; i < n; i++) {
+        double left = x[i] - c[0] - c[1] * sin(2 * M_PI * nu * i) - c[2] * cos(2 * M_PI * nu * i);
+        noise += left * left;
+    }
+    noise /= n;
+    fft->thd = 100.0 * sqrt(rest / first);
+    fft->snr = noise < 1e-20 ? 100.0 : 10.0 * log10(.5 * first / noise);
+    fft->fundamental_bin = nu * FFT_SIZE;
+    fft->fundamental_freq = nu * sample_rate;
+    return true;
+}
+
 // Optimized FFT computation using Cooley-Tukey algorithm
 void analysis_fft_compute(AnalysisState *state, double *samples,
                           int num_samples, double sample_rate, int channel) {
@@ -625,6 +768,9 @@ void analysis_fft_compute(AnalysisState *state, double *samples,
         mean /= (double)num_samples;
         for (int i = 0; i < num_samples; i++) windowed[i] -= mean;
     }
+    /* the samples before any window shapes them: THD and SNR are read from these */
+    double centred[FFT_SIZE];
+    memcpy(centred, windowed, num_samples * sizeof(double));
 
     analysis_fft_window(windowed, num_samples, state->fft_window_type);
 
@@ -677,9 +823,12 @@ void analysis_fft_compute(AnalysisState *state, double *samples,
     else fft->reach = 0;
     fft->fundamental_freq = fft->fundamental_bin * sample_rate / N;
 
-    // Calculate THD and SNR
-    fft->thd = analysis_calculate_thd(fft);
-    fft->snr = analysis_calculate_snr(fft);
+    /* THD, SNR and the frequency from the samples themselves, by a fit; off the spectrum where there is too
+       little to fit. */
+    if (!fit_readings(fft, centred, num_samples, sample_rate)) {
+        fft->thd = analysis_calculate_thd(fft);
+        fft->snr = analysis_calculate_snr(fft);
+    }
 }
 
 double analysis_calculate_thd(FFTResult *fft) {

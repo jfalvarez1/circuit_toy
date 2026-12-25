@@ -3061,7 +3061,29 @@ double delay_line_history(const Component *comp, int port, double t) {
     int j = (i + 1) % cap;                             /* the sample after it */
     double dt = ht[j] - ht[i];
     if (dt <= 0) return hv[i];
-    return hv[i] + (t - ht[i]) / dt * (hv[j] - hv[i]);
+    double slope = (hv[j] - hv[i]) / dt, line = hv[i] + (t - ht[i]) * slope;
+    /* A straight line between two steps cuts the corner of anything that bends: of a sine by (w h)^2 / 8, and a
+       line that rings reads its own past again on every pass. Where the wave is smooth the cubic through the four
+       steps around t is read instead: the straight line plus a bend, which is the second difference of the three
+       points before, turning into that of the three after.
+
+       Smooth means two things. None of the three steps is an instant: the one that follows a corner of a source
+       or a switching is thousands of times shorter than the steps beside it, and nothing is bent across one. A
+       step cut short where a sample ends is merely short, so the line is drawn at 64 times. And the
+       bend changes little from one side to the other, less than a quarter of the slope over the step. An edge,
+       a corner the solver did not place and a wave too fast for its steps all fail that, and get the straight
+       line as before: it neither rounds an edge nor overshoots it, and it cannot gain. */
+    if (lo < 1 || lo > n - 3) return line;
+    int h = (oldest + lo - 1) % cap, k = (oldest + lo + 2) % cap;
+    double before = ht[i] - ht[h], after = ht[k] - ht[j];
+    if (!(before > 0) || !(after > 0)) return line;
+    double shortest = smaller(dt, smaller(before, after)), longest = larger(dt, larger(before, after));
+    if (longest > 64 * shortest) return line;
+    double slope0 = (hv[i] - hv[h]) / before, slope1 = (hv[k] - hv[j]) / after;
+    double bend0 = (slope - slope0) / (ht[j] - ht[h]), bend1 = (slope1 - slope) / (ht[k] - ht[i]);
+    if (!(fabs(bend1 - bend0) * dt <= .25 * (fabs(slope0) + fabs(slope) + fabs(slope1)) / 3)) return line;
+    double bend = bend0 + (t - ht[h]) / (ht[k] - ht[h]) * (bend1 - bend0);
+    return line + bend * (t - ht[i]) * (t - ht[j]);
 }
 
 /* Room for twice the samples, oldest first. */
