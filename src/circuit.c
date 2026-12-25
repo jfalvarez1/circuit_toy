@@ -741,13 +741,11 @@ void circuit_update_voltages(Circuit *circuit, Vector *solution) {
                 // node voltages. (Reading the current off "the" series resistor is wrong
                 // whenever more than one branch feeds the LED, e.g. wired-AND outputs.)
                 double Vd = led_n1->voltage - led_n2->voltage;
-                double Is = comp->props.led.is;
-                double n = comp->props.led.n;
-                double Vt = 8.617e-5 * (g_environment.temperature + 273.15);
-                double nVt = n * Vt;
+                double Is, nVt, top;
+                component_led_junction(comp->props.led.vf, comp->props.led.n, comp->props.led.color, &Is, &nVt, &top);
 
                 if (Vd < -5 * nVt) Vd = -5 * nVt;
-                if (Vd > 40 * nVt) Vd = 40 * nVt;
+                if (Vd > top) Vd = top;
 
                 double expTerm = exp(Vd / nVt);
                 double Id = Is * (expTerm - 1);
@@ -759,10 +757,9 @@ void circuit_update_voltages(Circuit *circuit, Vector *solution) {
         // LED_ARRAY: Calculate currents from FINAL voltages (after MNA solve)
         else if (comp->type == COMP_LED_ARRAY && comp->num_terminals >= 9) {
             int com = 8;  // Common cathode terminal
-            double Is = comp->props.led_array.is;
-            double nn = comp->props.led_array.n;
-            double Vt = 8.617e-5 * (g_environment.temperature + 273.15);
-            double nVt = nn * Vt;
+            double Is, nVt, top;
+            component_led_junction(comp->props.led_array.vf, comp->props.led_array.n, comp->props.led_array.color, &Is,
+                                   &nVt, &top);
 
             for (int seg = 0; seg < 8; seg++) {
                 if (comp->props.led_array.failed[seg]) {
@@ -789,7 +786,7 @@ void circuit_update_voltages(Circuit *circuit, Vector *solution) {
 
                 // Clamp voltage to prevent overflow
                 if (Vd < -5.0 * nVt) Vd = -5.0 * nVt;
-                if (Vd > 40.0 * nVt) Vd = 40.0 * nVt;
+                if (Vd > top) Vd = top;
 
                 // Shockley equation with final voltage
                 if (Vd > 0) {
@@ -799,6 +796,22 @@ void circuit_update_voltages(Circuit *circuit, Vector *solution) {
                 } else {
                     comp->props.led_array.currents[seg] = 0;
                 }
+            }
+        }
+        /* An LED matrix shows which of its 64 are lit: those over 0.1 mA at the voltages just solved */
+        else if (comp->type == COMP_LED_MATRIX && comp->num_terminals >= 16) {
+            double Is, nVt, top;
+            component_led_junction(LED_DISPLAY_VOLTS, 2, LED_COLOR_RED, &Is, &nVt, &top);
+            for (int row = 0; row < 8; row++) {
+                Node *anode = circuit_get_node(circuit, comp->node_ids[row]);
+                uint8_t lit = 0;
+                for (int col = 0; col < 8; col++) {
+                    Node *cathode = circuit_get_node(circuit, comp->node_ids[8 + col]);
+                    double Vd = (anode ? anode->voltage : 0) - (cathode ? cathode->voltage : 0);
+                    if (Vd > top) Vd = top;
+                    if (Vd > 0 && Is * expm1(Vd / nVt) > 1e-4) lit |= (uint8_t)(0x80u >> col);
+                }
+                comp->props.led_matrix.pixel_state[row] = lit;
             }
         }
     }

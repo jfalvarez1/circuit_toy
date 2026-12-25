@@ -16,6 +16,7 @@ Select a part to edit its parameters. Most parts also have an **Ideal** switch t
 | **BJT** | Beta, Is, Early voltage, emission coefficients and leakage | Transport model with no Early effect |
 | **Diode** | Is, emission coefficient, reverse breakdown and junction capacitance | A switch with a 0.7 V drop |
 | **Schottky** | Is, emission coefficient and junction capacitance | No effect: always uses the exponential model |
+| **LED** | Color, forward voltage at 20 mA and rated current | No effect: always uses the exponential model |
 | **Capacitor** | ESR, ESL and leakage. **Bias 1/2** is the voltage where the capacitance halves. Zero keeps it constant | No parasitics |
 | **Inductor** | Winding resistance. **I_sat** is the current where the inductance drops by 30%. Zero turns saturation off | No parasitics |
 | **Source** | Series resistance | No sag |
@@ -62,6 +63,29 @@ Known limits:
 - The data sheet promises only 20 % at 10 mA. 50 % is typical.
 - Above about 10 mA of collector current a real one saturates at a higher voltage than this one.
 - The transfer ratio does not change with temperature, and breakdown is not modelled.
+
+## LEDs, Schottky and Zener diodes
+
+An LED drops its forward voltage **Vf** at 20 mA and 25 °C. Picking a color sets it: 1.4 V for infrared, 2.0 V for red, 2.1 V for orange, yellow and green, 3.2 V for pure green, 3.4 V for blue, 3.3 V for white and 3.5 V for ultraviolet. Type another value to match a part.
+
+The forward voltage falls as the room warms, by the typical figure on a data sheet of that color:
+
+| Color | Change | At | Read from |
+|---|---|---|---|
+| Infrared | −1.8 mV/K | 1 mA | [TSAL6100](https://www.vishay.com/docs/81009/tsal6100.pdf) |
+| Red | −2 mV/K | 50 mA | [TLCS5100](https://www.vishay.com/docs/81346/tlcx5100.pdf) |
+| Orange, yellow, green | −3.5 mV/K | 50 mA | [TLCR5100 and TLCPG5100](https://www.vishay.com/docs/81346/tlcx5100.pdf), [TLCY5200](https://www.vishay.com/docs/81354/tlcy5200.pdf) |
+| Blue, white, pure green, ultraviolet | −3 mV/K | 10 mA | [VLMB41](https://www.vishay.com/docs/81641/vlmb41.pdf), [VLMW41](https://www.vishay.com/docs/81370/vlmw41.pdf) |
+
+A Schottky diode's saturation current grows with temperature as a metal junction's does, with a 0.69 eV barrier. As placed it drops 1.3 mV less for each kelvin at 10 mA. Given a 1N5819's numbers (`Is` 31.7 µA, `N` 1.37) it drops 0.23 V at 20 mA and 25 °C and 0.10 V at 100 °C, where the [data sheet's typical curve](https://www.onsemi.com/pdf/datasheet/1n5817-d.pdf) reads about 0.23 V and 0.11 V. A Zener conducting forward is a silicon junction and drops about 2 mV less for each kelvin.
+
+Known limits:
+
+- Makers differ. One maker's typical figures run from −1.8 to −4.5 mV/K, and two of its white parts give −3 and −4.
+- No data sheet was read for a pure green or an ultraviolet part with a blue LED's junction. Both take the blue's figure.
+- An LED does not heat itself. The temperature is the room's.
+- The Schottky has no series resistance. At 0.1 A and 100 °C it drops 0.17 V where the data sheet reads 0.20 V.
+- Every LED of a seven-segment display or an LED matrix is a red one, 2.17 V at 20 mA, whatever color it is drawn in.
 
 ## Capacitors and inductors
 
@@ -190,7 +214,7 @@ The solver uses modified nodal analysis. Each part adds its terms to one matrix,
 | Part | Model |
 |---|---|
 | **Diode** | Shockley: $I = I_s \left( e^{V / nV_t} - 1 \right)$ |
-| **LED** | Diode with a forward drop set by its color |
+| **LED** | Diode fitted to its forward voltage at 20 mA and 25 °C, which falls as the room warms. See [LEDs, Schottky and Zener diodes](#leds-schottky-and-zener-diodes) |
 | **Zener** | Reverse breakdown with a knee resistance $R_z$ |
 | **BJT** | Gummel-Poon transport with Early effect, high-current roll-off, leakage, junction charge and series base and collector resistance |
 | **MOSFET** | Square law with cutoff, triode and saturation regions |
@@ -272,7 +296,7 @@ The 555 block contains the actual circuit: three 5 kΩ resistors, two comparator
 ### Diodes
 
 - Standard Diode (Shockley equation model)
-- LED (multiple colors: red, green, blue, yellow, white)
+- LED (infrared, red, orange, yellow, green, pure green, blue, white and ultraviolet, with a settable forward voltage)
 - Zener Diode (adjustable Vz, Rz)
 - Schottky Diode (lower forward voltage)
 - Photodiode (light-sensitive)
@@ -348,6 +372,7 @@ Four pins each: `C+`/`C-` for a voltage input, `I+`/`I-` for a current input and
 ### Display & Measurement
 
 - LED indicators (multiple colors)
+- 8x8 LED matrix - eight row pins and eight column pins, and each LED lights from its own current
 - Lamp (power/voltage ratings)
 - Voltmeter (virtual)
 - Ammeter (virtual)

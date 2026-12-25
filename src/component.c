@@ -1823,11 +1823,12 @@ static const ComponentTypeInfo component_info[COMP_TYPE_COUNT] = {
 
     [COMP_LED_MATRIX] = {
         "LED Matrix 8x8", "DOT", 16,
-        {{ -60, -52, "R0" }, { -60, -37, "R1" }, { -60, -22, "R2" }, { -60, -7, "R3" },
-         { -60, 8, "R4" }, { -60, 23, "R5" }, { -60, 38, "R6" }, { -60, 53, "R7" },
-         { 60, -52, "C0" }, { 60, -37, "C1" }, { 60, -22, "C2" }, { 60, -7, "C3" },
-         { 60, 8, "C4" }, { 60, 23, "C5" }, { 60, 38, "C6" }, { 60, 53, "C7" }},
-        120, 130,
+        /* 20 apart. At 15 apart they landed on the grid of 10 two to a point, and each two were one node. */
+        {{ -80, -70, "R0" }, { -80, -50, "R1" }, { -80, -30, "R2" }, { -80, -10, "R3" },
+         { -80, 10, "R4" }, { -80, 30, "R5" }, { -80, 50, "R6" }, { -80, 70, "R7" },
+         { 80, -70, "C0" }, { 80, -50, "C1" }, { 80, -30, "C2" }, { 80, -10, "C3" },
+         { 80, 10, "C4" }, { 80, 30, "C5" }, { 80, 50, "C6" }, { 80, 70, "C7" }},
+        160, 170,
         { .led_matrix = {
             .pixel_state = {0, 0, 0, 0, 0, 0, 0, 0},
             .vf = 2.0,
@@ -4435,6 +4436,45 @@ static void mos_gate_average(double g0, double d0, double g1, double d1,
  * vcrit is the junction voltage at which the exponential's curvature starts to outrun a linear
  * extrapolation - vt ln(vt / (sqrt(2) Is)) - so below it the ordinary Newton step is already
  * well behaved and nothing is touched. */
+/* How many times its saturation current at 25 C a junction has at the room's temperature, by the usual law: it
+   grows as T to the power `xti` and as exp(-eg / kT), the whole to the power 1/n. Silicon takes 3 and 1.11 eV, a
+   metal junction 2 and 0.69 eV. */
+static double junction_warm(double n, double xti, double eg) {
+    double t = g_environment.temperature + 273.15, ratio = t / 298.15;
+    return exp((xti * log(ratio) + (ratio - 1) * eg / (8.617333262e-5 * t)) / (n > 0 ? n : 1));
+}
+
+/* What an LED's forward voltage moves by for each kelvin, and the current that figure holds at: the typical one
+   on a data sheet of that colour (Vishay's TSAL6100, TLCS5100, TLCR5100, TLCY5200, TLCPG5100, VLMB41 and VLMW41).
+   None was read for an InGaN green or an ultraviolet part: they take the blue's, which is the same material. */
+static void led_drift(int color, double *per_kelvin, double *amps) {
+    switch (color) {
+        case LED_COLOR_INFRARED: *per_kelvin = -1.8e-3; *amps = 1e-3; break;
+        case LED_COLOR_RED:      *per_kelvin = -2e-3;   *amps = 50e-3; break;
+        case LED_COLOR_ORANGE: case LED_COLOR_YELLOW: case LED_COLOR_GREEN_STANDARD:
+            *per_kelvin = -3.5e-3; *amps = 50e-3; break;
+        default: *per_kelvin = -3e-3; *amps = 10e-3; break;
+    }
+}
+
+/* An LED's junction at the room's temperature. `volts` is what it drops at 20 mA and 25 C, which fixes its
+   saturation current there. A real one's forward voltage then falls as it warms, where one saturation current
+   for every temperature would make it rise as absolute temperature does. So the saturation current is fitted
+   again at the room's temperature, to the data sheet's fall at the data sheet's current. Past `top`, where it
+   would carry 10 A, the junction goes on as a straight line. */
+void component_led_junction(double volts, double n, int color, double *is, double *nvt, double *top) {
+    const double k = 8.617333262e-5, cool = 298.15;
+    double t = g_environment.temperature + 273.15, per_kelvin, amps;
+    led_drift(color, &per_kelvin, &amps);
+    if (!(n > 0)) n = 2;
+    double cool_nvt = n * k * cool;
+    double cool_is = .02 / expm1(CLAMP(volts / cool_nvt, 1.0, 600.0));
+    double at = cool_nvt * log1p(amps / cool_is) + per_kelvin * (t - cool);     /* at the sheet's current, now */
+    *nvt = n * k * t;
+    *is = amps / expm1(CLAMP(at / *nvt, 1.0, 600.0));
+    if (top) *top = *nvt * larger(40, log(10 / *is));
+}
+
 static double pn_limit(double vnew, double vold, double vt, double is) {
     if (!(vt > 0) || !(is > 0) || g_junctions_free) return vnew;
     if (!(fabs(vnew - vold) > 2.0 * vt)) return vnew;       /* most of the time, and no logarithm is needed */
@@ -6662,10 +6702,11 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
 
         case COMP_ZENER: {
             // Zener diode - bidirectional conduction
-            double Is = comp->props.zener.is;
+            double nn = comp->props.zener.n;
+            /* going forward it is a silicon junction: its saturation current grows with the room's temperature */
+            double Is = comp->props.zener.is * junction_warm(nn, 3, 1.11);
             // Calculate thermal voltage from global environment temperature
             double Vt = 8.617e-5 * (g_environment.temperature + 273.15);
-            double nn = comp->props.zener.n;
             double Vz = comp->props.zener.vz;
             double nVt = nn * Vt;
 
@@ -6730,17 +6771,15 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
         case COMP_SCHOTTKY:
         case COMP_LED: {
             // Similar to regular diode but with different parameters
-            double Is, nn;
+            double Is, nVt, top;
             if (comp->type == COMP_SCHOTTKY) {
-                Is = comp->props.schottky.is;
-                nn = comp->props.schottky.n;
-            } else {
-                Is = comp->props.led.is;
-                nn = comp->props.led.n;
-            }
-            // Calculate thermal voltage from global environment temperature
-            double Vt = 8.617e-5 * (g_environment.temperature + 273.15);
-            double nVt = nn * Vt;
+                /* a metal junction: its saturation current grows with the room's temperature */
+                double nn = comp->props.schottky.n;
+                nVt = nn * (8.617e-5 * (g_environment.temperature + 273.15));
+                Is = comp->props.schottky.is * junction_warm(nn, 2, 0.69);
+                top = 40 * nVt;
+            } else
+                component_led_junction(comp->props.led.vf, comp->props.led.n, comp->props.led.color, &Is, &nVt, &top);
 
             double Vd = 0.6;
             if (prev_solution) {
@@ -6749,7 +6788,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 /* Linearize at the actual reverse bias. The slope left at
                    -5 nVt carried on to the terminal voltage and leaked
                    several times IS at 20 V. */
-                Vd = CLAMP(v1 - v2, -100.0, 40*nVt);
+                Vd = CLAMP(v1 - v2, -100.0, top);
             }
 
             double expTerm = exp(Vd / nVt);
@@ -9005,11 +9044,8 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
         case COMP_7SEG_DISPLAY: {
             // 7-segment display: terminals 0-3=a,b,c,d, 4=COM, 5-8=e,f,g,DP
             // Each segment is a diode from segment pin to COM
-            double Is = 1e-20;
-            // Calculate thermal voltage from global environment temperature
-            double Vt = 8.617e-5 * (g_environment.temperature + 273.15);
-            double nn = 2.0;
-            double nVt = nn * Vt;
+            double Is, nVt;
+            component_led_junction(LED_DISPLAY_VOLTS, 2, LED_COLOR_RED, &Is, &nVt, NULL);
             int com = 4;  // COM is terminal 4
 
             // Segment terminals: 0,1,2,3 (a,b,c,d) and 5,6,7,8 (e,f,g,DP)
@@ -9044,10 +9080,9 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             // LED bar graph array: 8 individual LEDs with common cathode
             // Terminals 0-7 are anodes, terminal 8 is common cathode
             // Each segment uses same Shockley diode model as COMP_LED
-            double Is = comp->props.led_array.is;
-            double nn = comp->props.led_array.n;
-            double Vt = 8.617e-5 * (g_environment.temperature + 273.15);
-            double nVt = nn * Vt;
+            double Is, nVt, top;
+            component_led_junction(comp->props.led_array.vf, comp->props.led_array.n, comp->props.led_array.color, &Is,
+                                   &nVt, &top);
             int com = 8;  // Common cathode terminal index
             double max_I = comp->props.led_array.max_current;
 
@@ -9070,7 +9105,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
 
                 // Clamp to prevent exp() overflow
                 if (Vd < -5.0 * nVt) Vd = -5.0 * nVt;
-                if (Vd > 40.0 * nVt) Vd = 40.0 * nVt;
+                if (Vd > top) Vd = top;
 
                 // Shockley diode equation with Newton-Raphson companion model
                 double expTerm = exp(Vd / nVt);
@@ -9099,11 +9134,8 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             // LED Matrix 8x8: rows R0-R7 (terminals 0-7) are anodes
             // columns C0-C7 (terminals 8-15) are cathodes
             // Each LED(r,c) is connected between row r and column c
-            double Is = 1e-20;
-            // Calculate thermal voltage from global environment temperature
-            double Vt = 8.617e-5 * (g_environment.temperature + 273.15);
-            double nn = 2.0;
-            double nVt = nn * Vt;
+            double Is, nVt;
+            component_led_junction(LED_DISPLAY_VOLTS, 2, LED_COLOR_RED, &Is, &nVt, NULL);
 
             // Model 64 LEDs (8x8 matrix)
             for (int row = 0; row < 8; row++) {

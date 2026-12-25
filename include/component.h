@@ -173,10 +173,10 @@ typedef union {
 
     // LED
     struct {
-        double is;              // Saturation current (A)
+        double is;              // Saturation current (A) as fitted when placed. The solver fits its own from vf
         double vt;              // Thermal voltage (V)
         double n;               // Ideality factor
-        double vf;              // Forward voltage (V)
+        double vf;              // Forward voltage (V) at 20 mA and 25 C
         double max_current;     // Maximum forward current (A)
         double wavelength;      // Wavelength (nm) for color
         double current;         // Actual current (calculated)
@@ -1467,6 +1467,13 @@ void component_get_value_string(Component *comp, char *buf, size_t buf_size);
 
 // Update LED parameters based on color (for both LED and LED_ARRAY)
 void component_update_led_color(Component *comp);
+/* An LED's junction at the room's temperature, for the forward voltage it has at 20 mA and 25 C: its saturation
+   current, the volts for a factor of e in current and, where `top` is given, the voltage past which it goes on as
+   a straight line */
+void component_led_junction(double volts, double n, int color, double *is, double *nvt, double *top);
+/* A junction of a seven-segment display or an LED matrix: a red LED of this forward voltage at 20 mA and 25 C,
+   which is what its fixed numbers, 1e-20 A and 2, gave */
+#define LED_DISPLAY_VOLTS 2.1653
 
 // Format engineering notation
 void format_engineering(double value, const char *unit, char *buf, size_t buf_size);

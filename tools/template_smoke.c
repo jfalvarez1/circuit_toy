@@ -13046,6 +13046,480 @@ static int opto_checks(int *fails) {
     return total;
 }
 
+/* A part that conducts one way, on a bench with its cathode on ground. `anode` and `cathode` are its pins, so one
+   segment of a display can stand there. */
+typedef struct {
+    ComponentType type;
+    int color;              /* of an LED or an LED array; under 0 leaves it as placed */
+    double volts;           /* over 0: an LED's forward voltage as typed into its properties */
+    double is, n;           /* is over 0: a Schottky's two numbers as a netlist gives them */
+    int anode, cathode;
+    double eg, xti;         /* eg over 0, of a plain diode: a model card's law for those two numbers, taken at 25 C */
+} GlowPart;
+
+/* Which LEDs of the matrix last on the bench were shown lit: a byte a row, the first column in the top bit */
+static unsigned char glow_pixels[8];
+
+/* With `ohms`, `drive` volts reach the anode through that resistance; without, `drive` amperes are pushed into
+   it. Gets the voltage across the part and the current through it. False without an operating point. */
+static bool glow_bench(const GlowPart *p, double drive, double ohms, double *volts, double *amps) {
+    Circuit *c = circuit_create();
+    if (!c) return false;
+    Component *u = pt_add(c, p->type, 0, 0, 0), *g = pt_add(c, COMP_GROUND, 0, 600, 0);
+    Component *s = pt_add(c, ohms > 0 ? COMP_DC_VOLTAGE : COMP_DC_CURRENT, -400, 0, 0);
+    Component *r = ohms > 0 ? pt_add(c, COMP_RESISTOR, -200, -200, 0) : NULL;
+    bool ok = u && g && s && (r || !(ohms > 0));
+    if (ok) {
+        if (p->type == COMP_LED) {
+            if (p->color >= 0) {
+                u->props.led.color = p->color;
+                component_update_led_color(u);
+            }
+            if (p->volts > 0) u->props.led.vf = p->volts;
+        } else if (p->type == COMP_LED_ARRAY && p->color >= 0) {
+            u->props.led_array.color = p->color;
+            component_update_led_color(u);
+        } else if (p->type == COMP_SCHOTTKY && p->is > 0) {
+            u->props.schottky.is = p->is;
+            u->props.schottky.n = p->n;
+        } else if (p->type == COMP_ZENER && p->is > 0) {
+            u->props.zener.is = p->is;
+            u->props.zener.n = p->n;
+        } else if (p->type == COMP_DIODE && p->eg > 0) {
+            u->props.diode.ideal = false;
+            u->props.diode.is = p->is;
+            u->props.diode.n = p->n;
+            u->props.diode.eg = p->eg;
+            u->props.diode.xti = p->xti;
+            u->props.diode.tnom = 298.15;
+        }
+        circuit_add_wire(c, u->node_ids[p->cathode], g->node_ids[0]);
+        if (p->type == COMP_LED_MATRIX)     /* the other rows low and the other columns high: one LED is lit */
+            for (int k = 1; k < 8; k++) {
+                circuit_add_wire(c, u->node_ids[k], g->node_ids[0]);
+                circuit_add_wire(c, u->node_ids[8 + k], u->node_ids[p->anode]);
+            }
+        if (r) {
+            s->props.dc_voltage.voltage = drive;
+            r->props.resistor.resistance = ohms;
+            circuit_add_wire(c, s->node_ids[1], g->node_ids[0]);
+            circuit_add_wire(c, s->node_ids[0], r->node_ids[0]);
+            circuit_add_wire(c, r->node_ids[1], u->node_ids[p->anode]);
+        } else {
+            s->props.dc_current.current = drive;
+            circuit_add_wire(c, s->node_ids[0], g->node_ids[0]);
+            circuit_add_wire(c, s->node_ids[1], u->node_ids[p->anode]);     /* the source pushes into the anode */
+        }
+        Simulation *sim = simulation_create(c);
+        ok = sim && simulation_dc_analysis(sim) && sim->dc_converged;      /* met, not given up on */
+        if (!ok)
+            printf("     part bench: no operating point at %g C%s%s\n", g_environment.temperature,
+                   sim && simulation_get_error(sim) ? ": " : "", sim && simulation_get_error(sim) ? simulation_get_error(sim) : "");
+        if (ok) {
+            const Node *a = circuit_get_node(c, u->node_ids[p->anode]);
+            const Node *k = circuit_get_node(c, u->node_ids[p->cathode]);
+            ok = a && k && isfinite(a->voltage) && isfinite(k->voltage);
+            if (ok) {
+                *volts = a->voltage - k->voltage;
+                *amps = r ? (drive - a->voltage) / ohms : drive;
+                if (p->type == COMP_LED_MATRIX) memcpy(glow_pixels, u->props.led_matrix.pixel_state, 8);
+                /* what an LED says it carries, which is what the app shows, is the current through it */
+                double shown = p->type == COMP_LED ? u->props.led.current
+                             : p->type == COMP_LED_ARRAY ? u->props.led_array.currents[p->anode] : *amps;
+                if (fabs(shown - *amps) > .01 * fabs(*amps)) {
+                    printf("     part bench: the part shows %g A where %g A flows, at %g C\n", shown, *amps,
+                           g_environment.temperature);
+                    ok = false;
+                }
+            }
+        }
+        if (sim) simulation_free(sim);
+    }
+    circuit_free(c);
+    return ok;
+}
+
+/* The volts a part's forward voltage moves by for each kelvin between two room temperatures, at `amps`. NAN if
+   either has no operating point. */
+static double glow_slope(const GlowPart *p, double amps, double from, double to) {
+    const double was = g_environment.temperature;
+    double a = 0, b = 0, i = 0;
+    g_environment.temperature = from;
+    bool ok = glow_bench(p, amps, 0, &a, &i);
+    g_environment.temperature = to;
+    ok = glow_bench(p, amps, 0, &b, &i) && ok;
+    g_environment.temperature = was;
+    return ok ? (b - a) / (to - from) : NAN;
+}
+
+/* A blue LED given 3.1 V in its properties, saved the way the app saves and loaded again: its colour and forward
+   voltage afterwards. */
+static bool glow_saved(int *color, double *volts) {
+    char path[600];
+    const char *tmp = getenv("TEMP");
+    snprintf(path, sizeof path, "%s\\ct_glow.json", tmp ? tmp : ".");
+    Circuit *a = circuit_create(), *b = circuit_create();
+    Component *u = a && b ? pt_add(a, COMP_LED, 0, 0, 0) : NULL;
+    *color = -1;
+    *volts = 0;
+    if (u) {
+        u->props.led.color = LED_COLOR_BLUE;
+        component_update_led_color(u);
+        u->props.led.vf = 3.1;
+    }
+    bool ok = u && file_export_json(a, path) && file_import_json(b, path);
+    Component *got = ok ? find_comp(b, COMP_LED, 0) : NULL;
+    if (got) {
+        *color = got->props.led.color;
+        *volts = got->props.led.vf;
+    }
+    remove(path);
+    if (a) circuit_free(a);
+    if (b) circuit_free(b);
+    return got != NULL;
+}
+
+/* An LED, or one LED of an array, of `color`, which drops `volts`, lit by a step from 0 to 9 V through the resistor
+   for 10 mA: half of what it is rated for. Gets whether an array's was marked burnt, the current it ends with,
+   0.9 ms after the step, and the current the part itself then shows. */
+static bool glow_step(ComponentType type, int color, double volts, bool *burnt, double *amps, double *shown) {
+    Circuit *c = circuit_create();
+    if (!c) return false;
+    const int cathode = type == COMP_LED ? 1 : 8;
+    Component *u = pt_add(c, type, 0, 0, 0), *g = pt_add(c, COMP_GROUND, 0, 600, 0);
+    Component *s = pt_add(c, COMP_PULSE_SOURCE, -400, 0, 0), *r = pt_add(c, COMP_RESISTOR, -200, -200, 0);
+    const double ohms = (9 - volts) / .01;
+    bool ok = u && g && s && r;
+    *burnt = true;
+    *amps = *shown = 0;
+    if (ok) {
+        if (type == COMP_LED) u->props.led.color = color;
+        else u->props.led_array.color = color;
+        component_update_led_color(u);
+        s->props.pulse_source.v_low = 0;
+        s->props.pulse_source.v_high = 9;
+        s->props.pulse_source.delay = 1e-4;
+        s->props.pulse_source.rise_time = s->props.pulse_source.fall_time = 1e-6;
+        s->props.pulse_source.pulse_width = 1e-2;
+        s->props.pulse_source.period = 1;
+        r->props.resistor.resistance = ohms;
+        circuit_add_wire(c, u->node_ids[cathode], g->node_ids[0]);
+        circuit_add_wire(c, s->node_ids[1], g->node_ids[0]);
+        circuit_add_wire(c, s->node_ids[0], r->node_ids[0]);
+        circuit_add_wire(c, r->node_ids[1], u->node_ids[0]);
+        Simulation *sim = simulation_create(c);
+        ok = sim && simulation_dc_analysis(sim);
+        if (ok) {
+            simulation_set_time_step(sim, 1e-5);
+            simulation_start(sim);
+            sim->retune_done = 2;       /* the step stays as set */
+        }
+        for (int k = 0; ok && k < 100; k++) ok = simulation_step(sim);
+        if (ok) {
+            const Node *a = circuit_get_node(c, u->node_ids[0]), *top = circuit_get_node(c, s->node_ids[0]);
+            ok = a && top && isfinite(a->voltage) && isfinite(top->voltage);
+            if (ok) {
+                *burnt = type == COMP_LED ? false : u->props.led_array.failed[0];
+                *amps = (top->voltage - a->voltage) / ohms;
+                *shown = type == COMP_LED ? u->props.led.current : u->props.led_array.currents[0];
+            }
+        }
+        if (sim) simulation_free(sim);
+    }
+    circuit_free(c);
+    return ok;
+}
+
+/* An LED matrix as someone would first wire it, turned by `turn`: 5 V through 1 kohm into each of rows R0 and R2,
+   columns C1 and C4 on ground, and every other pin left open. Gets the rows of LEDs shown lit at the operating
+   point and after 100 steps of a run, and the voltage on R0. False if either has no answer. */
+static bool glow_matrix_open(int turn, unsigned char rest[8], unsigned char run[8], double *volts) {
+    Circuit *c = circuit_create();
+    if (!c) return false;
+    Component *u = pt_add(c, COMP_LED_MATRIX, 0, 0, turn), *g = pt_add(c, COMP_GROUND, 0, 600, 0);
+    Component *s = pt_add(c, COMP_DC_VOLTAGE, -400, 0, 0);
+    Component *r1 = pt_add(c, COMP_RESISTOR, -200, -200, 0), *r2 = pt_add(c, COMP_RESISTOR, -200, -300, 0);
+    bool ok = u && g && s && r1 && r2;
+    memset(rest, 0, 8);
+    memset(run, 0, 8);
+    *volts = 0;
+    if (ok) {
+        s->props.dc_voltage.voltage = 5;
+        r1->props.resistor.resistance = r2->props.resistor.resistance = 1000;
+        circuit_add_wire(c, s->node_ids[1], g->node_ids[0]);
+        circuit_add_wire(c, s->node_ids[0], r1->node_ids[0]);
+        circuit_add_wire(c, s->node_ids[0], r2->node_ids[0]);
+        circuit_add_wire(c, r1->node_ids[1], u->node_ids[0]);
+        circuit_add_wire(c, r2->node_ids[1], u->node_ids[2]);
+        circuit_add_wire(c, u->node_ids[8 + 1], g->node_ids[0]);
+        circuit_add_wire(c, u->node_ids[8 + 4], g->node_ids[0]);
+        Simulation *sim = simulation_create(c);
+        ok = sim && simulation_dc_analysis(sim) && sim->dc_converged;
+        if (ok) {
+            memcpy(rest, u->props.led_matrix.pixel_state, 8);
+            simulation_set_time_step(sim, 1e-5);
+            simulation_start(sim);
+            sim->retune_done = 2;       /* the step stays as set */
+        }
+        for (int k = 0; ok && k < 100; k++) ok = simulation_step(sim);
+        if (ok) {
+            const Node *a = circuit_get_node(c, u->node_ids[0]);
+            memcpy(run, u->props.led_matrix.pixel_state, 8);
+            if (a) *volts = a->voltage;
+        } else
+            printf("     matrix bench, turned %d: %s\n", turn,
+                   sim && simulation_get_error(sim) ? simulation_get_error(sim) : "no answer");
+        if (sim) simulation_free(sim);
+    }
+    circuit_free(c);
+    return ok;
+}
+
+/* What one junction of a seven-segment display or an LED matrix drops at 20 mA and 25 C. To be set from the run
+   of this test on the build before the change: 2.1653 is arithmetic. */
+#define GLOW_DISPLAY_VOLTS 2.1653
+
+static void glow_say(bool ok, int *total, int *fails, const char *name, const char *what, double got,
+                     const char *unit, const char *against, double expect, const char *note) {
+    (*total)++;
+    if (!ok) (*fails)++;
+    printf("%s part %-9s %-12s = %10.4g %-4s  %s %-9.4g  %s\n", ok ? " OK " : "FAIL", name, what, got, unit,
+           against, expect, note);
+}
+
+/* The parts with a junction that gives light, and the two diodes beside them, have no named part either. What
+   they are held to: an LED drops at 20 mA and 25 C what its colour says, and lights from a supply; its forward
+   voltage moves with temperature by the typical figure on a data sheet of that colour, at the current the sheet
+   gives it for (Vishay: TSAL6100, TLCS5100, TLCR5100, TLCY5200, TLCPG5100, VLMB41, VLMW41; none was read for an
+   InGaN green or an ultraviolet part, which take the blue's); the displays' junctions do the same; a forward
+   voltage typed in is the one it has; a colour survives the file. A Schottky with a 1N5819's two numbers is held
+   to that part's typical forward curves at 25 and 100 C (onsemi, 1N5817/D, Figure 7, read to about 0.01 V), at
+   the two currents where its resistance, which this part does not have, matters little. Returns the number of
+   checks, and adds the failed ones to *fails. */
+static int glow_checks(int *fails) {
+    static const struct { int color; const char *name; double volts, per_kelvin, amps; } led[] = {
+        {LED_COLOR_INFRARED, "infrared", 1.4, -1.8e-3, 1e-3},
+        {LED_COLOR_RED, "red", 2.0, -2e-3, 50e-3},
+        {LED_COLOR_ORANGE, "orange", 2.1, -3.5e-3, 50e-3},
+        {LED_COLOR_YELLOW, "yellow", 2.1, -3.5e-3, 50e-3},
+        {LED_COLOR_GREEN_STANDARD, "green", 2.1, -3.5e-3, 50e-3},
+        {LED_COLOR_GREEN_PURE, "pure green", 3.2, -3e-3, 10e-3},
+        {LED_COLOR_BLUE, "blue", 3.4, -3e-3, 10e-3},
+        {LED_COLOR_WHITE, "white", 3.3, -3e-3, 10e-3},
+        {LED_COLOR_UV, "ultraviolet", 3.5, -3e-3, 10e-3},
+    };
+    /* at 100 C and 0.1 A the law falls about 0.03 V further than the curve: the wider hold there says so */
+    static const struct { double celsius, amps, volts, within; } metal[] = {
+        {25, .02, .233, .02}, {25, .1, .278, .02}, {100, .02, .112, .02}, {100, .1, .197, .035}};
+    const double was = g_environment.temperature;
+    int total = 0;
+    double v, i, slope;
+    char note[160];
+    bool ok;
+
+    g_environment.temperature = 25;
+    for (unsigned k = 0; k < sizeof led / sizeof led[0]; k++) {
+        GlowPart p = {COMP_LED, led[k].color, 0, 0, 0, 0, 1};
+        v = i = 0;
+        ok = glow_bench(&p, .02, 0, &v, &i) && fabs(v - led[k].volts) <= .005 * led[k].volts;
+        snprintf(note, sizeof note, "%s at 20 mA and 25 C", led[k].name);
+        glow_say(ok, &total, fails, "LED", "V_F", v, "V", "its own", led[k].volts, note);
+        v = i = 0;
+        ok = glow_bench(&p, 9, (9 - led[k].volts) / .02, &v, &i) && fabs(i - .02) <= .03 * .02;
+        snprintf(note, sizeof note, "%s from 9 V through the resistor for 20 mA", led[k].name);
+        glow_say(ok, &total, fails, "LED", "I_F", i * 1e3, "mA", "wanted", 20., note);
+        slope = glow_slope(&p, led[k].amps, 25, 85);
+        ok = fabs(slope - led[k].per_kelvin) <= .3e-3;
+        snprintf(note, sizeof note, "%s at %g mA, from 25 to 85 C", led[k].name, led[k].amps * 1e3);
+        glow_say(ok, &total, fails, "LED", "dV_F/dT", slope * 1e3, "mV/K", "data sheet", led[k].per_kelvin * 1e3, note);
+        slope = glow_slope(&p, led[k].amps, -15, 25);
+        ok = fabs(slope - led[k].per_kelvin) <= .3e-3;
+        snprintf(note, sizeof note, "%s at %g mA, from -15 to 25 C", led[k].name, led[k].amps * 1e3);
+        glow_say(ok, &total, fails, "LED", "dV_F/dT", slope * 1e3, "mV/K", "data sheet", led[k].per_kelvin * 1e3, note);
+    }
+
+    {
+        GlowPart p = {COMP_LED, LED_COLOR_RED, 2.5, 0, 0, 0, 1};
+        v = i = 0;
+        ok = glow_bench(&p, .02, 0, &v, &i) && fabs(v - 2.5) <= .005 * 2.5;
+        glow_say(ok, &total, fails, "LED", "V_F", v, "V", "typed in", 2.5, "a red one given 2.5 V in its properties");
+    }
+    {
+        /* away from the data sheet's current the curve is the junction's own: a decade of current costs volts in
+           proportion to absolute temperature, 358.15 / 298.15 as many at 85 C as at 25 C */
+        GlowPart p = {COMP_LED, LED_COLOR_RED, 0, 0, 0, 0, 1};
+        double cool[2] = {0, 0}, warm[2] = {0, 0};
+        ok = glow_bench(&p, 5e-3, 0, &cool[0], &i) && glow_bench(&p, 50e-3, 0, &cool[1], &i);
+        g_environment.temperature = 85;
+        ok = glow_bench(&p, 5e-3, 0, &warm[0], &i) && glow_bench(&p, 50e-3, 0, &warm[1], &i) && ok;
+        g_environment.temperature = 25;
+        double ratio = ok && cool[1] > cool[0] ? (warm[1] - warm[0]) / (cool[1] - cool[0]) : NAN;
+        ok = ok && fabs(ratio - 358.15 / 298.15) <= .01;
+        glow_say(ok, &total, fails, "LED", "decade", ratio, "", "wanted", 358.15 / 298.15,
+                 "red, the volts from 5 to 50 mA at 85 C over the same at 25 C");
+    }
+    {
+        GlowPart p = {COMP_LED_ARRAY, LED_COLOR_BLUE, 0, 0, 0, 0, 8};
+        v = i = 0;
+        ok = glow_bench(&p, .02, 0, &v, &i) && fabs(v - 3.4) <= .005 * 3.4;
+        glow_say(ok, &total, fails, "LED array", "V_F", v, "V", "its own", 3.4, "one blue LED of the eight at 20 mA");
+        slope = glow_slope(&p, 10e-3, 25, 85);
+        ok = fabs(slope + 3e-3) <= .3e-3;
+        glow_say(ok, &total, fails, "LED array", "dV_F/dT", slope * 1e3, "mV/K", "data sheet", -3., "at 10 mA, 25 to 85 C");
+    }
+    {
+        /* a display's junction drops at 20 mA and 25 C what it has dropped, and is taken as a red one */
+        static const struct { ComponentType type; const char *name; int cathode; } show[] = {
+            {COMP_7SEG_DISPLAY, "7 segment", 4}, {COMP_LED_MATRIX, "matrix", 8}};
+        for (unsigned k = 0; k < sizeof show / sizeof show[0]; k++) {
+            GlowPart p = {show[k].type, -1, 0, 0, 0, 0, show[k].cathode};
+            v = i = 0;
+            ok = glow_bench(&p, .02, 0, &v, &i) && fabs(v - GLOW_DISPLAY_VOLTS) <= .002;
+            glow_say(ok, &total, fails, show[k].name, "V_F", v, "V", "as before", GLOW_DISPLAY_VOLTS,
+                     "one junction at 20 mA and 25 C");
+            if (show[k].type == COMP_LED_MATRIX) {
+                /* with one LED carrying 20 mA the matrix shows that one lit, and no other */
+                int lit = 0;
+                for (int row = 0; row < 8; row++)
+                    for (int col = 0; col < 8; col++) lit += (glow_pixels[row] >> (7 - col)) & 1;
+                ok = ok && glow_pixels[0] == 0x80 && lit == 1;
+                snprintf(note, sizeof note, "shown lit with 20 mA in the first: first row 0x%02x, wanted 0x80", glow_pixels[0]);
+                glow_say(ok, &total, fails, show[k].name, "lit", lit, "", "wanted", 1., note);
+                /* lit means over 0.1 mA through the LED itself: 10 uA is shown dark and 1 mA lit */
+                double faint = 0;
+                bool dark = glow_bench(&p, 10e-6, 0, &faint, &i);
+                unsigned char low = glow_pixels[0];
+                bool glows = glow_bench(&p, 1e-3, 0, &faint, &i);
+                ok = dark && glows && low == 0x00 && glow_pixels[0] == 0x80;
+                snprintf(note, sizeof note, "the first row with 10 uA in its first LED 0x%02x, wanted 0x00; with 1 mA "
+                         "0x%02x, wanted 0x80", low, glow_pixels[0]);
+                glow_say(ok, &total, fails, show[k].name, "lit over", .1, "mA", "wanted", .1, note);
+            }
+            slope = glow_slope(&p, 50e-3, 25, 85);
+            ok = fabs(slope + 2e-3) <= .3e-3;
+            glow_say(ok, &total, fails, show[k].name, "dV_F/dT", slope * 1e3, "mV/K", "data sheet", -2.,
+                     "at 50 mA, 25 to 85 C, as a red LED");
+        }
+    }
+    for (int turn = 0; turn < 360; turn += 90) {
+        /* wired as someone would first wire it, most pins open: the four LEDs where the fed rows cross the
+           grounded columns are lit, and no other, at rest and in a run */
+        static const unsigned char want[8] = { 0x48, 0, 0x48, 0, 0, 0, 0, 0 };
+        unsigned char rest[8], run[8];
+        double v = 0;
+        /* 2.9 mA from each fed row splits between two LEDs: 2.1653 V less 2 * 25.69 mV * ln(20 / 1.48) */
+        ok = glow_matrix_open(turn, rest, run, &v) && !memcmp(rest, want, 8) && !memcmp(run, want, 8)
+             && fabs(v - 2.032) <= .01;
+        snprintf(note, sizeof note, "turned %d, two rows fed and two columns grounded, the rest open: rows at rest "
+                 "%02x %02x %02x %02x.., in a run %02x %02x %02x %02x.., wanted 48 00 48 00", turn,
+                 rest[0], rest[1], rest[2], rest[3], run[0], run[1], run[2], run[3]);
+        glow_say(ok, &total, fails, "matrix", "V(R0)", v, "V", "arithmetic", 2.032, note);
+    }
+    {
+        /* every part placed alone, each way up, has each of its pins on a node of its own */
+        int joined = 0;
+        char first[80] = "";
+        for (int t = 0; t < COMP_TYPE_COUNT; t++)
+            for (int turn = 0; turn < 360; turn += 90) {
+                Circuit *alone = circuit_create();
+                Component *part = alone ? pt_add(alone, (ComponentType)t, 0, 0, turn) : NULL;
+                int pairs = 0;
+                for (int a = 0; part && a < part->num_terminals; a++)
+                    for (int b = a + 1; b < part->num_terminals; b++) pairs += part->node_ids[a] == part->node_ids[b];
+                if (pairs && !first[0])
+                    snprintf(first, sizeof first, ": %s turned %d, %d pairs", component_type_key((ComponentType)t), turn, pairs);
+                joined += pairs > 0;
+                if (alone) circuit_free(alone);
+            }
+        snprintf(note, sizeof note, "part types and turns with two pins on one node%s", first);
+        glow_say(joined == 0, &total, fails, "every", "pins", joined, "", "wanted", 0., note);
+    }
+
+    {
+        /* a step that asks for half its rated current must not burn it: that is judged on the answer, not on a
+           guess the solver passed through on its way there */
+        static const struct { int color; const char *name; double volts; } lit[] = {
+            {LED_COLOR_RED, "red", 2.0}, {LED_COLOR_BLUE, "blue", 3.4}};
+        for (unsigned k = 0; k < sizeof lit / sizeof lit[0]; k++) {
+            bool burnt = true;
+            v = i = 0;
+            ok = glow_step(COMP_LED_ARRAY, lit[k].color, lit[k].volts, &burnt, &v, &i) && !burnt
+                 && fabs(v - .01) <= .05 * .01;
+            snprintf(note, sizeof note, "%s, after a step to 9 V through the resistor for 10 mA: %s", lit[k].name,
+                     burnt ? "marked burnt" : "not burnt");
+            glow_say(ok, &total, fails, "LED array", "I_F", v * 1e3, "mA", "wanted", 10., note);
+        }
+        /* and what an LED shows it carries, which is worked out apart from the solve, is what flows: warm too,
+           where its colour matters */
+        static const struct { ComponentType type; const char *name; } warm[] = {
+            {COMP_LED, "LED"}, {COMP_LED_ARRAY, "LED array"}};
+        g_environment.temperature = 85;
+        for (unsigned k = 0; k < sizeof warm / sizeof warm[0]; k++) {
+            bool burnt = true;
+            v = i = 0;
+            ok = glow_step(warm[k].type, LED_COLOR_BLUE, 3.4, &burnt, &v, &i) && v > 0 && fabs(i - v) <= .01 * v;
+            glow_say(ok, &total, fails, warm[k].name, "shown", i * 1e3, "mA", "flows", v * 1e3,
+                     "blue at 85 C, after a step to 9 V through a resistor");
+        }
+        g_environment.temperature = 25;
+    }
+
+    for (unsigned k = 0; k < sizeof metal / sizeof metal[0]; k++) {
+        GlowPart p = {COMP_SCHOTTKY, -1, 0, 3.17e-5, 1.37, 0, 1};
+        g_environment.temperature = metal[k].celsius;
+        v = i = 0;
+        ok = glow_bench(&p, metal[k].amps, 0, &v, &i) && fabs(v - metal[k].volts) <= metal[k].within;
+        snprintf(note, sizeof note, "a 1N5819's numbers at %g mA and %g C", metal[k].amps * 1e3, metal[k].celsius);
+        glow_say(ok, &total, fails, "Schottky", "V_F", v, "V", "data sheet", metal[k].volts, note);
+    }
+    g_environment.temperature = 25;
+    {
+        GlowPart p = {COMP_SCHOTTKY, -1, 0, 0, 0, 0, 1};
+        slope = glow_slope(&p, 10e-3, 25, 100);
+        ok = slope > -2e-3 && slope < -.5e-3;
+        glow_say(ok, &total, fails, "Schottky", "dV_F/dT", slope * 1e3, "mV/K", "falls by", 1.2,
+                 "as placed, at 10 mA, 25 to 100 C: between 0.5 and 2");
+    }
+    {
+        GlowPart p = {COMP_ZENER, -1, 0, 0, 0, 0, 1};
+        slope = glow_slope(&p, 10e-3, 25, 100);
+        ok = slope > -2.6e-3 && slope < -1.2e-3;
+        glow_say(ok, &total, fails, "Zener", "dV_F/dT", slope * 1e3, "mV/K", "falls by", 2.,
+                 "going forward, at 10 mA, 25 to 100 C: silicon, between 1.2 and 2.6");
+    }
+    {
+        /* Both follow the law a model card's diode follows, given the same two numbers: a metal junction's for
+           the Schottky (0.69 eV, 2), silicon's for the Zener going forward (1.11 eV, 3). The data sheet's curve
+           above is read to 0.01 V; this holds the law itself to 0.2 mV. */
+        static const struct { ComponentType type; const char *name; double is, n, eg, xti; } same[] = {
+            {COMP_SCHOTTKY, "Schottky", 3.17e-5, 1.37, .69, 2}, {COMP_ZENER, "Zener", 1e-14, 1, 1.11, 3},
+        };
+        static const double at[][2] = { {-15, .02}, {100, .02}, {100, .1} };
+        for (unsigned k = 0; k < sizeof same / sizeof same[0]; k++)
+            for (unsigned j = 0; j < sizeof at / sizeof at[0]; j++) {
+                GlowPart placed = {same[k].type, -1, 0, same[k].is, same[k].n, 0, 1};
+                GlowPart card = {COMP_DIODE, -1, 0, same[k].is, same[k].n, 0, 1, same[k].eg, same[k].xti};
+                double a = 0, b = 0;
+                g_environment.temperature = at[j][0];
+                ok = glow_bench(&placed, at[j][1], 0, &a, &i) && glow_bench(&card, at[j][1], 0, &b, &i)
+                     && fabs(a - b) <= 2e-4;
+                snprintf(note, sizeof note, "the same numbers on a model card's diode, at %g mA and %g C",
+                         at[j][1] * 1e3, at[j][0]);
+                glow_say(ok, &total, fails, same[k].name, "V_F", a, "V", "the card's", b, note);
+            }
+        g_environment.temperature = 25;
+    }
+    {
+        int color = -1;
+        v = 0;
+        ok = glow_saved(&color, &v) && color == LED_COLOR_BLUE && fabs(v - 3.1) < 1e-9;
+        snprintf(note, sizeof note, "a blue LED saved and loaded: colour %d, wanted %d", color, LED_COLOR_BLUE);
+        glow_say(ok, &total, fails, "LED", "V_F", v, "V", "typed in", 3.1, note);
+    }
+    g_environment.temperature = was;
+    return total;
+}
+
 static int part_test(void) {
     int fails = 0, total = 0;
     printf("part-test: every named device at its data sheet's own test condition\n\n");
@@ -13092,6 +13566,7 @@ static int part_test(void) {
                got, unit, pc->expect, pc->note, ok ? "" : "  [simulation failed]");
     }
     total += opto_checks(&fails);
+    total += glow_checks(&fails);
     printf("\npart-test: %d checks over %d named devices, %d failed\n",
            total, component_part_count(), fails);
     return fails ? 1 : 0;

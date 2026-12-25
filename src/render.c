@@ -4319,43 +4319,50 @@ void render_bus_tap(RenderContext *ctx, float x, float y, int rotation) {
 
 // LED Dot Matrix 8x8 - grid of LED dots
 void render_led_matrix(RenderContext *ctx, float x, float y, int rotation, uint8_t *pixel_state, uint8_t color_idx) {
-    // Matrix body - large rectangle
-    render_draw_line_rotated(ctx, x, y, -50, -60, 50, -60, rotation);
-    render_draw_line_rotated(ctx, x, y, -50, 60, 50, 60, rotation);
-    render_draw_line_rotated(ctx, x, y, -50, -60, -50, 60, rotation);
-    render_draw_line_rotated(ctx, x, y, 50, -60, 50, 60, rotation);
+    /* Its body, 140 by 160: the pins sit 20 apart, and the pin names clear the square of LEDs */
+    render_draw_line_rotated(ctx, x, y, -70, -80, 70, -80, rotation);
+    render_draw_line_rotated(ctx, x, y, -70, 80, 70, 80, rotation);
+    render_draw_line_rotated(ctx, x, y, -70, -80, -70, 80, rotation);
+    render_draw_line_rotated(ctx, x, y, 70, -80, 70, 80, rotation);
 
-    // Row pins on left side (R0-R7 at terminals 0-7) - Row anodes
-    for (int i = 0; i < 8; i++) {
-        int pin_y = -52 + i * 15;
-        render_draw_line_rotated(ctx, x, y, -60, pin_y, -50, pin_y, rotation);
-
-        // Pin label (R0-R7)
+    /* Rows R0-R7 on the left (pins 0-7, the anodes) and columns C0-C7 on the right (pins 8-15, the cathodes).
+       Each name is centred just inside its pin, whichever way the part is turned, and is as large as the
+       drawing is. Upright that is "R0" beside the pin. On its side eight such names would run into each other,
+       so each pin has its digit and the eight share one word. */
+    int text_px = render_text_px(ctx, 1);
+    bool upright = rotation % 180 == 0;
+    for (int i = 0; i < 16; i++) {
+        float side = i < 8 ? -1.0f : 1.0f, pin_y = -70.0f + (float)(i % 8) * 20.0f;
+        render_draw_line_rotated(ctx, x, y, side * 80.0f, pin_y, side * 70.0f, pin_y, rotation);
         char label[4];
-        snprintf(label, sizeof(label), "R%d", i);
+        if (upright) snprintf(label, sizeof(label), "%c%d", i < 8 ? 'R' : 'C', i % 8);
+        else snprintf(label, sizeof(label), "%d", i % 8);
+        float lx, ly;
+        rotate_point(side * (upright ? 57.0f : 62.0f), pin_y, rotation, &lx, &ly);
         int sx, sy;
-        render_world_to_screen(ctx, x - 48, y + pin_y, &sx, &sy);
-        render_draw_text_small(ctx, label, sx + 2, sy - 4, COLOR_TEXT_DIM);
+        render_world_to_screen(ctx, x + lx, y + ly, &sx, &sy);
+        render_draw_text_small(ctx, label, sx - text_wide(ctx, label) / 2, sy - text_px / 2, COLOR_TEXT_DIM);
+    }
+    for (int side = -1; !upright && side <= 1; side += 2) {
+        const char *word = side < 0 ? "ROW" : "COL";
+        float lx, ly;
+        rotate_point(side * 49.0f, 0, rotation, &lx, &ly);
+        int sx, sy;
+        render_world_to_screen(ctx, x + lx, y + ly, &sx, &sy);
+        render_draw_text_small(ctx, word, sx - text_wide(ctx, word) / 2, sy - text_px / 2, COLOR_TEXT_DIM);
     }
 
-    // Column pins on right side (C0-C7 at terminals 8-15) - Column cathodes
-    for (int i = 0; i < 8; i++) {
-        int pin_y = -52 + i * 15;
-        render_draw_line_rotated(ctx, x, y, 50, pin_y, 60, pin_y, rotation);
-
-        // Pin label (C0-C7)
-        char label[4];
-        snprintf(label, sizeof(label), "C%d", i);
-        int sx, sy;
-        render_world_to_screen(ctx, x + 48, y + pin_y, &sx, &sy);
-        render_draw_text_small(ctx, label, sx - 14, sy - 4, COLOR_TEXT_DIM);
-    }
-
-    // Component label at top
+    /* Its name: above the body, or beside it when the pins are above and below */
     {
         int sx, sy;
-        render_world_to_screen(ctx, x, y - 55, &sx, &sy);
-        render_draw_text_small(ctx, "8x8 LED", sx - 20, sy - 10, COLOR_TEXT_DIM);
+        if (upright) {
+            render_world_to_screen(ctx, x, y - 80, &sx, &sy);
+            render_draw_text_small(ctx, "8x8 LED", sx - text_wide(ctx, "8x8 LED") / 2,
+                                   sy - text_px - (int)(3 * ctx->zoom), COLOR_TEXT_DIM);
+        } else {
+            render_world_to_screen(ctx, x + 80, y, &sx, &sy);
+            render_draw_text_small(ctx, "8x8 LED", sx + (int)(6 * ctx->zoom), sy - text_px / 2, COLOR_TEXT_DIM);
+        }
     }
 
     // Draw 8x8 LED grid inside
@@ -4372,9 +4379,9 @@ void render_led_matrix(RenderContext *ctx, float x, float y, int rotation, uint8
     int row, col;
     for (row = 0; row < 8; row++) {
         for (col = 0; col < 8; col++) {
-            // LED position in grid (world coordinates relative to component center)
-            float px = -35.0f + col * 10.0f;
-            float py = -45.0f + row * 12.0f;
+            /* Where this LED is: a square of 11 by 11 about the middle, turned as the part is */
+            float px, py;
+            rotate_point(-38.5f + col * 11.0f, -38.5f + row * 11.0f, rotation, &px, &py);
 
             // Check if this LED is on
             bool is_on = (pixel_state[row] >> (7 - col)) & 1;
@@ -4389,7 +4396,7 @@ void render_led_matrix(RenderContext *ctx, float x, float y, int rotation, uint8
             // Transform to screen coordinates and draw filled rectangle for LED
             int sx, sy;
             render_world_to_screen(ctx, x + px, y + py, &sx, &sy);
-            int led_size = (int)(6 * ctx->zoom);
+            int led_size = (int)(8 * ctx->zoom);
             if (led_size < 2) led_size = 2;  // Minimum visible size
             SDL_Rect led_rect;
             led_rect.x = sx - led_size / 2;
