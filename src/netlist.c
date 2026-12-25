@@ -713,6 +713,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
     bool trapezoidal = false;
     bool cold_start = false, neutral_plates = false, zero_junctions = false;
     int adaptive = -1;
+    double reltol = 0;
     char first_bad[128] = "";           /* a part's name, and where there is one the reason */
     char first_approx[64] = "";
     char first_unknown[80] = "";        /* a part, and the model name on its line that stands for nothing here */
@@ -778,6 +779,15 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                 !_strnicmp(start, ".option zero_junctions", len)) zero_junctions = true;
             if (len == strlen(".option neutral_plates") &&
                 !_strnicmp(start, ".option neutral_plates", len)) neutral_plates = true;
+            if (len > strlen(".option reltol=") && len < strlen(".option reltol=") + 40 &&
+                !_strnicmp(start, ".option reltol=", strlen(".option reltol="))) {
+                char number[40];
+                size_t head = strlen(".option reltol="), size = len - head;
+                double v;
+                memcpy(number, start + head, size);
+                number[size] = 0;
+                if (nl_value(number, &v) && v > 0) reltol = v;
+            }
             continue;
         }
         if (len >= sizeof line) {
@@ -1856,6 +1866,8 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         circuit->adaptive_capture = adaptive != 0;
         circuit->adaptive_asked = adaptive > 0;
         circuit->fixed_steps = adaptive == 0;
+        /* The other programs allow a step 0.001 by default, and our own scale answers to that. */
+        circuit->step_tolerance = reltol > 0 ? CLAMP(reltol, 1e-7, 1e-2) / 1e-3 : 0;
     }
     if (cold_start || neutral_plates) {
         for (int i = circuit->num_components - placed; i < circuit->num_components; i++) {

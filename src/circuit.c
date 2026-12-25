@@ -73,6 +73,7 @@ void circuit_clear(Circuit *circuit) {
     circuit->adaptive_capture = true;
     circuit->adaptive_asked = false;
     circuit->fixed_steps = false;
+    circuit->step_tolerance = 0;
     circuit->zero_junctions = false;
     circuit->resolve_startup = false;
 

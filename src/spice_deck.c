@@ -115,6 +115,7 @@ typedef struct {
     const char *look[MAX_PROBES];
     int looks;
     double celsius, nominal, span, step;
+    double reltol;              /* what its .options hold a step to, 0 if they do not say */
     int fixed;                  /* a value that has to be a number is being worked out */
     int warmed;                 /* how often such a value took the temperature, to tell which parameters lean on it */
     bool uic, failed;
@@ -957,9 +958,17 @@ static void directive(Deck *d, const char *s, const char *folder, Def **at, int 
             bool own = false, value = k + 2 < n && !strcmp(w[k + 1], "=");
             const char *end;
             for (size_t j = 0; j < sizeof ours / sizeof *ours; j++) own = own || same(w[k], ours[j]);
-            if (own) deck_put(d, ".option %s\n", w[k]);
+            if (own && d->to) leave(d, "the setting %s, which only this program has", w[k]);
+            else if (own) deck_put(d, ".option %s\n", w[k]);
             else if (value && same(w[k], "temp")) formula_number(w[k + 2], &d->celsius, &end);
             else if (value && same(w[k], "tnom")) formula_number(w[k + 2], &d->nominal, &end);
+            else if (value && same(w[k], "reltol")) {
+                double v;
+                if (formula_number(w[k + 2], &v, &end) && v > 0) {
+                    d->reltol = v;              /* for another simulator it is written with the other commands */
+                    deck_put(d, ".option reltol=%s\n", digits(d, v));
+                } else leave(d, "solver options");
+            }
             else leave(d, "solver options");
             if (value) k += 2;
         }
@@ -4109,6 +4118,7 @@ char *spice_file_main(SpiceFile *f, SpiceDeck *deck, int *parts) {
     d->parts = 0;
     if (d->celsius != 27) deck_put(d, "=.\t.temp %s\n", digits(d, d->celsius));
     if (d->nominal != 27) deck_put(d, "=.\t.options tnom=%s\n", digits(d, d->nominal));
+    if (d->reltol > 0) deck_put(d, "=.\t.options reltol=%s\n", digits(d, d->reltol));
     d->library = d->root.subs != NULL;
     for (const Line *l = d->root.first; l && d->library; l = l->next) d->library = !is_part(d, &top, l->text);
     expand_whole(d, &top);

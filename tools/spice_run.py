@@ -2337,6 +2337,19 @@ RL2 l2 0 1k
     once = convert(plain)[1]
     check("a plain file stays plain", "R1 in out 5e-05\n" in once and "C1 out 0 4.7e-09\n" in once and "D1 out 0 DD\n" in once and
           ".tran 1e-06 0.001\n" in once and convert(once)[1] == once)
+    held = "* h\n%s\nV1 a 0 SIN(0 1 1k)\nR1 a b 1k\nC1 b 0 1u\n.tran 1u 1m\n.end\n"
+    tight = {to: convert(held % ".option reltol=1e-5", "--to", to) for to in texts}
+    check(f"a step tolerance goes into the new file {[(c, s) for c, n, s in tight.values()]}",
+          all(code == 0 and not said and "\n.options reltol=1e-05\n" in new for code, new, said in tight.values()))
+    check("and reads back from it", len(tight) == 3 and
+          all("\n.options reltol=1e-05\n" in convert(new)[1] for code, new, said in tight.values()))
+    code, new, said = convert(held % ".options plotwinsize=0 reltol=1e-5 abstol=1e-13")
+    check("beside the solver options that are left out", code == 3 and "\n.options reltol=1e-05\n" in new and "solver options" in said)
+    code, new, said = convert(held % ".options reltol=0")
+    check("a tolerance of nothing is none", code == 3 and "reltol" not in new and "solver options" in said)
+    code, new, said = convert(held % ".option zero_inductors\n.option fixed_step")
+    check(f"a setting of this program alone is named {code} {said!r}", code == 3 and "\n.option" not in new and
+          "zero_inductors, which only this program has" in said and "fixed_step, which only this program has" in said)
     parts = """* two
 .subckt HALF a b PARAMS: R=1k
 R1 a b {R}

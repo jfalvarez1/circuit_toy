@@ -7929,6 +7929,38 @@ static double cells_apart(const char *text, int parts, double dt, int samples, b
     return ran ? apart : -1;
 }
 
+/* 1 mH and 1 uF with nothing to lose energy in, stepped by 1 V: the capacitor swings between 0 and 2 V for
+   ever, 1 - cos(w t). `option` is a line put before the deck, or "". Run for `periods` at 100 samples a period, as
+   the app runs it. *worst gets the largest distance from that swing over the last two periods, *tolerance what
+   the circuit holds for the option, and `notes` what the reader said. Returns the solver's steps, or -1. */
+#define TANK_PLAIN_VOLTS .07    /* 0.0555 V as the solver stands */
+static long tank_run(const char *option, int periods, double *worst, double *tolerance, char *notes, size_t room) {
+    char text[240];
+    snprintf(text, sizeof text, "%sV1 in 0 PULSE(0 1 0 1n 1n 1 2)\nL1 in a 1m\nC1 a 0 1u\n", option);
+    Circuit *c = circuit_create();
+    notes[0] = 0;
+    int placed = c ? netlist_build(c, text, notes, room) : 0;
+    Simulation *sim = placed > 0 && !strstr(notes, "skipped") ? simulation_create(c) : NULL;
+    bool ok = sim && simulation_dc_analysis(sim);
+    const double w = 1 / sqrt(1e-3 * 1e-6), step = 2 * M_PI / w / 100;
+    if (ok) {
+        simulation_set_time_step(sim, step);
+        simulation_start(sim);
+        sim->retune_done = 2;       /* the step stays as set: the display would refine it after 600 steps */
+    }
+    *worst = 0;
+    *tolerance = c ? c->step_tolerance : -1;
+    for (int k = 0; ok && k < 100 * periods; k++) {
+        ok = simulation_step(sim);
+        if (k >= 100 * (periods - 2))
+            *worst = fmax(*worst, fabs(net_volts(c, "a") - (1 - cos(w * (sim->time - .5e-9)))));
+    }
+    long steps = ok ? (long)sim->integration_steps : -1;
+    if (sim) simulation_free(sim);
+    if (c) circuit_free(c);
+    return steps;
+}
+
 static int netlist_test(void) {
     int fails = 0, total = 0;
     printf("netlist-test: circuits written as text, placed, solved and checked\n\n");
@@ -9604,6 +9636,57 @@ static int netlist_test(void) {
             circuit_free(c);
             circuit_free(back);
         }
+    }
+
+    /* `.option reltol` scales the error a step may leave. 0.001 is what the other programs allow by default and
+       what a deck without the line gets: the same steps, to the last bit. A hundredth of it leaves an eighth of
+       the error or less. A looser one takes no more steps. What is no tolerance is left out, and said to be. */
+    {
+        enum { PLAIN, USUAL, TIGHT, LOOSE, NONE, FINEST, RUNS };
+        static const char *const option[RUNS] = {"", ".option reltol=1e-3\n", ".options reltol=1e-5\n",
+                                                 ".OPTIONS RELTOL=0.01\n", ".options reltol=0\n",
+                                                 ".options reltol=1e-12\n"};
+        double worst[RUNS], tol[RUNS];
+        long steps[RUNS];
+        char notes[RUNS][240];
+        for (int k = 0; k < RUNS; k++)
+            steps[k] = tank_run(option[k], k == FINEST ? 2 : 30, &worst[k], &tol[k], notes[k], sizeof notes[k]);
+        bool ok = steps[PLAIN] > 0 && tol[PLAIN] == 0 && worst[PLAIN] < TANK_PLAIN_VOLTS;
+        total++;
+        if (!ok) fails++;
+        printf("%s netlist reltol, a deck without it: 30 swings of a lossless tank at 100 samples a swing end %.4g V "
+               "from 1 - cos(w t), in %ld steps\n", ok ? " OK " : "FAIL", worst[PLAIN], steps[PLAIN]);
+        ok = tol[USUAL] == 1 && steps[USUAL] == steps[PLAIN] && worst[USUAL] == worst[PLAIN] &&
+             !strstr(notes[USUAL], "solver options");
+        total++;
+        if (!ok) fails++;
+        printf("%s netlist reltol, 0.001 is the usual: tolerance %g, %ld steps, the end %s the same\n",
+               ok ? " OK " : "FAIL", tol[USUAL], steps[USUAL], worst[USUAL] == worst[PLAIN] ? "exactly" : "NOT");
+        ok = fabs(tol[TIGHT] - .01) < 1e-12 && steps[TIGHT] > steps[PLAIN] && worst[TIGHT] < worst[PLAIN] / 8 &&
+             !strstr(notes[TIGHT], "solver options");
+        total++;
+        if (!ok) fails++;
+        printf("%s netlist reltol, 1e-5: tolerance %g, the end %.4g V away (%.1f times closer) in %ld steps "
+               "(%.1f times as many)\n", ok ? " OK " : "FAIL", tol[TIGHT], worst[TIGHT],
+               worst[TIGHT] > 0 ? worst[PLAIN] / worst[TIGHT] : 0.0, steps[TIGHT],
+               steps[PLAIN] > 0 ? (double)steps[TIGHT] / steps[PLAIN] : 0.0);
+        ok = fabs(tol[LOOSE] - 10) < 1e-9 && steps[LOOSE] > 0 && steps[LOOSE] <= steps[PLAIN] &&
+             !strstr(notes[LOOSE], "solver options");
+        total++;
+        if (!ok) fails++;
+        printf("%s netlist reltol, 0.01 in capitals: tolerance %g, the end %.4g V away in %ld steps\n",
+               ok ? " OK " : "FAIL", tol[LOOSE], worst[LOOSE], steps[LOOSE]);
+        ok = tol[NONE] == 0 && steps[NONE] == steps[PLAIN] && worst[NONE] == worst[PLAIN] &&
+             strstr(notes[NONE], "solver options") != NULL;
+        total++;
+        if (!ok) fails++;
+        printf("%s netlist reltol, 0 is no tolerance: tolerance %g, %ld steps, and the reader says \"%s\"\n",
+               ok ? " OK " : "FAIL", tol[NONE], steps[NONE], notes[NONE]);
+        ok = fabs(tol[FINEST] - 1e-4) < 1e-15 && steps[FINEST] > 0;
+        total++;
+        if (!ok) fails++;
+        printf("%s netlist reltol, 1e-12 is held to 1e-7: tolerance %g, 2 swings end %.4g V away in %ld steps\n",
+               ok ? " OK " : "FAIL", tol[FINEST], worst[FINEST], steps[FINEST]);
     }
 
     printf("\nnetlist-test: %d checks, %d that did not come out right\n", total, fails);
@@ -12686,6 +12769,283 @@ static int dvdt_test(void) {
     return fails ? 1 : 0;
 }
 
+/* An optocoupler on a bench. `led_amps` is forced through its LED, and the collector goes through `pull` ohms to
+   `supply` volts over the emitter. The cathode sits `lift_led` volts from ground and the emitter `lift_out`: the
+   part has no ground of its own, so neither may change anything. Gets the LED's voltage, the collector's over the
+   emitter and the current into the collector. False without an operating point. */
+static bool opto_lifted(double led_amps, double supply, double pull, double lift_led, double lift_out, double *vf,
+                        double *vc, double *ic) {
+    Circuit *c = circuit_create();
+    if (!c) return false;
+    Component *u = pt_add(c, COMP_OPTOCOUPLER, 0, 0, 0), *i = pt_add(c, COMP_DC_CURRENT, -400, 0, 0);
+    Component *v = pt_add(c, COMP_DC_VOLTAGE, 600, 0, 0), *r = pt_add(c, COMP_RESISTOR, 300, -200, 0);
+    Component *lk = pt_add(c, COMP_DC_VOLTAGE, -400, 400, 0), *le = pt_add(c, COMP_DC_VOLTAGE, 600, 400, 0);
+    Component *g = pt_add(c, COMP_GROUND, 0, 800, 0);
+    bool ok = u && i && v && r && lk && le && g;
+    if (ok) {
+        i->props.dc_current.current = led_amps;
+        v->props.dc_voltage.voltage = supply;
+        r->props.resistor.resistance = pull;
+        lk->props.dc_voltage.voltage = lift_led;
+        le->props.dc_voltage.voltage = lift_out;
+        circuit_add_wire(c, lk->node_ids[1], g->node_ids[0]);
+        circuit_add_wire(c, le->node_ids[1], g->node_ids[0]);
+        circuit_add_wire(c, u->node_ids[1], lk->node_ids[0]);
+        circuit_add_wire(c, u->node_ids[3], le->node_ids[0]);
+        circuit_add_wire(c, i->node_ids[0], u->node_ids[1]);
+        circuit_add_wire(c, i->node_ids[1], u->node_ids[0]);     /* the source pushes into the anode */
+        circuit_add_wire(c, v->node_ids[1], u->node_ids[3]);
+        circuit_add_wire(c, v->node_ids[0], r->node_ids[0]);
+        circuit_add_wire(c, r->node_ids[1], u->node_ids[2]);
+        Simulation *sim = simulation_create(c);
+        ok = sim && simulation_dc_analysis(sim);
+        if (ok) {
+            const Node *pin[4];
+            for (int k = 0; k < 4; k++) {
+                pin[k] = circuit_get_node(c, u->node_ids[k]);
+                if (!pin[k] || !isfinite(pin[k]->voltage)) ok = false;
+            }
+            if (ok) {
+                *vf = pin[0]->voltage - pin[1]->voltage;
+                *vc = pin[2]->voltage - pin[3]->voltage;
+                *ic = (supply - *vc) / pull;
+            }
+        }
+        simulation_free(sim);
+    }
+    circuit_free(c);
+    return ok;
+}
+
+static bool opto_bench(double led_amps, double supply, double pull, double *vf, double *vc, double *ic) {
+    return opto_lifted(led_amps, supply, pull, 0, 0, vf, vc, ic);
+}
+
+/* The same part inside a loop. An amplifier of `gain` looks at the collector over `ref` volts and drives the LED
+   through 1 kohm; the collector is pulled to 5 V through 10 kohm. More light pulls the collector down, and that
+   dims the light: the collector settles a little over `ref`. Gets its voltage and the LED's current. */
+static bool opto_loop(double gain, double ref, double *vc, double *led_amps) {
+    Circuit *c = circuit_create();
+    if (!c) return false;
+    Component *u = pt_add(c, COMP_OPTOCOUPLER, 0, 0, 0), *e = pt_add(c, COMP_VCVS, -600, 0, 0);
+    Component *vr = pt_add(c, COMP_DC_VOLTAGE, -900, 0, 0), *vs = pt_add(c, COMP_DC_VOLTAGE, 600, 0, 0);
+    Component *rl = pt_add(c, COMP_RESISTOR, -300, -200, 0), *rp = pt_add(c, COMP_RESISTOR, 300, -200, 0);
+    Component *g = pt_add(c, COMP_GROUND, 0, 400, 0);
+    bool ok = u && e && vr && vs && rl && rp && g;
+    if (ok) {
+        e->props.controlled_source.gain = gain;
+        e->props.controlled_source.ideal = true;
+        vr->props.dc_voltage.voltage = ref;
+        vs->props.dc_voltage.voltage = 5;
+        rl->props.resistor.resistance = 1000;
+        rp->props.resistor.resistance = 10000;
+        circuit_add_wire(c, e->node_ids[0], u->node_ids[2]);     /* the amplifier looks at the collector */
+        circuit_add_wire(c, e->node_ids[1], vr->node_ids[0]);
+        circuit_add_wire(c, vr->node_ids[1], g->node_ids[0]);
+        circuit_add_wire(c, e->node_ids[3], g->node_ids[0]);
+        circuit_add_wire(c, e->node_ids[2], rl->node_ids[0]);
+        circuit_add_wire(c, rl->node_ids[1], u->node_ids[0]);
+        circuit_add_wire(c, u->node_ids[1], g->node_ids[0]);
+        circuit_add_wire(c, u->node_ids[3], g->node_ids[0]);
+        circuit_add_wire(c, vs->node_ids[1], g->node_ids[0]);
+        circuit_add_wire(c, vs->node_ids[0], rp->node_ids[0]);
+        circuit_add_wire(c, rp->node_ids[1], u->node_ids[2]);
+        Simulation *sim = simulation_create(c);
+        ok = sim && simulation_dc_analysis(sim) && sim->dc_converged;      /* met, not given up on */
+        if (ok) {
+            const Node *coll = circuit_get_node(c, u->node_ids[2]), *anode = circuit_get_node(c, u->node_ids[0]);
+            const Node *out = circuit_get_node(c, e->node_ids[2]);
+            ok = coll && anode && out && isfinite(coll->voltage) && isfinite(anode->voltage) && isfinite(out->voltage);
+            if (ok) {
+                *vc = coll->voltage;
+                *led_amps = (out->voltage - anode->voltage) / 1000;
+            }
+        }
+        simulation_free(sim);
+    }
+    circuit_free(c);
+    return ok;
+}
+
+/* The part as a switch, over time. A square wave of 0 and 5 V at 1 kHz drives the LED through 330 ohm, and the
+   collector is pulled to 5 V through 10 kohm. Run for 2 ms at 100 samples a period, as the app runs it. Gets the
+   highest collector voltage seen while the LED was lit (its anode over 0.9 V), the lowest while it was dark (under
+   0.1 V), and how many samples there were of each. */
+static bool opto_switch(double *lit_most, double *dark_least, int *lit, int *dark) {
+    Circuit *c = circuit_create();
+    if (!c) return false;
+    Component *u = pt_add(c, COMP_OPTOCOUPLER, 0, 0, 0), *p = pt_add(c, COMP_PULSE_SOURCE, -600, 0, 0);
+    Component *vs = pt_add(c, COMP_DC_VOLTAGE, 600, 0, 0), *rl = pt_add(c, COMP_RESISTOR, -300, -200, 0);
+    Component *rp = pt_add(c, COMP_RESISTOR, 300, -200, 0), *g = pt_add(c, COMP_GROUND, 0, 400, 0);
+    bool ok = u && p && vs && rl && rp && g;
+    *lit_most = -1e300;
+    *dark_least = 1e300;
+    *lit = *dark = 0;
+    if (ok) {
+        p->props.pulse_source.v_low = 0;
+        p->props.pulse_source.v_high = 5;
+        p->props.pulse_source.period = 1e-3;
+        p->props.pulse_source.pulse_width = .5e-3;
+        p->props.pulse_source.rise_time = p->props.pulse_source.fall_time = 1e-6;
+        vs->props.dc_voltage.voltage = 5;
+        rl->props.resistor.resistance = 330;
+        rp->props.resistor.resistance = 10000;
+        circuit_add_wire(c, p->node_ids[1], g->node_ids[0]);
+        circuit_add_wire(c, p->node_ids[0], rl->node_ids[0]);
+        circuit_add_wire(c, rl->node_ids[1], u->node_ids[0]);
+        circuit_add_wire(c, u->node_ids[1], g->node_ids[0]);
+        circuit_add_wire(c, u->node_ids[3], g->node_ids[0]);
+        circuit_add_wire(c, vs->node_ids[1], g->node_ids[0]);
+        circuit_add_wire(c, vs->node_ids[0], rp->node_ids[0]);
+        circuit_add_wire(c, rp->node_ids[1], u->node_ids[2]);
+        Simulation *sim = simulation_create(c);
+        ok = sim && simulation_dc_analysis(sim);
+        if (ok) {
+            simulation_set_time_step(sim, 1e-5);
+            simulation_start(sim);
+            sim->retune_done = 2;       /* the step stays as set */
+        }
+        for (int k = 0; ok && k < 200; k++) {
+            ok = simulation_step(sim);
+            const Node *anode = circuit_get_node(c, u->node_ids[0]), *coll = circuit_get_node(c, u->node_ids[2]);
+            if (!ok || !anode || !coll || !isfinite(anode->voltage) || !isfinite(coll->voltage)) { ok = false; break; }
+            if (anode->voltage > .9) {
+                (*lit)++;
+                *lit_most = fmax(*lit_most, coll->voltage);
+            } else if (anode->voltage < .1) {
+                (*dark)++;
+                *dark_least = fmin(*dark_least, coll->voltage);
+            }
+        }
+        if (ok && sim->unconverged_steps) ok = false;       /* no step may run out of passes */
+        simulation_free(sim);
+    }
+    circuit_free(c);
+    return ok;
+}
+
+/* The optocoupler has no named part: there is one kind, a typical 4N25. Its numbers are checked like a named
+   part's, against the data sheet at 25 C: the LED's forward voltage off its curve and, at 1 mA, off the two other
+   temperatures drawn there; the collector current off the normalized transfer curve, times the 50 % the table
+   gives as typical at 10 mA and 10 V; and what the table bounds. A printed curve reads to a few percent. Then what
+   any such part has to do: stop conducting when nothing drives its collector, block the other way round, settle
+   inside a loop, work the same off ground, and switch. Returns the number of checks, and adds the failed ones to
+   *fails. */
+static int opto_checks(int *fails) {
+    static const struct { double amps, volts; } forward[] = {{1e-4, .93}, {1e-3, 1.01}, {1e-2, 1.105}};
+    static const struct { double celsius, volts; } warm[] = {{85, .90}, {-55, 1.165}};
+    static const struct { double led, amps; } transfer[] = {
+        {5e-4, .05e-3}, {1e-3, .175e-3}, {5e-3, 1.875e-3}, {1e-2, 5e-3}, {3e-2, 19.95e-3}};
+    const double was = g_environment.temperature;
+    int total = 0;
+    double vf, vc, ic;
+    bool ok;
+
+    g_environment.temperature = 25;
+    for (unsigned i = 0; i < sizeof forward / sizeof forward[0]; i++) {
+        vf = vc = ic = 0;
+        ok = opto_bench(forward[i].amps, 5, 1000, &vf, &vc, &ic) && fabs(vf - forward[i].volts) <= .03;
+        total++;
+        if (!ok) (*fails)++;
+        printf("%s part %-9s %-12s = %10.4g %-4s  data sheet %-9.4g  LED at %g mA\n", ok ? " OK " : "FAIL", "opto",
+               "V_F", vf, "V", forward[i].volts, forward[i].amps * 1e3);
+    }
+    vf = vc = ic = 0;
+    ok = opto_bench(5e-2, 5, 1000, &vf, &vc, &ic) && vf > 1.1 && vf < 1.5;
+    total++;
+    if (!ok) (*fails)++;
+    printf("%s part %-9s %-12s = %10.4g %-4s  data sheet %-9.4g  LED at 50 mA: the table's most, and over 1.1 V\n",
+           ok ? " OK " : "FAIL", "opto", "V_F", vf, "V", 1.5);
+    for (unsigned i = 0; i < sizeof warm / sizeof warm[0]; i++) {
+        vf = vc = ic = 0;
+        g_environment.temperature = warm[i].celsius;
+        ok = opto_bench(1e-3, 5, 1000, &vf, &vc, &ic) && fabs(vf - warm[i].volts) <= .04;
+        total++;
+        if (!ok) (*fails)++;
+        printf("%s part %-9s %-12s = %10.4g %-4s  data sheet %-9.4g  LED at 1 mA and %g C\n", ok ? " OK " : "FAIL",
+               "opto", "V_F", vf, "V", warm[i].volts, warm[i].celsius);
+    }
+    g_environment.temperature = 25;
+
+    for (unsigned i = 0; i < sizeof transfer / sizeof transfer[0]; i++) {
+        vf = vc = ic = 0;
+        ok = opto_bench(transfer[i].led, 10, 10, &vf, &vc, &ic) && fabs(ic - transfer[i].amps) <= .1 * transfer[i].amps;
+        total++;
+        if (!ok) (*fails)++;
+        printf("%s part %-9s %-12s = %10.4g %-4s  data sheet %-9.4g  LED at %g mA, 10 V across the transistor\n",
+               ok ? " OK " : "FAIL", "opto", "I_C", ic, "A", transfer[i].amps, transfer[i].led * 1e3);
+    }
+
+    vf = vc = ic = 0;
+    ok = opto_bench(1e-2, 5, 1e4, &vf, &vc, &ic) && vc >= 0 && vc <= .5;
+    total++;
+    if (!ok) (*fails)++;
+    printf("%s part %-9s %-12s = %10.4g %-4s  a switch: 10 mA in the LED and 10 kohm to 5 V end between 0 and 0.5 V\n",
+           ok ? " OK " : "FAIL", "opto", "V_CE(on)", vc, "V");
+    vf = vc = ic = 0;
+    ok = opto_bench(5e-2, 5, 2400, &vf, &vc, &ic) && vc > 0 && vc <= .5 && fabs(ic - 2e-3) < 2e-4;
+    total++;
+    if (!ok) (*fails)++;
+    printf("%s part %-9s %-12s = %10.4g %-4s  data sheet %-9.4g  the table's most, at %.3g mA with 50 mA in the LED\n",
+           ok ? " OK " : "FAIL", "opto", "V_CE(sat)", vc, "V", .5, ic * 1e3);
+    vf = vc = ic = 0;
+    ok = opto_bench(0, 10, 1e6, &vf, &vc, &ic) && ic >= 1e-9 && ic <= 50e-9;
+    total++;
+    if (!ok) (*fails)++;
+    printf("%s part %-9s %-12s = %10.4g %-4s  data sheet %-9.4g  no light, 10 V: typical, and 50 nA the most\n",
+           ok ? " OK " : "FAIL", "opto", "I_CEO", ic, "A", 5e-9);
+    vf = vc = ic = 0;
+    ok = opto_bench(1e-2, 0, 1000, &vf, &vc, &ic) && fabs(vc) < 1e-6 && fabs(ic) < 1e-9;
+    total++;
+    if (!ok) (*fails)++;
+    printf("%s part %-9s %-12s = %10.4g %-4s  10 mA in the LED and only 1 kohm from the collector to the emitter: "
+           "with nothing to drive it, no current\n", ok ? " OK " : "FAIL", "opto", "V_C idle", vc, "V");
+    vf = vc = ic = 0;
+    ok = opto_bench(1e-2, -5, 1000, &vf, &vc, &ic) && ic < 0 && ic > -1e-4;
+    total++;
+    if (!ok) (*fails)++;
+    printf("%s part %-9s %-12s = %10.4g %-4s  the collector 5 V under the emitter, 10 mA in the LED: it has to "
+           "block, and what leaks goes the way the voltage pushes\n", ok ? " OK " : "FAIL", "opto", "I_C reversed",
+           ic, "A");
+
+    {
+        double loop_vc = 0, loop_led = 0;
+        vf = vc = ic = 0;
+        ok = opto_loop(20, 2.5, &loop_vc, &loop_led) && loop_vc > 2.5 && loop_vc < 2.75 && loop_led > 0 &&
+             opto_bench(loop_led, 5, 1e4, &vf, &vc, &ic) && fabs(vc - loop_vc) < 1e-5;
+        total++;
+        if (!ok) (*fails)++;
+        printf("%s part %-9s %-12s = %10.4g %-4s  in a loop of gain 20 about 2.5 V, with %.4g mA in the LED; the same "
+               "current on the bench gives %.6f V\n", ok ? " OK " : "FAIL", "opto", "V_C in loop", loop_vc, "V",
+               loop_led * 1e3, vc);
+    }
+    {
+        double lifted[3] = {0, 0, 0};
+        vf = vc = ic = 0;
+        ok = opto_bench(1e-2, 5, 1000, &vf, &vc, &ic) &&
+             opto_lifted(1e-2, 5, 1000, 3, -2, &lifted[0], &lifted[1], &lifted[2]) &&
+             fabs(lifted[0] - vf) < 1e-6 && fabs(lifted[1] - vc) < 1e-6 && fabs(lifted[2] - ic) < 1e-9;
+        total++;
+        if (!ok) (*fails)++;
+        printf("%s part %-9s %-12s = %10.4g %-4s  with the cathode 3 V over ground and the emitter 2 V under it: "
+               "%.6f V on the LED and %.6f V across the transistor, against %.6f and %.6f grounded\n",
+               ok ? " OK " : "FAIL", "opto", "I_C lifted", lifted[2], "A", lifted[0], lifted[1], vf, vc);
+    }
+    {
+        double lit_most = 0, dark_least = 0;
+        int lit = 0, dark = 0;
+        ok = opto_switch(&lit_most, &dark_least, &lit, &dark) && lit >= 80 && dark >= 80 && lit_most >= 0 &&
+             lit_most < .5 && dark_least > 4.999 && dark_least <= 5;
+        total++;
+        if (!ok) (*fails)++;
+        printf("%s part %-9s %-12s = %10.4g %-4s  switching at 1 kHz into 10 kohm to 5 V: the most over %d lit "
+               "samples, and %.6f V the least over %d dark ones\n", ok ? " OK " : "FAIL", "opto", "V_C lit",
+               lit_most, "V", lit, dark_least, dark);
+    }
+    g_environment.temperature = was;
+    return total;
+}
+
 static int part_test(void) {
     int fails = 0, total = 0;
     printf("part-test: every named device at its data sheet's own test condition\n\n");
@@ -12731,6 +13091,7 @@ static int part_test(void) {
                pc->kind == PC_OPAMP_VOS ? "V_offset" : pc->kind == PC_OPAMP_SR ? "slew rate" : "V_out",
                got, unit, pc->expect, pc->note, ok ? "" : "  [simulation failed]");
     }
+    total += opto_checks(&fails);
     printf("\npart-test: %d checks over %d named devices, %d failed\n",
            total, component_part_count(), fails);
     return fails ? 1 : 0;

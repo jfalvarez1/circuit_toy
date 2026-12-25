@@ -2414,10 +2414,12 @@ static double simulation_estimate_error(const Simulation *sim, const Vector *tri
     if (!sim->prev_step_solution || !(sim->last_step_dt > 0)) return 0;
     StepHistory h = {dt, sim->last_step_dt, sim->before_last_dt,
                      sim->older_solution && sim->smooth_steps >= 2 && sim->before_last_dt > 0, damped};
-    double worst = 0;
+    /* `.option reltol` scales what a step may leave; what resolves a feature (a hysteresis loop, a crossover)
+       stays as it is. Without the option the factor is 1 and every scale below is what it was, to the bit. */
+    double worst = 0, tol = sim->circuit->step_tolerance > 0 ? sim->circuit->step_tolerance : 1;
     for (int i = 0; i < sim->circuit->num_matrix_nodes; ++i) {
         double b = sim->solution->data[i], c = trial->data[i];
-        double err = step_error(sim, &h, c, i, -1, 1e-3 + 0.005 * larger(fabs(b), fabs(c)));
+        double err = step_error(sim, &h, c, i, -1, tol * (1e-3 + 0.005 * larger(fabs(b), fabs(c))));
         if (err > 1) {
             const Component *coil = forced_winding(sim, i);
             if (coil) {
@@ -2425,7 +2427,7 @@ static double simulation_estimate_error(const Simulation *sim, const Vector *tri
                 b = sim->solution->data[k];
                 c = trial->data[k];
                 double band = smaller(coil->props.inductor.i_coerc, coil->props.inductor.i_sat);
-                double scale = .005 * (band + larger(fabs(b), fabs(c)));
+                double scale = tol * .005 * (band + larger(fabs(b), fabs(c)));
                 /* Still resolve the narrowest feature of the loop. */
                 err = larger(step_error(sim, &h, c, k, -1, scale), fabs(c-b) / (.1 * band));
             }
@@ -2443,13 +2445,13 @@ static double simulation_estimate_error(const Simulation *sim, const Vector *tri
             int k = circuit->num_matrix_nodes + p->voltage_var_idx;
             double b = sim->solution->data[k], c = trial->data[k];
             double scale = p->props.opamp.crossover_i + smaller(fabs(b), fabs(c));
-            worst = larger(worst, larger(step_error(sim, &h, c, k, -1, .005 * scale), fabs(c-b) / (.25 * scale)));
+            worst = larger(worst, larger(step_error(sim, &h, c, k, -1, tol * .005 * scale), fabs(c-b) / (.25 * scale)));
         }
         /* The nodes inside a Verilog-A model are ordinary nodes. */
         for (int j = 0, r; p->type == COMP_VA && (r = va_inner_row(p, j)) >= 0; j++) {
             int k = circuit->num_matrix_nodes + p->voltage_var_idx + r;
             double b = sim->solution->data[k], c = trial->data[k];
-            worst = larger(worst, step_error(sim, &h, c, k, -1, 1e-3 + .005 * larger(fabs(b), fabs(c))));
+            worst = larger(worst, step_error(sim, &h, c, k, -1, tol * (1e-3 + .005 * larger(fabs(b), fabs(c)))));
         }
         /* A common-mode swing can hide a sharp change in Vbe or Vbc.
            Measure the intrinsic base and collector, behind any series
@@ -2467,7 +2469,7 @@ static double simulation_estimate_error(const Simulation *sim, const Vector *tri
             double b = (base > 0 ? sim->solution->data[base-1] : 0) -
                        (pin > 0 ? sim->solution->data[pin-1] : 0);
             double c = (base > 0 ? trial->data[base-1] : 0) - (pin > 0 ? trial->data[pin-1] : 0);
-            worst = larger(worst, step_error(sim, &h, c, base - 1, pin - 1, 5e-5 + 2e-4 * larger(fabs(b), fabs(c))));
+            worst = larger(worst, step_error(sim, &h, c, base - 1, pin - 1, tol * (5e-5 + 2e-4 * larger(fabs(b), fabs(c)))));
         }
     }
     return worst;

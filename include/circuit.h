@@ -105,6 +105,7 @@ typedef struct Circuit {
     bool adaptive_capture;  // Imported transient settings, reset with the drawing
     bool adaptive_asked;    // By the netlist, so running out of steps is an error and not a compromise
     bool fixed_steps;       // .option fixed_step: one step per sample, even across a jump
+    double step_tolerance;  // .option reltol over 0.001: the share of the usual step error allowed. 0 is the usual
     bool zero_junctions;    // Start PN junctions without DC bias charge
     bool resolve_startup;   // Resolve redistribution from explicit initial conditions
     int next_component_id;

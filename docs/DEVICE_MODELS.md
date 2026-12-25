@@ -52,6 +52,17 @@ Known limits:
 - A real 2N3904 can have a gain anywhere from 100 to 300 at 10 mA.
 - Ambient temperature changes the curves, but a transistor's own heat does not feed back into them.
 
+## Optocoupler
+
+The optocoupler is a typical [4N25](https://www.vishay.com/docs/83725/4n25.pdf) at 25 °C. Its LED follows the data sheet's forward-voltage curve, 0.93 V at 0.1 mA and 1.1 V at 10 mA, and the voltage falls as the part warms. The collector current follows the sheet's transfer curve, so the current transfer ratio is not one number: 17 % at 1 mA of LED current, 50 % at 10 mA and 63 % at 30 mA. The transistor stops conducting as its collector comes down to its emitter, and blocks the other way round.
+
+Known limits:
+
+- It responds at once. The data sheet gives about 2 µs to switch into 100 Ω.
+- The data sheet promises only 20 % at 10 mA. 50 % is typical.
+- Above about 10 mA of collector current a real one saturates at a higher voltage than this one.
+- The transfer ratio does not change with temperature, and breakdown is not modelled.
+
 ## Capacitors and inductors
 
 **X5R soft** represents a nominal 10 µF ceramic with 8.2 µF effective at zero bias and

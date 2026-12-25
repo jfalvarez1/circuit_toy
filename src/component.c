@@ -5615,6 +5615,54 @@ static void stamp_slope(Matrix *A, int a, int b, int c, int d, double g) {
     if (b > 0 && d > 0) matrix_add(A, b-1, d-1, g);
 }
 
+/* An optocoupler: an infrared LED facing a phototransistor. The numbers are a typical 4N25 at 25 C, off the curves
+   and the table of its data sheet (docs/DEVICE_MODELS.md).
+
+   The LED is a diode that follows the sheet's forward-voltage curve from 0.1 to 10 mA, and moves with temperature
+   the way a junction does: its saturation current goes as T^(3/n) exp(-Eg / (n k T)), Eg that of gallium arsenide.
+
+   The collector current the light sets, with 10 V across the transistor, is the I_C that answers
+       I_F = OPTO_PER_AMP I_C + OPTO_PER_ROOT sqrt(I_C).
+   That is a transistor whose base is fed a photocurrent in proportion to I_F, and spends it two ways: on its own
+   base current, I_C over the gain, and on what recombines in the base-emitter junction, which goes as the square
+   root of I_C. It is why the transfer ratio is 17 % at 1 mA, 50 % at 10 mA and 63 % at 30 mA and not one number.
+
+   Across the transistor the current grows a little with the voltage (an Early voltage), and falls to nothing as
+   the voltage does: (1 - u) / (1 + OPTO_KNEE u) with u = exp(-V / vt), which is a transistor whose forward gain
+   is OPTO_KNEE times its reverse one. Turned round it lets 1 / OPTO_KNEE of the current through and no more. The
+   knee is not on the data sheet; the leak of 5 nA at 10 V is.
+
+   Gives *amps from collector to emitter for `led` amps and `vce` volts, *per_amp its slope in the LED's current
+   and *per_volt its slope in the voltage. */
+#define OPTO_LED_IS 2.35e-15        /* A at OPTO_LED_KELVIN */
+#define OPTO_LED_N 1.479
+#define OPTO_LED_EG 1.42            /* eV */
+#define OPTO_LED_KELVIN 298.15
+#define OPTO_PER_AMP 1.1452
+#define OPTO_PER_ROOT .060443       /* in the square root of an ampere */
+#define OPTO_EARLY_VOLTS 60.0
+#define OPTO_KNEE 100.0
+#define OPTO_DARK_SIEMENS 5e-10
+static void opto_collector(double led, double vce, double vt, double *amps, double *per_amp, double *per_volt) {
+    double lit = 0, lit_slope = 0;
+    if (led > 0) {
+        double root = sqrt(OPTO_PER_ROOT * OPTO_PER_ROOT + 4 * OPTO_PER_AMP * led);
+        double s = 2 * led / (OPTO_PER_ROOT + root);
+        lit = s * s;
+        lit_slope = 2 * s / root;
+    }
+    double early = 1 / (1 + 10 / OPTO_EARLY_VOLTS), early_slope = 0;
+    if (vce > 0) {
+        early_slope = early / OPTO_EARLY_VOLTS;
+        early *= 1 + vce / OPTO_EARLY_VOLTS;
+    }
+    double u = exp(-larger(vce, -60 * vt) / vt), under = 1 + OPTO_KNEE * u;
+    double knee = (1 - u) / under, knee_slope = u * (1 + OPTO_KNEE) / (vt * under * under);
+    *amps = lit * early * knee;
+    *per_amp = lit_slope * early * knee;
+    *per_volt = lit * (early_slope * knee + early * knee_slope);
+}
+
 /* Add a charge's current to the circuit: g times the voltage from n[0] to n[1], less rhs. The step may
    also count the current the charge had when the step began, and that is all it needs to remember. The
    rest comes from voltages at accepted steps, so Newton cannot advance it once per iteration by mistake.
@@ -8767,29 +8815,35 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
         }
 
         case COMP_OPTOCOUPLER: {
-            // Optocoupler: LED on input, phototransistor on output
-            // Input side (LED)
-            double Is = 1e-20;
-            double Vt = 0.026;
-            double Vd = 0.6;
+            /* The LED from n[0] to n[1], the transistor from n[2] down to n[3]: see opto_collector. */
+            double kelvin = g_environment.temperature + 273.15, vt = 8.617e-5 * kelvin, nvt = OPTO_LED_N * vt;
+            double warm = kelvin / OPTO_LED_KELVIN;
+            double is = OPTO_LED_IS * pow(warm, 3 / OPTO_LED_N) * exp(OPTO_LED_EG / nvt * (warm - 1));
+            double vd = 0.6, vce = 0;
             if (prev_solution) {
-                double v1 = (n[0] > 0) ? vector_get(prev_solution, n[0]-1) : 0;
-                double v2 = (n[1] > 0) ? vector_get(prev_solution, n[1]-1) : 0;
-                Vd = CLAMP(v1 - v2, -0.5, 2.0);
+                double anode = (n[0] > 0) ? vector_get(prev_solution, n[0]-1) : 0;
+                double cathode = (n[1] > 0) ? vector_get(prev_solution, n[1]-1) : 0;
+                double collector = (n[2] > 0) ? vector_get(prev_solution, n[2]-1) : 0;
+                double emitter = (n[3] > 0) ? vector_get(prev_solution, n[3]-1) : 0;
+                vd = CLAMP(anode - cathode, -100.0, 40 * nvt);
+                vce = collector - emitter;
             }
-            double expTerm = exp(Vd / (2 * Vt));
-            double Gd = (Is / (2 * Vt)) * expTerm + 1e-12;
-            double Id = Is * (expTerm - 1);
-            double Ieq = Id - Gd * Vd;
+            double grown = exp(vd / nvt), id = is * (grown - 1), gd = is / nvt * grown + 1e-12;
+            STAMP_CONDUCTANCE(n[0], n[1], gd);
+            if (n[0] > 0) vector_add(b, n[0]-1, -(id - gd * vd));
+            if (n[1] > 0) vector_add(b, n[1]-1, id - gd * vd);
 
-            STAMP_CONDUCTANCE(n[0], n[1], Gd);
-            if (n[0] > 0) vector_add(b, n[0]-1, -Ieq);
-            if (n[1] > 0) vector_add(b, n[1]-1, Ieq);
-
-            // Output side: current source proportional to LED current
-            double I_out = Id * 0.5;  // Current transfer ratio ~50%
-            if (n[2] > 0) vector_add(b, n[2]-1, -I_out);
-            if (n[3] > 0) vector_add(b, n[3]-1, I_out);
+            /* The transistor's current depends on the LED's and on its own voltage, and both are part of the
+               answer, so both slopes go into the matrix. It used to be a number on the right-hand side, half
+               the LED's current whatever the collector's voltage: it flowed with nothing to drive it, and a loop
+               through the part was solved by trying each answer on the next pass. */
+            double ic, per_amp, per_volt;
+            opto_collector(id, vce, vt, &ic, &per_amp, &per_volt);
+            double gm = per_amp * gd, rest = ic - gm * vd - per_volt * vce;
+            stamp_slope(A, n[2], n[3], n[0], n[1], gm);
+            STAMP_CONDUCTANCE(n[2], n[3], per_volt + OPTO_DARK_SIEMENS);
+            if (n[2] > 0) vector_add(b, n[2]-1, -rest);
+            if (n[3] > 0) vector_add(b, n[3]-1, rest);
             break;
         }
 
