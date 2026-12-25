@@ -1482,7 +1482,7 @@ void app_handle_events(App *app) {
                             if (c->type == COMP_LED) {
                                 snprintf(current_value, sizeof(current_value), "%.2f", c->props.led.vf);
                             } else if (c->type == COMP_SCHOTTKY) {
-                                snprintf(current_value, sizeof(current_value), "%.2f", c->props.schottky.vf);
+                                snprintf(current_value, sizeof(current_value), "%.3f", component_schottky_volts(c));
                             } else if (c->type == COMP_SCR || c->type == COMP_TRIAC) {
                                 snprintf(current_value, sizeof(current_value), "%.6g",
                                          c->type == COMP_SCR ? c->props.scr.vf : c->props.triac.vf);
@@ -1572,7 +1572,7 @@ void app_handle_events(App *app) {
                                     break;
                                 case COMP_LAMP:
                                     c->props.lamp.ideal = !c->props.lamp.ideal;
-                                    model_name = c->props.lamp.ideal ? "Ideal (fixed R)" : "Real (cold/hot filament)";
+                                    model_name = c->props.lamp.ideal ? "Ideal (fixed R)" : "Real (tungsten filament)";
                                     break;
                                 case COMP_DIODE:
                                 case COMP_TUNNEL_DIODE:
@@ -1584,14 +1584,6 @@ void app_handle_events(App *app) {
                                     c->props.zener.ideal = !c->props.zener.ideal;
                                     model_name = c->props.zener.ideal ? "Ideal" : "Real (Zener R)";
                                     break;
-                                case COMP_SCHOTTKY:
-                                    c->props.schottky.ideal = !c->props.schottky.ideal;
-                                    model_name = c->props.schottky.ideal ? "Ideal (0.3V drop)" : "Real (Shockley)";
-                                    break;
-                                case COMP_LED:
-                                    c->props.led.ideal = !c->props.led.ideal;
-                                    model_name = c->props.led.ideal ? "Ideal (fixed Vf)" : "Real (Shockley)";
-                                    break;
                                 case COMP_FUSE:
                                     c->props.fuse.ideal = !c->props.fuse.ideal;
                                     model_name = c->props.fuse.ideal ? "Ideal (instant)" : "Real (i2t)";
@@ -1601,6 +1593,16 @@ void app_handle_events(App *app) {
                             char msg[64];
                             snprintf(msg, sizeof(msg), "Model: %s", model_name);
                             ui_set_status(&app->ui, msg);
+                            app->input.pending_ui_action = UI_ACTION_NONE;
+                            break;  // Don't start text edit for toggle
+                        }
+                        else if (prop_type == PROP_SWITCH_AT_ZERO) {
+                            if (c->type == COMP_ANALOG_SWITCH) {
+                                c->props.analog_switch.at_zero = !c->props.analog_switch.at_zero;
+                                ui_set_status(&app->ui, c->props.analog_switch.at_zero
+                                                  ? "Waits for a current zero to open"
+                                                  : "Opens the moment it is told to");
+                            }
                             app->input.pending_ui_action = UI_ACTION_NONE;
                             break;  // Don't start text edit for toggle
                         }
@@ -1624,11 +1626,15 @@ void app_handle_events(App *app) {
                                 snprintf(current_value, sizeof(current_value), "%.6g", c->props.ac_voltage.r_series);
                             } else if (c->type == COMP_SHIFT8 || component_has_logic_levels(c->type)) {
                                 snprintf(current_value, sizeof(current_value), "%.6g", c->props.logic_gate.r_out);
+                            } else if (c->type == COMP_LAMP) {
+                                snprintf(current_value, sizeof(current_value), "%.4g", component_lamp_cold_ohms(c));
                             }
                         }
                         else if (prop_type == PROP_R_PARALLEL) {
                             if (c->type == COMP_DC_CURRENT) {
                                 snprintf(current_value, sizeof(current_value), "%.6g", c->props.dc_current.r_parallel);
+                            } else if (c->type == COMP_AC_CURRENT) {
+                                snprintf(current_value, sizeof(current_value), "%.6g", c->props.ac_current.r_parallel);
                             }
                         }
                         // Resistor temp coefficient

@@ -642,6 +642,7 @@ typedef union {
         bool state;             // Current state (tracks the control voltage unless manual is set)
         bool manual;            // Manual override: click the switch to force it; shift-click returns it to the control signal
         bool ideal;             // Ideal mode
+        bool at_zero;           // Told to open, it conducts until its current reaches zero, as a breaker or an arc does
     } analog_switch;
 
     /* Logic-driven DPDT changeover. Both poles throw together on the control input: with it
@@ -685,10 +686,11 @@ typedef union {
     struct {
         double power_rating;    // Power rating (W)
         double voltage_rating;  // Voltage rating (V)
-        double r_cold;          // Cold resistance (Ohm)
-        double r_hot;           // Hot resistance (Ohm)
-        double brightness;      // Current brightness (0-1)
+        double r_cold;          // No longer read: the cold resistance follows from filament_k
+        double r_hot;           // No longer read: the hot resistance is the rating's
+        double brightness;      // Its light now, as a share of what it gives at its rating
         bool ideal;             // Ideal mode (constant resistance)
+        double filament_k;      // Filament temperature at its rating (K); 0: the usual 2500
     } lamp;
 
     // SPST Switch (Single-Pole Single-Throw)
@@ -1026,6 +1028,7 @@ typedef union {
     MagneticHistory core;
     double loss_v[3];  // Voltage on each dielectric relaxation section
     double rise[THERMAL_POLES]; // Contributions to junction temperature rise (K)
+    double filament;   // A lamp's filament temperature (K); 0 until an operating point is known
     struct {
         double hold;       // Remaining op-amp overload delay (s)
         double swing_drop; // Signed headroom change at the last accepted step (V)
@@ -1331,6 +1334,19 @@ typedef struct {
 double component_incremental_capacitance(const Component *comp, double bias);
 double component_incremental_inductance(const Component *comp, double current);
 void component_core_accept(Component *comp, const Vector *solution, const int *map, int nn, double dt);
+
+/* The lamp's filament: its temperature now and at its rating (K), its resistance now and cold (ohm), the cold
+   resistance typed in (false if no filament runs there), how far a trial step would move it, and the step kept. */
+double component_lamp_kelvin(const Component *comp);
+double component_lamp_rated_kelvin(const Component *comp);
+double component_lamp_ohms(const Component *comp);
+double component_lamp_cold_ohms(const Component *comp);
+bool component_lamp_cold(Component *comp, double ohms);
+double component_lamp_trial(const Component *comp, double volts, double dt);
+void component_lamp_accept(Component *comp, const Vector *solution, const int *map, int nn, double dt);
+/* A Schottky diode's forward voltage at 1 mA and 25 C: read, and typed in. */
+double component_schottky_volts(const Component *comp);
+bool component_schottky_drop(Component *comp, double volts);
 bool component_mos_self_heating(const Component *comp);
 double component_resistance(const Component *c);
 /* Give a BSIM3 transistor a new size. False, and nothing changes, if its card leaves no channel then. */

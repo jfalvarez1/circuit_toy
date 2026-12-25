@@ -254,6 +254,7 @@ typedef enum {
     PROP_VA_MANY,                 // How many of it stand side by side
     PROP_BLOCK_SETTINGS,          // NAME=VALUE ... of a block that came from a SPICE file
     PROP_NOISE_SEED,              // Which noise a noise source gives
+    PROP_SWITCH_AT_ZERO,          // An analog switch opens at once, or at its next current zero
     PROP_TYPE_COUNT               /* so an audit can walk every property's action code */
 } PropertyType;
 

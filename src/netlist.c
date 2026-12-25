@@ -351,14 +351,17 @@ static bool nl_fields(char **tok, int nt, int first, NlField *field, int fields)
     return true;
 }
 
-/* X1 a b ctl ANALOG_SWITCH, then any of VON, VOFF, RON and ROFF. Without VOFF it opens at the level
-   it closed at. */
+/* X1 a b ctl ANALOG_SWITCH, then any of VON, VOFF, RON, ROFF and ATZERO. Without VOFF it opens at the level
+   it closed at. ATZERO=1 has it wait for its current to reach zero before it opens. */
 static bool nl_switch(Component *p, char **tok, int nt) {
+    double at_zero = 0;
     NlField field[] = {
         {"VON", &p->props.analog_switch.v_on}, {"VOFF", &p->props.analog_switch.v_off},
         {"RON", &p->props.analog_switch.r_on}, {"ROFF", &p->props.analog_switch.r_off},
+        {"ATZERO", &at_zero},
     };
-    if (!nl_fields(tok, nt, 5, field, 4)) return false;
+    if (!nl_fields(tok, nt, 5, field, 5)) return false;
+    p->props.analog_switch.at_zero = at_zero != 0;
     if (!field[1].seen) p->props.analog_switch.v_off = p->props.analog_switch.v_on;
     return p->props.analog_switch.v_off <= p->props.analog_switch.v_on;
 }
@@ -1435,6 +1438,8 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                 if (nt > 5 && nl_value(tok[5], &v)) p->props.controlled_source.gain = v;
                 break;
             case 'D':
+                /* A netlist's diode breaks down only where its part or its model card says so. */
+                if (ty == COMP_DIODE) p->props.diode.bv = 0;
                 if (!model) break;
                 if (ty == COMP_VARACTOR) {
                     p->props.diode.cjo = cjo;

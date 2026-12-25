@@ -15,12 +15,16 @@ Select a part to edit its parameters. Most parts also have an **Ideal** switch t
 | **MOSFET** | `u*Cox`, `W`, `L`, `Kn = u*Cox(W/L)`, `lambda`, `tox`. Changing one updates the others. **Type** switches between enhancement and depletion. The panel shows the region, Vgs, Vds, Id, gm and Vov | No channel-length modulation, temperature effects or device capacitance |
 | **BJT** | Beta, Is, Early voltage, emission coefficients and leakage | Transport model with no Early effect |
 | **Diode** | Is, emission coefficient, reverse breakdown and junction capacitance | A switch with a 0.7 V drop |
-| **Schottky** | Is, emission coefficient and junction capacitance | No effect: always uses the exponential model |
-| **LED** | Color, forward voltage at 20 mA and rated current | No effect: always uses the exponential model |
+| **Schottky** | Forward voltage at 1 mA and 25 °C, which sets Is. Emission coefficient and junction capacitance | No switch: one exponential model |
+| **LED** | Color, forward voltage at 20 mA and rated current | No switch: one exponential model |
+| **Lamp** | Rated voltage and power. **R_cold** is what a meter reads across it cold, and says how hot its filament runs | The one resistance its rating gives |
 | **Capacitor** | ESR, ESL and leakage. **Bias 1/2** is the voltage where the capacitance halves. Zero keeps it constant | No parasitics |
 | **Inductor** | Winding resistance. **I_sat** is the current where the inductance drops by 30%. Zero turns saturation off | No parasitics |
 | **Source** | Series resistance | No sag |
+| **Current source** | Resistance across it | None across it |
 | **Op-amp** | Gain, gain-bandwidth, slew rate and rails | Unlimited bandwidth and slew rate |
+
+An electrolytic capacitor held above its voltage rating is damaged at half the share it is over, each second, until it is marked burnt and smokes. It goes on working as a capacitor, and reverse voltage is not judged.
 
 The solver integrates capacitor charge and inductor flux, so nonlinear parts conserve both. The **Ideal vs real models** circuits put each pair side by side on the scope.
 
@@ -77,7 +81,7 @@ The forward voltage falls as the room warms, by the typical figure on a data she
 | Orange, yellow, green | −3.5 mV/K | 50 mA | [TLCR5100 and TLCPG5100](https://www.vishay.com/docs/81346/tlcx5100.pdf), [TLCY5200](https://www.vishay.com/docs/81354/tlcy5200.pdf) |
 | Blue, white, pure green, ultraviolet | −3 mV/K | 10 mA | [VLMB41](https://www.vishay.com/docs/81641/vlmb41.pdf), [VLMW41](https://www.vishay.com/docs/81370/vlmw41.pdf) |
 
-A Schottky diode's saturation current grows with temperature as a metal junction's does, with a 0.69 eV barrier. As placed it drops 1.3 mV less for each kelvin at 10 mA. Given a 1N5819's numbers (`Is` 31.7 µA, `N` 1.37) it drops 0.23 V at 20 mA and 25 °C and 0.10 V at 100 °C, where the [data sheet's typical curve](https://www.onsemi.com/pdf/datasheet/1n5817-d.pdf) reads about 0.23 V and 0.11 V. A Zener conducting forward is a silicon junction and drops about 2 mV less for each kelvin.
+A Schottky diode's saturation current grows with temperature as a metal junction's does, with a 0.69 eV barrier. As placed it drops 1.3 mV less for each kelvin at 10 mA. Given a 1N5819's numbers (`Is` 31.7 µA, `N` 1.37) it drops 0.23 V at 20 mA and 25 °C and 0.10 V at 100 °C, where the [data sheet's typical curve](https://www.onsemi.com/pdf/datasheet/1n5817-d.pdf) reads about 0.23 V and 0.11 V. **Vf at 1 mA** on its panel is its drop at 1 mA and 25 °C, 0.31 V as placed, and typing another sets the saturation current that gives it. A Zener conducting forward is a silicon junction and drops about 2 mV less for each kelvin.
 
 Known limits:
 
@@ -86,6 +90,37 @@ Known limits:
 - An LED does not heat itself. The temperature is the room's.
 - The Schottky has no series resistance. At 0.1 A and 100 °C it drops 0.17 V where the data sheet reads 0.20 V.
 - Every LED of a seven-segment display or an LED matrix is a red one, 2.17 V at 20 mA, whatever color it is drawn in.
+
+## Reverse breakdown
+
+A diode in Real mode breaks down in reverse at its **BV**, 100 V as placed: 0.1 nA flows there, and $e$ times more for each $nV_t$ past it. A 1N4148 breaks down at 100 V and a 1N4001 at 50 V. A tunnel diode or a photodiode breaks down once a BV is typed for it. A diode in a netlist breaks down only where its named part or its model card gives a breakdown voltage.
+
+A rectifier on the mains needs a diode rated for it. One that breaks down carries whatever the source will give, and burns.
+
+## Lamps
+
+A lamp is a tungsten filament sized by what is printed on it. At its rated voltage it draws its rated power, with the filament at 2500 K unless a cold resistance says otherwise. Away from the rating, the filament's temperature follows from the power going in and the heat it radiates, and its resistance is tungsten's at that temperature.
+
+The lamp as placed, 12 V and 5 W:
+
+| | |
+|---|---|
+| Resistance cold, and at its rating | 2.08 Ω and 28.8 Ω |
+| Current as it is switched on, and settled | 5.8 A and 0.417 A |
+| Time to 90 % of its light | 0.11 s |
+| Time to fall to 10 % once off | 0.034 s |
+| Current at half its voltage | 69 % of rated |
+
+Type the **R_cold** a meter reads across a real lamp, and the filament's temperature at its rating follows from how many times tungsten's resistance has risen. The panel shows the filament's temperature, and the symbol glows with its light. A filament that passes 3695 K, where tungsten melts, burns out. **Ideal** makes the lamp the one resistance its rating gives.
+
+Tungsten's resistivity and heat capacity are the fits collected by [Tolias et al.](https://arxiv.org/abs/1703.06302). Its emittance is the one [Cezairliyan and McClure](https://nvlpubs.nist.gov/nistpubs/jres/75A/jresv75An4p283_A1b.pdf) measured from 2300 to 3400 K.
+
+Known limits:
+
+- The filament is a straight wire in a vacuum. A coiled one in gas heats more slowly. A 120 V, 10 W lamp with a 2338 K filament reaches 90 % of its light in 0.049 s here. [Agrawal](https://bibliotekanauki.pl/articles/1113541.pdf) estimates 0.049 s for a straight wire too, and quotes 0.06 s from the maker's bulletin. Larger lamps fall further short.
+- Below 2300 K the emittance is held at its 2300 K value, so a dim filament reads a little cool.
+- The light is the filament's radiance at 555 nm against the same at its rating. Its color is not modelled.
+- A lamp saved before this model loads as a 2500 K filament. Its saved cold and hot resistances are not read.
 
 ## Capacitors and inductors
 
@@ -213,7 +248,7 @@ The solver uses modified nodal analysis. Each part adds its terms to one matrix,
 
 | Part | Model |
 |---|---|
-| **Diode** | Shockley: $I = I_s \left( e^{V / nV_t} - 1 \right)$ |
+| **Diode** | Shockley: $I = I_s \left( e^{V / nV_t} - 1 \right)$, with [reverse breakdown](#reverse-breakdown) |
 | **LED** | Diode fitted to its forward voltage at 20 mA and 25 °C, which falls as the room warms. See [LEDs, Schottky and Zener diodes](#leds-schottky-and-zener-diodes) |
 | **Zener** | Reverse breakdown with a knee resistance $R_z$ |
 | **BJT** | Gummel-Poon transport with Early effect, high-current roll-off, leakage, junction charge and series base and collector resistance |
@@ -224,7 +259,7 @@ The solver uses modified nodal analysis. Each part adds its terms to one matrix,
 | **SCR, TRIAC** | Fired by gate current and latched until the main current falls below the holding current. See [Thyristors](#thyristors) |
 | **DIAC** | Fires at its breakover voltage in either direction, then holds until the current falls below 1 mA |
 | **UJT** | Placeholder. A fixed 1 kΩ between the bases |
-| **Lamp** | Fixed at its cold resistance |
+| **Lamp** | A tungsten filament that heats and cools, with tungsten's resistance at its temperature. See [Lamps](#lamps) |
 | **Transmission line** | `COMP_DELAY_LINE` is a lossless signal line with exact delay (Bergeron's method). What arrives was launched between two solver steps: it is read off the cubic through the four steps around that moment where the wave is smooth, and off a straight line at an edge. A cable shorter than the solver's step has both its ends in one step: they are then solved together, and a cable much shorter than the step is a wire. At DC it is a plain connection. `COMP_TLINE` is a 60 Hz power line with per-mile R, X and B |
 
 ### Thyristors
@@ -245,6 +280,7 @@ Not modeled:
 
 - A Schmitt inverter or buffer switches 10% of its output swing above and below its **Midpoint**. The defaults are 2.75 V rising and 1.75 V falling with a 5 V swing. The width follows the typical 25 °C values in TI's [SN74HC14 data sheet](https://www.ti.com/lit/ds/symlink/sn74hc14.pdf), section 5.5: 0.9 V at 4.5 V and 1.3 V at 6 V. Set the levels from your own part's data sheet, since individual parts vary widely.
 - An analog switch closes above its **On above** level and opens below its **Off below** level. Set both to the same value for no hysteresis.
+- Told to open, an analog switch opens at once. With **Opens** set to *At zero current* it goes on carrying its current until that current reaches zero, as a fault arc or a circuit breaker does, and reads ARC until then. Opened at once in series with an inductance, a switch cuts the current off, and the voltage that step produces depends on the time step and means nothing. The setting has no arc voltage and no chopping current, and on DC, where the current has no zero, the switch stays closed.
 - Other gates switch at a single **Threshold**.
 - With **Model** set to Real, a gate's output follows its input after **Prop delay**, the same for both edges. A pulse shorter than the delay does not get through. An Ideal gate answers at once.
 
@@ -373,7 +409,7 @@ Four pins each: `C+`/`C-` for a voltage input, `I+`/`I-` for a current input and
 
 - LED indicators (multiple colors)
 - 8x8 LED matrix - eight row pins and eight column pins, and each LED lights from its own current
-- Lamp (power/voltage ratings)
+- Lamp (a tungsten filament from its power and voltage ratings)
 - Voltmeter (virtual)
 - Ammeter (virtual)
 

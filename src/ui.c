@@ -1945,7 +1945,11 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                 SDL_SetRenderDrawColor(renderer, 0xff, 0xff, 0xff, 0xff);
                 ui_draw_text(renderer, "State:", x + 10, prop_y + 2);
                 SDL_SetRenderDrawColor(renderer, 0x00, 0xd9, 0xff, 0xff);
-                ui_draw_text(renderer, selected->props.analog_switch.state
+                /* Told to open and still carrying its current to a zero */
+                bool arcing = !selected->props.analog_switch.state && selected->props.analog_switch.at_zero &&
+                              (selected->latch.on[0] || selected->latch.on[1]);
+                ui_draw_text(renderer, arcing ? "ARC (opening)"
+                                 : selected->props.analog_switch.state
                                  ? (selected->props.analog_switch.manual ? "ON (manual)" : "ON")
                                  : (selected->props.analog_switch.manual ? "OFF (manual)" : "OFF"),
                              x + 100, prop_y + 2);
@@ -1964,6 +1968,17 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                 draw_property_field(renderer, x + 10, prop_y, prop_w, "R_off:", buf, ed_off, edit_buf, cursor);
                 (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
                 (*ui_prop_slot(ui)).prop_type = PROP_R_OFF;
+                ui->num_properties++;
+                prop_y += 18;
+
+                /* At once, as a small analog switch does, or at the next current zero, as a breaker does */
+                SDL_SetRenderDrawColor(renderer, 0xff, 0xff, 0xff, 0xff);
+                ui_draw_text(renderer, "Opens:", x + 10, prop_y + 2);
+                SDL_SetRenderDrawColor(renderer, 0x00, 0xd9, 0xff, 0xff);
+                ui_draw_text(renderer, selected->props.analog_switch.at_zero ? "[At zero current]" : "[At once]",
+                             x + 100, prop_y + 2);
+                (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
+                (*ui_prop_slot(ui)).prop_type = PROP_SWITCH_AT_ZERO;
                 ui->num_properties++;
                 prop_y += 18;
                 break;
@@ -2171,16 +2186,26 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                 ui->num_properties++;
                 prop_y += 18;
 
-                /* A real filament is a few times its cold resistance once it is hot, which is
-                   why a lamp draws an inrush. Ideal mode holds it at one value. */
+                /* A tungsten filament is some fourteen times its cold resistance once it is hot, which is
+                   why a lamp draws an inrush. Ideal mode holds it at the one its rating gives. The cold
+                   resistance is what a meter reads, and typing it says how hot the filament runs. */
                 if (!selected->props.lamp.ideal) {
                     bool ed_rc = input && input->editing_property && input->editing_prop_type == PROP_R_SERIES;
-                    format_engineering(selected->props.lamp.r_cold, "Ohm", buf, sizeof(buf));
+                    format_engineering(component_lamp_cold_ohms(selected), "Ohm", buf, sizeof(buf));
                     draw_property_field(renderer, x + 10, prop_y, prop_w, "R_cold:", buf, ed_rc, edit_buf, cursor);
                     (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
                     (*ui_prop_slot(ui)).prop_type = PROP_R_SERIES;
                     ui->num_properties++;
                     prop_y += 18;
+
+                    SDL_SetRenderDrawColor(renderer, 0x80, 0x80, 0x80, 0xff);
+                    ui_draw_text(renderer, "Filament:", x + 10, prop_y + 2);
+                    if (component_lamp_kelvin(selected) > 0)
+                        snprintf(buf, sizeof(buf), "%.0f K, rated %.0f K", component_lamp_kelvin(selected),
+                                 component_lamp_rated_kelvin(selected));
+                    else snprintf(buf, sizeof(buf), "rated %.0f K", component_lamp_rated_kelvin(selected));
+                    ui_draw_text(renderer, buf, x + 100, prop_y + 2);
+                    prop_y += 14;
                 }
                 break;
             }
@@ -3611,32 +3636,22 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
             case COMP_SCHOTTKY: {
                 // Forward voltage (editable)
                 bool edit_vf = input && input->editing_property && input->editing_prop_type == PROP_LED_VF;
-                snprintf(buf, sizeof(buf), "%.2f V", selected->props.schottky.vf);
-                draw_property_field(renderer, x + 10, prop_y, prop_w, "Vf:", buf, edit_vf, edit_buf, cursor);
+                /* The drop at 1 mA and 25 C. Typing one sets the saturation current below, which is all the
+                   junction has to keep it in. There is one model, the exponential one, so no switch. */
+                snprintf(buf, sizeof(buf), "%.3f V", component_schottky_volts(selected));
+                draw_property_field(renderer, x + 10, prop_y, prop_w, "Vf at 1 mA:", buf, edit_vf, edit_buf, cursor);
                 (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
                 (*ui_prop_slot(ui)).prop_type = PROP_LED_VF;  // Reuse LED_VF for forward voltage
                 ui->num_properties++;
                 prop_y += 18;
 
-                // Model mode toggle
-                SDL_SetRenderDrawColor(renderer, 0xff, 0xff, 0xff, 0xff);
-                ui_draw_text(renderer, "Model:", x + 10, prop_y + 2);
-                SDL_SetRenderDrawColor(renderer, 0x00, 0xd9, 0xff, 0xff);
-                ui_draw_text(renderer, selected->props.schottky.ideal ? "[Ideal]" : "[Real]", x + 100, prop_y + 2);
-                (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
-                (*ui_prop_slot(ui)).prop_type = PROP_IDEAL;
-                ui->num_properties++;
-                prop_y += 18;
-
-                if (!selected->props.schottky.ideal) {
-                    SDL_SetRenderDrawColor(renderer, 0x80, 0x80, 0x80, 0xff);
-                    format_engineering(selected->props.schottky.is, "A", buf, sizeof(buf));
-                    ui_draw_text(renderer, "Is:", x + 10, prop_y + 2);
-                    ui_draw_text(renderer, buf, x + 100, prop_y + 2);
-                    prop_y += 14;
-                    snprintf(buf, sizeof(buf), "n=%.2f", selected->props.schottky.n);
-                    ui_draw_text(renderer, buf, x + 10, prop_y + 2);
-                }
+                SDL_SetRenderDrawColor(renderer, 0x80, 0x80, 0x80, 0xff);
+                format_engineering(selected->props.schottky.is, "A", buf, sizeof(buf));
+                ui_draw_text(renderer, "Is:", x + 10, prop_y + 2);
+                ui_draw_text(renderer, buf, x + 100, prop_y + 2);
+                prop_y += 14;
+                snprintf(buf, sizeof(buf), "n=%.2f", selected->props.schottky.n);
+                ui_draw_text(renderer, buf, x + 10, prop_y + 2);
                 break;
             }
 
@@ -3798,16 +3813,6 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                 SDL_SetRenderDrawColor(renderer, 0x80, 0x80, 0x80, 0xff);
                 snprintf(buf, sizeof(buf), "Vf: %.2fV (%.0fnm)", selected->props.led.vf, selected->props.led.wavelength);
                 ui_draw_text(renderer, buf, x + 10, prop_y + 2);
-                prop_y += 18;
-
-                // Model mode toggle
-                SDL_SetRenderDrawColor(renderer, 0xff, 0xff, 0xff, 0xff);
-                ui_draw_text(renderer, "Model:", x + 10, prop_y + 2);
-                SDL_SetRenderDrawColor(renderer, 0x00, 0xd9, 0xff, 0xff);
-                ui_draw_text(renderer, selected->props.led.ideal ? "[Ideal]" : "[Real]", x + 100, prop_y + 2);
-                (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
-                (*ui_prop_slot(ui)).prop_type = PROP_IDEAL;
-                ui->num_properties++;
                 prop_y += 18;
 
                 // Forward voltage (editable)

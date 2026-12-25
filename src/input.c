@@ -2021,7 +2021,7 @@ bool property_is_toggle(int prop_type) {
         case PROP_MOS_GATE_CAPS:
         case PROP_OPAMP_IDEAL: case PROP_OPAMP_R2R:
         case PROP_LED_COLOR: case PROP_LED_ARRAY_COLOR:
-        case PROP_RESET_FUSE:
+        case PROP_RESET_FUSE: case PROP_SWITCH_AT_ZERO:
         case PROP_SWEEP_VOLTAGE_ENABLE: case PROP_SWEEP_VOLTAGE_MODE: case PROP_SWEEP_VOLTAGE_REPEAT:
         case PROP_SWEEP_AMP_ENABLE: case PROP_SWEEP_AMP_MODE: case PROP_SWEEP_AMP_REPEAT:
         case PROP_SWEEP_FREQ_ENABLE: case PROP_SWEEP_FREQ_MODE: case PROP_SWEEP_FREQ_REPEAT:
@@ -2557,8 +2557,7 @@ bool input_apply_property_edit(InputState *input, Component *comp) {
                 comp->props.led.vf = value;
                 applied = true;
             } else if (comp->type == COMP_SCHOTTKY && value > 0 && value <= 10) {
-                comp->props.schottky.vf = value;
-                applied = true;
+                applied = component_schottky_drop(comp, value);     /* it sets the saturation current */
             } else if (comp->type == COMP_SCR && value > 0 && value <= 10) {
                 comp->props.scr.vf = value;
                 applied = true;
@@ -2590,8 +2589,7 @@ bool input_apply_property_edit(InputState *input, Component *comp) {
                     comp->props.logic_gate.r_out = value;   /* the gate's output impedance */
                     applied = true;
                 } else if (comp->type == COMP_LAMP && value > 0) {
-                    comp->props.lamp.r_cold = value;        /* the filament, cold */
-                    applied = true;
+                    applied = component_lamp_cold(comp, value);     /* the filament, cold: it says how hot it runs */
                 } else if ((comp->type == COMP_ANTENNA_TX || comp->type == COMP_ANTENNA_RX) &&
                            value > 0) {
                     /* Strictly positive, unlike the sources above: the antenna stamps 1/R rather
@@ -3256,10 +3254,7 @@ bool input_apply_property_edit(InputState *input, Component *comp) {
         default:
             // Handle special cases for reused property types
             if (input->editing_prop_type == PROP_LED_VF && comp->type == COMP_SCHOTTKY) {
-                if (value > 0 && value <= 10) {
-                    comp->props.schottky.vf = value;
-                    applied = true;
-                }
+                if (value > 0 && value <= 10) applied = component_schottky_drop(comp, value);
             }
             break;
     }

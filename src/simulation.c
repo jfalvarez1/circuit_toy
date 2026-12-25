@@ -2012,6 +2012,7 @@ bool simulation_dc_analysis(Simulation *sim) {
         cc_->history = cc_->history_solve = (DeviceHistory){0};
         component_opamp_accept(cc_, solution, circuit->node_map, circuit->num_matrix_nodes, 0);
         component_core_accept(cc_, solution, circuit->node_map, circuit->num_matrix_nodes, 0);
+        component_lamp_accept(cc_, solution, circuit->node_map, circuit->num_matrix_nodes, 0);
         if (sim->parts[i].part->type == COMP_SPARK_GAP) sim->parts[i].part->props.spark_gap.conducting = false;
         if (cc_->type == COMP_DELAY_LINE) {
             int a_ = circuit->node_map[cc_->node_ids[0]], b_ = circuit->node_map[cc_->node_ids[1]];
@@ -2453,6 +2454,13 @@ static double simulation_estimate_error(const Simulation *sim, const Vector *tri
             double b = sim->solution->data[k], c = trial->data[k];
             worst = larger(worst, step_error(sim, &h, c, k, -1, tol * (1e-3 + .005 * larger(fabs(b), fabs(c)))));
         }
+        /* A lamp's filament heats in a tenth of a second and its resistance follows it fourteenfold, with no
+           node voltage to show for it when the lamp sits across a source. A step may move it by 1 %. */
+        if (p->type == COMP_LAMP && p->node_ids[0] >= 0 && p->node_ids[1] >= 0) {
+            int plus = circuit->node_map[p->node_ids[0]], minus = circuit->node_map[p->node_ids[1]];
+            double across = (plus > 0 ? trial->data[plus-1] : 0) - (minus > 0 ? trial->data[minus-1] : 0);
+            worst = larger(worst, component_lamp_trial(p, across, dt) / (.01 * tol));
+        }
         /* A common-mode swing can hide a sharp change in Vbe or Vbc.
            Measure the intrinsic base and collector, behind any series
            resistance, on the thermal voltage scale of each junction. */
@@ -2707,8 +2715,11 @@ static void thermal_update_components(Circuit *circuit, double dt, double sim_ti
             case COMP_LAMP: {
                 Node *a = circuit_get_node(circuit, c->node_ids[0]);
                 Node *b = circuit_get_node(circuit, c->node_ids[1]);
-                double R = c->props.lamp.r_hot > 0 ? c->props.lamp.r_hot : c->props.lamp.r_cold;
+                double R = component_lamp_ohms(c);
                 if (a && b && R > 0) { double v = a->voltage - b->voltage; power = v * v / R; }
+                /* A filament is judged by its own temperature, against the 3695 K tungsten melts at: cold, it
+                   draws many times its rating for a moment, and that is no overload. */
+                c->thermal.max_temperature = c->props.lamp.ideal ? 150.0 : 3695.0 - 273.15;
                 break;
             }
             /* Conduction only, like the MOSFET below. Clipping terminal power at zero kept the
@@ -2841,6 +2852,8 @@ static void thermal_update_components(Circuit *circuit, double dt, double sim_ti
             }
         }
 
+        if (c->type == COMP_LAMP && component_lamp_kelvin(c) > 0) c->thermal.temperature = component_lamp_kelvin(c) - 273.15;
+
         /* The part's OWN rating wherever it has one, and only a per-type default where it does
            not. This was a flat 0.25 W for every resistor no matter what its rating said, which
            put the damage model and the overload warning on different numbers: render.c has
@@ -2860,6 +2873,7 @@ static void thermal_update_components(Circuit *circuit, double dt, double sim_ti
             case COMP_LAMP:
                 power_rating = (c->props.lamp.power_rating > 0)
                              ? c->props.lamp.power_rating : 0.5;
+                if (!c->props.lamp.ideal) power_rating = 1e12;      /* its filament's temperature is the limit */
                 break;
             case COMP_NPN_BJT:
             case COMP_PNP_BJT:
@@ -2901,6 +2915,15 @@ static void thermal_update_components(Circuit *circuit, double dt, double sim_ti
         if (!self_heating && power_rating > 0 && power > power_rating * c->thermal.damage_threshold) {
             double over_power = (power - power_rating) / power_rating;
             damage_rate = larger(damage_rate, over_power * 0.5);  // Scale with overpower
+        }
+
+        /* An electrolytic's own limit is a voltage. Past it, the same rule as past a power rating: the share
+           it is over, halved, each second. Which way it then fails is not modelled: it is marked and smokes,
+           and goes on as a capacitor. Reverse voltage is not judged. */
+        if (c->type == COMP_CAPACITOR_ELEC && c->props.capacitor_elec.max_voltage > 0) {
+            const Node *plus = circuit_get_node(circuit, c->node_ids[0]), *minus = circuit_get_node(circuit, c->node_ids[1]);
+            double over = plus && minus ? fabs(plus->voltage - minus->voltage) / c->props.capacitor_elec.max_voltage - 1 : 0;
+            if (over > 0) damage_rate = larger(damage_rate, over * 0.5);
         }
 
         // Accumulate damage over time
@@ -3870,6 +3893,7 @@ static bool step_on(Simulation *sim, double deadline) {
             if (sim->parts[sub].block && component_mos_self_heating(p)) advance_junction(p, dt);
             component_opamp_accept(p, sim->solution, circuit->node_map, circuit->num_matrix_nodes, dt);
             component_core_accept(p, sim->solution, circuit->node_map, circuit->num_matrix_nodes, dt);
+            component_lamp_accept(p, sim->solution, circuit->node_map, circuit->num_matrix_nodes, dt);
             switched |= component_thyristor_accept(p, sim->solution, circuit->node_map, dt);
         }
         move_switches(sim, SWITCH_ACCEPT);

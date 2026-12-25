@@ -1650,9 +1650,31 @@ void render_component(RenderContext *ctx, Component *comp) {
         case COMP_SPDT_DRIVEN:
             render_spdt_driven(ctx, comp->x, comp->y, comp->rotation, comp->props.dpdt_driven.thrown);
             break;
-        case COMP_LAMP:
+        case COMP_LAMP: {
+            /* Its light, as a share of what it gives at its rating: a warm glow behind the symbol. */
+            double light = comp->thermal.failed ? 0 : comp->props.lamp.brightness;
+            if (light > .003) {
+                int scr_x, scr_y;
+                Uint8 was_r, was_g, was_b, was_a;
+                SDL_GetRenderDrawColor(ctx->renderer, &was_r, &was_g, &was_b, &was_a);
+                render_world_to_screen(ctx, comp->x, comp->y, &scr_x, &scr_y);
+                uint8_t alpha = (uint8_t)(pow(fmin(1.0, light), 0.6) * 240);
+                SDL_SetRenderDrawBlendMode(ctx->renderer, SDL_BLENDMODE_ADD);
+                for (int radius = 26; radius >= 8; radius -= 3) {
+                    uint8_t glow_alpha = (uint8_t)(alpha * (1.0 - (radius - 8) / 18.0));
+                    SDL_SetRenderDrawColor(ctx->renderer, 255, 196, 96, glow_alpha);
+                    int screen_radius = (int)(radius * ctx->zoom);
+                    for (int dy = -screen_radius; dy <= screen_radius; dy++) {
+                        int dx = (int)sqrt(screen_radius * screen_radius - dy * dy);
+                        render_line_dev(ctx, scr_x - dx, scr_y + dy, scr_x + dx, scr_y + dy);
+                    }
+                }
+                SDL_SetRenderDrawBlendMode(ctx->renderer, SDL_BLENDMODE_BLEND);
+                SDL_SetRenderDrawColor(ctx->renderer, was_r, was_g, was_b, was_a);
+            }
             render_lamp(ctx, comp->x, comp->y, comp->rotation);
             break;
+        }
         case COMP_ANTENNA_TX:
         case COMP_ANTENNA_RX:
             render_antenna(ctx, comp->x, comp->y, comp->rotation, comp->type == COMP_ANTENNA_TX);

@@ -4609,7 +4609,31 @@ void component_thyristor_reset(Component *c) {
     c->latch_gate_lin = c->latch_main_lin = 0;
 }
 
+/* A switch that opens at a current zero keeps its arc in the same latch. Closed, it conducts both ways. Told to
+   open, it keeps the way the current runs for as long as it runs, and once that has stopped it is open. Direct
+   current never stops, so there it stays closed: a breaker made for alternating current does the same. */
+static bool switch_arc_accept(Component *c, const Vector *solution, const int *map, double dt) {
+    double pin[2] = {0};
+    for (int k = 0; k < 2; k++) {
+        int node = c->node_ids[k];
+        if (map && node > 0) node = map[node];
+        pin[k] = node > 0 ? vector_get(solution, node-1) : 0;
+    }
+    bool closed = c->props.analog_switch.manual ? c->props.analog_switch.state : c->switched;
+    double v = pin[0] - pin[1];
+    bool changed = false;
+    for (int d = 0; d < 2; d++) {
+        bool was = c->latch.on[d];
+        bool on = closed || (was && (dt <= 0 || (d ? -v : v) > 0));
+        c->latch.on[d] = on;
+        c->latch.tail[d] = 0;
+        changed |= on != was;
+    }
+    return changed;
+}
+
 bool component_thyristor_accept(Component *c, const Vector *solution, const int *map, double dt) {
+    if (c->type == COMP_ANALOG_SWITCH && c->props.analog_switch.at_zero) return switch_arc_accept(c, solution, map, dt);
     if (!is_thyristor(c)) return false;
     Thyristor t = thyristor_read(c);
     double pin[3] = {0};
@@ -5243,6 +5267,224 @@ static double core_change(const Component *c, const MagneticHistory *old, double
     next->current = i;
     next->flux = old->flux + delta;
     return delta;
+}
+
+/* ---- The lamp ----
+   A straight tungsten wire in a vacuum, sized by what is printed on the lamp.
+
+   Its resistance follows its temperature (White and Minges' fit to the resistivity of tungsten, 100 to 3600 K, as
+   printed in Tolias et al., arXiv:1703.06302). It loses heat by radiation alone: its surface times its total
+   emittance (Cezairliyan and McClure, J. Res. NBS 75A, 283 (1971): 0.2627 + 2.770e-5 T from 2300 to 3400 K, held
+   at those two values outside that range). It stores heat as its mass times tungsten's heat capacity (Tolias et
+   al. again). The rated voltage and power give its hot resistance, and the temperature it runs at there gives the
+   wire's diameter and length, so no number is left to choose.
+
+   What is not here: a coiled filament shades itself and a gas filling carries heat away. Both make a real lamp
+   slower than this one: by about a fifth for a 120 V, 10 W lamp and by more for larger ones, going by the heating
+   times of General Electric's bulletin as Agrawal quotes them (World News of Natural Sciences 15 (2017) 86).
+   Below 2300 K the emittance is taken too high, so a lamp run far under its voltage sits
+   cooler here than a real one. */
+#define LAMP_MELT 3695.0        /* K */
+#define LAMP_ROOM 298.15        /* K: where a cold resistance is read, and where a rating holds */
+#define LAMP_KELVIN 2500.0      /* a filament at its rating, unless a cold resistance says otherwise */
+#define LAMP_LIGHT 25924.0      /* K: h c / (k 555 nm), for the light the eye sees by Wien's law */
+
+static double tungsten_ohm(double t) {              /* micro-ohm cm */
+    return -0.9680 + t * (1.9274e-2 + t * (7.8260e-6 + t * (-1.8517e-9 + t * 2.0790e-13)));
+}
+static double tungsten_ohm_slope(double t) {
+    return 1.9274e-2 + t * (2 * 7.8260e-6 + t * (3 * -1.8517e-9 + t * 4 * 2.0790e-13));
+}
+static double tungsten_heat(double t) {             /* J/mol, up to a constant: the integral of the next one */
+    double x = smaller(t, 3080);
+    double h = x * (21.868372 + x * (8.068661e-3 / 2 + x * (-3.756196e-6 / 3 + x * 1.075862e-9 / 4))) - 1.406637e4 / x;
+    if (t > 3080) h += 2.022 * (t - 3080) + 1.315e-2 / 2 * (t * t - 3080.0 * 3080);
+    return h;
+}
+static double tungsten_heat_slope(double t) {       /* J/(mol K) */
+    if (t > 3080) return 2.022 + 1.315e-2 * t;
+    return 21.868372 + t * (8.068661e-3 + t * (-3.756196e-6 + t * 1.075862e-9)) + 1.406637e4 / (t * t);
+}
+static double tungsten_emittance(double t) {
+    return 0.2627 + 2.770e-5 * smaller(larger(t, 2300), 3400);
+}
+
+/* At its rating: the filament's temperature and resistance, its surface times Stefan's constant (W/K^4), and how
+   much tungsten is in it (mol). */
+typedef struct { double hot, ohms, surface, mol; } Filament;
+
+/* How hot the filament runs at its rating. A lamp from a file older than this model has whatever those bytes
+   held, which is nothing: anything that is no filament temperature reads as the usual one. */
+static double lamp_rated(const Component *c) {
+    double k = c->props.lamp.filament_k;
+    return k >= 1500 && k <= 3400 ? k : LAMP_KELVIN;
+}
+
+/* False for a lamp that is only its rated resistance; `ohms` is set either way. */
+static bool lamp_filament(const Component *c, Filament *f) {
+    const double volts = c->props.lamp.voltage_rating, watts = c->props.lamp.power_rating;
+    bool rated = volts > 0 && watts > 0;
+    memset(f, 0, sizeof *f);
+    f->ohms = rated ? larger(volts * volts / watts, 1e-6) : 1e3;
+    if (c->props.lamp.ideal || !rated) return false;
+    f->hot = lamp_rated(c);
+    f->surface = watts / (tungsten_emittance(f->hot) * (pow(f->hot, 4) - pow(LAMP_ROOM, 4)));
+    double area = f->surface / 5.670374419e-8;
+    double across = cbrt(4 * 1e-8 * tungsten_ohm(f->hot) * area / (M_PI * M_PI * f->ohms));
+    f->mol = 19250.0 * across * area / 4 / 183.85e-3;
+    return true;
+}
+
+static double lamp_ohms_at(const Filament *f, double kelvin) {
+    return f->ohms * tungsten_ohm(kelvin) / tungsten_ohm(f->hot);
+}
+
+/* The filament's temperature with `volts` across the lamp: at the end of a step of dt that began at `from`, or,
+   without a step, where it comes to rest. *slope gets dI/dV there, the step or the rest included. There is one
+   answer: every term of the balance rises with temperature. */
+static double lamp_settle(const Filament *f, double volts, double from, double dt, double *slope) {
+    const double room = g_environment.temperature + 273.15, room4 = room * room * room * room;
+    const bool step = from > 0 && dt > 0 && dt < 1e8;
+    const double base = step ? tungsten_heat(from) : 0, rate = step ? f->mol / dt : 0, scale = f->ohms / tungsten_ohm(f->hot);
+    double low = step ? smaller(from, room) : room, high = 6000, t = step ? larger(from, low) : smaller(f->hot, high);
+    double ohms = 0, lean = 0, tilt = 0;
+    for (int k = 0; k < 80; k++) {
+        ohms = scale * tungsten_ohm(t);
+        tilt = scale * tungsten_ohm_slope(t);
+        double e = tungsten_emittance(t), cube = t * t * t;
+        double left = rate * (tungsten_heat(t) - base) + f->surface * e * (cube * t - room4) - volts * volts / ohms;
+        lean = rate * tungsten_heat_slope(t) + f->surface * (4 * e * cube + (t > 2300 && t < 3400 ? 2.770e-5 * (cube * t - room4) : 0)) +
+               volts * volts * tilt / (ohms * ohms);
+        if (left > 0) high = t;
+        else low = t;
+        double next = t - left / lean;
+        if (!(next > low && next < high)) next = .5 * (low + high);
+        bool there = fabs(next - t) <= 1e-12 * t;
+        t = next;
+        if (there) break;
+    }
+    ohms = scale * tungsten_ohm(t);
+    tilt = scale * tungsten_ohm_slope(t);
+    /* dI/dV = (1 + 2 V^2 g' / F_T) / R, with g' = -R'/R^2. Across a step that heats the filament most of the way
+       it can turn negative; such a step is not kept, and a floor lets the solve that tries it carry on. */
+    *slope = larger(.05, 1 - 2 * volts * volts * tilt / (ohms * ohms * lean)) / ohms;
+    return t;
+}
+
+static double lamp_volts(const Component *c, const Vector *solution, const int *map) {
+    double v = 0;
+    for (int j = 0; j < 2; ++j) {
+        int n = c->node_ids[j];
+        if (map && n > 0) n = map[n];
+        if (n > 0) v += (j ? -1 : 1) * vector_get(solution, n-1);
+    }
+    return v;
+}
+
+/* Its filament's temperature now, in kelvin. Zero for a lamp that has none, or none yet. */
+double component_lamp_kelvin(const Component *c) {
+    return c && c->type == COMP_LAMP && !c->props.lamp.ideal ? c->history.filament : 0;
+}
+
+/* How hot its filament runs at its rating, in kelvin. */
+double component_lamp_rated_kelvin(const Component *c) {
+    if (!c || c->type != COMP_LAMP) return 0;
+    return lamp_rated(c);
+}
+
+/* Its resistance now: what its rating gives, or its filament's as hot as it is. */
+double component_lamp_ohms(const Component *c) {
+    Filament f;
+    if (!c || c->type != COMP_LAMP) return 0;
+    if (!lamp_filament(c, &f)) return f.ohms;
+    return lamp_ohms_at(&f, c->history.filament > 0 ? c->history.filament : LAMP_ROOM);
+}
+
+/* What a meter reads across it cold, at 25 C. */
+double component_lamp_cold_ohms(const Component *c) {
+    Filament f;
+    if (!c || c->type != COMP_LAMP) return 0;
+    bool ideal = c->props.lamp.ideal;
+    ((Component *)c)->props.lamp.ideal = false;
+    bool has = lamp_filament(c, &f);
+    ((Component *)c)->props.lamp.ideal = ideal;
+    return has ? lamp_ohms_at(&f, LAMP_ROOM) : f.ohms;
+}
+
+/* A cold resistance typed in says how hot the filament runs at its rating: tungsten's resistance is a known
+   multiple of its cold one at each temperature. Refused where that is no lamp: under 1500 K, or over the 3400 K
+   the emittance is known to. */
+bool component_lamp_cold(Component *c, double ohms) {
+    if (!c || c->type != COMP_LAMP || !(ohms > 0)) return false;
+    const double volts = c->props.lamp.voltage_rating, watts = c->props.lamp.power_rating;
+    if (!(volts > 0 && watts > 0)) return false;
+    double ratio = volts * volts / watts / ohms, low = 1500, high = 3400;
+    if (ratio < tungsten_ohm(low) / tungsten_ohm(LAMP_ROOM) || ratio > tungsten_ohm(high) / tungsten_ohm(LAMP_ROOM)) return false;
+    for (int k = 0; k < 60; k++) {
+        double mid = .5 * (low + high);
+        if (tungsten_ohm(mid) / tungsten_ohm(LAMP_ROOM) > ratio) high = mid;
+        else low = mid;
+    }
+    c->props.lamp.filament_k = .5 * (low + high);
+    return true;
+}
+
+/* How far a trial step would move the filament, as a share of its temperature. */
+double component_lamp_trial(const Component *c, double volts, double dt) {
+    Filament f;
+    double slope;
+    if (!c || c->type != COMP_LAMP || c->thermal.failed || !(dt > 0) || !(c->history.filament > 0) || !lamp_filament(c, &f)) return 0;
+    return fabs(lamp_settle(&f, volts, c->history.filament, dt, &slope) - c->history.filament) / c->history.filament;
+}
+
+/* The filament at the end of a step that was kept, or, with no step, at rest at the operating point. The light is
+   what the eye would see of it, as a share of what it gives at its rating: Wien's law at 555 nm. */
+void component_lamp_accept(Component *c, const Vector *solution, const int *map, int nn, double dt) {
+    (void)nn;
+    Filament f;
+    if (c->type != COMP_LAMP) return;
+    double volts = c->thermal.failed ? 0 : lamp_volts(c, solution, map), slope;
+    if (!lamp_filament(c, &f)) {
+        c->history.filament = 0;
+        c->props.lamp.brightness = c->props.lamp.power_rating > 0 ? smaller(4, volts * volts / f.ohms / c->props.lamp.power_rating) : 0;
+        return;
+    }
+    double t = lamp_settle(&f, volts, dt > 0 ? c->history.filament : 0, dt, &slope);
+    c->history.filament = t;
+    c->props.lamp.brightness = smaller(4, exp(LAMP_LIGHT * (1 / f.hot - 1 / t)));
+}
+
+static void stamp_lamp(Component *comp, Matrix *A, Vector *b, const int *n, const Vector *x, double dt) {
+    Filament f;
+    if (!lamp_filament(comp, &f)) {
+        STAMP_CONDUCTANCE(n[0], n[1], 1.0 / f.ohms);
+        return;
+    }
+    const DeviceHistory *st = g_stamp_read_only ? &comp->history_solve : &comp->history;
+    double volts = x ? (n[0] > 0 ? vector_get(x, n[0]-1) : 0) - (n[1] > 0 ? vector_get(x, n[1]-1) : 0) : 0, slope;
+    double t = lamp_settle(&f, volts, g_stamp_prev_step ? st->filament : 0, dt, &slope);
+    double rest = volts / lamp_ohms_at(&f, t) - slope * volts;
+    STAMP_CONDUCTANCE(n[0], n[1], slope);
+    if (n[0] > 0) vector_add(b, n[0]-1, -rest);
+    if (n[1] > 0) vector_add(b, n[1]-1, rest);
+}
+
+/* ---- A Schottky diode's forward voltage ----
+   The one number its panel takes. It is the drop at 1 mA and 25 C, and typing it sets the saturation current that
+   gives that drop with the part's emission coefficient: the junction has no other place to keep a voltage. */
+#define SCHOTTKY_AMPS 1e-3
+
+double component_schottky_volts(const Component *c) {
+    if (!c || c->type != COMP_SCHOTTKY || !(c->props.schottky.is > 0)) return 0;
+    return c->props.schottky.n * 8.617333262e-5 * 298.15 * log1p(SCHOTTKY_AMPS / c->props.schottky.is);
+}
+
+bool component_schottky_drop(Component *c, double volts) {
+    if (!c || c->type != COMP_SCHOTTKY || !(volts > 0) || !(c->props.schottky.n > 0)) return false;
+    double is = SCHOTTKY_AMPS / expm1(volts / (c->props.schottky.n * 8.617333262e-5 * 298.15));
+    if (!(is > 0) || !isfinite(is)) return false;
+    c->props.schottky.is = is;
+    return true;
 }
 
 /* DC follows the initial magnetization curve from a demagnetized
@@ -6670,6 +6912,10 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
 
             double Vd = 0.6;
             double v1_raw = 0, v2_raw = 0;
+            /* Reverse breakdown, where the part has one: IBV flows at BV, and e times more for each n Vt past
+               it. Held where 10 A would flow. A part with none is read down to 100 V, as it always was. */
+            const double bv = comp->props.diode.bv, ibv = comp->props.diode.ibv > 0 ? comp->props.diode.ibv : 1e-10;
+            const double deepest = bv > 0 ? -(bv + nVt * log(10 / ibv)) : -100.0;
             if (prev_solution) {
                 v1_raw = (n[0] > 0) ? vector_get(prev_solution, n[0]-1) : 0;
                 v2_raw = (n[1] > 0) ? vector_get(prev_solution, n[1]-1) : 0;
@@ -6677,7 +6923,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 // Use wider clamp range for reverse bias to allow proper blocking
                 // Forward: limit to 40*nVt (~1V) to prevent overflow
                 // Reverse: allow up to -100V for proper blocking behavior
-                Vd = CLAMP(Vd_raw, -100.0, 40*nVt);
+                Vd = CLAMP(Vd_raw, deepest, 40*nVt);
             }
 
             double expTerm = exp(Vd / nVt);
@@ -6685,6 +6931,11 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             // Gd is conductance - add minimum conductance to prevent singularities
             double Gd = (Is / nVt) * expTerm;
             if (Gd < 1e-12) Gd = 1e-12;  // Minimum conductance for stability
+            if (bv > 0) {
+                double back = ibv * exp(-(Vd + bv) / nVt);
+                Id -= back;
+                Gd += back / nVt;
+            }
             double Ieq = Id - Gd * Vd;
 
             STAMP_CONDUCTANCE(n[0], n[1], Gd);
@@ -6777,7 +7028,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 double nn = comp->props.schottky.n;
                 nVt = nn * (8.617e-5 * (g_environment.temperature + 273.15));
                 Is = comp->props.schottky.is * junction_warm(nn, 2, 0.69);
-                top = 40 * nVt;
+                top = nVt * larger(40, log(10 / Is));    /* a high forward voltage typed in still conducts */
             } else
                 component_led_junction(comp->props.led.vf, comp->props.led.n, comp->props.led.color, &Is, &nVt, &top);
 
@@ -7888,6 +8139,9 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             double offset = comp->props.ac_current.offset;
 
             double I = amp * sin(2 * M_PI * freq * time + phase) + offset;
+            /* As the DC source: a real one has a resistance of its own across it. */
+            if (!comp->props.ac_current.ideal && comp->props.ac_current.r_parallel > 0)
+                STAMP_CONDUCTANCE(n[0], n[1], conductance_of(comp->props.ac_current.r_parallel));
             if (n[0] > 0) vector_add(b, n[0]-1, -I);
             if (n[1] > 0) vector_add(b, n[1]-1, I);
             break;
@@ -8229,6 +8483,17 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             double expTerm = exp(Vd / nVt);
             double Id = Is * (expTerm - 1);
             double Gd = (Is / nVt) * expTerm + 1e-12;
+            /* The tunnel diode and the photodiode share the plain diode's breakdown row, which shows in Real
+               mode: as there. */
+            const double bv = comp->type == COMP_VARACTOR || comp->props.diode.ideal ? 0 : comp->props.diode.bv;
+            if (bv > 0 && prev_solution) {
+                const double ibv = comp->props.diode.ibv > 0 ? comp->props.diode.ibv : 1e-10;
+                Vd = CLAMP(bias, -(bv + nVt * log(10 / ibv)), 40*nVt);
+                expTerm = exp(Vd / nVt);
+                double back = ibv * exp(-(Vd + bv) / nVt);
+                Id = Is * (expTerm - 1) - back;
+                Gd = (Is / nVt) * expTerm + 1e-12 + back / nVt;
+            }
             double Ieq = Id - Gd * Vd;
 
             STAMP_CONDUCTANCE(n[0], n[1], Gd);
@@ -8624,6 +8889,14 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             bool on = comp->props.analog_switch.manual ? comp->props.analog_switch.state
                                                        : switch_on(comp, prev_solution, n);
             comp->props.analog_switch.state = on;   // so a manual click starts from the state it is in
+            /* One that opens at a current zero, told to open with current in it, goes on conducting the way
+               that current runs and only that way. Newton finds where it stops, as it does for a diode. */
+            if (!on && comp->props.analog_switch.at_zero) {
+                const ThyristorLatch *arc = g_stamp_read_only && g_stamp_prev_step ? &comp->latch_solve : &comp->latch;
+                double across = !prev_solution ? 0 : (n[0] > 0 ? vector_get(prev_solution, n[0]-1) : 0) -
+                                                     (n[1] > 0 ? vector_get(prev_solution, n[1]-1) : 0);
+                on = arc->on[across < 0];
+            }
             double R = on ? comp->props.analog_switch.r_on : comp->props.analog_switch.r_off;
             STAMP_CONDUCTANCE(n[0], n[1], conductance_of(R));
             break;
@@ -9033,13 +9306,9 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
 
         // === DISPLAY/OUTPUT ===
 
-        case COMP_LAMP: {
-            // Lamp: temperature-dependent resistance
-            double R = comp->props.lamp.r_cold;  // Simplified: use cold resistance
-            double G = 1.0 / R;
-            STAMP_CONDUCTANCE(n[0], n[1], G);
+        case COMP_LAMP:
+            stamp_lamp(comp, A, b, n, prev_solution, dt);
             break;
-        }
 
         case COMP_7SEG_DISPLAY: {
             // 7-segment display: terminals 0-3=a,b,c,d, 4=COM, 5-8=e,f,g,DP

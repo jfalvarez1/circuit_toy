@@ -394,10 +394,15 @@ bool render_component_value_label(const Component *comp, char *out, size_t outn,
         case COMP_PUSH_BUTTON:
             snprintf(buf, sizeof buf, comp->props.push_button.pressed ? "PRESSED" : "BUTTON");
             break;
-        case COMP_ANALOG_SWITCH:
-            snprintf(buf, sizeof buf, "%s%s", comp->props.analog_switch.state ? "ON" : "OFF",
+        case COMP_ANALOG_SWITCH: {
+            /* Told to open and still carrying its current to a zero, it is neither on nor off. The word is as
+               short as OFF, so it takes no more room than the label it replaces. */
+            bool arcing = !comp->props.analog_switch.state && comp->props.analog_switch.at_zero &&
+                          (comp->latch.on[0] || comp->latch.on[1]);
+            snprintf(buf, sizeof buf, "%s%s", arcing ? "ARC" : comp->props.analog_switch.state ? "ON" : "OFF",
                      comp->props.analog_switch.manual ? " MAN" : "");
             break;
+        }
         case COMP_TRANSFORMER: case COMP_TRANSFORMER_CT:
             snprintf(buf, sizeof buf, "1:%.4g", comp->props.transformer.turns_ratio);
             break;

@@ -75,6 +75,23 @@ static double node_v(Circuit *c, int node_id) {
     return n ? n->voltage : 0.0;
 }
 
+/* How near its breakdown voltage the hardest-pressed plain diode of a circuit stands, as a share of it (1: it has
+   broken down), with that diode's label in *who. -1 for a circuit with no such diode. A built-in circuit has to
+   use diodes rated for what it asks of them: one that breaks down carries whatever its source will give. */
+static double diode_strain(Circuit *c, const char **who) {
+    double worst = -1;
+    for (int i = 0; i < c->num_components; i++) {
+        Component *d = c->components[i];
+        if (!d || d->type != COMP_DIODE || d->props.diode.ideal || d->props.diode.tnom > 0 || !(d->props.diode.bv > 0)) continue;
+        double share = (node_v(c, d->node_ids[1]) - node_v(c, d->node_ids[0])) / d->props.diode.bv;
+        if (share > worst) {
+            worst = share;
+            if (who) *who = d->label;
+        }
+    }
+    return worst;
+}
+
 static int g_worst_node = -1;   /* node id holding the largest |V| seen */
 
 static int check_voltages(Circuit *c, double *max_abs) {
@@ -5719,6 +5736,8 @@ static const ProbeCase probe_cases[] = {
     { CIRCUIT_PC_DIFFERENTIAL,  COMP_RESISTOR,  4, 0, "amp", 30.3,    0.10, 150e-3, "R_d: (2828 - 257) A / 120 x 1 ohm during the internal fault" },
     { CIRCUIT_PC_DISTANCE,      COMP_TRANSFORMER, 1, 2, "amp", 97.9,  0.06, 39e-3, "VT secondary 281.4 k / 2875 before the faults" },
     { CIRCUIT_PC_DISTANCE,      COMP_OPAMP,     0, 2, "max", 15.0,    0.05, 150e-3, "TRIP high for the 40 % fault" },
+    { CIRCUIT_PC_DISTANCE,      COMP_CAPACITOR, 1, 0, "max", 97.1,    0.05, 200e-3, "the voltage detector reads the VT's peak again once that fault has cleared" },
+    { CIRCUIT_PC_DISTANCE,      COMP_OPAMP,     0, 2, "max", -15.0,   0.05, 300e-3, "no TRIP for the fault at the far end, past the reach" },
     { CIRCUIT_PC_BREAKER_FAIL,  COMP_AND_GATE,  1, 2, "max", 5.0,     0.05, 0.30,  "BFT high ~200 ms after TRIP (stuck breaker)" },
     { CIRCUIT_SIL_LOADING,      COMP_RESISTOR,  0, 0, "amp", 269254.0, 0.03, 60e-3, "Vr/Vs = 0.956 at SIL (pi oracle)" },
     { CIRCUIT_SERIES_COMP,      COMP_RESISTOR,  0, 0, "amp", 250606.2, 0.04, 60e-3, "Vr/Vs = 0.890 at 2 x SIL with 50 % series cap (pi oracle)" },
@@ -13520,6 +13539,565 @@ static int glow_checks(int *fails) {
     return total;
 }
 
+/* ---- settings that have to do something ----------------------------------------------------------------
+   A part between a source and ground, with a resistance in the way to read its current by: a milliohm where
+   none is asked for. */
+typedef struct { Circuit *c; Simulation *sim; Component *part, *source; double ohms; } Rig;
+
+static void rig_close(Rig *r) {
+    if (r->sim) simulation_free(r->sim);
+    if (r->c) circuit_free(r->c);
+    memset(r, 0, sizeof *r);
+}
+
+static bool rig_open(Rig *r, ComponentType part, ComponentType source, double ohms) {
+    memset(r, 0, sizeof *r);
+    r->c = circuit_create();
+    if (!r->c) return false;
+    r->ohms = ohms > 0 ? ohms : 1e-3;
+    r->part = pt_add(r->c, part, 0, 0, 0);
+    r->source = pt_add(r->c, source, -400, 0, 0);
+    Component *g = pt_add(r->c, COMP_GROUND, 0, 600, 0), *s = pt_add(r->c, COMP_RESISTOR, -200, -200, 0);
+    if (!r->part || !r->source || !g || !s) {
+        rig_close(r);
+        return false;
+    }
+    s->props.resistor.resistance = r->ohms;
+    circuit_add_wire(r->c, r->part->node_ids[1], g->node_ids[0]);
+    circuit_add_wire(r->c, r->source->node_ids[1], g->node_ids[0]);
+    circuit_add_wire(r->c, r->source->node_ids[0], s->node_ids[0]);
+    circuit_add_wire(r->c, s->node_ids[1], r->part->node_ids[0]);
+    return true;
+}
+
+/* A part that can burn again, as one placed on a sheet can: a bench part cannot. */
+static void rig_mortal(Component *part) {
+    Component *fresh = component_create(part->type, 0, 0);
+    if (!fresh) return;
+    part->thermal.max_temperature = fresh->thermal.max_temperature;
+    component_free(fresh);
+}
+
+static bool rig_rest(Rig *r) {
+    r->sim = simulation_create(r->c);
+    bool ok = r->sim && simulation_dc_analysis(r->sim) && r->sim->dc_converged;
+    if (!ok)
+        printf("     bench: no operating point%s%s\n", r->sim && simulation_get_error(r->sim) ? ": " : "",
+               r->sim && simulation_get_error(r->sim) ? simulation_get_error(r->sim) : "");
+    return ok;
+}
+
+static void rig_run(Rig *r, double dt) {
+    simulation_set_time_step(r->sim, dt);
+    simulation_start(r->sim);
+    r->sim->retune_done = 2;        /* the sample interval stays as set */
+}
+
+static bool rig_read(const Rig *r, double *volts, double *amps) {
+    const Node *a = circuit_get_node(r->c, r->part->node_ids[0]), *k = circuit_get_node(r->c, r->part->node_ids[1]);
+    const Node *top = circuit_get_node(r->c, r->source->node_ids[0]);
+    if (!a || !k || !top || !isfinite(a->voltage) || !isfinite(k->voltage) || !isfinite(top->voltage)) return false;
+    *volts = a->voltage - k->voltage;
+    *amps = (top->voltage - a->voltage) / r->ohms;
+    return true;
+}
+
+/* A lamp of `watts` at `volts`: the part as it comes where watts is 0, and with `cold` ohms typed for its cold
+   resistance where that is given. */
+static bool lamp_set(Component *u, double watts, double volts, double cold, bool ideal) {
+    if (watts > 0) {
+        u->props.lamp.power_rating = watts;
+        u->props.lamp.voltage_rating = volts;
+    }
+    u->props.lamp.ideal = ideal;
+    return !(cold > 0) || component_lamp_cold(u, cold);
+}
+
+/* That lamp at rest on `drive` volts: its current, its filament's temperature and its light. */
+static bool lamp_rest(double watts, double volts, double cold, bool ideal, double drive, double *amps, double *kelvin,
+                      double *light) {
+    Rig r;
+    double across;
+    *amps = *kelvin = *light = 0;
+    if (!rig_open(&r, COMP_LAMP, COMP_DC_VOLTAGE, 0)) return false;
+    bool ok = lamp_set(r.part, watts, volts, cold, ideal);
+    r.source->props.dc_voltage.voltage = drive;
+    ok = ok && rig_rest(&r) && rig_read(&r, &across, amps);
+    if (ok) {
+        *kelvin = component_lamp_kelvin(r.part);
+        *light = r.part->props.lamp.brightness;
+    }
+    rig_close(&r);
+    return ok;
+}
+
+typedef struct {
+    double peak;        /* the largest current */
+    double up;          /* from the edge to 90 % of the light it gives at its rating; -1 if it never got there */
+    double down;        /* from the end of the pulse to 10 % of that light; -1 if it never got there */
+    double last;        /* the current at the last sample of the pulse */
+    double hottest;     /* K */
+    double early;       /* K: the filament at the first sample 49 ms or more after the edge */
+    bool burnt;
+} LampRun;
+
+/* That lamp on a pulse from 0 to `drive` volts, which begins 1 ms in and lasts `on` seconds, sampled every dt
+   until `until`. `mortal`: it can burn out, as one on a sheet can. */
+static bool lamp_pulse(double watts, double volts, double cold, double drive, double on, double dt, double until,
+                       bool mortal, LampRun *out) {
+    Rig r;
+    const double edge = 1e-3;
+    memset(out, 0, sizeof *out);
+    out->up = out->down = -1;
+    if (!rig_open(&r, COMP_LAMP, COMP_PULSE_SOURCE, 0)) return false;
+    bool ok = lamp_set(r.part, watts, volts, cold, false);
+    if (mortal) rig_mortal(r.part);
+    r.source->props.pulse_source.v_low = 0;
+    r.source->props.pulse_source.v_high = drive;
+    r.source->props.pulse_source.delay = edge;
+    r.source->props.pulse_source.rise_time = r.source->props.pulse_source.fall_time = 1e-6;
+    r.source->props.pulse_source.pulse_width = on;
+    r.source->props.pulse_source.period = 10 * until;
+    ok = ok && rig_rest(&r);
+    if (ok) rig_run(&r, dt);
+    double before = 0, was = 0;
+    for (int k = 0; ok && k * dt < until; k++) {
+        double across, amps;
+        ok = simulation_step(r.sim) && rig_read(&r, &across, &amps);
+        if (!ok) break;
+        double now = r.sim->time, light = r.part->props.lamp.brightness;
+        if (amps > out->peak) out->peak = amps;
+        out->hottest = fmax(out->hottest, component_lamp_kelvin(r.part));
+        if (!(out->early > 0) && now >= edge + .049 - 1e-9) out->early = component_lamp_kelvin(r.part);
+        if (now <= edge + on) out->last = amps;
+        if (out->up < 0 && now > edge && light >= .9 && light > before)
+            out->up = was + (now - was) * (.9 - before) / (light - before) - edge;
+        if (out->down < 0 && now > edge + on && light <= .1 && before > light && before > .1)
+            out->down = was + (now - was) * (before - .1) / (before - light) - edge - on;
+        before = light;
+        was = now;
+    }
+    if (!ok) printf("     lamp bench: %s\n", r.sim && simulation_get_error(r.sim) ? simulation_get_error(r.sim) : "no answer");
+    out->burnt = r.part->thermal.failed;
+    rig_close(&r);
+    return ok;
+}
+
+/* What a Schottky diode drops with `amps` through it at 25 C, after `typed` volts are typed for its forward
+   voltage (0: as the part comes), and what its panel then shows. */
+static bool schottky_drop(double typed, double amps, double *volts, double *shown) {
+    Rig r;
+    double through;
+    *volts = *shown = 0;
+    if (!rig_open(&r, COMP_SCHOTTKY, COMP_DC_CURRENT, 0)) return false;
+    bool ok = !(typed > 0) || component_schottky_drop(r.part, typed);
+    r.source->props.dc_current.current = -amps;     /* out of its first pin, which is the one wired to the part */
+    ok = ok && rig_rest(&r) && rig_read(&r, volts, &through);
+    if (ok) *shown = component_schottky_volts(r.part);
+    rig_close(&r);
+    return ok;
+}
+
+/* What a diode has across it with `drive` volts on it through 10 kohm, with `bv` typed for its breakdown (a
+   negative one: as the part comes), and the current. */
+static bool diode_reverse_in(ComponentType type, bool ideal, double bv, double drive, double *volts, double *amps) {
+    Rig r;
+    *volts = *amps = 0;
+    if (!rig_open(&r, type, COMP_DC_VOLTAGE, 1e4)) return false;
+    r.part->props.diode.ideal = ideal;
+    if (bv >= 0) r.part->props.diode.bv = bv;
+    r.source->props.dc_voltage.voltage = drive;
+    bool ok = rig_rest(&r) && rig_read(&r, volts, amps);
+    rig_close(&r);
+    return ok;
+}
+
+static bool diode_reverse(ComponentType type, double bv, double drive, double *volts, double *amps) {
+    return diode_reverse_in(type, false, bv, drive, volts, amps);
+}
+
+/* The same from a netlist that gives its diode no breakdown. */
+static bool diode_reverse_netlist(double *volts) {
+    Circuit *c = circuit_create();
+    char err[200] = "";
+    *volts = 0;
+    if (!c) return false;
+    bool ok = netlist_build(c, "V1 1 0 DC -150\nR1 1 2 10k\nD1 2 0 DIODE\n", err, sizeof err) > 0;
+    Simulation *sim = ok ? simulation_create(c) : NULL;
+    ok = sim && simulation_dc_analysis(sim) && sim->dc_converged;
+    bool found = false;
+    for (int i = 0; ok && i < c->num_components; i++) {
+        const Component *d = c->components[i];
+        if (!d || d->type != COMP_DIODE) continue;
+        const Node *a = circuit_get_node(c, d->node_ids[0]), *k = circuit_get_node(c, d->node_ids[1]);
+        if (a && k) {
+            *volts = a->voltage - k->voltage;
+            found = true;
+        }
+    }
+    if (!ok || !found) printf("     netlist diode bench: %s\n", err[0] ? err : "no answer");
+    if (sim) simulation_free(sim);
+    circuit_free(c);
+    return ok && found;
+}
+
+/* The voltage an AC current source of 1 mA, with no alternating part, puts on 1 kohm, with 1 kohm typed for its
+   own parallel resistance. */
+static bool current_source_volts(bool ideal, double *volts) {
+    Circuit *c = circuit_create();
+    *volts = 0;
+    if (!c) return false;
+    Component *s = pt_add(c, COMP_AC_CURRENT, -400, 0, 0), *r = pt_add(c, COMP_RESISTOR, 0, 0, 0);
+    Component *g = pt_add(c, COMP_GROUND, 0, 600, 0);
+    bool ok = s && r && g;
+    Simulation *sim = NULL;
+    if (ok) {
+        s->props.ac_current.amplitude = 0;
+        s->props.ac_current.offset = 1e-3;
+        s->props.ac_current.r_parallel = 1000;
+        s->props.ac_current.ideal = ideal;
+        r->props.resistor.resistance = 1000;
+        circuit_add_wire(c, s->node_ids[0], g->node_ids[0]);
+        circuit_add_wire(c, r->node_ids[1], g->node_ids[0]);
+        circuit_add_wire(c, s->node_ids[1], r->node_ids[0]);
+        sim = simulation_create(c);
+        ok = sim && simulation_dc_analysis(sim) && sim->dc_converged;
+        const Node *a = ok ? circuit_get_node(c, r->node_ids[0]) : NULL;
+        ok = a && isfinite(a->voltage);
+        if (ok) *volts = a->voltage;
+    }
+    if (sim) simulation_free(sim);
+    circuit_free(c);
+    return ok;
+}
+
+/* Whether an electrolytic capacitor rated 25 V is marked burnt after 5 s on `drive` volts. */
+static bool electrolytic_burns(double drive, bool *burnt) {
+    Rig r;
+    *burnt = false;
+    if (!rig_open(&r, COMP_CAPACITOR_ELEC, COMP_DC_VOLTAGE, 1)) return false;
+    r.part->props.capacitor_elec.max_voltage = 25;
+    rig_mortal(r.part);
+    r.source->props.dc_voltage.voltage = drive;
+    bool ok = rig_rest(&r);
+    if (ok) rig_run(&r, 1e-2);
+    for (int k = 0; ok && k < 500; k++) ok = simulation_step(r.sim);
+    *burnt = r.part->thermal.failed;
+    rig_close(&r);
+    return ok;
+}
+
+static void rated_say(bool ok, int *total, int *fails, const char *name, const char *what, double got,
+                      const char *unit, const char *against, double expect, const char *note) {
+    (*total)++;
+    if (!ok) (*fails)++;
+    printf("%s part %-9s %-12s = %10.5g %-4s  %s %-9.5g  %s\n", ok ? " OK " : "FAIL", name, what, got, unit, against,
+           expect, note);
+}
+
+/* What the panel lets a person set has to reach the circuit. Returns the number of checks, and adds the failed
+   ones to *fails.
+
+   The lamp is held to what is printed on it, and its filament to an independent working of the same three
+   published fits (a straight tungsten wire in a vacuum: resistivity and heat capacity as printed in Tolias et
+   al., arXiv:1703.06302; emittance from Cezairliyan and McClure, J. Res. NBS 75A, 283 (1971)), done apart from
+   this program. Against a lamp that was measured: General Electric's pamphlet TP-110 gives 0.06 s for a 120 V,
+   10 W vacuum lamp to reach 90 % of its light, and Agrawal (World News of Natural Sciences 15 (2017) 86) works a
+   straight wire of that lamp out at 0.049 s, with its filament at 2338 K. A coiled filament is slower than a
+   straight one; this part has the straight one. */
+static int rated_checks(int *fails) {
+    int total = 0;
+    double room = g_environment.temperature, amps, kelvin, light, volts, shown;
+    bool ok;
+    LampRun run, half;
+    g_environment.temperature = 25;
+
+    ok = lamp_rest(0, 0, 0, true, 12, &amps, &kelvin, &light);
+    rated_say(ok && fabs(amps - 5. / 12) < 1e-4, &total, fails, "Lamp", "I at 12 V", amps, "A", "5 W / 12 V", 5. / 12,
+              "[Ideal]: the resistance its rating gives");
+    ok = lamp_rest(60, 120, 0, true, 120, &amps, &kelvin, &light);
+    rated_say(ok && fabs(amps - .5) < 1e-4, &total, fails, "Lamp", "I at 120 V", amps, "A", "60 W / 120 V", .5,
+              "[Ideal], rated 60 W at 120 V");
+    ok = lamp_rest(0, 0, 0, true, 6, &volts, &kelvin, &light) && lamp_rest(0, 0, 0, false, 6, &amps, &kelvin, &light);
+    rated_say(ok && amps > 1.2 * volts, &total, fails, "Lamp", "I at 6 V", amps, "A", "[Ideal] has", volts,
+              "the Model switch changes the lamp");
+
+    ok = lamp_rest(0, 0, 0, false, 12, &amps, &kelvin, &light);
+    rated_say(ok && fabs(amps - 5. / 12) < 2e-4, &total, fails, "Lamp", "I at 12 V", amps, "A", "5 W / 12 V", 5. / 12,
+              "[Real], at rest at its rating");
+    rated_say(ok && fabs(kelvin - 2500) < 1, &total, fails, "Lamp", "filament", kelvin, "K", "as it comes", 2500,
+              "at rest at its rating");
+    rated_say(ok && fabs(light - 1) < .01, &total, fails, "Lamp", "light", light, "", "its rating's", 1, "at its rating");
+    double low = 0, high = 0;
+    ok = lamp_rest(0, 0, 0, false, 10.8, &low, &kelvin, &light) && lamp_rest(0, 0, 0, false, 13.2, &high, &kelvin, &light);
+    double exponent = ok && low > 0 && high > 0 ? log(high / low) / log(13.2 / 10.8) : 0;
+    rated_say(ok && fabs(exponent - .5513) < .003, &total, fails, "Lamp", "d ln I/d ln V", exponent, "", "worked apart",
+              .5513, "from 90 to 110 % of its voltage");
+    ok = lamp_rest(0, 0, 0, false, 6, &amps, &kelvin, &light);
+    rated_say(ok && fabs(amps / (5. / 12) - .6883) < .002, &total, fails, "Lamp", "I at 6 V", amps / (5. / 12), "",
+              "worked apart", .6883, "of its rated current, at half its voltage");
+    ok = lamp_rest(0, 0, 0, false, 1e-3, &amps, &kelvin, &light);
+    rated_say(ok && amps > 0 && fabs(1e-3 / amps - 2.075) < .01, &total, fails, "Lamp", "R at 1 mV", amps > 0 ? 1e-3 / amps : 0,
+              "ohm", "worked apart", 2.075, "cold: 28.8 ohm over tungsten's ratio from 25 C to 2500 K");
+    rated_say(ok && fabs(light) < 1e-6, &total, fails, "Lamp", "light", light, "", "none", 0, "cold");
+
+    ok = lamp_pulse(0, 0, 0, 12, .002, 1e-5, .003, false, &half);
+    rated_say(ok && half.peak > .97 * 12 / 2.075 && half.peak <= 1.001 * 12 / 2.075, &total, fails, "Lamp", "inrush", half.peak,
+              "A", "12 V / R cold", 12 / 2.075, "switched on cold, sampled every 10 us: it is over in a millisecond");
+    ok = lamp_pulse(0, 0, 0, 12, .5, 1e-3, .7, false, &run);
+    rated_say(ok && fabs(run.last - 5. / 12) < .002, &total, fails, "Lamp", "I after .5 s", run.last, "A", "5 W / 12 V",
+              5. / 12, "it settles at its rating");
+    rated_say(ok && fabs(run.up - .1062) < .03 * .1062, &total, fails, "Lamp", "to 90 % light", run.up, "s", "worked apart",
+              .1062, "sampled every 1 ms, 3 %");
+    rated_say(ok && fabs(run.down - .0344) < .05 * .0344, &total, fails, "Lamp", "to 10 % light", run.down, "s",
+              "worked apart", .0344, "switched off, 5 %");
+    ok = lamp_pulse(0, 0, 0, 12, .5, 1e-4, .3, false, &half);
+    rated_say(ok && fabs(half.up - .1062) < .005 * .1062, &total, fails, "Lamp", "to 90 % light", half.up, "s",
+              "worked apart", .1062, "sampled every 0.1 ms, 0.5 %");
+    /* Whole 10 ms steps would leave it at 2114 K: the solver has to step inside the samples as the filament moves. */
+    ok = lamp_pulse(0, 0, 0, 12, .5, 1e-2, .06, false, &half);
+    rated_say(ok && fabs(half.early - 2240.4) < 22.4, &total, fails, "Lamp", "T after 49 ms", half.early, "K",
+              "worked apart", 2240.4, "sampled every 10 ms, 1 %");
+
+    ok = lamp_rest(10, 120, 112.6, false, 120, &amps, &kelvin, &light);
+    rated_say(ok && fabs(kelvin - 2338) < 3, &total, fails, "Lamp", "filament", kelvin, "K", "Agrawal 2017", 2338,
+              "120 V, 10 W, with the cold resistance of a filament at 2338 K typed in");
+    ok = lamp_pulse(10, 120, 112.6, 120, .3, 1e-3, .4, false, &run);
+    rated_say(ok && fabs(run.up - .049) < .1 * .049, &total, fails, "Lamp", "to 90 % light", run.up, "s", "Agrawal 2017",
+              .049, "120 V, 10 W: his straight wire, 10 %; General Electric measured 0.06 s");
+
+    ok = lamp_pulse(0, 0, 0, 13.2, .9, 1e-3, 1, true, &run);
+    rated_say(ok && !run.burnt, &total, fails, "Lamp", "hottest", run.hottest, "K", "melts at", 3695,
+              "a second at 110 % of its voltage: it lasts");
+    /* Its filament is the limit, not its watts. */
+    ok = lamp_pulse(0, 0, 0, 18, 3.9, 1e-3, 4, true, &run);
+    rated_say(ok && !run.burnt && run.hottest < 3695, &total, fails, "Lamp", "hottest", run.hottest, "K", "melts at", 3695,
+              "four seconds at 150 % of its voltage: it lasts");
+    ok = lamp_pulse(0, 0, 0, 12, .02, 1e-4, .03, true, &run);
+    rated_say(ok && !run.burnt && run.peak > 5, &total, fails, "Lamp", "inrush", run.peak, "A", "rated", 5. / 12,
+              "switched on cold, sampled every 0.1 ms: it lasts");
+    ok = lamp_pulse(0, 0, 0, 48, .9, 1e-3, 1, true, &run);
+    rated_say(ok && run.burnt, &total, fails, "Lamp", "hottest", run.hottest, "K", "melts at", 3695,
+              "a second at four times its voltage: it burns out");
+
+    ok = schottky_drop(0, 1e-3, &volts, &shown);
+    rated_say(ok && fabs(volts - shown) < 1e-3, &total, fails, "Schottky", "V_F at 1 mA", volts, "V", "the panel shows", shown,
+              "the part as it comes");
+    ok = schottky_drop(.45, 1e-3, &volts, &shown);
+    rated_say(ok && fabs(volts - .45) < 1e-3, &total, fails, "Schottky", "V_F at 1 mA", volts, "V", "typed", .45, "");
+    rated_say(ok && fabs(shown - .45) < 1e-3, &total, fails, "Schottky", "panel", shown, "V", "typed", .45, "");
+    ok = schottky_drop(.2, 1e-3, &volts, &shown);
+    rated_say(ok && fabs(volts - .2) < 1e-3, &total, fails, "Schottky", "V_F at 1 mA", volts, "V", "typed", .2, "");
+    ok = schottky_drop(2, 1e-3, &volts, &shown);
+    rated_say(ok && fabs(volts - 2) < 1e-3, &total, fails, "Schottky", "V_F at 1 mA", volts, "V", "typed", 2,
+              "any voltage its panel takes conducts");
+    ok = schottky_drop(.8, 1, &volts, &shown);
+    double decades = 1.05 * 8.617333262e-5 * 298.15 * log(1000);
+    rated_say(ok && fabs(volts - .8 - decades) < 5e-3, &total, fails, "Schottky", "V_F at 1 A", volts, "V", "typed + 3 decades",
+              .8 + decades, "0.8 V typed: it still conducts an ampere");
+
+    const double vt = 8.617333262e-5 * 298.15;
+    ok = diode_reverse(COMP_DIODE, -1, -150, &volts, &amps);
+    double expect = -(100 + vt * log(fabs(amps) > 0 ? fabs(amps) / 1e-10 : 1));
+    rated_say(ok && fabs(amps) > 4e-3 && fabs(volts - expect) < 5e-3, &total, fails, "Diode", "V at -150 V", volts, "V",
+              "BV + n Vt ln(I/IBV)", expect, "through 10 kohm: it breaks down at the 100 V it comes with");
+    ok = diode_reverse(COMP_DIODE, 60, -150, &volts, &amps);
+    expect = -(60 + vt * log(fabs(amps) > 0 ? fabs(amps) / 1e-10 : 1));
+    rated_say(ok && fabs(amps) > 8e-3 && fabs(volts - expect) < 5e-3, &total, fails, "Diode", "V at -150 V", volts, "V",
+              "BV + n Vt ln(I/IBV)", expect, "with 60 V typed for its breakdown");
+    ok = diode_reverse(COMP_DIODE, -1, -90, &volts, &amps);
+    rated_say(ok && fabs(amps) < 1e-8, &total, fails, "Diode", "I at -90 V", amps, "A", "none", 0, "below its breakdown it blocks");
+    ok = diode_reverse(COMP_DIODE, 400, -150, &volts, &amps);
+    rated_say(ok && fabs(amps) < 1e-8, &total, fails, "Diode", "I at -150 V", amps, "A", "none", 0, "with 400 V typed it blocks");
+    ok = diode_reverse(COMP_PHOTODIODE, 60, -150, &volts, &amps);
+    rated_say(ok && fabs(amps) > 8e-3 && fabs(volts + 60) < 1, &total, fails, "Photodiode", "V at -150 V", volts, "V", "typed",
+              -60, "the same row on the photodiode");
+    ok = diode_reverse_in(COMP_PHOTODIODE, true, 60, -150, &volts, &amps);
+    rated_say(ok && fabs(amps) < 1e-6, &total, fails, "Photodiode", "I at -150 V", amps, "A", "none", 0,
+              "[Ideal], where the row is not shown: it blocks");
+    ok = diode_reverse_netlist(&volts);
+    rated_say(ok && fabs(volts + 150) < .01, &total, fails, "Diode", "V at -150 V", volts, "V", "the source's", -150,
+              "from a netlist that gives it no breakdown: it blocks");
+
+    ok = current_source_volts(false, &volts);
+    rated_say(ok && fabs(volts - .5) < 1e-6, &total, fails, "AC current", "V on 1 kohm", volts, "V", "1 mA x 500 ohm", .5,
+              "[Real], 1 kohm of its own in parallel");
+    ok = current_source_volts(true, &volts);
+    rated_say(ok && fabs(volts - 1) < 1e-6, &total, fails, "AC current", "V on 1 kohm", volts, "V", "1 mA x 1 kohm", 1,
+              "[Ideal]");
+
+    bool burnt = false;
+    ok = electrolytic_burns(40, &burnt);
+    rated_say(ok && burnt, &total, fails, "Electrolytic", "burnt", burnt, "", "yes", 1, "rated 25 V, 5 s on 40 V");
+    ok = electrolytic_burns(20, &burnt);
+    rated_say(ok && !burnt, &total, fails, "Electrolytic", "burnt", burnt, "", "no", 0, "rated 25 V, 5 s on 20 V");
+
+    g_environment.temperature = room;
+    return total;
+}
+
+/* ---- a switch that opens at a current zero ---------------------------------------------------------------
+   100 V at 60 Hz behind 26.5 mH and half an ohm, shorted by a switch from 20 ms on and then told to open with
+   current in it. Two peak detectors on the live side of the switch keep the most that node was ever driven to,
+   either way, whatever steps the solver took in between the samples. */
+typedef struct {
+    double before;      /* A: through the switch at the last sample before it is told to open */
+    double after;       /* A: at the second sample after */
+    double after_at;    /* s: when that was */
+    double cleared;     /* s: the first sample from there on with under a milliamp, -1 with none */
+    double later;       /* A: the most from 1 ms after it cleared to the end */
+    double high, low;   /* V: what the two detectors hold at the end */
+    bool at_zero;       /* what the netlist made of the switch */
+    char said[16], says[16];    /* what the canvas says of it at that second sample, and at the end */
+} BreakerRun;
+
+/* The current once the switch has closed at 20 ms, with none in it before. */
+static double breaker_amps(double t) {
+    const double w = 2 * M_PI * 60, r = .5 + .01, l = 26.5e-3, t0 = 20e-3 + .5e-6;
+    double phi = atan2(w * l, r);
+    return 100 / hypot(r, w * l) * (sin(w * t - phi) - sin(w * t0 - phi) * exp(-(t - t0) * r / l));
+}
+
+/* Its first zero after t. */
+static double breaker_zero(double t) {
+    double a = t, b;
+    while (breaker_amps(a) * breaker_amps(a + 1e-5) > 0) a += 1e-5;
+    b = a + 1e-5;
+    for (int k = 0; k < 60; k++) {
+        double m = .5 * (a + b);
+        if (breaker_amps(a) * breaker_amps(m) > 0) a = m;
+        else b = m;
+    }
+    return .5 * (a + b);
+}
+
+static bool breaker_run(bool at_zero, bool dc, double open_at, double until, BreakerRun *run) {
+    char deck[640], err[200] = "";
+    memset(run, 0, sizeof *run);
+    run->cleared = -1;
+    snprintf(deck, sizeof deck,
+             "V1 1 0 %s\nL1 1 2 26.5m\nR1 2 3 0.5\n"
+             "X1 3 0 c ANALOG_SWITCH VON=2.5 RON=0.01 ROFF=1G%s\n"
+             "V2 c 0 PULSE(0 5 20m 1u 1u %.9g 1)\n"
+             "D1 3 4 DIODE\nC1 4 0 1n\nR2 4 0 1G\nD2 5 3 DIODE\nC2 5 0 2n\nR3 5 0 1G\n",
+             dc ? "DC 10" : "SIN(0 100 60)", at_zero ? " ATZERO=1" : "", open_at - 20e-3 - 1.5e-6);
+    Circuit *c = circuit_create();
+    bool ok = c && netlist_build(c, deck, err, sizeof err) > 0;
+    Simulation *sim = ok ? simulation_create(c) : NULL;
+    ok = sim && simulation_dc_analysis(sim) && sim->dc_converged;
+    const Component *r1 = NULL, *c1 = NULL, *c2 = NULL, *sw = NULL;
+    for (int i = 0; ok && i < c->num_components; i++) {
+        const Component *p = c->components[i];
+        if (p->type == COMP_RESISTOR && p->props.resistor.resistance < 1) r1 = p;
+        if (p->type == COMP_CAPACITOR && p->props.capacitor.capacitance < 1.5e-9) c1 = p;
+        if (p->type == COMP_CAPACITOR && p->props.capacitor.capacitance > 1.5e-9) c2 = p;
+        if (p->type == COMP_ANALOG_SWITCH) run->at_zero = p->props.analog_switch.at_zero, sw = p;
+    }
+    ok = ok && r1 && c1 && c2 && sw;
+    if (ok) {
+        simulation_set_time_step(sim, 20e-6);
+        simulation_start(sim);
+        sim->retune_done = 2;       /* the sample interval stays as set */
+    }
+    int since = 0;
+    while (ok && sim->time < until) {
+        if (!simulation_step(sim)) { ok = false; break; }
+        const Node *a = circuit_get_node(c, r1->node_ids[0]), *b = circuit_get_node(c, r1->node_ids[1]);
+        if (!a || !b || !isfinite(a->voltage) || !isfinite(b->voltage)) { ok = false; break; }
+        double amps = (a->voltage - b->voltage) / r1->props.resistor.resistance;
+        if (sim->time < open_at) { run->before = amps; continue; }
+        if (++since == 2) {
+            run->after = amps, run->after_at = sim->time;
+            render_component_value_label(sw, run->said, sizeof run->said, NULL, NULL);
+        }
+        if (since < 2) continue;
+        if (run->cleared < 0) { if (fabs(amps) < 1e-3) run->cleared = sim->time; }
+        else if (sim->time > run->cleared + 1e-3 && fabs(amps) > fabs(run->later)) run->later = amps;
+    }
+    if (ok) {
+        const Node *hi = circuit_get_node(c, c1->node_ids[0]), *lo = circuit_get_node(c, c2->node_ids[0]);
+        ok = hi && lo;
+        if (ok) run->high = hi->voltage, run->low = lo->voltage;
+        render_component_value_label(sw, run->says, sizeof run->says, NULL, NULL);
+    }
+    if (!ok) printf("     breaker bench: %s\n", err[0] ? err : sim && simulation_get_error(sim) ? simulation_get_error(sim) : "no answer");
+    if (sim) simulation_free(sim);
+    if (c) circuit_free(c);
+    return ok;
+}
+
+/* A fault on a power line, and the breaker that clears it, stop at a current zero. A switch that opens at once
+   cuts the current off in the line's inductance instead, and the voltage that makes has no size of its own: it
+   is the current over whatever step the solver happened to take. Returns the number of checks, and adds the
+   failed ones to *fails. */
+static int breaker_checks(int *fails) {
+    int total = 0;
+    BreakerRun run;
+    /* Told to open at 50 ms the current runs one way, at 58 ms the other. */
+    double first = 0;
+    for (int k = 0; k < 2; k++) {
+        const double told = k ? 58e-3 : 50e-3, zero = breaker_zero(told);
+        const char *way = k ? "at 58 ms, the current the other way" : "told to open at 50 ms, it goes on";
+        bool ok = breaker_run(true, false, told, .1, &run);
+        rated_say(ok && run.at_zero && fabs(run.before) > 1 && (k ? run.before * first < 0 : true) &&
+                  fabs(run.after - breaker_amps(run.after_at)) < .01 * fabs(run.after),
+                  &total, fails, "Breaker", "I, 40 us on", run.after, "A", "worked out", breaker_amps(run.after_at), way);
+        if (!k) first = run.before;
+        rated_say(ok && run.cleared >= zero - 1e-6 && run.cleared <= zero + 21e-6, &total, fails, "Breaker", "clears at",
+                  run.cleared * 1e3, "ms", "its zero", zero * 1e3, "by the next sample, 20 us apart");
+        rated_say(ok && fabs(run.later) < 1e-3, &total, fails, "Breaker", "I afterwards", run.later, "A", "under", 1e-3,
+                  "and stays open");
+        rated_say(ok && run.high < 110 && run.high > 90, &total, fails, "Breaker", "highest V", run.high, "V", "source", 100,
+                  "the node it opens reaches the source's peak and, within a tenth, no more");
+        rated_say(ok && run.low > -110 && run.low < -90, &total, fails, "Breaker", "lowest V", run.low, "V", "source", -100,
+                  "either way");
+        bool waits = !strcmp(run.said, "ARC"), off = !strcmp(run.says, "OFF");
+        rated_say(ok && waits && off, &total, fails, "Breaker", "its label", waits + off, "", "both of", 2,
+                  "it reads ARC while it waits and OFF once it has cleared");
+    }
+    /* Direct current has no zero. */
+    bool ok = breaker_run(true, true, 50e-3, .1, &run);
+    double rising = 10 / .51 * -expm1(-(run.after_at - 20e-3 - .5e-6) * .51 / 26.5e-3);
+    rated_say(ok && run.cleared < 0 && fabs(run.after - rising) < .01 * rising, &total, fails, "Breaker", "I on DC",
+              run.after, "A", "worked out", rising, "direct current has no zero: it does not open");
+    /* Without the option it is the switch it always was. */
+    ok = breaker_run(false, false, 50e-3, .06, &run);
+    rated_say(ok && !run.at_zero && fabs(run.before) > 1 && fabs(run.after) < .01 * fabs(run.before) &&
+              !strcmp(run.said, "OFF"), &total, fails,
+              "Switch", "I, 40 us on", run.after, "A", "1 % of", run.before, "not asked to wait, it opens at once and reads OFF");
+    /* And it keeps no arc. One kept and never used would still restart the integration each time it changed, and
+       move the steps of every circuit with a switch. Opened on DC through a resistor, nothing would clear one. */
+    char err[200] = "";
+    Circuit *plain = circuit_create();
+    bool arc = true;
+    ok = plain && netlist_build(plain, "V1 1 0 5\nR1 1 2 1k\nX1 2 0 c ANALOG_SWITCH\nV2 c 0 PULSE(0 5 1m 1u 1u 1m 1)\n",
+                                err, sizeof err) > 0;
+    Simulation *plain_sim = ok ? simulation_create(plain) : NULL;
+    ok = plain_sim && simulation_dc_analysis(plain_sim);
+    if (ok) { simulation_set_time_step(plain_sim, 20e-6); simulation_start(plain_sim); }
+    while (ok && plain_sim->time < 3e-3) ok = simulation_step(plain_sim);
+    for (int i = 0; ok && i < plain->num_components; i++)
+        if (plain->components[i]->type == COMP_ANALOG_SWITCH)
+            arc = plain->components[i]->latch.on[0] || plain->components[i]->latch.on[1];
+    rated_say(ok && !arc, &total, fails, "Switch", "arc kept", arc, "", "none", 0, "not asked to wait, it keeps none");
+    if (plain_sim) simulation_free(plain_sim);
+    if (plain) circuit_free(plain);
+    /* A saved circuit keeps the setting. */
+    Circuit *c = circuit_create(), *back = circuit_create();
+    bool kept = false;
+    ok = c && back && netlist_build(c, "V1 1 0 5\nR1 1 2 1k\nX1 2 0 1 ANALOG_SWITCH ATZERO=1\n", err, sizeof err) > 0;
+    if (ok && file_save_circuit(c, "at_zero_rt.cpg")) {
+        if (file_load_circuit(back, "at_zero_rt.cpg"))
+            for (int i = 0; i < back->num_components; i++)
+                if (back->components[i]->type == COMP_ANALOG_SWITCH) kept = back->components[i]->props.analog_switch.at_zero;
+        remove("at_zero_rt.cpg");
+    }
+    rated_say(ok && kept, &total, fails, "Breaker", "saved", kept, "", "yes", 1, "a saved circuit keeps the setting");
+    if (c) circuit_free(c);
+    if (back) circuit_free(back);
+    return total;
+}
+
 static int part_test(void) {
     int fails = 0, total = 0;
     printf("part-test: every named device at its data sheet's own test condition\n\n");
@@ -13567,6 +14145,8 @@ static int part_test(void) {
     }
     total += opto_checks(&fails);
     total += glow_checks(&fails);
+    total += rated_checks(&fails);
+    total += breaker_checks(&fails);
     printf("\npart-test: %d checks over %d named devices, %d failed\n",
            total, component_part_count(), fails);
     return fails ? 1 : 0;
@@ -15323,7 +15903,11 @@ int main(int argc, char **argv) {
             dt = simulation_auto_time_step(sim);
             simulation_start(sim);
             int max_steps = 200000;
-            while (sim->time < sim_time && steps < max_steps) {
+            /* A circuit with a diode that can break down is watched through a whole cycle of the mains. */
+            const char *strained = "";
+            double strain = diode_strain(circuit, &strained);
+            double until = strain > -1 ? fmax(sim_time, 20e-3) : sim_time;
+            while (sim->time < until && steps < max_steps) {
                 if (!simulation_step(sim)) {
                     ok = 0;
                     snprintf(why, sizeof why, "step %d (t=%.3es): %s", steps, sim->time,
@@ -15331,6 +15915,14 @@ int main(int argc, char **argv) {
                     break;
                 }
                 steps++;
+                if (strain > -1) {
+                    const char *who = "";
+                    double now = diode_strain(circuit, &who);
+                    if (now > strain) {
+                        strain = now;
+                        strained = who;
+                    }
+                }
                 if ((steps & 15) == 0) {
                     nan_nodes = check_voltages(circuit, &max_abs);
                     if (max_abs > run_max) run_max = max_abs;
@@ -15351,6 +15943,10 @@ int main(int argc, char **argv) {
             if (ok && max_abs > fmax(1000.0, 2.5 * source_scale(circuit))) {
                 ok = 0;
                 snprintf(why, sizeof why, "runaway: max|V| = %.3g V", max_abs);
+            }
+            if (ok && strain >= 1) {
+                ok = 0;
+                snprintf(why, sizeof why, "%s reached its breakdown voltage: the circuit needs a diode rated for it", strained);
             }
         }
 

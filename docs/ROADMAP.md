@@ -552,7 +552,7 @@ no row, no handler - so the one number a VCVS is for could not be set by any mea
 rows now, 107 typed rows, and 35 property types remain unbuilt.
 
  is the guard for the class: it fails when a property is wired at one end
-only. It is in the battery, and it took two goes to make honest - see the note in its header about
+only, and when the panel writes a setting that nothing solving or drawing a circuit reads. It is in the battery, and it took two goes to make honest - see the note in its header about
 fallthrough groups.
 
 *Plan: work down the list by how much the simulation actually reads the property, in batches small

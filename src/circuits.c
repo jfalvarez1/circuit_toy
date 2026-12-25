@@ -8408,6 +8408,9 @@ static Component *fault_switch(Circuit *circuit, float x, float y, double delay,
 // Peak detector. Space the bleed resistor clear of the capacitor value.
 static int peak_hold(Circuit *circuit, float x0, float y, double C, double R) {
     Component *d = add_comp(circuit, COMP_DIODE, x0 + 60, y, 0);                // (x0+20,y)-(x0+100,y)
+    /* It holds a peak, so it stands off up to twice that peak: more than 100 V off a 345 kV line's voltage
+       transformer. A rectifier rated 1000 V, as a 1N4007 is. */
+    if (d) d->props.diode.bv = 1000.0;
     Component *c = add_comp(circuit, COMP_CAPACITOR, x0 + 100, y + 40, 90);     // (x0+100,y)-(x0+100,y+80)
     c->props.capacitor.capacitance = C;
     Component *gc = add_comp(circuit, COMP_GROUND, x0 + 100, y + 100, 0);
@@ -8563,12 +8566,20 @@ static int place_pc_distance(Circuit *circuit, float x, float y) {
     Component *sw1 = fault_switch(circuit, x + 440, line_y + 60, 0.100, 0.060, 0.400);
     Component *g1 = add_comp(circuit, COMP_GROUND, x + 480, line_y + 80, 0);
     Component *sw2 = fault_switch(circuit, x + 640, line_y + 60, 0.240, 0.060, 0.400);
+    /* A fault on a line ends at a current zero, as its arc and the breaker that clears it do. Opened at once it
+       would cut kiloamps off in the line's inductance, and the voltage that makes is no part of this lesson. */
+    sw1->props.analog_switch.at_zero = sw2->props.analog_switch.at_zero = true;
     Component *g2 = add_comp(circuit, COMP_GROUND, x + 680, line_y + 80, 0);
     Component *ld = add_comp(circuit, COMP_RESISTOR, x + 760, line_y + 40, 90);
     ld->props.resistor.resistance = 500.0;
     Component *gl = add_comp(circuit, COMP_GROUND, x + 760, line_y + 100, 0);
-    // VT secondary peak detector, routed below-left, then a long loop to the comparator's - input at the top
-    int vv = peak_hold(circuit, x + 80, line_y + 260, 2.2e-6, 10e3);
+    // VT secondary peak detector, routed below-left, then a long loop to the comparator's - input at the top.
+    /* It holds its peak ten times as long as the current's detector does (tau 220 ms against 22 ms). The comparator
+       reads both the whole time, and the current's peak comes most of a cycle after the voltage's. With 22 ms this
+       detector had sagged from 73 V to 39 V by then, and the fault at the far end, past the reach, tripped. The
+       longer hold is a larger bleed resistor, not a larger capacitor: recharging ten times the capacitance when a
+       fault clears put 0.8 W through the diode. */
+    int vv = peak_hold(circuit, x + 80, line_y + 260, 2.2e-6, 100e3);
     int vsec = TN(x + 100, line_y + 100), vs1 = TN(x + 40, line_y + 100), vs2 = TN(x + 40, line_y + 260), vs3 = TN(x + 80, line_y + 260);
     TW(vsec, vs1); TW(vs1, vs2); TW(vs2, vs3);
     Component *u = add_comp(circuit, COMP_OPAMP, x + 640, y - 40, 0);            // -(600,-60) +(600,-20) out(680,-40)
@@ -8801,6 +8812,9 @@ static int place_3ph_rectifier(Circuit *circuit, float x, float y) {
         v->props.ac_voltage.amplitude = 170.0; v->props.ac_voltage.frequency = 60.0; v->props.ac_voltage.phase = deg[k];
         Component *g = add_comp(circuit, COMP_GROUND, cx, y + 220, 0);
         Component *dl = add_comp(circuit, COMP_DIODE, cx + 40, y + 180, 270);    // K (cx+40,140) A (cx+40,220)
+        /* 294 V from line to line at the peak: rectifiers rated 1000 V, as a 1N4007 is. */
+        if (du) du->props.diode.bv = 1000.0;
+        if (dl) dl->props.diode.bv = 1000.0;
         int kt = TN(cx, y + 20), plus = TN(cx, y), an = TN(cx, y + 100), vp = TN(cx, y + 120);
         TW(kt, plus); TW(an, vp);
         int j = TN(cx + 40, y + 120), kl = TN(cx + 40, y + 140), al = TN(cx + 40, y + 220), minus = TN(cx + 40, y + 260);
