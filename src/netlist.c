@@ -715,6 +715,8 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
     int adaptive = -1;
     char first_bad[128] = "";           /* a part's name, and where there is one the reason */
     char first_approx[64] = "";
+    char first_unknown[80] = "";        /* a part, and the model name on its line that stands for nothing here */
+    int unknown_models = 0;
     /* below anything already on the sheet, so a paste does not land on top of it */
     float base_y = 0;
     for (int i = 0; i < circuit->num_components; i++) {
@@ -1089,7 +1091,8 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
             }
             if (!valid) {
                 skipped++;
-                if (!first_bad[0]) snprintf(first_bad, sizeof first_bad, "%s", tok[0]);
+                if (!first_bad[0])
+                    snprintf(first_bad, sizeof first_bad, "%.40s, only VAF, IKF, IKR and PMAX can follow its model", tok[0]);
                 continue;
             }
         }
@@ -1341,7 +1344,15 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         double v = 0;
         switch (kind) {
             case 'R':
-                if (nl_value(model, &v)) p->props.resistor.resistance = v;
+                /* The part's own 1 k would answer for a value that nobody wrote. */
+                if (!nl_value(model, &v)) {
+                    circuit_delete_component(circuit, p->id);
+                    skipped++;
+                    if (!first_bad[0] && model) snprintf(first_bad, sizeof first_bad, "%.40s, %.40s is no value", tok[0], model);
+                    else if (!first_bad[0]) snprintf(first_bad, sizeof first_bad, "%.40s, it has no value", tok[0]);
+                    continue;
+                }
+                p->props.resistor.resistance = v;
                 p->props.resistor.power_rating = 1e9;   /* a written-down circuit has no package */
                 break;
             case 'T': {
@@ -1397,7 +1408,16 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                     if (!first_approx[0]) snprintf(first_approx, sizeof first_approx, "%s", tok[0]);
                 } else {
                     const char *val = !_stricmp(w, "DC") ? (nt > 4 ? tok[4] : NULL) : w;
-                    if (nl_value(val, &v)) p->props.dc_current.current = v;
+                    /* Nor may the part's own current stand for a value or a waveform that could not be read. */
+                    if (!nl_value(val, &v)) {
+                        circuit_delete_component(circuit, p->id);
+                        skipped++;
+                        if (!first_bad[0])
+                            snprintf(first_bad, sizeof first_bad, "%.40s, %.40s is no value or waveform that is read here", tok[0],
+                                     val ? val : "DC alone");
+                        continue;
+                    }
+                    p->props.dc_current.current = v;
                 }
                 break;
             }
@@ -1423,8 +1443,9 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                     p->props.zener.series_breakdown = true;
                 } else if (!_stricmp(model, "DIODE")) {
                     p->props.diode.is = 1e-14;
-                } else {
-                    component_apply_part(p, !_stricmp(model, "D1N4148") ? "1N4148" : model);
+                } else if (!component_apply_part(p, !_stricmp(model, "D1N4148") ? "1N4148" : model)) {
+                    unknown_models++;
+                    if (!first_unknown[0]) snprintf(first_unknown, sizeof first_unknown, "%.30s %.40s", tok[0], model);
                 }
                 if (ty == COMP_DIODE && nt > 4) {
                     bool valid = true;
@@ -1484,7 +1505,15 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                 break;
             case 'Q': case 'M': {
                 if (ty == COMP_MOS_BSIM3) break;
-                if (model && !gummel) component_apply_part(p, model);   /* silently keeps the default if unknown */
+                bool known = !model || gummel || component_apply_part(p, model);
+                if (kind == 'Q' && !known) {    /* the generic transistor stands in, and the message says so */
+                    static const char *ours[] = {"NPN", "PNP", "EM_NPN", "EM_PNP", "EM_2N3904", "EM_2N3906", "Q2N2222"};
+                    for (size_t k = 0; k < sizeof ours / sizeof *ours; k++) known = known || !_stricmp(model, ours[k]);
+                    if (!known) {
+                        unknown_models++;
+                        if (!first_unknown[0]) snprintf(first_unknown, sizeof first_unknown, "%.30s %.40s", tok[0], model);
+                    }
+                }
                 /* Optional course Ebers-Moll models specify IS, BF and BR. */
                 if (kind == 'Q' && model && (!_stricmp(model, "EM_NPN") || !_stricmp(model, "EM_PNP") ||
                     !_stricmp(model, "EM_2N3904") || !_stricmp(model, "EM_2N3906"))) {
@@ -1738,7 +1767,16 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                     p->props.pwl_source.repeat_from = from;
                 } else {
                     const char *val = !_stricmp(w, "DC") ? (nt > 4 ? tok[4] : NULL) : w;
-                    if (nl_value(val, &v)) p->props.dc_voltage.voltage = v;
+                    /* Nor may the part's own voltage stand for a value or a waveform that could not be read. */
+                    if (!nl_value(val, &v)) {
+                        circuit_delete_component(circuit, p->id);
+                        skipped++;
+                        if (!first_bad[0])
+                            snprintf(first_bad, sizeof first_bad, "%.40s, %.40s is no value or waveform that is read here", tok[0],
+                                     val ? val : "DC alone");
+                        continue;
+                    }
+                    p->props.dc_voltage.voltage = v;
                 }
                 break;
             }
@@ -1843,6 +1881,11 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         if (approx && w > 0 && (size_t)w < err_size)
             w += snprintf(err + w, err_size - (size_t)w, ", flattened %d source%s to DC (first: %s)",
                      approx, approx == 1 ? "" : "s", first_approx);
+        /* A name that stands for no model here leaves the generic part of its kind: another transistor or diode
+           than the one that was written is solved, with an answer that looks as good. */
+        if (unknown_models && w > 0 && (size_t)w < err_size)
+            w += snprintf(err + w, err_size - (size_t)w, ", %d model name%s not known and the generic part used (first: %s)",
+                          unknown_models, unknown_models == 1 ? "" : "s", first_unknown);
         if (whole && placed && w > 0 && (size_t)w < err_size)
             nl_check_connections(circuit, circuit->num_components - placed, err + w, err_size - (size_t)w);
     }

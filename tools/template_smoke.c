@@ -28,6 +28,7 @@
 #include <math.h>
 #include <time.h>
 #include <ctype.h>
+#include <stdarg.h>
 
 #include "types.h"
 #include "component.h"
@@ -3421,6 +3422,9 @@ static int restamp_type_run(ComponentType ty, int with_display, double *v_out) {
     Component *dev = NULL, *src = NULL;
     int node = pt_build_series(c, ty, 5.0, 1000.0, 1000.0, &dev, &src);
     if (!dev) { circuit_free(c); return 0; }
+    /* A part is named after a count of all the parts ever made, so the second build of this circuit has other
+       names than the first, and a noise source's noise follows its name. The same circuit has the same names. */
+    snprintf(dev->label, sizeof dev->label, "DUT");
     Simulation *sim = simulation_create(c);
     if (!sim) { circuit_free(c); return 0; }
     int ok = simulation_dc_analysis(sim);
@@ -7989,6 +7993,112 @@ static int netlist_test(void) {
     }
 
     {
+        /* Waveforms that only the full reader takes, each alone in a text with no other sign of a SPICE deck, and
+           checked against its formula at the start, a quarter and a half of a millisecond. */
+        total++;
+        const struct { const char *text; double want[3]; } wave[] = {
+            {"V1 a 0 SIN(0 1 1k 0 0 90)\nR1 a 0 1k\n", {1, 0, -1}},
+            {"V1 a 0 SIN(0 1 1k 250u)\nR1 a 0 1k\n", {0, 0, 1}},
+            {"V1 a 0 SIN 0 1 1k 0 2k\nR1 a 0 1k\n", {0, exp(-.5), 0}},
+            {"V1 a 0 SINE(0 1 1k)\nR1 a 0 1k\n", {0, 1, 0}},
+            {"I1 0 a SIN(0 1m 1k 0 0 90)\nR1 a 0 1k\n", {1, 0, -1}},
+            {"V1 a 0 EXP(0 1 0 100u 1 100u)\nR1 a 0 1k\n", {0, 1 - exp(-2.5), 1 - exp(-5.0)}},
+            {"V1 a 0 SFFM(0 1 10k 2 1k)\nR1 a 0 1k\n", {0, -sin(2.0), 0}},
+        };
+        const int waves = (int)(sizeof wave / sizeof *wave);
+        int right = 0;
+        double worst = 0;
+        for (int k = 0; k < waves; k++) {
+            Circuit *c = circuit_create();
+            char err[240] = "";
+            int placed = c ? netlist_build(c, wave[k].text, err, sizeof err) : 0;
+            Simulation *sim = placed > 0 && !strstr(err, "skipped") ? simulation_create(c) : NULL;
+            bool ok = sim && simulation_dc_analysis(sim);
+            if (ok) simulation_set_time_step(sim, 1e-6);
+            double got = NAN;
+            int at = 0;
+            for (; ok && at < 3; at++) {
+                for (int step = 0; ok && at && step < 250; step++) ok = simulation_step(sim);
+                got = ok ? net_volts(c, "a") : NAN;
+                double off = fabs(got - wave[k].want[at]);
+                if (!(off < 1e-4)) break;
+                if (off > worst) worst = off;
+            }
+            if (ok && at == 3) right++;
+            else printf("%.26s: at %d us %.9g V, its formula gives %.9g V (%s)\n", wave[k].text, 250 * (at < 3 ? at : 2), got,
+                        wave[k].want[at < 3 ? at : 2], err);
+            if (sim) simulation_free(sim);
+            if (c) circuit_free(c);
+        }
+        printf("%s a sine with a phase, a delay or damping, SINE, EXP and SFFM, each alone in a text with no dot command: "
+               "%d of %d follow their formulas, to %.3g V\n", right == waves ? " OK " : "FAIL", right, waves, worst);
+        if (right != waves) fails++;
+    }
+
+    {
+        /* A value that cannot be read is no reason to solve with the part's own: 1 k, 5 V or 1 mA that nobody wrote */
+        total++;
+        Circuit *c = circuit_create();
+        char err[240] = "";
+        int placed = c ? netlist_build(c, "V1 a 0 FOO(1 2)\nR1 a 0 1k\nI1 0 b BAR\nR2 b 0 1k\nR3 c 0 lots\nR4 c 0\n"
+                                          "V2 c 0 DC 1\nR5 c 0 1k\n", err, sizeof err) : 0;
+        bool ok = placed == 5 && strstr(err, "skipped 4 lines (first: V1, ") && strstr(err, "FOO");
+        printf("%s a source or a resistor whose value is no number is left out, and why is said: %d placed, %s\n",
+               ok ? " OK " : "FAIL", placed, err);
+        if (!ok) fails++;
+        if (c) circuit_free(c);
+    }
+
+    {
+        /* A model name that stands for nothing here: the part is the plain one as before, and that is said */
+        total++;
+        double collector[2] = {NAN, NAN};
+        char err[4][240] = {"", "", "", ""};
+        int placed[4] = {0};
+        for (int k = 0; k < 2; k++) {
+            Circuit *c = circuit_create();
+            char text[160];
+            snprintf(text, sizeof text, "VCC vcc 0 DC 5\nVB in 0 DC 1\nRB in b 100k\nRC vcc k 1k\nQ1 k b 0 %s\n", k ? "NPN" : "QNOSUCH");
+            placed[k] = c ? netlist_build(c, text, err[k], sizeof err[k]) : 0;
+            Simulation *sim = placed[k] == 6 ? simulation_create(c) : NULL;
+            if (sim && simulation_dc_analysis(sim)) collector[k] = net_volts(c, "k");
+            if (sim) simulation_free(sim);
+            if (c) circuit_free(c);
+        }
+        Circuit *c = circuit_create();
+        placed[2] = c ? netlist_build(c,
+            "Q1 a b 0 2N3904\nQ2 a b 0 2N3906\nQ3 a b 0 NPN\nQ4 a b 0 PNP\nQ5 a b 0 EM_NPN\nQ6 a b 0 EM_PNP\n"
+            "Q7 a b 0 EM_2N3904\nQ8 a b 0 EM_2N3906\nQ9 a b 0 Q2N2222\nQ10 a b 0 bc547b\nQ11 a b 0\n"
+            "D1 a 0 DIODE\nD2 a 0 ZENER\nD3 a 0 SCHOTTKY\nD4 a 0 MBR1060\nD5 a 0 1N4148\nD6 a 0 D1N4148\n"
+            "D7 a 0 1N4001\nD8 a 0 1N4733A\nD9 a 0 VARACTOR\nD10 a 0\nD11 a 0 D1N9999\n", err[2], sizeof err[2]) : 0;
+        if (c) circuit_free(c);
+        c = circuit_create();           /* and a model that the text itself holds is known */
+        placed[3] = c ? netlist_build(c,
+            ".model QX NPN(IS=1e-14 BF=150)\n.model DX D(IS=1e-12)\nVCC vcc 0 DC 5\nRC vcc k 1k\nRB vcc b 100k\n"
+            "Q1 k b 0 QX\nD1 k x DX\nRX x 0 1k\n", err[3], sizeof err[3]) : 0;
+        if (c) circuit_free(c);
+        bool ok = strstr(err[0], "1 model name not known") && strstr(err[0], "(first: Q1 QNOSUCH)") && !strstr(err[1], "not known") &&
+                  isfinite(collector[0]) && collector[0] == collector[1] &&
+                  placed[2] == 23 && strstr(err[2], "1 model name not known") && strstr(err[2], "(first: D11 D1N9999)") &&
+                  !strstr(err[2], "skipped") && placed[3] > 0 && !strstr(err[3], "not known") && !strstr(err[3], "skipped");
+        printf("%s a model name that is not known is said and the generic part stands in, %.6g V and %.6g V; the names that are known say nothing\n",
+               ok ? " OK " : "FAIL", collector[0], collector[1]);
+        if (!ok) printf("  %s\n  %s\n  %d: %s\n  %d: %s\n", err[0], err[1], placed[2], err[2], placed[3], err[3]);
+        if (!ok) fails++;
+    }
+
+    {
+        total++;
+        Circuit *c = circuit_create();
+        char err[240] = "";
+        int placed = c ? netlist_build(c, "VCC vcc 0 DC 5\nRC vcc k 1k\nRB vcc b 100k\nQ1 k b 0 2N3904 BF=300\n", err, sizeof err) : 0;
+        bool ok = placed == 4 && strstr(err, "skipped 1 line (first: Q1, ") && strstr(err, "VAF");
+        printf("%s a transistor line left out for what follows its model says what may follow it: %s\n", ok ? " OK " : "FAIL", err);
+        if (!ok) fails++;
+        if (c) circuit_free(c);
+    }
+
+    {
         total++;
         Circuit *c = circuit_create();
         int placed = c ? netlist_build(c, "I1 0 floating PULSE(0 10m 0 1n 1n 1m 2m)\n", NULL, 0) : 0;
@@ -9926,7 +10036,281 @@ static int fft_test(void) {
             }
         }
     }
-    printf("\nfft-test: %d checks over 4 synthetic spectra, %d failed\n", checks, fails);
+    /* A sine between two bins, as nearly every measured one is. The fundamental was read from its strongest bin
+       alone and each harmonic from one bin at a whole multiple of that bin's number. A tone 0.37 of a bin above
+       bin 50 has its third harmonic 1.11 bins above bin 150, where a Hann window leaves a small part of it, so
+       1 % of third harmonic read as much less and the frequency read as bin 50's. `record` is how many samples
+       there are: a short one is padded to the length of the transform, which makes every line wider. */
+    for (int record = N; record >= 600; record -= N - 600) {
+        const double at = BIN + .37;
+        for (int i = 0; i < record; i++) {
+            double ph = (double)i * at / N;
+            s[i] = sin(2.0 * M_PI * ph) + .01 * sin(2.0 * M_PI * 3 * ph) + .005 * sin(2.0 * M_PI * 2 * ph + 1);
+        }
+        analysis_init(&st);                         /* the app's own window, Hann */
+        analysis_fft_compute(&st, s, record, FS, 0);
+        FFTResult *f = &st.fft_results[0];
+        const char *name = record == N ? "between" : "short";
+        checks += 2;
+        int bad = fft_check(name, "fundamental", f->fundamental_freq, at * FS / N, .02 * FS / N, &fails);
+        bad += fft_check(name, "THD", f->thd, 100 * sqrt(.01 * .01 + .005 * .005), .03, &fails);
+        if (!bad) printf("[ OK ] fft   %-10s %.2f Hz and THD %.3f %% from %d samples of a tone 0.37 of a bin off, "
+                         "with 1 %% of third and 0.5 %% of second harmonic\n", name, f->fundamental_freq, f->thd, record);
+    }
+    printf("\nfft-test: %d checks over 6 synthetic spectra, %d failed\n", checks, fails);
+    return fails ? 1 : 0;
+}
+
+/* ---------------------------------------------------------------------------------------
+ * --noise-test: the noise source is noise.
+ *
+ * It was the sum of three sine waves at 904, 1572 and 1965 Hz. Its RMS was 0.41 of the amplitude it was set to,
+ * a filter saw the same three tones whatever the bandwidth setting said, the seed was never read, and two
+ * sources on one sheet gave the same voltage. Every check here is measured through the simulator on a source,
+ * a 1 k resistor and a capacitor to ground.
+ *
+ * What the numbers must be: one Gaussian number belongs to every T = pi^2 / (32 B) seconds, and between two of
+ * them the voltage turns from one to the next with cos and sin, so its RMS is the same at every moment. That
+ * spacing makes the equivalent noise bandwidth B: the density at low frequency is RMS / sqrt(B), and an RC
+ * filter with its corner fc far below B passes RMS sqrt(pi/2 fc / B) (0.6 % less at fc = B / 50, because the
+ * density falls off near B). The tolerances are for the length of the runs: the filtered RMS of a run of D
+ * seconds is known to about sqrt(RC / 2 D) of itself, 2 % for the longest run here.
+ */
+enum { NOISE_ROOM = 300000 };
+
+static int noise_run_on(double under, double rms, double band, double seed, const char *name, double fc, double dt,
+                        double span, double *t, double *a, double *o) {
+    Circuit *c = circuit_create();
+    Component *src = pt_add(c, COMP_NOISE_SOURCE, 0, 100, 0);
+    src->props.noise_source.amplitude = rms;
+    src->props.noise_source.bandwidth = band;
+    src->props.noise_source.seed = seed;
+    snprintf(src->label, sizeof src->label, "%s", name);
+    Component *g0 = pt_add(c, COMP_GROUND, 0, 200, 0);
+    Component *r = pt_add(c, COMP_RESISTOR, 140, 60, 0);
+    r->props.resistor.resistance = 1000;
+    r->props.resistor.power_rating = 10;
+    Component *cap = pt_add(c, COMP_CAPACITOR, 260, 140, 90);
+    cap->props.capacitor.capacitance = 1 / (2 * M_PI * 1000 * fc);
+    Component *g1 = pt_add(c, COMP_GROUND, 260, 260, 0);
+    int top = pt_node(c, 0, 60), gnd = pt_node(c, 0, 180), out = pt_node(c, 200, 60), low = pt_node(c, 260, 220);
+    int foot = gnd;                 /* what the source stands on: ground, or a steady voltage */
+    if (under != 0) {
+        Component *steady = pt_add(c, COMP_DC_VOLTAGE, -140, 100, 0);
+        steady->props.dc_voltage.voltage = under;
+        foot = pt_node(c, -140, 60);
+        steady->node_ids[0] = foot; steady->node_ids[1] = gnd;
+    }
+    src->node_ids[0] = top; src->node_ids[1] = foot; g0->node_ids[0] = gnd;
+    r->node_ids[0] = top; r->node_ids[1] = out;
+    cap->node_ids[0] = out; cap->node_ids[1] = low; g1->node_ids[0] = low;
+
+    Simulation *sim = simulation_create(c);
+    int n = -1;
+    if (sim && simulation_dc_analysis(sim)) {
+        simulation_set_time_step(sim, dt);
+        simulation_start(sim);
+        for (n = 0; n < NOISE_ROOM && sim->time < span; n++) {
+            if (!simulation_step(sim)) { n = -1; break; }
+            Node *na = circuit_get_node(c, top), *no = circuit_get_node(c, out);
+            t[n] = sim->time;
+            a[n] = na ? na->voltage : 0;
+            o[n] = no ? no->voltage : 0;
+        }
+    }
+    if (sim) simulation_free(sim);
+    circuit_free(c);
+    return n;
+}
+
+static int noise_run(double rms, double band, double seed, const char *name, double fc, double dt, double span,
+                     double *t, double *a, double *o) {
+    return noise_run_on(0, rms, band, seed, name, fc, dt, span, t, a, o);
+}
+
+static double noise_rms(const double *x, int n) {
+    double sum = 0;
+    for (int i = 0; i < n; i++) sum += x[i] * x[i];
+    return n > 0 ? sqrt(sum / n) : 0;
+}
+
+/* How much two traces go together: 1 the same, 0 nothing to do with each other */
+static double noise_alike(const double *x, const double *y, int n) {
+    double xy = 0, xx = 0, yy = 0;
+    for (int i = 0; i < n; i++) { xy += x[i] * y[i]; xx += x[i] * x[i]; yy += y[i] * y[i]; }
+    return xx > 0 && yy > 0 ? xy / sqrt(xx * yy) : 1;
+}
+
+static void noise_say(bool ok, const char *what, int *checks, int *fails, const char *format, ...) {
+    char text[240];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(text, sizeof text, format, args);
+    va_end(args);
+    (*checks)++;
+    if (!ok) (*fails)++;
+    printf("%s %s: %s\n", ok ? " OK " : "FAIL", what, text);
+}
+
+/* Runs a circuit that was built here and gives the voltages of two of its nets, sample by sample. Frees it. */
+static int noise_two(Circuit *c, int first, int second, double dt, int samples, double *a, double *b) {
+    Simulation *sim = simulation_create(c);
+    int n = -1;
+    if (sim && simulation_dc_analysis(sim)) {
+        simulation_set_time_step(sim, dt);
+        simulation_start(sim);
+        for (n = 0; n < samples; n++) {
+            if (!simulation_step(sim)) { n = -1; break; }
+            Node *na = circuit_get_node(c, first), *nb = circuit_get_node(c, second);
+            a[n] = na ? na->voltage : 0;
+            b[n] = nb ? nb->voltage : 0;
+        }
+    }
+    if (sim) simulation_free(sim);
+    circuit_free(c);
+    return n;
+}
+
+/* Two noise sources of seed 1 on one sheet, each on 1 k of its own */
+static int noise_pair(double rms, double band, const char *first, const char *second, double dt, int samples,
+                      double *a, double *b) {
+    Circuit *c = circuit_create();
+    int top[2];
+    for (int k = 0; k < 2; k++) {
+        float x = 600.0f * k;
+        Component *src = pt_add(c, COMP_NOISE_SOURCE, x, 100, 0);
+        src->props.noise_source.amplitude = rms;
+        src->props.noise_source.bandwidth = band;
+        src->props.noise_source.seed = 1;
+        snprintf(src->label, sizeof src->label, "%s", k ? second : first);
+        Component *g = pt_add(c, COMP_GROUND, x, 200, 0);
+        Component *r = pt_add(c, COMP_RESISTOR, x + 140, 100, 90);
+        r->props.resistor.resistance = 1000;
+        r->props.resistor.power_rating = 10;
+        top[k] = pt_node(c, x, 60);
+        int gnd = pt_node(c, x, 180);
+        src->node_ids[0] = top[k]; src->node_ids[1] = gnd; g->node_ids[0] = gnd;
+        r->node_ids[0] = top[k]; r->node_ids[1] = gnd;
+    }
+    return noise_two(c, top[0], top[1], dt, samples, a, b);
+}
+
+static int noise_test(void) {
+    static double t[NOISE_ROOM], a[NOISE_ROOM], o[NOISE_ROOM], t2[NOISE_ROOM], a2[NOISE_ROOM], o2[NOISE_ROOM];
+    const double RMS = 2, B = 50e3, FC = 1e3, DT = 1 / (12 * B);
+    int checks = 0, fails = 0;
+    printf("noise-test: a noise source of %g V RMS and %g kHz, through 1 k and a capacitor with its corner at %g kHz\n\n",
+           RMS, B / 1e3, FC / 1e3);
+
+    int n = noise_run(RMS, B, 1, "N1", FC, DT, .2, t, a, o);
+    if (n < 1000) { printf("FAIL the first run did not finish (%d samples)\n", n); return 1; }
+    double in = noise_rms(a, n), out = noise_rms(o, n);
+    noise_say(fabs(in / RMS - 1) < .03, "its RMS is what it is set to", &checks, &fails, "%.4f V for %g V over %d samples", in, RMS, n);
+
+    /* Gaussian: 4.55 % of the time beyond twice the RMS, and a fourth moment of 3. Three sines give 2.5. */
+    double beyond = 0, fourth = 0, edge = 0, mid = 0;
+    int edges = 0, mids = 0;
+    const double spacing = M_PI * M_PI / 32 / B;
+    for (int i = 0; i < n; i++) {
+        beyond += fabs(a[i]) > 2 * in;
+        fourth += pow(a[i] / in, 4);
+        double u = t[i] / spacing - floor(t[i] / spacing);
+        if (u < .1 || u > .9) { edge += a[i] * a[i]; edges++; }
+        if (u > .4 && u < .6) { mid += a[i] * a[i]; mids++; }
+    }
+    beyond /= n; fourth /= n;
+    noise_say(fabs(beyond - .0455) < .006 && fabs(fourth - 3) < .15, "it is Gaussian", &checks, &fails,
+              "%.2f %% of the time beyond twice its RMS (4.55), fourth moment %.3f (3)", 100 * beyond, fourth);
+    double steady = edges && mids ? sqrt(edge / edges) / sqrt(mid / mids) : 0;
+    noise_say(fabs(steady - 1) < .05, "its RMS is the same at every moment", &checks, &fails,
+              "%.3f times as much at its numbers as halfway between two (%d and %d samples)", steady, edges, mids);
+
+    double want = RMS * sqrt(M_PI / 2 * FC / B);
+    noise_say(fabs(out / want - 1) < .10, "a filter far below its bandwidth passes RMS sqrt(pi/2 fc/B)", &checks, &fails,
+              "%.4f V for %.4f V", out, want);
+
+    /* The same seed and name once more, then another name, then another seed */
+    int m = noise_run(RMS, B, 1, "N1", FC, DT, .02, t2, a2, o2);
+    double apart = 0;
+    for (int i = 0; i < m && i < n; i++) apart = fmax(apart, fabs(a2[i] - a[i]));
+    noise_say(m > 1000 && apart == 0, "the same seed and name give the same noise again", &checks, &fails,
+              "%.3g V apart at most over %d samples", apart, m);
+    m = noise_run(RMS, B, 1, "N2", FC, DT, .05, t2, a2, o2);
+    double alike = m > 1000 ? noise_alike(a, a2, m < n ? m : n) : 1;
+    noise_say(fabs(alike) < .05, "a source with another name has noise of its own", &checks, &fails, "%.3f alike (0 is not at all)", alike);
+    m = noise_run(RMS, B, 2, "N1", FC, DT, .05, t2, a2, o2);
+    alike = m > 1000 ? noise_alike(a, a2, m < n ? m : n) : 1;
+    noise_say(fabs(alike) < .05, "another seed gives other noise", &checks, &fails, "%.3f alike (0 is not at all)", alike);
+
+    /* Other time steps see the same noise: a quarter of the step, then twenty times the step, where the
+       simulator has to take the steps in between by itself. */
+    m = noise_run(RMS, B, 1, "N1", FC, DT / 4, .02, t2, a2, o2);
+    double source = 0, filtered = 0;
+    int met = 0;
+    for (int i = 0; 4 * i + 3 < m && i < n; i++, met++) {
+        source = fmax(source, fabs(a2[4 * i + 3] - a[i]));
+        filtered = fmax(filtered, fabs(o2[4 * i + 3] - o[i]));
+    }
+    noise_say(met > 1000 && source < 1e-6 * RMS && filtered < .02 * out, "a quarter of the time step, the same noise", &checks, &fails,
+              "the source %.3g V apart at most, the filtered voltage %.3g V of %.3g V RMS, at %d moments", source, filtered, out, met);
+    /* Fewer than 600 samples: after that many the simulator looks whether a finer interval would suit the circuit. */
+    m = noise_run(RMS, B, 1, "N1", FC, 20 * DT, .015, t2, a2, o2);
+    source = filtered = 0;
+    met = 0;
+    double late = 0;
+    for (int i = 0; i < m && 20 * i + 19 < n; i++, met++) {
+        late = fmax(late, fabs(t2[i] - t[20 * i + 19]));
+        source = fmax(source, fabs(a2[i] - a[20 * i + 19]));
+        filtered = fmax(filtered, fabs(o2[i] - o[20 * i + 19]));
+    }
+    noise_say(met > 100 && late < 1e-12 && source < 1e-6 * RMS && filtered < .02 * out, "twenty times the time step, nothing skipped", &checks, &fails,
+              "the source %.3g V apart at most, the filtered voltage %.3g V of %.3g V RMS, at %d moments no more than %.1g s apart",
+              source, filtered, out, met, late);
+
+    /* Four times the bandwidth at the same RMS spreads it four times as thin: half through the same filter */
+    m = noise_run(RMS, 4 * B, 1, "N1", FC, 1 / (12 * 4 * B), .1, t2, a2, o2);
+    double wide_in = m > 1000 ? noise_rms(a2, m) : 0, wide = m > 1000 ? noise_rms(o2, m) : 0;
+    noise_say(fabs(wide_in / RMS - 1) < .03 && fabs(out / wide - 2) < .25, "four times the bandwidth, half the filtered noise", &checks, &fails,
+              "%.4f V RMS in, %.4f V through the filter, %.2f times less than before (2)", wide_in, wide, wide > 0 ? out / wide : 0);
+
+    /* Small noise on a large steady voltage. An error in the noise is far below what the simulator would notice
+       in the voltage, so only the source's own limit on the step makes it take the steps in between. */
+    {
+        const double SMALL = 1e-3, ON = 5;
+        int fine5 = noise_run_on(ON, SMALL, B, 1, "N1", FC, DT, .015, t, a, o);
+        int coarse5 = noise_run_on(ON, SMALL, B, 1, "N1", FC, 20 * DT, .015, t2, a2, o2);
+        double mean5 = 0, ripple5 = 0, src5 = 0, flt5 = 0, late5 = 0;
+        int met5 = 0;
+        for (int i = 0; i < fine5; i++) mean5 += o[i] / fine5;
+        for (int i = 0; i < fine5; i++) ripple5 += (o[i] - mean5) * (o[i] - mean5) / fine5;
+        ripple5 = sqrt(ripple5);
+        for (int i = 0; i < coarse5 && 20 * i + 19 < fine5; i++, met5++) {
+            late5 = fmax(late5, fabs(t2[i] - t[20 * i + 19]));
+            src5 = fmax(src5, fabs(a2[i] - a[20 * i + 19]));
+            flt5 = fmax(flt5, fabs(o2[i] - o[20 * i + 19]));
+        }
+        noise_say(met5 > 100 && late5 < 1e-12 && fabs(fabs(mean5) - ON) < .01 && src5 < 1e-5 * SMALL && flt5 < .10 * ripple5,
+                  "1 mV of noise on a steady 5 V at twenty times the time step, nothing skipped", &checks, &fails,
+                  "the source %.3g V apart at most, the filtered voltage %.3g V of %.3g V RMS around %.4f V, at %d moments",
+                  src5, flt5, ripple5, mean5, met5);
+    }
+
+    /* A source that was copied keeps its name and its seed, and still has noise of its own. The first of the two
+       is what it is without the copy. */
+    {
+        enum { PAIR = 60000 };
+        int both = noise_pair(RMS, B, "N1", "N1", DT, PAIR, a, o);
+        int apart2 = noise_pair(RMS, B, "N1", "N2", DT, PAIR, a2, o2);
+        bool ran = both == PAIR && apart2 == PAIR;
+        double twin = ran ? noise_alike(a, o, PAIR) : 1, level = ran ? noise_rms(o, PAIR) : 0, moved = 0;
+        for (int i = 0; ran && i < PAIR; i++) moved = fmax(moved, fabs(a[i] - a2[i]));
+        noise_say(ran && fabs(twin) < .05 && fabs(level / RMS - 1) < .05 && moved < 1e-9 * RMS,
+                  "a copied source, with the same name and seed, has noise of its own", &checks, &fails,
+                  "%.3f alike (0 is not at all), %.4f V RMS for %g V, and the first is %.3g V from what it is without the copy",
+                  twin, level, RMS, moved);
+    }
+
+    printf("\nnoise-test: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
 }
 
@@ -12158,6 +12542,28 @@ static int block_test(int *total) {
     return fails;
 }
 
+/* Two copies of a block with the pins OUT and GND, each on 1 k of its own; what each puts out */
+static int sub_noise_pair(const SubCircuitDef *def, const char *first, const char *second, double dt, int samples,
+                          double *a, double *b) {
+    Circuit *c = circuit_create();
+    int out[2];
+    for (int k = 0; k < 2; k++) {
+        float x = 600.0f * k;
+        Component *blk = pt_add(c, COMP_SUBCIRCUIT, x + 240, 100, 0);
+        blk->props.subcircuit.def_id = def->id;
+        blk->num_terminals = 2;
+        snprintf(blk->label, sizeof blk->label, "%s", k ? second : first);
+        Component *r = pt_add(c, COMP_RESISTOR, x + 420, 140, 90);
+        r->props.resistor.resistance = 1000;
+        Component *g = pt_add(c, COMP_GROUND, x + 420, 240, 0);
+        out[k] = pt_node(c, x + 420, 100);
+        int gnd = pt_node(c, x + 420, 180);
+        blk->node_ids[0] = out[k]; blk->node_ids[1] = gnd;
+        r->node_ids[0] = out[k]; r->node_ids[1] = gnd; g->node_ids[0] = gnd;
+    }
+    return noise_two(c, out[0], out[1], dt, samples, a, b);
+}
+
 static int sub_test(void) {
     int fails = 0, total = 0;
     printf("sub-test: subcircuits placed as IC blocks and solved\n\n");
@@ -12662,6 +13068,45 @@ static int sub_test(void) {
         free(def.component_data);
         free(def.net_names);
         circuit_free(c);
+    }
+
+    /* ---- noise inside a block: every copy of the block has noise of its own ---- */
+    {
+        enum { RUN = 60000 };
+        static double first[RUN], second[RUN], again[RUN], other[RUN];
+        g_subcircuit_library.count = g_subcircuit_library.next_id = 0;
+        /* Inside: two sources of 1 V in a row, with the same name and seed, as a pasted one has */
+        Circuit *inner = circuit_create();
+        int top = pt_node(inner, 100, 20), mid = pt_node(inner, 100, 140), foot = pt_node(inner, 100, 260);
+        for (int k = 0; k < 2; k++) {
+            Component *src = pt_add(inner, COMP_NOISE_SOURCE, 100, 80.0f + 120 * k, 0);
+            src->props.noise_source.amplitude = 1;
+            src->props.noise_source.bandwidth = 50e3;
+            src->props.noise_source.seed = 1;
+            snprintf(src->label, sizeof src->label, "N1");
+            src->node_ids[0] = k ? mid : top; src->node_ids[1] = k ? foot : mid;
+        }
+        SubCircuitDef *def = sub_new_def("NOISY");
+        int pins[2] = { top, foot };
+        const char *names[2] = { "OUT", "GND" };
+        sub_fill_def(def, inner, pins, names, 2);
+        circuit_free(inner);
+
+        const double dt = 1 / (12 * 50e3);
+        int got = sub_noise_pair(def, "X1", "X2", dt, RUN, first, second);
+        double two = got == RUN ? noise_alike(first, second, RUN) : 1, level = got == RUN ? noise_rms(second, RUN) : 0;
+        int same = sub_noise_pair(def, "X1", "X2", dt, RUN, again, other);
+        double moved = got == RUN && same == RUN ? 0 : 1;
+        for (int i = 0; i < RUN && got == RUN && same == RUN; i++)
+            moved = fmax(moved, fmax(fabs(again[i] - first[i]), fabs(other[i] - second[i])));
+        int copy = sub_noise_pair(def, "X1", "X1", dt, RUN, again, other);       /* as a pasted block is named */
+        double twin = copy == RUN ? noise_alike(again, other, RUN) : 1;
+        bool ok = got == RUN && copy == RUN && fabs(two) < .05 && fabs(twin) < .05 && moved == 0 &&
+                  fabs(level / sqrt(2.0) - 1) < .05;
+        total++; fails += !ok;
+        printf("%s sub  noise inside a block       two copies %.3f alike and two of one name %.3f (0 is not at all), "
+               "%.4f V RMS for the 1.4142 V of two sources of 1 V, %.3g V from itself on a second run\n",
+               ok ? " OK " : "FAIL", two, twin, level, moved);
     }
 
     printf("\nsub-test: %d checks, %d failed\n", total, fails);
@@ -13373,6 +13818,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--sweep-check")) return sweep_check();
         else if (!strcmp(argv[i], "--demo-test")) return demo_test();
         else if (!strcmp(argv[i], "--tesla-test")) return tesla_test();
+        else if (!strcmp(argv[i], "--noise-test")) return noise_test();
         else if (!strcmp(argv[i], "--param-test")) return param_test();
         else if (!strcmp(argv[i], "--knob-test")) return knob_test(name_after(argc, argv, i));
         else if (!strcmp(argv[i], "--probe-audit")) return probe_audit(name_after(argc, argv, i));

@@ -7,6 +7,7 @@
 #include <math.h>
 #include <float.h>
 #include <stdio.h>
+#include <ctype.h>
 #include "simulation.h"
 #include "sketch.h"
 #include "component.h"
@@ -93,6 +94,18 @@ static void rest(Component *comp);
 /* ---- What there is to solve ----
    A block is solved as the parts inside it. Those stand on the sheet's nets where the block has a pin, and
    everywhere else on net numbers that no node on the sheet has. */
+/* A number for where a part is, so that two parts alike by name still differ. `outer` and `block` are the place
+   and the name of the block it is in (NULL on the sheet), `before` how many parts of its kind and name come
+   before it there. 0 only for the first of a name on the sheet. */
+static unsigned long long place_of(unsigned long long outer, const char *block, int before) {
+    if (!block && !before) return 0;
+    unsigned long long h = outer ^ 0xCBF29CE484222325ull;
+    for (const char *s = block ? block : ""; *s; s++)
+        h = (h ^ (unsigned long long)toupper((unsigned char)*s)) * 0x100000001B3ull;
+    h = (h ^ (unsigned long long)(before + 1) ^ (block ? 0x100u : 0u)) * 0x100000001B3ull;
+    return h ? h : 1;
+}
+
 static bool list_part(Simulation *sim, Component *part, Component *block, Component *face, bool fresh) {
     if (part->type == COMP_SUBCIRCUIT) {
         Component *inner = NULL;
@@ -195,6 +208,11 @@ static bool open_block(Simulation *sim, Component *block, SpareNets *spare, int 
     }
     for (int i = 0; i < n && ok; i++) {
         if (fresh) rest(&part[i]);
+        if (part[i].type == COMP_NOISE_SOURCE || part[i].type == COMP_SUBCIRCUIT) {
+            int before = 0;
+            for (int k = 0; k < i; k++) before += part[k].type == part[i].type && !_stricmp(part[k].label, part[i].label);
+            part[i].noise_place = place_of(block->noise_place, block->label, before);
+        }
         for (int t = 0; t < part[i].num_terminals && t < MAX_TERMINALS; t++) {
             int inside = drawn[i].node_ids[t];
             part[i].node_ids[t] = 0;
@@ -220,6 +238,14 @@ static bool open_blocks(Simulation *sim) {
     Circuit *c = sim->circuit;
     SpareNets *spare = NULL;
     bool ok = true;
+    for (int i = 0; i < c->num_components; i++) {           /* a pasted part has the name of the one it was copied from */
+        Component *p = c->components[i];
+        if (!p || (p->type != COMP_NOISE_SOURCE && p->type != COMP_SUBCIRCUIT)) continue;
+        int before = 0;
+        for (int k = 0; k < i; k++)
+            before += c->components[k] && c->components[k]->type == p->type && !_stricmp(c->components[k]->label, p->label);
+        p->noise_place = place_of(0, NULL, before);
+    }
     for (int i = 0; i < c->num_components && ok; i++) {
         if (!c->components[i] || c->components[i]->type != COMP_SUBCIRCUIT) continue;
         if (!spare) {

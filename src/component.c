@@ -4848,6 +4848,47 @@ int component_role(const Component *comp) {
     }
 }
 
+/* ---- the noise source ----
+   Its voltage depends on nothing but its seed, its name, its place and the time. So a step that is taken twice,
+   a run that is paused and a run with other time steps all see the same noise, and two sources on one sheet
+   differ because their names do. Where the names are the same, in a pasted source and in every copy of a block,
+   the place differs (noise_place).
+
+   One Gaussian number belongs to every T seconds. Between two of them the voltage turns from one to the next,
+   g(k) cos(pi u / 2) + g(k+1) sin(pi u / 2) with u going from 0 to 1. cos^2 + sin^2 = 1, so the voltage is
+   Gaussian with the same RMS at every moment and not only on average. T = pi^2 / (32 B) makes the equivalent
+   noise bandwidth B: at low frequency the density is RMS / sqrt(B) volts per root hertz, it is 3 dB down close
+   to B, and a filter with its corner fc far below B passes RMS sqrt(pi/2 fc / B). */
+#define NOISE_SPACING (M_PI * M_PI / 32)
+
+static unsigned long long noise_mix(unsigned long long z) {     /* the last steps of SplitMix64 */
+    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+    z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+    return z ^ (z >> 31);
+}
+
+/* A Gaussian number for the k-th moment of the source with that key, the same every time it is asked for */
+static double noise_number(unsigned long long key, long long k) {
+    unsigned long long at = (unsigned long long)k * 0x9E3779B97F4A7C15ull;
+    unsigned long long a = noise_mix(key + at), b = noise_mix(noise_mix(key ^ 0xD6E8FEB86659FD93ull) + at);
+    double u1 = (double)((a >> 11) + 1) / 9007199254740992.0;   /* above 0, up to 1 */
+    double u2 = (double)(b >> 11) / 9007199254740992.0;
+    return sqrt(-2 * log(u1)) * cos(2 * M_PI * u2);
+}
+
+double component_noise(const Component *c, double time) {
+    double band = c->props.noise_source.bandwidth, seed = c->props.noise_source.seed;
+    if (!(band > 0) || !isfinite(band) || !isfinite(time)) return 0;
+    double at = time * band / NOISE_SPACING, k = floor(at), u = at - k;
+    if (!(fabs(k) < 4e18)) return 0;
+    unsigned long long key;
+    memcpy(&key, &seed, sizeof key);
+    key = noise_mix(key);
+    for (const char *s = c->label; *s; s++) key = noise_mix(key ^ (unsigned long long)toupper((unsigned char)*s));
+    if (c->noise_place) key = noise_mix(key ^ c->noise_place);
+    return noise_number(key, (long long)k) * cos(.5 * M_PI * u) + noise_number(key, (long long)k + 1) * sin(.5 * M_PI * u);
+}
+
 double component_longest_step(Component *c, double now) {
     double f = 0;
     switch (c->type) {
@@ -4871,6 +4912,10 @@ double component_longest_step(Component *c, double now) {
             break;
         case COMP_SAWTOOTH_WAVE:
             f = sweep_get_value(&c->props.sawtooth_wave.frequency_sweep, c->props.sawtooth_wave.frequency, now);
+            break;
+        case COMP_NOISE_SOURCE:         /* a step longer than its bandwidth allows would fold its noise down */
+            if (c->props.noise_source.amplitude != 0 || c->props.noise_source.amplitude_sweep.enabled)
+                f = c->props.noise_source.bandwidth;
             break;
         default: break;
     }
@@ -7265,10 +7310,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             double amp = comp->props.noise_source.amplitude;
             // Apply amplitude sweep if enabled
             amp = sweep_get_value(&comp->props.noise_source.amplitude_sweep, amp, time);
-            // Simple pseudo-random noise using time-based seed
-            // Uses a combination of sine functions at irrational ratios for pseudo-randomness
-            double V = amp * (sin(time * 12345.6789) + sin(time * 9876.5432 + 1.234) +
-                             sin(time * 5678.1234 + 2.345)) / 3.0;
+            double V = amp * component_noise(comp, time);
             int volt_idx = num_nodes + comp->voltage_var_idx;
 
             if (n[0] > 0) {

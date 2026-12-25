@@ -133,6 +133,8 @@ typedef struct {
     double fundamental_freq;
     double thd;               // Total Harmonic Distortion (%)
     double snr;               // Signal-to-Noise Ratio (dB)
+    int reach;                // Bins a line covers to either side of its middle (0: its one bin)
+    double fundamental_bin;   // Where the fundamental is, a fraction of a bin too (0: not found yet)
 } FFTResult;
 
 // Waveform measurements

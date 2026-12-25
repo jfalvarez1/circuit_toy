@@ -71,6 +71,8 @@ Three things differ from a simulator with an unknown logic state. A flip-flop th
 
 **AC sources in a transient.** A source with only an AC magnitude plays a 60 Hz preview tone. With `--no-ac-preview`, a line such as `VIN in 0 DC 2 AC 1m` holds at 2 V and the 1 mV applies only to the AC sweep. `SIN` and `PULSE` waveforms play either way.
 
+**What could not be read.** A line that cannot be read is left out, and the message names the first one and why. A resistor or source whose value is no number is left out too: `R1 a b lots` does not become 1 kΩ. A transistor or diode whose model name is not known is placed as the generic part of its kind, and the message names it.
+
 ## Part syntax
 
 ### Diodes

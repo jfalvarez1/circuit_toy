@@ -243,7 +243,7 @@ The 555 block contains the actual circuit: three 5 kΩ resistors, two comparator
 - Square Wave Generator (frequency, duty cycle, rise/fall time)
 - Triangle Wave Generator (frequency, amplitude)
 - Sawtooth Wave Generator (frequency, amplitude)
-- Noise Source (white noise)
+- Noise Source: Gaussian noise. `RMS` is its RMS voltage and `Bandwidth` its equivalent noise bandwidth, so the density at low frequency is RMS/√Bandwidth and a filter with its corner fc far below the bandwidth passes RMS·√(π/2 · fc/Bandwidth). The voltage depends only on the seed, the part's name, its place and the time: a run repeats exactly, other time steps see the same noise, and every source has noise of its own, a pasted one and the one inside each copy of a block included
 - Formula sources: a voltage or a current that is [a formula](NETLISTS.md#spice-files) of voltages, currents and time
 - Arbitrary waveform source (`ARB`) - replays a sample table; load your own x/y coordinate list and the scope draws it in X-Y mode
 

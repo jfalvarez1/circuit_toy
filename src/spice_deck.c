@@ -3604,6 +3604,30 @@ static bool shared_winding(const char *text) {
     return false;
 }
 
+/* Whether a source has a waveform that the plain form does not take: EXP, SFFM, SINE, or a SIN with more than an
+   offset, an amplitude and a frequency. The first three words are the part and its nets, whatever they spell. */
+static bool wave_beyond(const char *s, size_t n) {
+    int word = 0, values = -1;          /* values: those of a SIN so far, -1 before it */
+    for (size_t k = 0; k < n; ) {
+        while (k < n && (isspace((unsigned char)s[k]) || s[k] == '(' || s[k] == ')' || s[k] == ',')) {
+            if (s[k] == ')' && values >= 0) return values > 3;
+            k++;
+        }
+        size_t from = k;
+        while (k < n && !isspace((unsigned char)s[k]) && s[k] != '(' && s[k] != ')' && s[k] != ',') k++;
+        size_t len = k - from;
+        if (!len) break;
+        if (word++ < 3) continue;
+        if (values >= 0) {
+            if (len == 2 && !_strnicmp(s + from, "ac", 2)) break;
+            values++;
+        } else if ((len == 3 && !_strnicmp(s + from, "exp", 3)) ||
+                   (len == 4 && (!_strnicmp(s + from, "sffm", 4) || !_strnicmp(s + from, "sine", 4)))) return true;
+        else if (len == 3 && !_strnicmp(s + from, "sin", 3)) values = 0;
+    }
+    return values > 3;
+}
+
 static bool translate(const char *text) {
     static const char *plain[] = {".option", ".scope", ".end", ".title"};
     for (const char *s = text; *s; s += strcspn(s, "\n"), s += *s == '\n') {
@@ -3622,6 +3646,7 @@ static bool translate(const char *text) {
         if (strchr("FHJSWfhjsw", *s) && isdigit((unsigned char)s[1]) && blanks >= 4) return true;
         if ((*s == 'B' || *s == 'b') && blanks >= 2 && memchr(s, '=', n)) return true;
         if ((*s == 'K' || *s == 'k') && blanks > 3) return true;
+        if (strchr("VIvi", *s) && wave_beyond(s, n)) return true;     /* V1 a 0 SIN(0 1 1k 0 0 90) */
         if ((*s == 'U' || *s == 'u') && digital_start(s, n)) return true;
         if ((*s == 'X' || *s == 'x') && blanks >= 2) {          /* X1 a b y AND2: a gate block that no file has to hold */
             size_t from = n;

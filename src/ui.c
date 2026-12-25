@@ -3104,7 +3104,7 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
 
             case COMP_NOISE_SOURCE:
                 snprintf(buf, sizeof(buf), "%.3g V", selected->props.noise_source.amplitude);
-                draw_property_field(renderer, x + 10, prop_y, prop_w, "Amplitude:", buf,
+                draw_property_field(renderer, x + 10, prop_y, prop_w, "RMS:", buf,
                                    editing_value, edit_buf, cursor);
                 (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
                 (*ui_prop_slot(ui)).prop_type = PROP_VALUE;
@@ -3119,6 +3119,27 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                 (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
                 (*ui_prop_slot(ui)).prop_type = PROP_BANDWIDTH;
                 ui->num_properties++;
+
+                // Seed: another one gives other noise of the same kind
+                prop_y += 18;
+                bool edit_noise_seed = input && input->editing_property && input->editing_prop_type == PROP_NOISE_SEED;
+                snprintf(buf, sizeof(buf), "%.10g", selected->props.noise_source.seed);
+                draw_property_field(renderer, x + 10, prop_y, prop_w, "Seed:", buf,
+                                   edit_noise_seed, edit_buf, cursor);
+                (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
+                (*ui_prop_slot(ui)).prop_type = PROP_NOISE_SEED;
+                ui->num_properties++;
+
+                // What the RMS and the bandwidth come to at low frequency
+                prop_y += 18;
+                if (selected->props.noise_source.bandwidth > 0) {
+                    char density[32];
+                    format_engineering(selected->props.noise_source.amplitude / sqrt(selected->props.noise_source.bandwidth),
+                                       "V", density, sizeof density);
+                    snprintf(buf, sizeof(buf), "Density %s per root Hz", density);
+                    SDL_SetRenderDrawColor(renderer, SYNTH_TEXT_DIM, 0xff);
+                    ui_draw_text(renderer, buf, x + 10, prop_y + 2);
+                }
 
                 // Amplitude sweep
                 prop_y += 22;
@@ -4099,7 +4120,9 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
 
                 // Channel-length modulation
                 bool editing_lam = input && input->editing_property && input->editing_prop_type == PROP_MOS_LAMBDA;
-                snprintf(buf, sizeof(buf), "%.4g /V", selected->props.mosfet.lambda);
+                /* The [Ideal] model has no channel-length modulation: say so where the number stands */
+                snprintf(buf, sizeof(buf), selected->props.mosfet.ideal ? "%.4g /V  not used in [Ideal]" : "%.4g /V",
+                         selected->props.mosfet.lambda);
                 draw_property_field(renderer, x + 10, prop_y, prop_w, "lambda:", buf, editing_lam, edit_buf, cursor);
                 (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
                 (*ui_prop_slot(ui)).prop_type = PROP_MOS_LAMBDA;
@@ -5318,7 +5341,7 @@ void ui_render_oscilloscope(UIState *ui, SDL_Renderer *renderer, Simulation *sim
 
                 // Show THD and SNR info
                 if (ch == 0 && fft->thd > 0) {
-                    snprintf(buf, sizeof(buf), "THD:%.1f%%", fft->thd);
+                    snprintf(buf, sizeof(buf), fft->thd < 9.995 ? "THD:%.2f%%" : "THD:%.1f%%", fft->thd);
                     SDL_SetRenderDrawColor(renderer, 0xff, 0xff, 0x00, 0xff);
                     ui_draw_text(renderer, buf, r->x + r->w - 70, r->y + 5);
                     snprintf(buf, sizeof(buf), "SNR:%.0fdB", fft->snr);

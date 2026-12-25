@@ -577,6 +577,31 @@ static void fft_transform(double *real, double *imag, int N) {
     }
 }
 
+/* The power of the line whose middle is at `bin`, which may be between two bins: the sum over every bin within
+   its reach. *middle gets its centre of power, which is where the line is. */
+static double fft_line(const FFTResult *fft, double bin, double *middle) {
+    int from = (int)ceil(bin - fft->reach - 1e-9), to = (int)floor(bin + fft->reach + 1e-9);
+    if (from < 1) from = 1;
+    if (to > fft->num_bins - 1) to = fft->num_bins - 1;
+    double power = 0, moment = 0;
+    for (int k = from; k <= to; k++) {
+        double m = pow(10, fft->magnitude[k] / 20.0);
+        power += m * m;
+        moment += k * m * m;
+    }
+    if (middle) *middle = power > 0 ? moment / power : bin;
+    return power;
+}
+
+/* Where the fundamental is: as analysis_fft_compute found it, else the strongest bin above DC */
+static double fft_fundamental(const FFTResult *fft) {
+    if (fft->fundamental_bin >= 1 && fft->fundamental_bin < fft->num_bins) return fft->fundamental_bin;
+    int best = 1;
+    for (int k = 1; k < fft->num_bins; k++)
+        if (fft->magnitude[k] > fft->magnitude[best]) best = k;
+    return best;
+}
+
 // Optimized FFT computation using Cooley-Tukey algorithm
 void analysis_fft_compute(AnalysisState *state, double *samples,
                           int num_samples, double sample_rate, int channel) {
@@ -640,7 +665,17 @@ void analysis_fft_compute(AnalysisState *state, double *samples,
             max_bin = k;
         }
     }
-    fft->fundamental_freq = fft->frequency[max_bin];
+    /* A sine that does not fit the record a whole number of times is spread over the bins of its main lobe: two
+       to either side of its middle with a Hann or a Hamming window, three with Blackman, one with none, and as
+       many times more as the record was padded to the length of the transform. Its power is the sum over them
+       and its frequency their centre of power, so neither depends on where between two bins it falls. A
+       fundamental so low that its lobe would touch DC or its own second harmonic is read from its one bin. */
+    double half = state->fft_window_type == 0 ? 1 : state->fft_window_type == 3 ? 3 : 2;
+    fft->reach = (int)ceil(half * FFT_SIZE / (double)num_samples);
+    fft->fundamental_bin = max_bin;
+    if (max_bin > 2 * fft->reach) fft_line(fft, max_bin, &fft->fundamental_bin);
+    else fft->reach = 0;
+    fft->fundamental_freq = fft->fundamental_bin * sample_rate / N;
 
     // Calculate THD and SNR
     fft->thd = analysis_calculate_thd(fft);
@@ -648,51 +683,26 @@ void analysis_fft_compute(AnalysisState *state, double *samples,
 }
 
 double analysis_calculate_thd(FFTResult *fft) {
-    // Find fundamental (largest peak)
-    double max_mag_linear = 0;
-    int fund_bin = 1;
-    for (int k = 1; k < fft->num_bins; k++) {
-        double mag_linear = pow(10, fft->magnitude[k] / 20.0);
-        if (mag_linear > max_mag_linear) {
-            max_mag_linear = mag_linear;
-            fund_bin = k;
-        }
-    }
+    double at = fft_fundamental(fft), first = fft_line(fft, at, NULL);
+    if (first < 1e-20) return 0;
 
-    if (max_mag_linear < 1e-10) return 0;
+    // The second to the tenth harmonic, each where it is and not at the nearest whole multiple of a bin
+    double harmonics = 0;
+    for (int h = 2; h <= 10; h++)
+        if (h * at + fft->reach < fft->num_bins) harmonics += fft_line(fft, h * at, NULL);
 
-    // Sum harmonics (2nd through 10th)
-    double harmonic_sum_sq = 0;
-    for (int h = 2; h <= 10; h++) {
-        int harm_bin = fund_bin * h;
-        if (harm_bin < fft->num_bins) {
-            double mag_linear = pow(10, fft->magnitude[harm_bin] / 20.0);
-            harmonic_sum_sq += mag_linear * mag_linear;
-        }
-    }
-
-    return 100.0 * sqrt(harmonic_sum_sq) / max_mag_linear;
+    return 100.0 * sqrt(harmonics / first);
 }
 
 double analysis_calculate_snr(FFTResult *fft) {
-    // Find signal power (fundamental)
-    double max_mag_linear = 0;
-    int fund_bin = 1;
-    for (int k = 1; k < fft->num_bins; k++) {
-        double mag_linear = pow(10, fft->magnitude[k] / 20.0);
-        if (mag_linear > max_mag_linear) {
-            max_mag_linear = mag_linear;
-            fund_bin = k;
-        }
-    }
-
-    double signal_power = max_mag_linear * max_mag_linear;
+    // The fundamental is the signal: all of its line, wherever between two bins it is
+    double at = fft_fundamental(fft), signal_power = fft_line(fft, at, NULL);
 
     // Sum noise (everything except fundamental and nearby bins)
     double noise_power = 0;
-    int exclude_width = 3;  // Exclude bins near fundamental
+    int exclude_width = fft->reach + 1 > 3 ? fft->reach + 1 : 3;  // Exclude bins near fundamental
     for (int k = 1; k < fft->num_bins; k++) {
-        if (abs(k - fund_bin) > exclude_width) {
+        if (fabs(k - at) > exclude_width) {
             double mag_linear = pow(10, fft->magnitude[k] / 20.0);
             noise_power += mag_linear * mag_linear;
         }

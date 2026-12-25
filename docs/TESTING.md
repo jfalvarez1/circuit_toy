@@ -58,6 +58,7 @@ If a value only matches at one time step, the step is producing the answer. `--p
 | `--std-test` | Bus voltages against ERCOT, NERC, ANSI C84.1 and NEC limits |
 | `--ee-test` | Values shared with the EE Review course |
 | `--tesla-test` | Spark-gap firing, ring frequency and tuning |
+| `--noise-test` | The noise source: RMS, Gaussian spread, bandwidth, seed, name and time step |
 | `--burn-test` | No template runs a resistor or LED over its rating |
 | `--gallery-test` | Circuits loaded one after another into the same canvas |
 

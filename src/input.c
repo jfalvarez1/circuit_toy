@@ -3212,6 +3212,10 @@ bool input_apply_property_edit(InputState *input, Component *comp) {
             if (comp->type == COMP_VA && value > 0 && isfinite(value)) { comp->props.va.many = value; applied = true; }
             break;
 
+        case PROP_NOISE_SEED:
+            if (comp->type == COMP_NOISE_SOURCE && isfinite(value)) { comp->props.noise_source.seed = value; applied = true; }
+            break;
+
         case PROP_BLOCK_SETTINGS:           /* the block is made again from its file; nothing typed means as the file gives it */
             if (comp->type == COMP_SUBCIRCUIT)
                 applied = spice_block_set(comp, input->input_buffer, input->refused, sizeof input->refused);

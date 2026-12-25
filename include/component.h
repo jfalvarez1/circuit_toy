@@ -1171,6 +1171,10 @@ typedef struct Component {
     double diode_kept_at[2], diode_kept_gave[2][6], diode_kept_warm;
     unsigned char diode_kept_of[sizeof(((ComponentProps *)0)->diode)];
     unsigned long diode_asked, diode_worked; // how often it was asked, and how often that took working it out
+    /* Where a noise source is among parts of its name, so that each has noise of its own: a pasted part keeps its
+       name, and every copy of a block has the same parts inside. Worked out when the circuit is opened for
+       solving. 0 for the first of a name on the sheet. A block has one too, which the parts inside it build on. */
+    unsigned long long noise_place;
 
     // Properties
     ComponentProps props;
@@ -1392,6 +1396,9 @@ void component_phase_accept(Component *comp, const Vector *from, const Vector *t
    ends, `tol` before it and half that after, so that no longer step contains it. Skips a source too
    fast for steps of `dt`. */
 double component_longest_step(Component *c, double now);
+/* A noise source's voltage at that time for an RMS of 1 V. It depends on the seed, the name, the place among
+   parts of that name (noise_place), the bandwidth and the time, and on nothing else. */
+double component_noise(const Component *c, double time);
 
 /* What a step has to ask a part besides its equations. A big model is mostly parts that do neither. */
 enum { PART_KEEPS = 1,      // Holds something from one step to the next: a charge, a position, a count
