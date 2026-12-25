@@ -979,7 +979,7 @@ typedef union {
        The model is Bergeron's: at each end the line looks like Z0 in series with a source
        carrying what the far end launched one delay ago,
            E1(t) = v2(t - T) + Z0 i2(t - T),   E2(t) = v1(t - T) + Z0 i1(t - T)
-       which is exact for a lossless line at any time step - the delay is in the history, not
+       which is exact for a lossless line at any time step up to its delay - the delay is in the history, not
        in the number of sections, so 5 ns of cable does not need 5 ns of solver resolution. */
     struct {
         double z0;              // characteristic impedance (Ohm)
@@ -1448,6 +1448,8 @@ extern bool g_junction_limited;  // Newton must continue until every junction re
 /* Delay line: what a port launched at time t, and the per-step record of both ports. */
 void delay_line_start(Component *comp, double v0, double v1);
 double delay_line_history(const Component *comp, int port, double t);
+void   delay_line_currents(const Component *comp, double t, double dt, const double begun[2], double v0, double v1,
+                           double into[2]);
 void   delay_line_record(Component *comp, double t, double v0, double i0, double v1, double i1);
 
 // `time` is the end of the step being solved, and 0 at the operating point.

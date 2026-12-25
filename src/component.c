@@ -3086,6 +3086,76 @@ double delay_line_history(const Component *comp, int port, double t) {
     return line + bend * (t - ht[i]) * (t - ht[j]);
 }
 
+/* What a line is to the circuit over the step that ends at t. The current into each end is
+       i0 = own v0 - through v1 - source[0],     i1 = own v1 - through v0 - source[1].
+
+   With one delay ago in the store, each end is Z0 in series with what the other end launched then: own is 1/Z0,
+   through is 0, and the source is that wave over Z0. `arriving` is the wave.
+
+   With a step longer than the delay, one delay ago is inside the step itself, where nothing is stored yet. What
+   the other end launched then lies between what it launched at the start of the step, which is known, and what
+   it launches at the end, which is part of the answer: a share th = 1 - delay / step of the way. With E the waves
+   arriving, w = 2 v - E the waves leaving and a what a pass leaves of a wave,
+       E0 = a ((1 - th) w1(start) + th (2 v1 - E1)),     E1 = a ((1 - th) w0(start) + th (2 v0 - E0)).
+   Solved for the currents (v - E) / Z0, with b = a th and A = a (1 - th) w(start) of the other end:
+       own = (1 + b^2) / (Z0 (1 - b^2)),   through = 2 b / (Z0 (1 - b^2)),   source[0] = (A0 - b A1) / (Z0 (1 - b^2)).
+   At th = 0 that is the line above. As the step grows it becomes what delay_line_settled makes of a line that has
+   come to rest, a wire for one that loses nothing: which is what 1 ns of cable is to 20 kHz. The newest stored
+   step was read instead, and the line was then as long as the step whatever its cable: a far end 10 % out, and
+   an echo that rang at the solver's own steps.
+
+   `begun` are the voltages of the two ends at the start of the step. They are used in the first step only, when
+   nothing is stored: what an end launched then is 2 v less what had always been arriving. */
+typedef struct { bool within; double own, through, source[2], arriving[2]; } LineEnds;
+
+static LineEnds delay_line_ends(const Component *comp, double t, double dt, const double begun[2]) {
+    double z0 = comp->props.delay_line.z0, td = comp->props.delay_line.delay, a = 1, g = 1.0 / z0;
+    LineEnds e = {false, g, 0, {0, 0}, {0, 0}};
+    if (!(td > 0) || !(dt > 0)) return e;
+    bool lossy = !comp->props.delay_line.ideal && comp->props.delay_line.loss_db > 0;
+    if (lossy) a = pow(10.0, -comp->props.delay_line.loss_db / 20.0);
+    int cap = comp->props.delay_line.cap, n = comp->props.delay_line.count;
+    double start = t - dt, w[2];
+    if (cap > 0 && n > 0) {
+        int newest = (comp->props.delay_line.head + cap - 1) % cap;
+        start = comp->props.delay_line.hist_t[newest];
+        w[0] = comp->props.delay_line.hist[newest];
+        w[1] = comp->props.delay_line.hist[cap + newest];
+    } else {
+        w[0] = 2 * begun[0] - a * comp->props.delay_line.quiet[1];
+        w[1] = 2 * begun[1] - a * comp->props.delay_line.quiet[0];
+    }
+    if (t - td > start) {
+        double th = (t - td - start) / (t - start), b = a * th, share = a * (1 - th);
+        double k = 1 / (z0 * larger(1e-7, 1 - b * b));
+        e.within = true;
+        e.own = k * (1 + b * b);
+        e.through = k * 2 * b;
+        e.source[0] = k * share * (w[1] - b * w[0]);
+        e.source[1] = k * share * (w[0] - b * w[1]);
+        return e;
+    }
+    e.arriving[0] = delay_line_history(comp, 1, t - td);       /* what port 2 launched */
+    e.arriving[1] = delay_line_history(comp, 0, t - td);       /* what port 1 launched */
+    if (lossy) { e.arriving[0] *= a; e.arriving[1] *= a; }
+    e.source[0] = e.arriving[0] * g;
+    e.source[1] = e.arriving[1] * g;
+    return e;
+}
+
+/* The currents into the two ends at t, the end of a step of dt, as the stamp had them. */
+void delay_line_currents(const Component *comp, double t, double dt, const double begun[2], double v0, double v1,
+                         double into[2]) {
+    LineEnds e = delay_line_ends(comp, t, dt, begun);
+    if (e.within) {
+        into[0] = e.own * v0 - e.through * v1 - e.source[0];
+        into[1] = e.own * v1 - e.through * v0 - e.source[1];
+    } else {
+        into[0] = (v0 - e.arriving[0]) / comp->props.delay_line.z0;
+        into[1] = (v1 - e.arriving[1]) / comp->props.delay_line.z0;
+    }
+}
+
 /* Room for twice the samples, oldest first. */
 static bool delay_line_grow(Component *comp) {
     int cap = comp->props.delay_line.cap, n = comp->props.delay_line.count;
@@ -7639,7 +7709,8 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                    E2(t) = v1(t - T) + Z0 i1(t - T)
 
                In Norton form that is a conductance 1/Z0 to ground and a current source E/Z0
-               into the node - two stamps, no auxiliary row, and exact for any time step. The
+               into the node - two stamps, no auxiliary row, and exact for any time step up to the
+               delay (a longer one has both ends in it: delay_line_ends). The
                delay lives in the history buffer, so a 5 ns cable does not need the solver to
                take 5 ns steps; it only needs enough steps to resolve the edge you are sending
                down it.
@@ -7647,7 +7718,6 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                Both ports are referred to ground: this is a coax with its shield on the ground
                plane, which is what a bench cable and a board trace over a plane both are. */
             double z0 = comp->props.delay_line.z0;
-            double td = comp->props.delay_line.delay;
             if (z0 <= 0) break;
             double g = 1.0 / z0;
 
@@ -7664,25 +7734,20 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             }
 
             /* The wave arriving now was launched one delay ago at the far end. */
-            double e1 = 0.0, e2 = 0.0;
+            LineEnds ends = {false, g, 0, {0, 0}, {0, 0}};
             if (dt > 1e8) {
-                e1 = e2 = comp->props.delay_line.bias;
-            } else if (dt > 0 && td > 0) {
-                e1 = delay_line_history(comp, 1, time - td);   /* what port 2 launched */
-                e2 = delay_line_history(comp, 0, time - td);   /* what port 1 launched */
-                if (!comp->props.delay_line.ideal && comp->props.delay_line.loss_db > 0) {
-                    double a = pow(10.0, -comp->props.delay_line.loss_db / 20.0);
-                    e1 *= a; e2 *= a;
-                }
+                ends.source[0] = ends.source[1] = comp->props.delay_line.bias * g;
+            } else {
+                Vector *mem = g_stamp_prev_step ? g_stamp_prev_step : prev_solution;
+                double begun[2] = {0, 0};
+                for (int k = 0; k < 2 && mem; k++) if (n[k] > 0) begun[k] = vector_get(mem, n[k]-1);
+                ends = delay_line_ends(comp, time, dt, begun);
             }
-
-            if (n[0] > 0) {
-                matrix_add(A, n[0]-1, n[0]-1, g);
-                vector_add(b, n[0]-1, e1 * g);
-            }
-            if (n[1] > 0) {
-                matrix_add(A, n[1]-1, n[1]-1, g);
-                vector_add(b, n[1]-1, e2 * g);
+            for (int k = 0; k < 2; k++) {
+                if (n[k] <= 0) continue;
+                matrix_add(A, n[k]-1, n[k]-1, ends.own);
+                if (ends.within && n[1-k] > 0) matrix_add(A, n[k]-1, n[1-k]-1, -ends.through);
+                vector_add(b, n[k]-1, ends.source[k]);
             }
             break;
         }

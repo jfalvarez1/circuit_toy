@@ -3211,6 +3211,88 @@ static LineWave line_wave(double per, double steps, double rs, int open, double 
     return out;
 }
 
+#define SHORT_SINE_VOLTS 2e-5
+#define SHORT_SINE_STEPS 2000
+#define SHORT_JUMP_VOLTS 1e-6
+#define SHORT_JUMP_STEPS 400
+
+static double line_sine_20k(double t) { return t > 0 ? sin(2 * M_PI * 20e3 * t) : 0; }
+static double line_sine_50(double t) { return t > 0 ? sin(2 * M_PI * 50 * t) : 0; }
+static double line_jump_5u(double t) { return t <= 5e-6 ? 0 : t >= 5.001e-6 ? 1 : (t - 5e-6) / 1e-9; }
+
+/* The far end of a line of 50 ohm and `td` between 10 ohm and 1 Mohm: the sum of the echoes, each one two
+   delays after the one before and Gs Gl of its size. */
+static double line_far_echoes(double (*source)(double), double t, double td) {
+    const double rs = 10, rl = 1e6, z0 = 50;
+    double gs = (rs - z0) / (rs + z0), gl = (rl - z0) / (rl + z0), sum = 0, size = 1;
+    for (int k = 0; k < 400 && fabs(size) > 1e-16; k++, size *= gs * gl) sum += size * source(t - (2 * k + 1) * td);
+    return (1 + gl) * z0 / (z0 + rs) * sum;
+}
+
+/* That line in a circuit sampled every `step`, run as the app runs it. *worst gets the largest distance of the
+   far end from the echoes at a sample. Returns the solver's steps, or -1. */
+static long line_short(const char *source, double td, double step, double (*wave)(double), int samples, double *worst) {
+    char text[200], err[240] = "";
+    snprintf(text, sizeof text, "V1 in 0 %s\nR1 in a 10\nT1 a b 50 %g\nR2 b 0 1Meg\n", source, td);
+    Circuit *c = circuit_create();
+    int placed = c ? netlist_build(c, text, err, sizeof err) : 0;
+    Simulation *sim = placed > 0 && !strstr(err, "skipped") ? simulation_create(c) : NULL;
+    bool ok = sim && simulation_dc_analysis(sim);
+    if (ok) {
+        simulation_set_time_step(sim, step);
+        simulation_start(sim);
+        sim->retune_done = 2;       /* the step stays as set: the display would refine it after 600 steps */
+    }
+    *worst = 0;
+    for (int k = 0; ok && k < samples; k++) {
+        ok = simulation_step(sim);
+        *worst = fmax(*worst, fabs(net_volts(c, "b") - line_far_echoes(wave, sim->time, td)));
+    }
+    long steps = ok ? (long)sim->integration_steps : -1;
+    if (sim) simulation_free(sim);
+    if (c) circuit_free(c);
+    return steps;
+}
+
+/* 2 V behind 10 ohm into a line of 50 ohm and 1 ns that loses `loss_db` a pass, 150 ohm at the far end. With no
+   samples the two ends are what the operating point gives a line that has always been connected. `cold` starts
+   the line empty instead. Then `samples` of `step`, each one solver step unless `as_app`. *moved gets how far the far
+   end went from where it started. */
+static bool line_rest(bool cold, double loss_db, double step, int samples, bool as_app, double *near, double *far,
+                      double *moved) {
+    Circuit *c = circuit_create();
+    char err[240] = "";
+    int placed = c ? netlist_build(c, "V1 in 0 2\nR1 in a 10\nT1 a b 50 1n\nR2 b 0 150\n", err, sizeof err) : 0;
+    for (int k = 0; c && k < c->num_components; k++)
+        if (c->components[k] && c->components[k]->type == COMP_DELAY_LINE) {
+            c->components[k]->props.delay_line.ideal = !(loss_db > 0);
+            c->components[k]->props.delay_line.loss_db = loss_db;
+            c->components[k]->props.delay_line.cold = cold;
+        }
+    Simulation *sim = placed > 0 && !strstr(err, "skipped") ? simulation_create(c) : NULL;
+    bool ok = sim && simulation_dc_analysis(sim);
+    double first = ok ? net_volts(c, "b") : 0;
+    *moved = 0;
+    if (ok && samples > 0) {
+        if (!as_app) {
+            simulation_enable_adaptive(sim, false);
+            c->fixed_steps = true;      /* no instant at the start either: the first step is the sample */
+        }
+        simulation_set_time_step(sim, step);
+        simulation_start(sim);
+        sim->retune_done = 2;
+        for (int k = 0; ok && k < samples; k++) {
+            ok = simulation_step(sim);
+            *moved = fmax(*moved, fabs(net_volts(c, "b") - first));
+        }
+    }
+    *near = ok ? net_volts(c, "a") : 0;
+    *far = ok ? net_volts(c, "b") : 0;
+    if (sim) simulation_free(sim);
+    if (c) circuit_free(c);
+    return ok;
+}
+
 static int line_test(void) {
     int fails = 0, total = 0;
     const double Z0 = 50.0, TD = 5e-9, RS = 50.0;
@@ -3415,6 +3497,110 @@ static int line_test(void) {
         printf("%s line  %-16s open behind 1 ohm with w T = 1: %.5f V at the far end for %.5f V (%+.4f %%), and"
                " %.3g %% of it is not that sine\n", pass ? " OK " : "FAIL", "a ringing sine", r.amplitude, want,
                100 * (r.amplitude / want - 1), 100 * r.rest);
+    }
+
+    /* A delay shorter than the step. One delay ago is then inside the step being solved, where nothing is stored
+       yet; read as the newest stored step instead, every line was one step long whatever its cable. Matched at
+       both ends, the far end is the near end one delay earlier. With 40 steps a period and the delay anything
+       from a hundred-thousandth of a step to one and a third, it has to be that to within what a straight line
+       between two steps leaves of a sine, (w h)^2 / 8, wherever in the step the delay ends. */
+    {
+        static const double ratio[] = {1e-5, .02, .1, .25, .5, .75, .95, .999, 1.0, 1.001, 1.3};
+        double worst = 0, near = 0, at = 0, bound = (2 * M_PI / 40) * (2 * M_PI / 40) / 8;
+        int ok = 1;
+        for (unsigned k = 0; k < sizeof ratio / sizeof ratio[0]; k++) {
+            LineWave r = line_wave(40, ratio[k], 50.0, 0, 12, 0);
+            ok &= r.ok;
+            if (r.far_err > worst) { worst = r.far_err; at = ratio[k]; }
+            near = fmax(near, r.near_err);
+        }
+        total++;
+        int pass = ok && worst < 1.2 * bound && near < 1e-9;
+        if (!pass) fails++;
+        printf("%s line  %-16s matched, the delay from 0.00001 to 1.3 steps: the far end is %.4f %% off at most, at %g of a "
+               "step (a straight line leaves %.4f %%), the near end %.3g\n", pass ? " OK " : "FAIL", "a short line",
+               100 * worst, at, 100 * bound, near);
+    }
+    /* The same, open at the far end behind 1 ohm and a quarter of a step long. It rings, and every pass is inside
+       one step. After 400 periods the far end is the source over cos(w T), less what 1 ohm takes: a line as long
+       as its cable. One step long instead, it stood 1.2 % higher. */
+    {
+        LineWave r = line_wave(40, .25, 1.0, 1, 400, 0);
+        double wt = 2 * M_PI / 40 * .25, zin = Z0 / tan(wt), want = 2.0 * zin / hypot(1.0, zin) / cos(wt);
+        total++;
+        int pass = r.ok && fabs(r.amplitude / want - 1) < 1e-4 && r.rest < 1e-4;
+        if (!pass) fails++;
+        printf("%s line  %-16s open behind 1 ohm, a quarter of a step long: %.5f V at the far end for %.5f V (%+.4f %%), "
+               "and %.3g %% of it is not that sine\n", pass ? " OK " : "FAIL", "a short ring", r.amplitude, want,
+               100 * (r.amplitude / want - 1), 100 * r.rest);
+    }
+    /* A cable of 1 ns in a circuit of 20 kHz sampled every microsecond, run as the app runs it: 10 ohm before it,
+       1 Mohm after. The far end is the sum of the echoes, which is the source 1 ns late to within microvolts. */
+    {
+        double worst;
+        long steps = line_short("SIN(0 1 20k)", 1e-9, 1e-6, line_sine_20k, 400, &worst);
+        total++;
+        int pass = steps > 0 && worst < SHORT_SINE_VOLTS && steps <= SHORT_SINE_STEPS;
+        if (!pass) fails++;
+        printf("%s line  %-16s 1 ns of cable, 20 kHz, samples of 1 us: the far end is %.3g V from the echoes at most, in "
+               "%ld steps for 400 samples\n", pass ? " OK " : "FAIL", "a slow sine", worst, steps);
+    }
+    /* A jump of 1 ns into that cable. It rings for some tens of nanoseconds, far inside the first sample, and at
+       every sample after it the far end has settled. */
+    {
+        double worst;
+        long steps = line_short("PWL(0 0 5u 0 5.001u 1)", 1e-9, 1e-6, line_jump_5u, 40, &worst);
+        total++;
+        int pass = steps > 0 && worst < SHORT_JUMP_VOLTS && steps <= SHORT_JUMP_STEPS;
+        if (!pass) fails++;
+        printf("%s line  %-16s 1 ns of cable, a jump, samples of 1 us: the far end is %.3g V from the echoes at most at "
+               "a sample, in %ld steps for 40 samples\n", pass ? " OK " : "FAIL", "a slow jump", worst, steps);
+    }
+    /* A line of 1 ps at samples of 1 ms is a thousand-millionth of a step, and one of 1e-20 s is no part of a step
+       that a number can hold: the two ends are all but one node. It is a wire, and the far end is the divider of
+       10 ohm and 1 Mohm. */
+    {
+        double worst[2];
+        long steps = line_short("SIN(0 1 50)", 1e-12, 1e-3, line_sine_50, 200, &worst[0]);
+        long none = line_short("SIN(0 1 50)", 1e-20, 1e-3, line_sine_50, 200, &worst[1]);
+        total++;
+        int pass = steps > 0 && none > 0 && worst[0] < 1e-6 && worst[1] < 1e-6;
+        if (!pass) fails++;
+        printf("%s line  %-16s 50 Hz in samples of 1 ms: the far end of 1 ps of line is %.3g V from the echoes at most, "
+               "of 1e-20 s %.3g V, in %ld and %ld steps for 200 samples\n", pass ? " OK " : "FAIL", "a wire", worst[0],
+               worst[1], steps, none);
+    }
+    /* A line that loses 6 dB a pass, started empty and run in steps a thousand delays long, comes to rest where the
+       operating point puts a line that has always been connected. And one that starts there stays there, from the
+       first step on: what it had been launching before time began is what it launches at the start. */
+    {
+        double near[3], far[3], moved[3];
+        bool ok = line_rest(false, 6, 0, 0, true, &near[0], &far[0], &moved[0]) &&
+                  line_rest(true, 6, 1e-6, 60, true, &near[1], &far[1], &moved[1]) &&
+                  line_rest(false, 6, 1e-6, 60, true, &near[2], &far[2], &moved[2]);
+        total++;
+        int pass = ok && fabs(near[1] - near[0]) < 1e-9 && fabs(far[1] - far[0]) < 1e-9 && far[0] > .1 &&
+                   near[0] > far[0] && moved[2] < 1e-9 && moved[1] > .1;
+        if (!pass) fails++;
+        printf("%s line  %-16s 6 dB a pass, from empty in long steps: %.9f V and %.9f V at its ends, the operating point "
+               "%.9f V and %.9f V; started there it moves %.3g V\n", pass ? " OK " : "FAIL", "a lossy rest", near[1],
+               far[1], near[0], far[0], moved[2]);
+    }
+    /* The first step of all, with nothing stored yet. 2 V are switched on to an empty line through 10 ohm:
+       1.667 V set off down it, and one delay later the 150 ohm at the far end stand at 2.5 V. In a step of a
+       delay and a quarter that moment is a fifth of the way through the step, and the far end ends the step
+       at 2.5 V, less the little that a straight line through a jump makes of it. A line that loses 6 dB a pass
+       and starts at rest has been launching and receiving all along: the same first step leaves it where it is. */
+    {
+        double near, far, moved, at[2], kept;
+        bool ok = line_rest(true, 0, 1.25e-9, 1, false, &near, &far, &moved) &&
+                  line_rest(false, 6, 1.25e-9, 1, false, &at[0], &at[1], &kept);
+        total++;
+        int pass = ok && fabs(far - 2.5) < .05 && kept < 1e-9 && at[1] > .1;
+        if (!pass) fails++;
+        printf("%s line  %-16s an empty line switched on, one step of a delay and a quarter: %.4f V at the far end "
+               "(2.5); one at rest that loses 6 dB moves %.3g V from %.4f V\n", pass ? " OK " : "FAIL", "a first step",
+               far, kept, at[1]);
     }
 
     printf("\nline-test: %d checks, %d failed\n", total, fails);

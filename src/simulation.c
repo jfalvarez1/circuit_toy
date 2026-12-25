@@ -3909,7 +3909,13 @@ static bool step_on(Simulation *sim, double deadline) {
                 double a = pow(10.0, -comp->props.delay_line.loss_db / 20.0);
                 e0 *= a; e1 *= a;
             }
-            double i0 = (v0 - e0) / z0, i1 = (v1 - e1) / z0;
+            double ends_before[2] = {v0, v1}, into[2];
+            if (comp->props.delay_line.count == 0) {
+                ends_before[0] = m0 > 0 ? vector_get(sim->prev_step_solution, m0 - 1) : 0.0;
+                ends_before[1] = m1 > 0 ? vector_get(sim->prev_step_solution, m1 - 1) : 0.0;
+            }
+            delay_line_currents(comp, sim->time + dt, dt, ends_before, v0, v1, into);
+            double i0 = into[0], i1 = into[1];
             /* The first step needs a sample at its start as well, or an edge launched during it
                would arrive as a jump. */
             if (comp->props.delay_line.count == 0 && td > 0) {
