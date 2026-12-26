@@ -8,7 +8,7 @@ static bool ac_supported(const Component *p) {
         case COMP_GROUND: case COMP_RESISTOR: case COMP_PULSE_SOURCE: case COMP_PULSE_CURRENT: case COMP_PWL_SOURCE:
         case COMP_DC_VOLTAGE: case COMP_DC_CURRENT: case COMP_AC_VOLTAGE:
         case COMP_AC_CURRENT: case COMP_NPN_BJT: case COMP_PNP_BJT: case COMP_NPN_DARLINGTON: case COMP_PNP_DARLINGTON:
-        case COMP_NMOS: case COMP_PMOS: case COMP_MOS_BSIM3: case COMP_VCVS: case COMP_VCCS:
+        case COMP_NMOS: case COMP_PMOS: case COMP_MOS_BSIM3: case COMP_NJFET: case COMP_PJFET: case COMP_VCVS: case COMP_VCCS:
         case COMP_EXPR_SOURCE: case COMP_EXPR_CURRENT:
         case COMP_TRANSFORMER: case COMP_CRYSTAL: case COMP_VARACTOR: case COMP_DIODE:
             return true;
@@ -235,10 +235,7 @@ static double passive_noise(Simulation *sim, Vector *v, double hz) {
             double susceptance;
             if (!capacitor_admittance(p, 2*M_PI*hz, &conductance, &susceptance)) return NAN;
         } else if (p->type == COMP_RESISTOR) {
-            double r = p->props.resistor.resistance;
-            if (!p->props.resistor.ideal)
-                r *= 1 + 1e-6 * p->props.resistor.temp_coeff * (g_environment.temperature - 25);
-            conductance = 1 / fmax(r, .001);
+            conductance = 1 / component_resistance(p);
         } else continue;
         int a = c->node_map[p->node_ids[0]] - 1, b = c->node_map[p->node_ids[1]] - 1;
         double re = (a >= 0 ? vector_get(v,a) : 0) - (b >= 0 ? vector_get(v,b) : 0);

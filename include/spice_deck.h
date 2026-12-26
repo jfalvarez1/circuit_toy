@@ -19,6 +19,7 @@ typedef enum { SPICE_HERE, SPICE_NGSPICE, SPICE_LTSPICE, SPICE_PSPICE } SpiceKin
 typedef struct {
     double celsius;         // Temperature the file asks for, 27 if it does not say
     bool spice_temp;        // the file sets a temperature or holds something worked out at one
+    bool failed;            // True when translation failed fatally (do not fall back to raw SPICE text)
     double span;            // Length of its .tran run in seconds, 0 for none
     char *left_out;         // What was not carried over, one thing to a line, or NULL if nothing
     int lefts;              // How many

@@ -75,7 +75,7 @@ static bool nl_value(const char *s, double *out) {
 }
 
 static bool nl_is_ground(const char *net) {
-    return net && (!strcmp(net, "0") || !_stricmp(net, "gnd") || !_stricmp(net, "ground"));
+    return net && (!strcmp(net, "0") || !_stricmp(net, "gnd") || !_stricmp(net, "gnd!") || !_stricmp(net, "ground"));
 }
 
 /* Split a line into tokens, dropping comments and treating ( ) , = as whitespace so that
@@ -779,10 +779,12 @@ static bool nl_gummel(Component *p, char **tok, int nt, char *why, size_t size) 
 
 /* J1 d g s NJF, or PJF, then IDSS, VP and LAMBDA. */
 static bool nl_jfet(Component *p, char **tok, int nt, char *why, size_t size) {
+    double bare = 0;
     NlField field[] = {
         {"IDSS", &p->props.jfet.idss, NL_ABOVE}, {"VP", &p->props.jfet.vp, NL_SIGNED}, {"LAMBDA", &p->props.jfet.lambda, NL_ZERO},
-        {"BETA", &p->props.jfet.gain, NL_ZERO}, {"VTO", &p->props.jfet.turn_on, NL_SIGNED}};
+        {"BETA", &p->props.jfet.gain, NL_ZERO}, {"VTO", &p->props.jfet.turn_on, NL_SIGNED}, {"BARE", &bare, NL_ZERO}};
     if (!nl_fields(tok, nt, 5, field, sizeof field / sizeof *field, why, size)) return false;
+    p->props.jfet.bare = bare > 0;
     if (p->type == COMP_PJFET) p->props.jfet.vp = fabs(p->props.jfet.vp);
     if (p->props.jfet.gain > 0 && p->props.jfet.turn_on < 0) {      /* on at rest, the ordinary kind */
         double vto = p->props.jfet.turn_on;
@@ -2171,6 +2173,19 @@ static int nl_build(Circuit *circuit, const char *text, char *err, size_t err_si
                     const char *folder, SpiceDeck *deck) {
     if (!circuit || !text) return -1;
     char *plain = spice_deck_read(text, folder, deck);
+    if (!plain && deck->failed) {
+        if (err && err_size) {
+            if (deck->lefts) {
+                snprintf(err, err_size, "could not read SPICE file: ");
+                size_t used = strlen(err);
+                spice_deck_left(deck, err + used, err_size - used);
+            } else {
+                snprintf(err, err_size, "could not read SPICE file");
+            }
+        }
+        spice_deck_done(deck);
+        return -1;
+    }
     int n = nl_plain(circuit, plain ? plain : text, err, err_size, ac_preview, true);
     if (plain && n > 0 && deck->spice_temp && fabs(g_environment.temperature - deck->celsius) > .05) {
         char warm[24];

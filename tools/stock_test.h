@@ -261,6 +261,110 @@ static int stock_test(void) {
     total++;
     fails += seen != 0x24;
     printf("%s stock shift register   one pulse moves along a stage at each edge: %02x for 24\n", seen == 0x24 ? " OK " : "FAIL", seen);
+    /* Freshly placed COMP_ZENER honors Iz_test = 5 mA, Rz = 5 ohm, 0 V off leakage, and the Vz/10 cap. */
+    for (int mode = 0; mode < 2; mode++) {
+        double rz = mode ? 500.0 : 5.0;
+        double v_at[2] = {NAN, NAN}, i_at[2] = {NAN, NAN}, i_zero = NAN;
+        double vsup[2] = {10.05, 10.15};        /* 4.95 mA and 5.05 mA through 1k at Vz = 5.1 V */
+        for (int s = 0; s < 3; s++) {
+            double volt[2] = {0, s < 2 ? vsup[s] : 0.0};
+            double ohm[2]  = {0, s < 2 ? 1000.0 : 1e6};
+            int nodes[4];
+            Circuit *c = circuit_create();
+            Component *z = c ? stock_bench(c, COMP_ZENER, volt, ohm, nodes) : NULL;
+            if (z) z->props.zener.rz = rz;
+            Simulation *sim = z ? simulation_create(c) : NULL;
+            if (sim && simulation_dc_analysis(sim)) {
+                double vk = circuit_get_node(c, nodes[1])->voltage;
+                if (s < 2) { v_at[s] = vk; i_at[s] = (vsup[s] - vk) / 1000.0; }
+                else i_zero = fabs(vk) / 1e6;
+            }
+            if (sim) simulation_free(sim);
+            circuit_free(c);
+        }
+        double v5 = 0.5 * (v_at[0] + v_at[1]);
+        double zz = (v_at[1] - v_at[0]) / (i_at[1] - i_at[0]);
+        double want_zz = mode ? 102.0 : 5.0;
+        bool good = fabs(v5 - 5.1) < 0.005 && fabs(zz - want_zz) < 0.05 * want_zz && i_zero < 1e-12;
+        total++;
+        fails += !good;
+        printf("%s stock %-16s V(5mA)=%.4f V, Zz=%.2f ohm (want %.0f), I(0V)=%.2e A  rz=%.0f\n",
+               good ? " OK " : "FAIL", "Zener Diode", v5, zz, want_zz, i_zero, rz);
+    }
+    /* COMP_ANTENNA_RX works identically when placed before COMP_ANTENNA_TX, isolates channels, and averages all TX. */
+    {
+        Circuit *c = circuit_create();
+        Component *gnd = c ? pt_add(c, COMP_GROUND, 0, 0, 0) : NULL;
+        int zero = gnd ? (gnd->node_ids[0] = pt_node(c, 0, -20)) : -1;
+        /* Place all three RX antennas BEFORE TX */
+        Component *rx0 = gnd ? pt_add(c, COMP_ANTENNA_RX, 200, 0, 0) : NULL;
+        Component *rx1 = gnd ? pt_add(c, COMP_ANTENNA_RX, 200, 200, 0) : NULL;
+        Component *rx2 = gnd ? pt_add(c, COMP_ANTENNA_RX, 200, 400, 0) : NULL;
+        Component *tx  = gnd ? pt_add(c, COMP_ANTENNA_TX, 500, 0, 0) : NULL;
+        Component *src = gnd ? pt_add(c, COMP_DC_VOLTAGE, 700, 0, 0) : NULL;
+        Component *r0  = gnd ? pt_add(c, COMP_RESISTOR, 350, 0, 0) : NULL;
+        Component *r1  = gnd ? pt_add(c, COMP_RESISTOR, 350, 200, 0) : NULL;
+        Component *r2  = gnd ? pt_add(c, COMP_RESISTOR, 350, 400, 0) : NULL;
+        int n0 = -1, n1 = -1, n2 = -1, ntx = -1;
+        bool ok = rx0 && rx1 && rx2 && tx && src && r0 && r1 && r2;
+        if (ok) {
+            rx0->props.antenna.channel = 0; rx0->props.antenna.gain = 1.0; rx0->props.antenna.r_series = 50.0;
+            rx1->props.antenna.channel = 1; rx1->props.antenna.gain = 1.0; rx1->props.antenna.r_series = 50.0;
+            rx2->props.antenna.channel = 0; rx2->props.antenna.gain = 2.0; rx2->props.antenna.r_series = 50.0;
+            tx->props.antenna.channel  = 0; tx->props.antenna.gain  = 1.0; tx->props.antenna.r_series  = 50.0;
+            src->props.dc_voltage.voltage = 2.0;
+            r0->props.resistor.resistance = r1->props.resistor.resistance = r2->props.resistor.resistance = 50.0;
+            n0 = rx0->node_ids[0] = r0->node_ids[0] = pt_node(c, 260, 0);   rx0->node_ids[1] = r0->node_ids[1] = zero;
+            n1 = rx1->node_ids[0] = r1->node_ids[0] = pt_node(c, 260, 200); rx1->node_ids[1] = r1->node_ids[1] = zero;
+            n2 = rx2->node_ids[0] = r2->node_ids[0] = pt_node(c, 260, 400); rx2->node_ids[1] = r2->node_ids[1] = zero;
+            ntx = tx->node_ids[0] = src->node_ids[0] = pt_node(c, 600, 0);  tx->node_ids[1] = src->node_ids[1] = zero;
+        }
+        Simulation *sim = ok ? simulation_create(c) : NULL;
+        ok = sim && simulation_dc_analysis(sim);
+        double v0 = ok ? circuit_get_node(c, n0)->voltage : NAN;
+        double v1 = ok ? circuit_get_node(c, n1)->voltage : NAN;
+        double v2 = ok ? circuit_get_node(c, n2)->voltage : NAN;
+        bool good = ok && fabs(v0 - 1.0) < 1e-4 && fabs(v1) < 1e-6 && fabs(v2 - 2.0) < 1e-4;
+        total++;
+        fails += !good;
+        printf("%s stock %-16s RX-before-TX: ch0=%.4f V (1.0), ch1=%.4f V (0.0), 2x=%.4f V (2.0)\n",
+               good ? " OK " : "FAIL", "Antenna RX", v0, v1, v2);
+        if (sim) simulation_free(sim);
+        if (c) circuit_free(c);
+    }
+    {
+        /* TX1 (2 V), RX (ch0, 50 ohm load), TX2 (4 V) -> average 3 V -> 1.5 V into 50/50 divider */
+        Circuit *c = circuit_create();
+        Component *gnd = c ? pt_add(c, COMP_GROUND, 0, 0, 0) : NULL;
+        int zero = gnd ? (gnd->node_ids[0] = pt_node(c, 0, -20)) : -1;
+        Component *tx1 = gnd ? pt_add(c, COMP_ANTENNA_TX, 100, 0, 0) : NULL;
+        Component *rx  = gnd ? pt_add(c, COMP_ANTENNA_RX, 300, 0, 0) : NULL;
+        Component *tx2 = gnd ? pt_add(c, COMP_ANTENNA_TX, 500, 0, 0) : NULL;
+        Component *s1  = gnd ? pt_add(c, COMP_DC_VOLTAGE, 100, 200, 0) : NULL;
+        Component *s2  = gnd ? pt_add(c, COMP_DC_VOLTAGE, 500, 200, 0) : NULL;
+        Component *rl  = gnd ? pt_add(c, COMP_RESISTOR, 300, 200, 0) : NULL;
+        int nr = -1;
+        bool ok = tx1 && rx && tx2 && s1 && s2 && rl;
+        if (ok) {
+            tx1->props.antenna.channel = rx->props.antenna.channel = tx2->props.antenna.channel = 0;
+            tx1->props.antenna.r_series = rx->props.antenna.r_series = tx2->props.antenna.r_series = 50.0;
+            s1->props.dc_voltage.voltage = 2.0; s2->props.dc_voltage.voltage = 4.0;
+            rl->props.resistor.resistance = 50.0;
+            tx1->node_ids[0] = s1->node_ids[0] = pt_node(c, 100, 100); tx1->node_ids[1] = s1->node_ids[1] = zero;
+            nr = rx->node_ids[0] = rl->node_ids[0] = pt_node(c, 300, 100); rx->node_ids[1] = rl->node_ids[1] = zero;
+            tx2->node_ids[0] = s2->node_ids[0] = pt_node(c, 500, 100); tx2->node_ids[1] = s2->node_ids[1] = zero;
+        }
+        Simulation *sim = ok ? simulation_create(c) : NULL;
+        ok = sim && simulation_dc_analysis(sim);
+        double vr = ok ? circuit_get_node(c, nr)->voltage : NAN;
+        bool good = ok && fabs(vr - 1.5) < 1e-4;
+        total++;
+        fails += !good;
+        printf("%s stock %-16s TX1-RX-TX2 average: %.4f V (want 1.5)\n",
+               good ? " OK " : "FAIL", "Antenna RX", vr);
+        if (sim) simulation_free(sim);
+        if (c) circuit_free(c);
+    }
     printf("\nstock-test: %d checks, %d failed\n", total, fails);
     return fails ? 1 : 0;
 }

@@ -773,7 +773,7 @@ static const ComponentType effect_lit[] = {COMP_PHOTORESISTOR, COMP_PHOTODIODE};
 static const ComponentType effect_warmed[] = {
     COMP_RESISTOR, COMP_CAPACITOR, COMP_CAPACITOR_ELEC, COMP_THERMISTOR, COMP_LAMP, COMP_DIODE, COMP_ZENER, COMP_SCHOTTKY,
     COMP_VARACTOR, COMP_PHOTODIODE, COMP_LED, COMP_LED_ARRAY, COMP_LED_MATRIX, COMP_7SEG_DISPLAY, COMP_14SEG_DISPLAY, COMP_OPTOCOUPLER, COMP_NPN_BJT, COMP_PNP_BJT,
-    COMP_NMOS, COMP_PMOS, COMP_MOS_BSIM3, COMP_SCR, COMP_LOAD_HP, COMP_NPN_DARLINGTON, COMP_PNP_DARLINGTON, COMP_UJT, COMP_OTA,
+    COMP_NMOS, COMP_PMOS, COMP_MOS_BSIM3, COMP_NJFET, COMP_PJFET, COMP_SCR, COMP_LOAD_HP, COMP_NPN_DARLINGTON, COMP_PNP_DARLINGTON, COMP_UJT, COMP_OTA,
 };
 
 static int effect_follows(const char *name, const char *what, ComponentType ct, const ComponentType *list, size_t n, bool does) {
@@ -783,6 +783,66 @@ static int effect_follows(const char *name, const char *what, ComponentType ct, 
     printf("[FAIL] effect %-20s %s the %s, and %s\n", name, does ? "follows" : "does not follow", what,
            should ? "it is written down as one that does" : "it is not written down as one that does");
     return 1;
+}
+
+/* Non-visual toggles in Properties (besides the ideal/real model toggle) that must move the circuit. */
+static bool effect_is_switch(int pr) {
+    switch (pr) {
+        case PROP_DISPLAY_COMMON: case PROP_DECODER_CODES: case PROP_DECODER_OUTPUTS:
+        case PROP_OPAMP_R2R: case PROP_BATT_CHEMISTRY: case PROP_MOS_TYPE: case PROP_MOS_GATE_CAPS:
+        case PROP_LED_COLOR: case PROP_LED_ARRAY_COLOR: case PROP_SWITCH_AT_ZERO:
+            return true;
+        default: return false;
+    }
+}
+
+static bool effect_switch(Component *p, int pr) {
+    switch (pr) {
+        case PROP_DISPLAY_COMMON: case PROP_DECODER_CODES: case PROP_DECODER_OUTPUTS:
+            return app_toggle_digit(p, pr) != NULL;
+        case PROP_OPAMP_R2R:
+            if (!component_is_opamp(p->type)) return false;
+            p->props.opamp.rail_to_rail = !p->props.opamp.rail_to_rail;
+            return true;
+        case PROP_BATT_CHEMISTRY:
+            if (p->type != COMP_BATTERY) return false;
+            p->props.battery.chemistry = (p->props.battery.chemistry + 1) % BATT_CHEMISTRY_COUNT;
+            p->props.battery.c_rating = 0;
+            p->props.battery.cell_capacity_mah = 0;
+            component_battery_refresh(p);
+            return true;
+        case PROP_MOS_TYPE:
+            if (p->type == COMP_MOS_BSIM3) {
+                p->props.bsim3.pmos = !p->props.bsim3.pmos;
+                if (p->props.bsim3.card.VTH0 != BSIM3_UNSET) p->props.bsim3.card.VTH0 *= -1;
+                p->props.bsim3.gate_vto *= -1;
+                return true;
+            }
+            if (p->type == COMP_NMOS || p->type == COMP_PMOS) {
+                p->props.mosfet.vth = -p->props.mosfet.vth;
+                return true;
+            }
+            return false;
+        case PROP_MOS_GATE_CAPS:
+            if (p->type != COMP_NMOS && p->type != COMP_PMOS) return false;
+            p->props.mosfet.external_gate_caps = !p->props.mosfet.external_gate_caps;
+            return true;
+        case PROP_LED_COLOR:
+            if (p->type != COMP_LED) return false;
+            p->props.led.color = (p->props.led.color + 1) % LED_COLOR_COUNT;
+            component_update_led_color(p);
+            return true;
+        case PROP_LED_ARRAY_COLOR:
+            if (p->type != COMP_LED_ARRAY) return false;
+            p->props.led_array.color = (p->props.led_array.color + 1) % LED_COLOR_COUNT;
+            component_update_led_color(p);
+            return true;
+        case PROP_SWITCH_AT_ZERO:
+            if (p->type != COMP_ANALOG_SWITCH) return false;
+            p->props.analog_switch.at_zero = !p->props.analog_switch.at_zero;
+            return true;
+        default: return false;
+    }
 }
 
 /* toggle: the row of the panel that turns this part's model over, or 0 */
@@ -816,7 +876,7 @@ static bool effect_seen(ComponentType ct, CircuitTemplateType home, EffectRun *p
             if (flipped) effect_flip(part, toggle);
             bool change = k >= 0;
             if (change && kind == EFFECT_MODEL) change = effect_flip(part, toggle);
-            if (change && kind == EFFECT_SWITCH) change = app_toggle_digit(part, row) != NULL;
+            if (change && kind == EFFECT_SWITCH) change = effect_switch(part, row);
             if (change && kind == EFFECT_ROW) {
                 memset(in, 0, sizeof *in);
                 in->selected_component = part;
@@ -887,10 +947,10 @@ static int effect_test(const char *only) {
             for (int r = 0; r < count; r++) {
                 int pr = ui->properties[r].prop_type, k = 0;
                 if (pr == PROP_IDEAL || pr == PROP_BJT_IDEAL || pr == PROP_MOS_IDEAL || pr == PROP_OPAMP_IDEAL) toggle = pr;
-                if (pr == PROP_DISPLAY_COMMON || pr == PROP_DECODER_CODES || pr == PROP_DECODER_OUTPUTS) {
+                if (effect_is_switch(pr)) {
                     toggles++;
-                    if (!effect_seen((ComponentType)ct, home[ct], plain, EFFECT_SWITCH, 0, false, in, pr, &taken)) {
-                        printf("[FAIL] effect %-20s its switch %d changes nothing\n", info->name, pr);
+                    if (!effect_seen((ComponentType)ct, home[ct], plain, EFFECT_SWITCH, toggle, side != 0, in, pr, &taken)) {
+                        printf("[FAIL] effect %-20s its switch %d changes nothing%s\n", info->name, pr, side ? " (other model)" : "");
                         dead++;
                     }
                 }
@@ -2812,13 +2872,30 @@ static int chrome_test(void) {
 
         part = component_create(COMP_OPAMP, 0, 0);
         part->props.opamp.ideal = true;
+        ui->num_properties = 0;
         ui_render_properties(ui, ren, part, NULL);
-        int below = 0, last = 0;
+        int vmax_y = 0, vmin_y = 0, r2r_ideal = 0;
         for (int i = 0; i < ui->num_properties; i++) {
-            if (ui->properties[i].prop_type == PROP_OPAMP_VMIN) below = ui->properties[i].bounds.y;
-            if (ui->properties[i].prop_type == PROP_OPAMP_R2R) last = ui->properties[i].bounds.y;
+            if (ui->properties[i].prop_type == PROP_OPAMP_VMAX) vmax_y = ui->properties[i].bounds.y;
+            if (ui->properties[i].prop_type == PROP_OPAMP_VMIN) vmin_y = ui->properties[i].bounds.y;
+            if (ui->properties[i].prop_type == PROP_OPAMP_R2R) r2r_ideal = 1;
         }
-        CHROME_CHECK(below && last - below <= 18, "an ideal op-amp has a %d px gap in its settings", last - below);
+        CHROME_CHECK(vmax_y && vmin_y - vmax_y <= 18 && !r2r_ideal,
+                     "an ideal op-amp has a %d px gap or dead R2R toggle (%d)", vmin_y - vmax_y, r2r_ideal);
+        part->props.opamp.ideal = false;
+        ui->num_properties = 0;
+        ui_render_properties(ui, ren, part, NULL);
+        int r2r_real = 0;
+        for (int i = 0; i < ui->num_properties; i++)
+            if (ui->properties[i].prop_type == PROP_OPAMP_R2R) r2r_real = 1;
+        CHROME_CHECK(r2r_real, "a generic real op-amp is missing its R2R toggle");
+        component_apply_part(part, "LM741");
+        ui->num_properties = 0;
+        ui_render_properties(ui, ren, part, NULL);
+        int r2r_named = 0;
+        for (int i = 0; i < ui->num_properties; i++)
+            if (ui->properties[i].prop_type == PROP_OPAMP_R2R) r2r_named = 1;
+        CHROME_CHECK(!r2r_named, "a fixed-headroom named op-amp (LM741) still draws a dead R2R toggle");
         component_free(part);
 
         ui_labels_cut = 0;

@@ -122,7 +122,8 @@ typedef struct {
     int fixed;                  /* a value that has to be a number is being worked out */
     int warmed;                 /* how often such a value took the temperature, to tell which parameters lean on it */
     bool has_temp;              /* the file sets a temperature or holds something worked out at one */
-    bool uic, failed;
+    bool uic, failed, laplace;
+    bool has_zero;              /* a part of it is on net 0 or gnd, so a net called ground is another one */
     SpiceKind to;               /* for another simulator */
     Param *sets;                /* what the user wants parameters of the file to be */
     bool sets_for_block;        /* they are for the one block that is written out, see spice_file_open_set */
@@ -270,7 +271,7 @@ static const char *fit(Deck *d, const char *full, size_t room, const char *lead)
     return k->name;
 }
 
-static bool ground(const char *net) { return !strcmp(net, "0") || same(net, "gnd") || same(net, "gnd!"); }
+static bool ground(const char *net) { return !strcmp(net, "0") || same(net, "gnd") || same(net, "gnd!") || same(net, "ground"); }
 
 static unsigned net_hash(const char *s) {
     unsigned h = 5381;
@@ -295,12 +296,13 @@ static const char *on(Deck *d, const char *full) {
 static const char *net(Deck *d, const Env *e, const char *name) {
     if (!strcmp(name, "0")) return on(d, "0");
     for (NetName *p = e->ports; p; p = p->next) if (same(p->name, name)) return on(d, p->full);     /* a pin may be called GND */
-    if (ground(name)) return on(d, "0");
+    const bool other_ground = d->has_zero && same(name, "ground");
+    if (ground(name) && !other_ground) return on(d, "0");
     if (!_strnicmp(name, "$G_", 3)) return on(d, fit(d, name, NET_NAME_MAX, ""));       /* the same everywhere */
     if (!d->to && same(name, "$D_HI")) return on(d, "$D_HI");                           /* so are a 1 and a 0 */
     if (!d->to && (same(name, "$D_LO") || same(name, "$D_X"))) return on(d, "0");
     for (NetName *p = d->globals; p; p = p->next) if (same(p->name, name)) return on(d, fit(d, p->name, NET_NAME_MAX, ""));
-    char *clean = deck_copy(d, name, strlen(name));
+    char *clean = deck_copy(d, other_ground && !d->to && !*e->path ? "ground#net" : name, strlen(name) + (other_ground && !d->to && !*e->path ? 4 : 0));
     for (char *s = clean; *s; s++) if (*s == ':') *s = '.';
     return on(d, fit(d, *e->path ? deck_text(d, "%s.%s", e->path, clean) : clean, NET_NAME_MAX, ""));
 }
@@ -438,6 +440,7 @@ static void rewrite(Deck *d, const Env *e, const char *s, Writer *w, const Func 
                 write_word(w, "temp");
                 d->has_temp = true;
             }
+            else if (d->laplace && same(name, "s")) write_word(w, "s");
             else if ((p = param_in(d, e, name, &home)) != NULL) {
                 if (p->warm && !d->fixed) {     /* in a formula it follows the temperature, so its text goes in */
                     p->state = PARAM_BUSY;      /* in "a = a" the second one is the a of outside */
@@ -831,7 +834,7 @@ static void clean(char *s) {
     *to = 0;
 }
 
-static void read_text(Deck *d, const char *text, const char *folder, Def **at, int depth);
+static bool read_text(Deck *d, const char *text, const char *folder, Def **at, int depth, const char *section);
 
 /* The first name= in a line, or its end */
 static const char *first_pair(const char *s) {
@@ -884,7 +887,8 @@ static void ask(Deck *d, const char *s) {
 }
 
 static void directive(Deck *d, const char *s, const char *folder, Def **at, int depth) {
-    static const char *w[DECK_TOKENS];
+    const char **w = deck_new(d, DECK_TOKENS * sizeof *w);
+    if (!w) return;
     int n = words(d, s, w, DECK_TOKENS);
     if (n < 1) return;
     const char *rest = s + strlen(w[0]), *what = w[0];
@@ -948,10 +952,12 @@ static void directive(Deck *d, const char *s, const char *folder, Def **at, int 
         size_t size = strlen(name);
         if (size > 1 && (name[0] == '"' || name[0] == '\'')) { name[size - 1] = 0; name++; }
         if (same(what, ".hdl") || same(what, ".ahdl_include")) { verilog_file(d, folder, name); return; }
+        const char *section = (n > 2 && same(what, ".lib")) ? w[2] : NULL;
         char *inside = depth < DECK_FILES ? read_file(d, folder, name) : NULL;
-        if (inside) read_text(d, inside, folder_of(d, folder, name), at, depth + 1);
-        else leave(d, "the file %s, which could not be opened", name);
-        if (n > 2 && same(what, ".lib")) leave(d, "the choice of %s in %s", w[2], name);
+        if (inside) {
+            if (!read_text(d, inside, folder_of(d, folder, name), at, depth + 1, section) && section)
+                leave(d, "the section %s in %s", section, name);
+        } else leave(d, "the file %s, which could not be opened", name);
     } else if (same(what, ".global")) {
         for (int k = 1; k < n; k++) {
             NetName *g = deck_new(d, sizeof *g);
@@ -1044,10 +1050,11 @@ static void read_line(Deck *d, const char *s, const char *folder, Def **at, int 
     (*at)->last = l;
 }
 
-static void read_text(Deck *d, const char *text, const char *folder, Def **at, int depth) {
+static bool read_text(Deck *d, const char *text, const char *folder, Def **at, int depth, const char *section) {
     char *held = NULL;                          /* waits for the next line, which may begin with + */
     Def *outer = *at;
     bool commands = false, begun = false;
+    bool in_section = section == NULL, found = section == NULL;
     while (*text && !d->failed) {
         const char *end = text + strcspn(text, "\n");
         char *line = deck_copy(d, text, (size_t)(end - text));
@@ -1065,9 +1072,29 @@ static void read_text(Deck *d, const char *text, const char *folder, Def **at, i
             commands = !starts(line, ".endc");
             continue;
         }
+        if (starts(line, ".endl")) {
+            if (held && in_section) read_line(d, held, folder, at, depth);
+            held = NULL;
+            if (section) in_section = false;
+            continue;
+        }
+        if (section && !in_section) {
+            if (starts(line, ".lib")) {
+                const char *lw[4];
+                int ln = words(d, line, lw, 4);
+                if (ln == 2) {
+                    char *sec = deck_copy(d, lw[1], strlen(lw[1]));
+                    size_t slen = strlen(sec);
+                    if (slen > 1 && (sec[0] == '"' || sec[0] == '\'')) { sec[slen - 1] = 0; sec++; }
+                    if (same(sec, section)) { in_section = true; found = true; }
+                }
+            }
+            held = NULL;
+            continue;
+        }
         if (*line == '+' && held) {
             char *more = deck_new(d, strlen(held) + strlen(line) + 1);
-            if (!more) return;
+            if (!more) return found;
             /* Between the brackets of a formula blanks do not count, so a name that a file cuts in two at the end
                of a line is still one name. Two names side by side mean nothing in a formula. */
             const char *rest = line + 1;
@@ -1089,8 +1116,9 @@ static void read_text(Deck *d, const char *text, const char *folder, Def **at, i
         if (!begun && !depth && *line != '.') d->maybe_title = line;
         begun = true;
     }
-    if (held) read_line(d, held, folder, at, depth);
+    if (held && in_section) read_line(d, held, folder, at, depth);
     if (depth) *at = outer;
+    return found;
 }
 
 /* ---- models -------------------------------------------------------------------------------- */
@@ -1262,8 +1290,11 @@ static bool pair(const Row *r, int k, const char *name, double *v) {
     return false;
 }
 
-/* For a card that keeps its part at one temperature, whatever the circuit is at */
+/* For a card or instance that keeps its part at one temperature, whatever the circuit is at */
 static const char *held_at(const Row *r, const Card *c) {
+    double inst = r->d->celsius, dtemp = 0;
+    if (pair(r, 4, "TEMP", &inst)) return deck_text(r->d, " T_ABS %s", dig(r, inst));
+    if (pair(r, 4, "DTEMP", &dtemp) && dtemp != 0) return deck_text(r->d, " T_ABS %s", dig(r, r->d->celsius + dtemp));
     return given(c->m->params, "T_ABS") ? deck_text(r->d, " T_ABS %s", dig(r, of(r->d, c, "T_ABS", 27))) : "";
 }
 
@@ -1470,7 +1501,13 @@ static void resistor_line(const Row *r) {
     const char *a = at_net(r, 1), *b = at_net(r, 2), *text = r->w[3];
     int next = 4;
     Card c;
-    if (r->n > 5 && same(text, "R") && !strcmp(r->w[4], "=")) text = r->w[5], next = 6;
+    if (r->n > 5 && same(text, "R") && !strcmp(r->w[4], "=")) {
+        Param *list = NULL, *last = NULL;
+        read_params(r->d, first_pair(r->raw), &list, &last, NULL);
+        const Param *rp = given(list, "R");
+        text = rp ? rp->text : r->w[5];
+        next = 6;
+    }
     if (r->n > 4 && find_model(r->e, text, &c)) {           /* a resistor with a model card */
         if (!num(r, 4, &v)) { refuse(r, "a resistor drawn on a chip"); return; }
         v *= of(r->d, &c, "R", 1);
@@ -1480,10 +1517,22 @@ static void resistor_line(const Row *r) {
         tell(r->d, &c);
         next = 5;
     } else if (!worth(r->d, r->e, text, &v)) {
+        double many = 1;
+        pair(r, next, "M", &many);
+        if (!(many > 0)) { leave(r->d, "the size %g of %s", many, r->name); many = 1; }
         const char *f = formula(r->d, r->e, text, r->name);
         if (!f) return;
-        source_formula(r, r->name, a, b, true, deck_text(r->d, "V(%s,%s)/(%s)", a, b, f));
+        const char *expr = many != 1 ? deck_text(r->d, "(%s)*V(%s,%s)/(%s)", dig(r, many), a, b, f)
+                                     : deck_text(r->d, "V(%s,%s)/(%s)", a, b, f);
+        source_formula(r, r->name, a, b, true, expr);
         return;
+    } else if (r->n > next && !before_equals(r, next) && find_model(r->e, r->w[next], &c)) {
+        /* The card's own R is for a line with no value, and only its temperature counts here. */
+        tc1 = of(r->d, &c, "TC1", 0);
+        tc2 = of(r->d, &c, "TC2", 0);
+        celsius = of(r->d, &c, "T_ABS", celsius);
+        tell(r->d, &c);
+        next++;
     }
     for (int k = next; k + 2 < r->n; k++)
         if (same(r->w[k], "TC") && !strcmp(r->w[k + 1], "=")) {
@@ -1493,8 +1542,10 @@ static void resistor_line(const Row *r) {
     pair(r, next, "TC1", &tc1);
     pair(r, next, "TC2", &tc2);
     if (tc1 != 0 || tc2 != 0) r->d->has_temp = true;
-    double many = 1, warm = celsius - r->d->nominal;
+    double many = 1, dtemp = 0;
     pair(r, next, "M", &many);
+    if (!pair(r, next, "TEMP", &celsius) && pair(r, next, "DTEMP", &dtemp)) celsius += dtemp;
+    double warm = celsius - r->d->nominal;
     if (r->d->to && v != 0 && celsius == r->d->celsius) {
         const char *with_heat = tc1 == 0 && tc2 == 0 ? "" : deck_text(r->d, r->d->to == SPICE_NGSPICE ? " TC1=%s TC2=%s" : " TC=%s,%s",
                                                                       dig(r, tc1), dig(r, tc2));
@@ -1555,22 +1606,132 @@ static bool crowded(const Row *r, const char *name) {
     return n > 1 || (n == 1 && partners(r, other[0], more, k, 32) > 1);
 }
 
+/* Effective inductance of a winding (honoring L=, model cards, and M=). */
+static bool winding_value(const Row *coil, double *val) {
+    int from = (coil->n > 5 && same(coil->w[3], "L") && !strcmp(coil->w[4], "=")) ? 5 : 3;
+    double v, many = 1;
+    Card c;
+    if (from == 3 && coil->n > 4 && find_model(coil->e, coil->w[3], &c)) {
+        if (!num(coil, 4, &v)) return false;
+        double off = coil->d->celsius - of(coil->d, &c, "TNOM", coil->d->nominal);
+        v *= of(coil->d, &c, "L", 1) * (1 + off * (of(coil->d, &c, "TC1", 0) + off * of(coil->d, &c, "TC2", 0)));
+        from = 4;
+    } else if (!num(coil, from, &v)) return false;
+    else if (coil->n > from + 1 && !before_equals(coil, from + 1) && find_model(coil->e, coil->w[from + 1], &c)) {
+        double off = coil->d->celsius - of(coil->d, &c, "TNOM", coil->d->nominal);
+        v *= (1 + off * (of(coil->d, &c, "TC1", 0) + off * of(coil->d, &c, "TC2", 0)));
+        from++;
+    }
+    if (!(v > 0)) return false;
+    pair(coil, from + 1, "M", &many);
+    if (!(many > 0)) return false;
+    *val = v / many;
+    return true;
+}
+
+/* Check the connected coupling group containing `seed` for duplicate pairs and physical passivity (PSD/PD). */
+static const char *coupling_problem(const Row *r, const char *seed) {
+    const char *node[32];
+    int count = 1;
+    node[0] = seed;
+    bool grew = true;
+    while (grew) {
+        grew = false;
+        for (const Line *l = r->e->def->first; l; l = l->next) {
+            const char *w[32];
+            double share;
+            if (l->text[0] != 'K' && l->text[0] != 'k') continue;
+            int n = words(r->d, l->text, w, 32);
+            if (n < 4 || !worth(r->d, r->e, w[n - 1], &share)) continue;
+            bool touches = false;
+            for (int j = 1; j < n - 1 && !touches; j++)
+                for (int i = 0; i < count; i++) if (same(w[j], node[i])) { touches = true; break; }
+            if (!touches) continue;
+            for (int j = 1; j < n - 1; j++) {
+                int i = 0;
+                while (i < count && !same(w[j], node[i])) i++;
+                if (i == count) {
+                    if (count >= 32) return "coupled to too many others";
+                    node[count++] = w[j];
+                    grew = true;
+                }
+            }
+        }
+    }
+    Row probe;
+    const char *pw[32];
+    for (int i = 0; i < count; i++)
+        if (!winding(r, node[i], &probe, pw)) return NULL;
+    double mat[32][32] = {{0}};
+    bool seen[32][32] = {{0}};
+    bool has_tight = false;
+    for (int i = 0; i < count; i++) mat[i][i] = 1.0;
+    for (const Line *l = r->e->def->first; l; l = l->next) {
+        const char *w[32];
+        double share;
+        if (l->text[0] != 'K' && l->text[0] != 'k') continue;
+        int n = words(r->d, l->text, w, 32);
+        if (n < 4 || !worth(r->d, r->e, w[n - 1], &share)) continue;
+        bool touches = false;
+        for (int j = 1; j < n - 1 && !touches; j++)
+            for (int i = 0; i < count; i++) if (same(w[j], node[i])) { touches = true; break; }
+        if (!touches) continue;
+        if (fabs(share) == 1) has_tight = true;
+        for (int a = 1; a < n - 1; a++) {
+            int ia = 0;
+            while (ia < count && !same(w[a], node[ia])) ia++;
+            for (int b = a + 1; b < n - 1; b++) {
+                int ib = 0;
+                while (ib < count && !same(w[b], node[ib])) ib++;
+                if (ia == ib || seen[ia][ib]) return "a duplicate coupling pair";
+                seen[ia][ib] = seen[ib][ia] = true;
+                mat[ia][ib] = mat[ib][ia] = share;
+            }
+        }
+    }
+    /* Diagonal-pivoted Cholesky (Schur complement) checks K >= 0 (K > 0 when no tight k=1). */
+    for (int p = 0; p < count; p++) {
+        int q = p;
+        for (int i = p + 1; i < count; i++) if (mat[i][i] > mat[q][q]) q = i;
+        double piv = mat[q][q];
+        if (piv < -1e-9) return "a non-physical coupling matrix";
+        if (piv <= 1e-9) {
+            if (!has_tight) return "a non-physical coupling matrix";
+            for (int i = p; i < count; i++)
+                for (int j = p; j < count; j++)
+                    if (fabs(mat[i][j]) > 1e-7) return "a non-physical coupling matrix";
+            break;
+        }
+        if (q != p) {
+            for (int i = 0; i < count; i++) { double t = mat[p][i]; mat[p][i] = mat[q][i]; mat[q][i] = t; }
+            for (int i = 0; i < count; i++) { double t = mat[i][p]; mat[i][p] = mat[i][q]; mat[i][q] = t; }
+        }
+        piv = mat[p][p];
+        for (int i = p + 1; i < count; i++) {
+            double f = mat[i][p] / piv;
+            for (int j = i; j < count; j++) {
+                mat[i][j] -= f * mat[j][p];
+                mat[j][i] = mat[i][j];
+            }
+        }
+    }
+    return NULL;
+}
+
 /* With v = L di/dt across another coil, M di/dt = k sqrt(L1/L2) v. */
 static void crowded_line(const Row *r, const char *a, const char *b, double own) {
     Deck *d = r->d;
     const char *other[32], *w[32], *sum = "";
-    double k[32], size, many;
+    double k[32], size;
     const char *far = own_net(d, r->name, "m");
     int n = partners(r, r->w[0], other, k, 32);
     for (int j = 0; j < n; j++) {
         Row coil;
-        if (!winding(r, other[j], &coil, w) || !num(&coil, same(coil.w[3], "L") ? 5 : 3, &size) || !(size > 0)) {
+        if (!winding(r, other[j], &coil, w) || !winding_value(&coil, &size)) {
             refuse(r, "a winding is missing");
             return;
         }
-        many = 1;
-        pair(&coil, 4, "M", &many);
-        sum = deck_text(d, "%s%s(%s)*V(%s,%s)", sum, j ? "+" : "", dig(r, k[j] * sqrt(own * many / size)), at_net(&coil, 1),
+        sum = deck_text(d, "%s%s(%s)*V(%s,%s)", sum, j ? "+" : "", dig(r, k[j] * sqrt(own / size)), at_net(&coil, 1),
                         own_net(d, coil.name, "m"));
     }
     deck_put(d, "%s %s %s %s\n", r->name, a, far, dig(r, own));
@@ -1588,13 +1749,22 @@ static void storage_line(const Row *r) {
     Card c;
     if (r->n > 4 && find_model(r->e, r->w[3], &c)) {
         if (!num(r, 4, &v)) { refuse(r, "whose size is that of a chip"); return; }
-        double off = d->celsius - of(d, &c, "TNOM", d->nominal);
+        double inst_celsius = d->celsius, inst_dtemp = 0;
+        if (!pair(r, 5, "TEMP", &inst_celsius) && pair(r, 5, "DTEMP", &inst_dtemp)) inst_celsius += inst_dtemp;
+        double off = inst_celsius - of(d, &c, "TNOM", d->nominal);
         v *= of(d, &c, cap ? "C" : "L", 1) * (1 + off * (of(d, &c, "TC1", 0) + off * of(d, &c, "TC2", 0)));
         tell(d, &c);
         from = 4;
     } else if (!num(r, from, &v)) {
         refuse(r, cap ? "a capacitor given as a formula" : "an inductor given as a formula");
         return;
+    } else if (r->n > from + 1 && !before_equals(r, from + 1) && find_model(r->e, r->w[from + 1], &c)) {
+        double inst_celsius = d->celsius, inst_dtemp = 0;
+        if (!pair(r, from + 2, "TEMP", &inst_celsius) && pair(r, from + 2, "DTEMP", &inst_dtemp)) inst_celsius += inst_dtemp;
+        double off = inst_celsius - of(d, &c, "TNOM", d->nominal);
+        v *= of(d, &c, cap ? "C" : "L", 1) * (1 + off * (of(d, &c, "TC1", 0) + off * of(d, &c, "TC2", 0)));
+        tell(d, &c);
+        from++;
     }
     pair(r, from, "RSER", &series);
     pair(r, from, "LSER", &self);
@@ -1646,13 +1816,15 @@ static void storage_line(const Row *r) {
         stand_in(d, r->name, all);
         a = from_a;
     }
-    if (crowded(r, r->w[0])) { crowded_line(r, a, inner, v / many); return; }
-    /* The windings after the first of a tight set are drawn as transformers at the K line. */
-    for (const Line *l = r->e->def->first; l; l = l->next) {
-        const char *w[32];
-        int n;
-        if ((l->text[0] != 'K' && l->text[0] != 'k') || !tight(r, l->text, w, &n)) continue;
-        for (int k = 2; k < n - 1; k++) if (same(w[k], r->w[0])) return;
+    if (!coupling_problem(r, r->w[0])) {
+        if (crowded(r, r->w[0])) { crowded_line(r, a, inner, v / many); return; }
+        /* The windings after the first of a tight set are drawn as transformers at the K line. */
+        for (const Line *l = r->e->def->first; l; l = l->next) {
+            const char *w[32];
+            int n;
+            if ((l->text[0] != 'K' && l->text[0] != 'k') || !tight(r, l->text, w, &n)) continue;
+            for (int k = 2; k < n - 1; k++) if (same(w[k], r->w[0])) return;
+        }
     }
     deck_put(d, "%s %s %s %s\n", r->name, a, inner, dig(r, v / many));
 }
@@ -1671,16 +1843,20 @@ static void coupling_line(const Row *r) {
     }
     if (!tight(r, r->raw, w, &n)) {
         if (n < 4 || !num(r, n - 1, &k) || !(fabs(k) < 1)) { refuse(r, "whose coupling could not be read"); return; }
+        const char *bad = coupling_problem(r, w[1]);
+        if (bad) { refuse(r, bad); return; }
         for (int j = 1; j < n - 1; j++) if (!winding(r, w[j], &(Row){0}, w1)) { refuse(r, "a winding is missing"); return; }
         if (crowded(r, w[1])) return;
         deck_put(r->d, "%s %s %s %s\n", r->name, part(r->d, r->e, w[1]), part(r->d, r->e, w[2]), dig(r, k));
         return;
     }
+    const char *bad = coupling_problem(r, w[1]);
+    if (bad) { refuse(r, bad); return; }
     worth(r->d, r->e, w[n - 1], &k);
     Row first, other;
-    if (!winding(r, w[1], &first, w1) || !num(&first, 3, &l1) || !(l1 > 0)) { refuse(r, "a winding is missing"); return; }
+    if (!winding(r, w[1], &first, w1) || !winding_value(&first, &l1)) { refuse(r, "a winding is missing"); return; }
     for (int j = 2; j < n - 1; j++) {
-        if (!winding(r, w[j], &other, w2) || !num(&other, 3, &l2) || !(l2 > 0)) { refuse(r, "a winding is missing"); return; }
+        if (!winding(r, w[j], &other, w2) || !winding_value(&other, &l2)) { refuse(r, "a winding is missing"); return; }
         const char *a = at_net(&first, 1), *b = at_net(&first, 2), *p = at_net(&other, 1), *s = at_net(&other, 2);
         if (pair(&first, 4, "RSER", &series) && series > 0) b = own_net(r->d, first.name, "r");
         if (pair(&other, 4, "RSER", &series) && series > 0) s = own_net(r->d, other.name, "r");
@@ -1883,7 +2059,7 @@ static void source_line(const Row *r) {
     bool amps = r->name[0] == 'I' || r->name[0] == 'i';
     const char *a = at_net(r, 1), *b = at_net(r, 2), *wave = NULL;
     double dc = 0, ac = 0, phase = 0, series = 0, beside = 0, again = -1, late = 0;
-    bool has_ac = false;
+    bool has_ac = false, has_dc = false;
     int n = 0;
     for (int k = 3; k < r->n; k++) {
         const char *s = r->w[k];
@@ -1892,7 +2068,7 @@ static void source_line(const Row *r) {
         if (k + 1 < r->n && !strcmp(r->w[k + 1], "=")) {
             if (same(s, "RSER")) num(r, k + 2, &series);
             else if (same(s, "CPAR")) num(r, k + 2, &beside);
-            else if (same(s, "DC")) num(r, k + 2, &dc);
+            else if (same(s, "DC")) has_dc = num(r, k + 2, &dc);
             else if (same(s, "AC")) has_ac = num(r, k + 2, &ac);
             else if (wave && same(wave, "PWL") && same(s, "R") && num(r, k + 2, &again)) again = again >= 0 ? again : -1;
             else if (wave && same(wave, "PWL") && same(s, "TD") && num(r, k + 2, &late)) {
@@ -1900,7 +2076,7 @@ static void source_line(const Row *r) {
             }
             else leave(d, "%s of %s", s, r->name);
             k += 2;
-        } else if (same(s, "DC")) { if (num(r, k + 1, &dc)) k++; }
+        } else if (same(s, "DC")) { if (num(r, k + 1, &dc)) { has_dc = true; k++; } }
         else if (same(s, "AC")) {
             has_ac = true;
             ac = 1;
@@ -1919,11 +2095,17 @@ static void source_line(const Row *r) {
             for (int j = 3; j < r->n; j++) deck_put(d, " %s", r->w[j]);
             deck_put(d, "\n");
             return;
-        } else if (!num(r, k, &dc)) {
+        } else if (num(r, k, &dc)) {
+            has_dc = true;
+        } else {
             const char *f = strpbrk(s, "({[+-*/") ? formula(d, r->e, s, r->name) : NULL;
             if (f) { source_formula(r, r->name, a, b, amps, f); return; }
             leave(d, "%s of %s", s, r->name);
         }
+    }
+    if (!d->to && wave && has_dc) {
+        double w0 = same(wave, "PWL") ? (n >= 2 ? v[1] : 0) : (n >= 1 ? v[0] : 0);
+        if (fabs(dc - w0) > 1e-12) leave(d, "the DC value of %s, which differs from its waveform", r->name);
     }
     if (again >= 0) again += late;
     if (phase != 0 && !d->to) leave(d, "the AC phase of %s", r->name);
@@ -2027,7 +2209,10 @@ static void transfer_source(const Row *r, const char *a, const char *b, bool amp
     size_t room = strlen(text) * 4 + 8 * FORMULA_TEXT;
     Writer w = {deck_new(d, room), 0, room, d};
     if (!w.text) return;
+    bool was_laplace = d->laplace;
+    d->laplace = true;
     rewrite(d, r->e, text, &w, NULL, NULL, 0);
+    d->laplace = was_laplace;
     Transfer t;
     char why[80];
     if (!transfer_parse(w.text, &t, why, sizeof why)) { refuse(r, deck_text(d, "whose transfer function %s", why)); return; }
@@ -2166,14 +2351,19 @@ static void controlled_line(const Row *r) {
                             : deck_text(d, "I(%s)", part(d, r->e, r->w[k]));
         f = polynomial(r, x, inputs, k);
     } else if (r->n > 3 + each && num(r, 3 + each, &gain)) {
+        double many = 1;
+        if (amps) {
+            pair(r, 4 + each, "M", &many);
+            if (!(many > 0)) { leave(d, "the size %g of %s", many, r->name); many = 1; }
+        } else if (pair(r, 4 + each, "M", &many) && many != 1) {
+            leave(d, "M=%g of %s", many, r->name);
+        }
         if (kind == 'G') {
-            double many = 1;
-            pair(r, 5, "M", &many);
             deck_put(d, "%s %s %s %s %s %s\n", r->name, a, b, at_net(r, 3), at_net(r, 4), dig(r, gain * many));
             return;
         }
         f = volts_in ? deck_text(d, "%s*V(%s,%s)", dig(r, gain), at_net(r, 3), at_net(r, 4))
-                     : deck_text(d, "%s*I(%s)", dig(r, gain), part(d, r->e, r->w[3]));
+                     : deck_text(d, "%s*I(%s)", dig(r, gain * many), part(d, r->e, r->w[3]));
     }
     if (!f) { refuse(r, same(r->w[3], "FREQ") ? "a source given by a table of its frequency response"
                                               : "whose value could not be read"); return; }
@@ -2230,6 +2420,7 @@ static void switch_line(const Row *r) {
     double wait = of(d, &c, "TD", 0);
     tell(d, &c);
     c.m->kept = true;
+    if (!d->to && r->n > at + 1 && same(r->w[at + 1], "ON")) leave(d, "the ON state of %s", r->name);
     if (!(on > 0) || !(off > 0)) { refuse(r, "whose resistance is not above zero"); return; }
     if (wait > 0) {             /* it acts on what the control was a while ago */
         const char *now = own_net(d, r->name, "now");
@@ -2342,8 +2533,11 @@ static void diode_line(const Row *r) {
     }
     if (given(c.m->params, "RON") && !given(c.m->params, "IS")) {
         /* Straight lines: off, on past Vfwd, and on backwards past Vrev */
-        double ron = of(d, &c, "RON", 1), roff = of(d, &c, "ROFF", 1e12), fwd = of(d, &c, "VFWD", 0);
-        double rev = of(d, &c, "VREV", INFINITY), rrev = of(d, &c, "RREV", ron);
+        double many = 1;
+        pair(r, 4, "M", &many);         /* its area changes nothing */
+        if (!(many > 0)) many = 1;
+        double ron = of(d, &c, "RON", 1) / many, roff = of(d, &c, "ROFF", 1e12) / many, fwd = of(d, &c, "VFWD", 0);
+        double rev = of(d, &c, "VREV", INFINITY), rrev = of(d, &c, "RREV", ron * many) / many;
         double soft = of(d, &c, "EPSILON", 0), rsoft = of(d, &c, "REVEPSILON", 0);
         const char *f = deck_text(d, "V(%s,%s)/%s+%s", a, k, dig(r, roff),
                                   corner(r, deck_text(d, "V(%s,%s)-%s", a, k, dig(r, fwd)), soft, ron));
@@ -2432,6 +2626,9 @@ static void bjt_line(const Row *r) {
     if (isfinite(irb) && irb > 0) deck_put(d, " IRB %s", dig(r, size * irb));
     if (nk > 0) deck_put(d, " NK %s", dig(r, nk));
     deck_put(d, "\n");
+    double inst_t, inst_dt;
+    if (pair(r, at + 1, "TEMP", &inst_t) && fabs(inst_t - d->celsius) > 1e-6) leave(d, "TEMP=%g of %s", inst_t, r->name);
+    if (pair(r, at + 1, "DTEMP", &inst_dt) && inst_dt != 0) leave(d, "DTEMP=%g of %s", inst_dt, r->name);
     /* Without a saturation current a junction only stores */
     if (outer)
         deck_put(d, "%s %s %s DIODE IS 0 N 1 CJO %s VJ %s M %s TNOM %s\n", own_part(d, 'D', r->name, "bx"),
@@ -2713,11 +2910,13 @@ static void mosfet_line(const Row *r) {
     if (!(phi > 0)) phi = .6;
     if (given(c.m->params, "KP")) of(d, &c, mobility, 0);       /* KP has the mobility in it */
     double tnom = of(d, &c, "TNOM", d->nominal), slope = 0, wet = phi;
+    double inst_celsius = d->celsius, inst_dtemp = 0;
+    if (!pair(r, at + 1, "TEMP", &inst_celsius) && pair(r, at + 1, "DTEMP", &inst_dtemp)) inst_celsius += inst_dtemp;
     if (!power) {               /* the part has a slope for it, taken from here to the temperature of the file */
-        double to = fabs(d->celsius - tnom) > 1 ? d->celsius : tnom + 1;
+        double to = fabs(inst_celsius - tnom) > 1 ? inst_celsius : tnom + 1;
         slope = (warm_threshold(vto, gamma, &wet, tnom, to, p) - vto) / (to - tnom);
         if (p) slope = -slope;
-        if (to != d->celsius) wet = phi;
+        if (to != inst_celsius) wet = phi;
     }
     const char *gate = g;
     /* A body of its own, a doping, the depth of the wells, the edges of a narrow channel or the current below the threshold */
@@ -2848,7 +3047,9 @@ static void jfet_line(const Row *r) {
     }
     bool p = same(c.m->type, "PJF");
     double size = times(r, 5), vto = of(d, &c, "VTO", -2), beta = of(d, &c, "BETA", 1e-4) * size;
-    double off = d->celsius - of(d, &c, "TNOM", d->nominal);
+    double inst_celsius = d->celsius, inst_dtemp = 0;
+    if (!pair(r, 5, "TEMP", &inst_celsius) && pair(r, 5, "DTEMP", &inst_dtemp)) inst_celsius += inst_dtemp;
+    double off = inst_celsius - of(d, &c, "TNOM", d->nominal);
     vto += off * of(d, &c, "VTOTC", 0);
     beta *= pow(1.01, off * of(d, &c, "BETATCE", 0));
     double rd = of(d, &c, "RD", 0) / size, rs = of(d, &c, "RS", 0) / size;
@@ -2856,7 +3057,7 @@ static void jfet_line(const Row *r) {
     if (rd > 0) { const char *in = own_net(d, r->name, "d"); resistor(r, "d", dr, in, rd); dr = in; }
     if (rs > 0) { const char *in = own_net(d, r->name, "s"); resistor(r, "s", in, s, rs); s = in; }
     bool on = vto < 0;
-    deck_put(d, "%s %s %s %s %s %s %s %s %s LAMBDA %s\n", r->name, dr, g, s, p ? "PJF" : "NJF", on ? "IDSS" : "BETA",
+    deck_put(d, "%s %s %s %s %s %s %s %s %s LAMBDA %s BARE 1\n", r->name, dr, g, s, p ? "PJF" : "NJF", on ? "IDSS" : "BETA",
              dig(r, on ? beta * vto * vto : beta), on ? "VP" : "VTO", dig(r, vto), dig(r, of(d, &c, "LAMBDA", 0)));
     for (int k = 0; k < 2; k++) {
         const char *other = k ? s : dr;
@@ -3157,11 +3358,24 @@ static void block_line(const Row *r) {
     read_params(d, first_pair(r->raw), &list, &last, NULL);
     for (const Param *p = list; p; p = p->next) {
         double v;
+        int before = d->warmed;
         bool ok = worth(d, r->e, p->text, &v);
         if (!ok) { leave(d, "%s of %s", p->name, r->name); continue; }
         if (same(p->name, "M") && !given(def->params, "M")) { if (v != 1) leave(d, "M=%g of %s", v, r->name); continue; }
         Param *q = add_param(d, &in->params, NULL, p->name, p->text);
-        if (q) { q->value = v; q->state = PARAM_KNOWN; }
+        if (q) {
+            q->value = v;
+            q->state = PARAM_KNOWN;
+            if (d->warmed != before) {
+                size_t room = strlen(p->text) * 4 + 4 * FORMULA_TEXT;
+                Writer w = {deck_new(d, room), 0, room, d};
+                if (w.text) {
+                    rewrite(d, r->e, p->text, &w, NULL, NULL, 0);
+                    q->text = w.text;
+                    q->warm = true;
+                }
+            }
+        }
     }
     expand(d, in);
 }
@@ -3604,12 +3818,25 @@ static void logic_line(const Row *r) {
 static void start_line(const Row *r) {
     for (int k = 1; k < r->n; k++) {
         double v;
-        bool amps = same(r->w[k], "I");
-        if ((amps || same(r->w[k], "V")) && k + 1 < r->n) k++;
-        const char *name = r->w[k];
+        bool amps = same(r->w[k], "I"), volts = same(r->w[k], "V");
+        if ((amps || volts) && k + 1 < r->n) k++;
+        const char *name = r->w[k], *other = NULL;
+        if (volts && k + 2 < r->n && strcmp(r->w[k + 1], "=") && !strcmp(r->w[k + 2], "="))
+            other = r->w[++k];
         if (k + 1 < r->n && !strcmp(r->w[k + 1], "=")) k++;
-        if (amps || !num(r, ++k, &v)) leave(r->d, "the start of %s", part(r->d, r->e, name));
-        else if (!ground(net(r->d, r->e, name))) deck_put(r->d, ".ic %s %s\n", net(r->d, r->e, name), dig(r, v));
+        bool ok = ++k < r->n && num(r, k, &v);
+        if (amps) {
+            leave(r->d, "the start of %s", part(r->d, r->e, name));
+        } else if (other) {
+            const char *na = net(r->d, r->e, name), *nb = net(r->d, r->e, other);
+            if (ok && ground(nb) && !ground(na)) deck_put(r->d, ".ic %s %s\n", na, dig(r, v));
+            else if (ok && ground(na) && !ground(nb)) deck_put(r->d, ".ic %s %s\n", nb, dig(r, -v));
+            else leave(r->d, "the differential start of %s and %s", na, nb);
+        } else if (!ok) {
+            leave(r->d, "the start of %s", part(r->d, r->e, name));
+        } else if (!ground(net(r->d, r->e, name))) {
+            deck_put(r->d, ".ic %s %s\n", net(r->d, r->e, name), dig(r, v));
+        }
     }
 }
 
@@ -3685,6 +3912,23 @@ static void expand(Deck *d, const Env *e) {
 }
 
 /* ---- the whole ----------------------------------------------------------------------------- */
+
+/* Whether a part in this block, or in one inside it, has net 0 or gnd among its first two */
+static bool names_zero(const Def *def) {
+    for (const Line *l = def->first; l; l = l->next) {
+        const char *s = l->text;
+        if (!isalpha((unsigned char)*s)) continue;
+        s += strcspn(s, " \t,()");
+        for (int k = 0; k < 2 && *s; k++) {
+            s += strspn(s, " \t,()");
+            size_t n = strcspn(s, " \t,()=");
+            if ((n == 1 && *s == '0') || (n == 3 && !_strnicmp(s, "gnd", 3)) || (n == 4 && !_strnicmp(s, "gnd!", 4))) return true;
+            s += n;
+        }
+    }
+    for (const Def *sub = def->subs; sub; sub = sub->next) if (names_zero(sub)) return true;
+    return false;
+}
 
 /* Whether the first nets of a line, all but one, are the ground or stand in another line of the circuit, too */
 static bool joined(const Deck *d, const char *line, const char *const *w, int nets) {
@@ -3885,7 +4129,13 @@ static Deck *deck_open(const char *text, const char *folder, SpiceKind to) {
     d->celsius = d->nominal = 27;
     Def *at = &d->root;
     break_outs(d);
-    read_text(d, text, folder, &at, 0);
+    read_text(d, text, folder, &at, 0, NULL);
+    /* Of two .param lines with one name the last counts, as it does inside a block. */
+    Param *rev = NULL;
+    for (Param *p = d->root.params, *next; p; p = next) { next = p->next; p->next = rev; rev = p; }
+    d->root.params = rev;
+    d->root.last_param = NULL;
+    d->has_zero = names_zero(&d->root);
     if (g_run_at > -273.15) { d->celsius = g_run_at; d->has_temp = true; }
     if (at != &d->root) leave(d, "an .ends for %s", at->name);
     return d;
@@ -3981,6 +4231,7 @@ static char *deck_take(Deck *d, SpiceDeck *deck) {
         deck->lefts = d->lefts;
         for (int k = 0; k < d->lefts; k++) n += (size_t)snprintf(deck->left_out + n, size - n, "%s%s", k ? "\n" : "", d->left[k]);
     } else if (d->lefts) d->failed = true;
+    deck->failed = d->failed;
     char *out = d->out;
     if (d->failed) { free(out); out = NULL; }
     d->out = NULL;

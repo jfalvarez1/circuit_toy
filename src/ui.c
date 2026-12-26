@@ -3861,15 +3861,19 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                     ui_draw_text(renderer, buf, x + 10, prop_y + 2);
                 }
 
-                // Rail-to-rail toggle
-                prop_y += 18;
-                SDL_SetRenderDrawColor(renderer, 0xff, 0xff, 0xff, 0xff);
-                ui_draw_text(renderer, "R2R:", x + 10, prop_y + 2);
-                SDL_SetRenderDrawColor(renderer, 0x00, 0xd9, 0xff, 0xff);
-                ui_draw_text(renderer, selected->props.opamp.rail_to_rail ? "[Yes]" : "[No]", x + 100, prop_y + 2);
-                (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
-                (*ui_prop_slot(ui)).prop_type = PROP_OPAMP_R2R;
-                ui->num_properties++;
+                // Rail-to-rail toggle (only applies to generic Real op-amps with > 6 V supply span)
+                if (!selected->props.opamp.ideal &&
+                    !(selected->props.opamp.head_hi > 0 || selected->props.opamp.head_lo > 0) &&
+                    (selected->props.opamp.vmax - selected->props.opamp.vmin > 6)) {
+                    prop_y += 18;
+                    SDL_SetRenderDrawColor(renderer, 0xff, 0xff, 0xff, 0xff);
+                    ui_draw_text(renderer, "R2R:", x + 10, prop_y + 2);
+                    SDL_SetRenderDrawColor(renderer, 0x00, 0xd9, 0xff, 0xff);
+                    ui_draw_text(renderer, selected->props.opamp.rail_to_rail ? "[Yes]" : "[No]", x + 100, prop_y + 2);
+                    (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
+                    (*ui_prop_slot(ui)).prop_type = PROP_OPAMP_R2R;
+                    ui->num_properties++;
+                }
                 break;
             }
 

@@ -549,6 +549,7 @@ typedef union {
         bool ideal;             // Ideal mode
         double gain;            // A/V² of a part that is off at rest, 0 for one given by idss and vp
         double turn_on;         // and the gate voltage it turns on at (V), 0 or more for both kinds
+        bool bare;              // true when external SPICE .model gate diodes and tempco are stamped separately
     } jfet;
 
     // Controlled Sources (VCVS, VCCS, CCVS, CCCS)
@@ -1563,6 +1564,7 @@ void   delay_line_record(Component *comp, double t, double v0, double i0, double
 
 // `time` is the end of the step being solved, and 0 at the operating point.
 double component_sweep_turn(const Component *comp, double end, double dt);
+const SweepConfig *component_frequency_sweep(const Component *comp, double *still);
 void component_stamp(Component *comp, Matrix *A, Vector *b,
                      int *node_map, int num_nodes,
                      double time, Vector *prev_solution, double dt);

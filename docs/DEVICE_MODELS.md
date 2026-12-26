@@ -149,7 +149,7 @@ Type a data sheet's **Peak I**, **Peak V**, **Valley I**, **Valley V** and **For
 
 ## Reverse breakdown
 
-A diode in Real mode breaks down in reverse at its **BV**, 100 V as placed: 0.1 nA flows there, and $e$ times more for each $nV_t$ past it. A 1N4148 breaks down at 100 V and a 1N4001 at 50 V. A photodiode breaks down at 60 V. A tunnel diode has no breakdown voltage, since it conducts in reverse from the start. A diode in a netlist breaks down only where its named part or its model card gives a breakdown voltage.
+A diode in Real mode breaks down in reverse at its **BV**, 100 V as placed: 0.1 nA flows there, and $e$ times more for each $nV_t$ past it. A 1N4148 breaks down at 100 V and a 1N4001 at 50 V. The 1N4001 is a slow rectifier: it keeps conducting backwards for 2 µs after 0.5 A turns into −1 A, and holds 15 pF at 4 V. A photodiode breaks down at 60 V. A tunnel diode has no breakdown voltage, since it conducts in reverse from the start. A diode in a netlist breaks down only where its named part or its model card gives a breakdown voltage.
 
 A rectifier on the mains needs a diode rated for it. One that breaks down carries whatever the source will give, and burns.
 
@@ -346,7 +346,7 @@ The solver uses modified nodal analysis. Each part adds its terms to one matrix,
 | **MOSFET** | Square law with cutoff, triode and saturation regions |
 | **MOSFET (BSIM3)** | BSIM3 version 3 with its charge model. See [BSIM3 transistors](#bsim3-transistors) |
 | **MOSFET (BSIM4)** | BSIM4 with its charge model, from a model card or a netlist. See [BSIM4 transistors](#bsim4-transistors) |
-| **JFET** | Shockley's square law with $I_{DSS}$ and $V_P$. A part from a model card uses its `BETA` and `VTO` instead, so it can also be off at rest |
+| **JFET** | Shockley's square law with $I_{DSS}$ and $V_P$. A part from a model card uses its `BETA` and `VTO` instead, so it can also be off at rest. The gate conducts when forward biased, and holds 3 pF to the source and 2 pF to the drain. For each degree the channel conducts 0.7 % less and $V_P$ widens by 2.2 mV, so the current holds still with the gate 0.63 V from pinch-off ([InterFET AN-107](https://rhopointcomponents.com/download/interfet-aen-biasing-jfets-to-achieve-zero-drift)) |
 | **Op-amp** | Voltage-controlled source with finite gain, bandwidth, slew rate and rails. The limits apply inside the solve |
 | **SCR, TRIAC** | Fired by gate current and latched until the main current falls below the holding current. See [Thyristors](#thyristors) |
 | **DIAC** | Fires at its breakover voltage in either direction, then holds until the current falls below 1 mA |
@@ -447,7 +447,7 @@ Known limits: the Hex and BCD displays only read their pins and draw no current.
 - Photoresistor (light-dependent resistance)
 - Thermistor (NTC with beta model)
 - Fuse (with current rating, blow state)
-- Transformer (primary/secondary turns ratio)
+- Transformer (primary/secondary turns ratio). It has no core, so it passes DC as well. Coupled inductors, `L` and `K` in a netlist, make one that does not
 
 ### Diodes
 

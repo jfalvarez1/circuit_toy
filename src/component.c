@@ -232,7 +232,7 @@ static const ComponentTypeInfo component_info[COMP_TYPE_COUNT] = {
             .vz = 5.1,              // 5.1V Zener voltage
             .rz = 5.0,              // 5 Ohm Zener impedance
             .iz_test = 5e-3,        // 5 mA test current
-            .ideal = true
+            .ideal = false
         }}
     },
 
@@ -2339,6 +2339,10 @@ static void part_1n4148(Component *c) {
 static void part_1n4001(Component *c) {
     c->props.diode.is = 1.4e-9;       /* fitted to V_F = 1.0 V typ at 1 A (1.1 V max) */
     c->props.diode.n = 1.9;
+    c->props.diode.cjo = 28.3e-12;    /* C_J = 15 pF typ at V_R = 4 V */
+    c->props.diode.vj = 0.7;
+    c->props.diode.grading = 0.333;
+    c->props.diode.tt = 4.93e-6;      /* t_rr = 2 us from 0.5 A to -1 A: TT ln(1 + 0.5/1) */
     c->props.diode.bv = 50.0;
     c->props.diode.ideal = false;
 }
@@ -6709,11 +6713,23 @@ static void stamp_series_regulator(Matrix *A, Vector *b, int in, int out, int tr
     }
 }
 
+/* The frequency sweep of a wave source, on or off, and the frequency it has without one. NULL for other parts. */
+const SweepConfig *component_frequency_sweep(const Component *comp, double *still) {
+    switch (comp->type) {
+        case COMP_AC_VOLTAGE:    *still = comp->props.ac_voltage.frequency;    return &comp->props.ac_voltage.frequency_sweep;
+        case COMP_SQUARE_WAVE:   *still = comp->props.square_wave.frequency;   return &comp->props.square_wave.frequency_sweep;
+        case COMP_TRIANGLE_WAVE: *still = comp->props.triangle_wave.frequency; return &comp->props.triangle_wave.frequency_sweep;
+        case COMP_SAWTOOTH_WAVE: *still = comp->props.sawtooth_wave.frequency; return &comp->props.sawtooth_wave.frequency_sweep;
+        default: return NULL;
+    }
+}
+
 /* The phase a swept source turns through in the step that ends at `end`. The frequency in the
    middle of the step is exact for a linear sweep. */
 double component_sweep_turn(const Component *comp, double end, double dt) {
-    return 2 * M_PI * dt * sweep_get_value(&comp->props.ac_voltage.frequency_sweep,
-                                           comp->props.ac_voltage.frequency, end - dt / 2);
+    double still;
+    const SweepConfig *sw = component_frequency_sweep(comp, &still);
+    return sw ? 2 * M_PI * dt * sweep_get_value(sw, still, end - dt / 2) : 0;
 }
 
 /* A formula as the straight line that touches it at the last x: y = rest + slope . x. Returns how many x. */
@@ -7787,8 +7803,9 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                     if (fabs(step) < 1e-12) break;
                 }
                 double rev = 1e-3 * exp(u);
-                double vf = smaller(Vd, 40.0 * nVt);
-                double fwd = Is * exp(vf / nVt);
+                double vf_max = nVt * (40.0 + (Is > 0 ? larger(0.0, log(1e-14 / Is)) : 0.0));
+                double vf = smaller(Vd, vf_max);
+                double fwd = Is > 0 ? Is * exp(vf / nVt) : 0.0;
                 double gd = fwd / nVt + rev / (nVt + rz * rev);
                 double ieq = fwd - Is - rev - gd * vf;
                 /* Approximate off-state leakage by 1 Gohm across each junction.
@@ -7811,8 +7828,9 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             double Iz0 = sharp || !(comp->props.zener.iz_test > 0) ? 1e-3 : comp->props.zener.iz_test;
             double Vs = sharp ? 0.002 : larger(0.005, smaller(comp->props.zener.rz * Iz0, 0.1 * Vz));
 
-            Vd = CLAMP(Vd, -(Vz + 20.0 * Vs), 40.0 * nVt);   // e^20*Iz0 ~ 0.5 A keeps Gd sane
-            double expF = exp(Vd / nVt);
+            double vf_max = nVt * (40.0 + (Is > 0 ? larger(0.0, log(1e-14 / Is)) : 0.0));
+            Vd = CLAMP(Vd, -(Vz + 20.0 * Vs), vf_max);   // e^20*Iz0 ~ 0.5 A keeps Gd sane
+            double expF = Is > 0 ? exp(Vd / nVt) : 1.0;
             double expB = exp(-(Vd + Vz) / Vs);
             double Id = Is * (expF - 1.0) - Iz0 * (expB - exp(-Vz / Vs));    // none at 0 V
             double Gd = (Is / nVt) * expF + (Iz0 / Vs) * expB + 1e-12;
@@ -8205,9 +8223,15 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             amp = sweep_get_value(&comp->props.square_wave.amplitude_sweep, amp, time);
             freq = sweep_get_value(&comp->props.square_wave.frequency_sweep, freq, time);
 
-            // Calculate normalized position in period (0 to 1)
+            // Calculate normalized position in period (0 to 1); integrate phase during frequency sweep
             double period = 1.0 / freq;
-            double t_norm = fmod(time + phase / (2 * M_PI * freq), period) / period;
+            double t_norm;
+            if (comp->props.square_wave.frequency_sweep.enabled) {
+                double turn = g_stamp_prev_step && !g_stamp_read_only ? component_sweep_turn(comp, time, dt) : 0;
+                t_norm = fmod((comp->sweep_phase + turn + phase) / (2.0 * M_PI), 1.0);
+            } else {
+                t_norm = fmod(time + phase / (2 * M_PI * freq), period) / period;
+            }
             if (t_norm < 0) t_norm += 1.0;
 
             /* Square wave with the edges it says it has: rise_time and fall_time were carried
@@ -8254,9 +8278,15 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             amp = sweep_get_value(&comp->props.triangle_wave.amplitude_sweep, amp, time);
             freq = sweep_get_value(&comp->props.triangle_wave.frequency_sweep, freq, time);
 
-            // Calculate normalized position in period (0 to 1)
+            // Calculate normalized position in period (0 to 1); integrate phase during frequency sweep
             double period = 1.0 / freq;
-            double t_norm = fmod(time + phase / (2 * M_PI * freq), period) / period;
+            double t_norm;
+            if (comp->props.triangle_wave.frequency_sweep.enabled) {
+                double turn = g_stamp_prev_step && !g_stamp_read_only ? component_sweep_turn(comp, time, dt) : 0;
+                t_norm = fmod((comp->sweep_phase + turn + phase) / (2.0 * M_PI), 1.0);
+            } else {
+                t_norm = fmod(time + phase / (2 * M_PI * freq), period) / period;
+            }
             if (t_norm < 0) t_norm += 1.0;
 
             // Triangle wave: rises for first half, falls for second half
@@ -8290,9 +8320,15 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             amp = sweep_get_value(&comp->props.sawtooth_wave.amplitude_sweep, amp, time);
             freq = sweep_get_value(&comp->props.sawtooth_wave.frequency_sweep, freq, time);
 
-            // Calculate normalized position in period (0 to 1)
+            // Calculate normalized position in period (0 to 1); integrate phase during frequency sweep
             double period = 1.0 / freq;
-            double t_norm = fmod(time + phase / (2 * M_PI * freq), period) / period;
+            double t_norm;
+            if (comp->props.sawtooth_wave.frequency_sweep.enabled) {
+                double turn = g_stamp_prev_step && !g_stamp_read_only ? component_sweep_turn(comp, time, dt) : 0;
+                t_norm = fmod((comp->sweep_phase + turn + phase) / (2.0 * M_PI), 1.0);
+            } else {
+                t_norm = fmod(time + phase / (2 * M_PI * freq), period) / period;
+            }
             if (t_norm < 0) t_norm += 1.0;
 
             // Sawtooth wave: linear ramp from -amp to +amp
@@ -9079,15 +9115,16 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             double cj = comp->props.diode.cjo, vj = comp->props.diode.vj;
             warm_junction(g_environment.temperature + 273.15, 298.15, comp->props.diode.grading, &cj, &vj);
 
+            double vf_max = nVt * (40.0 + (Is > 0 ? larger(0.0, log(1e-14 / Is)) : 0.0));
             double Vd = 0.6, bias = 0;
             if (prev_solution) {
                 double v1 = (n[0] > 0) ? vector_get(prev_solution, n[0]-1) : 0;
                 double v2 = (n[1] > 0) ? vector_get(prev_solution, n[1]-1) : 0;
                 bias = v1 - v2;
-                Vd = CLAMP(bias, -100.0, 40*nVt);
+                Vd = CLAMP(bias, -100.0, vf_max);
             }
 
-            double expTerm = exp(Vd / nVt);
+            double expTerm = Is > 0 ? exp(Vd / nVt) : 1.0;
             double Id = Is * (expTerm - 1);
             double Gd = (Is / nVt) * expTerm + 1e-12;
             double Ieq = Id - Gd * Vd;
@@ -9129,7 +9166,25 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 STAMP_CONDUCTANCE(n[1], n[2], 1e-12);
                 break;
             }
-            const double turn_on = rests_off ? comp->props.jfet.turn_on : -Vp_abs;
+            const bool native = !comp->props.jfet.bare;
+            double T = larger(1.0, g_environment.temperature + 273.15);
+            double turn_on = rests_off ? comp->props.jfet.turn_on : -Vp_abs;
+            if (native) {
+                /* The channel conducts 0.7 % less for each degree at 25 C, and the gate junction's barrier falls by
+                   2.2 mV, which widens the pinch-off voltage by as much. The two cancel 0.63 V from pinch-off
+                   (InterFET AN-107, Biasing JFETs to Achieve Zero Drift). */
+                double dT = T - 298.15;
+                double mob = pow(298.15 / T, 0.007 * 298.15);
+                if (!rests_off) {
+                    double vp_t = larger(0.05, Vp_abs + 0.0022 * dT);
+                    Idss = Idss * mob * (vp_t / Vp_abs) * (vp_t / Vp_abs);
+                    Vp_abs = vp_t;
+                    turn_on = -Vp_abs;
+                } else {
+                    Idss *= mob;
+                    turn_on -= 0.0022 * dT;
+                }
+            }
 
             double Vgs = 0, Vds = 0;
             if (prev_solution) {
@@ -9188,6 +9243,28 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             if (n[1] > 0 && n[2] > 0) matrix_add(A, n[1]-1, n[2]-1, -Gm);
             if (n[2] > 0 && n[0] > 0) matrix_add(A, n[2]-1, n[0]-1, -Gm);
             if (n[2] > 0 && n[2] > 0) matrix_add(A, n[2]-1, n[2]-1, Gm);
+
+            if (native) {
+                /* Native JFET gate-source and gate-drain PN diodes plus depletion capacitances
+                   (Cgs = 3 pF, Cgd = 2 pF, VJ = 1 V, M = 0.5). SPICE .model cards set bare = true
+                   and stamp their own diodes and capacitances externally. */
+                double Is = 1e-14 * junction_warm(1.0, 3.0, 1.11);
+                double Vt = 8.617333262e-5 * T;
+                const int jpins[2][2] = { { n[0], n[2] }, { n[0], n[1] } };
+                const double vj_bias[2] = { gate, gate - drain };
+                const double c0[2] = { 3e-12, 2e-12 };
+                for (int k = 0; k < 2; k++) {
+                    double gj = 0;
+                    double ij = junction_current(Is, Vt, vj_bias[k], &gj);
+                    double jeq = sign * (ij - gj * vj_bias[k]);
+                    STAMP_CONDUCTANCE(jpins[k][0], jpins[k][1], gj + 1e-12);
+                    if (jpins[k][0] > 0) vector_add(b, jpins[k][0]-1, -jeq);
+                    if (jpins[k][1] > 0) vector_add(b, jpins[k][1]-1, jeq);
+                    double cj = c0[k], vj_t = 1.0;
+                    warm_junction(T, 298.15, 0.5, &cj, &vj_t);
+                    stamp_depletion(comp, A, b, k, jpins[k], dt, sign, vj_bias[k], cj, vj_t, 0.5);
+                }
+            }
             break;
         }
 
@@ -9608,13 +9685,14 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             double kelvin = g_environment.temperature + 273.15, vt = 8.617e-5 * kelvin, nvt = OPTO_LED_N * vt;
             double warm = kelvin / OPTO_LED_KELVIN;
             double is = OPTO_LED_IS * pow(warm, 3 / OPTO_LED_N) * exp(OPTO_LED_EG / nvt * (warm - 1));
+            double vf_max = nvt * (40.0 + (is > 0 ? larger(0.0, log(1e-14 / is)) : 0.0));
             double vd = 0.6, vce = 0;
             if (prev_solution) {
                 double anode = (n[0] > 0) ? vector_get(prev_solution, n[0]-1) : 0;
                 double cathode = (n[1] > 0) ? vector_get(prev_solution, n[1]-1) : 0;
                 double collector = (n[2] > 0) ? vector_get(prev_solution, n[2]-1) : 0;
                 double emitter = (n[3] > 0) ? vector_get(prev_solution, n[3]-1) : 0;
-                vd = CLAMP(anode - cathode, -100.0, 40 * nvt);
+                vd = CLAMP(anode - cathode, -100.0, vf_max);
                 vce = collector - emitter;
             }
             double grown = exp(vd / nvt), id = is * (grown - 1), gd = is / nvt * grown + 1e-12;
@@ -10010,19 +10088,11 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             // Stamp as high-impedance load
             STAMP_CONDUCTANCE(n[0], n[1], G);
 
-            // Read voltage from previous solution and broadcast to channel
-            if (prev_solution) {
+            // Read voltage from previous solution (g_wireless is pre-populated before stamping)
+            if (prev_solution && !g_stamp_read_only) {
                 double v1 = (n[0] > 0) ? vector_get(prev_solution, n[0] - 1) : 0.0;
                 double v2 = (n[1] > 0) ? vector_get(prev_solution, n[1] - 1) : 0.0;
-                double v_diff = (v1 - v2) * comp->props.antenna.gain;
-                comp->props.antenna.voltage = v_diff;
-
-                // Contribute to wireless channel (will be averaged if multiple TX)
-                int ch = comp->props.antenna.channel;
-                if (ch >= 0 && ch < WIRELESS_CHANNEL_COUNT) {
-                    g_wireless.voltage[ch] += v_diff;
-                    g_wireless.tx_count[ch]++;
-                }
+                comp->props.antenna.voltage = (v1 - v2) * comp->props.antenna.gain;
             }
             break;
         }
@@ -10044,7 +10114,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 // Average voltage from all TX on this channel
                 V_rx = (g_wireless.voltage[ch] / g_wireless.tx_count[ch]) * comp->props.antenna.gain;
             }
-            comp->props.antenna.voltage = V_rx;
+            if (!g_stamp_read_only) comp->props.antenna.voltage = V_rx;
 
             // Stamp as voltage source with series resistance
             STAMP_CONDUCTANCE(n[0], n[1], G);

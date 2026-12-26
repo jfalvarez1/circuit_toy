@@ -6761,6 +6761,120 @@ static int sweep_check(void) {
         if (!ok) fails++;
         simulation_free(sim); circuit_free(c);
     }
+    /* The step and the recorded samples follow the sweep for each kind of wave, as they do for a sine that stays at
+       the frequency the sweep has reached. */
+    const ComponentType swept[] = { COMP_AC_VOLTAGE, COMP_SQUARE_WAVE, COMP_TRIANGLE_WAVE, COMP_SAWTOOTH_WAVE };
+    for (int k = 0; k < 4; k++) {
+        double dt[2], factor[2];
+        for (int still = 0; still < 2; still++) {
+            Circuit *c = circuit_create();
+            Component *gnd = component_create(COMP_GROUND, 0, 200);
+            Component *src = component_create(still ? COMP_AC_VOLTAGE : swept[k], 0, 0);
+            circuit_add_component(c, gnd); circuit_add_component(c, src);
+            circuit_add_wire(c, src->node_ids[1], gnd->node_ids[0]);
+            if (still) src->props.ac_voltage.frequency = 10e3;
+            else {
+                double *f = k == 0 ? &src->props.ac_voltage.frequency : k == 1 ? &src->props.square_wave.frequency
+                          : k == 2 ? &src->props.triangle_wave.frequency : &src->props.sawtooth_wave.frequency;
+                SweepConfig *sw = k == 0 ? &src->props.ac_voltage.frequency_sweep : k == 1 ? &src->props.square_wave.frequency_sweep
+                                : k == 2 ? &src->props.triangle_wave.frequency_sweep : &src->props.sawtooth_wave.frequency_sweep;
+                *f = 100;
+                *sw = (SweepConfig){ .enabled = true, .mode = SWEEP_LINEAR, .start_value = 100, .end_value = 10e3, .sweep_time = 1 };
+            }
+            Simulation *sim = simulation_create(c);
+            simulation_dc_analysis(sim);
+            sim->time = 1;
+            dt[still] = simulation_accuracy_time_step(sim);
+            simulation_set_time_step(sim, 1e-7);
+            sim->retune_done = 2;
+            simulation_set_history_span(sim, 1000);
+            simulation_start(sim);
+            simulation_step(sim);
+            factor[still] = sim->history_decimate_factor;
+            simulation_free(sim); circuit_free(c);
+        }
+        bool ok = fabs(dt[0] / dt[1] - 1) < 1e-9 && factor[0] == factor[1];
+        printf("[%s] %s swept to 10 kHz is stepped by %.3g s and every %.0f kept, a 10 kHz sine by %.3g s and %.0f\n", ok ? " OK " : "FAIL",
+               component_get_info(swept[k])->name, dt[0], factor[0], dt[1], factor[1]);
+        if (!ok) fails++;
+    }
+    /* Linear up-sweep (100->500 Hz) and down-sweep (500->100 Hz) over 1 s on Square, Triangle, and Sawtooth.
+       Instantaneous frequency at t = 0.9 s must match f(t) (460 Hz up, 140 Hz down) across step sizes, and
+       sawtooth must still ramp upward (never reverse phase during down-sweep). */
+    const ComponentType wtypes[] = { COMP_SQUARE_WAVE, COMP_TRIANGLE_WAVE, COMP_SAWTOOTH_WAVE };
+    const char *wnames[] = { "Square", "Triangle", "Sawtooth" };
+    const double dts[] = { 100e-6, 50e-6, 25e-6 };
+    for (int wt = 0; wt < 3; wt++) {
+        for (int dir = 0; dir < 2; dir++) {
+            double f0 = dir ? 500.0 : 100.0, f1 = dir ? 100.0 : 500.0;
+            double want = dir ? 140.0 : 460.0;
+            int n_dts = (wt == 2 && dir == 1) ? 3 : 1;      /* check 3 step sizes on the trickiest downsweep */
+            for (int di = 0; di < n_dts; di++) {
+                Circuit *c = circuit_create();
+                Component *gnd = component_create(COMP_GROUND, 0, 200);
+                Component *src = component_create(wtypes[wt], 0, 0);
+                Component *r   = component_create(COMP_RESISTOR, 200, 0);
+                r->props.resistor.resistance = 1000.0;
+                circuit_add_component(c, gnd); circuit_add_component(c, src); circuit_add_component(c, r);
+                circuit_add_wire(c, src->node_ids[0], r->node_ids[0]);
+                circuit_add_wire(c, src->node_ids[1], gnd->node_ids[0]);
+                circuit_add_wire(c, r->node_ids[1], gnd->node_ids[0]);
+                SweepConfig *sw = wt == 0 ? &src->props.square_wave.frequency_sweep
+                                : wt == 1 ? &src->props.triangle_wave.frequency_sweep
+                                          : &src->props.sawtooth_wave.frequency_sweep;
+                sw->enabled = true; sw->mode = SWEEP_LINEAR;
+                sw->start_value = f0; sw->end_value = f1; sw->sweep_time = 1.0;
+                sw->repeat = false; sw->bidirectional = false;
+                if (wt == 0) { src->props.square_wave.amplitude = 5.0; src->props.square_wave.frequency = f0; }
+                else if (wt == 1) { src->props.triangle_wave.amplitude = 5.0; src->props.triangle_wave.frequency = f0; }
+                else { src->props.sawtooth_wave.amplitude = 5.0; src->props.sawtooth_wave.frequency = f0; }
+                Simulation *sim = simulation_create(c);
+                simulation_dc_analysis(sim);
+                simulation_set_time_step(sim, dts[di]);
+                sim->retune_done = 2;
+                simulation_start(sim);
+                int rising = 0, falling = 0;
+                double prev_v = 0, t_first = -1, t_last = -1;
+                double t_win0 = 0.87, t_win1 = 0.93;
+                bool had_prev = false;
+                while (sim->time < t_win1) {
+                    if (!simulation_step(sim)) break;
+                    Node *nd = circuit_get_node(c, src->node_ids[0]);
+                    double v = nd ? nd->voltage : 0;
+                    if (sim->time >= t_win0) {
+                        if (had_prev) {
+                            if (prev_v < 0 && v >= 0) { rising++; if (t_first < 0) t_first = sim->time; t_last = sim->time; }
+                            if (prev_v > 0 && v <= 0) falling++;
+                        }
+                        prev_v = v; had_prev = true;
+                    }
+                }
+                /* For sawtooth, rising zero-crossings are gentle ramps; falling zero-crossings are instant resets.
+                   A backwards-running sawtooth jumps UP across zero (falling ramps), flipping the slope! */
+                double f_meas = (rising >= 2) ? (rising - 1) / (t_last - t_first) : 0;
+                /* On a forward sawtooth, most samples have dv > 0 (ramp up); on a backwards sawtooth, most have dv < 0. */
+                bool ok = fabs(f_meas - want) < 0.035 * want;
+                if (wt == 2) {
+                    /* Verify sawtooth still ramps upward (not reversed) near t = 0.9 s */
+                    int up_steps = 0, dn_steps = 0;
+                    double pv = prev_v;
+                    for (int s = 0; s < 200; s++) {
+                        if (!simulation_step(sim)) break;
+                        Node *nd = circuit_get_node(c, src->node_ids[0]);
+                        double v = nd ? nd->voltage : 0;
+                        if (v > pv + 1e-6) up_steps++;
+                        else if (v < pv - 1e-6) dn_steps++;
+                        pv = v;
+                    }
+                    ok = ok && up_steps > 3 * dn_steps;
+                }
+                printf("[%s] sweep %-8s %s dt=%.0fus: measured %.1f Hz (want %.0f Hz)\n",
+                       ok ? " OK " : "FAIL", wnames[wt], dir ? "down" : "up  ", dts[di] * 1e6, f_meas, want);
+                if (!ok) fails++;
+                simulation_free(sim); circuit_free(c);
+            }
+        }
+    }
     return fails;
 }
 
@@ -15387,7 +15501,7 @@ static int op_test(void) {
         circuit_free(c);
     }
 
-    /* G44: ideal COMP_OPAMP_REAL with i_source/i_sink > 0 has no dynamic drive row;
+    /* Ideal COMP_OPAMP_REAL with i_source/i_sink > 0 has no dynamic drive row;
        amplifier_drive() must point at its output pin so a Schmitt trigger leaves its
        unstable zero balance and settles onto +/-15 V. */
     {

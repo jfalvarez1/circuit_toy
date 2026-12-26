@@ -1293,11 +1293,32 @@ static void stamp_leak(const Simulation *sim, Matrix *A, Vector *b, const Vector
 
 static void bridge(const Settling *w, Matrix *A, const Component *p, int from, int to, double g);
 
+/* Broadcast every TX antenna into g_wireless before stamping so RX never depends on placement order. */
+static void wireless_collect(const Simulation *sim, const Vector *prev_solution) {
+    memset(&g_wireless, 0, sizeof g_wireless);
+    if (!prev_solution) return;
+    const Circuit *c = sim->circuit;
+    for (int i = 0; i < sim->num_parts; i++) {
+        Component *comp = sim->parts[i].part;
+        if (comp->type != COMP_ANTENNA_TX) continue;
+        int n0 = (comp->node_ids[0] >= 0 && comp->node_ids[0] < MAX_NODES) ? c->node_map[comp->node_ids[0]] : 0;
+        int n1 = (comp->node_ids[1] >= 0 && comp->node_ids[1] < MAX_NODES) ? c->node_map[comp->node_ids[1]] : 0;
+        double v1 = (n0 > 0) ? vector_get((Vector *)prev_solution, n0 - 1) : 0.0;
+        double v2 = (n1 > 0) ? vector_get((Vector *)prev_solution, n1 - 1) : 0.0;
+        double v_diff = (v1 - v2) * comp->props.antenna.gain;
+        int ch = comp->props.antenna.channel;
+        if (ch >= 0 && ch < WIRELESS_CHANNEL_COUNT) {
+            g_wireless.voltage[ch] += v_diff;
+            g_wireless.tx_count[ch]++;
+        }
+    }
+}
+
 static bool stamp_operating_point(const Settling *w, Matrix *A, Vector *b, Vector *x) {
     const Simulation *sim = w->sim;
     Circuit *c = sim->circuit;
     if (!A || !b) return false;
-    memset(&g_wireless, 0, sizeof g_wireless);
+    wireless_collect(sim, x);
     g_junction_limited = false;
     component_run_free(w->falls);
     for (int i = 0; i < sim->num_parts; i++)
@@ -1812,8 +1833,9 @@ bool simulation_dc_analysis(Simulation *sim) {
             return false;
         }
 
-        // Clear wireless state for antenna TX/RX pairs
-        memset(&g_wireless, 0, sizeof(g_wireless));
+        // Collect all TX antenna channels before stamping so RX is order-independent
+        Vector *prev_sol = (iter == 0) ? NULL : solution;
+        wireless_collect(sim, prev_sol);
 
         g_junction_limited = false;
         // Stamp all components
@@ -1821,7 +1843,6 @@ bool simulation_dc_analysis(Simulation *sim) {
         double dc_dt = 1e9;  // Very large dt for steady-state DC behavior
         for (int i = 0; i < sim->num_parts; i++) {
             // Pass NULL for first iteration so components use initial guess instead of zeros
-            Vector *prev_sol = (iter == 0) ? NULL : solution;
             component_stamp(sim->parts[i].part, A, b,
                            circuit->node_map, num_nodes,
                            0, prev_sol, dc_dt);
@@ -1964,7 +1985,7 @@ bool simulation_dc_analysis(Simulation *sim) {
         Matrix *A = matrix_create(matrix_size, matrix_size);
         Vector *b = vector_create(matrix_size);
         if (A && b) {
-            memset(&g_wireless, 0, sizeof(g_wireless));
+            wireless_collect(sim, solution);
             double dc_dt = 1e9;
             for (int i = 0; i < sim->num_parts; i++)
                 component_stamp(sim->parts[i].part, A, b, circuit->node_map, num_nodes,
@@ -2353,8 +2374,8 @@ static Vector *simulation_solve_step(Simulation *sim, double dt) {
             return NULL;
         }
 
-        // Clear wireless state for antenna TX/RX pairs
-        memset(&g_wireless, 0, sizeof(g_wireless));
+        // Collect all TX antenna channels before stamping so RX is order-independent
+        wireless_collect(sim, current_solution);
 
         g_junction_limited = false;
         // Stamp components
@@ -3179,19 +3200,8 @@ static int simulation_compute_decimation(Simulation *sim) {
         Component *c = circuit->components[i];
         if (!c) continue;
         double freq = 0;
-        switch (c->type) {
-            case COMP_AC_VOLTAGE:
-                freq = c->props.ac_voltage.frequency;
-                if (c->props.ac_voltage.frequency_sweep.enabled) {
-                    if (c->props.ac_voltage.frequency_sweep.start_value > freq) freq = c->props.ac_voltage.frequency_sweep.start_value;
-                    if (c->props.ac_voltage.frequency_sweep.end_value > freq) freq = c->props.ac_voltage.frequency_sweep.end_value;
-                }
-                break;
-            case COMP_SQUARE_WAVE: freq = c->props.square_wave.frequency; break;
-            case COMP_TRIANGLE_WAVE: freq = c->props.triangle_wave.frequency; break;
-            case COMP_SAWTOOTH_WAVE: freq = c->props.sawtooth_wave.frequency; break;
-            default: break;
-        }
+        const SweepConfig *sweep = component_frequency_sweep(c, &freq);
+        if (sweep && sweep->enabled) freq = larger(freq, larger(sweep->start_value, sweep->end_value));
         if (freq > max_freq) max_freq = freq;
     }
     if (max_freq > 0) {
@@ -3995,7 +4005,9 @@ static bool step_on(Simulation *sim, double deadline) {
 
         EACH_PART(sim, i, PART_KEEPS) {
             Component *comp = sim->parts[i].part;
-            if (comp->type == COMP_AC_VOLTAGE && comp->props.ac_voltage.frequency_sweep.enabled) {
+            double still;
+            const SweepConfig *sweep = component_frequency_sweep(comp, &still);
+            if (sweep && sweep->enabled) {
                 comp->sweep_phase += component_sweep_turn(comp, sim->time + dt, dt);
                 if (comp->sweep_phase > 1e6) comp->sweep_phase = fmod(comp->sweep_phase, 2.0 * M_PI);
             }
@@ -4440,23 +4452,13 @@ double simulation_accuracy_time_step(Simulation *sim) {
 
         double freq = 0;
         switch (c->type) {
-            case COMP_AC_VOLTAGE:
-                freq = c->props.ac_voltage.frequency;
-                if (c->props.ac_voltage.frequency_sweep.enabled) {
-                    // Instantaneous sweep frequency: dt follows the sweep (re-synced whenever
-                    // the tracked time/div steps), instead of paying for the top end all the time
-                    freq = sweep_get_value(&c->props.ac_voltage.frequency_sweep, freq, sim->time);
-                }
+            case COMP_AC_VOLTAGE: case COMP_SQUARE_WAVE: case COMP_TRIANGLE_WAVE: case COMP_SAWTOOTH_WAVE: {
+                // Instantaneous sweep frequency: dt follows the sweep (re-synced whenever
+                // the tracked time/div steps), instead of paying for the top end all the time
+                const SweepConfig *sweep = component_frequency_sweep(c, &freq);
+                if (sweep->enabled) freq = sweep_get_value(sweep, freq, sim->time);
                 break;
-            case COMP_SQUARE_WAVE:
-                freq = c->props.square_wave.frequency;
-                break;
-            case COMP_TRIANGLE_WAVE:
-                freq = c->props.triangle_wave.frequency;
-                break;
-            case COMP_SAWTOOTH_WAVE:
-                freq = c->props.sawtooth_wave.frequency;
-                break;
+            }
             case COMP_SOURCE_3PH:
                 freq = c->props.source_3ph.frequency;
                 break;

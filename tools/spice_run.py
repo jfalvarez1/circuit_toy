@@ -2430,7 +2430,7 @@ module sum(a, b); inout a, b; electrical a, b; analog I(a, b) <+ 1m*idt(V(a, b),
             check(f"{line} at {celsius} C drops {want:.4f} V, not {got:.4f}", abs(got - want) < 1e-3)
     cold, warm_ = (junction("VARACTOR", .001, celsius, 1e-14, 1)[0] for celsius in (0, 50))
     check("a varactor drops less as it warms", 1e-3 < (cold - warm_)/50 < 3e-3)
-    # G2: varactor C(V, T) follows CJO/sqrt(1 + VR/VJ) at 25 C and rises with VJ(T)/CJO(T) at 125 C.
+    # Varactor C(V, T) follows CJO/sqrt(1 + VR/VJ) at 25 C and rises with VJ(T)/CJO(T) at 125 C.
     for temp, want_pf in ((25, 100.0 / math.sqrt(1.0 + 2.0 / 0.75)), (125, 53.67)):
         h = ac(run(f"* vc\n.temp {temp}\nV1 in 0 DC 2 AC 1\nR1 in out 1k\nD1 0 out VARACTOR CJO=100p VJ=0.75 M=0.5\n.end\n", "ac", "1e6"))
         c_pf = ((1.0 / h - 1.0) / (1e3 * 2 * math.pi * 1e6)).imag * 1e12
@@ -2792,7 +2792,7 @@ R3 b 0 2k
         for ending in ("", ".tran 1m\n"):
             ran = run(text + ending, "solve")
             check(f"{what} is at 27 C{' with .tran' if ending else ''}", abs(volts(ran, "o") - want) < 1e-4 * want)
-    # G3: plain decks without .tran must agree with SPICE translation across options, modifiers, waveforms and errors.
+    # Plain decks without .tran must agree with SPICE translation across options, modifiers, waveforms and errors.
     vd_opt = volts(run(".option temp=100\nV1 in 0 5\nR1 in d 1k\nD1 d 0 1N4148\n", "solve"), "d")
     vd_opts = volts(run(".options temp=100\nV1 in 0 5\nR1 in d 1k\nD1 d 0 1N4148\n", "solve"), "d")
     check(f".option temp=100 matches .options ({vd_opt} vs {vd_opts})", abs(vd_opt - vd_opts) < 1e-5 and vd_opt < 0.55)
@@ -2822,14 +2822,14 @@ R3 b 0 2k
     vd_tr = volts(run("V1 in 0 5\nR1 in d 1k\nD1 d 0 1N4148\n.tran 1m\n", "solve"), "d")
     check(f"adding .tran does not shift plain diode temp ({vd_no} vs {vd_tr})", abs(vd_no - vd_tr) < 1e-6)
 
-    # G4: capacitor IC= and sdt() integrators must not stamp a 1000 S DC hold into small-signal AC.
+    # Capacitor IC= and sdt() integrators must not stamp a 1000 S DC hold into small-signal AC.
     for ic in ("0", "5"):
         h = ac(run(f"V1 in 0 AC 1\nR1 in out 1k\nC1 out 0 1u IC={ic}\n", "ac", "159.155"))
         check(f"AC of RC with C IC={ic} ({h})", abs(h - (0.5 - 0.5j)) < 1e-3)
     hs = ac(run("* s\nV1 in 0 AC 1\nB1 out 0 V=sdt(V(in))*1k\nR1 out 0 1k\n.end\n", "ac", "159.155"))
     check(f"AC of sdt() integrator ({hs})", abs(hs - (0.0 - 1.0j)) < 1e-3)
 
-    # G6: series regulators are unilateral (cannot pump power from OUT to IN) and current-limited.
+    # Series regulators are unilateral (cannot pump power from OUT to IN) and current-limited.
     bf = volts(run("V_in src 0 2\nR_s src in 1\nX1 in out 0 LDO_REGULATOR\nV_out out 0 5\n", "solve"), "in")
     check(f"back-fed LDO stays passive (V(in)={bf:.4f} V)", bf <= 5.0 and abs(bf - 2.0) < 1e-3)
     bf_open = volts(run("R_b in 0 10k\nX1 in out 0 LDO_REGULATOR\nV_out out 0 5\n", "solve"), "in")
@@ -2838,7 +2838,7 @@ R3 b 0 2k
     sc_i = sc_v / 0.01
     check(f"LDO short-circuit current is limited ({sc_i:.3f} A)", 0.5 < sc_i < 3.0)
 
-    # G7: an unpowered (VCC=0) or reverse-powered (VCC=-5) TIMER_555 must not invent a 5 V supply.
+    # An unpowered (VCC=0) or reverse-powered (VCC=-5) TIMER_555 must not invent a 5 V supply.
     for tag, deck in (
         ("VCC=0", "X1 0 0 cap cap out TIMER_555\nR1 out cap 10k\nC1 cap 0 10n\nRL out 0 1k\n"),
         ("VCC=-5", "VCC vcc 0 -5\nX1 vcc 0 cap cap out TIMER_555\nR1 out cap 10k\nC1 cap 0 10n\nRL out 0 1k\n"),
@@ -2852,7 +2852,7 @@ R3 b 0 2k
             peaks.append(max(vals) if vals else 999.0)
         check(f"unpowered TIMER_555 ({tag}) stays off across 3 step sizes ({peaks})", max(peaks) < 1e-3)
 
-    # G9: P-channel VDMOS VTOTC must shift |Vto| with the same temperature polarity as N-channel.
+    # P-channel VDMOS VTOTC must shift |Vto| with the same temperature polarity as N-channel.
     for temp, expect_i in ((27, 1.0), (127, 2.0 * (300.15 / 400.15) ** 1.5 * 2.0)):
         in_i = abs(amps(run(f"* n\n.temp {temp}\nVD d 0 10\nVG g 0 3\nM1 d g 0 MN\n"
                             ".model MN VDMOS(Vto=2 Kp=2 Vtotc=-0.01 Tnom=27)\n.end\n", "solve"), "VD"))
@@ -2861,7 +2861,7 @@ R3 b 0 2k
         check(f"NMOS VDMOS at {temp}C ({in_i:.6f} A)", abs(in_i - expect_i) < 1e-4)
         check(f"PMOS VDMOS at {temp}C ({ip_i:.6f} A)", abs(ip_i - expect_i) < 1e-4)
 
-    # G11: net names >= 16 characters sharing a 15-char prefix must not collide in plain netlists.
+    # Net names >= 16 characters sharing a 15-char prefix must not collide in plain netlists.
     y_div = run("V1 input_node_main 0 10\nR1 input_node_main amplifier_stage_1 1k\n"
                 "R2 amplifier_stage_1 0 1k\nR3 amplifier_stage_2 0 1k\n", "solve")
     check("long net names stay distinct in divider",
@@ -2872,23 +2872,23 @@ R3 b 0 2k
           "NO OPERATING POINT" not in y_rails and
           abs(amps(y_rails, "R1") - 10e-3) < 1e-6 and abs(amps(y_rails, "R2") - 5e-3) < 1e-6)
 
-    # G31: a CMOS bus with all transistors cut off (Gds = 0, no body diode) must be reported FLOATING.
+    # A CMOS bus with all transistors cut off (Gds = 0, no body diode) must be reported FLOATING.
     y_bus = run("* bus\nV1 vdd 0 5\nM1 bus vdd vdd PMOS\nM2 bus 0 0 NMOS\n.end\n", "solve")
     check("all-OFF CMOS bus is reported FLOATING", "FLOATING" in y_bus and "bus" in y_bus)
 
-    # G32: DIODE IS=0 must not produce log(+INF) -> 0*INF = NaN.
+    # DIODE IS=0 must not produce log(+INF) -> 0*INF = NaN.
     y_is0 = run("V1 in 0 25\nR1 in out 1k\nD1 out 0 DIODE IS=0\n", "solve")
     check("DIODE IS=0 solves cleanly to 25 V without NaN",
           "NOT A SOLUTION" not in y_is0 and abs(volts(y_is0, "out") - 25.0) < 1e-6)
 
-    # G33: damped-step sign reversal in a 100 V buck switch must not let sw overshoot > 100.05 V.
+    # Damped-step sign reversal in a 100 V buck switch must not let sw overshoot > 100.05 V.
     buck100 = ("* b\nV1 in 0 100\nVp ctl 0 PULSE(0 5 0 10n 10n 4.99u 10u)\n"
                "X1 in sw ctl ANALOG_SWITCH VON=2.5 VOFF=2.5 RON=0.05 ROFF=1G\n"
                "D1 0 sw 1N4148\nL1 sw out 100u\nC1 out 0 100u IC=45\nR1 out 0 6\n.end\n")
     sw_peaks = [max(sweep(buck100, 1e-4, n, "trace-steps")["sw"]) for n in (50, 200, 1000)]
     check(f"100 V buck switch node stays <= 100.05 V across 3 step sizes ({sw_peaks})", max(sw_peaks) <= 100.05)
 
-    # G34: crystal motional Cs must be seeded from its DC operating point so pure DC does not ring.
+    # Crystal motional Cs must be seeded from its DC operating point so pure DC does not ring.
     xtal_dc = "* xdc\nV1 in 0 5\nR1 in a 1k\nX1 a 0 CRYSTAL 40 12.665147955m 20f 5p\n.end\n"
     xtal_out = run(xtal_dc, "trace-steps", "2e-5", "20")
     xtal_tr = sweep(xtal_dc, 2e-5, 20, "trace-steps")
@@ -2897,6 +2897,166 @@ R3 b 0 2k
     xtal_err = max(abs(v - 5.0) for v in xtal_tr["a"]) if xtal_tr else 999.0
     check(f"DC-biased crystal holds 5.0 V quietly (err={xtal_err:.2e} V, {n_acc} steps)",
           xtal_err < 1e-6 and n_acc < 3000)
+
+    # Native NJF/PJF have gate PN junctions, temperature drift, depletion caps, and AC support.
+    y_jf = run("VDD vdd 0 10\nVG_p vgp 0 5\nRG1 vgp g1 1k\nRD1 vdd d1 50\nJ1 d1 g1 0 NJF IDSS=10m VP=-2 LAMBDA=0.01\n"
+               "VG_n vgn 0 5\nRG3 vgn g3 1k\nRD3 d3 0 50\nJ3 d3 g3 vdd PJF IDSS=10m VP=2 LAMBDA=0.01\n", "solve")
+    check("native NJF forward gate clamps via PN diode",
+          0.55 < volts(y_jf, "g1") < 0.85 and amps(y_jf, "RG1") > 4e-3)
+    check("native PJF forward gate clamps via PN diode",
+          9.15 < volts(y_jf, "g3") < 9.45 and amps(y_jf, "RG3") < -4e-3)
+    j_lo = volts(run("VDD vdd 0 10\nRD1 vdd d1 500\nJ1 d1 0 0 NJF IDSS=10m VP=-2 LAMBDA=0.01\n", "temp", "-40"), "d1")
+    j_hi = volts(run("VDD vdd 0 10\nRD1 vdd d1 500\nJ1 d1 0 0 NJF IDSS=10m VP=-2 LAMBDA=0.01\n", "temp", "125"), "d1")
+    check(f"native NJF shifts over temperature (-40C {j_lo:.3f} V vs 125C {j_hi:.3f} V)", abs(j_hi - j_lo) > 0.5)
+    # InterFET AN-107: no drift with the gate 0.63 V from pinch-off, and 0.7 %/C less channel against 2.2 mV/C at the gate.
+    for kind, sign in (("NJF", 1), ("PJF", -1)):
+        still, full = ([abs(amps(run(f"VD d 0 {10*sign}\nVG g 0 {-gate*sign}\nJ1 d g 0 {kind} IDSS=10m VP={-2*sign} LAMBDA=0\n",
+                                     "temp", str(c)), "VD")) for c in (-40, 0, 25, 70, 125)] for gate in (2 - 0.63, 0))
+        check(f"{kind} drain current holds from -40 to 125 C 0.63 V from pinch-off ({min(still):.4e} to {max(still):.4e} A)",
+              abs(still[2]/(10e-3*(0.63/2)**2) - 1) < 1e-3 and max(still)/min(still) < 1.01)
+        check(f"{kind} loses 0.7 %/C of its channel and gains 2.2 mV/C of pinch-off",
+              all(abs(i/(10e-3*(298.15/(c + 273.15))**2.087*((2 + 2.2e-3*(c - 25))/2)**2) - 1) < 2e-3
+                  for c, i in zip((-40, 0, 25, 70, 125), full)))
+    h_lo = abs(ac(run("VDD vdd 0 12\nVin in 0 AC 1\nRgate in g 1k\nJ1 out g 0 NJF\nRd vdd out 500\n", "ac", "1e4")))
+    h_hi = abs(ac(run("VDD vdd 0 12\nVin in 0 AC 1\nRgate in g 1k\nJ1 out g 0 NJF\nRd vdd out 500\n", "ac", "1e8")))
+    check(f"native NJF rolls off at 100 MHz ({h_lo:.3f} -> {h_hi:.3f})", h_lo > 4.0 and h_hi < 0.5 * h_lo)
+
+    # Forward-biased ZENER and VARACTOR at -40 C must scale the forward clamp with log(1e-14/Is).
+    y_zf = run("I1 0 a1 100m\nD1 a1 0 ZENER BV=5.1 RZ=7\nI2 0 a2 1\nD2 a2 0 ZENER BV=5.1 RZ=7\n"
+               "I3 0 a3 100m\nD3 a3 0 1N4733A\nI4 0 a4 100m\nD4 a4 0 VARACTOR\nI5 0 a5 100m\nD5 a5 0 DIODE\n", "temp", "-40")
+    v_ref = volts(y_zf, "a5")
+    check("ZENER/1N4733A/VARACTOR forward drop at -40 C matches Shockley",
+          abs(volts(y_zf, "a1") - v_ref) < 1e-3 and abs(volts(y_zf, "a3") - 0.7657) < 1e-3 and
+          abs(volts(y_zf, "a4") - v_ref) < 1e-3 and abs(volts(y_zf, "a2") - 0.9045) < 5e-3)
+
+    # Slow 60 Hz rectifier 1N4001 has much larger reverse-recovery spike at 5 MHz than fast 1N4148.
+    d5m = sweep("Vin in 0 SIN(0 5 5Meg)\nD1 in o4001 1N4001\nR1 o4001 0 1k\n"
+                "D2 in o4148 1N4148\nR2 o4148 0 1k\n", 1e-6, 200, "trace-dense")
+    m4001, m4148 = min(d5m["o4001"]), min(d5m["o4148"])
+    check(f"1N4001 reverse recovery at 5 MHz is worse than 1N4148 ({m4001:.3f} V vs {m4148:.3f} V)", m4001 < m4148)
+    # Its data sheet: 15 pF typical at 4 V and 1 MHz, and 2 us from 0.5 A forward to where 1 A of reverse is down to 0.25 A.
+    for volt, farad in ((4, 15e-12), (1, 28.3e-12*(1 + 1/0.7)**-0.333), (20, 28.3e-12*(1 + 20/0.7)**-0.333)):
+        h = ac(run(f"VB b 0 {volt}\nV1 k b DC 0 AC 1\nD1 out k 1N4001\nR1 out 0 100\n", "ac", "1e6"))
+        check(f"1N4001 junction capacitance at {volt} V ({h.imag/(2e8*math.pi)*1e12:.2f} pF)", abs(h.imag/(2e8*math.pi)/farad - 1) < .02)
+    trr = sweep("V1 in 0 PULSE(5.9 -9.2 5u 1n 1n 100u)\nR1 in a 10\nD1 a 0 1N4001\n", 10e-6, 2000)
+    amp = [(t, (vi - va)/10) for t, vi, va in zip(trr["time"], trr["in"], trr["a"])] if trr else []
+    back = [t for t, i in amp if t > 5.05e-6 and i > -0.25]
+    check(f"1N4001 recovers in 2 us ({(back[0] - 5e-6)*1e6 if back else math.nan:.2f} us)",
+          bool(back) and abs(back[0] - 7e-6) < 0.15e-6 and abs(amp[900][1] - 0.5) < 0.02)
+
+    # G15: .lib file section selects only the named .lib SEC .. .endl section without clobbering tokens.
+    (path.parent / "sections.lib").write_text(
+        ".lib FAST\n.model DF D(IS=1e-12)\n.endl FAST\n.lib SLOW\n.model DF D(IS=1e-15)\n.endl SLOW\n",
+        encoding="utf8")
+    y_fast = run("* lib\n.lib sections.lib FAST\nI1 0 a DC 1m\nD1 a 0 DF\n.end\n", "solve")
+    y_slow = run("* lib\n.lib sections.lib SLOW\nI1 0 a DC 1m\nD1 a 0 DF\n.end\n", "solve")
+    check("SPICE .lib section selects FAST cleanly",
+          "Left out" not in y_fast and abs(volts(y_fast, "a") - 0.53599) < 1e-3)
+    check("SPICE .lib section selects SLOW cleanly",
+          "Left out" not in y_slow and abs(volts(y_slow, "a") - 0.71467) < 1e-3)
+
+    # Coupled inductors refuse non-PSD matrices and duplicate pairs, and K=1 honors M= and L=.
+    y_nonpsd = run("* nonpsd\nV1 in 0 PWL(0 0 1u 1 1m 1)\nR1 in p 10\nL1 p 0 1m\nL2 s1 0 1m\nL3 s2 0 1m\n"
+                   "K12 L1 L2 0.9\nK23 L2 L3 0.9\nK13 L1 L3 -0.9\nR2 s1 0 10\nR3 s2 0 10\n.tran 1m\n", "trace", "1e-3", "5")
+    check("non-PSD coupling matrix is refused and stays passive",
+          "non-physical coupling matrix" in y_nonpsd and "88892" not in y_nonpsd and "200008" not in y_nonpsd)
+    y_kdup = run("* dup\nV1 in 0 1\nR1 in p 1\nL1 p 0 10m\nL2 s 0 10m\nK1 L1 L2 0.5\nK2 L1 L2 0.5\nR2 s 0 100k\n.tran 1m\n", "solve")
+    check("duplicate K pair is refused", "duplicate coupling pair" in y_kdup)
+    h_k1m2 = abs(ac(run("* k1m2\nV1 p 0 AC 1\nL1 p 0 10m M=2\nL2 out 0 10m\nK1 L1 L2 1\nR2 out 0 100k\n.tran 1m\n", "ac", "1000")))
+    check(f"K=1 honors M=2 ({h_k1m2:.6f} vs sqrt(2))", abs(h_k1m2 - math.sqrt(2)) < 1e-4)
+    h_k1leq = abs(ac(run("* k1leq\nV1 p 0 AC 1\nL1 p 0 L=10m\nL2 out 0 L=40m\nK1 L1 L2 1\nR2 out 0 100k\n.tran 1m\n", "ac", "1000")))
+    check(f"K=1 honors L= ({h_k1leq:.6f} vs 2.0)", abs(h_k1leq - 2.0) < 1e-4)
+
+    # Differential .ic V(1,2)=5 refuses without corrupting V(1) or creating net '='; .ic I(L1)=1 b=5 keeps b=5.
+    y_icdiff = run("* icdiff\nR1 1 2 1k\nR2 2 0 1k\nC1 1 2 1u\n.ic V(1,2)=5\n.tran 1m\n", "solve")
+    check("differential .ic V(1,2)=5 is refused without phantom '=' net",
+          "differential start" in y_icdiff and "  = " not in y_icdiff and abs(volts(y_icdiff, "1")) < 1e-6)
+    y_iciv = run("* iciv\nL1 a 0 1m\nC1 b 0 1u\nR1 b 0 1k\n.ic I(L1)=1 b=5\n.tran 1m\n", "solve")
+    check(".ic I(L1)=1 b=5 still sets V(b)=5 V without phantom '=' net",
+          "the start of L1" in y_iciv and "  = " not in y_iciv and abs(volts(y_iciv, "b") - 5.0) < 1e-6)
+
+    # G18: --netlist-noise must match AC conductance down to 1 uOhm (Johnson-Nyquist theorem).
+    y_n10u = run("R1 out1 0 10u\nR2 out2 0 1m\n", "noise", "out1", "1000")
+    m_n10u = re.search(r"^NOISE\s+\S+\s+out1\s+(\S+)", y_n10u, re.M)
+    en_want = math.sqrt(4 * 1.380649e-23 * 298.15 * 1e-5)
+    check(f"10 uOhm resistor Johnson noise matches sqrt(4kTR) ({m_n10u.group(1) if m_n10u else 'none'})",
+          m_n10u is not None and abs(float(m_n10u.group(1)) / en_want - 1.0) < 1e-4)
+
+    # G19: .param s=... must not shadow the Laplace frequency variable s in LAPLACE expressions.
+    h_laps = ac(run("* laps\n.param s=10\nV1 in 0 AC 1\nE1 out 0 LAPLACE {V(in)} = {1/(1+s*1m)}\nR1 out 0 1k\n", "ac", "159.155"))
+    check(f".param s=10 does not clobber LAPLACE s ({h_laps})", abs(h_laps - complex(0.5, -0.5)) < 1e-4)
+
+    # Unbraced R = expr, behavioral R M=, and SPICE3 value-first model cards on R and C.
+    v_runb = volts(run("* runb\nV1 in 0 10\nVc ctrl 0 10\nR1 in out R = 1k + 100*V(ctrl)\nR2 out 0 1k\n.tran 1m\n", "solve"), "out")
+    check(f"unbraced behavioral R = expr ({v_runb:.6f} V)", abs(v_runb - 10.0 / 3.0) < 1e-5)
+    v_rm2 = volts(run("* rm2\nV1 in 0 10\nVc ctrl 0 10\nR1 in y R={1k + 100*V(ctrl)} M=2\nR2 y 0 1k\n.tran 1m\n", "solve"), "y")
+    check(f"behavioral R with M=2 ({v_rm2:.6f} V)", abs(v_rm2 - 5.0) < 1e-5)
+    v_rmod = volts(run("* rmod\n.model RMOD RES(R=3)\nV1 in 0 10\nR1 in y 1k RMOD\nR2 y 0 1k\n", "solve"), "y")
+    check(f"a value before the model name stands, whatever the card's R is ({v_rmod:.6f} V)", abs(v_rmod - 5) < 1e-5)
+    v_rwarm = volts(run("* rwarm\n.model RMOD RES(R=3 TC1=0.01 TNOM=27)\n.temp 127\nV1 in 0 10\nR1 in y 1k RMOD\nR2 y 0 1k\n", "solve"), "y")
+    check(f"and the card's temperature counts ({v_rwarm:.6f} V)", abs(v_rwarm - 10/3) < 1e-5)
+    h_cmod = ac(run("* cmod\n.model CMOD CAP(TC1=0.01 TNOM=27)\n.temp 127\nV1 in 0 AC 1\nR1 in out 1k\nC1 out 0 1u CMOD\n", "ac", "159.155"))
+    check(f"value-first capacitor model card ({h_cmod})", abs(h_cmod - complex(0.2, -0.4)) < 1e-4)
+
+    # Instance modifiers (L IC+M=, D RON+M=, F M=, TEMP= on R/D/Q/M, switch ON, DC+SIN).
+    tr_lm = sweep("* lm\nL1 a 0 1m IC=2 M=2\nR1 a 0 1\n.tran 1m uic\n", 1e-3, 5)
+    check(f"two coils with IC=2 M=2 start at 2 A together ({tr_lm['a'][-1]:.6f} V)",
+          tr_lm is not None and abs(tr_lm["a"][-1] - (-2.0 * math.exp(-2.0))) < 1e-4)
+    v_dron = volts(run("* dron\n.model DSW D(RON=100 ROFF=1MEG VFWD=0.7)\nV1 in 0 5.7\nR1 in d 100\nD1 d 0 DSW M=2\n", "solve"), "d")
+    check(f"piecewise diode RON honors M=2 ({v_dron:.6f} V)", abs(v_dron - (0.7 + 5.0 / 3.0)) < 1e-3)
+    v_darea = volts(run("* darea\n.model DSW D(RON=100 ROFF=1MEG VFWD=0.7)\nV1 in 0 5.7\nR1 in d 100\nD1 d 0 DSW 2\n", "solve"), "d")
+    check(f"and not its area ({v_darea:.6f} V)", abs(v_darea - 3.2) < 1e-3)
+    y_mef = run("* mef\nV1 in 0 1\nR1 in 0 1k\nF1 0 nf V1 1 M=2\nRf nf 0 1k\nE1 ne 0 in 0 1 M=2\nRe ne 0 1k\n.tran 1m\n", "solve")
+    check("CCCS F honors M=2 and E M=2 is reported",
+          abs(volts(y_mef, "nf") + 2.0) < 1e-5 and "M=2 of E1" in y_mef)
+    v_rtemp = volts(run("* rtemp\nV1 in 0 10\nR1 in out 1k TC1=0.01 TEMP=100\nR2 out 0 1k\n.tran 1m\n", "solve"), "out")
+    check(f"resistor instance TEMP=100 ({v_rtemp:.6f} V)", abs(v_rtemp - 10.0 / 2.73) < 1e-4)
+    v_d27 = volts(run("* d27\n.model DM D(IS=1e-14 N=1)\nI1 0 d 1m\nD1 d 0 DM\n.end\n", "solve"), "d")
+    v_d100 = volts(run("* d100\n.model DM D(IS=1e-14 N=1)\nI1 0 d 1m\nD1 d 0 DM TEMP=100\n.end\n", "solve"), "d")
+    check(f"diode instance TEMP=100 lowers Vf ({v_d27:.4f} -> {v_d100:.4f} V)", v_d27 - v_d100 > 0.12)
+    i_m100 = abs(amps(run("* m100\n.model M1 NMOS(VTO=1 KP=200u)\nV1 d 0 5\nV2 g 0 2\nM1 d g 0 0 M1 W=10u L=1u TEMP=100\n", "solve"), "V1"))
+    check(f"MOSFET instance TEMP=100 reduces Id ({i_m100:.6f} A)", 0.75e-3 < i_m100 < 0.90e-3)
+    y_q100 = run("* q100\n.model Q1 NPN(IS=1e-14 BF=100)\nV1 c 0 5\nV2 b 0 0.7\nQ1 c b 0 Q1 TEMP=100\n", "solve")
+    check("BJT instance TEMP=100 is reported", "TEMP=100 of Q1" in y_q100)
+    y_swon = run("* swon\nVdd vdd 0 10\nR1 vdd y 1k\nVc ctl 0 2.5\nS1 y 0 ctl 0 SWMOD ON\n"
+                 ".model SWMOD SW(VT=2.5 VH=0.5 RON=1 ROFF=1MEG)\n.tran 1m\n", "solve")
+    check("switch ON initial condition is reported", "ON state of S1" in y_swon)
+    y_dcsin = run("V1 in 0 DC 5 SIN(0 1 1k)\nR1 in 0 1k\n.tran 1m\n", "solve")
+    check("conflicting DC on SIN source is reported", "DC value of V1" in y_dcsin)
+
+    # Top-level .param redefinition (and .include override) uses last-wins like .subckt,
+    # and temperature-dependent params passed into .subckt stay live at .temp.
+    (path.parent / "inc_over.lib").write_text(".param rload=1k\n.subckt LDIV a b\nR1 a b {rload}\n.ends\n", encoding="utf8")
+    v_over = volts(run("* over\n.include inc_over.lib\n.param rload=3k\nV1 in 0 10\nX1 in y LDIV\nR2 y 0 1k\n", "solve"), "y")
+    v_dtop = volts(run("* dtop\n.param rval=1k\n.param rval=3k\nV1 in 0 10\nR1 in y {rval}\nR2 y 0 1k\n", "solve"), "y")
+    v_dsub = volts(run("* dsub\n.subckt S a b\n.param rval=1k\n.param rval=3k\nR1 a b {rval}\n.ends\nV1 in 0 10\nX1 in y S\nR2 y 0 1k\n", "solve"), "y")
+    check(f"top-level and .include .param overrides match .subckt ({v_over:.4f}, {v_dtop:.4f}, {v_dsub:.4f})",
+          abs(v_over - 2.5) < 1e-5 and abs(v_dtop - 2.5) < 1e-5 and abs(v_dsub - 2.5) < 1e-5)
+    y_warm = run("* warm\n.temp 100\n.param tval={temp}\nB_top top 0 V=tval\nR_top top 0 1k\n"
+                 "X1 sub 0 SUB p={tval}\nR_sub sub 0 1k\n.subckt SUB y g PARAMS: p=0\nB_sub y g V=p\n.ends\n", "solve")
+    check(f"warm param passed into .subckt follows .temp 100 ({volts(y_warm, 'sub'):.3f} V)",
+          abs(volts(y_warm, "top") - 100.0) < 1e-4 and abs(volts(y_warm, "sub") - 100.0) < 1e-4)
+
+    # Fatal spice_deck_read failure (e.g. recursive .func) must abort instead of falling back to raw SPICE text.
+    path.write_text("* rec\n.func f(x) = f(x) + 1\n.model DFAST D(IS=1e-9 N=1)\nV1 in 0 5\n"
+                    "R1 in d 1k\nD1 d 0 DFAST\nR2 in y {f(1)}\nR3 y 0 1k\n", encoding="utf8")
+    p_rec = subprocess.run([str(Path(exe).resolve()), "--netlist-solve", str(path)],
+                           cwd=path.parent, capture_output=True, text=True, timeout=HANGS)
+    rec_out = p_rec.stdout + p_rec.stderr
+    check("fatal recursive .func aborts import and reports real cause",
+          p_rec.returncode != 0 and "function that calls itself" in rec_out and "generic part used" not in rec_out)
+
+    # Ground aliases {0, gnd, gnd!, ground} must agree in both plain decks and SPICE .subckt decks.
+    y_gp = run("V1 a 0 10\nR1 a b 1k\nR2 b gnd! 1k\nR3 a c 1k\nR4 c ground 1k\nR5 a d 1k\nR6 d GND 1k\n", "solve")
+    check("plain deck treats gnd!, ground, and GND as ground",
+          abs(volts(y_gp, "b") - 5.0) < 1e-5 and abs(volts(y_gp, "c") - 5.0) < 1e-5 and abs(volts(y_gp, "d") - 5.0) < 1e-5)
+    # In a SPICE file with a net 0, a net called ground is one of its own, at the top and inside a block.
+    y_gs = run("* subgnd\nV1 a 0 9\nR0 a c 1k\nR3 c ground 1k\nR4 ground 0 1k\nX1 a b SUBGND\n.subckt SUBGND in mid\nR1 in mid 1k\n"
+               "R2 mid ground 1k\nR5 ground 0 1k\n.ends\n.tran 1m\n", "solve")
+    check(f"a net called ground beside net 0 ({volts(y_gs, 'c'):.4f}, {volts(y_gs, 'b'):.4f} V)",
+          abs(volts(y_gs, "c") - 6) < 1e-5 and abs(volts(y_gs, "b") - 6) < 1e-5)
+    y_go = run("* noground\nV1 a ground 10\nR1 a b 1k\nR2 b ground 1k\n.tran 1m\n", "solve")
+    check("and it is the ground of a file with no net 0", abs(volts(y_go, "b") - 5) < 1e-5)
     return checks, failures
 
 
@@ -2951,7 +3111,7 @@ def cli_test(exe):
         ("conflicting ESR", "C1 n 0 1u RSER=1 ESR=2\n", False),
         ("coupled forward reference", "K1 l1 L2 0.9\nV1 input 0 DC 1\nR1 input a 100\n"
          "L1 a 0 1m\nL2 b 0 2m\nR2 b 0 20\n", True),
-        ("reused winding", "K1 L1 L2 0.8\nK2 L2 L3 0.7\n"
+        ("reused winding", "K1 L1 L2 0.6\nK2 L2 L3 0.7\n"
          "L1 a 0 1m\nL2 b 0 2m\nL3 c 0 1m\n", True),
         ("missing winding", "K1 L1 L2 0.8\nK2 L2 L4 0.7\n"
          "L1 a 0 1m\nL2 b 0 2m\nL3 c 0 1m\n", False),
