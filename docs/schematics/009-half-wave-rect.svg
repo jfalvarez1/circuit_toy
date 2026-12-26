@@ -1,14 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-625 -221 870 386" width="1740" height="772">
-<rect x="-625" y="-221" width="870" height="386" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-611 -221 457 396" width="914" height="792">
+<rect x="-611" y="-221" width="457" height="396" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -140.000 L-440.000 -140.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-360.000 -140.000 L-320.000 -140.000" stroke="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-60.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-440.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-360.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-320.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-320.000" cy="-60.000" r="4.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-100.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -118.000 L-500.000 -140.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -82.000 L-500.000 -60.000" stroke="#ffffff" opacity="1"/>
@@ -34,7 +28,7 @@
 <path d="M-491.000 -102.472 L-490.000 -100.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-500.000" cy="-140.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-60.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-601" y="-94.77" fill="#a0b4c8" font-size="15.18" textLength="77" lengthAdjust="spacingAndGlyphs" font-weight="500">5V 60Hz</text>
+<text x="-587" y="-94.77" fill="#a0b4c8" font-size="15.18" textLength="63.0" lengthAdjust="spacingAndGlyphs" font-weight="500">5V 60Hz</text>
 <path d="M-500.000 -60.000 L-500.000 -40.000" stroke="#ffffff" opacity="1"/>
 <path d="M-515.000 -40.000 L-485.000 -40.000" stroke="#ffffff" opacity="1"/>
 <path d="M-510.000 -34.000 L-490.000 -34.000" stroke="#ffffff" opacity="1"/>
@@ -57,25 +51,26 @@
 <path d="M-320.000 -72.000 L-320.000 -60.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-320.000" cy="-140.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-320.000" cy="-60.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-306" y="-94.77" fill="#a0b4c8" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">1k</text>
+<text x="-306" y="-94.77" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">1k</text>
 <path d="M-320.000 -60.000 L-320.000 -40.000" stroke="#ffffff" opacity="1"/>
 <path d="M-335.000 -40.000 L-305.000 -40.000" stroke="#ffffff" opacity="1"/>
 <path d="M-330.000 -34.000 L-310.000 -34.000" stroke="#ffffff" opacity="1"/>
 <path d="M-325.000 -28.000 L-315.000 -28.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-320.000" cy="-60.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-520" y="50.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">HALF-WAVE RECTIFIER: the diode conducts only when the anode is ~0.7</text>
-<text x="-520" y="67.23" fill="#ffffff" font-size="15.18" textLength="715" lengthAdjust="spacingAndGlyphs" font-weight="500">V above the cathode, so only positive half-cycles reach the load.</text>
-<text x="-520" y="84.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">Peak out = 5 - 0.7 = 4.3 V, average = Vpk/pi = 1.4 V, ripple at 60</text>
-<text x="-520" y="101.23" fill="#ffffff" font-size="15.18" textLength="682" lengthAdjust="spacingAndGlyphs" font-weight="500">Hz. Try: add a capacitor across the load to smooth it into DC.</text>
-<text x="-520" y="118.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">PROBE: source + and the diode-R junction. Expect only the positive</text>
-<text x="-520" y="135.23" fill="#ffffff" font-size="15.18" textLength="66" lengthAdjust="spacingAndGlyphs" font-weight="500">humps.</text>
+<text x="-587" y="31.23" fill="#ffffff" font-size="15.18" textLength="171.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Half-wave rectifier</text>
+<text x="-587" y="54.23" fill="#ffd166" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Vout = Vin - 0.7 V, positive half-cycles only</text>
+<text x="-587" y="77.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The diode conducts only while its anode is</text>
+<text x="-587" y="92.23" fill="#d0d7e2" font-size="15.18" textLength="333.0" lengthAdjust="spacingAndGlyphs" font-weight="500">about 0.7 V above its cathode, so the</text>
+<text x="-587" y="107.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">negative half-cycles never reach the load.</text>
+<text x="-587" y="130.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: put a capacitor across the</text>
+<text x="-587" y="145.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">load to smooth the humps into DC.</text>
 <circle cx="-500.000" cy="-140.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -140.000 L-525.000 -175.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-175.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-543" y="-183.77" fill="#ffff00" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<text x="-543" y="-183.77" fill="#ffff00" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
 <circle cx="-320.000" cy="-140.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-320.000 -140.000 L-345.000 -175.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-345.000" cy="-175.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-363" y="-183.77" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<text x="-363" y="-183.77" fill="#00ffff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
 </g>
 </svg>

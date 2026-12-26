@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -227 851 953" width="1702" height="1906">
-<rect x="-647" y="-227" width="851" height="953" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-629 -227 787 782" width="1574" height="1564">
+<rect x="-629" y="-227" width="787" height="782" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-440.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -14,33 +14,9 @@
 <path d="M-200.000 160.000 L-140.000 160.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-140.000 160.000 L-60.000 160.000" stroke="#00d9ff" opacity="1"/>
 <path d="M20.000 160.000 L80.000 160.000" stroke="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-440.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-400.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-320.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-280.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-200.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-140.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-140.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-60.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="20.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="80.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="80.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="80.000" cy="40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-440.000" cy="160.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-400.000" cy="160.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-320.000" cy="160.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-280.000" cy="160.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-200.000" cy="160.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-140.000" cy="160.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-140.000" cy="240.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-60.000" cy="160.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="20.000" cy="160.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="80.000" cy="160.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="80.000" cy="240.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="80.000" cy="320.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-440.000" cy="-120.000" r="3.500" fill="#00d9ff" opacity="1"/>
+<circle cx="-140.000" cy="-120.000" r="3.500" fill="#00d9ff" opacity="1"/>
+<circle cx="-140.000" cy="160.000" r="3.500" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-80.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -98.000 L-500.000 -120.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -62.000 L-500.000 -40.000" stroke="#ffffff" opacity="1"/>
@@ -66,7 +42,7 @@
 <path d="M-491.000 -82.472 L-490.000 -80.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-500.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-623" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="99" lengthAdjust="spacingAndGlyphs" font-weight="500">170V 60Hz</text>
+<text x="-605" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="81.0" lengthAdjust="spacingAndGlyphs" font-weight="500">170V 60Hz</text>
 <path d="M-500.000 -20.000 L-500.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-515.000 0.000 L-485.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-510.000 6.000 L-490.000 6.000" stroke="#ffffff" opacity="1"/>
@@ -85,7 +61,7 @@
 <path d="M-348.000 -112.000 L-340.000 -128.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-400.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-320.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-396" y="-96.77" fill="#a0b4c8" font-size="15.18" textLength="11" lengthAdjust="spacingAndGlyphs" font-weight="500">1</text>
+<text x="-396" y="-96.77" fill="#a0b4c8" font-size="15.18" textLength="9.0" lengthAdjust="spacingAndGlyphs" font-weight="500">1</text>
 <path d="M-280.000 -120.000 L-268.000 -120.000" stroke="#ffffff" opacity="1"/>
 <path d="M-268.000 -120.000 L-267.761 -121.812" stroke="#ffffff" opacity="1"/>
 <path d="M-267.761 -121.812 L-267.062 -123.500" stroke="#ffffff" opacity="1"/>
@@ -142,7 +118,7 @@
 <path d="M-212.000 -120.000 L-200.000 -120.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-280.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-200.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-276" y="-96.77" fill="#a0b4c8" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">29mH</text>
+<text x="-276" y="-96.77" fill="#a0b4c8" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">29mH</text>
 <path d="M-140.000 -120.000 L-140.000 -108.000" stroke="#ffffff" opacity="1"/>
 <path d="M-140.000 -52.000 L-140.000 -40.000" stroke="#ffffff" opacity="1"/>
 <path d="M-131.000 -108.000 L-131.000 -52.000" stroke="#ffffff" opacity="1"/>
@@ -156,7 +132,7 @@
 <path d="M-148.000 -68.000 L-132.000 -60.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-140.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-140.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-126" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">200</text>
+<text x="-126" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">200</text>
 <path d="M-140.000 -40.000 L-140.000 -20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-155.000 -20.000 L-125.000 -20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-150.000 -14.000 L-130.000 -14.000" stroke="#ffffff" opacity="1"/>
@@ -169,7 +145,7 @@
 <path d="M-35.000 -120.000 L-8.000 -132.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-60.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="20.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-56" y="-91.77" fill="#a0b4c8" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">OPEN</text>
+<text x="-56" y="-91.77" fill="#a0b4c8" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OPEN</text>
 <path d="M80.000 -120.000 L80.000 -108.000" stroke="#ffffff" opacity="1"/>
 <path d="M80.000 -108.000 L88.000 -101.000" stroke="#ffffff" opacity="1"/>
 <path d="M88.000 -101.000 L72.000 -87.000" stroke="#ffffff" opacity="1"/>
@@ -179,7 +155,7 @@
 <path d="M80.000 -52.000 L80.000 -40.000" stroke="#ffffff" opacity="1"/>
 <circle cx="80.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="80.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="94" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">100m</text>
+<text x="94" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">100m</text>
 <path d="M80.000 -40.000 L80.000 -28.000" stroke="#ffffff" opacity="1"/>
 <path d="M80.000 -28.000 L81.812 -27.761" stroke="#ffffff" opacity="1"/>
 <path d="M81.812 -27.761 L83.500 -27.062" stroke="#ffffff" opacity="1"/>
@@ -236,7 +212,7 @@
 <path d="M80.000 28.000 L80.000 40.000" stroke="#ffffff" opacity="1"/>
 <circle cx="80.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="80.000" cy="40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="94" y="5.23" fill="#a0b4c8" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">32mH</text>
+<text x="94" y="5.23" fill="#a0b4c8" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">32mH</text>
 <path d="M80.000 40.000 L80.000 60.000" stroke="#ffffff" opacity="1"/>
 <path d="M65.000 60.000 L95.000 60.000" stroke="#ffffff" opacity="1"/>
 <path d="M70.000 66.000 L90.000 66.000" stroke="#ffffff" opacity="1"/>
@@ -255,7 +231,7 @@
 <path d="M-348.000 168.000 L-340.000 152.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-400.000" cy="160.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-320.000" cy="160.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-396" y="183.23" fill="#a0b4c8" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">11</text>
+<text x="-396" y="183.23" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">11</text>
 <path d="M-280.000 160.000 L-268.000 160.000" stroke="#ffffff" opacity="1"/>
 <path d="M-268.000 160.000 L-267.761 158.188" stroke="#ffffff" opacity="1"/>
 <path d="M-267.761 158.188 L-267.062 156.500" stroke="#ffffff" opacity="1"/>
@@ -312,7 +288,7 @@
 <path d="M-212.000 160.000 L-200.000 160.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-280.000" cy="160.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-200.000" cy="160.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-276" y="183.23" fill="#a0b4c8" font-size="15.18" textLength="66" lengthAdjust="spacingAndGlyphs" font-weight="500">19.4mH</text>
+<text x="-276" y="183.23" fill="#a0b4c8" font-size="15.18" textLength="54.0" lengthAdjust="spacingAndGlyphs" font-weight="500">19.4mH</text>
 <path d="M-140.000 160.000 L-140.000 172.000" stroke="#ffffff" opacity="1"/>
 <path d="M-140.000 228.000 L-140.000 240.000" stroke="#ffffff" opacity="1"/>
 <path d="M-131.000 172.000 L-131.000 228.000" stroke="#ffffff" opacity="1"/>
@@ -326,7 +302,7 @@
 <path d="M-148.000 212.000 L-132.000 220.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-140.000" cy="160.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-140.000" cy="240.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-126" y="205.23" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">200</text>
+<text x="-126" y="205.23" fill="#a0b4c8" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">200</text>
 <path d="M-140.000 240.000 L-140.000 260.000" stroke="#ffffff" opacity="1"/>
 <path d="M-155.000 260.000 L-125.000 260.000" stroke="#ffffff" opacity="1"/>
 <path d="M-150.000 266.000 L-130.000 266.000" stroke="#ffffff" opacity="1"/>
@@ -339,7 +315,7 @@
 <path d="M-35.000 160.000 L-8.000 148.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-60.000" cy="160.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="20.000" cy="160.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-56" y="188.23" fill="#a0b4c8" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">OPEN</text>
+<text x="-56" y="188.23" fill="#a0b4c8" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OPEN</text>
 <path d="M80.000 160.000 L80.000 172.000" stroke="#ffffff" opacity="1"/>
 <path d="M80.000 172.000 L88.000 179.000" stroke="#ffffff" opacity="1"/>
 <path d="M88.000 179.000 L72.000 193.000" stroke="#ffffff" opacity="1"/>
@@ -349,7 +325,7 @@
 <path d="M80.000 228.000 L80.000 240.000" stroke="#ffffff" opacity="1"/>
 <circle cx="80.000" cy="160.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="80.000" cy="240.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="94" y="205.23" fill="#a0b4c8" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">100m</text>
+<text x="94" y="205.23" fill="#a0b4c8" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">100m</text>
 <path d="M80.000 240.000 L80.000 252.000" stroke="#ffffff" opacity="1"/>
 <path d="M80.000 252.000 L81.812 252.239" stroke="#ffffff" opacity="1"/>
 <path d="M81.812 252.239 L83.500 252.938" stroke="#ffffff" opacity="1"/>
@@ -406,42 +382,32 @@
 <path d="M80.000 308.000 L80.000 320.000" stroke="#ffffff" opacity="1"/>
 <circle cx="80.000" cy="240.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="80.000" cy="320.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="94" y="285.23" fill="#a0b4c8" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">32mH</text>
+<text x="94" y="285.23" fill="#a0b4c8" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">32mH</text>
 <path d="M80.000 320.000 L80.000 340.000" stroke="#ffffff" opacity="1"/>
 <path d="M65.000 340.000 L95.000 340.000" stroke="#ffffff" opacity="1"/>
 <path d="M70.000 346.000 L90.000 346.000" stroke="#ffffff" opacity="1"/>
 <path d="M75.000 352.000 L85.000 352.000" stroke="#ffffff" opacity="1"/>
 <circle cx="80.000" cy="320.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-540" y="-189.77" fill="#ffffff" font-size="15.18" textLength="572" lengthAdjust="spacingAndGlyphs" font-weight="500">R/X AND FAST DECOUPLED POWER FLOW: the top branch is</text>
-<text x="-540" y="-176.77" fill="#ffffff" font-size="15.18" textLength="550" lengthAdjust="spacingAndGlyphs" font-weight="500">transmission (1 + j11 ohm, R/X = 0.09), the bottom</text>
-<text x="-440" y="-149.77" fill="#ffffff" font-size="15.18" textLength="484" lengthAdjust="spacingAndGlyphs" font-weight="500">is a distribution feeder (11 + j7.3 ohm, R/X</text>
-<text x="-440" y="-136.77" fill="#ffffff" font-size="15.18" textLength="440" lengthAdjust="spacingAndGlyphs" font-weight="500">= 1.5). Both carry the same 12 ohm load.</text>
-<text x="-440" y="430.23" fill="#ffffff" font-size="15.18" textLength="528" lengthAdjust="spacingAndGlyphs" font-weight="500">FDPF assumes R/X ~ 0 so that P moves angle and Q</text>
-<text x="-440" y="443.23" fill="#ffffff" font-size="15.18" textLength="561" lengthAdjust="spacingAndGlyphs" font-weight="500">moves magnitude. Close each reactive block in turn:</text>
-<text x="-440" y="460.23" fill="#ffffff" font-size="15.18" textLength="550" lengthAdjust="spacingAndGlyphs" font-weight="500">on the transmission branch the extra vars move the</text>
-<text x="-440" y="473.23" fill="#ffffff" font-size="15.18" textLength="616" lengthAdjust="spacingAndGlyphs" font-weight="500">magnitude much more than the watts do; on the feeder the</text>
-<text x="-440" y="490.23" fill="#ffffff" font-size="15.18" textLength="594" lengthAdjust="spacingAndGlyphs" font-weight="500">two effects are comparable, which is the coupling that</text>
-<text x="-440" y="503.23" fill="#ffffff" font-size="15.18" textLength="550" lengthAdjust="spacingAndGlyphs" font-weight="500">makes the decoupled Jacobian diverge below 100 kV.</text>
-<text x="-580" y="560.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">R/X AND FAST DECOUPLED POWER FLOW: FDPF (Stott-Alsac 1974) assumes</text>
-<text x="-580" y="577.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">lines are almost purely inductive, so active power moves the angle</text>
-<text x="-580" y="594.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">and reactive power moves the magnitude, and the Jacobian splits into</text>
-<text x="-580" y="611.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">two constant matrices. The top branch is transmission (1 + j11 ohm,</text>
-<text x="-580" y="628.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">R/X = 0.09) and the bottom is a distribution feeder (11 + j7.3 ohm,</text>
-<text x="-580" y="645.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">R/X = 1.5). Close each reactive block in turn: on the transmission</text>
-<text x="-580" y="662.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">branch the vars dominate the magnitude change; on the feeder watts</text>
-<text x="-580" y="679.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">and vars move it about equally - the cross-coupling that makes FDPF</text>
-<text x="-580" y="696.23" fill="#ffffff" font-size="15.18" textLength="88" lengthAdjust="spacingAndGlyphs" font-weight="500">diverge.</text>
+<text x="-540" y="-189.77" fill="#ffffff" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">transmission line: R/X = 0.09</text>
+<text x="-440" y="-149.77" fill="#ffffff" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">distribution feeder: R/X = 1.5</text>
+<text x="-605" y="411.23" fill="#ffffff" font-size="15.18" textLength="162.0" lengthAdjust="spacingAndGlyphs" font-weight="500">R/X ratio of lines</text>
+<text x="-605" y="434.23" fill="#ffd166" font-size="15.18" textLength="207.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Vdrop = (P R + Q X) / V</text>
+<text x="-605" y="457.23" fill="#d0d7e2" font-size="15.18" textLength="576.0" lengthAdjust="spacingAndGlyphs" font-weight="500">On a transmission line X is far larger than R, so reactive power</text>
+<text x="-605" y="472.23" fill="#d0d7e2" font-size="15.18" textLength="585.0" lengthAdjust="spacingAndGlyphs" font-weight="500">sets the voltage and real power only the angle. On a distribution</text>
+<text x="-605" y="487.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">feeder R and X are similar, so both affect the voltage.</text>
+<text x="-605" y="510.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: close each reactive load and</text>
+<text x="-605" y="525.23" fill="#d0d7e2" font-size="15.18" textLength="342.0" lengthAdjust="spacingAndGlyphs" font-weight="500">compare how far the two voltages move.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
 <circle cx="-140.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
-<path d="M-140.000 -120.000 L-165.000 -155.000" stroke="#ffffff" opacity="1"/>
-<circle cx="-165.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-183" y="-163.77" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<path d="M-140.000 -120.000 L-115.000 -155.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-115.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
+<text x="-124" y="-163.77" fill="#00ffff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
 <circle cx="-140.000" cy="160.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-140.000 160.000 L-165.000 125.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-165.000" cy="125.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-183" y="116.23" fill="#ff00ff" font-size="15.18" textLength="66" lengthAdjust="spacingAndGlyphs" font-weight="500">FEEDER</text>
+<text x="-183" y="116.23" fill="#ff00ff" font-size="15.18" textLength="54.0" lengthAdjust="spacingAndGlyphs" font-weight="500">FEEDER</text>
 </g>
 </svg>

@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-669 -227 895 603" width="1790" height="1206">
-<rect x="-669" y="-227" width="895" height="603" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -201 816 416" width="1632" height="832">
+<rect x="-647" y="-201" width="816" height="416" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-400.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -7,19 +7,7 @@
 <path d="M-200.000 -120.000 L-140.000 -120.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-140.000 -120.000 L-40.000 -120.000" stroke="#00d9ff" opacity="1"/>
 <path d="M40.000 -120.000 L100.000 -120.000" stroke="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-400.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-320.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-280.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-200.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-140.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-140.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-40.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="40.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="100.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="100.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-140.000" cy="-120.000" r="3.500" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-80.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -98.000 L-500.000 -120.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -62.000 L-500.000 -40.000" stroke="#ffffff" opacity="1"/>
@@ -45,7 +33,7 @@
 <path d="M-491.000 -82.472 L-490.000 -80.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-500.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-645" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="121" lengthAdjust="spacingAndGlyphs" font-weight="500">10.2kV 60Hz</text>
+<text x="-623" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="99.0" lengthAdjust="spacingAndGlyphs" font-weight="500">10.2kV 60Hz</text>
 <path d="M-500.000 -20.000 L-500.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-515.000 0.000 L-485.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-510.000 6.000 L-490.000 6.000" stroke="#ffffff" opacity="1"/>
@@ -64,7 +52,7 @@
 <path d="M-348.000 -112.000 L-340.000 -128.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-400.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-320.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-396" y="-96.77" fill="#a0b4c8" font-size="15.18" textLength="11" lengthAdjust="spacingAndGlyphs" font-weight="500">6</text>
+<text x="-396" y="-96.77" fill="#a0b4c8" font-size="15.18" textLength="9.0" lengthAdjust="spacingAndGlyphs" font-weight="500">6</text>
 <path d="M-280.000 -120.000 L-268.000 -120.000" stroke="#ffffff" opacity="1"/>
 <path d="M-268.000 -120.000 L-267.761 -121.812" stroke="#ffffff" opacity="1"/>
 <path d="M-267.761 -121.812 L-267.062 -123.500" stroke="#ffffff" opacity="1"/>
@@ -121,7 +109,7 @@
 <path d="M-212.000 -120.000 L-200.000 -120.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-280.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-200.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-276" y="-96.77" fill="#a0b4c8" font-size="15.18" textLength="66" lengthAdjust="spacingAndGlyphs" font-weight="500">34.5mH</text>
+<text x="-276" y="-96.77" fill="#a0b4c8" font-size="15.18" textLength="54.0" lengthAdjust="spacingAndGlyphs" font-weight="500">34.5mH</text>
 <path d="M-140.000 -120.000 L-140.000 -108.000" stroke="#ffffff" opacity="1"/>
 <path d="M-140.000 -52.000 L-140.000 -40.000" stroke="#ffffff" opacity="1"/>
 <path d="M-131.000 -108.000 L-131.000 -52.000" stroke="#ffffff" opacity="1"/>
@@ -135,7 +123,7 @@
 <path d="M-148.000 -68.000 L-132.000 -60.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-140.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-140.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-126" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">150</text>
+<text x="-126" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">150</text>
 <path d="M-140.000 -40.000 L-140.000 -20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-155.000 -20.000 L-125.000 -20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-150.000 -14.000 L-130.000 -14.000" stroke="#ffffff" opacity="1"/>
@@ -148,7 +136,7 @@
 <path d="M-15.000 -120.000 L12.000 -132.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-40.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="40.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-36" y="-91.77" fill="#a0b4c8" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">OPEN</text>
+<text x="-36" y="-91.77" fill="#a0b4c8" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OPEN</text>
 <path d="M100.000 -120.000 L100.000 -108.000" stroke="#ffffff" opacity="1"/>
 <path d="M100.000 -52.000 L100.000 -40.000" stroke="#ffffff" opacity="1"/>
 <path d="M109.000 -108.000 L109.000 -52.000" stroke="#ffffff" opacity="1"/>
@@ -162,34 +150,26 @@
 <path d="M92.000 -68.000 L108.000 -60.000" stroke="#ffffff" opacity="1"/>
 <circle cx="100.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="100.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="114" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">150</text>
+<text x="114" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">150</text>
 <path d="M100.000 -40.000 L100.000 -20.000" stroke="#ffffff" opacity="1"/>
 <path d="M85.000 -20.000 L115.000 -20.000" stroke="#ffffff" opacity="1"/>
 <path d="M90.000 -14.000 L110.000 -14.000" stroke="#ffffff" opacity="1"/>
 <path d="M95.000 -8.000 L105.000 -8.000" stroke="#ffffff" opacity="1"/>
 <circle cx="100.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-540" y="-189.77" fill="#ffffff" font-size="15.18" textLength="594" lengthAdjust="spacingAndGlyphs" font-weight="500">EXTREME TEMPERATURE (NERC TPL-008-1 / PUCT 25.55): the</text>
-<text x="-540" y="-176.77" fill="#ffffff" font-size="15.18" textLength="660" lengthAdjust="spacingAndGlyphs" font-weight="500">conductor carries a real 4030 ppm/degC aluminium coefficient</text>
-<text x="-440" y="110.23" fill="#ffffff" font-size="15.18" textLength="583" lengthAdjust="spacingAndGlyphs" font-weight="500">Drag the Tmp slider in the status bar: at 25 degC the</text>
-<text x="-440" y="123.23" fill="#ffffff" font-size="15.18" textLength="605" lengthAdjust="spacingAndGlyphs" font-weight="500">conductor is 6.0 ohm, at 75 degC it is 7.2 ohm (+20 %).</text>
-<text x="-440" y="140.23" fill="#ffffff" font-size="15.18" textLength="583" lengthAdjust="spacingAndGlyphs" font-weight="500">Close the switch for the summer-peak air-conditioning</text>
-<text x="-440" y="153.23" fill="#ffffff" font-size="15.18" textLength="638" lengthAdjust="spacingAndGlyphs" font-weight="500">block - hotter conductor and heavier load arrive together.</text>
-<text x="-580" y="210.23" fill="#ffffff" font-size="15.18" textLength="616" lengthAdjust="spacingAndGlyphs" font-weight="500">EXTREME TEMPERATURE (NERC TPL-008-1, PUCT 16 TAC 25.55):</text>
-<text x="-580" y="227.23" fill="#ffffff" font-size="15.18" textLength="693" lengthAdjust="spacingAndGlyphs" font-weight="500">weather-related outages are up 67 % since 2000, so planners now</text>
-<text x="-580" y="244.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">build cases that couple a benchmark temperature with load growth and</text>
-<text x="-580" y="261.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">equipment derating. This 20 mi 12.47 kV feeder uses a real aluminium</text>
-<text x="-580" y="278.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">conductor coefficient (4030 ppm/degC): 6.0 ohm at 25 degC, 7.2 ohm</text>
-<text x="-580" y="295.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">at 75 degC. Drag the Tmp slider in the status bar and watch the bus</text>
-<text x="-580" y="312.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">fall; close the switch to add the summer air-conditioning block on</text>
-<text x="-580" y="329.23" fill="#ffffff" font-size="15.18" textLength="671" lengthAdjust="spacingAndGlyphs" font-weight="500">top. PROBE: source and the feeder bus. The two effects arrive</text>
-<text x="-580" y="346.23" fill="#ffffff" font-size="15.18" textLength="319" lengthAdjust="spacingAndGlyphs" font-weight="500">together, which is the point.</text>
+<text x="-623" y="71.23" fill="#ffffff" font-size="15.18" textLength="144.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A hot power line</text>
+<text x="-623" y="94.23" fill="#ffd166" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">R = R25 x (1 + 0.004 x (T - 25))</text>
+<text x="-623" y="117.23" fill="#d0d7e2" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Aluminum gains about 0.4% resistance per degree. On</text>
+<text x="-623" y="132.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">a hot day the line drops more voltage, just when</text>
+<text x="-623" y="147.23" fill="#d0d7e2" font-size="15.18" textLength="414.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the air conditioners ask for the most current.</text>
+<text x="-623" y="170.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: drag the Tmp slider up, then close</text>
+<text x="-623" y="185.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the switch to add the summer load.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
 <circle cx="-140.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-140.000 -120.000 L-165.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-165.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-183" y="-163.77" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<text x="-183" y="-163.77" fill="#00ffff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
 </g>
 </svg>

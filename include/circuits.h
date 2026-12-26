@@ -268,6 +268,7 @@ typedef enum {
        follower for an op-amp, a MOSFET and a Darlington, and none for a plain BJT - which is the
        one every course teaches first. Values are the lesson's table exactly. */
     CIRCUIT_EE_EMITTER_FOLLOWER,
+    CIRCUIT_HEX_COUNTER,
     CIRCUIT_TYPE_COUNT
 } CircuitTemplateType;
 

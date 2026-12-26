@@ -1493,6 +1493,12 @@ void app_handle_events(App *app) {
                                 snprintf(current_value, sizeof(current_value), "%.0f", c->props.led.max_current * 1000);
                             }
                         }
+                        else if (prop_type == PROP_DISPLAY_COMMON || prop_type == PROP_DECODER_CODES || prop_type == PROP_DECODER_OUTPUTS) {
+                            const char *now = app_toggle_digit(c, prop_type);
+                            if (now) ui_set_status(&app->ui, now);
+                            app->input.pending_ui_action = UI_ACTION_NONE;
+                            break;  // Don't start text edit for toggle
+                        }
                         // Generic ideal mode toggle for all components
                         else if (prop_type == PROP_IDEAL) {
                             const char *model_name = app_toggle_model(c);
@@ -1642,6 +1648,13 @@ void app_handle_events(App *app) {
                         }
                         else if (prop_type >= PROP_TUNNEL_IP && prop_type <= PROP_TUNNEL_VF) {
                             snprintf(current_value, sizeof current_value, "%.6g", c->props.diode.tunnel[prop_type - PROP_TUNNEL_IP]);
+                        }
+                        else if (prop_type == PROP_POWER_RATING) {
+                            snprintf(current_value, sizeof current_value, "%.6g",
+                                     c->type == COMP_LAMP ? c->props.lamp.power_rating : component_diode_watts(c));
+                        }
+                        else if (prop_type == PROP_VOLTAGE_RATING) {
+                            snprintf(current_value, sizeof current_value, "%.6g", c->props.lamp.voltage_rating);
                         }
                         // Zener voltage and impedance
                         else if (prop_type == PROP_VZ) {
@@ -1942,9 +1955,7 @@ static void app_sync_time_step_to_scope(App *app) {
 
     double dt = simulation_scope_time_step(app->simulation, time_div);
     simulation_set_time_step(app->simulation, dt);
-    char msg[96];
-    snprintf(msg, sizeof(msg), "Time step matched to scope: dt = %.3g s", dt);
-    ui_set_status(&app->ui, msg);
+    ui_set_status(&app->ui, "Time step matched to the scope");
 }
 
 static void update_scope_analysis(App *app) {
@@ -2406,45 +2417,19 @@ void app_update_window_metrics(App *app) {
 }
 
 /* Frame just the new parts on placement, or the whole drawing on Fit. */
-static void fit_components(App *app, int first, float max_zoom) {
+static void fit_components(App *app, int first) {
     RenderContext *render = app->render;
-    float minx = 1e9f, miny = 1e9f, maxx = -1e9f, maxy = -1e9f;
-    for (int i = first; i < app->circuit->num_components; i++) {
-        Component *c = app->circuit->components[i];
-        /* A label's box the way it is actually drawn: wrapped, at CANVAS_TEXT_PX a character.
-           The old 6 px guess was less than half of it, so the fit framed a template as if its
-           notes were half their width and the right-hand ones ended up under the scope panel. */
-        float w = 60.0f, h = 60.0f;
-        if (c->type == COMP_TEXT) {
-            int fs = c->props.text.font_size; if (fs < 1) fs = 1; if (fs > 3) fs = 3;
-            int st[CANVAS_TEXT_MAX_LINES], ln[CANVAS_TEXT_MAX_LINES];
-            int nl = label_wrap(c->props.text.text, CANVAS_TEXT_WRAP, st, ln, CANVAS_TEXT_MAX_LINES);
-            int widest = 0;
-            for (int q = 0; q < nl; q++) if (ln[q] > widest) widest = ln[q];
-            if (nl <= 0) { nl = 1; widest = (int)strlen(c->props.text.text); }
-            w = (float)widest * CANVAS_TEXT_PX * fs;
-            h = (float)nl * (CANVAS_TEXT_PX * fs + 2);
-        }
-        if (c->type == COMP_VA || c->type == COMP_LOGIC_CELL) { w = 140; h = 20.0f * ((c->num_terminals + 1) / 2) + 60; }
-        float x0 = (c->type == COMP_TEXT) ? c->x : c->x - w / 2;
-        float y0 = (c->type == COMP_TEXT) ? c->y : c->y - h / 2;
-        if (x0 < minx) minx = x0; if (y0 < miny) miny = y0;
-        if (x0 + w > maxx) maxx = x0 + w; if (y0 + h > maxy) maxy = y0 + h;
-    }
-    if (!(maxx > minx && maxy > miny)) return;
-    /* Allow 160 units on each side for value labels like the Facility Rating load's
-       power readout. Keep the same zoom limit as the wheel, even on wide templates. */
-    float bw = maxx - minx + 320.0f, bh = maxy - miny + 100.0f;
-    float z = fminf(render->canvas_rect.w / bw, render->canvas_rect.h / bh);
-    z = CLAMP(z, MIN_ZOOM, max_zoom);
+    float box[4];
+    if (!circuit_drawn_extent(app->circuit, first, box)) return;
+    float z = circuit_fit_zoom(box, (float)render->canvas_rect.w, (float)render->canvas_rect.h);
     render->zoom = z;
-    render->offset_x = render->canvas_rect.w * 0.5f - (minx + maxx) * 0.5f * z;
-    render->offset_y = render->canvas_rect.h * 0.5f - (miny + maxy) * 0.5f * z;
+    render->offset_x = render->canvas_rect.w * 0.5f - (box[0] + box[2]) * 0.5f * z;
+    render->offset_y = render->canvas_rect.h * 0.5f - (box[1] + box[3]) * 0.5f * z;
 }
 
 void app_zoom_to_fit(App *app) {
     if (!app || !app->circuit || app->circuit->num_components == 0) return;
-    fit_components(app, 0, 2.0f);
+    fit_components(app, 0);
     char msg[64]; snprintf(msg, sizeof msg, "Zoom to fit: %.0f %%", app->render->zoom * 100.0f);
     ui_set_status(&app->ui, msg);
 }
@@ -2505,7 +2490,7 @@ bool app_place_template_centered(App *app, CircuitTemplateType type) {
     int first = app->circuit->num_components;
     int count = circuit_place_template(app->circuit, type, wx, wy);
     if (count <= 0) return false;
-    fit_components(app, first, 1.0f);
+    fit_components(app, first);
     app->circuit->modified = true;
     app->circuit->topology_dirty = true;
     /* The scope's whole setup for this template: everything Autoset or a hand on the knobs left
@@ -2572,6 +2557,18 @@ static SDL_Rect shot_clamp(SDL_Rect r, int w, int h) {
  * The pixels come from the window that was just presented, so the file is in whatever style the
  * canvas was drawn in - no second render, and no way for the saved image to disagree with what
  * was on screen when the button was pressed. */
+const char *app_toggle_digit(Component *c, int prop) {
+    bool *flag = prop == PROP_DISPLAY_COMMON && c->type == COMP_7SEG_DISPLAY ? &c->props.seven_seg.common_cathode
+               : prop == PROP_DISPLAY_COMMON && c->type == COMP_14SEG_DISPLAY ? &c->props.display14.common_anode
+               : prop == PROP_DECODER_CODES && c->type == COMP_BCD_DECODER ? &c->props.bcd_decoder.bcd
+               : prop == PROP_DECODER_OUTPUTS && c->type == COMP_BCD_DECODER ? &c->props.bcd_decoder.active_low : NULL;
+    if (!flag) return NULL;
+    *flag = !*flag;
+    if (prop == PROP_DECODER_CODES) return *flag ? "BCD, 0 to 9" : "Hex, 0 to F";
+    if (prop == PROP_DECODER_OUTPUTS) return *flag ? "A low output lights a segment" : "A high output lights a segment";
+    return *flag == (c->type == COMP_7SEG_DISPLAY) ? "Common cathode: COM goes to ground" : "Common anode: COM goes to the supply";
+}
+
 /* Flip a part between its ideal and its real model, and say which one it has now. NULL for a part without two. */
 const char *app_toggle_model(Component *c) {
     const char *model_name = "Real";
@@ -3474,7 +3471,7 @@ static bool open_model(App *app, const char *path) {
     }
     app->circuit->modified = app->circuit->topology_dirty = true;
     app_reset_simulation(app);
-    fit_components(app, 0, 1.0f);
+    fit_components(app, 0);
     snprintf(why, sizeof why, "Placed %s%s. Its settings are in the panel", va_name(va_kept_at(source, 0)), n > 1 ? " and more" : "");
     ui_set_status(&app->ui, why);
     return true;

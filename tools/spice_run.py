@@ -1278,8 +1278,57 @@ def analysis_tests(exe, path):
         text = run(f".param roll=5m\nV1 c 0 DC 5\nI1 0 b DC 1m\nQ1 c b 0 EM_NPN{option}\n", "solve")
         amps = re.search(r"^\s+V1\s+(\S+) A through it", text, re.M)
         check(f"transistor setting in a SPICE file:{option}", amps is not None and low < abs(float(amps[1])) < high)
-    check("transistor size is not left out in silence", "the size 2 of Q1" in
-          run(".param x=1\nV1 c 0 DC 5\nI1 0 b DC 1m\nQ1 c b 0 EM_NPN 2\n", "solve"))
+    for size, says in (("2", 2), ("AREA=2", 2), ("AREA 2", 2), ("AREA=2 M=3", 6), ("AREA=0", 0), ("M=-2", -2)):
+        check(f"transistor size is not left out in silence: {size}", f"the size {says} of Q1" in
+              run(f".param x=1\nV1 c 0 DC 5\nI1 0 b DC 1m\nQ1 c b 0 EM_NPN {size}\n", "solve"))
+    check("no more is what a transistor starts with", "OFF of Q1" in
+          run(".param x=1\nV1 c 0 DC 5\nI1 0 b DC 1m\nQ1 c b 0 EM_NPN OFF\n", "solve"))
+    # What stands before an = is a name, though the file has a parameter or a model that is called so.
+    card = "* t\n.param {}\n.model QM NPN(IS=1f BF=100)\nV1 c 0 DC 5\nI1 0 b DC 10u\nQ1 c b 0 QM{}\n.end\n"
+    check("a parameter with the name of a setting is no size", abs(volts(run(card.format("DTEMP=50", " DTEMP=0"), "solve"), "b") -
+          volts(run(card.format("x=1", ""), "solve"), "b")) < 1e-9)
+    for name in ("BF", "VAF"):
+        text = run(f"* t\n.param x=1\n.model {name} NPN(IS=1f)\nV1 c 0 DC 5\nI1 0 b DC 1u\nQ1 c b 0 NPN_DARLINGTON {name}=50k\n.end\n", "solve")
+        check(f"a model with the name of the setting {name}", volts(text, "b") > 1)
+    # The body or the substrate can have a net of its own before the name of the part. The part stays what it is called.
+    for param in ("", ".param unused=1\n"):
+        for what, line, same_as, says in (
+                ("PMOS with its body on the source", "M1 out 0 vdd vdd PMOS W=10u L=1u", "M1 out 0 vdd PMOS W=10u L=1u", None),
+                ("PMOS with a body net", "M1 out 0 vdd 0 PMOS W=10u L=1u", "M1 out 0 vdd PMOS W=10u L=1u", "body"),
+                ("PMOS_20M with its body on the source", "M1 out 0 vdd vdd PMOS_20M", "M1 out 0 vdd PMOS_20M", None),
+                ("IRF9540N with its body on the source", "M1 out 0 vdd vdd IRF9540N", "M1 out 0 vdd IRF9540N", None),
+                ("PNP with a substrate net", "Q1 out b vdd 0 2N3906\nR2 b 0 100k", "Q1 out b vdd 2N3906\nR2 b 0 100k", None),
+                ("MOSFET of an unknown name", "M1 out vdd 0 NOSUCH", "M1 out vdd 0 NMOS", "NOSUCH"),
+                ("JFET of an unknown name", "J1 vdd 0 out NOSUCH", "", "J1, a JFET with no model")):
+            one, two = (run(f"* t\n{param}V1 vdd 0 DC 5\nR1 out 0 1k\n{x}\n", "solve") for x in (line, same_as))
+            check(f"{what}{', in a SPICE file' if param else ''}",
+                  abs(volts(one, "out") - volts(two, "out")) < 1e-6 and (says or "placed") in one)
+
+    # A setting of 0 is one, and not a setting that is not there. IS goes as T to the power XTI and as exp(-EG/kT).
+    vt, warm = 8.617333262e-5*348.15, 348.15/300.15
+    for xti, eg in ((3, 1.11), (0, 1.11), (-2, 1.11), (3, 0), (2, .69)):
+        grown = 1e-14*math.exp(xti*math.log(warm) + (warm - 1)*eg/vt)
+        want = vt*math.log(1e-3/grown + 1)
+        for what, line in (("diode", f"D1 b 0 DIODE IS=1e-14 XTI={xti} EG={eg} TNOM=27\n"),
+                           ("diode card", f".temp 75\n.model DM D(IS=1e-14 XTI={xti} EG={eg} TNOM=27)\nD1 b 0 DM\n"),
+                           ("transistor", f"Q1 b b 0 GP_NPN IS=1e-14 BF=1e6 XTI={xti} EG={eg} TNOM=27\n"),
+                           ("transistor card", f".temp 75\n.model QM NPN(IS=1e-14 BF=1e6 XTI={xti} EG={eg} TNOM=27)\nQ1 b b 0 QM\n")):
+            check(f"{what} with XTI={xti} and EG={eg} at 75 C",
+                  abs(volts(run(f"* t\nI1 0 b DC 1m\n{line}", "temp", "75"), "b") - want) < 2e-5)
+    hot = [volts(run(f"V1 c 0 DC 5\nI1 0 b DC 100n\nQ1 c b 0 NPN_DARLINGTON XTI={xti}\n", "temp", "75"), "b") for xti in (3, 0, -2)]
+    for k, less in ((1, 3), (2, 5)):          # each of the two transistors by VT times the exponent times ln(T/T0)
+        check(f"Darlington with XTI lower by {less}", abs((hot[k] - hot[0])/(2*vt*less*math.log(348.15/298.15)) - 1) < .03)
+    # MJE=0 is a junction whose capacitance is the same at every voltage: V/R into C, for 0.1 V in 1 us at 1 uA.
+    # A ramp of 0.1 V in 1 us pushes 1 uA through 10 pF, which is 0.1 V across 100 kohm.
+    # The base inside a Darlington floats and amplifies that current, so there 0 has to do what 1e-6 does.
+    def ramped(part, mjc):
+        y = sweep(f"V1 s 0 PWL(0 0 40u 4)\nR1 s c 100k\nQ1 c 0 0 {part} CJC=10p {mjc} CJE=0 TF=0 TR=0\n", 4e-5, 100)
+        return [a - b for t, a, b in zip(y["time"], y["s"], y["c"]) if t > 1e-5] if y else []
+    drop = ramped("GP_NPN", "MJC=0")
+    check("GP_NPN MJC=0", drop and max(abs(d - .1) for d in drop) < .002)
+    none, little, usual = (ramped("NPN_DARLINGTON", s) for s in ("MJC=0", "MJC=1e-6", "MJC=.33"))
+    check("NPN_DARLINGTON MJC=0", none and len(none) == len(little) == len(usual) and
+          100*max(abs(a - b) for a, b in zip(none, little)) < max(abs(a - b) for a, b in zip(none, usual)))
 
     # A unijunction transistor lets a capacitor charge to ETA of its supply and a diode drop, and empties it. From
     # 0.6 V of a valley that is RC ln(1/(1 - ETA)) to a few percent, whatever the step.
@@ -1321,13 +1370,19 @@ def analysis_tests(exe, path):
         for count in (100, 200, 400) if hz == 1e3 else (250,):
             got, top = rate(more, hz, count)
             check(f"PLL{more} at {hz:g} Hz, {count}", abs(got/follows - 1) < .005 and abs(top - high) < .01)
+    # Its lock output is high while it follows and not while it cannot.
+    for hz, locked in ((1e3, True), (4e3, False)):
+        y = sweep(f"V1 in 0 PULSE(0 5 0 1u 1u {.5/hz} {1/hz})\nX1 in out out lock PLL FMAX=2k\n", .12, 250)
+        late = [v for t, v in zip(y["time"], y["lock"]) if t > .1] if y else [math.nan]
+        check(f"PLL lock at {hz:g} Hz", (sum(v > 2.5 for v in late) > .9*len(late)) == locked)
 
     # A real op-amp's settings, each where it is the only thing that matters
     def follower(more, source="V1 p 0 DC 0", rest=""):
         return volts(run(f"{source}\nX1 p out out REAL_OPAMP{more}\n{rest}R9 out 0 1MEG\n", "solve"), "out")
     for sign in (1, -1):
         check(f"REAL_OPAMP VOS={5*sign}m", abs(follower(f" VOS={5*sign}m") - 5e-3*sign) < 1e-6)
-    check("REAL_OPAMP IBIAS", abs(abs(follower(" IBIAS=100n", "R1 p 0 1MEG")) - .1) < 1e-3)
+    for sign in (1, -1):                              # into the inputs, so that a resistor to ground drops below it
+        check(f"REAL_OPAMP IBIAS={100*sign}n", abs(follower(f" IBIAS={100*sign}n", "R1 p 0 1MEG") + .1*sign) < 1e-3)
     check("REAL_OPAMP GAIN", abs(follower(" GAIN=1k CMRR=300", "V1 p 0 DC 1") - 1000/1001) < 1e-5)
     check("REAL_OPAMP CMRR", abs(abs(follower(" CMRR=60 GAIN=1G", "V1 p 0 DC 5") - 5) - 5e-3) < 1e-4)
     check("REAL_OPAMP ROUT", abs(follower(" ROUT=1k GAIN=1", "V1 p 0 DC 4", "R2 out 0 1k\n") - 4/3) < 1e-2)
@@ -1338,9 +1393,22 @@ def analysis_tests(exe, path):
     check("REAL_OPAMP RIN", abs(volts(text, "p") - .5) < 1e-3)
     unity = ("V1 in 0 AC 1\nX1 in out out REAL_OPAMP GBW=2MEG\n")
     check("REAL_OPAMP GBW", abs(abs(ac(run(unity, "ac", "2e6"))) - 1/math.sqrt(2)) < .01)
-    y = sweep("V1 in 0 PULSE(-5 5 1u 1n 1n 50u 100u)\nX1 in out out REAL_OPAMP GBW=100MEG SR=3\nR1 out 0 10k\n", 6e-6, 100)
-    slope = between(y, "out", 2e-6, 4e-6) if y else [0, 0]
-    check("REAL_OPAMP SR", abs((slope[-1] - slope[0])/2/3 - 1) < .02)
+
+    # A stage of gain G settles with a time constant of G/(2 pi GBW), whatever the step. The coarsest here is
+    # 2.5 time constants of a follower.
+    for gain in (1, 2, 10):
+        tau = gain / (2*math.pi*10e6)
+        rest = "R2 o fb 1m\n" if gain == 1 else f"R1 fb 0 1k\nR2 o fb {gain-1}k\n"
+        for stop in (5e-6, 20e-6, 80e-6):
+            y = sweep(f"V1 in 0 PULSE(0 {.04/gain} 200n 1p 1p 200u 400u)\n"
+                      f"X1 in fb o REAL_OPAMP VOS=0 IBIAS=0 CMRR=300 GBW=10MEG SR=100 ROUT=0\n{rest}", stop, 50, "trace-steps")
+            gap = max(abs(v/.04 - (1 - math.exp(-max(0, t-200e-9)/tau))) for t, v in zip(y["time"], y["o"])) if y else math.nan
+            check(f"op-amp of gain {gain} settles as its bandwidth says, {stop*1e6:g} us run", gap < .006)
+    for count in (50, 100, 250):
+        for name in ("SR=3", "CCOMP=10p ISLEW=30u"):
+            y = sweep(f"V1 in 0 PULSE(-5 5 1u 1n 1n 50u 100u)\nX1 in out out REAL_OPAMP {name}\nR1 out 0 10k\n", 6e-6, count)
+            slope = [(t, v) for t, v in zip(y["time"], y["out"]) if 2e-6 < t <= 3.5e-6] if y else [(0, 0), (1, 0)]
+            check(f"REAL_OPAMP {name}, {count}", abs((slope[-1][1] - slope[0][1])/(slope[-1][0] - slope[0][0])/3e6 - 1) < .02)
 
     # A gate pulse from 100 us to 200 us through R2. The gate drops VGT at
     # IGT, so 200 ohms gives about 21 mA and 600 ohms about 7 mA.
@@ -1550,9 +1618,12 @@ def analysis_tests(exe, path):
     y = sweep("Vh h 0 DC 5\nVl l 0 DC 0\nVx x 0 DC 3.1\nX1 h l l ma MUX\nX2 h l h mb MUX\n"
               "X3 h h da db DEMUX\nX4 h h sa ca HALF_ADDER\nX5 h h h sb cb FULL_ADDER\nX6 h l h sc cc FULL_ADDER\n"
               "X7 h ta h TRISTATE\nX8 h tb l TRISTATE\nR8 tb 0 1k\nX9 x h a0 a1 ADC\nX10 l h dac h DAC\n"
-              "X11 h l l h s0 s1 s2 s3 s4 s5 s6 BCD_DECODER\nX12 h l z zn D_FLIPFLOP VDD=3.3\n", 1e-6, 50)
+              "X11 h l l h s0 s1 s2 s3 s4 s5 s6 BCD_DECODER\nX12 h l z zn D_FLIPFLOP VDD=3.3\n"
+              "X13 h l l h p0 p1 p2 p3 p4 p5 p6 BCD_DECODER HIGH=1\nX14 l h l h x0 x1 x2 x3 x4 x5 x6 BCD_DECODER HEX=1\n"
+              "X15 l h l h y0 y1 y2 y3 y4 y5 y6 BCD_DECODER\n", 1e-6, 50)
     want = {"ma": 5, "mb": 0, "da": 0, "db": 5, "sa": 0, "ca": 5, "sb": 5, "cb": 5, "sc": 0, "cc": 5, "ta": 5, "tb": 0,
-            "a0": 0, "a1": 5, "dac": 2.5, "s3": 0, "s4": 5, "z": 0, "zn": 3.3}
+            "a0": 0, "a1": 5, "dac": 2.5, "s3": 0, "s4": 5, "z": 0, "zn": 3.3,
+            "p3": 5, "p4": 0, "x0": 0, "x3": 5, "y0": 5, "y3": 0}      # 9, and 10 as an A and as the 74LS247 draws it
     check("selectors, adders and converters", y is not None and
           all(abs(v - want[node]) < 1e-6 for node in want for v in y[node]))
     # Charge stored inside a device, against the same circuit worked out here. w = 2 pi 100k.
@@ -2494,16 +2565,32 @@ R3 b 0 2k
     check("what cannot be converted is named", lost[0] == 3 and "NOWHERE" in lost[2] and kept[0] == 0 and "D1" in kept[1] and "R1 a 0 1000" in kept[1])
     code, new, said = convert(parts + "$\n-----\n(\nConnections:\n")
     check("marks beside the subcircuits of a library", code == 0 and not said.count("Left out") and ".subckt THREE" in new)
-    def imported(source):
+    # A line with two ends of its own, and one of SPICE's with four nets of which two are called as numbers are
+    code, new, said = convert("* t\n.param a=1\nR1 a 0 50\nR2 b 0 50\nT1 a b 50 5n IC=2\n.end\n")
+    check("a line's starting voltage is named when it is left out", code == 3 and "T1 a 0 b 0 Z0=50 TD=5e-09" in new and "IC of T1" in said)
+    code, new, said = convert("* t\n.param a=1\nV1 1 0 5\nT1 1 0 2 0 IC=1,0,0,0 Z0=50 TD=5n\nR1 2 0 50\n.end\n")
+    check("a line whose IC comes first", "T1 1 0 2 0 Z0=50 TD=5e-09" in new and "IC of T1" in said)
+    code, new, said = convert("* t\n.param a=1\nV1 1 0 5\nR1 1 0 50\nX1 1 0 2 REAL_OPAMP 100k 0.05 ROUT=5\n.end\n")
+    check("a part of this program is named by its name", "subcircuit REAL_OPAMP," in said and "X1 1 0 2 REAL_OPAMP" in new)
+    def imported(source, use="V1 a 0 1\nR1 a 0 1k\n"):
         file = path.with_name("import.lib")
         file.write_text(source, encoding="utf8")
-        path.write_text("V1 a 0 1\nR1 a 0 1k\n", encoding="utf8")
+        path.write_text(use, encoding="utf8")
         p = subprocess.run([str(Path(exe).resolve()), "--import-spice", str(file), "--netlist-solve", str(path)], cwd=path.parent,
                            capture_output=True, text=True, timeout=HANGS)
         file.unlink()
         return p.stdout + p.stderr
     one, two = imported(parts + "$\n---\n"), imported(parts + "A1 in out weird\nV1 in 0 1\n")
     check("import says what it does not take", "in My Circuits" in one and "beside" not in one and "2 lines beside the blocks" in two)
+    # What the file or the user calls by the name of a part of this program is the file's or the user's.
+    for name in ("REAL_OPAMP", "LM741", "UJT", "SCR", "XOR_GATE", "ANALOG_SWITCH"):
+        half = f".subckt {name} p m o\nR1 p o 1k\nR2 o 0 1k\nR3 m 0 1k\n.ends\n"
+        use = f"V1 p 0 10\nX1 p 0 o {name}\n"
+        for what, text in (("user's own", imported(half, use)), ("user's own beside a .param", imported(half, "* t\n.param x=1\n" + use)),
+                           ("file's own", run("* t\n" + half + use + ".end\n", "solve"))):
+            check(f"the {what} {name}", abs(volts(text, "o") - 5) < 1e-6)
+    check("a block with other pins leaves the part alone",
+          abs(volts(imported(".subckt REAL_OPAMP p m o vcc vee\nR1 p o 1k\nR2 o 0 1k\n.ends\n", "V1 p 0 1\nX1 p o o REAL_OPAMP\n"), "o") - 1) < 1e-3)
     code, new, said = convert(parts + "A1 in out weird\nZ1 in out 0 mesfet\n")
     check("lines beside the subcircuits of a library", code == 3 and "A1" in said and "Z1" in said and ".subckt THREE" in new)
     swept = "* w\n.param rval=1k V2=7\nV1 in 0 DC 5 SIN(0 1 1k 0 0 0 5)\nV2 b 0 2\nR1 in b {rval}\n%s\n.end\n"
@@ -2585,6 +2672,9 @@ def cli_test(exe):
         ("UJT without a base", "X1 e 0 UJT\n", False),
         ("UJT ratio above one", "X1 e 0 0 UJT ETA=1.2\n", False),
         ("OTA with its supplies crossed", "X1 p 0 0 0 OTA VCC=-20\n", False),
+        ("delay line with too much on it", "T1 a b 50 5n FOO=1\n", False),
+        ("delay line of no impedance", "T1 a b inf 5n\n", False),
+        ("resistor of no value", "R1 a 0 nan\n", False),
         ("PLL that runs backwards", "X1 p o o l PLL FMIN=20k\n", False),
         ("Darlington with a base resistor", "Q1 c 0 0 NPN_DARLINGTON RB=10\n", False),
         ("DIAC with a gate rating", "X1 a 0 DIAC VGT=1\n", False),

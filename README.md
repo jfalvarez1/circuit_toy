@@ -1,6 +1,6 @@
 # Circuit Playground
 
-A free circuit simulator for Windows. Draw a schematic, put probes on it and watch the signals on a live oscilloscope. It comes with 211 ready-made circuits, from an RC filter to a Tesla coil.
+A free circuit simulator for Windows. Draw a schematic, put probes on it and watch the signals on a live oscilloscope. It comes with 212 ready-made circuits, from an RC filter to a Tesla coil.
 
 **[Download for Windows](https://github.com/jfalvarez1/circuit_toy/releases/latest/download/circuit-playground-windows.zip)** · unzip and run `circuit-playground.exe`. There is no installer. The app [updates itself](docs/EDITOR_AND_SCOPE.md#files-and-updates) when a new release comes out.
 
@@ -56,7 +56,7 @@ They need a build from `main`, which is newer than the v3.35.0 download. Some ot
 
 | Key | Action |
 |---|---|
-| Ctrl+K | Search for a part or circuit |
+| Ctrl+K | Find a part by type or part number and place it |
 | W, P, S | Wire, probe and select tools |
 | R, C, L, D, V, G | Place a resistor, capacitor, inductor, diode, DC source or ground |
 | Ctrl+R | Rotate |
@@ -99,7 +99,7 @@ Windows x64 is the main platform and the one CI tests. Linux and macOS build fro
 | User guide | The full manual. It comes with the download: open `guide.html` in a browser |
 | [Editor and scope](docs/EDITOR_AND_SCOPE.md) | Tools, shortcuts, measurements, Bode plots, subcircuits |
 | [Circuits](docs/CIRCUITS.md) | Every built-in circuit, with notes on the power, interview and battery sets |
-| [Schematics](docs/SCHEMATICS.md) | All 211 circuits as vector drawings |
+| [Schematics](docs/SCHEMATICS.md) | All 212 circuits as vector drawings |
 | [Device models](docs/DEVICE_MODELS.md) | What each part simulates, data sheet sources and known limits |
 | [Netlists](docs/NETLISTS.md) | SPICE syntax, Verilog-A, file conversion, solver options and command-line traces |
 | [EE Review circuits](docs/EE_DIRECT.md) | Running the [EE Review](https://github.com/jfalvarez1/EE_Review) course circuits |

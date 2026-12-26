@@ -1,6 +1,6 @@
 # Built-in circuits
 
-There are 211 circuits in the **Circuits** tab, grouped by topic. Type in the filter box to find one. Each loads running, with probes on its input and output and a note that gives the theory, the main equation and what to look for on the **PROBE:** line. [Schematics](SCHEMATICS.md) has a drawing of every one.
+There are 212 circuits in the **Circuits** tab, grouped by topic. Type in the filter box to find one. Each loads running, with probes on its input and output and a note that gives the main equation, why the circuit works and one thing to try. [Schematics](SCHEMATICS.md) has a drawing of every one.
 
 **The list:** [all circuits by group](#all-circuits)
 
@@ -94,7 +94,7 @@ The name in code style is the short name on the button. It also works with `--te
 - **Current Source** (`Isrc`) - BJT constant current source
 - **Single-Tuned Amplifier** (`Tuned`) - CE stage with an LC tank load: gain peaks at f0 = 100 kHz
 - **Common Base** (`CB`) - Non-inverting, low input resistance, gain g_m R_C
-- **Darlington Follower** (`Darl`) - beta^2 input resistance: a 100k source still drives 100 ohm
+- **Darlington Follower** (`Darl`) - Input resistance grows by beta^2: a 100k source still drives 100 ohm
 - **MOSFET Transfer Curves** (`IdVgs`) - One gate ramp, three devices: Vth and kn compared
 - **MOSFET Output Curves** (`IdVds`) - Drain sweep at three gate voltages: triode to saturation
 - **MOSFET Tuned Amplifier** (`MTund`) - Common-source stage with the same 100 kHz LC tank
@@ -102,13 +102,13 @@ The name in code style is the short name on the button. It also works with `--te
 - **Cascode (MOSFET)** (`Casc`) - CS under CG: high gain, almost no Miller effect
 - **MOSFET Differential Pair** (`MDiff`) - Tail resistor sets the current, gates steer it
 - **MOSFET Current Mirror** (`MMirr`) - Diode-connected reference copied by a matched device
-- **Cascode Current Mirror** (`Cascode`) - The same 200 uA reference with and without a cascode: +0.18 % of error against -0.04 %
-- **Emitter Follower** (`EmFol`) - Gain 0.98, not 1, because of r_e
+- **Cascode Current Mirror** (`Cascode`) - Same 200 uA reference twice: +0.18 % of mirror error against -0.04 %
+- **Emitter Follower** (`EmFol`) - Gain 0.98, not 1: the r_e a follower cannot get rid of
 
 ### Oscillators
 
 - **Wien Oscillator** (`Wien`) - Wien bridge sine wave oscillator
-- **Phase Shift Osc** (`PhOsc`) - RC phase shift oscillator (keep noise on)
+- **Phase Shift Osc** (`PhOsc`) - RC phase shift oscillator, 6.5 kHz
 - **Relaxation Osc** (`RelOsc`) - Op-amp Schmitt + RC relaxation oscillator
 - **Bistable (Schmitt)** (`Schmit`) - Inverting op-amp bistable: +/-7.5 V thresholds, hysteresis loop
 - **Triangle/Square Gen** (`TriSq`) - Bistable + integrator: 5 kHz triangle and square
@@ -134,7 +134,7 @@ The name in code style is the short name on the button. It also works with `--te
 - **7805 Regulator** (`7805`) - 7805 fixed 5V regulator with filtering
 - **LM317 Adj Reg** (`317`) - LM317 adjustable regulator with voltage set
 - **TL431 Reference** (`431`) - TL431 precision shunt reference
-- **Neg Clamper** (`Clmp`) - Negative clamper (DC restorer)
+- **Pos Clamper** (`Clmp`) - Positive clamper (DC restorer)
 - **Zener Clipper** (`ZClip`) - Back-to-back zeners limit the swing
 - **Voltage Doubler** (`Dblr`) - Villard/Greinacher diode-capacitor doubler
 - **HW Rect + Cap** (`HW+C`) - Half-wave rectifier with smoothing capacitor
@@ -146,10 +146,11 @@ The name in code style is the short name on the button. It also works with `--te
 - **CMOS Inverter (VTC)** (`CMOSi`) - Sweep the gates and read the transfer characteristic
 - **CMOS NAND (transistor level)** (`CMOSn`) - PMOS in parallel, NMOS in series
 - **Transmission Gate** (`TGate`) - Complementary pair vs a lone NMOS pass transistor
-- **7-Segment Segment Test** (`7Seg`) - Every segment on its own switch: open one and it goes out
-- **BCD Counter to 7-Segment** (`Count`) - Clock, decade counter, decoder, digit: ten counts light every segment
-- **Blink (programmable block)** (`Blink`) - Arduino-style code driving an LED
-- **Digital Clock (HH:MM:SS)** (`Clock`) - Six digits carry-chained, an AND gate resetting the hours at 24
+- **7-Segment Segment Test** (`7Seg`) - Every segment on its own switch
+- **BCD Counter to 7-Segment** (`Count`) - Clock, decade counter, decoder, digit
+- **Blink (programmable block)** (`Blink`) - Arduino-style code driving an LED, solved with the circuit
+- **Digital Clock (HH:MM:SS)** (`Clock`) - Six digits, carry chained, reset at 24
+- **Hex and BCD Displays** (`Hex`) - Counting 0 to F on three kinds of digit
 
 ### Power systems (Texas / ERCOT numbers)
 
@@ -202,7 +203,7 @@ The name in code style is the short name on the button. It also works with `--te
 - **GPIO Input + Debounce** (`Btn`) - Pull-up, button to ground, RC debounce, inverter
 - **Low-side Switch + Flyback** (`LoSw`) - NMOS sinks a relay coil; flyback diode clamps the spike
 - **High-side PMOS Switch** (`HiSw`) - 3.3 V logic -> NPN -> PMOS gate: load switched from the 12 V rail
-- **Wireless Link (TX/RX)** (`Wless`) - What the antenna pair does: a channel shared, 2 V in and 1 V across a matched load
+- **Wireless Link (TX/RX)** (`Wless`) - Antenna pair on a shared channel, 50 ohm both ends
 - **SPI Lines** (`SPI`) - SCLK 10 MHz / MOSI 5 MHz, 33 ohm series termination, 200 pF cable
 - **UART 5 V <-> 3.3 V** (`UART`) - Divider one way, direct the other way (TTL V_IH = 2 V)
 - **RS-485 Differential Link** (`RS485`) - A/B antiphase, 120 ohm both ends, common-mode noise rejected
@@ -212,7 +213,7 @@ The name in code style is the short name on the button. It also works with `--te
 
 - **240/120 V Service** (`Split`) - Centre-tapped pole transformer, unbalanced legs, neutral
 - **120 V Branch Circuits** (`Branch`) - #14 vs #10, 100 ft, 12 A: the NEC 3 % voltage drop
-- **AC Compressor Start** (`ACstart`) - LRA 104 A on a weak service: a 10 % flicker dip
+- **AC Compressor Start** (`ACstart`) - LRA 104 A on a weak service: a 7 % flicker dip
 - **Rooftop Solar Backfeed** (`Solar`) - 7.6 kW export raises the PCC (IEEE 1547 / C84.1)
 - **480Y/277 V Service** (`480Y`) - 3-phase 30 hp motor plus 277 V lighting
 - **208Y/120 V Panel** (`208Y`) - Unbalanced 20/12/6 A and the shared neutral (NEC 220.61)
@@ -233,7 +234,7 @@ The name in code style is the short name on the button. It also works with `--te
 
 ### Hardware engineering
 
-- **Buck Converter** (`Buck`) - Vout = D Vin: 12 V to 6 V at 100 kHz
+- **Buck Converter** (`Buck`) - 12 V input at 100 kHz, 6 V ideal and about 5.44 V simulated
 - **Boost Converter** (`Boost`) - Vout = Vin/(1-D): 5 V to 10 V
 - **Buck-Boost Converter** (`BuckB`) - Inverted output, above or below the input
 - **Cuk Converter** (`Cuk`) - Capacitive transfer: both currents continuous
@@ -241,10 +242,10 @@ The name in code style is the short name on the button. It also works with `--te
 - **Power Delivery Network** (`PDN`) - Bulk, ceramic and plane inductance against a load step
 - **Input vs Output Capacitance** (`Ccomp`) - Same cap, two places, very different result
 - **Impedance Matching** (`Zmatch`) - 5 / 50 / 500 ohm on a 50 ohm source
-- **Signal Reflections** (`Refl`) - Artificial 50 ohm line, terminated or not
-- **Transmission Line (real delay)** (`TLdly`) - One 5 ns cable with three terminations
+- **Signal Reflections** (`Refl`) - 50 ohm, 400 ns line, terminated or not
+- **Transmission Line (real delay)** (`TLdly`) - One 5 ns cable, three terminations, actual propagation
 - **Loop Stability & Phase Margin** (`Loop`) - The same stage with and without compensation
-- **CCM vs DCM** (`CCMDCM`) - The same buck twice, 6 ohm and 30 ohm: D x Vin holds only while conduction is continuous
+- **CCM vs DCM** (`CCMDCM`) - Same duty, two loads: continuous and discontinuous
 
 ### Ideal vs real models
 
@@ -347,7 +348,7 @@ and exceptions are in [RESEARCH_ERCOT_STANDARDS.md](RESEARCH_ERCOT_STANDARDS.md)
 | | |
 |---|---|
 | ![240/120 V service](../screenshots/auto/res_service.png) The centre-tapped pole transformer: L1 and L2 180 degrees apart | ![AC compressor start](../screenshots/auto/ac_start.png) Locked-rotor current sags the panel 7 % - motor-start flicker |
-| ![CREZ wind collector](../screenshots/auto/wind_collector.png) 34.5 kV strings into a 345 kV POI, and the collector voltage rise | ![Power factor correction](../screenshots/auto/pfc.png) A shunt in the supply return: 123 A falls to 95 A when the bank closes |
+| ![CREZ wind collector](../screenshots/auto/wind_collector.png) 34.5 kV strings into a 345 kV POI, and the collector voltage rise | ![Power factor correction](../screenshots/auto/pfc.png) A shunt in the supply return: 120 A falls to 95 A when the bank closes |
 
 `template_smoke --std-test` measures 19 steady-state buses and reports each against its band (ERCOT
 Planning Guide 4 / NERC TPL-001-5.1 P0 at 0.95-1.05 pu, ANSI C84.1 Range A at 114-126 V, NEC 210.19(A)
@@ -355,7 +356,7 @@ at 3 % on a branch).
 
 ## IC inputs and outputs
 
-Twelve circuits show what a GPIO pin is made of and how it connects to the outside. Each one probes the main signals, and its note says what to change to break it.
+Thirteen circuits show what a GPIO pin is made of and how it connects to the outside. Each one probes the main signals, and its note says what to change to break it.
 
 | | |
 |---|---|
@@ -379,7 +380,7 @@ The circuit is fine, and the reading is wrong because of how it was taken.
 - **Ground Lead Ringing** (`GndLd`) - a 6 inch clip is 150 nH and rings at 119 MHz against the
   probe tip; a half-inch spring tip is 15 nH and does not
 - **Scope Input: 1 M vs 50 ohm** (`InpZ`) - a generator marked 1 V is 1 V *into 50 ohms*. Leave
-  the scope on 1 M and the cable end is open: you read 2.2 V and blame the generator
+  the scope on 1 M and the cable end is open: you read 2 V and blame the generator
 - **AC Coupling: 200 mV on 12 V** (`ACcpl`) - the ripple you cannot see at 5 V/div, and the
   0.1 uF into 1 M that lets you turn the gain up
 - **Current Sense: High vs Low Side** (`Isense`) - burden voltage, ground lift, common mode,
@@ -393,7 +394,7 @@ The circuit is fine, and the reading is wrong because of how it was taken.
   Schottky catching the current, so the gate, switch node, inductor and output each have their
   own waveform to explain
 - **LDO vs Switcher** (`LDOsw`) - 12 V to 5 V at 1 A both ways, with an ammeter in each input:
-  1 A in and 7 W of heat, against about 440 mA
+  about 980 mA and 7 W of heat, against about 420 mA
 - **Bootstrap High-Side Drive** (`Boot`) - C_boot rides the switch node to 23 V so an N-channel
   gate can sit above the rail, and the second copy holds the node high until the cap drains and
   the high side turns itself off. This is why a bootstrapped buck has a maximum duty cycle
@@ -401,7 +402,7 @@ The circuit is fine, and the reading is wrong because of how it was taken.
 ### I/O and signal integrity
 
 - **Termination: none / series / parallel** (`Term`) - one driver, one 50 ohm line, three
-  endings. Unterminated the far end doubles to 4.75 V; series 33 ohm gives a clean 3.36 V and
+  endings. Unterminated the far end doubles to 4.4 V; series 33 ohm gives a clean 3.3 V and
   absorbs what comes back; parallel 50 ohm is cleanest and costs the receiver a third of its
   amplitude forever
 - **Pull-up Sizing** (`PullUp`) - 10k / 4.7k / 1k against 400 pF: 8.8 us at 330 uA, 4.1 us at
@@ -424,8 +425,8 @@ The circuit is fine, and the reading is wrong because of how it was taken.
 - **BJT or MOSFET as a Switch** (`SwSel`) - V_CE(sat) against I x R_DS(on), and what each
   costs: continuous base current, or gate charge per edge. R_DS(on) is 3.4 ohm at V_GS = 5 V,
   not the data sheet's 1.2 at 10 V
-- **Hot-Plug Inrush** (`Inrush`) - 1000 uF meeting 12 V through a closing connector: 240 A for
-  50 us, or 2.5 A through a 4.7 ohm limiter
+- **Hot-Plug Inrush** (`Inrush`) - 1000 uF meeting 12 V through a closing connector: 200 A that
+  falls with a 60 us time constant, or 2.5 A through a 4.7 ohm limiter
 
 ## Battery instruments and loads
 
@@ -464,7 +465,7 @@ The stages of a battery tester: the load that discharges a cell, the two stages 
 - **Lead-Acid: Bulk, Absorption, Float** (`3Stage`) - the three stages of a lead-acid charger
 
 **My Circuits** also has **BMI**, the discharge stage as first drawn, with its feedback reversed.
-It latches. Compare it with the corrected version, which uses the same parts.
+It latches. Compare it with **E-Load: Constant Current Sink**, which has the same parts and the feedback the right way round.
 
 ## Sensors and data conversion
 

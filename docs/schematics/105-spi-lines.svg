@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-604 -207 800 679" width="1600" height="1358">
-<rect x="-604" y="-207" width="800" height="679" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-584 -181 610 601" width="1220" height="1202">
+<rect x="-584" y="-181" width="610" height="601" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -20.000 L-500.000 0.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 180.000 L-500.000 200.000" stroke="#00d9ff" opacity="1"/>
@@ -7,20 +7,6 @@
 <path d="M-360.000 -100.000 L-300.000 -100.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 100.000 L-440.000 100.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-360.000 100.000 L-300.000 100.000" stroke="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="0.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-440.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-360.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-300.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-300.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="180.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="200.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-440.000" cy="100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-360.000" cy="100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-300.000" cy="100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-300.000" cy="180.000" r="4.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-60.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -78.000 L-500.000 -100.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -42.000 L-500.000 -20.000" stroke="#ffffff" opacity="1"/>
@@ -31,6 +17,7 @@
 <path d="M-495.000 -55.000 L-490.000 -55.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-500.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-20.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-560" y="-54.77" fill="#a0b4c8" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">3.3V</text>
 <path d="M-500.000 0.000 L-500.000 20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-515.000 20.000 L-485.000 20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-510.000 26.000 L-490.000 26.000" stroke="#ffffff" opacity="1"/>
@@ -45,14 +32,14 @@
 <path d="M-372.000 -100.000 L-360.000 -100.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-440.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-360.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-436" y="-76.77" fill="#a0b4c8" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">33</text>
+<text x="-436" y="-76.77" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">33</text>
 <path d="M-300.000 -100.000 L-300.000 -66.000" stroke="#ffffff" opacity="1"/>
 <path d="M-286.000 -66.000 L-314.000 -66.000" stroke="#ffffff" opacity="1"/>
 <path d="M-286.000 -54.000 L-314.000 -54.000" stroke="#ffffff" opacity="1"/>
 <path d="M-300.000 -54.000 L-300.000 -20.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-300.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-300.000" cy="-20.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-281" y="-54.77" fill="#a0b4c8" font-size="15.18" textLength="55" lengthAdjust="spacingAndGlyphs" font-weight="500">200pF</text>
+<text x="-281" y="-54.77" fill="#a0b4c8" font-size="15.18" textLength="45.0" lengthAdjust="spacingAndGlyphs" font-weight="500">200pF</text>
 <path d="M-300.000 -20.000 L-300.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-315.000 0.000 L-285.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-310.000 6.000 L-290.000 6.000" stroke="#ffffff" opacity="1"/>
@@ -68,6 +55,7 @@
 <path d="M-495.000 145.000 L-490.000 145.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-500.000" cy="100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="180.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-560" y="145.23" fill="#a0b4c8" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">3.3V</text>
 <path d="M-500.000 200.000 L-500.000 220.000" stroke="#ffffff" opacity="1"/>
 <path d="M-515.000 220.000 L-485.000 220.000" stroke="#ffffff" opacity="1"/>
 <path d="M-510.000 226.000 L-490.000 226.000" stroke="#ffffff" opacity="1"/>
@@ -82,45 +70,40 @@
 <path d="M-372.000 100.000 L-360.000 100.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-440.000" cy="100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-360.000" cy="100.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-436" y="123.23" fill="#a0b4c8" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">33</text>
+<text x="-436" y="123.23" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">33</text>
 <path d="M-300.000 100.000 L-300.000 134.000" stroke="#ffffff" opacity="1"/>
 <path d="M-286.000 134.000 L-314.000 134.000" stroke="#ffffff" opacity="1"/>
 <path d="M-286.000 146.000 L-314.000 146.000" stroke="#ffffff" opacity="1"/>
 <path d="M-300.000 146.000 L-300.000 180.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-300.000" cy="100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-300.000" cy="180.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-281" y="145.23" fill="#a0b4c8" font-size="15.18" textLength="55" lengthAdjust="spacingAndGlyphs" font-weight="500">200pF</text>
+<text x="-281" y="145.23" fill="#a0b4c8" font-size="15.18" textLength="45.0" lengthAdjust="spacingAndGlyphs" font-weight="500">200pF</text>
 <path d="M-300.000 180.000 L-300.000 200.000" stroke="#ffffff" opacity="1"/>
 <path d="M-315.000 200.000 L-285.000 200.000" stroke="#ffffff" opacity="1"/>
 <path d="M-310.000 206.000 L-290.000 206.000" stroke="#ffffff" opacity="1"/>
 <path d="M-305.000 212.000 L-295.000 212.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-300.000" cy="180.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-540" y="-169.77" fill="#ffffff" font-size="15.18" textLength="594" lengthAdjust="spacingAndGlyphs" font-weight="500">SPI: SCLK 10 MHz / MOSI 5 MHz push-pull, 33 ohm series</text>
-<text x="-540" y="-156.77" fill="#ffffff" font-size="15.18" textLength="616" lengthAdjust="spacingAndGlyphs" font-weight="500">termination, 200 pF cable -&gt; tau 6.6 ns rounds the edges</text>
-<text x="-540" y="270.23" fill="#ffffff" font-size="15.18" textLength="462" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: 1 nF (long cable) and the clock never</text>
-<text x="-540" y="283.23" fill="#ffffff" font-size="15.18" textLength="528" lengthAdjust="spacingAndGlyphs" font-weight="500">reaches 3.3 V; 0 ohm and a real trace would ring</text>
-<text x="-580" y="340.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">SPI: push-pull drivers, SCLK 10 MHz and MOSI 5 MHz (a 1010 pattern),</text>
-<text x="-580" y="357.23" fill="#ffffff" font-size="15.18" textLength="682" lengthAdjust="spacingAndGlyphs" font-weight="500">each through a 33 ohm series termination into 200 pF of ribbon</text>
-<text x="-580" y="374.23" fill="#ffffff" font-size="15.18" textLength="704" lengthAdjust="spacingAndGlyphs" font-weight="500">cable. tau = 6.6 ns rounds every edge; at 10 MHz the clock still</text>
-<text x="-580" y="391.23" fill="#ffffff" font-size="15.18" textLength="704" lengthAdjust="spacingAndGlyphs" font-weight="500">reaches the rails, at 50 MHz it would not - that is why long SPI</text>
-<text x="-580" y="408.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">cables fail and why the series resistor sits at the driver (it damps</text>
-<text x="-580" y="425.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">the reflection a real cable adds). PROBE: SCLK source, SCLK at the</text>
-<text x="-580" y="442.23" fill="#ffffff" font-size="15.18" textLength="660" lengthAdjust="spacingAndGlyphs" font-weight="500">load, MOSI source and MOSI at the load (extras). Stack view.</text>
+<text x="-560" y="291.23" fill="#ffffff" font-size="15.18" textLength="81.0" lengthAdjust="spacingAndGlyphs" font-weight="500">SPI lines</text>
+<text x="-560" y="314.23" fill="#ffd166" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">edge time constant = R x Ccable = 6.6 ns</text>
+<text x="-560" y="337.23" fill="#d0d7e2" font-size="15.18" textLength="486.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Push-pull outputs drive the clock and the data. The 33</text>
+<text x="-560" y="352.23" fill="#d0d7e2" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">ohm resistor at the driver absorbs reflections, but</text>
+<text x="-560" y="367.23" fill="#d0d7e2" font-size="15.18" textLength="486.0" lengthAdjust="spacingAndGlyphs" font-weight="500">with the cable's capacitance it also rounds the edges.</text>
+<text x="-560" y="390.23" fill="#d0d7e2" font-size="15.18" textLength="558.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: set the cable to 1 nF. The clock no longer reaches 3.3 V.</text>
 <circle cx="-500.000" cy="-100.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -100.000 L-525.000 -135.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-135.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-543" y="-143.77" fill="#ffff00" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<text x="-543" y="-143.77" fill="#ffff00" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
 <circle cx="-300.000" cy="-100.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-300.000 -100.000 L-325.000 -135.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-325.000" cy="-135.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-343" y="-143.77" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<text x="-343" y="-143.77" fill="#00ffff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
 <circle cx="-500.000" cy="100.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 100.000 L-525.000 65.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="65.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-543" y="56.23" fill="#ff00ff" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">MOSI</text>
+<text x="-543" y="56.23" fill="#ff00ff" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">MOSI</text>
 <circle cx="-300.000" cy="100.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-300.000 100.000 L-325.000 65.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-325.000" cy="65.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-343" y="56.23" fill="#00ff00" font-size="15.18" textLength="66" lengthAdjust="spacingAndGlyphs" font-weight="500">MOSIRX</text>
+<text x="-343" y="56.23" fill="#00ff00" font-size="15.18" textLength="54.0" lengthAdjust="spacingAndGlyphs" font-weight="500">MOSIRX</text>
 </g>
 </svg>

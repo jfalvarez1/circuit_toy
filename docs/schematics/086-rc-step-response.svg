@@ -1,16 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-614 -207 870 429" width="1740" height="858">
-<rect x="-614" y="-207" width="870" height="429" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-638 -201 450 431" width="900" height="862">
+<rect x="-638" y="-201" width="450" height="431" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-480.000 -120.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-400.000 -120.000 L-280.000 -120.000" stroke="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-480.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-400.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-280.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-280.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-80.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -98.000 L-500.000 -120.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -62.000 L-500.000 -40.000" stroke="#ffffff" opacity="1"/>
@@ -23,7 +16,7 @@
 <path d="M-490.000 -86.000 L-490.000 -74.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-500.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-590" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="66" lengthAdjust="spacingAndGlyphs" font-weight="500">2.50 V</text>
+<text x="-614" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="90.0" lengthAdjust="spacingAndGlyphs" font-weight="500">2.5V 100Hz</text>
 <path d="M-500.000 -20.000 L-500.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-515.000 0.000 L-485.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-510.000 6.000 L-490.000 6.000" stroke="#ffffff" opacity="1"/>
@@ -38,35 +31,34 @@
 <path d="M-412.000 -120.000 L-400.000 -120.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-480.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-400.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-476" y="-96.77" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">10k</text>
+<text x="-476" y="-96.77" fill="#a0b4c8" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">10k</text>
 <path d="M-280.000 -120.000 L-280.000 -86.000" stroke="#ffffff" opacity="1"/>
 <path d="M-266.000 -86.000 L-294.000 -86.000" stroke="#ffffff" opacity="1"/>
 <path d="M-266.000 -74.000 L-294.000 -74.000" stroke="#ffffff" opacity="1"/>
 <path d="M-280.000 -74.000 L-280.000 -40.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-280.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-280.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-261" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="55" lengthAdjust="spacingAndGlyphs" font-weight="500">100nF</text>
+<text x="-261" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="45.0" lengthAdjust="spacingAndGlyphs" font-weight="500">100nF</text>
 <path d="M-280.000 -40.000 L-280.000 -20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-295.000 -20.000 L-265.000 -20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-290.000 -14.000 L-270.000 -14.000" stroke="#ffffff" opacity="1"/>
 <path d="M-285.000 -8.000 L-275.000 -8.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-280.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-480" y="-169.77" fill="#ffffff" font-size="15.18" textLength="451" lengthAdjust="spacingAndGlyphs" font-weight="500">RC step: tau = RC = 1 ms; V_C(tau) = 63 %</text>
-<text x="-480" y="-156.77" fill="#ffffff" font-size="15.18" textLength="429" lengthAdjust="spacingAndGlyphs" font-weight="500">of 5 V = 3.16 V; 10-90 % rise = 2.2 tau</text>
-<text x="-520" y="90.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">RC STEP RESPONSE (A&amp;L 10.1): V_C = 5 (1 - e^(-t/tau)), tau = RC = 1</text>
-<text x="-520" y="107.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">ms. At t = tau the capacitor has 63 % (3.16 V); at 2.2 tau it passed</text>
-<text x="-520" y="124.23" fill="#ffffff" font-size="15.18" textLength="715" lengthAdjust="spacingAndGlyphs" font-weight="500">90 %; after 5 tau it is settled. Discharge is the mirror. Use the</text>
-<text x="-520" y="141.23" fill="#ffffff" font-size="15.18" textLength="715" lengthAdjust="spacingAndGlyphs" font-weight="500">cursors: put A on the edge and B where V_C = 3.16 V - the readout</text>
-<text x="-520" y="158.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">says 1.00 ms. Double R or C and tau doubles; the 100 Hz square (5 ms</text>
-<text x="-520" y="175.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">half period = 5 tau) just settles. PROBE: square input and capacitor</text>
-<text x="-520" y="192.23" fill="#ffffff" font-size="15.18" textLength="77" lengthAdjust="spacingAndGlyphs" font-weight="500">(auto).</text>
+<text x="-614" y="71.23" fill="#ffffff" font-size="15.18" textLength="144.0" lengthAdjust="spacingAndGlyphs" font-weight="500">RC step response</text>
+<text x="-614" y="94.23" fill="#ffd166" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Vc = 5 V x (1 - e^(-t / RC)), with RC = 1 ms</text>
+<text x="-614" y="117.23" fill="#d0d7e2" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The capacitor charges fast at first, when</text>
+<text x="-614" y="132.23" fill="#d0d7e2" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the voltage across R is large, and slower</text>
+<text x="-614" y="147.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">as it fills. After one RC it has 63% of</text>
+<text x="-614" y="162.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the step, and after five it has settled.</text>
+<text x="-614" y="185.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: double R and measure the new</text>
+<text x="-614" y="200.23" fill="#d0d7e2" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">time to 63% with the cursors.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
 <circle cx="-280.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-280.000 -120.000 L-305.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-305.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-351" y="-139.77" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<text x="-323" y="-163.77" fill="#00ffff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
 </g>
 </svg>

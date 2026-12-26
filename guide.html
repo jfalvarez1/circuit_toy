@@ -1341,13 +1341,17 @@
                 </div>
                 <div class="component-card">
                     <h4>7-Segment Display</h4>
-                    <p>Seven LED segments arranged to display digits 0-9 and some letters. Available in common-cathode or common-anode configurations.</p>
-                    <div class="shortcut">Properties: Vf, common_cathode</div>
+                    <p>Seven LED segments arranged to display digits 0-9 and some letters. Each segment is an LED with a pin of its own, and all share COM. Letters need the 14-segment display.</p>
+                    <div class="shortcut">Properties: Common (cathode or anode)</div>
+                </div>
+                <div class="component-card">
+                    <h4>Hex and BCD Displays</h4>
+                    <p>Digits with the decoder built in. Wire four bits to A, B, C and D. Hex shows 0 to F. BCD shows 0 to 9 and stays dark above.</p>
                 </div>
                 <div class="component-card">
                     <h4>BCD to 7-Segment Decoder</h4>
-                    <p>Converts 4-bit binary coded decimal input to 7-segment display output. Like the 7447 IC with active-low outputs.</p>
-                    <div class="shortcut">Properties: active_low, blanking</div>
+                    <p>Turns four bits into the seven segments of a digit. Set <em>Lit by</em> to match the display: a high output for a common cathode, a low one for a common anode.</p>
+                    <div class="shortcut">Properties: Codes (BCD or hex), Lit by (high or low output)</div>
                 </div>
             </div>
 

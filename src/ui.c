@@ -23,7 +23,6 @@ static PropertyField *ui_prop_slot(UIState *ui);
 /* Last, because it redefines the two SDL colour calls everything draws through. */
 #include "style.h"
 
-static void ui_volt_readout(char *out, size_t n, double v);   // defined with the scope layout helpers
 static void scope_button_list(UIState *ui, Button *out[SCOPE_BTN_N]);
 void ui_update_layout(UIState *ui);
 
@@ -405,7 +404,7 @@ void ui_init(UIState *ui) {
     ADD_COMP(COMP_SHIFT8, "SPI 8");
     ADD_COMP(COMP_MUX_2TO1, "Mux");
     ADD_COMP(COMP_DECODER, "Decod");
-    ADD_COMP(COMP_BCD_DECODER, "BCD");
+    ADD_COMP(COMP_BCD_DECODER, "7Dec");
 
     // === MIXED SIGNAL SECTION (index 79) ===
     NEW_SECTION(PCAT_MIXED);
@@ -425,6 +424,9 @@ void ui_init(UIState *ui) {
     // === DISPLAY/OUTPUT SECTION (index 88) ===
     NEW_SECTION(PCAT_DISPLAY);
     ADD_COMP(COMP_7SEG_DISPLAY, "7Seg");
+    ADD_COMP(COMP_14SEG_DISPLAY, "14Seg");
+    ADD_COMP(COMP_HEX_DISPLAY, "Hex");
+    ADD_COMP(COMP_BCD_DISPLAY, "BCD");
     ADD_COMP(COMP_LED_ARRAY, "LEDBar");
     ADD_COMP(COMP_LED_MATRIX, "8x8");
     ADD_COMP(COMP_DC_MOTOR, "Motor");
@@ -702,6 +704,8 @@ static void draw_button(SDL_Renderer *r, Button *btn) {
     // Background - synthwave colors
     if (btn->pressed) {
         SDL_SetRenderDrawColor(r, SYNTH_PINK, 0xff);
+    } else if (btn->toggled) {
+        SDL_SetRenderDrawColor(r, SYNTH_ON, 0xff);
     } else if (btn->hovered && btn->enabled) {
         SDL_SetRenderDrawColor(r, SYNTH_BG_LIGHT, 0xff);
     } else {
@@ -717,6 +721,10 @@ static void draw_button(SDL_Renderer *r, Button *btn) {
         SDL_SetRenderDrawColor(r, SYNTH_TEXT_DARK, 0xff);
     }
     SDL_RenderDrawRect(r, &rect);
+    if (btn->toggled) {     /* the same underline as the tab that is open */
+        SDL_Rect under = {rect.x + 1, rect.y + rect.h - 3, rect.w - 2, 2};
+        SDL_RenderFillRect(r, &under);
+    }
 
     // Label text (centered)
     if (btn->label) {
@@ -730,6 +738,21 @@ static void draw_button(SDL_Renderer *r, Button *btn) {
         }
         ui_draw_text(r, btn->label, text_x, text_y);
     }
+}
+
+/* A slider with a handle, so that it reads as one at the bottom of its range too */
+static void draw_slider(SDL_Renderer *r, const Rect *s, double fraction, Uint8 red, Uint8 green, Uint8 blue) {
+    int fill = (int)(s->w * CLAMP(fraction, 0, 1));
+    SDL_Rect box = {s->x, s->y, s->w, s->h}, full = {s->x, s->y, fill, s->h};
+    SDL_Rect handle = {s->x + CLAMP(fill - 2, 0, s->w - 4), s->y, 4, s->h};
+    SDL_SetRenderDrawColor(r, SYNTH_BG_DARK, 0xff);
+    SDL_RenderFillRect(r, &box);
+    SDL_SetRenderDrawColor(r, red, green, blue, 0x80);
+    SDL_RenderDrawRect(r, &box);
+    SDL_SetRenderDrawColor(r, red, green, blue, 0xff);
+    SDL_RenderFillRect(r, &full);
+    SDL_SetRenderDrawColor(r, SYNTH_TEXT, 0xff);
+    SDL_RenderFillRect(r, &handle);
 }
 
 static void draw_palette_item(SDL_Renderer *r, PaletteItem *item) {
@@ -872,9 +895,9 @@ void ui_render_toolbar(UIState *ui, SDL_Renderer *renderer) {
     // which is what the taskbar shows; this is for when the window is already in front of you.
     SDL_SetRenderDrawColor(renderer, SYNTH_PINK, 0xff);
     bool compact = ui->btn_run.bounds.y < 10;
-    ui_draw_text(renderer, "Circuit Playground", 10, compact ? 33 : 15);
+    ui_draw_text(renderer, "Circuit Playground", 10, compact ? 34 : 15);
     SDL_SetRenderDrawColor(renderer, SYNTH_TEXT_DIM, 0xff);
-    ui_draw_text(renderer, "v" APP_VERSION, compact ? 162 : 10, compact ? 33 : 28);
+    ui_draw_text(renderer, "v" APP_VERSION, compact ? 162 : 10, compact ? 34 : 28);
 
     // Buttons
     draw_button(renderer, &ui->btn_run);
@@ -908,22 +931,10 @@ void ui_render_toolbar(UIState *ui, SDL_Renderer *renderer) {
         ui_draw_text(renderer, "Speed:", ui->speed_slider.x, ui->speed_slider.y + 6);
     }
 
-    // Speed slider background
+    // Logarithmic: 1x to 100x
     int slider_x = ui->speed_slider.x + ui->speed_label_w;
-    SDL_SetRenderDrawColor(renderer, SYNTH_BG_DARK, 0xff);
-    SDL_Rect slider_bg = {slider_x, ui->speed_slider.y, ui->speed_slider.w, ui->speed_slider.h};
-    SDL_RenderFillRect(renderer, &slider_bg);
-    SDL_SetRenderDrawColor(renderer, SYNTH_CYAN, 0x80);
-    SDL_RenderDrawRect(renderer, &slider_bg);
-
-    // Speed slider fill (logarithmic scale: 1x to 100x)
-    // Map speed_value (1-100) to slider position
-    float log_pos = (log10f(ui->speed_value) / 2.0f);  // log10(100) = 2
-    int fill_w = (int)(ui->speed_slider.w * log_pos);
-    fill_w = CLAMP(fill_w, 0, ui->speed_slider.w);
-    SDL_SetRenderDrawColor(renderer, SYNTH_CYAN, 0xff);
-    SDL_Rect slider_fill = {slider_x, ui->speed_slider.y, fill_w, ui->speed_slider.h};
-    SDL_RenderFillRect(renderer, &slider_fill);
+    Rect slider = {slider_x, ui->speed_slider.y, ui->speed_slider.w, ui->speed_slider.h};
+    draw_slider(renderer, &slider, log10(ui->speed_value) / 2, SYNTH_CYAN);
 
     // Speed value text
     char speed_text[16];
@@ -1008,7 +1019,7 @@ static bool palette_filter_match(const UIState *ui, const char *label, const cha
    take it from here, so a taller header cannot drift away from where the clicks land. */
 static void draw_palette_header(SDL_Renderer *renderer, int screen_y, const char *label,
                                 bool collapsed, bool accent, int indent) {
-    SDL_Rect bar = { 2 + indent, screen_y, PALETTE_WIDTH - 14 - indent, PAL_HEADER_H - 3 };
+    SDL_Rect bar = { WINDOW_TRIM + 1 + indent, screen_y, PALETTE_WIDTH - 15 - indent, PAL_HEADER_H - 3 };
     SDL_SetRenderDrawColor(renderer, collapsed ? 0x1c : 0x2e, collapsed ? 0x10 : 0x16,
                                      collapsed ? 0x32 : 0x50, 0xff);
     SDL_RenderFillRect(renderer, &bar);
@@ -1033,7 +1044,7 @@ static void draw_palette_header(SDL_Renderer *renderer, int screen_y, const char
        characters at 8 px each - two hundred and seventy pixels in a hundred and thirty pixel
        panel - and it used to run straight out over the canvas. Anything that does not fit is
        cut and marked with a pair of dots so it reads as shortened rather than as a typo. */
-    int text_x = bar.x + 16;
+    int text_x = bar.x + 15;
     int room = (bar.x + bar.w - 2 - text_x) / 8;
     if (room < 4) room = 4;
     if ((int)strlen(label) <= room) {
@@ -1047,6 +1058,12 @@ static void draw_palette_header(SDL_Renderer *renderer, int screen_y, const char
     }
 }
 
+/* Folding a group, filtering or changing tabs shortens the list under its scroll position */
+static void palette_keep_in_range(UIState *ui) {
+    int end = MAX(0, ui->palette_content_height - ui->palette_visible_height);
+    ui->palette_scroll_offset = CLAMP(ui->palette_scroll_offset, 0, end);
+}
+
 static void draw_palette_tabs(UIState *ui, SDL_Renderer *renderer) {
     /* Two buttons, not two words. They are the first thing anyone touches and they were 18 px
        of text with the label centred on the wrong glyph width, so the whole strip read as a
@@ -1054,7 +1071,7 @@ static void draw_palette_tabs(UIState *ui, SDL_Renderer *renderer) {
     const char *names[LTAB_COUNT] = { "Parts", "Circuits" };
     int tab_w = (PALETTE_WIDTH - 14) / LTAB_COUNT;
     for (int t = 0; t < LTAB_COUNT; t++) {
-        SDL_Rect r = { 2 + t * (tab_w + 2), TOOLBAR_HEIGHT + 3, tab_w, 25 };
+        SDL_Rect r = { WINDOW_TRIM + 2 + t * (tab_w + 2), TOOLBAR_HEIGHT + 3, tab_w, 25 };
         bool active = (ui->left_tab == t);
         SDL_SetRenderDrawColor(renderer, active ? 0x4a : 0x18, active ? 0x22 : 0x0e,
                                          active ? 0x70 : 0x28, 0xff);
@@ -1074,7 +1091,7 @@ static void draw_palette_tabs(UIState *ui, SDL_Renderer *renderer) {
         ui_draw_text(renderer, names[t], tx, r.y + (r.h - 8) / 2);
     }
     // filter box
-    SDL_Rect box = { 4, TOOLBAR_HEIGHT + 31, PALETTE_WIDTH - 18, 19 };
+    SDL_Rect box = { WINDOW_TRIM + 2, TOOLBAR_HEIGHT + 31, PALETTE_WIDTH - 21, 19 };
     SDL_SetRenderDrawColor(renderer, 0x0c, 0x08, 0x18, 0xff);
     SDL_RenderFillRect(renderer, &box);
     if (ui->palette_filter_active) SDL_SetRenderDrawColor(renderer, SYNTH_CYAN, 0xff);
@@ -1091,6 +1108,19 @@ static void draw_palette_tabs(UIState *ui, SDL_Renderer *renderer) {
         SDL_SetRenderDrawColor(renderer, SYNTH_TEXT_DIM, 0xff);
         ui_draw_text(renderer, ui->palette_filter_active ? "type to filter" : "filter...", box.x + 4, box.y + 4);
     }
+}
+
+/* While something is typed in the filter box, a group with a match stands open and the others are not there. */
+static bool palette_folded(const UIState *ui, bool folded) {
+    return folded && !ui->palette_filter[0];
+}
+static bool part_item_match(const UIState *ui, const PaletteItem *item) {
+    return palette_filter_match(ui, item->label, item->is_tool ? NULL : component_get_info(item->comp_type)->name,
+                                item->is_tool ? NULL : component_search_keywords(item->comp_type));
+}
+static bool circuit_item_match(const UIState *ui, const CircuitPaletteItem *item) {
+    const CircuitTemplateInfo *info = circuit_template_get_info((CircuitTemplateType)item->circuit_type);
+    return palette_filter_match(ui, item->label, info ? info->name : NULL, info ? info->description : NULL);
 }
 
 void ui_render_palette(UIState *ui, SDL_Renderer *renderer) {
@@ -1119,7 +1149,14 @@ void ui_render_palette(UIState *ui, SDL_Renderer *renderer) {
     for (int s = 0; s < num_sections && ui->left_tab == LTAB_PARTS; s++) {
         PaletteCategoryID cat_id = (PaletteCategoryID)s;
         PaletteCategory *cat = &ui->categories[cat_id];
-        bool collapsed = cat->collapsed;
+        bool collapsed = palette_folded(ui, cat->collapsed), found = !ui->palette_filter[0];
+        for (int i = 0; i < ui->num_palette_items && !found; i++)
+            found = ui->palette_items[i].category == cat_id && part_item_match(ui, &ui->palette_items[i]);
+        if (!found) {
+            for (int i = 0; i < ui->num_palette_items; i++)
+                if (ui->palette_items[i].category == cat_id) ui->palette_items[i].bounds.w = 0;
+            continue;
+        }
 
         // Store header y position for click detection (in content coords)
         cat->header_y = draw_y;
@@ -1138,7 +1175,7 @@ void ui_render_palette(UIState *ui, SDL_Renderer *renderer) {
             for (int i = 0; i < ui->num_palette_items; i++) {
                 PaletteItem *item = &ui->palette_items[i];
                 if (item->category != cat_id) continue;
-                if (!palette_filter_match(ui, item->label, item->is_tool ? NULL : component_get_info(item->comp_type)->name, item->is_tool ? NULL : component_search_keywords(item->comp_type))) {
+                if (!part_item_match(ui, item)) {
                     item->bounds.w = 0;   // filtered out: unreachable by hit-test
                     continue;
                 }
@@ -1189,11 +1226,12 @@ void ui_render_palette(UIState *ui, SDL_Renderer *renderer) {
         draw_y += PAL_HEADER_H;
         content_height += PAL_HEADER_H;
 
-        if (!circuits_cat->collapsed) {
+        if (!palette_folded(ui, circuits_cat->collapsed)) {
             int col = 0, cur_group = -1;
             for (int g = 0; g < 16; g++) ui->circuit_group_header_y[g] = 0;
             for (int i = 0; i < ui->num_circuit_items; i++) {
                 CircuitPaletteItem *item = &ui->circuit_items[i];
+                if (!circuit_item_match(ui, item)) { item->bounds.w = 0; item->bounds.h = 0; continue; }
 
                 if (item->group != cur_group) {
                     // group sub-header (click to collapse the group)
@@ -1205,15 +1243,11 @@ void ui_render_palette(UIState *ui, SDL_Renderer *renderer) {
                         /* the same pressable bar as every other section, indented one step so it
                            still reads as living inside Circuits */
                         draw_palette_header(renderer, hy, circuit_template_group_name((TemplateGroup)cur_group),
-                                            ui->circuit_group_collapsed[cur_group], false, 6);
+                                            palette_folded(ui, ui->circuit_group_collapsed[cur_group]), false, 6);
                     }
                     draw_y += PAL_HEADER_H; content_height += PAL_HEADER_H;
                 }
-                if (ui->circuit_group_collapsed[cur_group]) { item->bounds.w = 0; item->bounds.h = 0; continue; }
-                {
-                    const CircuitTemplateInfo *tinfo = circuit_template_get_info((CircuitTemplateType)item->circuit_type);
-                    if (!palette_filter_match(ui, item->label, tinfo ? tinfo->name : NULL, tinfo ? tinfo->description : NULL)) { item->bounds.w = 0; item->bounds.h = 0; continue; }
-                }
+                if (palette_folded(ui, ui->circuit_group_collapsed[cur_group])) { item->bounds.w = 0; item->bounds.h = 0; continue; }
 
                 item->bounds.x = 10 + col * 70;
                 item->bounds.y = draw_y;
@@ -1248,21 +1282,29 @@ void ui_render_palette(UIState *ui, SDL_Renderer *renderer) {
     // Update subcircuit items from g_subcircuit_library (shared with ui_update_layout)
     ui_sync_subcircuit_items(ui);
 
-    if (ui->left_tab == LTAB_CIRCUITS && ui->num_subcircuit_items > 0) {
+    int own = 0;
+    const bool own_folded = palette_folded(ui, subcircuits_cat->collapsed);
+    for (int i = 0; i < ui->num_subcircuit_items; i++) {
+        const bool match = palette_filter_match(ui, ui->subcircuit_items[i].label, NULL, NULL);
+        ui->subcircuit_items[i].bounds.w = match && !own_folded ? 60 : 0;
+        own += match;
+    }
+    if (ui->left_tab == LTAB_CIRCUITS && own > 0) {
         subcircuits_cat->header_y = draw_y;
 
         int header_screen_y = draw_y - scroll_offset;
         if (header_screen_y >= TOOLBAR_HEIGHT - 14 && header_screen_y < ui->window_height - STATUSBAR_HEIGHT) {
             // Draw collapse indicator
-            draw_palette_header(renderer, header_screen_y, "My Circuits", subcircuits_cat->collapsed, true, 0);
+            draw_palette_header(renderer, header_screen_y, "My Circuits", own_folded, true, 0);
         }
         draw_y += PAL_HEADER_H;
         content_height += PAL_HEADER_H;
 
-        if (!subcircuits_cat->collapsed) {
+        if (!own_folded) {
             int col = 0;
             for (int i = 0; i < ui->num_subcircuit_items; i++) {
                 SubcircuitPaletteItem *item = &ui->subcircuit_items[i];
+                if (item->bounds.w <= 0) continue;
 
                 item->bounds.x = 10 + col * 70;
                 item->bounds.y = draw_y;
@@ -1331,7 +1373,7 @@ void ui_render_palette(UIState *ui, SDL_Renderer *renderer) {
                 content_height += pal_h + 5;
             }
         }
-    } else {
+    } else if (!ui->palette_filter[0]) {
         // Show hint when no subcircuits
         subcircuits_cat->header_y = draw_y;
         int header_screen_y = draw_y - scroll_offset;
@@ -1349,6 +1391,7 @@ void ui_render_palette(UIState *ui, SDL_Renderer *renderer) {
 
     // Update content height for scrollbar
     ui->palette_content_height = content_height + 10;
+    palette_keep_in_range(ui);
 
     // Reset clipping
     SDL_RenderSetClipRect(renderer, NULL);
@@ -1385,6 +1428,8 @@ void ui_render_palette(UIState *ui, SDL_Renderer *renderer) {
 }
 
 // Helper to draw an editable property field
+int ui_labels_cut;      /* settings labels longer than their column, for --layout-test */
+
 static void draw_property_field(SDL_Renderer *renderer, int x, int y, int w,
                                 const char *label, const char *value,
                                 bool is_editing, const char *edit_buffer, int cursor_pos) {
@@ -1393,9 +1438,12 @@ static void draw_property_field(SDL_Renderer *renderer, int x, int y, int w,
     if (!edit_buffer) edit_buffer = "";
     if (!label) label = "";
 
-    // Label - synthwave text
+    // Label - synthwave text. It has 88 px: eleven characters, or twelve a little smaller
+    int letters = (int)strlen(label);
+    if (letters > 12) ui_labels_cut++;
     SDL_SetRenderDrawColor(renderer, SYNTH_TEXT, 0xff);
-    ui_draw_text(renderer, label, x, y + 2);
+    if (letters < 12) ui_draw_text(renderer, label, x, y + 2);
+    else render_text_at(renderer, label, x, y + 2, 7, (Color){SYNTH_TEXT, 0xff});
 
     // Value box
     int value_x = x + 90;
@@ -1454,7 +1502,7 @@ static int draw_sweep_config(SDL_Renderer *renderer, UIState *ui, int x, int pro
     if (sweep->enabled) {
         SDL_SetRenderDrawColor(renderer, SYNTH_GREEN, 0xff);
     } else {
-        SDL_SetRenderDrawColor(renderer, SYNTH_TEXT_DARK, 0xff);
+        SDL_SetRenderDrawColor(renderer, SYNTH_CYAN, 0xff);
     }
     ui_draw_text(renderer, sweep->enabled ? "[ON]" : "[OFF]", x + 100, prop_y + 2);
     (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, 40, 14};
@@ -2674,7 +2722,7 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                 {
                     bool ed = input && input->editing_property && input->editing_prop_type == PROP_BATT_CAPACITY;
                     snprintf(buf, sizeof(buf), "%.0f", selected->props.battery.capacity_mah);
-                    draw_property_field(renderer, x + 10, prop_y, prop_w, "Capacity mAh:", buf, ed, edit_buf, cursor);
+                    draw_property_field(renderer, x + 10, prop_y, prop_w, "Cap. mAh:", buf, ed, edit_buf, cursor);
                     (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
                     (*ui_prop_slot(ui)).prop_type = PROP_BATT_CAPACITY;
                     ui->num_properties++;
@@ -2751,7 +2799,7 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                 {
                     bool ed = input && input->editing_property && input->editing_prop_type == PROP_MOTOR_KV;
                     snprintf(buf, sizeof(buf), "%.4g", selected->props.dc_motor.kv);
-                    draw_property_field(renderer, x + 10, prop_y, prop_w, "Kv (V.s/rad):", buf, ed, edit_buf, cursor);
+                    draw_property_field(renderer, x + 10, prop_y, prop_w, "Kv V.s/rad:", buf, ed, edit_buf, cursor);
                     (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
                     (*ui_prop_slot(ui)).prop_type = PROP_MOTOR_KV;
                     ui->num_properties++;
@@ -3384,14 +3432,14 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                 if (selected->type == COMP_PHOTODIODE) {
                     bool edit = input && input->editing_property && input->editing_prop_type == PROP_LIGHT_CURRENT;
                     format_engineering(selected->props.diode.light, "A", buf, sizeof buf);
-                    draw_property_field(renderer, x + 10, prop_y, prop_w, "Full light", buf, edit, edit_buf, cursor);
+                    draw_property_field(renderer, x + 10, prop_y, prop_w, "Full light:", buf, edit, edit_buf, cursor);
                     (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
                     (*ui_prop_slot(ui)).prop_type = PROP_LIGHT_CURRENT;
                     ui->num_properties++;
                     prop_y += 18;
                     SDL_SetRenderDrawColor(renderer, SYNTH_CYAN, 0xff);
                     format_engineering(component_light_current(selected), "A", buf, sizeof buf);
-                    ui_draw_text(renderer, "Now", x + 10, prop_y + 2);
+                    ui_draw_text(renderer, "Now:", x + 10, prop_y + 2);
                     ui_draw_text(renderer, buf, x + 100, prop_y + 2);
                     prop_y += 18;
                 }
@@ -3417,6 +3465,16 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                     (*ui_prop_slot(ui)).prop_type = PROP_BV;
                     ui->num_properties++;
                     prop_y += 18;
+
+                    if (selected->type == COMP_DIODE) {
+                        bool ed = input && input->editing_property && input->editing_prop_type == PROP_POWER_RATING;
+                        format_engineering(component_diode_watts(selected), "W", buf, sizeof(buf));
+                        draw_property_field(renderer, x + 10, prop_y, prop_w, "Max heat:", buf, ed, edit_buf, cursor);
+                        (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
+                        (*ui_prop_slot(ui)).prop_type = PROP_POWER_RATING;
+                        ui->num_properties++;
+                        prop_y += 18;
+                    }
 
                     /* The junction capacitance. It was a default value nothing read until its
                        stamp was written on 2026-08-30, and it still could not be set. */
@@ -3755,9 +3813,9 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                 (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
                 (*ui_prop_slot(ui)).prop_type = PROP_OPAMP_VMIN;
                 ui->num_properties++;
-                prop_y += 18;
 
                 if (!selected->props.opamp.ideal) {
+                    prop_y += 18;
                     // GBW (editable)
                     bool edit_gbw = input && input->editing_property && input->editing_prop_type == PROP_OPAMP_GBW;
                     format_engineering(selected->props.opamp.gbw, "Hz", buf, sizeof(buf));
@@ -3874,6 +3932,25 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                 break;
             }
 
+            case COMP_7SEG_DISPLAY: case COMP_14SEG_DISPLAY: case COMP_BCD_DECODER: {
+                bool decoder = selected->type == COMP_BCD_DECODER;
+                for (int row = 0; row < (decoder ? 2 : 1); row++) {
+                    bool on = !decoder ? selected->type == COMP_7SEG_DISPLAY ? selected->props.seven_seg.common_cathode
+                                                                             : !selected->props.display14.common_anode
+                            : row ? selected->props.bcd_decoder.active_low : selected->props.bcd_decoder.bcd;
+                    SDL_SetRenderDrawColor(renderer, 0xff, 0xff, 0xff, 0xff);
+                    ui_draw_text(renderer, !decoder ? "Common:" : row ? "Lit by:" : "Codes:", x + 10, prop_y + 2);
+                    SDL_SetRenderDrawColor(renderer, 0x00, 0xd9, 0xff, 0xff);
+                    ui_draw_text(renderer, !decoder ? on ? "[Cathode]" : "[Anode]" : row ? on ? "[Low output]" : "[High output]"
+                                                    : on ? "[BCD 0-9]" : "[Hex 0-F]", x + 100, prop_y + 2);
+                    (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
+                    (*ui_prop_slot(ui)).prop_type = !decoder ? PROP_DISPLAY_COMMON : row ? PROP_DECODER_OUTPUTS : PROP_DECODER_CODES;
+                    ui->num_properties++;
+                    prop_y += 18;
+                }
+                break;
+            }
+
             case COMP_LED_ARRAY: {
                 // LED Array color selector
                 const char *color_names[] = {"IR", "Red", "Orange", "Yellow", "Green", "Emerald", "Blue", "White", "UV"};
@@ -3908,8 +3985,8 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                     double limit = simulation_bjt_limit(selected);
                     char power[20];
                     format_engineering(watts, "W", power, sizeof power);
-                    if (limit < 0) snprintf(buf, sizeof buf, "Power %s   Package unrated", power);
-                    else snprintf(buf, sizeof buf, "Power %s   Limit %.3g W", power, limit);
+                    if (limit < 0) snprintf(buf, sizeof buf, "Power: %s   Package unrated", power);
+                    else snprintf(buf, sizeof buf, "Power: %s   Limit: %.3g W", power, limit);
                     if (limit >= 0 && watts > limit) SDL_SetRenderDrawColor(renderer, SYNTH_ORANGE, 0xff);
                     else SDL_SetRenderDrawColor(renderer, 0x00, 0xd9, 0xff, 0xff);
                     prop_y = preview_lines(renderer, buf, x + 10, prop_y, prop_w - 8);
@@ -4296,7 +4373,7 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                 for (int i = 0; i < 2; i++) {
                     bool edit = input && input->editing_property && input->editing_prop_type == fields[i];
                     snprintf(buf, sizeof buf, "%.4g", selected->props.va.many);
-                    draw_property_field(renderer, x + 10, prop_y, prop_w, i ? "In parallel" : "Settings", i ? buf : text, edit, edit_buf, cursor);
+                    draw_property_field(renderer, x + 10, prop_y, prop_w, i ? "In parallel:" : "Settings:", i ? buf : text, edit, edit_buf, cursor);
                     (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
                     (*ui_prop_slot(ui)).prop_type = fields[i];
                     ui->num_properties++;
@@ -4333,7 +4410,7 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                 const char *own = def ? spice_block_params(def) : "";
                 if (!def || (!def->settings[0] && !own[0])) break;      /* nothing in it can be set */
                 bool edit = input && input->editing_property && input->editing_prop_type == PROP_BLOCK_SETTINGS;
-                draw_property_field(renderer, x + 10, prop_y, prop_w, "Settings", def->settings, edit, edit_buf, cursor);
+                draw_property_field(renderer, x + 10, prop_y, prop_w, "Settings:", def->settings, edit, edit_buf, cursor);
                 (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
                 (*ui_prop_slot(ui)).prop_type = PROP_BLOCK_SETTINGS;
                 ui->num_properties++;
@@ -4531,7 +4608,7 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
         if (selected->type == COMP_PLL) {
             SDL_SetRenderDrawColor(renderer, SYNTH_CYAN, 0xff);
             format_engineering(component_pll_frequency(selected), "Hz", buf, sizeof buf);
-            ui_draw_text(renderer, "Now at", x + 10, prop_y + 2);
+            ui_draw_text(renderer, "Now at:", x + 10, prop_y + 2);
             ui_draw_text(renderer, buf, x + 100, prop_y + 2);
             prop_y += 18;
         }
@@ -4596,13 +4673,13 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
 
     // Draw scrollbar if content exceeds visible area
     if (ui->properties_content_height > ui->properties_visible_height) {
-        int scrollbar_x = ui->window_width - 8;
+        int scrollbar_x = ui->window_width - WINDOW_TRIM - 5;
         int scrollbar_track_y = y + 2;
         int scrollbar_track_h = panel_height - 4;
 
         // Draw track (darker background) - synthwave dark
         SDL_SetRenderDrawColor(renderer, SYNTH_BG_DARK, 0xff);
-        SDL_Rect track = {scrollbar_x, scrollbar_track_y, 6, scrollbar_track_h};
+        SDL_Rect track = {scrollbar_x, scrollbar_track_y, 5, scrollbar_track_h};
         SDL_RenderFillRect(renderer, &track);
 
         // Calculate thumb position and size
@@ -4616,7 +4693,7 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
 
         // Draw thumb - synthwave purple
         SDL_SetRenderDrawColor(renderer, SYNTH_PURPLE, 0xff);
-        SDL_Rect thumb = {scrollbar_x, thumb_y, 6, thumb_h};
+        SDL_Rect thumb = {scrollbar_x, thumb_y, 5, thumb_h};
         SDL_RenderFillRect(renderer, &thumb);
     }
 
@@ -4663,38 +4740,24 @@ void ui_render_measurements(UIState *ui, SDL_Renderer *renderer, Simulation *sim
     }
 }
 
-// Helper to format scope values with proper units
-static void format_time_value(char *buf, size_t size, double val) {
-    if (val >= 1) snprintf(buf, size, "%.3gs", val);
-    else if (val >= 1e-3) snprintf(buf, size, "%.3gms", val * 1e3);
-    else if (val >= 1e-6) snprintf(buf, size, "%.3gus", val * 1e6);
-    else if (val >= 1e-9) snprintf(buf, size, "%.3gns", val * 1e9);
-    else snprintf(buf, size, "%.3gps", val * 1e12);
+/* Three digits and a prefix from the row of them, "" among them. The value is rounded before the prefix is
+   chosen, so 999.9 us is 1ms and not 1e+03us. */
+static void fmt_eng(char *buf, size_t size, double v, const char *prefixes, const char *unit) {
+    int k = (int)(strchr(prefixes, ' ') - prefixes), top = (int)strlen(prefixes) - 1;
+    for (; k > 0 && fabs(v) < .9995; k--) v *= 1e3;
+    for (; k < top && fabs(v) >= 999.5; k++) v /= 1e3;
+    char prefix[2] = { prefixes[k] == ' ' ? 0 : prefixes[k], 0 };
+    snprintf(buf, size, fabs(v) >= 999.5 ? "%.0f%s%s" : "%.3g%s%s", v, prefix, unit);
 }
-
-// Engineering-style readouts for the cursor box (3 significant digits, signed)
-static void fmt_time_eng(char *buf, size_t size, double t) {
-    double a = fabs(t);
-    if (a >= 1.0)        snprintf(buf, size, "%.3gs", t);
-    else if (a >= 1e-3)  snprintf(buf, size, "%.3gms", t * 1e3);
-    else if (a >= 1e-6)  snprintf(buf, size, "%.3gus", t * 1e6);
-    else if (a >= 1e-9 || a == 0) snprintf(buf, size, "%.3gns", t * 1e9);
-    else                 snprintf(buf, size, "%.3gps", t * 1e12);
+void fmt_time_eng(char *buf, size_t size, double t) {
+    fmt_eng(buf, size, fabs(t) < 1e-15 ? 0 : t, fabs(t) < 1e-15 ? " " : "pnum ", "s");
 }
-static void fmt_volt_eng(char *buf, size_t size, double v) {
-    double a = fabs(v);
-    if (a >= 1e6)        snprintf(buf, size, "%.3gMV", v / 1e6);
-    else if (a >= 1e3)   snprintf(buf, size, "%.3gkV", v / 1e3);
-    else if (a >= 1.0)   snprintf(buf, size, "%.3gV", v);
-    else if (a >= 1e-3)  snprintf(buf, size, "%.3gmV", v * 1e3);
-    else if (a >= 1e-6)  snprintf(buf, size, "%.3guV", v * 1e6);
-    else if (a > 0)      snprintf(buf, size, "%.3gnV", v * 1e9);
-    else                 snprintf(buf, size, "0V");
+void fmt_volt_eng(char *buf, size_t size, double v) {
+    bool rounding = fabs(v) < 1e-12;
+    fmt_eng(buf, size, rounding ? 0 : v, rounding ? " " : "num kMG", "V");
 }
-static void fmt_freq_eng(char *buf, size_t size, double f) {
-    if (f >= 1e6)        snprintf(buf, size, "%.3gMHz", f / 1e6);
-    else if (f >= 1e3)   snprintf(buf, size, "%.3gkHz", f / 1e3);
-    else                 snprintf(buf, size, "%.3gHz", f);
+void fmt_freq_eng(char *buf, size_t size, double f) {
+    fmt_eng(buf, size, f, f ? "m kMG" : " ", "Hz");
 }
 
 // Linear interpolation of the captured trace of channel ch at absolute time t.
@@ -4997,14 +5060,15 @@ static int scope_readouts(UIState *ui, SDL_Renderer *renderer, Simulation *sim, 
     const int right = r->x + r->w;
     int x = r->x, y = ui->scope_buttons_bottom + 8;
     char tm[24], vd[32], trig[48], level[20];
-    format_time_value(tm, sizeof tm, ui->scope_time_div);
+    fmt_time_eng(tm, sizeof tm, ui->scope_time_div);
     format_volt_value(vd, sizeof vd, ui->scope_volt_div);
     if (ui->scope_stacked && ui->scope_stack_fit) snprintf(vd, sizeof vd, "per-ch");
     else if (ui->scope_ac_coupling) {
         size_t n = strlen(vd);
         snprintf(vd+n, sizeof vd-n, " AC");
     }
-    fmt_volt_eng(level, sizeof level, ui->trigger_level);
+    /* a millionth of a division is rounding, not a level */
+    fmt_volt_eng(level, sizeof level, fabs(ui->trigger_level) < 1e-6 * ui->scope_volt_div ? 0 : ui->trigger_level);
     const char *modes[] = {"AUTO", "NORM", "SNGL"};
     const char *edges[] = {"/", "\\", "X"};
     snprintf(trig, sizeof trig, "%s %s %s %s", ui_channel_name(ui, ui->trigger_channel),
@@ -5066,7 +5130,7 @@ static int scope_readouts(UIState *ui, SDL_Renderer *renderer, Simulation *sim, 
         snprintf(name, sizeof name, "%s:", ui_channel_name(ui, ch));
         ui_volt_readout(value[0], sizeof value[0], m->v_pp);
         ui_volt_readout(value[1], sizeof value[1], m->v_rms);
-        ui_volt_readout(value[2], sizeof value[2], m->v_avg);
+        ui_volt_readout(value[2], sizeof value[2], fabs(m->v_avg) < 1e-9 * m->v_pp ? 0 : m->v_avg);    /* less is rounding */
         int count = m->frequency > 0 ? 6 : 3;
         if (count == 6) {
             fmt_freq_eng(value[3], sizeof value[3], m->frequency);
@@ -5103,7 +5167,7 @@ static int scope_readouts(UIState *ui, SDL_Renderer *renderer, Simulation *sim, 
                                   edges_s[i] < 2 * (sim->preview[1] - sim->preview[0]);
                 if (unresolved) snprintf(duration, sizeof duration, "<2 steps");
                 else fmt_time_eng(duration, sizeof duration, edges_s[i]);
-                snprintf(text, sizeof text, "%s %s", i ? "Fall" : "Rise", duration);
+                snprintf(text, sizeof text, "%s:%s", i ? "Fall" : "Rise", duration);
                 int width = (int)strlen(text) * 8;
                 if (ex + width > right) { ex = r->x; y += 12; }
                 scope_row(renderer, clip, text, ex, y, unresolved ? orange : dim);
@@ -5235,7 +5299,7 @@ void ui_render_oscilloscope(UIState *ui, SDL_Renderer *renderer, Simulation *sim
     // Show time/div in title area (only for Y-T mode)
     if (ui->display_mode == SCOPE_MODE_YT) {
         SDL_SetRenderDrawColor(renderer, 0x80, 0x80, 0x80, 0xff);
-        format_time_value(buf, sizeof(buf), ui->scope_time_div);
+        fmt_time_eng(buf, sizeof(buf), ui->scope_time_div);
         ui_draw_text(renderer, buf, r->x + 55, r->y - 18);
         ui_draw_text(renderer, "/div", r->x + 55 + (int)strlen(buf)*8, r->y - 18);
     } else {
@@ -5247,19 +5311,6 @@ void ui_render_oscilloscope(UIState *ui, SDL_Renderer *renderer, Simulation *sim
     SDL_SetRenderDrawColor(renderer, 0x00, 0x10, 0x00, 0xff);
     SDL_Rect bg = {r->x, r->y, r->w, r->h};
     SDL_RenderFillRect(renderer, &bg);
-
-    // Draw resize grip at top-left corner (small diagonal lines)
-    SDL_SetRenderDrawColor(renderer, 0x60, 0x60, 0x60, 0xff);
-    for (int i = 0; i < 3; i++) {
-        SDL_RenderDrawLine(renderer, r->x + 2 + i*3, r->y + 8, r->x + 8, r->y + 2 + i*3);
-    }
-    // Highlight grip if resizing
-    if (ui->scope_resizing) {
-        SDL_SetRenderDrawColor(renderer, 0x00, 0xff, 0xff, 0xff);
-        for (int i = 0; i < 3; i++) {
-            SDL_RenderDrawLine(renderer, r->x + 2 + i*3, r->y + 8, r->x + 8, r->y + 2 + i*3);
-        }
-    }
 
     // Each stacked band has its own eight voltage divisions.
     int y_divisions = 8;
@@ -6059,12 +6110,12 @@ void ui_render_oscilloscope(UIState *ui, SDL_Renderer *renderer, Simulation *sim
     // Border (scope bezel)
     SDL_SetRenderDrawColor(renderer, 0x40, 0x40, 0x40, 0xff);
     SDL_RenderDrawRect(renderer, &bg);
-    // Resize grip: the top and left edges can be dragged (top-left corner ticks)
+    // Resize grip: the top and left edges can be dragged (three slanted lines in the corner)
+    if (ui->scope_resizing) SDL_SetRenderDrawColor(renderer, 0x00, 0xff, 0xff, 0xff);
+    else SDL_SetRenderDrawColor(renderer, 0x80, 0x80, 0x90, 0xff);
+    for (int k = 1; k <= 3; k++)
+        SDL_RenderDrawLine(renderer, r->x + 2, r->y + 2 + k * 3, r->x + 2 + k * 3, r->y + 2);
     SDL_SetRenderDrawColor(renderer, 0x80, 0x80, 0x90, 0xff);
-    for (int k = 0; k < 3; k++) {
-        SDL_RenderDrawLine(renderer, r->x + 2, r->y + 4 + k * 4, r->x + 8, r->y + 4 + k * 4);
-        SDL_RenderDrawLine(renderer, r->x + 4 + k * 4, r->y + 2, r->x + 4 + k * 4, r->y + 8);
-    }
     SDL_Rect outer = {r->x - 1, r->y - 1, r->w + 2, r->h + 2};
     SDL_RenderDrawRect(renderer, &outer);
 
@@ -6932,10 +6983,23 @@ void ui_render_monte_carlo_panel(UIState *ui, SDL_Renderer *renderer, void *anal
     ui_draw_text(renderer, "ESC to close", label_x, y);
 }
 
-/* Keep diagnostics clear of Lux at x=400 and the timing readouts on
+/* Where the light and temperature sliders stand: from x = 400, and on a narrow window shorter
+   and further left. False if there is no room for them. */
+enum { ENV_LABEL_W = 36, ENV_VALUE_W = 45 };
+static bool env_sliders(const UIState *ui, int *x, int *w) {
+    int right = ui->window_width - 370;     /* the step, time and count readouts */
+    int fixed = 2*ENV_LABEL_W + ENV_VALUE_W + 36;
+    *w = CLAMP((right - 400 - fixed)/2, 40, 70);
+    *x = MIN(400, right - fixed - 2 * *w);
+    return *x >= 300;
+}
+
+/* Keep diagnostics clear of the sliders and the timing readouts on
    narrow windows. The full text is available in the wrapped tooltip. */
 static int status_columns(const UIState *ui) {
-    return MAX(0, (MIN(400, ui->window_width - 370) - 20) / 8);
+    int x, w;
+    int end = env_sliders(ui, &x, &w) ? x : MIN(400, ui->window_width - 370);
+    return MAX(0, (end - 20) / 8);
 }
 
 void ui_render_statusbar(UIState *ui, SDL_Renderer *renderer) {
@@ -6988,7 +7052,7 @@ void ui_render_statusbar(UIState *ui, SDL_Renderer *renderer) {
     char time_str[32];
     if (ui->sim_time > 0 && ui->sim_time < 1) {
         char elapsed[24];
-        format_time_value(elapsed, sizeof elapsed, ui->sim_time);
+        fmt_time_eng(elapsed, sizeof elapsed, ui->sim_time);
         snprintf(time_str, sizeof time_str, "t=%s", elapsed);
     } else snprintf(time_str, sizeof time_str, "t=%.3fs", ui->sim_time);
     SDL_SetRenderDrawColor(renderer, SYNTH_CYAN, 0xff);
@@ -7000,111 +7064,40 @@ void ui_render_statusbar(UIState *ui, SDL_Renderer *renderer) {
     SDL_SetRenderDrawColor(renderer, SYNTH_TEXT_DIM, 0xff);
     ui_draw_text(renderer, count_str, ui->window_width - 120, y + 8);
 
-    // Environment sliders (Light and Temperature) - positioned center-left of status bar
-    // Calculate right boundary of sliders area (leave room for right-side displays)
-    int right_boundary = ui->window_width - 370;  // dt/time/count start at -350, add margin
-    int env_x = 400;  // Start position for environment sliders (moved right for better spacing)
-    int slider_y = y + 5;
-    int slider_w = 70;
-    int slider_h = 14;
-    int text_w = 28;
+    // Light, temperature and screen brightness
+    int env_x, slider_w, slider_y = y + 5, slider_h = 14;
+    char value[16];
+    ui->env_light_slider = ui->env_temp_slider = ui->brightness_slider = (Rect){-100, -100, 0, 0};
+    if (!env_sliders(ui, &env_x, &slider_w)) return;
 
-    // Calculate how much space the sliders need
-    // Lux: text_w + slider_w + value_text (~35) = ~133
-    // Gap between sliders: 45
-    // Temp: text_w + slider_w + value_text (~35) = ~133
-    // Total: ~311 pixels
-    int sliders_total_width = 311;
-
-    // Only show sliders if there's enough room
-    if (env_x + sliders_total_width > right_boundary) {
-        // Not enough room - skip sliders or adjust
-        // Hide sliders and just init bounds to offscreen
-        ui->env_light_slider = (Rect){-100, -100, 0, 0};
-        ui->env_temp_slider = (Rect){-100, -100, 0, 0};
-        ui->brightness_slider = (Rect){-100, -100, 0, 0};
-    } else {
-
-    // Light slider (for LDR components)
     SDL_SetRenderDrawColor(renderer, SYNTH_TEXT_DIM, 0xff);
     ui_draw_text(renderer, "Lux:", env_x, y + 8);
-
-    // Update slider bounds for click detection
-    ui->env_light_slider = (Rect){env_x + text_w, slider_y, slider_w, slider_h};
-
-    // Light slider background
-    SDL_SetRenderDrawColor(renderer, SYNTH_BG_DARK, 0xff);
-    SDL_Rect light_bg = {env_x + text_w, slider_y, slider_w, slider_h};
-    SDL_RenderFillRect(renderer, &light_bg);
-    SDL_SetRenderDrawColor(renderer, SYNTH_YELLOW, 0x60);
-    SDL_RenderDrawRect(renderer, &light_bg);
-
-    // Light slider fill (0-100%)
-    int light_fill = (int)(slider_w * g_environment.light_level);
-    light_fill = CLAMP(light_fill, 0, slider_w);
+    ui->env_light_slider = (Rect){env_x + ENV_LABEL_W, slider_y, slider_w, slider_h};
+    draw_slider(renderer, &ui->env_light_slider, g_environment.light_level, SYNTH_YELLOW);
+    snprintf(value, sizeof value, "%d%%", (int)(g_environment.light_level * 100));
     SDL_SetRenderDrawColor(renderer, SYNTH_YELLOW, 0xff);
-    SDL_Rect light_fill_rect = {env_x + text_w, slider_y, light_fill, slider_h};
-    SDL_RenderFillRect(renderer, &light_fill_rect);
+    ui_draw_text(renderer, value, env_x + ENV_LABEL_W + slider_w + 4, y + 8);
 
-    // Light value text
-    char light_text[16];
-    snprintf(light_text, sizeof(light_text), "%d%%", (int)(g_environment.light_level * 100));
-    SDL_SetRenderDrawColor(renderer, SYNTH_YELLOW, 0xff);
-    ui_draw_text(renderer, light_text, env_x + text_w + slider_w + 4, y + 8);
-
-    // Temperature slider (for Thermistor components)
-    int temp_x = env_x + text_w + slider_w + 45;
+    int temp_x = env_x + ENV_LABEL_W + slider_w + ENV_VALUE_W;
     SDL_SetRenderDrawColor(renderer, SYNTH_TEXT_DIM, 0xff);
     ui_draw_text(renderer, "Tmp:", temp_x, y + 8);
-
-    // Update slider bounds for click detection
-    ui->env_temp_slider = (Rect){temp_x + text_w, slider_y, slider_w, slider_h};
-
-    // Temperature slider background
-    SDL_SetRenderDrawColor(renderer, SYNTH_BG_DARK, 0xff);
-    SDL_Rect temp_bg = {temp_x + text_w, slider_y, slider_w, slider_h};
-    SDL_RenderFillRect(renderer, &temp_bg);
-    SDL_SetRenderDrawColor(renderer, SYNTH_ORANGE, 0x60);
-    SDL_RenderDrawRect(renderer, &temp_bg);
-
-    // Temperature slider fill (map -40°C to 125°C to 0-1)
-    // Normalize: (temp - min) / (max - min)
-    double temp_min = -40.0, temp_max = 125.0;
-    double temp_norm = (g_environment.temperature - temp_min) / (temp_max - temp_min);
-    temp_norm = CLAMP(temp_norm, 0.0, 1.0);
-    int temp_fill = (int)(slider_w * temp_norm);
+    ui->env_temp_slider = (Rect){temp_x + ENV_LABEL_W, slider_y, slider_w, slider_h};
+    draw_slider(renderer, &ui->env_temp_slider, (g_environment.temperature + 40) / 165, SYNTH_ORANGE);  // -40 to 125 C
+    snprintf(value, sizeof value, "%.0fC", g_environment.temperature);
     SDL_SetRenderDrawColor(renderer, SYNTH_ORANGE, 0xff);
-    SDL_Rect temp_fill_rect = {temp_x + text_w, slider_y, temp_fill, slider_h};
-    SDL_RenderFillRect(renderer, &temp_fill_rect);
-
-    // Temperature value text
-    char temp_text[16];
-    snprintf(temp_text, sizeof(temp_text), "%.0fC", g_environment.temperature);
-    SDL_SetRenderDrawColor(renderer, SYNTH_ORANGE, 0xff);
-    ui_draw_text(renderer, temp_text, temp_x + text_w + slider_w + 4, y + 8);
+    ui_draw_text(renderer, value, temp_x + ENV_LABEL_W + slider_w + 4, y + 8);
 
     // Screen brightness slider (25 % .. 100 %), persisted in settings.json; F3 / F4 step it
     int brt_x = ui->window_width - 400;   // right of the VM/AM readouts (end ~905), left of the t= readout (w - 250)
     if (brt_x >= 920 && (!ui->adaptive_enabled || brt_x >= 1010)) {
         SDL_SetRenderDrawColor(renderer, SYNTH_TEXT_DIM, 0xff);
         ui_draw_text(renderer, "Brt:", brt_x, y + 8);
-        ui->brightness_slider = (Rect){brt_x + text_w, slider_y, slider_w, slider_h};
-        SDL_SetRenderDrawColor(renderer, SYNTH_BG_DARK, 0xff);
-        SDL_Rect bb = {brt_x + text_w, slider_y, slider_w, slider_h};
-        SDL_RenderFillRect(renderer, &bb);
-        SDL_SetRenderDrawColor(renderer, SYNTH_TEXT, 0x60);
-        SDL_RenderDrawRect(renderer, &bb);
-        int bf = (int)(slider_w * (ui->brightness - 0.25f) / 0.75f);
-        bf = CLAMP(bf, 0, slider_w);
+        ui->brightness_slider = (Rect){brt_x + ENV_LABEL_W, slider_y, slider_w, slider_h};
+        draw_slider(renderer, &ui->brightness_slider, (ui->brightness - 0.25f) / 0.75f, SYNTH_TEXT_DIM);
+        snprintf(value, sizeof value, "%d%%", (int)(ui->brightness * 100 + 0.5f));
         SDL_SetRenderDrawColor(renderer, SYNTH_TEXT, 0xff);
-        SDL_Rect bfr = {brt_x + text_w, slider_y, bf, slider_h};
-        SDL_RenderFillRect(renderer, &bfr);
-        char bt[16]; snprintf(bt, sizeof bt, "%d%%", (int)(ui->brightness * 100 + 0.5f));
-        ui_draw_text(renderer, bt, brt_x + text_w + slider_w + 4, y + 8);
-    } else {
-        ui->brightness_slider = (Rect){-100, -100, 0, 0};
+        ui_draw_text(renderer, value, brt_x + ENV_LABEL_W + slider_w + 4, y + 8);
     }
-    }  // End of else block (sliders have room)
 }
 
 void ui_set_brightness(UIState *ui, float b) {
@@ -7199,9 +7192,44 @@ static bool str_contains_ci(const char *haystack, const char *needle) {
     return false;
 }
 
+/* How well a name answers the query: 0 is the name itself, then the start of it, the start of a
+   word in it, and anywhere in it. 4 is not at all. */
+static int match_rank(const char *name, const char *query) {
+    int best = 4;
+    if (!name) return best;
+    for (const char *p = name; *p; p++) {
+        size_t i = 0;
+        while (query[i] && tolower((unsigned char)p[i]) == tolower((unsigned char)query[i])) i++;
+        if (query[i]) continue;
+        int rank = p == name ? (p[i] ? 1 : 0) : isalnum((unsigned char)p[-1]) ? 3 : 2;
+        best = MIN(best, rank);
+    }
+    return best;
+}
+
+static int part_called(const char *name) {
+    for (int i = 0; i < component_part_count(); i++)
+        if (!strcmp(component_part_at(i)->part, name)) return i;
+    return -1;
+}
+
+static void spotlight_add(UIState *ui, int type, int part) {
+    if (ui->spotlight_num_results >= 32) return;
+    ui->spotlight_parts[ui->spotlight_num_results] = part;
+    ui->spotlight_results[ui->spotlight_num_results++] = (ComponentType)type;
+}
+
+static ComponentType spotlight_choose(UIState *ui, int result) {
+    ui->spotlight_selected = result;
+    ui->spotlight_part = ui->spotlight_parts[result];
+    ui_spotlight_close(ui);
+    return ui->spotlight_results[result];
+}
+
 // Update spotlight search results based on query
 static void spotlight_update_results(UIState *ui) {
     ui->spotlight_num_results = 0;
+    for (int i = 0; i < 32; i++) ui->spotlight_parts[i] = -1;
     if (ui->spotlight_query[0] == '\0') {
         // Empty query - show popular components
         ui->spotlight_results[ui->spotlight_num_results++] = COMP_RESISTOR;
@@ -7217,15 +7245,19 @@ static void spotlight_update_results(UIState *ui) {
         return;
     }
 
-    // Search through all component types
-    for (int i = 1; i < COMP_TYPE_COUNT && ui->spotlight_num_results < 32; i++) {
-        const ComponentTypeInfo *info = component_get_info(i);
-        if (info && info->name) {
-            if (str_contains_ci(info->name, ui->spotlight_query) ||
-                str_contains_ci(info->short_name, ui->spotlight_query) ||
-                str_contains_ci(component_search_keywords((ComponentType)i), ui->spotlight_query)) {
-                ui->spotlight_results[ui->spotlight_num_results++] = (ComponentType)i;
-            }
+    const char *query = ui->spotlight_query;
+    for (int rank = 0; rank < 5; rank++) {
+        for (int i = 1; i < COMP_TYPE_COUNT; i++) {
+            const ComponentTypeInfo *info = component_get_info(i);
+            if (!info || !info->name) continue;
+            int best = MIN(match_rank(info->name, query), match_rank(info->short_name, query));
+            if (best == 4 && !str_contains_ci(component_search_keywords((ComponentType)i), query)) continue;
+            if (best == rank) spotlight_add(ui, i, part_called(info->name));   /* TL431 is both */
+        }
+        for (int i = 0; i < component_part_count() && rank < 4; i++) {
+            const PartModel *m = component_part_at(i);
+            if (match_rank(m->part, query) == rank && strcmp(m->part, component_get_info(m->type)->name))
+                spotlight_add(ui, m->type, i);
         }
     }
 
@@ -7285,9 +7317,7 @@ ComponentType ui_spotlight_key(UIState *ui, SDL_Keycode key) {
         case SDLK_RETURN:
         case SDLK_KP_ENTER:
             if (ui->spotlight_num_results > 0) {
-                ComponentType result = ui->spotlight_results[ui->spotlight_selected];
-                ui_spotlight_close(ui);
-                return result;
+                return spotlight_choose(ui, ui->spotlight_selected);
             }
             return COMP_NONE;
 
@@ -7372,10 +7402,7 @@ ComponentType ui_spotlight_click(UIState *ui, int mouse_x, int mouse_y) {
             int clicked_index = rel_y / item_height;
             if (clicked_index >= 0 && clicked_index < visible) {
                 // Select and confirm the clicked item
-                ui->spotlight_selected = clicked_index;
-                ComponentType result = ui->spotlight_results[clicked_index];
-                ui_spotlight_close(ui);
-                return result;
+                return spotlight_choose(ui, clicked_index);
             }
         }
     }
@@ -7486,7 +7513,11 @@ void ui_render_spotlight(UIState *ui, SDL_Renderer *renderer) {
             // Component name
             if (i == ui->spotlight_selected) SDL_SetRenderDrawColor(renderer, SYNTH_TEXT, 0xff);
             else SDL_SetRenderDrawColor(renderer, SYNTH_TEXT_DIM, 0xff);
-            ui_draw_text(renderer, info->name, dx + 60, result_y + 4);
+            char found[56];
+            const char *named = ui->spotlight_parts[i] < 0 ? info->name : component_part_at(ui->spotlight_parts[i])->part;
+            if (!strcmp(named, info->name)) snprintf(found, sizeof found, "%s", named);
+            else snprintf(found, sizeof found, "%s (%s)", named, info->name);
+            ui_draw_text(renderer, found, dx + 60, result_y + 4);
 
             result_y += 28;
         }
@@ -7920,7 +7951,9 @@ void ui_render_neon_trim(UIState *ui, SDL_Renderer *renderer) {
 
     int w = ui->window_width;
     int h = ui->window_height;
-    int border_thickness = 5;  // Thicker bars
+    /* Short pieces that overlap by a pixel. Single points leave holes in the frame as soon as
+       the window is drawn larger than its own pixels. */
+    const int thick = WINDOW_TRIM, piece = 4;
 
     // Total perimeter for position calculation
     int perimeter = 2 * w + 2 * h;
@@ -7982,47 +8015,43 @@ void ui_render_neon_trim(UIState *ui, SDL_Renderer *renderer) {
     } while(0)
 
     // Draw top border (left to right)
-    for (int x = 0; x < w; x++) {
+    for (int x = 0; x < w; x += piece) {
         double pos = (double)x / perimeter;
         uint8_t r, g, b;
         GET_SYNTH_COLOR(pos, r, g, b);
         SDL_SetRenderDrawColor(renderer, r, g, b, 220);
-        for (int t = 0; t < border_thickness; t++) {
-            SDL_RenderDrawPoint(renderer, x, t);
-        }
+        SDL_Rect bit = {x, 0, piece + 1, thick};
+        SDL_RenderFillRect(renderer, &bit);
     }
 
     // Draw right border (top to bottom)
-    for (int y = 0; y < h; y++) {
+    for (int y = 0; y < h; y += piece) {
         double pos = (double)(w + y) / perimeter;
         uint8_t r, g, b;
         GET_SYNTH_COLOR(pos, r, g, b);
         SDL_SetRenderDrawColor(renderer, r, g, b, 220);
-        for (int t = 0; t < border_thickness; t++) {
-            SDL_RenderDrawPoint(renderer, w - 1 - t, y);
-        }
+        SDL_Rect bit = {w - thick, y, thick, piece + 1};
+        SDL_RenderFillRect(renderer, &bit);
     }
 
     // Draw bottom border (right to left)
-    for (int x = w - 1; x >= 0; x--) {
+    for (int x = 0; x < w; x += piece) {
         double pos = (double)(w + h + (w - 1 - x)) / perimeter;
         uint8_t r, g, b;
         GET_SYNTH_COLOR(pos, r, g, b);
         SDL_SetRenderDrawColor(renderer, r, g, b, 220);
-        for (int t = 0; t < border_thickness; t++) {
-            SDL_RenderDrawPoint(renderer, x, h - 1 - t);
-        }
+        SDL_Rect bit = {x, h - thick, piece + 1, thick};
+        SDL_RenderFillRect(renderer, &bit);
     }
 
     // Draw left border (bottom to top)
-    for (int y = h - 1; y >= 0; y--) {
+    for (int y = 0; y < h; y += piece) {
         double pos = (double)(2 * w + h + (h - 1 - y)) / perimeter;
         uint8_t r, g, b;
         GET_SYNTH_COLOR(pos, r, g, b);
         SDL_SetRenderDrawColor(renderer, r, g, b, 220);
-        for (int t = 0; t < border_thickness; t++) {
-            SDL_RenderDrawPoint(renderer, t, y);
-        }
+        SDL_Rect bit = {0, y, thick, piece + 1};
+        SDL_RenderFillRect(renderer, &bit);
     }
 
     #undef GET_SYNTH_COLOR
@@ -8039,7 +8068,7 @@ static bool is_palette_item_in_collapsed_category(UIState *ui, int item_idx) {
     if (item_idx < 0 || item_idx >= ui->num_palette_items) return true;
     PaletteCategoryID cat = ui->palette_items[item_idx].category;
     if (cat < 0 || cat >= PCAT_COUNT) return true;
-    return ui->categories[cat].collapsed;
+    return palette_folded(ui, ui->categories[cat].collapsed);
 }
 
 int ui_handle_click(UIState *ui, int x, int y, bool is_down) {
@@ -8619,7 +8648,7 @@ int ui_handle_click(UIState *ui, int x, int y, bool is_down) {
         if (x >= 0 && x < PALETTE_WIDTH - 10 && y >= TOOLBAR_HEIGHT + PALETTE_TOP_H && y < ui->window_height - STATUSBAR_HEIGHT) {
             int content_y = y + ui->palette_scroll_offset;  // Convert screen y to content y
             // Check the active tab's categories for header clicks
-            for (int cat = 0; cat < PCAT_COUNT; cat++) {
+            for (int cat = 0; cat < PCAT_COUNT && !ui->palette_filter[0]; cat++) {
                 bool on_tab = (ui->left_tab == LTAB_PARTS) ? (cat < PCAT_CIRCUITS) : (cat >= PCAT_CIRCUITS);
                 if (!on_tab) continue;
                 PaletteCategory *category = &ui->categories[cat];
@@ -8667,8 +8696,8 @@ int ui_handle_click(UIState *ui, int x, int y, bool is_down) {
 
         // Check circuit template items (adjust y for scroll offset)
         // Skip if Circuits category is collapsed (bounds are stale)
-        if (ui->left_tab == LTAB_CIRCUITS && !ui->categories[PCAT_CIRCUITS].collapsed) {
-        for (int g = 0; g < TG_COUNT; g++) {
+        if (ui->left_tab == LTAB_CIRCUITS && !palette_folded(ui, ui->categories[PCAT_CIRCUITS].collapsed)) {
+        for (int g = 0; g < TG_COUNT && !ui->palette_filter[0]; g++) {
             if (ui->circuit_group_header_y[g] <= 0) continue;
             /* the bar as draw_palette_header lays it out at indent 6, so the whole box presses */
             Rect hr = {8, ui->circuit_group_header_y[g], PALETTE_WIDTH - 20, PAL_HEADER_H - 3};
@@ -9250,20 +9279,25 @@ void ui_render_tooltip(UIState *ui, SDL_Renderer *renderer) {
     }
 }
 
-// Voltage readout with kV/mV scaling (scope channel and measurement rows)
-static void ui_volt_readout(char *out, size_t n, double v) {
-    if (fabs(v) < 1e-12) v = 0;
-    if (fabs(v) >= 1000.0) snprintf(out, n, "%.4gkV", v / 1e3);
-    else if (fabs(v) < 1.0) fmt_volt_eng(out, n, v);
+// Two decimals between 1 V and 1 kV (scope channel and measurement rows)
+void ui_volt_readout(char *out, size_t n, double v) {
+    if (fabs(v) < .9995 || fabs(v) >= 999.5) fmt_volt_eng(out, n, v);
     else snprintf(out, n, "%.2fV", v);
+}
+
+/* At least this wide, and wide enough to keep the label 4 px clear of the border. */
+static int button_width(const Button *b, int least) {
+    int need = b->label ? (int)strlen(b->label) * 8 + 8 : 0;
+    return MAX(least, need);
 }
 
 void ui_layout_scope_buttons(UIState *ui, int x0, int y0, int max_x) {
     const int h = 22, gap = 3, row = 26;
     int x = x0, y = y0;
-    #define PUT(btn, w) do { \
-        if (x + (w) > max_x && x > x0) { y += row; x = x0; } \
-        (btn)->bounds = (Rect){x, y, (w), h}; x += (w) + gap; } while (0)
+    #define PUT(btn, least) do { \
+        int wide = button_width(btn, least); \
+        if (x + wide > max_x && x > x0) { y += row; x = x0; } \
+        (btn)->bounds = (Rect){x, y, wide, h}; x += wide + gap; } while (0)
     #define HIDE(btn) ((btn)->bounds = (Rect){0, 0, 0, 0})
     // primary row: the controls used every minute
     PUT(&ui->btn_scope_volt_up, 30); PUT(&ui->btn_scope_volt_down, 30); x += 4;
@@ -9296,7 +9330,7 @@ void ui_layout_scope_buttons(UIState *ui, int x0, int y0, int max_x) {
     HIDE(&ui->btn_scope_fft); HIDE(&ui->btn_bode); HIDE(&ui->btn_mc);
     switch (ui->scope_ctl_tab) {
         case 0: PUT(&ui->btn_scope_mode, 40); PUT(&ui->btn_scope_ac, 30); PUT(&ui->btn_scope_fit, 34); PUT(&ui->btn_scope_screenshot, 40); break;
-        case 1: PUT(&ui->btn_scope_trig_mode, 45); PUT(&ui->btn_scope_trig_edge, 38); PUT(&ui->btn_scope_trig_ch, 66); PUT(&ui->btn_scope_trig_up, 24); PUT(&ui->btn_scope_trig_down, 24); break;
+        case 1: PUT(&ui->btn_scope_trig_mode, 45); PUT(&ui->btn_scope_trig_edge, 40); PUT(&ui->btn_scope_trig_ch, 66); PUT(&ui->btn_scope_trig_up, 24); PUT(&ui->btn_scope_trig_down, 24); break;
         default: PUT(&ui->btn_scope_fft, 35); PUT(&ui->btn_bode, 40); PUT(&ui->btn_mc, 25); break;
     }
     #undef PUT
@@ -9410,7 +9444,7 @@ void ui_layout_toolbar_left(UIState *ui) {
     int x = start;
     for (int i = 0; i < N; i++) {
         int w = need[i] + (int)(ws * (it[i].w - need[i]) + 0.5);
-        it[i].b->bounds = (Rect){x, compact ? 2 : 10, w, compact ? 21 : 30};
+        it[i].b->bounds = (Rect){x, compact ? 7 : 10, w, compact ? 19 : 30};
         x += w + gmin[i] + (int)(gs * (it[i].gap - gmin[i]) + 0.5);
     }
 }
@@ -9418,7 +9452,7 @@ void ui_layout_toolbar_left(UIState *ui) {
 void ui_layout_toolbar_right(UIState *ui) {
     if (!ui) return;
     bool compact = ui->btn_run.bounds.y < 10;
-    int y = compact ? 27 : 15;
+    int y = compact ? 28 : 15;
     int right = ui->window_width - 10;
     if (ui->btn_update.bounds.w > 0) {
         ui->btn_update.bounds = (Rect){right - 60, y, 60, 20};
@@ -9451,15 +9485,7 @@ void ui_update_layout(UIState *ui) {
     // Update palette visible height
     ui->palette_visible_height = ui->window_height - TOOLBAR_HEIGHT - PALETTE_TOP_H - STATUSBAR_HEIGHT;
 
-    // Clamp scroll offset to valid range
-    int max_scroll = ui->palette_content_height - ui->palette_visible_height;
-    if (max_scroll < 0) max_scroll = 0;
-    if (ui->palette_scroll_offset > max_scroll) {
-        ui->palette_scroll_offset = max_scroll;
-    }
-    if (ui->palette_scroll_offset < 0) {
-        ui->palette_scroll_offset = 0;
-    }
+    palette_keep_in_range(ui);
 
     // Update oscilloscope position (anchored to the right panel; a user-resized scope may
     // extend left over the canvas by scope_extra_w and may cover the properties list)
@@ -9893,15 +9919,7 @@ void ui_palette_scroll(UIState *ui, int delta) {
     // Scroll amount per wheel notch (pixels)
     int scroll_amount = 40;
     ui->palette_scroll_offset -= delta * scroll_amount;
-
-    // Clamp to valid range
-    int max_scroll = ui->palette_content_height - ui->palette_visible_height;
-    if (ui->palette_scroll_offset < 0) {
-        ui->palette_scroll_offset = 0;
-    }
-    if (ui->palette_scroll_offset > max_scroll) {
-        ui->palette_scroll_offset = max_scroll;
-    }
+    palette_keep_in_range(ui);
 }
 
 // Check if point is in palette area

@@ -261,6 +261,9 @@ typedef enum {
     PROP_TUNNEL_IV,
     PROP_TUNNEL_VV,
     PROP_TUNNEL_VF,
+    PROP_DISPLAY_COMMON,          // Which side the LEDs of a display share
+    PROP_DECODER_CODES,           // What a segment decoder shows for 10 to 15
+    PROP_DECODER_OUTPUTS,         // Whether a high or a low output lights its segment
     PROP_SETTING_1,               // The rows of component_settings, in its order
     PROP_SETTING_2,
     PROP_SETTING_3,
@@ -287,6 +290,7 @@ typedef struct InputState {
     // Current tool
     ToolType current_tool;
     ComponentType placing_component;
+    int placing_part;      // The named part to place, or -1 for the plain type
     int placing_rotation;  // 0, 90, 180, 270 - rotation while placing
 
     // Interaction state

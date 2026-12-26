@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -227 966 663" width="1932" height="1326">
-<rect x="-647" y="-227" width="966" height="663" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-629 -201 776 461" width="1552" height="922">
+<rect x="-629" y="-201" width="776" height="461" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-420.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -8,23 +8,7 @@
 <path d="M-40.000 -100.000 L-40.000 -80.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-180.000 -120.000 L-80.000 -120.000" stroke="#00d9ff" opacity="1"/>
 <path d="M0.000 -120.000 L60.000 -120.000" stroke="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-420.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-340.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-320.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-240.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-180.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-180.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-80.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="0.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-40.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-40.000" cy="-80.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-40.000" cy="0.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="60.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="60.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="60.000" cy="40.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-180.000" cy="-120.000" r="3.500" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-80.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -98.000 L-500.000 -120.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -62.000 L-500.000 -40.000" stroke="#ffffff" opacity="1"/>
@@ -50,7 +34,7 @@
 <path d="M-491.000 -82.472 L-490.000 -80.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-500.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-623" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="99" lengthAdjust="spacingAndGlyphs" font-weight="500">339V 60Hz</text>
+<text x="-605" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="81.0" lengthAdjust="spacingAndGlyphs" font-weight="500">339V 60Hz</text>
 <path d="M-500.000 -20.000 L-500.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-515.000 0.000 L-485.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-510.000 6.000 L-490.000 6.000" stroke="#ffffff" opacity="1"/>
@@ -65,7 +49,7 @@
 <path d="M-352.000 -120.000 L-340.000 -120.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-420.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-340.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-416" y="-96.77" fill="#a0b4c8" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">200m</text>
+<text x="-416" y="-96.77" fill="#a0b4c8" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">200m</text>
 <path d="M-320.000 -120.000 L-308.000 -120.000" stroke="#ffffff" opacity="1"/>
 <path d="M-308.000 -120.000 L-307.761 -121.812" stroke="#ffffff" opacity="1"/>
 <path d="M-307.761 -121.812 L-307.062 -123.500" stroke="#ffffff" opacity="1"/>
@@ -122,7 +106,7 @@
 <path d="M-252.000 -120.000 L-240.000 -120.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-320.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-240.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-316" y="-96.77" fill="#a0b4c8" font-size="15.18" textLength="55" lengthAdjust="spacingAndGlyphs" font-weight="500">318uH</text>
+<text x="-316" y="-96.77" fill="#a0b4c8" font-size="15.18" textLength="45.0" lengthAdjust="spacingAndGlyphs" font-weight="500">318uH</text>
 <path d="M-180.000 -120.000 L-180.000 -108.000" stroke="#ffffff" opacity="1"/>
 <path d="M-180.000 -52.000 L-180.000 -40.000" stroke="#ffffff" opacity="1"/>
 <path d="M-171.000 -108.000 L-171.000 -52.000" stroke="#ffffff" opacity="1"/>
@@ -136,7 +120,7 @@
 <path d="M-188.000 -68.000 L-172.000 -60.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-180.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-180.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-166" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">28.8</text>
+<text x="-166" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">28.8</text>
 <path d="M-180.000 -40.000 L-180.000 -20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-195.000 -20.000 L-165.000 -20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-190.000 -14.000 L-170.000 -14.000" stroke="#ffffff" opacity="1"/>
@@ -153,7 +137,7 @@
 <circle cx="-80.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="0.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-40.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-76" y="-143.77" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OFF</text>
+<text x="-76" y="-143.77" fill="#a0b4c8" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OFF</text>
 <circle cx="-40.000" cy="-40.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-40.000 -58.000 L-40.000 -80.000" stroke="#ffffff" opacity="1"/>
 <path d="M-40.000 -22.000 L-40.000 0.000" stroke="#ffffff" opacity="1"/>
@@ -164,6 +148,7 @@
 <path d="M-35.000 -35.000 L-30.000 -35.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-40.000" cy="-80.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-40.000" cy="0.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-82" y="-34.77" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">5V</text>
 <path d="M-40.000 0.000 L-40.000 20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-55.000 20.000 L-25.000 20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-50.000 26.000 L-30.000 26.000" stroke="#ffffff" opacity="1"/>
@@ -182,7 +167,7 @@
 <path d="M52.000 -68.000 L68.000 -60.000" stroke="#ffffff" opacity="1"/>
 <circle cx="60.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="60.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="74" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">1.15</text>
+<text x="74" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">1.15</text>
 <path d="M60.000 -40.000 L60.000 -28.000" stroke="#ffffff" opacity="1"/>
 <path d="M60.000 -28.000 L61.812 -27.761" stroke="#ffffff" opacity="1"/>
 <path d="M61.812 -27.761 L63.500 -27.062" stroke="#ffffff" opacity="1"/>
@@ -239,38 +224,29 @@
 <path d="M60.000 28.000 L60.000 40.000" stroke="#ffffff" opacity="1"/>
 <circle cx="60.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="60.000" cy="40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="74" y="5.23" fill="#a0b4c8" font-size="15.18" textLength="55" lengthAdjust="spacingAndGlyphs" font-weight="500">5.3mH</text>
+<text x="74" y="5.23" fill="#a0b4c8" font-size="15.18" textLength="45.0" lengthAdjust="spacingAndGlyphs" font-weight="500">5.3mH</text>
 <path d="M60.000 40.000 L60.000 60.000" stroke="#ffffff" opacity="1"/>
 <path d="M45.000 60.000 L75.000 60.000" stroke="#ffffff" opacity="1"/>
 <path d="M50.000 66.000 L70.000 66.000" stroke="#ffffff" opacity="1"/>
 <path d="M55.000 72.000 L65.000 72.000" stroke="#ffffff" opacity="1"/>
 <circle cx="60.000" cy="40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-540" y="-189.77" fill="#ffffff" font-size="15.18" textLength="506" lengthAdjust="spacingAndGlyphs" font-weight="500">AC COMPRESSOR START: 5-ton unit (LRA 104 A) on</text>
-<text x="-540" y="-176.77" fill="#ffffff" font-size="15.18" textLength="495" lengthAdjust="spacingAndGlyphs" font-weight="500">a long rural 240 V service (0.20 + j0.12 ohm)</text>
-<text x="-380" y="170.23" fill="#ffffff" font-size="15.18" textLength="671" lengthAdjust="spacingAndGlyphs" font-weight="500">The contactor closes at 50 ms: the panel sags 7 % (333 -&gt; 310</text>
-<text x="-380" y="183.23" fill="#ffffff" font-size="15.18" textLength="671" lengthAdjust="spacingAndGlyphs" font-weight="500">Vpk), past the ~3 % flicker limit (IEEE 1453 / AEP planning).</text>
-<text x="-380" y="200.23" fill="#ffffff" font-size="15.18" textLength="594" lengthAdjust="spacingAndGlyphs" font-weight="500">Fix it: service R 0.20 -&gt; 0.05 ohm (bigger transformer</text>
-<text x="-380" y="213.23" fill="#ffffff" font-size="15.18" textLength="583" lengthAdjust="spacingAndGlyphs" font-weight="500">and conductor) or a soft starter (raise the motor R).</text>
-<text x="-580" y="270.23" fill="#ffffff" font-size="15.18" textLength="671" lengthAdjust="spacingAndGlyphs" font-weight="500">AC COMPRESSOR START: a 5-ton condenser draws its locked-rotor</text>
-<text x="-580" y="287.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">current (104 A at 0.5 pf) for the first fraction of a second. On a</text>
-<text x="-580" y="304.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">long rural service (0.20 + j0.12 ohm of transformer and conductor)</text>
-<text x="-580" y="321.23" fill="#ffffff" font-size="15.18" textLength="715" lengthAdjust="spacingAndGlyphs" font-weight="500">the panel falls from 333 to 310 Vpk - a 7 % dip to 219 V (109.6 V</text>
-<text x="-580" y="338.23" fill="#ffffff" font-size="15.18" textLength="682" lengthAdjust="spacingAndGlyphs" font-weight="500">per leg) - and every lamp dims. IEEE 1453 and AEP distribution</text>
-<text x="-580" y="355.23" fill="#ffffff" font-size="15.18" textLength="704" lengthAdjust="spacingAndGlyphs" font-weight="500">practice allow roughly 3 % for a rare start. PROBE: utility, the</text>
-<text x="-580" y="372.23" fill="#ffffff" font-size="15.18" textLength="693" lengthAdjust="spacingAndGlyphs" font-weight="500">panel and the motor branch. The contactor closes at 50 ms. TRY:</text>
-<text x="-580" y="389.23" fill="#ffffff" font-size="15.18" textLength="715" lengthAdjust="spacingAndGlyphs" font-weight="500">service R 0.20 -&gt; 0.05 ohm (bigger transformer / conductor), or a</text>
-<text x="-580" y="406.23" fill="#ffffff" font-size="15.18" textLength="143" lengthAdjust="spacingAndGlyphs" font-weight="500">soft starter.</text>
+<text x="-605" y="131.23" fill="#ffffff" font-size="15.18" textLength="216.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Air conditioner starting</text>
+<text x="-605" y="154.23" fill="#ffd166" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Vdrop = Istart x Zservice = 7%</text>
+<text x="-605" y="177.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A motor that is not yet turning draws several times its</text>
+<text x="-605" y="192.23" fill="#d0d7e2" font-size="15.18" textLength="531.0" lengthAdjust="spacingAndGlyphs" font-weight="500">normal current. On a long, thin service line that pulls the</text>
+<text x="-605" y="207.23" fill="#d0d7e2" font-size="15.18" textLength="531.0" lengthAdjust="spacingAndGlyphs" font-weight="500">voltage down for everyone in the house, and the lights dim.</text>
+<text x="-605" y="230.23" fill="#d0d7e2" font-size="15.18" textLength="567.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: lower the service resistance to 0.05 ohm. The dip shrinks.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
 <circle cx="-180.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-180.000 -120.000 L-205.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-205.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-223" y="-163.77" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<text x="-223" y="-163.77" fill="#00ffff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
 <circle cx="60.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M60.000 -120.000 L35.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="35.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="17" y="-163.77" fill="#ff00ff" font-size="15.18" textLength="55" lengthAdjust="spacingAndGlyphs" font-weight="500">MOTOR</text>
+<text x="17" y="-163.77" fill="#ff00ff" font-size="15.18" textLength="45.0" lengthAdjust="spacingAndGlyphs" font-weight="500">MOTOR</text>
 </g>
 </svg>

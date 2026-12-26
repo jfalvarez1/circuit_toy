@@ -1171,18 +1171,6 @@ static void tell(Deck *d, const Card *c) {
     if (*list) leave(d, "of model %s:%s", c->m->name, list);
 }
 
-static bool known_part(const char *name, char kind) {
-    for (int k = 0; k < component_part_count(); k++) {
-        const PartModel *p = component_part_at(k);
-        ComponentType t = p->type;
-        bool fits = kind == 'D' ? t == COMP_DIODE || t == COMP_ZENER || t == COMP_SCHOTTKY || t == COMP_VARACTOR :
-                    kind == 'Q' ? t == COMP_NPN_BJT || t == COMP_PNP_BJT :
-                    kind == 'M' ? t == COMP_NMOS || t == COMP_PMOS : t == COMP_OPAMP;
-        if (fits && same(p->part, name)) return true;
-    }
-    return false;
-}
-
 /* ---- the parts ----------------------------------------------------------------------------- */
 
 typedef struct {
@@ -1199,17 +1187,62 @@ static bool num(const Row *r, int k, double *v) {
     return k < r->n && strcmp(r->w[k], "=") && worth(r->d, r->e, r->w[k], v) && isfinite(*v);
 }
 static const char *dig(const Row *r, double v) { return digits(r->d, v); }
-/* A line in this program's own form, with its nets by their full names and its values worked out */
-static void own_words(const Row *r, int nets) {
+/* Whether word k stands before an =. Then it is a name, whatever the file calls its parameters and its models. */
+static bool before_equals(const Row *r, int k) { return k + 1 < r->n && !strcmp(r->w[k + 1], "="); }
+
+/* A line in this program's own form: its nets by their full names, and what follows up to word `at` as it stands. After
+   that come `bare` numbers, and then names and values in turn, an = between them or not. The values are worked out. */
+static void own_words(const Row *r, int nets, int at, int bare) {
+    bool value = false;
     double v;
     deck_put(r->d, "%s", r->name);
     for (int k = 1; k < r->n; k++) {
-        if (!strcmp(r->w[k], "=")) continue;
-        /* What stands before an = is a name, whatever the circuit calls its own parameters. */
-        bool name = k + 1 < r->n && !strcmp(r->w[k + 1], "=");
-        deck_put(r->d, " %s", k <= nets ? at_net(r, k) : !name && num(r, k, &v) ? dig(r, v) : r->w[k]);
+        const char *w = r->w[k];
+        if (!strcmp(w, "=")) { value = true; continue; }
+        if (k <= nets) { deck_put(r->d, " %s", at_net(r, k)); continue; }
+        bool name = k <= at || before_equals(r, k) || (!value && k > at + bare && (isalpha((unsigned char)w[0]) || w[0] == '_'));
+        deck_put(r->d, " %s", !name && num(r, k, &v) ? dig(r, v) : w);
+        value = name && k > at && !same(w, "PARAMS:");
     }
     deck_put(r->d, "\n");
+}
+
+static bool has_word(const char *list, const char *name);
+
+/* The same for a D, Q, J or M line whose part is word `at`. SPICE lets a size, a temperature and a way to start follow
+   any of them, `spice` having their names. No part of this program takes those, so they are named and left out. */
+static void own_device(const Row *r, int nets, int at, const char *spice) {
+    Deck *d = r->d;
+    Row own = *r;
+    const char **w = deck_new(d, (size_t)r->n * sizeof *w);
+    double size = 1, v;
+    if (!w) return;
+    own.w = w;
+    own.n = 0;
+    for (int k = 0; k <= nets; k++) w[own.n++] = r->w[k];
+    w[own.n++] = r->w[at];
+    for (int k = at + 1; k < r->n; k++) {
+        const char *name = r->w[k];
+        int value = before_equals(r, k) ? k + 2 : k + 1;
+        if (k == at + 1 && value == k + 1 && (!(isalpha((unsigned char)name[0]) || name[0] == '_') || value == r->n) && num(r, k, &v)) {
+            size *= v;
+            continue;
+        }
+        if (!has_word(spice, name)) {
+            w[own.n++] = name;
+            if (value > k + 1) w[own.n++] = "=";
+            if (value < r->n) w[own.n++] = r->w[value];
+            k = value;
+        } else if (same(name, "OFF")) leave(d, "OFF of %s", r->name);
+        else if ((same(name, "AREA") || same(name, "M")) && num(r, value, &v)) { size *= v; k = value; }
+        else {
+            leave(d, "%s of %s", name, r->name);
+            k = value;
+            while (same(name, "IC") && k + 1 < r->n && !before_equals(r, k + 1) && num(r, k + 1, &v)) k++;      /* IC=.7,5 */
+        }
+    }
+    if (size != 1) leave(d, "the size %g of %s", size, r->name);
+    own_words(&own, nets, nets + 1, 0);
 }
 
 /* The value of name= in the line, from word k on */
@@ -2237,7 +2270,7 @@ static void diode(const Row *r, const char *name, const char *a, const char *k, 
              dig(r, fmax(1e-300, size * of(d, c, "IS", 1e-14))), dig(r, of(d, c, "N", 1)),
              dig(r, size * of(d, c, "CJO", 0)),
              dig(r, of(d, c, "VJ", 1)), dig(r, fmin(.99, of(d, c, "M", .5))),
-             dig(r, of(d, c, "TT", 0)), dig(r, of(d, c, "EG", 1.11)), dig(r, fmax(1e-9, of(d, c, "XTI", 3))),
+             dig(r, of(d, c, "TT", 0)), dig(r, of(d, c, "EG", 1.11)), dig(r, of(d, c, "XTI", 3)),
              dig(r, of(d, c, "TNOM", d->nominal)));
     if (!isfinite(bv)) of(d, c, "IBV", 0);
     if (isfinite(bv) && bv > 0)
@@ -2267,10 +2300,12 @@ static const char *size_word(const Row *r, double size) {
 
 static double times(const Row *r, int k) {
     double area = 1, many = 1, v;
-    if (num(r, k, &v)) area = v;
+    if (!before_equals(r, k) && num(r, k, &v)) area = v;
     pair(r, k, "AREA", &area);
     pair(r, k, "M", &many);
-    return area * many > 0 ? area * many : 1;
+    if (area * many > 0) return area * many;
+    leave(r->d, "the size %g of %s", area * many, r->name);
+    return 1;
 }
 
 static void diode_line(const Row *r) {
@@ -2278,20 +2313,17 @@ static void diode_line(const Row *r) {
     Card c;
     const char *a = at_net(r, 1), *k = at_net(r, 2);
     if (r->n < 4) return;
-    double size = times(r, 4), v;
-    if (!find_model(r->e, r->w[3], &c)) {
-        static const char *ours[] = {"DIODE", "ZENER", "SCHOTTKY", "VARACTOR"};
-        if (d->to) {
-            leave(d, "model %s, which the file does not have", r->w[3]);
-            deck_put(d, "=%s %s %s\t%s%s\n", r->name, a, k, r->w[3], size_word(r, size));
-            return;
-        }
-        bool own = known_part(r->w[3], 'D');
-        for (size_t j = 0; j < sizeof ours / sizeof *ours; j++) own = own || same(ours[j], r->w[3]);
-        if (!own) leave(d, "model %s, so %s is an ordinary diode", r->w[3], r->name);
-        deck_put(d, "%s %s %s %s", r->name, a, k, own ? r->w[3] : "DIODE");
-        for (int j = 4; own && j < r->n; j++) if (strcmp(r->w[j], "=")) deck_put(d, " %s", num(r, j, &v) ? dig(r, v) : r->w[j]);
-        deck_put(d, "\n");
+    bool card = find_model(r->e, r->w[3], &c);
+    if (!card && !d->to) {
+        if (netlist_own_name('D', r->w[3])) { own_device(r, 2, 3, "area pj off ic temp dtemp"); return; }
+        leave(d, "model %s, so %s is an ordinary diode", r->w[3], r->name);
+        deck_put(d, "%s %s %s DIODE\n", r->name, a, k);
+        return;
+    }
+    double size = times(r, 4);
+    if (!card) {
+        leave(d, "model %s, which the file does not have", r->w[3]);
+        deck_put(d, "=%s %s %s\t%s%s\n", r->name, a, k, r->w[3], size_word(r, size));
         return;
     }
     if (given(c.m->params, "RON") && !given(c.m->params, "IS")) {
@@ -2321,14 +2353,12 @@ static void diode_line(const Row *r) {
     tell(d, &c);
 }
 
-static bool own_transistor(const char *name) { return known_part(name, 'Q') || netlist_own_transistor(name); }
-
 static void bjt_line(const Row *r) {
     Deck *d = r->d;
     Card c;
     int at = 4;
-    if (r->n > 5 && !find_model(r->e, r->w[4], &c) && !known_part(r->w[4], 'Q') &&
-        (find_model(r->e, r->w[5], &c) || own_transistor(r->w[5]))) at = 5;
+    if (r->n > 5 && !before_equals(r, 5) && !find_model(r->e, r->w[4], &c) && !netlist_own_name('Q', r->w[4]) &&
+        (find_model(r->e, r->w[5], &c) || netlist_own_name('Q', r->w[5]))) at = 5;
     if (r->n <= at) return;
     const char *col = at_net(r, 1), *b = at_net(r, 2), *e = at_net(r, 3), *under = at == 5 ? at_net(r, 4) : "0";
     if (d->to) {
@@ -2347,22 +2377,8 @@ static void bjt_line(const Row *r) {
         return;
     }
     if (!find_model(r->e, r->w[at], &c)) {
-        if (!own_transistor(r->w[at])) leave(d, "model %s, so %s is an ordinary transistor", r->w[at], r->name);
-        deck_put(d, "%s %s %s %s %s", r->name, col, b, e, r->w[at]);
-        double v, size = times(r, at + 1);
-        if (size != 1) leave(d, "the size %g of %s", size, r->name);
-        for (int j = at + 1; j < r->n; j++) {
-            if (!strcmp(r->w[j], "=")) continue;
-            int value = j + 1 < r->n && !strcmp(r->w[j + 1], "=") ? j + 2 : j + 1;
-            if (netlist_transistor_takes(r->w[at], r->w[j])) {
-                deck_put(d, " %s %s", r->w[j], num(r, value, &v) ? dig(r, v) : value < r->n ? r->w[value] : "");
-                j = value;
-            } else {
-                if (!num(r, j, &v) && !same(r->w[j], "AREA") && !same(r->w[j], "M")) leave(d, "%s of %s", r->w[j], r->name);
-                if (value > j + 1) j = value;
-            }
-        }
-        deck_put(d, "\n");
+        if (!netlist_own_name('Q', r->w[at])) leave(d, "model %s, so %s is an ordinary transistor", r->w[at], r->name);
+        own_device(r, 3, at, "area areab areac m off ic temp dtemp");
         return;
     }
     bool pnp = same(c.m->type, "PNP") || same(c.m->type, "LPNP");
@@ -2560,12 +2576,6 @@ static void bsim4_line(const Row *r, const Card *c, int at, bool p) {
     tell(d, c);
 }
 
-static bool own_fet(const char *name) {
-    static const char *ours[] = {"NMOS", "PMOS", "NMOS_10M", "PMOS_20M", "POWER_NMOS", "POWER_PMOS", "BS250"};
-    for (size_t j = 0; j < sizeof ours / sizeof *ours; j++) if (same(ours[j], name)) return true;
-    return false;
-}
-
 static void keep_mosfet(const Row *r, int at) {
     Deck *d = r->d;
     Card c;
@@ -2619,25 +2629,19 @@ static void mosfet_line(const Row *r) {
     Card c;
     int at = 4;
     if (r->n > 5 && (same(r->w[5], "BSIM3N") || same(r->w[5], "BSIM3P") || same(r->w[5], "GATEN") || same(r->w[5], "GATEP"))) {
-        double x;
-        deck_put(d, "%s %s %s %s %s %s", r->name, at_net(r, 1), at_net(r, 2), at_net(r, 3), at_net(r, 4), r->w[5]);
-        for (int j = 6; j < r->n; j++) if (strcmp(r->w[j], "=")) deck_put(d, " %s", num(r, j, &x) ? dig(r, x) : r->w[j]);
-        deck_put(d, "\n");
+        own_words(r, 4, 5, 0);
         return;
     }
-    if (r->n > 5 && find_model(r->e, r->w[5], &c)) at = 5;
-    else if (r->n > 5 && !find_model(r->e, r->w[4], &c) && known_part(r->w[5], 'M')) at = 5;
+    if (r->n > 5 && !before_equals(r, 5) && find_model(r->e, r->w[5], &c)) at = 5;
+    else if (r->n > 5 && !find_model(r->e, r->w[4], &c) && !netlist_own_name('M', r->w[4]) && netlist_own_name('M', r->w[5])) at = 5;
     if (r->n <= at) return;
     if (d->to) { keep_mosfet(r, at); return; }
     const char *dr = at_net(r, 1), *g = at_net(r, 2), *s = at_net(r, 3), *b = at == 5 ? at_net(r, 4) : s;
     const char *top = dr, *low = s;
-    double w = 100e-6, l = 100e-6, many = 1, v;
+    double w = 100e-6, l = 100e-6, many = 1, steep = 1;
     if (!find_model(r->e, r->w[at], &c)) {
-        if (!known_part(r->w[at], 'M') && !own_fet(r->w[at]))
-            leave(d, "model %s, so %s is an ordinary MOSFET", r->w[at], r->name);
-        deck_put(d, "%s %s %s %s %s", r->name, dr, g, s, r->w[at]);
-        for (int j = at + 1; j < r->n; j++) if (strcmp(r->w[j], "=")) deck_put(d, " %s", num(r, j, &v) ? dig(r, v) : r->w[j]);
-        deck_put(d, "\n");
+        if (!netlist_own_name('M', r->w[at])) leave(d, "model %s, so %s is an ordinary MOSFET", r->w[at], r->name);
+        own_device(r, 3, at, "ad as pd ps nrd nrs nrg nrb m off ic temp dtemp");
         if (strcmp(b, s)) leave(d, "the separate body of %s", r->name);
         return;
     }
@@ -2753,7 +2757,7 @@ static void mosfet_line(const Row *r) {
         cgs = of(d, &c, "CGS", 0);
         cgd0 = of(d, &c, "CGDMAX", 0);
         cgd = of(d, &c, "CGDMIN", 0);
-        v = of(d, &c, "A", 1);
+        steep = of(d, &c, "A", 1);
         deck_put(d, " VTOTC %s", dig(r, of(d, &c, "VTOTC", 0)));
         if (of(d, &c, "RTHETAJA", 0) > 0) {
             static const char *heat[] = {"C1", "R1", "C2", "R2", "C3", "R3", "C4", "R4", "C5", "R5", "C6", "R6",
@@ -2774,7 +2778,7 @@ static void mosfet_line(const Row *r) {
         deck_put(d, " TOX %s CGSO %s CGDO %s GAMMA %s PHI %s", dig(r, tox), dig(r, cgs / w), dig(r, cgd / w), dig(r, gamma), dig(r, wet));
     else deck_put(d, " CGS %s CGD %s", dig(r, cgs * many), dig(r, cgd * many));
     if (!whole && gamma > 0 && !power && !(tox > 0) && !strcmp(b, low)) deck_put(d, " GAMMA %s PHI %s", dig(r, gamma), dig(r, wet));
-    if (power && cgd0 > cgd) deck_put(d, " CGD0 %s ACGD %s", dig(r, cgd0 * many), dig(r, v));
+    if (power && cgd0 > cgd) deck_put(d, " CGD0 %s ACGD %s", dig(r, cgd0 * many), dig(r, steep));
     if (!whole) deck_put(d, "%s\n", held_at(r, &c));
     if (apart)
         deck_put(d, "%s %s %s %s %s %s W %s L %s M %s TOX %s VTO %s GAMMA %s PHI %s CGSO %s CGDO %s CGBO %s\n",
@@ -2814,7 +2818,7 @@ static void jfet_line(const Row *r) {
     Deck *d = r->d;
     Card c;
     if (!d->to && r->n > 4 && !find_model(r->e, r->w[4], &c) && (same(r->w[4], "NJF") || same(r->w[4], "PJF"))) {
-        own_words(r, 3);
+        own_device(r, 3, 4, "area m off ic temp dtemp");
         return;
     }
     if (r->n < 5 || !find_model(r->e, r->w[4], &c) || (!same(c.m->type, "NJF") && !same(c.m->type, "PJF"))) {
@@ -2846,18 +2850,27 @@ static void jfet_line(const Row *r) {
                  dig(r, of(d, &c, "TNOM", d->nominal)));
         double isr = size * of(d, &c, "ISR", 0), nr = of(d, &c, "NR", 2), xti = of(d, &c, "XTI", 3);
         if (isr > 0) deck_put(d, " ISR %s NR %s", dig(r, isr), dig(r, nr));
-        if (xti > 0) deck_put(d, " XTI %s", dig(r, xti));
+        deck_put(d, " XTI %s", dig(r, xti));
         deck_put(d, "\n");
     }
     tell(d, &c);
 }
 
 static void line_line(const Row *r) {
-    double z0 = 0, td = 0, f = 0, nl = .25;
+    double z0 = 0, td = 0, f = 0, nl = .25, v;
+    int ic = 1;
+    while (ic < r->n && !(same(r->w[ic], "IC") && (before_equals(r, ic) || ic == r->n - 2))) ic++;
+    bool own = r->n == 5 || (ic == 5 && r->n == (before_equals(r, 5) ? 8 : 7));
     /* T1 near far 50 5n, and an IC after that: this program's own way, whose two ends share a return */
-    if ((r->n == 5 || (r->n > 5 && same(r->w[5], "IC"))) && num(r, 3, &z0) && num(r, 4, &td) && z0 > 0 && td > 0) {
+    own = own && num(r, 3, &z0) && num(r, 4, &td) && z0 > 0 && td > 0;
+    if (!own || r->d->to) {
+        bool some = false;
+        for (int k = before_equals(r, ic) ? ic + 2 : ic + 1; k < r->n && !before_equals(r, k) && num(r, k, &v); k++) some = some || v != 0;
+        if (some) leave(r->d, "IC of %s", r->name);
+    }
+    if (own) {
         if (r->d->to) deck_put(r->d, "=%s %s 0 %s 0\tZ0=%s TD=%s\n", r->name, at_net(r, 1), at_net(r, 2), dig(r, z0), dig(r, td));
-        else own_words(r, 2);
+        else own_words(r, 2, 2, 2);
         return;
     }
     if (r->n < 6) { refuse(r, "whose ports are not complete"); return; }
@@ -3001,7 +3014,7 @@ typedef struct { const char *kind; int inputs; bool flop, enable, clear, preset,
 static bool gate_named(const char *called, GateBlock *g) {
     static const struct { const char *lead, *kind; } many[] = {{"AND", "AND"}, {"NAN", "NAND"}, {"NOR", "NOR"}, {"OR", "OR"}};
     memset(g, 0, sizeof *g);
-    if (known_part(called, 'X') || block_called(called)) return false;       /* one of this program's, or of the user's */
+    if (netlist_own_name('X', called) || block_called(called)) return false;       /* one of this program's, or of the user's */
     if (same(called, "BUF") || same(called, "INV")) { g->kind = same(called, "BUF") ? "BUF" : "INV"; g->inputs = 1; return true; }
     if (same(called, "XOR")) { g->kind = "XOR"; g->inputs = 2; return true; }
     if (!_strnicmp(called, "DFF", 3)) {
@@ -3081,22 +3094,24 @@ static void block_line(const Row *r) {
         for (const Env *at = r->e; at && !def; at = around ? at->caller : at->home)
             for (const Def *s = at->def->subs; s && !def; s = s->next) if (same(s->name, called)) def = s, home = at;
     if (!def) {
-        /* One of this program's own, as X1 a b c OPAMP. The reader says so if it is not. */
+        /* One of this program's own, as X1 a b c OPAMP, or of the user's. The reader says so if it is not. */
         double v;
+        int at = netlist_part_at(r->w, r->n);
         if (d->to) {
+            if (at) called = r->w[at];
             leave(d, "subcircuit %s, which the file does not have", called);
-            deck_put(d, "=%s%s\t%s", r->name, some_nets(r, 1, end - 2), called);
-            for (int k = end; k + 2 < r->n; k++)
+            deck_put(d, "=%s%s\t%s", r->name, some_nets(r, 1, at ? at - 1 : end - 2), called);
+            for (int k = at ? at + 1 : end; k + 2 < r->n; k++)
                 if (!strcmp(r->w[k + 1], "=")) deck_put(d, " %s=%s", r->w[k], num(r, k + 2, &v) ? dig(r, v) : r->w[k + 2]), k += 2;
             deck_put(d, "\n");
             return;
         }
         if (gate_block(r, called, end - 2)) return;
-        /* The name of the part is the last word that is none of the numbers after it. A net can be a number, too. */
-        int at = end - 1;
-        while (!block_called(called) && at > 2 && num(r, at, &v) && !isalpha((unsigned char)r->w[at][0])) at--;
-        for (int k = 2; k < at; k++) if (known_part(r->w[k], 'X')) at = k;
-        own_words(r, at - 1);
+        if (!at) {      /* the last word that is none of the numbers after it. A net can be a number, too. */
+            at = end - 1;
+            while (at > 2 && num(r, at, &v) && !isalpha((unsigned char)r->w[at][0])) at--;
+        }
+        own_words(r, at - 1, at, at + 1 < r->n ? netlist_bare(r->w[at], r->w[at + 1]) : 0);
         return;
     }
     if (end - 2 < def->needed || end - 2 > def->ports) {
@@ -3655,13 +3670,38 @@ static void expand(Deck *d, const Env *e) {
 
 /* ---- the whole ----------------------------------------------------------------------------- */
 
+/* Whether the first nets of a line, all but one, are the ground or stand in another line of the circuit, too */
+static bool joined(const Deck *d, const char *line, const char *const *w, int nets) {
+    int found = 0;
+    for (int k = 1; k <= nets; k++) {
+        size_t n = strlen(w[k]);
+        bool there = ground(w[k]);
+        for (const Line *l = d->root.first; l && !there; l = l->next) {
+            const char *s = l->text;
+            if (s == line || *s == '.') continue;
+            for (s += strcspn(s, " \t"); *s && !there; s += strcspn(s, " \t,()=")) {
+                s += strspn(s, " \t,()=");
+                there = !_strnicmp(s, w[k], n) && (!s[n] || strchr(" \t,()=", s[n]));
+            }
+        }
+        found += there;
+    }
+    return found >= nets - 1;
+}
+
 /* SPICE takes the first line for a title whatever it says. People also paste parts with no title above
    them, so a first line that is a complete part is one. */
 static bool is_part(Deck *d, const Env *e, const char *line) {
-    const char *w[96];
-    int n = words(d, line, w, 96), kind = toupper((unsigned char)line[0]);
+    const char *few[96], **w = few;
+    int n = words(d, line, few, 96), kind = toupper((unsigned char)line[0]);
     double v;
+    if (n < 0) {
+        w = deck_new(d, DECK_TOKENS * sizeof *w);
+        n = w ? words(d, line, w, DECK_TOKENS) : 0;
+    }
     if (n < 3 || !strchr("RCLKVIEGFHBDQMJSWTXNU", kind)) return false;
+    /* "Diode clipper with 1N4148" has the words of a part, but the rest of the circuit knows nothing of its nets. */
+    if (!isdigit((unsigned char)w[0][1]) && !strchr("KU", kind) && !joined(d, line, w, strchr("QMJ", kind) && n > 3 ? 3 : 2)) return false;
     if (kind == 'U') {
         const char *own[4 + LOGIC_CELL_INPUTS + 2 + 24];
         int count;
@@ -3675,9 +3715,14 @@ static bool is_part(Deck *d, const Env *e, const char *line) {
     }
     if (strchr("DQMJSW", kind)) {
         Card c;
-        for (int k = 3; k < n; k++)
-            if (find_model(e, w[k], &c) || (kind == 'Q' ? own_transistor(w[k]) : known_part(w[k], (char)kind))) return true;
-        return n > 3 && isdigit((unsigned char)w[0][1]);
+        int first = kind == 'D' ? 3 : strchr("SW", kind) ? 3 : 4, last = kind == 'D' ? 3 : kind == 'J' ? 4 : 5;
+        for (int k = first; k <= last && k < n; k++) if (!(k + 1 < n && !strcmp(w[k + 1], "=")) && find_model(e, w[k], &c)) return true;
+        return netlist_part_at(w, n) > 0 || (n > 3 && isdigit((unsigned char)w[0][1]));
+    }
+    if (kind == 'X') {
+        int end = block_word(w, n);
+        const Env *home;
+        if (netlist_part_at(w, n) || (end > 2 && find_block(e, w[end - 1], &home))) return true;
     }
     if (kind == 'B') return strchr(line, '=') != NULL;
     return n > 3 && (isdigit((unsigned char)w[0][1]) || worth(d, e, w[n - 1], &v));

@@ -1,54 +1,30 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-574 -197 1038 516" width="2076" height="1032">
-<rect x="-574" y="-197" width="1038" height="516" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-701 -197 761 717" width="1522" height="1434">
+<rect x="-701" y="-197" width="761" height="717" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -120.000 L-380.000 -120.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-380.000 -120.000 L-380.000 -100.000" stroke="#00d9ff" opacity="1"/>
-<path d="M-380.000 -20.000 L-380.000 60.000" stroke="#00d9ff" opacity="1"/>
-<path d="M-500.000 -40.000 L-500.000 60.000" stroke="#00d9ff" opacity="1"/>
-<path d="M-500.000 60.000 L-380.000 60.000" stroke="#00d9ff" opacity="1"/>
-<path d="M-240.000 -120.000 L-120.000 -120.000" stroke="#00d9ff" opacity="1"/>
-<path d="M-120.000 -120.000 L-120.000 -100.000" stroke="#00d9ff" opacity="1"/>
-<path d="M-120.000 -20.000 L-120.000 60.000" stroke="#00d9ff" opacity="1"/>
-<path d="M-240.000 -40.000 L-240.000 60.000" stroke="#00d9ff" opacity="1"/>
-<path d="M-240.000 60.000 L-120.000 60.000" stroke="#00d9ff" opacity="1"/>
-<path d="M20.000 -120.000 L140.000 -120.000" stroke="#00d9ff" opacity="1"/>
-<path d="M140.000 -120.000 L140.000 -100.000" stroke="#00d9ff" opacity="1"/>
-<path d="M140.000 -20.000 L140.000 60.000" stroke="#00d9ff" opacity="1"/>
-<path d="M20.000 -40.000 L20.000 60.000" stroke="#00d9ff" opacity="1"/>
-<path d="M20.000 60.000 L140.000 60.000" stroke="#00d9ff" opacity="1"/>
-<path d="M280.000 -120.000 L400.000 -120.000" stroke="#00d9ff" opacity="1"/>
-<path d="M400.000 -120.000 L400.000 -100.000" stroke="#00d9ff" opacity="1"/>
-<path d="M400.000 -20.000 L400.000 60.000" stroke="#00d9ff" opacity="1"/>
-<path d="M280.000 -40.000 L280.000 60.000" stroke="#00d9ff" opacity="1"/>
-<path d="M280.000 60.000 L400.000 60.000" stroke="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-380.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-380.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-380.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-380.000" cy="60.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="60.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-240.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-240.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-120.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-120.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-120.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-120.000" cy="60.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-240.000" cy="60.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="20.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="20.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="140.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="140.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="140.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="140.000" cy="60.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="20.000" cy="60.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="280.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="280.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="400.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="400.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="400.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="400.000" cy="60.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="280.000" cy="60.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<path d="M-380.000 -20.000 L-380.000 20.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-500.000 -40.000 L-500.000 20.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-500.000 20.000 L-380.000 20.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-120.000 -120.000 L0.000 -120.000" stroke="#00d9ff" opacity="1"/>
+<path d="M0.000 -120.000 L0.000 -100.000" stroke="#00d9ff" opacity="1"/>
+<path d="M0.000 -20.000 L0.000 20.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-120.000 -40.000 L-120.000 20.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-120.000 20.000 L0.000 20.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-500.000 160.000 L-380.000 160.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-380.000 160.000 L-380.000 180.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-380.000 260.000 L-380.000 300.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-500.000 240.000 L-500.000 300.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-500.000 300.000 L-380.000 300.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-140.000 160.000 L-20.000 160.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-20.000 160.000 L-20.000 180.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-20.000 260.000 L-20.000 300.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-140.000 240.000 L-140.000 300.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-140.000 300.000 L-20.000 300.000" stroke="#00d9ff" opacity="1"/>
+<circle cx="-380.000" cy="20.000" r="3.500" fill="#00d9ff" opacity="1"/>
+<circle cx="0.000" cy="20.000" r="3.500" fill="#00d9ff" opacity="1"/>
+<circle cx="-380.000" cy="300.000" r="3.500" fill="#00d9ff" opacity="1"/>
+<circle cx="-20.000" cy="300.000" r="3.500" fill="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-500.000 -98.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -62.000 L-500.000 -40.000" stroke="#ffffff" opacity="1"/>
 <path d="M-514.000 -98.000 L-486.000 -98.000" stroke="#ffffff" opacity="1"/>
@@ -60,7 +36,7 @@
 <path d="M-483.000 -107.000 L-483.000 -101.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-500.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-476" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="121" lengthAdjust="spacingAndGlyphs" font-weight="500">AA Alkaline</text>
+<text x="-677" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="153.0" lengthAdjust="spacingAndGlyphs" font-weight="500">AA Alkaline  1.5V</text>
 <path d="M-380.000 -100.000 L-380.000 -88.000" stroke="#ffffff" opacity="1"/>
 <path d="M-380.000 -88.000 L-372.000 -81.000" stroke="#ffffff" opacity="1"/>
 <path d="M-372.000 -81.000 L-388.000 -67.000" stroke="#ffffff" opacity="1"/>
@@ -70,120 +46,118 @@
 <path d="M-380.000 -32.000 L-380.000 -20.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-380.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-380.000" cy="-20.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-366" y="-54.77" fill="#a0b4c8" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">10</text>
-<path d="M-380.000 60.000 L-380.000 80.000" stroke="#ffffff" opacity="1"/>
-<path d="M-395.000 80.000 L-365.000 80.000" stroke="#ffffff" opacity="1"/>
-<path d="M-390.000 86.000 L-370.000 86.000" stroke="#ffffff" opacity="1"/>
-<path d="M-385.000 92.000 L-375.000 92.000" stroke="#ffffff" opacity="1"/>
-<circle cx="-380.000" cy="60.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-510" y="-159.77" fill="#ffffff" font-size="15.18" textLength="154" lengthAdjust="spacingAndGlyphs" font-weight="500">Alkaline 1.5 V</text>
-<path d="M-240.000 -120.000 L-240.000 -98.000" stroke="#ffffff" opacity="1"/>
-<path d="M-240.000 -62.000 L-240.000 -40.000" stroke="#ffffff" opacity="1"/>
-<path d="M-254.000 -98.000 L-226.000 -98.000" stroke="#ffffff" opacity="1"/>
-<path d="M-247.000 -90.000 L-233.000 -90.000" stroke="#ffffff" opacity="1"/>
-<path d="M-254.000 -78.000 L-226.000 -78.000" stroke="#ffffff" opacity="1"/>
-<path d="M-247.000 -70.000 L-233.000 -70.000" stroke="#ffffff" opacity="1"/>
-<path d="M-240.000 -90.000 L-240.000 -78.000" stroke="#ffffff" opacity="1"/>
-<path d="M-226.000 -104.000 L-220.000 -104.000" stroke="#ffffff" opacity="1"/>
-<path d="M-223.000 -107.000 L-223.000 -101.000" stroke="#ffffff" opacity="1"/>
-<circle cx="-240.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-240.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-216" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="77" lengthAdjust="spacingAndGlyphs" font-weight="500">AA NiMH</text>
-<path d="M-120.000 -100.000 L-120.000 -88.000" stroke="#ffffff" opacity="1"/>
-<path d="M-120.000 -88.000 L-112.000 -81.000" stroke="#ffffff" opacity="1"/>
-<path d="M-112.000 -81.000 L-128.000 -67.000" stroke="#ffffff" opacity="1"/>
-<path d="M-128.000 -67.000 L-112.000 -53.000" stroke="#ffffff" opacity="1"/>
-<path d="M-112.000 -53.000 L-128.000 -39.000" stroke="#ffffff" opacity="1"/>
-<path d="M-128.000 -39.000 L-120.000 -32.000" stroke="#ffffff" opacity="1"/>
-<path d="M-120.000 -32.000 L-120.000 -20.000" stroke="#ffffff" opacity="1"/>
-<circle cx="-120.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-120.000" cy="-20.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-106" y="-54.77" fill="#a0b4c8" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">10</text>
-<path d="M-120.000 60.000 L-120.000 80.000" stroke="#ffffff" opacity="1"/>
-<path d="M-135.000 80.000 L-105.000 80.000" stroke="#ffffff" opacity="1"/>
-<path d="M-130.000 86.000 L-110.000 86.000" stroke="#ffffff" opacity="1"/>
-<path d="M-125.000 92.000 L-115.000 92.000" stroke="#ffffff" opacity="1"/>
-<circle cx="-120.000" cy="60.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-250" y="-159.77" fill="#ffffff" font-size="15.18" textLength="110" lengthAdjust="spacingAndGlyphs" font-weight="500">NiMH 1.2 V</text>
-<path d="M20.000 -120.000 L20.000 -98.000" stroke="#ffffff" opacity="1"/>
-<path d="M20.000 -62.000 L20.000 -40.000" stroke="#ffffff" opacity="1"/>
-<path d="M6.000 -98.000 L34.000 -98.000" stroke="#ffffff" opacity="1"/>
-<path d="M13.000 -90.000 L27.000 -90.000" stroke="#ffffff" opacity="1"/>
-<path d="M6.000 -78.000 L34.000 -78.000" stroke="#ffffff" opacity="1"/>
-<path d="M13.000 -70.000 L27.000 -70.000" stroke="#ffffff" opacity="1"/>
-<path d="M20.000 -90.000 L20.000 -78.000" stroke="#ffffff" opacity="1"/>
-<path d="M34.000 -104.000 L40.000 -104.000" stroke="#ffffff" opacity="1"/>
-<path d="M37.000 -107.000 L37.000 -101.000" stroke="#ffffff" opacity="1"/>
-<circle cx="20.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<circle cx="20.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="44" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="110" lengthAdjust="spacingAndGlyphs" font-weight="500">LiFePO4 1S</text>
-<path d="M140.000 -100.000 L140.000 -88.000" stroke="#ffffff" opacity="1"/>
-<path d="M140.000 -88.000 L148.000 -81.000" stroke="#ffffff" opacity="1"/>
-<path d="M148.000 -81.000 L132.000 -67.000" stroke="#ffffff" opacity="1"/>
-<path d="M132.000 -67.000 L148.000 -53.000" stroke="#ffffff" opacity="1"/>
-<path d="M148.000 -53.000 L132.000 -39.000" stroke="#ffffff" opacity="1"/>
-<path d="M132.000 -39.000 L140.000 -32.000" stroke="#ffffff" opacity="1"/>
-<path d="M140.000 -32.000 L140.000 -20.000" stroke="#ffffff" opacity="1"/>
-<circle cx="140.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<circle cx="140.000" cy="-20.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="154" y="-54.77" fill="#a0b4c8" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">10</text>
-<path d="M140.000 60.000 L140.000 80.000" stroke="#ffffff" opacity="1"/>
-<path d="M125.000 80.000 L155.000 80.000" stroke="#ffffff" opacity="1"/>
-<path d="M130.000 86.000 L150.000 86.000" stroke="#ffffff" opacity="1"/>
-<path d="M135.000 92.000 L145.000 92.000" stroke="#ffffff" opacity="1"/>
-<circle cx="140.000" cy="60.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="10" y="-159.77" fill="#ffffff" font-size="15.18" textLength="143" lengthAdjust="spacingAndGlyphs" font-weight="500">LiFePO4 3.2 V</text>
-<path d="M280.000 -120.000 L280.000 -98.000" stroke="#ffffff" opacity="1"/>
-<path d="M280.000 -62.000 L280.000 -40.000" stroke="#ffffff" opacity="1"/>
-<path d="M266.000 -98.000 L294.000 -98.000" stroke="#ffffff" opacity="1"/>
-<path d="M273.000 -90.000 L287.000 -90.000" stroke="#ffffff" opacity="1"/>
-<path d="M266.000 -78.000 L294.000 -78.000" stroke="#ffffff" opacity="1"/>
-<path d="M273.000 -70.000 L287.000 -70.000" stroke="#ffffff" opacity="1"/>
-<path d="M280.000 -90.000 L280.000 -78.000" stroke="#ffffff" opacity="1"/>
-<path d="M294.000 -104.000 L300.000 -104.000" stroke="#ffffff" opacity="1"/>
-<path d="M297.000 -107.000 L297.000 -101.000" stroke="#ffffff" opacity="1"/>
-<circle cx="280.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<circle cx="280.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="304" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="55" lengthAdjust="spacingAndGlyphs" font-weight="500">18650</text>
-<path d="M400.000 -100.000 L400.000 -88.000" stroke="#ffffff" opacity="1"/>
-<path d="M400.000 -88.000 L408.000 -81.000" stroke="#ffffff" opacity="1"/>
-<path d="M408.000 -81.000 L392.000 -67.000" stroke="#ffffff" opacity="1"/>
-<path d="M392.000 -67.000 L408.000 -53.000" stroke="#ffffff" opacity="1"/>
-<path d="M408.000 -53.000 L392.000 -39.000" stroke="#ffffff" opacity="1"/>
-<path d="M392.000 -39.000 L400.000 -32.000" stroke="#ffffff" opacity="1"/>
-<path d="M400.000 -32.000 L400.000 -20.000" stroke="#ffffff" opacity="1"/>
-<circle cx="400.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<circle cx="400.000" cy="-20.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="414" y="-54.77" fill="#a0b4c8" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">10</text>
-<path d="M400.000 60.000 L400.000 80.000" stroke="#ffffff" opacity="1"/>
-<path d="M385.000 80.000 L415.000 80.000" stroke="#ffffff" opacity="1"/>
-<path d="M390.000 86.000 L410.000 86.000" stroke="#ffffff" opacity="1"/>
-<path d="M395.000 92.000 L405.000 92.000" stroke="#ffffff" opacity="1"/>
-<circle cx="400.000" cy="60.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="270" y="-159.77" fill="#ffffff" font-size="15.18" textLength="132" lengthAdjust="spacingAndGlyphs" font-weight="500">Li-ion 3.7 V</text>
-<text x="-550" y="170.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">CHEMISTRIES: four cells at the same state of charge into the same 10</text>
-<text x="-550" y="187.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">ohm load. The voltages differ - 1.5, 1.2, 3.2, 3.7 nominal - and so</text>
-<text x="-550" y="204.23" fill="#ffffff" font-size="15.18" textLength="682" lengthAdjust="spacingAndGlyphs" font-weight="500">does what happens as they empty: the LiFePO4 holds its voltage</text>
-<text x="-550" y="221.23" fill="#ffffff" font-size="15.18" textLength="682" lengthAdjust="spacingAndGlyphs" font-weight="500">across most of its range and then falls off a cliff, while the</text>
-<text x="-550" y="238.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">alkaline slopes from the moment it is connected. A circuit designed</text>
-<text x="-550" y="255.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">against a flat pack and run on a sloping one is the lesson, and it</text>
-<text x="-550" y="272.23" fill="#ffffff" font-size="15.18" textLength="693" lengthAdjust="spacingAndGlyphs" font-weight="500">is why chemistry is a property here. PROBE: all four terminals.</text>
-<text x="-550" y="289.23" fill="#ffffff" font-size="15.18" textLength="594" lengthAdjust="spacingAndGlyphs" font-weight="500">Select any cell and step its Chemistry row to compare.</text>
+<text x="-366" y="-54.77" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">10</text>
+<path d="M-380.000 20.000 L-380.000 40.000" stroke="#ffffff" opacity="1"/>
+<path d="M-395.000 40.000 L-365.000 40.000" stroke="#ffffff" opacity="1"/>
+<path d="M-390.000 46.000 L-370.000 46.000" stroke="#ffffff" opacity="1"/>
+<path d="M-385.000 52.000 L-375.000 52.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-380.000" cy="20.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-510" y="-159.77" fill="#ffffff" font-size="15.18" textLength="126.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Alkaline 1.5 V</text>
+<path d="M-120.000 -120.000 L-120.000 -98.000" stroke="#ffffff" opacity="1"/>
+<path d="M-120.000 -62.000 L-120.000 -40.000" stroke="#ffffff" opacity="1"/>
+<path d="M-134.000 -98.000 L-106.000 -98.000" stroke="#ffffff" opacity="1"/>
+<path d="M-127.000 -90.000 L-113.000 -90.000" stroke="#ffffff" opacity="1"/>
+<path d="M-134.000 -78.000 L-106.000 -78.000" stroke="#ffffff" opacity="1"/>
+<path d="M-127.000 -70.000 L-113.000 -70.000" stroke="#ffffff" opacity="1"/>
+<path d="M-120.000 -90.000 L-120.000 -78.000" stroke="#ffffff" opacity="1"/>
+<path d="M-106.000 -104.000 L-100.000 -104.000" stroke="#ffffff" opacity="1"/>
+<path d="M-103.000 -107.000 L-103.000 -101.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-120.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-120.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-261" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="117.0" lengthAdjust="spacingAndGlyphs" font-weight="500">AA NiMH  1.2V</text>
+<path d="M0.000 -100.000 L0.000 -88.000" stroke="#ffffff" opacity="1"/>
+<path d="M0.000 -88.000 L8.000 -81.000" stroke="#ffffff" opacity="1"/>
+<path d="M8.000 -81.000 L-8.000 -67.000" stroke="#ffffff" opacity="1"/>
+<path d="M-8.000 -67.000 L8.000 -53.000" stroke="#ffffff" opacity="1"/>
+<path d="M8.000 -53.000 L-8.000 -39.000" stroke="#ffffff" opacity="1"/>
+<path d="M-8.000 -39.000 L0.000 -32.000" stroke="#ffffff" opacity="1"/>
+<path d="M0.000 -32.000 L0.000 -20.000" stroke="#ffffff" opacity="1"/>
+<circle cx="0.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="0.000" cy="-20.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="14" y="-54.77" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">10</text>
+<path d="M0.000 20.000 L0.000 40.000" stroke="#ffffff" opacity="1"/>
+<path d="M-15.000 40.000 L15.000 40.000" stroke="#ffffff" opacity="1"/>
+<path d="M-10.000 46.000 L10.000 46.000" stroke="#ffffff" opacity="1"/>
+<path d="M-5.000 52.000 L5.000 52.000" stroke="#ffffff" opacity="1"/>
+<circle cx="0.000" cy="20.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-130" y="-159.77" fill="#ffffff" font-size="15.18" textLength="90.0" lengthAdjust="spacingAndGlyphs" font-weight="500">NiMH 1.2 V</text>
+<path d="M-500.000 160.000 L-500.000 182.000" stroke="#ffffff" opacity="1"/>
+<path d="M-500.000 218.000 L-500.000 240.000" stroke="#ffffff" opacity="1"/>
+<path d="M-514.000 182.000 L-486.000 182.000" stroke="#ffffff" opacity="1"/>
+<path d="M-507.000 190.000 L-493.000 190.000" stroke="#ffffff" opacity="1"/>
+<path d="M-514.000 202.000 L-486.000 202.000" stroke="#ffffff" opacity="1"/>
+<path d="M-507.000 210.000 L-493.000 210.000" stroke="#ffffff" opacity="1"/>
+<path d="M-500.000 190.000 L-500.000 202.000" stroke="#ffffff" opacity="1"/>
+<path d="M-486.000 176.000 L-480.000 176.000" stroke="#ffffff" opacity="1"/>
+<path d="M-483.000 173.000 L-483.000 179.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-500.000" cy="160.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="240.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-668" y="205.23" fill="#a0b4c8" font-size="15.18" textLength="144.0" lengthAdjust="spacingAndGlyphs" font-weight="500">LiFePO4 1S  3.2V</text>
+<path d="M-380.000 180.000 L-380.000 192.000" stroke="#ffffff" opacity="1"/>
+<path d="M-380.000 192.000 L-372.000 199.000" stroke="#ffffff" opacity="1"/>
+<path d="M-372.000 199.000 L-388.000 213.000" stroke="#ffffff" opacity="1"/>
+<path d="M-388.000 213.000 L-372.000 227.000" stroke="#ffffff" opacity="1"/>
+<path d="M-372.000 227.000 L-388.000 241.000" stroke="#ffffff" opacity="1"/>
+<path d="M-388.000 241.000 L-380.000 248.000" stroke="#ffffff" opacity="1"/>
+<path d="M-380.000 248.000 L-380.000 260.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-380.000" cy="180.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-380.000" cy="260.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-366" y="225.23" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">10</text>
+<path d="M-380.000 300.000 L-380.000 320.000" stroke="#ffffff" opacity="1"/>
+<path d="M-395.000 320.000 L-365.000 320.000" stroke="#ffffff" opacity="1"/>
+<path d="M-390.000 326.000 L-370.000 326.000" stroke="#ffffff" opacity="1"/>
+<path d="M-385.000 332.000 L-375.000 332.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-380.000" cy="300.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-510" y="120.23" fill="#ffffff" font-size="15.18" textLength="117.0" lengthAdjust="spacingAndGlyphs" font-weight="500">LiFePO4 3.2 V</text>
+<path d="M-140.000 160.000 L-140.000 182.000" stroke="#ffffff" opacity="1"/>
+<path d="M-140.000 218.000 L-140.000 240.000" stroke="#ffffff" opacity="1"/>
+<path d="M-154.000 182.000 L-126.000 182.000" stroke="#ffffff" opacity="1"/>
+<path d="M-147.000 190.000 L-133.000 190.000" stroke="#ffffff" opacity="1"/>
+<path d="M-154.000 202.000 L-126.000 202.000" stroke="#ffffff" opacity="1"/>
+<path d="M-147.000 210.000 L-133.000 210.000" stroke="#ffffff" opacity="1"/>
+<path d="M-140.000 190.000 L-140.000 202.000" stroke="#ffffff" opacity="1"/>
+<path d="M-126.000 176.000 L-120.000 176.000" stroke="#ffffff" opacity="1"/>
+<path d="M-123.000 173.000 L-123.000 179.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-140.000" cy="160.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-140.000" cy="240.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-263" y="205.23" fill="#a0b4c8" font-size="15.18" textLength="99.0" lengthAdjust="spacingAndGlyphs" font-weight="500">18650  3.7V</text>
+<path d="M-20.000 180.000 L-20.000 192.000" stroke="#ffffff" opacity="1"/>
+<path d="M-20.000 192.000 L-12.000 199.000" stroke="#ffffff" opacity="1"/>
+<path d="M-12.000 199.000 L-28.000 213.000" stroke="#ffffff" opacity="1"/>
+<path d="M-28.000 213.000 L-12.000 227.000" stroke="#ffffff" opacity="1"/>
+<path d="M-12.000 227.000 L-28.000 241.000" stroke="#ffffff" opacity="1"/>
+<path d="M-28.000 241.000 L-20.000 248.000" stroke="#ffffff" opacity="1"/>
+<path d="M-20.000 248.000 L-20.000 260.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-20.000" cy="180.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-20.000" cy="260.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-6" y="225.23" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">10</text>
+<path d="M-20.000 300.000 L-20.000 320.000" stroke="#ffffff" opacity="1"/>
+<path d="M-35.000 320.000 L-5.000 320.000" stroke="#ffffff" opacity="1"/>
+<path d="M-30.000 326.000 L-10.000 326.000" stroke="#ffffff" opacity="1"/>
+<path d="M-25.000 332.000 L-15.000 332.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-20.000" cy="300.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-150" y="120.23" fill="#ffffff" font-size="15.18" textLength="108.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Li-ion 3.7 V</text>
+<text x="-677" y="391.23" fill="#ffffff" font-size="15.18" textLength="198.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Battery types compared</text>
+<text x="-677" y="414.23" fill="#ffd166" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">V = Vcell(charge) - I x Rinternal</text>
+<text x="-677" y="437.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Each chemistry has its own voltage and its own way</text>
+<text x="-677" y="452.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">of running down. LiFePO4 stays level almost to the</text>
+<text x="-677" y="467.23" fill="#d0d7e2" font-size="15.18" textLength="441.0" lengthAdjust="spacingAndGlyphs" font-weight="500">end, while an alkaline cell falls from the start.</text>
+<text x="-677" y="490.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: select a cell and change its Chemistry.</text>
 <circle cx="-380.000" cy="-100.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-380.000 -100.000 L-405.000 -135.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-405.000" cy="-135.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-423" y="-143.77" fill="#ffff00" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
-<circle cx="-120.000" cy="-100.000" r="2.500" fill="#ffffff" opacity="1"/>
-<path d="M-120.000 -100.000 L-145.000 -135.000" stroke="#ffffff" opacity="1"/>
-<circle cx="-145.000" cy="-135.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-163" y="-143.77" fill="#00ffff" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">NiMH</text>
-<circle cx="140.000" cy="-100.000" r="2.500" fill="#ffffff" opacity="1"/>
-<path d="M140.000 -100.000 L115.000 -135.000" stroke="#ffffff" opacity="1"/>
-<circle cx="115.000" cy="-135.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="97" y="-143.77" fill="#ff00ff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">LFP</text>
-<circle cx="400.000" cy="-100.000" r="2.500" fill="#ffffff" opacity="1"/>
-<path d="M400.000 -100.000 L375.000 -135.000" stroke="#ffffff" opacity="1"/>
-<circle cx="375.000" cy="-135.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="357" y="-143.77" fill="#00ff00" font-size="15.18" textLength="66" lengthAdjust="spacingAndGlyphs" font-weight="500">Li-ion</text>
+<text x="-423" y="-143.77" fill="#ffff00" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<circle cx="0.000" cy="-100.000" r="2.500" fill="#ffffff" opacity="1"/>
+<path d="M0.000 -100.000 L-25.000 -135.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-25.000" cy="-135.000" r="4.000" stroke="#ffffff" opacity="1"/>
+<text x="-43" y="-143.77" fill="#00ffff" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">NiMH</text>
+<circle cx="-380.000" cy="180.000" r="2.500" fill="#ffffff" opacity="1"/>
+<path d="M-380.000 180.000 L-405.000 145.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-405.000" cy="145.000" r="4.000" stroke="#ffffff" opacity="1"/>
+<text x="-423" y="136.23" fill="#ff00ff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">LFP</text>
+<circle cx="-20.000" cy="180.000" r="2.500" fill="#ffffff" opacity="1"/>
+<path d="M-20.000 180.000 L-45.000 145.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-45.000" cy="145.000" r="4.000" stroke="#ffffff" opacity="1"/>
+<text x="-63" y="136.23" fill="#00ff00" font-size="15.18" textLength="54.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Li-ion</text>
 </g>
 </svg>

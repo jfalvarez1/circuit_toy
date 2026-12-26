@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -228 892 433" width="1784" height="866">
-<rect x="-647" y="-228" width="892" height="433" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-629 -224 578 454" width="1156" height="908">
+<rect x="-629" y="-224" width="578" height="454" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-400.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -12,23 +12,8 @@
 <path d="M-180.000 -40.000 L-180.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-180.000 -120.000 L-120.000 -120.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-120.000 -40.000 L-120.000 -20.000" stroke="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-400.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-400.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-320.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-300.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-220.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-180.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-180.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-180.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-120.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-120.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-120.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-400.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-220.000" cy="-200.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-400.000" cy="-200.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-220.000" cy="-120.000" r="3.500" fill="#00d9ff" opacity="1"/>
+<circle cx="-180.000" cy="-120.000" r="3.500" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-80.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -98.000 L-500.000 -120.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -62.000 L-500.000 -40.000" stroke="#ffffff" opacity="1"/>
@@ -54,7 +39,7 @@
 <path d="M-491.000 -82.472 L-490.000 -80.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-500.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-623" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="99" lengthAdjust="spacingAndGlyphs" font-weight="500">5V 1000Hz</text>
+<text x="-587" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="63.0" lengthAdjust="spacingAndGlyphs" font-weight="500">5V 1kHz</text>
 <path d="M-500.000 -20.000 L-500.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-515.000 0.000 L-485.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-510.000 6.000 L-490.000 6.000" stroke="#ffffff" opacity="1"/>
@@ -69,7 +54,7 @@
 <path d="M-380.000 -140.000 L-372.000 -140.000" stroke="#ffffff" opacity="1"/>
 <path d="M-380.000 -100.000 L-372.000 -100.000" stroke="#ffffff" opacity="1"/>
 <path d="M-376.000 -104.000 L-376.000 -96.000" stroke="#ffffff" opacity="1"/>
-<text x="-382" y="-117.42" fill="#b4c5dd" font-size="8.28" textLength="30" lengthAdjust="spacingAndGlyphs" font-weight="500">IDEAL</text>
+<text x="-379" y="-117.42" fill="#b4c5dd" font-size="8.28" textLength="24.5" lengthAdjust="spacingAndGlyphs" font-weight="500">IDEAL</text>
 <circle cx="-400.000" cy="-140.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-400.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-320.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
@@ -87,7 +72,7 @@
 <path d="M-180.000 -74.000 L-180.000 -40.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-180.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-180.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-161" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">1uF</text>
+<text x="-161" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">1uF</text>
 <path d="M-180.000 -20.000 L-180.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-195.000 0.000 L-165.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-190.000 6.000 L-170.000 6.000" stroke="#ffffff" opacity="1"/>
@@ -102,25 +87,27 @@
 <path d="M-120.000 -52.000 L-120.000 -40.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-120.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-120.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-106" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">47k</text>
+<text x="-106" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">47k</text>
 <path d="M-120.000 -20.000 L-120.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-135.000 0.000 L-105.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-130.000 6.000 L-110.000 6.000" stroke="#ffffff" opacity="1"/>
 <path d="M-125.000 12.000 L-115.000 12.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-120.000" cy="-20.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-520" y="90.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">PEAK DETECTOR: the op-amp charges C through the diode whenever Vin</text>
-<text x="-520" y="107.23" fill="#ffffff" font-size="15.18" textLength="715" lengthAdjust="spacingAndGlyphs" font-weight="500">exceeds the stored voltage; when Vin falls the diode blocks and C</text>
-<text x="-520" y="124.23" fill="#ffffff" font-size="15.18" textLength="715" lengthAdjust="spacingAndGlyphs" font-weight="500">holds the peak. The 47k bleed (R*C = 47 ms) lets it decay, so the</text>
-<text x="-520" y="141.23" fill="#ffffff" font-size="15.18" textLength="682" lengthAdjust="spacingAndGlyphs" font-weight="500">output rides the envelope of the 1 kHz carrier whose amplitude</text>
-<text x="-520" y="158.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">sweeps 1 V -&gt; 5 V -&gt; 1 V each second. PROBE: input and the cap node</text>
-<text x="-520" y="175.23" fill="#ffffff" font-size="15.18" textLength="539" lengthAdjust="spacingAndGlyphs" font-weight="500">at 50 ms/div: the cap traces the envelope 1..5 V.</text>
+<text x="-605" y="71.23" fill="#ffffff" font-size="15.18" textLength="117.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Peak detector</text>
+<text x="-605" y="94.23" fill="#ffd166" font-size="15.18" textLength="216.0" lengthAdjust="spacingAndGlyphs" font-weight="500">decay time = R C = 47 ms</text>
+<text x="-605" y="117.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The op-amp charges C through the diode whenever</text>
+<text x="-605" y="132.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the input is above the stored voltage. When the</text>
+<text x="-605" y="147.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">input falls the diode blocks, so C keeps the</text>
+<text x="-605" y="162.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">peak. The resistor lets it decay slowly.</text>
+<text x="-605" y="185.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the capacitor voltage follows</text>
+<text x="-605" y="200.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the outline of the 1 kHz signal.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
 <circle cx="-180.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-180.000 -120.000 L-205.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-205.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-223" y="-163.77" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<text x="-251" y="-139.77" fill="#00ffff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
 </g>
 </svg>

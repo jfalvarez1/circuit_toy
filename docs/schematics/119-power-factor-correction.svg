@@ -1,21 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -227 884 646" width="1768" height="1292">
-<rect x="-647" y="-227" width="884" height="646" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-629 -201 701 530" width="1402" height="1060">
+<rect x="-629" y="-201" width="701" height="530" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-260.000 -120.000" stroke="#00d9ff" opacity="1"/>
-<path d="M-260.000 -120.000 L-120.000 -120.000" stroke="#00d9ff" opacity="1"/>
-<path d="M-40.000 -120.000 L20.000 -120.000" stroke="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="60.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-120.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-40.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="20.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="20.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<path d="M-260.000 -120.000 L-160.000 -120.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-80.000 -120.000 L-20.000 -120.000" stroke="#00d9ff" opacity="1"/>
+<circle cx="-260.000" cy="-120.000" r="3.500" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-80.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -98.000 L-500.000 -120.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -62.000 L-500.000 -40.000" stroke="#ffffff" opacity="1"/>
@@ -41,7 +31,7 @@
 <path d="M-491.000 -82.472 L-490.000 -80.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-500.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-623" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="99" lengthAdjust="spacingAndGlyphs" font-weight="500">392V 60Hz</text>
+<text x="-605" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="81.0" lengthAdjust="spacingAndGlyphs" font-weight="500">392V 60Hz</text>
 <path d="M-500.000 -20.000 L-500.000 -8.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -8.000 L-492.000 -1.000" stroke="#ffffff" opacity="1"/>
 <path d="M-492.000 -1.000 L-508.000 13.000" stroke="#ffffff" opacity="1"/>
@@ -51,7 +41,7 @@
 <path d="M-500.000 48.000 L-500.000 60.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-500.000" cy="-20.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="60.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-486" y="25.23" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">50m</text>
+<text x="-486" y="25.23" fill="#a0b4c8" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">50m</text>
 <path d="M-500.000 60.000 L-500.000 80.000" stroke="#ffffff" opacity="1"/>
 <path d="M-515.000 80.000 L-485.000 80.000" stroke="#ffffff" opacity="1"/>
 <path d="M-510.000 86.000 L-490.000 86.000" stroke="#ffffff" opacity="1"/>
@@ -70,7 +60,7 @@
 <path d="M-268.000 -68.000 L-252.000 -60.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-260.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-260.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-246" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">1.73</text>
+<text x="-246" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">1.73</text>
 <path d="M-260.000 -40.000 L-260.000 -28.000" stroke="#ffffff" opacity="1"/>
 <path d="M-260.000 -28.000 L-258.188 -27.761" stroke="#ffffff" opacity="1"/>
 <path d="M-258.188 -27.761 L-256.500 -27.062" stroke="#ffffff" opacity="1"/>
@@ -127,53 +117,47 @@
 <path d="M-260.000 28.000 L-260.000 40.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-260.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-260.000" cy="40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-246" y="5.23" fill="#a0b4c8" font-size="15.18" textLength="66" lengthAdjust="spacingAndGlyphs" font-weight="500">4.04mH</text>
+<text x="-246" y="5.23" fill="#a0b4c8" font-size="15.18" textLength="54.0" lengthAdjust="spacingAndGlyphs" font-weight="500">4.04mH</text>
 <path d="M-260.000 40.000 L-260.000 60.000" stroke="#ffffff" opacity="1"/>
 <path d="M-275.000 60.000 L-245.000 60.000" stroke="#ffffff" opacity="1"/>
 <path d="M-270.000 66.000 L-250.000 66.000" stroke="#ffffff" opacity="1"/>
 <path d="M-265.000 72.000 L-255.000 72.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-260.000" cy="40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<path d="M-120.000 -120.000 L-95.000 -120.000" stroke="#ffffff" opacity="1"/>
-<path d="M-65.000 -120.000 L-40.000 -120.000" stroke="#ffffff" opacity="1"/>
-<circle cx="-95.000" cy="-120.000" r="3.000" stroke="#ffffff" opacity="1"/>
-<circle cx="-65.000" cy="-120.000" r="3.000" stroke="#ffffff" opacity="1"/>
-<path d="M-95.000 -120.000 L-68.000 -132.000" stroke="#ffffff" opacity="1"/>
-<circle cx="-120.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-40.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-116" y="-91.77" fill="#a0b4c8" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">OPEN</text>
-<path d="M20.000 -120.000 L20.000 -86.000" stroke="#ffffff" opacity="1"/>
-<path d="M34.000 -86.000 L6.000 -86.000" stroke="#ffffff" opacity="1"/>
-<path d="M34.000 -74.000 L6.000 -74.000" stroke="#ffffff" opacity="1"/>
-<path d="M20.000 -74.000 L20.000 -40.000" stroke="#ffffff" opacity="1"/>
-<circle cx="20.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<circle cx="20.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="39" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="55" lengthAdjust="spacingAndGlyphs" font-weight="500">478uF</text>
-<path d="M20.000 -40.000 L20.000 -20.000" stroke="#ffffff" opacity="1"/>
-<path d="M5.000 -20.000 L35.000 -20.000" stroke="#ffffff" opacity="1"/>
-<path d="M10.000 -14.000 L30.000 -14.000" stroke="#ffffff" opacity="1"/>
-<path d="M15.000 -8.000 L25.000 -8.000" stroke="#ffffff" opacity="1"/>
-<circle cx="20.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-540" y="-189.77" fill="#ffffff" font-size="15.18" textLength="605" lengthAdjust="spacingAndGlyphs" font-weight="500">POWER FACTOR CORRECTION: 33 kVA motor at 0.75 pf on 277</text>
-<text x="-540" y="-176.77" fill="#ffffff" font-size="15.18" textLength="583" lengthAdjust="spacingAndGlyphs" font-weight="500">V; close the switch for 478 uF (13.8 kvar) -&gt; 0.95 pf</text>
-<text x="-440" y="170.23" fill="#ffffff" font-size="15.18" textLength="583" lengthAdjust="spacingAndGlyphs" font-weight="500">CH1 is the 0.05 ohm supply shunt (50 mV per amp): the</text>
-<text x="-440" y="183.23" fill="#ffffff" font-size="15.18" textLength="594" lengthAdjust="spacingAndGlyphs" font-weight="500">line current falls from 120 A to 95 A for the same kW.</text>
-<text x="-440" y="200.23" fill="#ffffff" font-size="15.18" textLength="649" lengthAdjust="spacingAndGlyphs" font-weight="500">ERCOT / AEP tariffs and NERC VAR-001 both push the delivery</text>
-<text x="-440" y="213.23" fill="#ffffff" font-size="15.18" textLength="638" lengthAdjust="spacingAndGlyphs" font-weight="500">point to 0.95; the kvar comes from the bank, not the line.</text>
-<text x="-580" y="270.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">POWER FACTOR CORRECTION: a 33 kVA motor at 0.75 pf lagging on a 277</text>
-<text x="-580" y="287.23" fill="#ffffff" font-size="15.18" textLength="682" lengthAdjust="spacingAndGlyphs" font-weight="500">V phase draws 120 A, but only 25 kW of that is real. Close the</text>
-<text x="-580" y="304.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">switch and a 478 uF bank supplies 13.8 kvar locally: the same kW now</text>
-<text x="-580" y="321.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">needs 95 A, a 21 % smaller supply current. The scope watches a 0.05</text>
-<text x="-580" y="338.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">ohm shunt in the supply return, so 50 mV on CH1 is one amp. ERCOT /</text>
-<text x="-580" y="355.23" fill="#ffffff" font-size="15.18" textLength="660" lengthAdjust="spacingAndGlyphs" font-weight="500">AEP tariffs price reactive power and NERC VAR-001 makes it a</text>
-<text x="-580" y="372.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">planning obligation. TRY: 956 uF over-corrects into a leading pf and</text>
-<text x="-580" y="389.23" fill="#ffffff" font-size="15.18" textLength="275" lengthAdjust="spacingAndGlyphs" font-weight="500">the current climbs again.</text>
+<path d="M-160.000 -120.000 L-135.000 -120.000" stroke="#ffffff" opacity="1"/>
+<path d="M-105.000 -120.000 L-80.000 -120.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-135.000" cy="-120.000" r="3.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-105.000" cy="-120.000" r="3.000" stroke="#ffffff" opacity="1"/>
+<path d="M-135.000 -120.000 L-108.000 -132.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-160.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-80.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-156" y="-91.77" fill="#a0b4c8" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OPEN</text>
+<path d="M-20.000 -120.000 L-20.000 -86.000" stroke="#ffffff" opacity="1"/>
+<path d="M-6.000 -86.000 L-34.000 -86.000" stroke="#ffffff" opacity="1"/>
+<path d="M-6.000 -74.000 L-34.000 -74.000" stroke="#ffffff" opacity="1"/>
+<path d="M-20.000 -74.000 L-20.000 -40.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-20.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-20.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-1" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="45.0" lengthAdjust="spacingAndGlyphs" font-weight="500">478uF</text>
+<path d="M-20.000 -40.000 L-20.000 -20.000" stroke="#ffffff" opacity="1"/>
+<path d="M-35.000 -20.000 L-5.000 -20.000" stroke="#ffffff" opacity="1"/>
+<path d="M-30.000 -14.000 L-10.000 -14.000" stroke="#ffffff" opacity="1"/>
+<path d="M-25.000 -8.000 L-15.000 -8.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-20.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-440" y="130.23" fill="#ffffff" font-size="15.18" textLength="144.0" lengthAdjust="spacingAndGlyphs" font-weight="500">50 mV here = 1 A</text>
+<text x="-605" y="185.23" fill="#ffffff" font-size="15.18" textLength="207.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Power factor correction</text>
+<text x="-605" y="208.23" fill="#ffd166" font-size="15.18" textLength="144.0" lengthAdjust="spacingAndGlyphs" font-weight="500">I = P / (V x pf)</text>
+<text x="-605" y="231.23" fill="#d0d7e2" font-size="15.18" textLength="441.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The motor needs reactive current for its magnetic</text>
+<text x="-605" y="246.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">field. A capacitor next to it can supply that, so the</text>
+<text x="-605" y="261.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">utility only has to deliver the current that does work.</text>
+<text x="-605" y="284.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: close the switch. The line current</text>
+<text x="-605" y="299.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">falls from 120 A to 95 A for the same power.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
 <circle cx="-500.000" cy="-20.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -20.000 L-525.000 -55.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-55.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-543" y="-63.77" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<text x="-571" y="-39.77" fill="#00ffff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
 </g>
 </svg>

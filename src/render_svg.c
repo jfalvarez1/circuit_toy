@@ -11,6 +11,7 @@ struct SvgWriter {
     FILE *file;
     float left, top, right, bottom;
     bool invalid;
+    float width;        /* of a line, unless it says otherwise */
 };
 
 static void extent(struct SvgWriter *w, float x, float y) {
@@ -34,6 +35,7 @@ void svg_line(RenderContext *ctx, float x1, float y1, float x2, float y2) {
     extent(w, x2, y2);
     if (!w->file) return;
     fprintf(w->file, "<path d=\"M%.3f %.3f L%.3f %.3f\"", x1,y1,x2,y2);
+    if (g_render_line_weight != w->width) fprintf(w->file, " stroke-width=\"%.2f\"", g_render_line_weight);
     paint(ctx, false);
 }
 
@@ -60,14 +62,13 @@ void svg_rect(RenderContext *ctx, const SDL_Rect *r, bool solid) {
 void svg_text(RenderContext *ctx, const char *text, int x, int y, int px,
               Color color, bool bold, bool italic, bool underline) {
     struct SvgWriter *w = ctx->svg;
-    int advance = px + (bold ? (px + 7) / 14 : 0);
-    int width = advance * (int)strlen(text);
+    float width = (float)px * CANVAS_TEXT_STEP / CANVAS_TEXT_PX * (float)strlen(text);
     extent(w, (float)x, y - px * 0.25f);
     extent(w, x + width + px * 0.3f, y + px * 1.45f);
-    if (!w->file || !width) return;
+    if (!w->file || width <= 0) return;
     style_map_rgb(&color.r, &color.g, &color.b);
     fprintf(w->file, "<text x=\"%d\" y=\"%.2f\" fill=\"#%02x%02x%02x\" font-size=\"%.2f\" "
-            "textLength=\"%d\" lengthAdjust=\"spacingAndGlyphs\" font-weight=\"%d\"%s%s>",
+            "textLength=\"%.1f\" lengthAdjust=\"spacingAndGlyphs\" font-weight=\"%d\"%s%s>",
             x, y + px * 0.93, color.r, color.g, color.b, px * 1.38, width, bold ? 700 : 500,
             italic ? " font-style=\"italic\"" : "", underline ? " text-decoration=\"underline\"" : "");
     for (const unsigned char *p = (const unsigned char *)text; *p; ++p) {
@@ -87,7 +88,7 @@ bool render_export_svg(Circuit *circuit, const char *filename) {
     if (!pixel) return false;
     SDL_Renderer *r = SDL_CreateSoftwareRenderer(pixel);
     if (!r) { SDL_FreeSurface(pixel); return false; }
-    struct SvgWriter w = {NULL, FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX, false};
+    struct SvgWriter w = {NULL, FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX, false, g_render_line_weight};
     RenderContext ctx = {0};
     ctx.renderer = r;
     ctx.svg = &w;

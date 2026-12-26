@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-658 -287 928 813" width="1856" height="1626">
-<rect x="-658" y="-287" width="928" height="813" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-638 -237 610 626" width="1220" height="1252">
+<rect x="-638" y="-237" width="610" height="626" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-440.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -8,19 +8,7 @@
 <path d="M-440.000 -120.000 L-440.000 120.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-440.000 120.000 L-340.000 120.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-260.000 120.000 L-180.000 120.000" stroke="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-440.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-340.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-180.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-180.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-440.000" cy="120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-340.000" cy="120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-180.000" cy="120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-180.000" cy="200.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-440.000" cy="-120.000" r="3.500" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-80.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -98.000 L-500.000 -120.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -62.000 L-500.000 -40.000" stroke="#ffffff" opacity="1"/>
@@ -46,7 +34,7 @@
 <path d="M-491.000 -82.472 L-490.000 -80.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-500.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-634" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="110" lengthAdjust="spacingAndGlyphs" font-weight="500">282kV 60Hz</text>
+<text x="-614" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="90.0" lengthAdjust="spacingAndGlyphs" font-weight="500">282kV 60Hz</text>
 <path d="M-500.000 -20.000 L-500.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-515.000 0.000 L-485.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-510.000 6.000 L-490.000 6.000" stroke="#ffffff" opacity="1"/>
@@ -79,7 +67,7 @@
 <path d="M-280.000 -87.000 L-268.000 -87.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-340.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-260.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-336" y="-148.77" fill="#a0b4c8" font-size="15.18" textLength="143" lengthAdjust="spacingAndGlyphs" font-weight="500">150mi 9+j82.5</text>
+<text x="-336" y="-148.77" fill="#a0b4c8" font-size="15.18" textLength="117.0" lengthAdjust="spacingAndGlyphs" font-weight="500">150mi 9+j82.5</text>
 <path d="M-180.000 -120.000 L-180.000 -108.000" stroke="#ffffff" opacity="1"/>
 <path d="M-180.000 -52.000 L-180.000 -40.000" stroke="#ffffff" opacity="1"/>
 <path d="M-171.000 -108.000 L-171.000 -52.000" stroke="#ffffff" opacity="1"/>
@@ -93,7 +81,7 @@
 <path d="M-188.000 -68.000 L-172.000 -60.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-180.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-180.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-166" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">198</text>
+<text x="-166" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">198</text>
 <path d="M-180.000 -40.000 L-180.000 -20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-195.000 -20.000 L-165.000 -20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-190.000 -14.000 L-170.000 -14.000" stroke="#ffffff" opacity="1"/>
@@ -126,7 +114,7 @@
 <path d="M-280.000 153.000 L-268.000 153.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-340.000" cy="120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-260.000" cy="120.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-336" y="91.23" fill="#a0b4c8" font-size="15.18" textLength="143" lengthAdjust="spacingAndGlyphs" font-weight="500">150mi 5.4+j57</text>
+<text x="-336" y="91.23" fill="#a0b4c8" font-size="15.18" textLength="117.0" lengthAdjust="spacingAndGlyphs" font-weight="500">150mi 5.4+j57</text>
 <path d="M-180.000 120.000 L-180.000 132.000" stroke="#ffffff" opacity="1"/>
 <path d="M-180.000 188.000 L-180.000 200.000" stroke="#ffffff" opacity="1"/>
 <path d="M-171.000 132.000 L-171.000 188.000" stroke="#ffffff" opacity="1"/>
@@ -140,40 +128,35 @@
 <path d="M-188.000 172.000 L-172.000 180.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-180.000" cy="120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-180.000" cy="200.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-166" y="165.23" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">198</text>
+<text x="-166" y="165.23" fill="#a0b4c8" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">198</text>
 <path d="M-180.000 200.000 L-180.000 220.000" stroke="#ffffff" opacity="1"/>
 <path d="M-195.000 220.000 L-165.000 220.000" stroke="#ffffff" opacity="1"/>
 <path d="M-190.000 226.000 L-170.000 226.000" stroke="#ffffff" opacity="1"/>
 <path d="M-185.000 232.000 L-175.000 232.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-180.000" cy="200.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-540" y="-249.77" fill="#ffffff" font-size="15.18" textLength="495" lengthAdjust="spacingAndGlyphs" font-weight="500">AEP BOLD (Breakthrough Overhead Line Design):</text>
-<text x="-540" y="-236.77" fill="#ffffff" font-size="15.18" textLength="528" lengthAdjust="spacingAndGlyphs" font-weight="500">the same 150 mi 345 kV corridor at 600 MW, twice</text>
-<text x="-380" y="-199.77" fill="#ffffff" font-size="15.18" textLength="517" lengthAdjust="spacingAndGlyphs" font-weight="500">conventional: 0.06 + j0.55 ohm/mi, 8 uS/mi  -&gt; </text>
-<text x="-380" y="-186.77" fill="#ffffff" font-size="15.18" textLength="539" lengthAdjust="spacingAndGlyphs" font-weight="500">Zc = sqrt(L/C) = 262 ohm, SIL = 345^2/Zc = 454 MW</text>
-<text x="-380" y="40.23" fill="#ffffff" font-size="15.18" textLength="594" lengthAdjust="spacingAndGlyphs" font-weight="500">BOLD: compact triangular phasing raises C and lowers L</text>
-<text x="-380" y="53.23" fill="#ffffff" font-size="15.18" textLength="572" lengthAdjust="spacingAndGlyphs" font-weight="500">-&gt;  Zc = 162 ohm, SIL = 735 MW (+62 %), losses -40 %</text>
-<text x="-440" y="290.23" fill="#ffffff" font-size="15.18" textLength="682" lengthAdjust="spacingAndGlyphs" font-weight="500">Because BOLD carries the transfer naturally it needs no series</text>
-<text x="-440" y="303.23" fill="#ffffff" font-size="15.18" textLength="638" lengthAdjust="spacingAndGlyphs" font-weight="500">capacitors - and so has no sub-synchronous resonance risk.</text>
-<text x="-580" y="360.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">AEP BOLD: the same 150 mi 345 kV corridor at 600 MW, built twice. A</text>
-<text x="-580" y="377.23" fill="#ffffff" font-size="15.18" textLength="715" lengthAdjust="spacingAndGlyphs" font-weight="500">conventional double-circuit tower gives 0.06 + j0.55 ohm/mi and 8</text>
-<text x="-580" y="394.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">uS/mi, so Zc = sqrt(L/C) = 262 ohm and SIL = V^2/Zc = 454 MW. BOLD's</text>
-<text x="-580" y="411.23" fill="#ffffff" font-size="15.18" textLength="682" lengthAdjust="spacingAndGlyphs" font-weight="500">arch crossarm compacts the phases into a tight triangle, which</text>
-<text x="-580" y="428.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">raises the line's capacitance and lowers its inductance: Zc falls to</text>
-<text x="-580" y="445.23" fill="#ffffff" font-size="15.18" textLength="671" lengthAdjust="spacingAndGlyphs" font-weight="500">162 ohm and SIL rises to 735 MW (+62 %), with 40 % lower I^2R</text>
-<text x="-580" y="462.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">losses. Carrying the transfer naturally means no series capacitors -</text>
-<text x="-580" y="479.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">and therefore no sub-synchronous resonance risk. PROBE: source and</text>
-<text x="-580" y="496.23" fill="#ffffff" font-size="15.18" textLength="308" lengthAdjust="spacingAndGlyphs" font-weight="500">both receiving buses. Stack.</text>
+<text x="-380" y="-199.77" fill="#ffffff" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">normal line: Zc 262 ohm, SIL 454 MW</text>
+<text x="-380" y="40.23" fill="#ffffff" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">compact line: Zc 162 ohm, SIL 735 MW</text>
+<text x="-614" y="200.23" fill="#ffffff" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Compact line against a normal one</text>
+<text x="-614" y="223.23" fill="#ffd166" font-size="15.18" textLength="333.0" lengthAdjust="spacingAndGlyphs" font-weight="500">SIL = V^2 / Zc, with Zc = sqrt(L / C)</text>
+<text x="-614" y="246.23" fill="#d0d7e2" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Moving the three phases closer</text>
+<text x="-614" y="261.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">together lowers the inductance and</text>
+<text x="-614" y="276.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">raises the capacitance. The line</text>
+<text x="-614" y="291.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">then carries 62% more at its</text>
+<text x="-614" y="306.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">natural load, on the same strip of</text>
+<text x="-614" y="321.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">land. AEP calls its version BOLD.</text>
+<text x="-614" y="344.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: with the same 600 MW, the</text>
+<text x="-614" y="359.23" fill="#d0d7e2" font-size="15.18" textLength="342.0" lengthAdjust="spacingAndGlyphs" font-weight="500">compact line holds its voltage better.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
 <circle cx="-180.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
-<path d="M-180.000 -120.000 L-205.000 -155.000" stroke="#ffffff" opacity="1"/>
-<circle cx="-205.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-223" y="-163.77" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<path d="M-180.000 -120.000 L-155.000 -155.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-155.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
+<text x="-164" y="-163.77" fill="#00ffff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
 <circle cx="-180.000" cy="120.000" r="2.500" fill="#ffffff" opacity="1"/>
-<path d="M-180.000 120.000 L-205.000 85.000" stroke="#ffffff" opacity="1"/>
-<circle cx="-205.000" cy="85.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-223" y="76.23" fill="#ff00ff" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">BOLD</text>
+<path d="M-180.000 120.000 L-155.000 85.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-155.000" cy="85.000" r="4.000" stroke="#ffffff" opacity="1"/>
+<text x="-173" y="76.23" fill="#ff00ff" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">BOLD</text>
 </g>
 </svg>

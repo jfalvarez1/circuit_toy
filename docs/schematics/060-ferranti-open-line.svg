@@ -1,20 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-658 -247 914 529" width="1828" height="1058">
-<rect x="-658" y="-247" width="914" height="529" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-638 -201 605 476" width="1210" height="952">
+<rect x="-638" y="-201" width="605" height="476" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-410.000 -120.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-330.000 -120.000 L-220.000 -120.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-220.000 -120.000 L-120.000 -120.000" stroke="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-410.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-330.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-220.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-220.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-120.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-120.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-120.000" cy="40.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-220.000" cy="-120.000" r="3.500" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-80.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -98.000 L-500.000 -120.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -62.000 L-500.000 -40.000" stroke="#ffffff" opacity="1"/>
@@ -40,7 +31,7 @@
 <path d="M-491.000 -82.472 L-490.000 -80.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-500.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-634" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="110" lengthAdjust="spacingAndGlyphs" font-weight="500">282kV 60Hz</text>
+<text x="-614" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="90.0" lengthAdjust="spacingAndGlyphs" font-weight="500">282kV 60Hz</text>
 <path d="M-500.000 -20.000 L-500.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-515.000 0.000 L-485.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-510.000 6.000 L-490.000 6.000" stroke="#ffffff" opacity="1"/>
@@ -73,7 +64,7 @@
 <path d="M-350.000 -87.000 L-338.000 -87.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-410.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-330.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-406" y="-148.77" fill="#a0b4c8" font-size="15.18" textLength="143" lengthAdjust="spacingAndGlyphs" font-weight="500">200mi 12+j110</text>
+<text x="-406" y="-148.77" fill="#a0b4c8" font-size="15.18" textLength="117.0" lengthAdjust="spacingAndGlyphs" font-weight="500">200mi 12+j110</text>
 <path d="M-220.000 -120.000 L-220.000 -108.000" stroke="#ffffff" opacity="1"/>
 <path d="M-220.000 -52.000 L-220.000 -40.000" stroke="#ffffff" opacity="1"/>
 <path d="M-211.000 -108.000 L-211.000 -52.000" stroke="#ffffff" opacity="1"/>
@@ -87,7 +78,7 @@
 <path d="M-228.000 -68.000 L-212.000 -60.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-220.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-220.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-206" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">10M</text>
+<text x="-261" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">10M</text>
 <path d="M-220.000 -40.000 L-220.000 -20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-235.000 -20.000 L-205.000 -20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-230.000 -14.000 L-210.000 -14.000" stroke="#ffffff" opacity="1"/>
@@ -100,7 +91,7 @@
 <path d="M-120.000 -95.000 L-108.000 -68.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-120.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-120.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-101" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">OPEN</text>
+<text x="-101" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OPEN</text>
 <path d="M-120.000 -40.000 L-120.000 -28.000" stroke="#ffffff" opacity="1"/>
 <path d="M-120.000 -28.000 L-118.188 -27.761" stroke="#ffffff" opacity="1"/>
 <path d="M-118.188 -27.761 L-116.500 -27.062" stroke="#ffffff" opacity="1"/>
@@ -157,28 +148,26 @@
 <path d="M-120.000 28.000 L-120.000 40.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-120.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-120.000" cy="40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-106" y="5.23" fill="#a0b4c8" font-size="15.18" textLength="55" lengthAdjust="spacingAndGlyphs" font-weight="500">3.54H</text>
+<text x="-106" y="5.23" fill="#a0b4c8" font-size="15.18" textLength="45.0" lengthAdjust="spacingAndGlyphs" font-weight="500">3.54H</text>
 <path d="M-120.000 40.000 L-120.000 60.000" stroke="#ffffff" opacity="1"/>
 <path d="M-135.000 60.000 L-105.000 60.000" stroke="#ffffff" opacity="1"/>
 <path d="M-130.000 66.000 L-110.000 66.000" stroke="#ffffff" opacity="1"/>
 <path d="M-125.000 72.000 L-115.000 72.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-120.000" cy="40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-480" y="-209.77" fill="#ffffff" font-size="15.18" textLength="418" lengthAdjust="spacingAndGlyphs" font-weight="500">Ferranti rise: 345 kV, 200 mi pi line,</text>
-<text x="-480" y="-196.77" fill="#ffffff" font-size="15.18" textLength="451" lengthAdjust="spacingAndGlyphs" font-weight="500">open end - close SW for the shunt reactor</text>
-<text x="-520" y="150.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">FERRANTI EFFECT: a long unloaded line is a capacitor; its charging</text>
-<text x="-520" y="167.23" fill="#ffffff" font-size="15.18" textLength="616" lengthAdjust="spacingAndGlyphs" font-weight="500">current flowing through the series inductance RAISES the</text>
-<text x="-520" y="184.23" fill="#ffffff" font-size="15.18" textLength="715" lengthAdjust="spacingAndGlyphs" font-weight="500">receiving-end voltage. 200 mi of 345 kV as a pi section: 12 ohm +</text>
-<text x="-520" y="201.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">291.8 mH with 2.12 uF at each end, open end (10 Mohm). Expect +9.9 %</text>
-<text x="-520" y="218.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">(309.6 kVpk). Close SW to connect a 3.54 H shunt reactor: it absorbs</text>
-<text x="-520" y="235.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">the charging VARs and cancels the rise. PROBE: auto-placed on both</text>
-<text x="-520" y="252.23" fill="#ffffff" font-size="15.18" textLength="660" lengthAdjust="spacingAndGlyphs" font-weight="500">ends. The far end is HIGHER than the source until SW closes.</text>
+<text x="-614" y="131.23" fill="#ffffff" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Ferranti effect: an open line</text>
+<text x="-614" y="154.23" fill="#ffd166" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Vfar / Vsource = 1 / (1 - w^2 L C / 2) = 1.10</text>
+<text x="-614" y="177.23" fill="#d0d7e2" font-size="15.18" textLength="540.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A long line with no load is mostly a capacitor. Its charging</text>
+<text x="-614" y="192.23" fill="#d0d7e2" font-size="15.18" textLength="522.0" lengthAdjust="spacingAndGlyphs" font-weight="500">current flows through the line's own inductance and raises</text>
+<text x="-614" y="207.23" fill="#d0d7e2" font-size="15.18" textLength="513.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the voltage, so the open end sits higher than the source.</text>
+<text x="-614" y="230.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: close SW. The shunt reactor takes the</text>
+<text x="-614" y="245.23" fill="#d0d7e2" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">charging current and the rise disappears.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
 <circle cx="-220.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-220.000 -120.000 L-245.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-245.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-263" y="-163.77" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<text x="-263" y="-163.77" fill="#00ffff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
 </g>
 </svg>

@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-604 -447 807 706" width="1614" height="1412">
-<rect x="-604" y="-447" width="807" height="706" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-575 -388 610 623" width="1220" height="1246">
+<rect x="-575" y="-388" width="610" height="623" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -280.000 L-500.000 -260.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -20.000 L-500.000 0.000" stroke="#00d9ff" opacity="1"/>
@@ -12,25 +12,8 @@
 <path d="M-160.000 -120.000 L-240.000 -120.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-80.000 -240.000 L-80.000 -200.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-80.000 -200.000 L-160.000 -200.000" stroke="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-360.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-280.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-260.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="0.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-440.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-360.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-280.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-240.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-240.000" cy="-80.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-160.000" cy="-360.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-160.000" cy="-280.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-160.000" cy="-200.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-80.000" cy="-240.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-80.000" cy="-320.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-80.000" cy="-360.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-160.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-80.000" cy="-200.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-160.000" cy="-360.000" r="3.500" fill="#00d9ff" opacity="1"/>
+<circle cx="-160.000" cy="-200.000" r="3.500" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-320.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -338.000 L-500.000 -360.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -302.000 L-500.000 -280.000" stroke="#ffffff" opacity="1"/>
@@ -39,7 +22,7 @@
 <path d="M-505.000 -312.000 L-495.000 -312.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-500.000" cy="-360.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-280.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-557" y="-314.77" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">12V</text>
+<text x="-551" y="-314.77" fill="#a0b4c8" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">12V</text>
 <path d="M-500.000 -260.000 L-500.000 -240.000" stroke="#ffffff" opacity="1"/>
 <path d="M-515.000 -240.000 L-485.000 -240.000" stroke="#ffffff" opacity="1"/>
 <path d="M-510.000 -234.000 L-490.000 -234.000" stroke="#ffffff" opacity="1"/>
@@ -55,6 +38,7 @@
 <path d="M-495.000 -55.000 L-490.000 -55.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-500.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-20.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-542" y="-54.77" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">5V</text>
 <path d="M-500.000 0.000 L-500.000 20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-515.000 20.000 L-485.000 20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-510.000 26.000 L-490.000 26.000" stroke="#ffffff" opacity="1"/>
@@ -69,7 +53,7 @@
 <path d="M-372.000 -100.000 L-360.000 -100.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-440.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-360.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-436" y="-76.77" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">100</text>
+<text x="-436" y="-76.77" fill="#a0b4c8" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">100</text>
 <path d="M-280.000 -100.000 L-268.000 -100.000" stroke="#ffffff" opacity="1"/>
 <path d="M-268.000 -110.000 L-268.000 -90.000" stroke="#ffffff" opacity="1"/>
 <path d="M-263.000 -112.000 L-263.000 -104.000" stroke="#ffffff" opacity="1"/>
@@ -82,13 +66,13 @@
 <path d="M-248.000 -92.000 L-248.000 -80.000" stroke="#ffffff" opacity="1"/>
 <path d="M-248.000 -80.000 L-240.000 -80.000" stroke="#ffffff" opacity="1"/>
 <path d="M-263.000 -100.000 L-248.000 -100.000" stroke="#ffffff" opacity="1"/>
-<path d="M-248.000 -100.000 L-248.000 -92.000" stroke="#ffffff" opacity="1"/>
 <path d="M-254.000 -100.000 L-251.000 -103.000" stroke="#ffffff" opacity="1"/>
 <path d="M-254.000 -100.000 L-251.000 -97.000" stroke="#ffffff" opacity="1"/>
-<text x="-275" y="-117.77" fill="#00ffff" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">NMOS</text>
+<path d="M-248.000 -100.000 L-248.000 -92.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-280.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-240.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-240.000" cy="-80.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-286" y="-117.77" fill="#00ffff" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">NMOS</text>
 <path d="M-240.000 -80.000 L-240.000 -60.000" stroke="#ffffff" opacity="1"/>
 <path d="M-255.000 -60.000 L-225.000 -60.000" stroke="#ffffff" opacity="1"/>
 <path d="M-250.000 -54.000 L-230.000 -54.000" stroke="#ffffff" opacity="1"/>
@@ -103,7 +87,7 @@
 <path d="M-160.000 -292.000 L-160.000 -280.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-160.000" cy="-360.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-160.000" cy="-280.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-146" y="-314.77" fill="#a0b4c8" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">50</text>
+<text x="-146" y="-314.77" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">50</text>
 <path d="M-160.000 -280.000 L-160.000 -268.000" stroke="#ffffff" opacity="1"/>
 <path d="M-160.000 -268.000 L-158.188 -267.761" stroke="#ffffff" opacity="1"/>
 <path d="M-158.188 -267.761 L-156.500 -267.062" stroke="#ffffff" opacity="1"/>
@@ -160,7 +144,7 @@
 <path d="M-160.000 -212.000 L-160.000 -200.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-160.000" cy="-280.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-160.000" cy="-200.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-146" y="-234.77" fill="#a0b4c8" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">10mH</text>
+<text x="-146" y="-234.77" fill="#a0b4c8" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">10mH</text>
 <path d="M-80.000 -240.000 L-80.000 -270.000" stroke="#ffffff" opacity="1"/>
 <path d="M-92.000 -270.000 L-68.000 -270.000" stroke="#ffffff" opacity="1"/>
 <path d="M-92.000 -270.000 L-80.000 -290.000" stroke="#ffffff" opacity="1"/>
@@ -169,23 +153,20 @@
 <path d="M-80.000 -290.000 L-80.000 -320.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-80.000" cy="-240.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-80.000" cy="-320.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-540" y="-409.77" fill="#ffffff" font-size="15.18" textLength="715" lengthAdjust="spacingAndGlyphs" font-weight="500">Low-side switch: 5 V gate drive, NMOS sinks the coil current; the</text>
-<text x="-540" y="-396.77" fill="#ffffff" font-size="15.18" textLength="671" lengthAdjust="spacingAndGlyphs" font-weight="500">flyback diode clamps the turn-off spike to 12.7 V (delete it:</text>
-<text x="-580" y="110.23" fill="#ffffff" font-size="15.18" textLength="715" lengthAdjust="spacingAndGlyphs" font-weight="500">LOW-SIDE SWITCH: the load (relay coil: 10 mH + 50 ohm) hangs from</text>
-<text x="-580" y="127.23" fill="#ffffff" font-size="15.18" textLength="693" lengthAdjust="spacingAndGlyphs" font-weight="500">the 12 V rail and the NMOS pulls its bottom end to ground - the</text>
-<text x="-580" y="144.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">simplest way an MCU drives a coil, motor or LED string. Gate needs 5</text>
-<text x="-580" y="161.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">V for a plain NMOS (logic-level part). At turn-off the coil current</text>
-<text x="-580" y="178.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">(240 mA) has nowhere to go: without the diode the drain would fly to</text>
-<text x="-580" y="195.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">kilovolts and kill the MOSFET; the flyback diode clamps it at 12.7 V</text>
-<text x="-580" y="212.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">and the current decays with L/R = 200 us. PROBE: gate pulse (500 Hz)</text>
-<text x="-580" y="229.23" fill="#ffffff" font-size="15.18" textLength="550" lengthAdjust="spacingAndGlyphs" font-weight="500">and the drain: 0 V on, 12.7 V clamp then 12 V off.</text>
+<text x="-551" y="91.23" fill="#ffffff" font-size="15.18" textLength="234.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Low-side switch for a coil</text>
+<text x="-551" y="114.23" fill="#ffd166" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">V = L x dI/dt, held to 12.7 V by the diode</text>
+<text x="-551" y="137.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The MOSFET connects the coil to ground. When it turns</text>
+<text x="-551" y="152.23" fill="#d0d7e2" font-size="15.18" textLength="441.0" lengthAdjust="spacingAndGlyphs" font-weight="500">off, the coil keeps its current flowing and would</text>
+<text x="-551" y="167.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">push the drain up to a destructive voltage. The diode</text>
+<text x="-551" y="182.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">gives the current a path back to the supply.</text>
+<text x="-551" y="205.23" fill="#d0d7e2" font-size="15.18" textLength="558.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the drain goes just above 12 V at turn-off, not higher.</text>
 <circle cx="-500.000" cy="-100.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -100.000 L-525.000 -135.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-135.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-543" y="-143.77" fill="#ffff00" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<text x="-543" y="-143.77" fill="#ffff00" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
 <circle cx="-160.000" cy="-200.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-160.000 -200.000 L-185.000 -235.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-185.000" cy="-235.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-203" y="-243.77" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<text x="-203" y="-243.77" fill="#00ffff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
 </g>
 </svg>

@@ -1487,20 +1487,56 @@ static int wire_test(void) {
  * colour in the middle of it. Narrower is free; wider is never free.
  */
 #define TEXT_STUB_RATIO 0.35
+/* Words for whoever writes the program. A user has no such file, command or name. */
+static const char *developer_word(const char *s) {
+    static const char *const word[] = { "ROADMAP", "template_smoke", "COMP_", "CIRCUIT_", ".md", "TODO", "FIXME", "(S&S", "A&L" };
+    for (int i = 0; i < (int)(sizeof word / sizeof word[0]); i++) if (strstr(s, word[i])) return word[i];
+    return NULL;
+}
+
+/* A circuit's text is there to be read beside it. These are for everything it puts on the sheet,
+   note and captions together: past them the Buck Converter had eleven lines that said the same
+   thing twice, and 36 numbers around the one equation that mattered. */
+#define TEXT_MOST_CHARS 520
+#define TEXT_MOST_NUMBERS 20
+
+/* The numbers in a text, and not the ones that belong to a name: 3.3 is one, R12 is none */
+static int numbers_in(const char *s) {
+    int n = 0;
+    for (int i = 0; s[i]; i++) {
+        if (!isdigit((unsigned char)s[i])) continue;
+        if (i == 0 || (!isalnum((unsigned char)s[i - 1]) && s[i - 1] != '_')) n++;
+        while (isdigit((unsigned char)s[i + 1]) || (s[i + 1] == '.' && isdigit((unsigned char)s[i + 2]))) i++;
+    }
+    return n;
+}
+
 static int text_test(void) {
-    int total = 0, annotations = 0, stubs = 0, wrapped = 0;
+    int total = 0, annotations = 0, stubs = 0, wrapped = 0, insider = 0, wordy = 0;
+    int most_chars = 0, most_numbers = 0;
     for (int t = 1; t < CIRCUIT_TYPE_COUNT; t++) {
         const CircuitTemplateInfo *ti = circuit_template_get_info((CircuitTemplateType)t);
         Circuit *c = circuit_create();
         if (!c) return 1;
         if (circuit_place_template(c, (CircuitTemplateType)t, 0, 0) <= 0) { circuit_free(c); continue; }
         total++;
+        if (ti && islower((unsigned char)ti->description[0])) {
+            printf("[FAIL] text  %s: its description starts with a small letter: \"%.40s\"\n", ti->name, ti->description);
+            insider++;
+        }
+        int chars = 0, numbers = 0;
         for (int k = 0; k < c->num_components; k++) {
             Component *p = c->components[k];
             if (!p || p->type != COMP_TEXT) continue;
             const char *s = p->props.text.text;
             if (!s[0]) continue;
             annotations++;
+            chars += (int)strlen(s);
+            numbers += numbers_in(s);
+            if (developer_word(s)) {
+                printf("[FAIL] text  %s: \"%s\" means nothing to a user: \"%.70s\"\n", ti ? ti->name : "?", developer_word(s), s);
+                insider++;
+            }
             int st[CANVAS_TEXT_MAX_LINES], ln[CANVAS_TEXT_MAX_LINES];
             int n = label_wrap(s, CANVAS_TEXT_WRAP, st, ln, CANVAS_TEXT_MAX_LINES);
             if (n < 2) continue;
@@ -1514,17 +1550,24 @@ static int text_test(void) {
                 stubs++;
             }
         }
+        if (chars > TEXT_MOST_CHARS || numbers > TEXT_MOST_NUMBERS) {
+            printf("[FAIL] text  %s: %d characters and %d numbers beside the circuit, more than %d and %d\n",
+                   ti ? ti->name : "?", chars, numbers, TEXT_MOST_CHARS, TEXT_MOST_NUMBERS);
+            wordy++;
+        }
+        if (chars > most_chars) most_chars = chars;
+        if (numbers > most_numbers) most_numbers = numbers;
         circuit_free(c);
     }
-    printf("text-test: %d templates, %d annotations, %d wrapped, %d ending in a stub\n",
-           total, annotations, wrapped, stubs);
+    printf("text-test: %d templates, %d annotations, %d wrapped, %d ending in a stub; at most %d characters and %d numbers\n",
+           total, annotations, wrapped, stubs, most_chars, most_numbers);
     if (stubs > 0) {
         printf("[FAIL] text-test: %d annotation(s) draw a full line and then a short orphan.\n", stubs);
         printf("       That is what a canvas note looked like on every sheet while the text was\n");
         printf("       authored at ~90 characters and CANVAS_TEXT_WRAP was 68.\n");
         return 1;
     }
-    return 0;
+    return insider > 0 || wordy > 0;
 }
 
 /* Templates with no single DC operating point, DECLARED rather than exempted.
@@ -2648,6 +2691,7 @@ static const char *const frozen_type_keys[] = {
     "voltmeter", "ammeter", "wattmeter", "test_point", "text", "label", "pin", "subcircuit",
     "toroid", "tline", "delay_line", "source_3ph", "load_hp", "arb_source", "mcu",
     "spdt_driven", "pulse_current", "shift8", "expr_current", "mos_bsim3", "verilog_a", "logic_cell",
+    "hex_display", "bcd_display", "14seg_display",
 };
 
 static char *slurp(const char *path) {
@@ -2896,6 +2940,16 @@ static int parts_file_test(void) {
                     migration_failures++;
                 }
                 comp->props = now;
+            }
+            if (t == COMP_PNP_DARLINGTON) {
+                /* It was in a SOT-23 before it had a rating, which stood as 0. */
+                ComponentProps stored = comp->props;
+                stored.bjt.power_rating = 0;
+                component_adopt_props(comp, &stored);
+                if (comp->props.bjt.power_rating != 0.225) {
+                    printf("[FAIL] parts-file  a PNP Darlington with no rating gets %g W\n", comp->props.bjt.power_rating);
+                    migration_failures++;
+                }
             }
             if (t == COMP_CAPACITOR) {
                 comp->props.capacitor.ideal = false;
@@ -4818,6 +4872,39 @@ static Circuit *thermal_rig(double r_ohm, double v_supply, double rating_w) {
     return c;
 }
 
+/* When a part driven by `volts` for `on` of every `period` seconds is destroyed, or -1 if it is whole after `until`.
+   A diode gets 10 ohm in series. */
+static double wears_out(ComponentType type, double ohms, double watts, double volts, double on, double period, double dt, double until, double *most) {
+    Circuit *c = circuit_create();
+    Component *src = component_create(COMP_PULSE_SOURCE, -200, 0), *part = component_create(type, 100, 0), *g = component_create(COMP_GROUND, -200, 200);
+    Component *series = component_create(COMP_RESISTOR, 0, 0);
+    src->props.pulse_source.v_low = 0; src->props.pulse_source.v_high = volts;
+    src->props.pulse_source.pulse_width = on; src->props.pulse_source.period = period;
+    series->props.resistor.resistance = type == COMP_DIODE ? 10 : 1e-3;
+    series->props.resistor.high_power = true;
+    series->thermal.max_temperature = 0;            /* a load without a limit, as one placed on a sheet is */
+    if (type == COMP_RESISTOR) part->props.resistor.resistance = ohms, part->props.resistor.power_rating = watts;
+    else part->props.diode.watts = watts;
+    circuit_add_component(c, src); circuit_add_component(c, part); circuit_add_component(c, g); circuit_add_component(c, series);
+    circuit_add_wire(c, src->node_ids[0], series->node_ids[0]);
+    circuit_add_wire(c, series->node_ids[1], part->node_ids[0]);
+    circuit_add_wire(c, part->node_ids[1], g->node_ids[0]);
+    circuit_add_wire(c, src->node_ids[1], g->node_ids[0]);
+    Simulation *sim = simulation_create(c);
+    bool ok = simulation_dc_analysis(sim);
+    simulation_set_time_step(sim, dt);
+    simulation_start(sim);
+    *most = 0;
+    while (ok && sim->time < until && !part->thermal.failed) {
+        ok = simulation_step(sim);
+        if (part->thermal.power_dissipated > *most) *most = part->thermal.power_dissipated;
+    }
+    double at = !ok ? NAN : part->thermal.failed ? part->thermal.failure_time : -1;
+    simulation_free(sim);
+    circuit_free(c);
+    return at;
+}
+
 static int thermal_test(void) {
     printf("thermal-test: a part over its rating burns, a part inside it does not\n\n");
     int fails = 0, total = 0;
@@ -4918,6 +5005,40 @@ static int thermal_test(void) {
         else printf(" OK  therm %-58s\n", cases[i].what);
         simulation_free(sim);
         circuit_free(c);
+    }
+
+    /* A rating is about heat, so about the mean and not each peak. A 1N4001 takes 30 A for a half-cycle on top of the
+       1 A it carries for good, and a 1N4148 rated 500 mW takes 1 A for a second. */
+    static const struct {
+        ComponentType type;
+        double ohms, watts, volts, on, period;
+        bool burns;
+        const char *what;
+    } wear[] = {
+        { COMP_RESISTOR, 100, .25, 20, 1e-3, 40e-3, false, "4 W for 1 ms in every 40, 0.1 W on average, in a quarter-watt part" },
+        { COMP_RESISTOR, 100, .25, 20, 1e-3, 5e-3, true, "4 W for 1 ms in every 5, 0.8 W on average, in a quarter-watt part" },
+        { COMP_RESISTOR, 1, 1.6e6, 565, 50, 100, false, "320 kW into a conductor that stands 1.6 MW" },
+        { COMP_DIODE, 0, 0, 21, 50, 100, true, "2 A for good through a small glass diode" },
+        { COMP_DIODE, 0, 0, 10.8, 1, 100, false, "1 A for one second through it" },
+        { COMP_DIODE, 0, 2.5, 10.8, 50, 100, false, "1 A for good through a rectifier made for it" },
+        { COMP_DIODE, 0, 2.5, 301, 8.3e-3, 100, false, "30 A for a half-cycle through that rectifier" },
+    };
+    for (int i = 0; i < (int)(sizeof wear / sizeof wear[0]); i++) {
+        double most, at = wears_out(wear[i].type, wear[i].ohms, wear[i].watts, wear[i].volts, wear[i].on, wear[i].period, 2e-4, 8, &most);
+        bool ok = isfinite(at) && (at >= 0) == wear[i].burns;
+        total++;
+        if (!ok) fails++;
+        printf("%s therm %-72s %8.3g W at most, %s", ok ? " OK " : "[FAIL]", wear[i].what, most, at < 0 ? "whole after 8 s\n" : "destroyed");
+        if (!(at < 0)) printf(" at %.3g s\n", at);
+    }
+    {
+        double at[3], most;
+        static const double dt[3] = { 5e-3, 1e-3, 2e-4 };
+        for (int i = 0; i < 3; i++) at[i] = wears_out(COMP_RESISTOR, 100, .25, 10, 50, 100, dt[i], 8, &most);
+        bool ok = at[0] > 0 && at[1] > 0 && at[2] > 0 && fabs(at[0] - at[2]) < .02 * at[2] && fabs(at[1] - at[2]) < .02 * at[2];
+        total++;
+        if (!ok) fails++;
+        printf("%s therm the same part is destroyed at the same time at three step sizes: %.4g, %.4g, %.4g s\n", ok ? " OK " : "[FAIL]", at[0], at[1], at[2]);
     }
 
     /* Every part type that carries a power rating has to be one the model can judge. A rating
@@ -5687,6 +5808,7 @@ static const ProbeCase probe_cases[] = {
     { CIRCUIT_SEVENSEG_TEST,    COMP_7SEG_DISPLAY, 0, 0, "dc", 2.16, 0.05, 1e-3, "segment a forward drop at 19 mA" },
     { CIRCUIT_WIRELESS_LINK,    COMP_RESISTOR,  0, 0, "amp", 1.0,  0.05, 5e-3, "2 Vpk sent, 50 into 50" },
     { CIRCUIT_BCD_COUNTER,      COMP_7SEG_DISPLAY, 0, 0, "max", 2.18, 0.05, 6.0, "segment a lights as the count runs" },
+    { CIRCUIT_HEX_COUNTER,      COMP_HEX_DISPLAY, 0, 0, "max", 5.0, 0.02, 2.0, "the lowest bit of the count" },
     { CIRCUIT_CURRENT_MIRROR,   COMP_NPN_BJT,   1, 1, "dc",  10.9,  0.05, 2e-3, "12 - 1.1mA*1k" },
     { CIRCUIT_PUSH_PULL,        COMP_RESISTOR,  0, 0, "amp", 4.3,   0.15, 5e-3, "5 Vpk minus Vbe" },
     { CIRCUIT_CMOS_INVERTER,    COMP_NMOS,      0, 1, "amp", 2.5,   0.10, 5e-3, "0..5 V square" },
@@ -6131,9 +6253,9 @@ static int geom_text_on_text(Circuit *c, char *why, size_t whyn) {
     int n = geom_text_boxes(c, tb, MAX_TB, 1), hits = 0;   /* annotations and value labels */
     for (int i = 0; i < n; i++) {
         for (int j = i + 1; j < n; j++) {
-            /* 2 px of slack: text that merely abuts is fine, text that shares pixels is not */
-            if (tb[i].x0 < tb[j].x1 - 2 && tb[j].x0 < tb[i].x1 - 2 &&
-                tb[i].y0 < tb[j].y1 - 2 && tb[j].y0 < tb[i].y1 - 2) {
+            /* Lines may abut, but not share pixels. On one line "16.8mW" and "23.2uH" need a gap, or they read as one word */
+            if (tb[i].x0 < tb[j].x1 + 3 && tb[j].x0 < tb[i].x1 + 3 &&
+                tb[i].y0 < tb[j].y1 - 1 && tb[j].y0 < tb[i].y1 - 1) {
                 hits++;
                 if (strlen(why) < whyn - 110) {
                     snprintf(why + strlen(why), whyn - strlen(why),
@@ -6185,6 +6307,76 @@ static int geom_text_on_symbol(Circuit *c, char *why, size_t whyn) {
                 break;   /* one report per label is enough */
             }
         }
+    }
+    return hits;
+}
+
+/* A probe drawn over a name or a value. The thin needle at its tip may cross one, the body may not. */
+static int geom_probe_on_text(Circuit *c, char *why, size_t whyn) {
+    enum { MAX_TB = 512 };
+    static TextBox tb[MAX_TB];
+    int n = geom_text_boxes(c, tb, MAX_TB, 1), hits = 0;
+    ProbePlace at[MAX_PROBES];
+    circuit_probe_places(c, at);
+    for (int p = 0; p < c->num_probes; p++)
+        for (int i = 0; i < n; i++) {
+            if (!tb[i].owner || probe_depth(&c->probes[p], &at[p], tb[i].x0, tb[i].y0, tb[i].x1, tb[i].y1) < 3)
+                continue;                       /* touching is fine */
+            hits++;
+            if (strlen(why) < whyn - 70)
+                snprintf(why + strlen(why), whyn - strlen(why), " probe:%.8s over '%.18s'@(%g,%g)", c->probes[p].label,
+                         tb[i].s, tb[i].x0, tb[i].y0);
+        }
+    return hits;
+}
+
+/* A probe's name or voltage printed over the drawing of a part. */
+static int geom_probe_text_on_part(Circuit *c, char *why, size_t whyn) {
+    enum { MAX_TB = 512 };
+    static TextBox tb[MAX_TB];
+    int n = geom_text_boxes(c, tb, MAX_TB, 1), hits = 0;
+    for (int i = 0; i < n; i++) {
+        if (tb[i].owner) continue;
+        for (int j = 0; j < c->num_components; j++) {
+            float x0, y0, x1, y1;
+            if (!component_drawn_box(c->components[j], &x0, &y0, &x1, &y1)) continue;
+            if (tb[i].x0 >= x1 - 2 || tb[i].x1 <= x0 + 2 || tb[i].y0 >= y1 - 2 || tb[i].y1 <= y0 + 2) continue;
+            hits++;
+            if (strlen(why) < whyn - 70)
+                snprintf(why + strlen(why), whyn - strlen(why), " probetext:'%.18s'@(%g,%g)over:%s", tb[i].s, tb[i].x0, tb[i].y0,
+                         c->components[j]->label);
+            break;
+        }
+    }
+    return hits;
+}
+
+/* A value, a name or a probe's text printed over the drawing of another part, or with a wire or a lead through it. */
+static int geom_value_covers(Circuit *c, char *why, size_t whyn) {
+    enum { MAX_TB = 512 };
+    static TextBox tb[MAX_TB];
+    int n = geom_text_boxes(c, tb, MAX_TB, 1), hits = 0;
+    for (int i = 0; i < n; i++) {
+        const Component *own = tb[i].owner;
+        const char *over = NULL;
+        if (own && own->type == COMP_TEXT) continue;
+        for (int j = 0; j < c->num_components && !over; j++) {
+            float x0, y0, x1, y1;
+            if (c->components[j] == own) continue;
+            for (int k = 0; k < c->components[j]->num_terminals && !over; k++)
+                if (component_lead(c->components[j], k, &x0, &y0, &x1, &y1) &&
+                    seg_hits_box(x0, y0, x1, y1, tb[i].x0 + 1, tb[i].y0 + 1, tb[i].x1 - 1, tb[i].y1 - 1)) over = "a lead";
+            if (over || !component_drawn_box(c->components[j], &x0, &y0, &x1, &y1)) continue;
+            if (tb[i].x0 < x1 - 2 && x0 < tb[i].x1 - 2 && tb[i].y0 < y1 - 2 && y0 < tb[i].y1 - 2) over = c->components[j]->label;
+        }
+        for (int w = 0; w < c->num_wires && !over; w++) {
+            Node *a = circuit_get_node(c, c->wires[w].start_node_id), *b = circuit_get_node(c, c->wires[w].end_node_id);
+            if (a && b && seg_hits_box(a->x, a->y, b->x, b->y, tb[i].x0 + 1, tb[i].y0 + 1, tb[i].x1 - 1, tb[i].y1 - 1)) over = "a wire";
+        }
+        if (!over) continue;
+        hits++;
+        if (strlen(why) < whyn - 80)
+            snprintf(why + strlen(why), whyn - strlen(why), " value:'%.18s'@(%g,%g)over:%.20s", tb[i].s, tb[i].x0, tb[i].y0, over);
     }
     return hits;
 }
@@ -6325,7 +6517,17 @@ static int geom_test(void) {
                     if ((fabs(tx - a->x) < 6 && fabs(ty - a->y) < 6) ||
                         (fabs(tx - b->x) < 6 && fabs(ty - b->y) < 6)) owns = 1;
                 }
-                if (owns) continue;
+                if (owns) {         /* it may end on the part, but not go back through it to a pin on the far side */
+                    float x0, y0, x1, y1;
+                    if (!component_drawn_box(comp, &x0, &y0, &x1, &y1)) continue;
+                    x0 += 8; y0 += 8; x1 -= 8; y1 -= 8;         /* along its edge is all right */
+                    bool from_in = a->x > x0 && a->x < x1 && a->y > y0 && a->y < y1, to_in = b->x > x0 && b->x < x1 && b->y > y0 && b->y < y1;
+                    if (from_in || to_in || x1 <= x0 || y1 <= y0 || !seg_hits_box(a->x, a->y, b->x, b->y, x0, y0, x1, y1)) continue;
+                    through++;
+                    if (strlen(tdetail) < 280) snprintf(tdetail + strlen(tdetail), sizeof tdetail - strlen(tdetail),
+                        " through its own %s@(%g,%g)<-wire(%g,%g)-(%g,%g)", comp->label, comp->x, comp->y, a->x, a->y, b->x, b->y);
+                    continue;
+                }
                 const ComponentTypeInfo *info = component_symbol_info(comp);
                 float hw = (info ? info->width : 40) / 2.0f - 6, hh = (info ? info->height : 40) / 2.0f - 6;
                 if (comp->rotation % 180 != 0) { float tmp = hw; hw = hh; hh = tmp; }
@@ -6338,6 +6540,18 @@ static int geom_test(void) {
                         a->x, a->y, b->x, b->y);
                 }
             }
+        }
+        /* a dot with no wire and no pin on it */
+        int stray = 0;
+        for (int k = 0; k < c->num_nodes; k++) {
+            const Node *dot = &c->nodes[k];
+            bool used = false;
+            for (int w = 0; w < c->num_wires && !used; w++) used = c->wires[w].start_node_id == dot->id || c->wires[w].end_node_id == dot->id;
+            for (int i = 0; i < c->num_components && !used; i++)
+                for (int m = 0; m < c->components[i]->num_terminals && !used; m++) used = c->components[i]->node_ids[m] == dot->id;
+            if (used) continue;
+            stray++;
+            if (strlen(tdetail) < 280) snprintf(tdetail + strlen(tdetail), sizeof tdetail - strlen(tdetail), " stray dot@(%g,%g)", dot->x, dot->y);
         }
         /* terminals of different nets closer than 12 px (visually ambiguous) */
         for (int i = 0; i < c->num_components; i++) for (int k = 0; k < c->components[i]->num_terminals; k++) {
@@ -6357,17 +6571,36 @@ static int geom_test(void) {
                 }
             }
         }
+        /* The label of a power resistor grows by its watts once the circuit runs. */
+        for (int i = 0; i < c->num_components; i++)
+            if (c->components[i]->type == COMP_RESISTOR && c->components[i]->props.resistor.high_power)
+                c->components[i]->props.resistor.power_dissipated = 16.8e-3;
         int overlap = geom_overlap(c, detail, sizeof detail);
+        int valueon = geom_value_covers(c, tdetail, sizeof tdetail);
         int texton = geom_text_on_symbol(c, tdetail, sizeof tdetail);
+        /* A sentence that fills its label to the last character was longer, and ends in the middle of a word. */
+        int cut = 0;
+        for (int i = 0; i < c->num_components; i++) {
+            const Component *p = c->components[i];
+            if (p->type != COMP_TEXT || strlen(p->props.text.text) < sizeof p->props.text.text - 1) continue;
+            cut++;
+            snprintf(tdetail + strlen(tdetail), sizeof tdetail - strlen(tdetail), " cut:'...%s'", p->props.text.text + strlen(p->props.text.text) - 24);
+        }
         int textpair = geom_text_on_text(c, tdetail, sizeof tdetail);
         int textwire = geom_text_on_wire(c, tdetail, sizeof tdetail);
+        int probeon = geom_probe_on_text(c, tdetail, sizeof tdetail) + geom_probe_text_on_part(c, tdetail, sizeof tdetail);
+        /* A reading is longer once the circuit runs. */
+        for (int i = 0; i < c->num_probes; i++) c->probes[i].voltage = -12.34;
+        valueon += geom_value_covers(c, tdetail, sizeof tdetail);
+        textpair += geom_text_on_text(c, tdetail, sizeof tdetail);
+        probeon += geom_probe_text_on_part(c, tdetail, sizeof tdetail);
         // A branch must be an explicit junction. Crossings and coincident
         // segments in a teaching template are ambiguous even if it simulates.
-        int hard = diag + cross + colin + overlap + texton + textpair + textwire;
-        int ok = (diag + cross + through + touch + overlap + texton + textpair + textwire + colin) == 0;
-        printf("[%s] geom  %-28s diag=%d cross=%d through=%d touch=%d overlap=%d texton=%d textpair=%d textwire=%d onwire=%d%s%s\n",
+        int hard = diag + cross + through + stray + colin + overlap + texton + textpair + textwire + probeon + valueon + cut;
+        int ok = (hard + touch) == 0;
+        printf("[%s] geom  %-28s diag=%d cross=%d through=%d stray=%d touch=%d overlap=%d texton=%d textpair=%d textwire=%d probeon=%d valueon=%d onwire=%d cut=%d%s%s\n",
                ok ? " OK " : (hard ? "FAIL" : "WARN"), ti ? ti->name : "?",
-               diag, cross, through, touch, overlap, texton, textpair, textwire, colin, tdetail, detail);
+               diag, cross, through, stray, touch, overlap, texton, textpair, textwire, probeon, valueon, colin, cut, tdetail, detail);
         if (!ok) bad_templates++;
         if (hard) hard_failures++;
         circuit_free(c);
@@ -7279,6 +7512,8 @@ static int burn_test(void) {
         int n = c->num_components;
         double *pmax = calloc(n, sizeof *pmax);
         double *imax = calloc(n, sizeof *imax);   /* largest |current| at any terminal */
+        double *worn = calloc(n, sizeof *worn);   /* damage at half time, after what starting up does once */
+        double *joules = calloc(n, sizeof *joules), half = 0;
         Simulation *sim = simulation_create(c);
         int ok = simulation_dc_analysis(sim);
         double td = circuit_template_scope_time_div((CircuitTemplateType)t);
@@ -7288,8 +7523,14 @@ static int burn_test(void) {
         simulation_start(sim);
         long steps = 0;
         while (ok && sim->time < t_end && steps < 2000000) {
+            double before = sim->time;
             if (!simulation_step(sim)) { ok = 0; break; }
             steps++;
+            if (!half && sim->time >= t_end / 2) {
+                half = sim->time;
+                for (int i = 0; i < n; i++) worn[i] = c->components[i]->thermal.damage;
+            } else if (half)
+                for (int i = 0; i < n; i++) joules[i] += c->components[i]->thermal.power_dissipated * (sim->time - before);
             for (int i = 0; i < n; i++) {
                 Component *comp = c->components[i];
                 double v = 0;
@@ -7338,8 +7579,26 @@ static int burn_test(void) {
                        component_get_info(comp->type)->name, imax[i], ok ? "" : "  [sim failed]");
             }
         }
+        /* What still wears in the second half of the run goes on wearing until it is destroyed. */
+        for (int i = 0; i < n && half && sim->time > half; i++) {
+            Component *comp = c->components[i];
+            double rate = (comp->thermal.damage - worn[i]) / (sim->time - half);
+            double mean = joules[i] / (sim->time - half), rating = simulation_heat_rating(comp);
+            if (!comp->thermal.failed && !(rate > 0)) {
+                /* Heat takes longer than this run to show. A part over its rating gets there. */
+                if (comp->thermal.max_temperature > 0 && rating > 0 && mean > rating && !component_mos_self_heating(comp)) {
+                    flagged++; if (hv) hv_flagged++;
+                    printf("     %-34s %-6s %-14s mean %.3g W, rated %.3g W\n", ti ? ti->name : "?", comp->label, component_get_info(comp->type)->name, mean, rating);
+                }
+                continue;
+            }
+            flagged++; if (hv) hv_flagged++;
+            printf("     %-34s %-6s %-14s mean %.3g W, destroyed after about %.2g s\n", ti ? ti->name : "?", comp->label,
+                   component_get_info(comp->type)->name, joules[i] / (sim->time - half),
+                   comp->thermal.failed ? comp->thermal.failure_time : sim->time + (1 - comp->thermal.damage) / rate);
+        }
         if (!ok) printf("     %-34s sim failed at t=%.3g\n", ti ? ti->name : "?", sim->time);
-        free(pmax); free(imax); simulation_free(sim); circuit_free(c);
+        free(pmax); free(imax); free(worn); free(joules); simulation_free(sim); circuit_free(c);
     }
     printf("burn-test: %d templates, %d overloaded parts (%d in HV/power/Tesla templates)\n", total, flagged, hv_flagged);
     /* Any overloaded part fails, not just the ones in high-voltage templates.
@@ -11141,59 +11400,59 @@ typedef struct {
 
 static const IvCase iv_cases[] = {
  /* ---- instrumentation and the scope ------------------------------------------------------- */
- { CIRCUIT_IV_PROBE_COMP,    IV_MAXV,  380, 400,  0,0,   0.500, 0.05, 4e-3,  1e-5,
+ { CIRCUIT_IV_PROBE_COMP,    IV_MAXV,  340, 380,  0,0,   0.500, 0.05, 4e-3,  1e-5,
    "compensated 10x: a flat 0.5 V from a 5 V square" },
  { CIRCUIT_IV_PROBE_LOADING, IV_MAXV,  220,  40,  0,0,   3.300, 0.03, 4e-6,  1e-8,
    "the 1 MHz square still reaches 3.3 V" },
  { CIRCUIT_IV_GROUND_LEAD,   IV_MAXV,  220,  40,  0,0,   3.815, 0.03, 4e-7,  1e-9,
    "150 nH of ground lead against 12 pF: the edge overshoots 3.3 V and rings" },
- { CIRCUIT_IV_SCOPE_INPUT_Z, IV_MAXV,  460,  40,  0,0,   2.000, 0.03, 4e-7,  1e-9,
+ { CIRCUIT_IV_SCOPE_INPUT_Z, IV_MAXV,  340,  40,  0,0,   2.000, 0.03, 4e-7,  1e-9,
    "1 M input, open cable: the step reflects and reads twice the 1 V setting" },
- { CIRCUIT_IV_AC_COUPLING,   IV_PP,    640,  60,  0,0,   0.200, 0.05, 4e-5,  2e-8,
+ { CIRCUIT_IV_AC_COUPLING,   IV_PP,    600,  60,  0,0,   0.200, 0.05, 4e-5,  2e-8,
    "200 mVpp of ripple, recovered" },
- { CIRCUIT_IV_AC_COUPLING,   IV_LEVEL,  60,  20,  0,0,  12.000, 0.01, 4e-5,  2e-8,
+ { CIRCUIT_IV_AC_COUPLING,   IV_LEVEL,  40,  20,  0,0,  12.000, 0.01, 4e-5,  2e-8,
    "the 12 V rail it is hiding on" },
  { CIRCUIT_IV_SHUNT_SENSE,   IV_LEVEL, 160, 260,  0,0,   0.100, 0.03, 2e-2,  5e-5,
    "low side: 1 A x 100 mohm lifts the load's ground by 100 mV" },
  { CIRCUIT_IV_KELVIN,        IV_LEVEL,   0,  60,  0,0,   0.110, 0.03, 2e-2,  5e-5,
    "2-wire at the connector: 110 mV, so 110 mohm for a 10 mohm part" },
- { CIRCUIT_IV_KELVIN,        IV_LEVEL, 540, 360,  0,0,   0.010, 0.05, 2e-2,  5e-5,
+ { CIRCUIT_IV_KELVIN,        IV_LEVEL, 500, 360,  0,0,   0.010, 0.05, 2e-2,  5e-5,
    "4-wire through the difference amp: 10 mV, so 10 mohm" },
 
  /* ---- converters and power delivery -------------------------------------------------------- */
- { CIRCUIT_IV_BUCK_NODES,    IV_LEVEL, 640,  20,  0,0,   5.969, 0.04, 4e-3,  2e-7,
+ { CIRCUIT_IV_BUCK_NODES,    IV_LEVEL, 600,   0,  0,0,   5.969, 0.04, 4e-3,  2e-7,
    "12 V at 50 % duty through real parts: 6.0 V out" },
  { CIRCUIT_IV_LDO_VS_BUCK,   IV_LEVEL, 280,   0,  0,0,   5.000, 0.03, 4e-4,  1e-7,
    "the linear regulator's 5 V rail" },
- { CIRCUIT_IV_BOOTSTRAP,     IV_MAXV,  200,   0,  0,0,  23.500, 0.05, 4e-4,  1e-7,
+ { CIRCUIT_IV_BOOTSTRAP,     IV_MAXV,  140,   0,  0,0,  23.500, 0.05, 4e-4,  1e-7,
    "C_boot rides the switch node: BOOT reaches 23.5 V, 11.5 V above a 12 V source" },
 
  /* ---- I/O, termination and signal integrity ------------------------------------------------ */
- { CIRCUIT_IV_TERMINATION,   IV_MAXV,  260,  20,  0,0,   4.400, 0.08, 5e-7,  2.5e-10,
+ { CIRCUIT_IV_TERMINATION,   IV_MAXV,  220,  20,  0,0,   4.400, 0.08, 5e-7,  2.5e-10,
    "unterminated: the 2.2 V launched doubles at the open far end" },
- { CIRCUIT_IV_TERMINATION,   IV_MAXV,  260, 340,  0,0,   3.300, 0.05, 5e-7,  2.5e-10,
+ { CIRCUIT_IV_TERMINATION,   IV_MAXV,  220, 260,  0,0,   3.300, 0.05, 5e-7,  2.5e-10,
    "series 33 ohm: incident plus reflected is still the full 3.3 V at the receiver" },
- { CIRCUIT_IV_PULLUP_SIZING, IV_MAXV,  200, 100,  0,0,   3.300, 0.03, 8e-5,  2.5e-7,
+ { CIRCUIT_IV_PULLUP_SIZING, IV_MAXV,   60, 100,  0,0,   3.300, 0.03, 8e-5,  2.5e-7,
    "the open-drain bus does get all the way to 3.3 V" },
  { CIRCUIT_IV_GROUND_BOUNCE, IV_PP,    160, 100,  0,0,   2.098, 0.03, 5e-7,  0,
    "330 mA through 5 nH of shared bond wire swings the local ground" },
- { CIRCUIT_IV_CROSSTALK,     IV_MAXV,  400,  20,  0,0,   0.943, 0.08, 5e-7,  2.5e-10,
+ { CIRCUIT_IV_CROSSTALK,     IV_MAXV,  360,  20,  0,0,   0.943, 0.08, 5e-7,  2.5e-10,
    "2 pF into a high-impedance victim: 3.3 x 2/7, a logic level from nothing" },
- { CIRCUIT_IV_ESD_CLAMP,     IV_LEVEL, 160,  60,  0,0,   3.852, 0.02, 2e-3,  5e-5,
+ { CIRCUIT_IV_ESD_CLAMP,     IV_LEVEL, 140,  60,  0,0,   3.852, 0.02, 2e-3,  5e-5,
    "6 V through 1 k: the pin clamps one diode drop above the 3.3 V rail" },
- { CIRCUIT_IV_ESD_CLAMP,     IV_LEVEL, 160, 520,  0,0,   3.704, 0.02, 2e-3,  5e-5,
+ { CIRCUIT_IV_ESD_CLAMP,     IV_LEVEL, 140, 520,  0,0,   3.704, 0.02, 2e-3,  5e-5,
    "the same 6 V through 220 k: less current, so less forward drop" },
 
  /* ---- analog fundamentals ------------------------------------------------------------------ */
  { CIRCUIT_IV_CAP_ENERGY,    IV_LEVEL,   0,  60,  0,0,   5.000, 0.03, 5e-2,  2.5e-4,
    "charge is conserved: the charged 100 uF settles at half of 10 V" },
- { CIRCUIT_IV_CAP_ENERGY,    IV_LEVEL, 340,  60,  0,0,   5.000, 0.03, 5e-2,  2.5e-4,
+ { CIRCUIT_IV_CAP_ENERGY,    IV_LEVEL, 300,  60,  0,0,   5.000, 0.03, 5e-2,  2.5e-4,
    "and the empty one meets it there - half the energy is gone" },
  { CIRCUIT_IV_MILLER,        IV_RATIO_PP, 340, 400, 340, 0, 0.1429, 0.12, 4e-6, 1e-8,
    "10 pF of C_gd against 10 k at 1 MHz: the second stage keeps a seventh of the first" },
- { CIRCUIT_IV_SWITCH_CHOICE, IV_LEVEL, 200, 120,  0,0,   0.160, 0.08, 5e-2,  5e-5,
+ { CIRCUIT_IV_SWITCH_CHOICE, IV_LEVEL, 440, 120,  0,0,   0.160, 0.08, 5e-2,  5e-5,
    "the 2N3904 saturates at 0.16 V, 0.11 V of it in 0.92 ohm of collector" },
- { CIRCUIT_IV_SWITCH_CHOICE, IV_LEVEL, 900, 120,  0,0,   0.406, 0.08, 5e-2,  5e-5,
+ { CIRCUIT_IV_SWITCH_CHOICE, IV_LEVEL, 440, 520,  0,0,   0.406, 0.08, 5e-2,  5e-5,
    "the 2N7000 drops I x R_DS(on), and 5 V of gate is not 10 V" },
  { CIRCUIT_IV_INRUSH,        IV_MINV,    0,  20,  0,0,  10.020, 0.03, 5e-2,  0,
    "an empty capacitor is a short: 200 A pulls the 12 V rail down to 10 V" },
@@ -11291,7 +11550,7 @@ static int iv_test(void) {
         double v2 = iv_measure(cs, 1.0 / 8, &ok2);   /* and the same question, eight times finer */
 
         if (!ok1 || !ok2) {
-            printf("[FAIL] iv  %-8s %-64s did not run\n", nm, cs->what);
+            printf("[FAIL] iv  %-8s %-64s did not run, or has no node at %g, %g\n", nm, cs->what, cs->ax, cs->ay);
             fails++;
             continue;
         }
@@ -12692,8 +12951,279 @@ static int digit_test(CircuitTemplateType type, int seed, int expected) {
     return !ok;
 }
 
+/* What each code looks like, drawn: three rows of three. */
+static const char *const DIGIT_ART[16] = {
+    " _ "
+    "| |"
+    "|_|",
+    "   "
+    "  |"
+    "  |",
+    " _ "
+    " _|"
+    "|_ ",
+    " _ "
+    " _|"
+    " _|",
+    "   "
+    "|_|"
+    "  |",
+    " _ "
+    "|_ "
+    " _|",
+    " _ "
+    "|_ "
+    "|_|",
+    " _ "
+    "  |"
+    "  |",
+    " _ "
+    "|_|"
+    "|_|",
+    " _ "
+    "|_|"
+    " _|",
+    " _ "
+    "|_|"
+    "| |",
+    "   "
+    "|_ "
+    "|_|",
+    " _ "
+    "|  "
+    "|_ ",
+    "   "
+    " _|"
+    "|_|",
+    " _ "
+    "|_ "
+    "|_ ",
+    " _ "
+    "|_ "
+    "|  ",
+};
+/* 10 to 15 on a decimal decoder, from the outputs in the table of the SN74LS247 and SN74LS248 data sheet */
+static const char *const DIGIT_AFTER[6] = {
+    "   "
+    " _ "
+    "|_ ",
+    "   "
+    " _ "
+    " _|",
+    "   "
+    "|_|"
+    "   ",
+    " _ "
+    "|_ "
+    " _ ",
+    "   "
+    "|_ "
+    "|_ ",
+    "         ",
+};
+/* Segments a to g of a drawing, from the lowest bit */
+static unsigned digit_drawn(const char *art) {
+    static const int at[7] = { 1, 5, 8, 7, 6, 3, 4 };
+    unsigned mask = 0;
+    for (int k = 0; k < 7; k++) if (art[at[k]] != ' ') mask |= 1u << k;
+    return mask;
+}
+
+/* Counts 0 to 15 on four sources, through `decoder` and seven 330 ohm resistors into `digit`, whose shared pin is on
+   ground, or on 5 V for a common anode. Gets the segments shown for each code in one run. False if it does not run. */
+static bool digit_bench(const Component *decoder, const Component *digit, bool on_supply, unsigned shown[16]) {
+    static const int pins[7] = { 0, 1, 2, 3, 5, 6, 7 };
+    Circuit *c = circuit_create();
+    if (!c) return false;
+    Component *g = pt_add(c, COMP_GROUND, 0, 900, 0), *dec = pt_add(c, COMP_BCD_DECODER, 0, 0, 0);
+    Component *seg = pt_add(c, COMP_7SEG_DISPLAY, 800, 0, 0), *rail = pt_add(c, COMP_DC_VOLTAGE, 1200, 0, 0), *in[4];
+    dec->props = decoder->props;
+    seg->props = digit->props;
+    rail->props.dc_voltage.voltage = 5;
+    circuit_add_wire(c, rail->node_ids[1], g->node_ids[0]);
+    circuit_add_wire(c, seg->node_ids[4], on_supply ? rail->node_ids[0] : g->node_ids[0]);
+    for (int k = 0; k < 4; k++) {
+        in[k] = pt_add(c, COMP_DC_VOLTAGE, -400 - 200.0f * k, 0, 0);
+        in[k]->props.dc_voltage.voltage = 0;
+        circuit_add_wire(c, in[k]->node_ids[1], g->node_ids[0]);
+        circuit_add_wire(c, in[k]->node_ids[0], dec->node_ids[k]);
+    }
+    for (int k = 0; k < 7; k++) {
+        Component *r = pt_add(c, COMP_RESISTOR, 400, -600 + 100.0f * k, 0);
+        r->props.resistor.resistance = 330;
+        circuit_add_wire(c, dec->node_ids[4 + k], r->node_ids[0]);
+        circuit_add_wire(c, r->node_ids[1], seg->node_ids[pins[k]]);
+    }
+    Simulation *sim = simulation_create(c);
+    bool ok = sim && simulation_dc_analysis(sim);
+    if (ok) {
+        simulation_set_time_step(sim, 1e-4);
+        simulation_start(sim);
+    }
+    for (int code = 0; ok && code < 16; code++) {
+        for (int k = 0; k < 4; k++) in[k]->props.dc_voltage.voltage = code >> k & 1 ? 5 : 0;
+        for (int k = 0; ok && k < 4; k++) ok = simulation_step(sim);
+        shown[code] = seg->props.seven_seg.segments;
+        for (int k = 0; k < 7; k++) {       /* what is shown is what flows, and 330 ohm lets 6 to 9 mA through */
+            double amps = seg->props.seven_seg.currents[k];
+            if (shown[code] >> k & 1 ? !(amps > 5e-3 && amps < 10e-3) : !(fabs(amps) < 1e-5)) shown[code] |= 0x100;
+        }
+    }
+    if (sim) simulation_free(sim);
+    circuit_free(c);
+    return ok;
+}
+
+static int digit_say(const char *name, bool ran, const unsigned shown[16], const char *const *art, int codes) {
+    char wrong[160] = "";
+    int count = 0;
+    for (int code = 0; ran && code < codes; code++)
+        if (shown[code] != digit_drawn(art[code])) {
+            if (count++ < 4) snprintf(wrong + strlen(wrong), sizeof wrong - strlen(wrong), "%s%X shows %02x, wanted %02x",
+                                      count > 1 ? ", " : ": ", code, shown[code], digit_drawn(art[code]));
+        }
+    printf("%s state  %s, %d codes%s\n", ran && !count ? "[ OK ]" : "[FAIL]", name, codes, ran ? wrong : ": it does not run");
+    return !ran || count;
+}
+
+/* The same on a display that has its decoder inside, whose point is lit for the odd codes */
+static bool digit_bench_inside(ComponentType type, unsigned shown[16]) {
+    Circuit *c = circuit_create();
+    if (!c) return false;
+    Component *g = pt_add(c, COMP_GROUND, 0, 900, 0), *digit = pt_add(c, type, 0, 0, 0), *in[5];
+    for (int k = 0; k < 5; k++) {
+        in[k] = pt_add(c, COMP_DC_VOLTAGE, -400 - 200.0f * k, 0, 0);
+        in[k]->props.dc_voltage.voltage = 0;
+        circuit_add_wire(c, in[k]->node_ids[1], g->node_ids[0]);
+        circuit_add_wire(c, in[k]->node_ids[0], digit->node_ids[k]);
+    }
+    Simulation *sim = simulation_create(c);
+    bool ok = sim && simulation_dc_analysis(sim);
+    if (ok) {
+        simulation_set_time_step(sim, 1e-4);
+        simulation_start(sim);
+    }
+    for (int code = 0; ok && code < 16; code++) {
+        for (int k = 0; k < 4; k++) in[k]->props.dc_voltage.voltage = code >> k & 1 ? 5 : 0;
+        in[4]->props.dc_voltage.voltage = code & 1 ? 5 : 0;
+        for (int k = 0; ok && k < 4; k++) ok = simulation_step(sim);
+        shown[code] = digit->props.digit_display.segments ^ (code & 1 ? 0x80u : 0);
+    }
+    if (ok) {
+        simulation_reset(sim);
+        ok = digit->props.digit_display.segments == 0;
+    }
+    if (sim) simulation_free(sim);
+    circuit_free(c);
+    return ok;
+}
+
+/* Feeds one pin of a display at a time through 330 ohm, with the rest open: the segment of that pin alone is lit. */
+static int segments_alone(ComponentType type, bool anode, const char *name) {
+    int wrong = 0, leds = 0;
+    for (int pin = 0; pin < component_get_info(type)->num_terminals; pin++) {
+        Circuit *c = circuit_create();
+        Component *g = pt_add(c, COMP_GROUND, 0, 900, 0), *digit = pt_add(c, type, 0, 0, 0);
+        Component *v = pt_add(c, COMP_DC_VOLTAGE, -600, 0, 0), *r = pt_add(c, COMP_RESISTOR, -400, -400, 0);
+        if (type == COMP_7SEG_DISPLAY) digit->props.seven_seg.common_cathode = !anode;
+        else digit->props.display14.common_anode = anode;
+        SegmentLeds s;
+        component_segments(digit, &s);
+        v->props.dc_voltage.voltage = 5;
+        r->props.resistor.resistance = 330;
+        circuit_add_wire(c, v->node_ids[1], g->node_ids[0]);
+        circuit_add_wire(c, r->node_ids[0], anode ? g->node_ids[0] : v->node_ids[0]);
+        circuit_add_wire(c, digit->node_ids[s.com], anode ? v->node_ids[0] : g->node_ids[0]);
+        if (pin != s.com) circuit_add_wire(c, r->node_ids[1], digit->node_ids[pin]);
+        Simulation *sim = simulation_create(c);
+        bool ok = sim && simulation_dc_analysis(sim);
+        for (int k = 0; k < s.leds; k++) {
+            bool lit = s.pin[k] == pin;
+            if (lit) leds++;
+            ok = ok && (lit ? s.amps[k] > 8e-3 && s.amps[k] < 9.5e-3 : s.amps[k] < 1e-6);
+        }
+        if (!ok && !wrong++) printf("     %s: pin %s lights something else\n", name, component_get_info(type)->terminals[pin].name);
+        if (sim) simulation_free(sim);
+        circuit_free(c);
+    }
+    bool ok = !wrong && leds == (type == COMP_7SEG_DISPLAY ? 8 : 15);
+    printf("%s state  %s, %d segments, each alone\n", ok ? "[ OK ]" : "[FAIL]", name, leds);
+    return !ok;
+}
+
+/* The example that counts on all three, over one full turn */
+static int digit_example(const char *const *decimal, const char *const *plain) {
+    Circuit *c = circuit_create();
+    Component *hex = NULL, *bcd = NULL, *seg = NULL;
+    bool ok = c && circuit_place_template(c, CIRCUIT_HEX_COUNTER, 0, 0) > 0;
+    for (int i = 0; ok && i < c->num_components; i++) {
+        Component *p = c->components[i];
+        if (p->type == COMP_HEX_DISPLAY) hex = p;
+        if (p->type == COMP_BCD_DISPLAY) bcd = p;
+        if (p->type == COMP_7SEG_DISPLAY) seg = p;
+    }
+    Simulation *sim = ok ? simulation_create(c) : NULL;
+    ok = hex && bcd && seg && sim && simulation_dc_analysis(sim);
+    if (ok) {
+        simulation_set_time_step(sim, 5e-3);
+        simulation_start(sim);
+    }
+    int edges = 0, wrong = 0;
+    double was = 5;
+    while (ok && edges <= 17) {
+        ok = simulation_step(sim);
+        double now = circuit_get_node(c, c->components[0]->node_ids[0])->voltage;
+        if (was < 2.5 && now >= 2.5) edges++;
+        if (was >= 2.5 && now < 2.5) {      /* half a period after each edge */
+            int first = logic_digit(0, DIGIT_HEX) == hex->props.digit_display.segments && edges == 0;
+            unsigned code = (unsigned)(first ? 0 : edges) & 15;
+            const unsigned point = edges == 16 ? 0x80 : 0;      /* the carry after 15 */
+            if (hex->props.digit_display.segments != (digit_drawn(DIGIT_ART[code]) | point) ||
+                bcd->props.digit_display.segments != (digit_drawn(plain[code]) | point) ||
+                seg->props.seven_seg.segments != (digit_drawn(decimal[code]) | point)) {
+                if (!wrong++) printf("     count %X shows %02x, %02x and %02x\n", code, hex->props.digit_display.segments,
+                                     bcd->props.digit_display.segments, seg->props.seven_seg.segments);
+            }
+        }
+        was = now;
+    }
+    if (sim) simulation_free(sim);
+    if (c) circuit_free(c);
+    ok = ok && !wrong && edges > 16;
+    printf("%s state  hex, BCD and decoded digits count alike, %d edges\n", ok ? "[ OK ]" : "[FAIL]", edges);
+    return !ok;
+}
+
+static int digits_test(void) {
+    Component *dec = component_create(COMP_BCD_DECODER, 0, 0), *seg = component_create(COMP_7SEG_DISPLAY, 0, 0);
+    const char *decimal[16], *plain[16];
+    for (int k = 0; k < 16; k++) {
+        decimal[k] = k < 10 ? DIGIT_ART[k] : DIGIT_AFTER[k - 10];
+        plain[k] = k < 10 ? DIGIT_ART[k] : "         ";
+    }
+    unsigned shown[16] = {0};
+    int fails = digit_say("BCD decoder and digit as placed, COM on ground", digit_bench(dec, seg, false, shown), shown, decimal, 16);
+    dec->props.bcd_decoder.bcd = false;
+    fails += digit_say("the same with hex codes", digit_bench(dec, seg, false, shown), shown, DIGIT_ART, 16);
+    dec->props.bcd_decoder.active_low = true;
+    seg->props.seven_seg.common_cathode = false;
+    fails += digit_say("hex, low outputs and a common anode on 5 V", digit_bench(dec, seg, true, shown), shown, DIGIT_ART, 16);
+    dec->props.bcd_decoder.bcd = true;
+    fails += digit_say("BCD, low outputs and a common anode on 5 V", digit_bench(dec, seg, true, shown), shown, decimal, 16);
+    fails += digit_say("hex display", digit_bench_inside(COMP_HEX_DISPLAY, shown), shown, DIGIT_ART, 16);
+    fails += digit_say("BCD display", digit_bench_inside(COMP_BCD_DISPLAY, shown), shown, plain, 16);
+    fails += digit_example(decimal, plain);
+    fails += segments_alone(COMP_7SEG_DISPLAY, false, "7-segment display, common cathode");
+    fails += segments_alone(COMP_7SEG_DISPLAY, true, "7-segment display, common anode");
+    fails += segments_alone(COMP_14SEG_DISPLAY, false, "14-segment display, common cathode");
+    fails += segments_alone(COMP_14SEG_DISPLAY, true, "14-segment display, common anode");
+    component_free(dec);
+    component_free(seg);
+    return fails;
+}
+
 static int state_test(void) {
-    int fails = 0;
+    int fails = digits_test();
 
     /* --- the battery survives its own operating point --- */
     {

@@ -11,7 +11,8 @@
 #include "app.h"
 #include "logic.h"
 #include "circuits.h"
-#include "style.h"   /* Ctrl+B flips the canvas between the two looks. Last, as everywhere. */
+#include "label.h"
+#include "style.h"  /* Ctrl+B flips the canvas between the two looks. Last, as everywhere. */
 
 void input_init(InputState *input) {
     memset(input, 0, sizeof(InputState));
@@ -28,6 +29,16 @@ void input_init(InputState *input) {
 static void clear_selection(InputState *input, Circuit *circuit) {
     circuit_deselect_all(circuit);
     input_forget_circuit(input);
+}
+
+/* Place what the search found. A named part comes with its data-sheet values. */
+static void place_found(InputState *input, UIState *ui, ComponentType type) {
+    input_start_placing(input, type);
+    input->placing_part = ui->spotlight_part;
+    char msg[64];
+    snprintf(msg, sizeof msg, "Click to place %s", ui->spotlight_part < 0 ? component_get_info(type)->name
+                                                   : component_part_at(ui->spotlight_part)->part);
+    ui_set_status(ui, msg);
 }
 
 // Helper to find wire near a point
@@ -78,21 +89,6 @@ static bool point_in_scope_screen(UIState *ui, int x, int y) {
     if (!ui || ui->scope_popped_out) return false;
     return x >= ui->scope_rect.x && x < ui->scope_rect.x + ui->scope_rect.w &&
            y >= ui->scope_rect.y && y < ui->scope_rect.y + ui->scope_rect.h;
-}
-
-// Index of the probe whose body (tip..handle segment) is within 15 world units of (wx,wy), or -1
-static int probe_hit_index(Circuit *circuit, float wx, float wy) {
-    for (int i = 0; i < circuit->num_probes; i++) {
-        Probe *probe = &circuit->probes[i];
-        float tip_x = probe->x, tip_y = probe->y;
-        float handle_dx = -25, handle_dy = -35;   // same geometry as render.c
-        float len_sq = handle_dx * handle_dx + handle_dy * handle_dy;
-        float t = ((wx - tip_x) * handle_dx + (wy - tip_y) * handle_dy) / len_sq;
-        if (t < 0) t = 0; if (t > 1) t = 1;
-        float cx = tip_x + t * handle_dx, cy = tip_y + t * handle_dy;
-        if ((wx - cx) * (wx - cx) + (wy - cy) * (wy - cy) < 15 * 15) return i;
-    }
-    return -1;
 }
 
 bool input_handle_event(InputState *input, SDL_Event *event,
@@ -155,9 +151,7 @@ bool input_handle_event(InputState *input, SDL_Event *event,
             if (ui && ui->show_spotlight) {
                 ComponentType selected = left_press ? ui_spotlight_click(ui, x, y) : COMP_NONE;
                 if (selected != COMP_NONE) {
-                    // Component selected - start placing it
-                    input_start_placing(input, selected);
-                    ui_set_status(ui, "Click to place component");
+                    place_found(input, ui, selected);
                 }
                 return true;  // Consume click when spotlight is open
             }
@@ -391,44 +385,14 @@ bool input_handle_event(InputState *input, SDL_Event *event,
                         }
 
                         // Check for probe click FIRST (probes have highest priority)
-                        bool found_probe = false;
-                        for (int i = 0; i < circuit->num_probes; i++) {
-                            Probe *probe = &circuit->probes[i];
-                            // Probe geometry: tip at (x,y), handle extends diagonally
-                            float tip_x = probe->x;
-                            float tip_y = probe->y;
-                            float handle_dx = -25;  // Same as render.c
-                            float handle_dy = -35;
-                            // Check distance from click to probe line segment (tip to handle)
-                            // Using point-to-line-segment distance formula
-                            float line_len_sq = handle_dx * handle_dx + handle_dy * handle_dy;
-                            float t = 0;
-                            if (line_len_sq > 0) {
-                                t = ((wx - tip_x) * handle_dx + (wy - tip_y) * handle_dy) / line_len_sq;
-                                if (t < 0) t = 0;
-                                if (t > 1) t = 1;
-                            }
-                            float closest_x = tip_x + t * handle_dx;
-                            float closest_y = tip_y + t * handle_dy;
-                            float dist_sq = (wx - closest_x) * (wx - closest_x) + (wy - closest_y) * (wy - closest_y);
-
-                            // Check if click is within 15 units of the probe body
-                            if (dist_sq < 15 * 15) {
-                                clear_selection(input, circuit);
-                                // Clear any property editing mode
-                                input->editing_property = false;
-
-                                // Select this probe
-                                input->selected_probe_idx = i;
-                                probe->selected = true;
-                                input->dragging_probe_idx = i;
-                                found_probe = true;
-                                ui_set_status(ui, "Probe selected - drag to move, Delete to remove");
-                                break;
-                            }
-                        }
-
-                        if (found_probe) {
+                        int on_probe = circuit_probe_at(circuit, wx, wy);
+                        if (on_probe >= 0) {
+                            clear_selection(input, circuit);
+                            input->editing_property = false;
+                            input->selected_probe_idx = on_probe;
+                            circuit->probes[on_probe].selected = true;
+                            input->dragging_probe_idx = on_probe;
+                            ui_set_status(ui, "Probe selected - drag to move, Delete to remove");
                             break;  // Don't start wire drawing when clicking on probe
                         }
 
@@ -594,6 +558,7 @@ bool input_handle_event(InputState *input, SDL_Event *event,
                             if (temp) {
                                 // Apply placing rotation
                                 temp->rotation = input->placing_rotation;
+                                if (input->placing_part >= 0) component_apply_part_idx(temp, input->placing_part);
 
                                 // Find existing nodes near each terminal before adding component
                                 int existing_nodes[8] = {0};
@@ -688,7 +653,7 @@ bool input_handle_event(InputState *input, SDL_Event *event,
                         // Clicking an existing probe with the probe tool removes it (toggle),
                         // so a mis-placed probe does not need a tool change to clean up.
                         {
-                            int hit = probe_hit_index(circuit, wx, wy);
+                            int hit = circuit_probe_at(circuit, wx, wy);
                             if (hit >= 0) {
                                 clear_selection(input, circuit);
                                 circuit_delete_probe(circuit, circuit->probes[hit].id);
@@ -1217,9 +1182,7 @@ bool input_handle_event(InputState *input, SDL_Event *event,
                 SDL_Keycode key = event->key.keysym.sym;
                 ComponentType selected = ui_spotlight_key(ui, key);
                 if (selected != COMP_NONE) {
-                    // Component selected - start placing it
-                    input_start_placing(input, selected);
-                    ui_set_status(ui, "Click to place component");
+                    place_found(input, ui, selected);
                 }
                 return true;
             }
@@ -1808,6 +1771,7 @@ void input_start_placing(InputState *input, ComponentType type) {
     input_cancel_action(input);
     input->current_tool = TOOL_COMPONENT;
     input->placing_component = type;
+    input->placing_part = -1;
     input->placing_rotation = 0;
 }
 
@@ -2021,6 +1985,7 @@ bool property_is_toggle(int prop_type) {
         case PROP_MOS_GATE_CAPS:
         case PROP_OPAMP_IDEAL: case PROP_OPAMP_R2R:
         case PROP_LED_COLOR: case PROP_LED_ARRAY_COLOR:
+        case PROP_DISPLAY_COMMON: case PROP_DECODER_CODES: case PROP_DECODER_OUTPUTS:
         case PROP_RESET_FUSE: case PROP_SWITCH_AT_ZERO:
         case PROP_SWEEP_VOLTAGE_ENABLE: case PROP_SWEEP_VOLTAGE_MODE: case PROP_SWEEP_VOLTAGE_REPEAT:
         case PROP_SWEEP_AMP_ENABLE: case PROP_SWEEP_AMP_MODE: case PROP_SWEEP_AMP_REPEAT:
@@ -2850,6 +2815,9 @@ bool input_apply_property_edit(InputState *input, Component *comp) {
         case PROP_POWER_RATING:
             if (comp->type == COMP_LAMP && value > 0 && value <= 1e6) {
                 comp->props.lamp.power_rating = value;
+                applied = true;
+            } else if (comp->type == COMP_DIODE && value > 0 && value <= 1e6) {
+                comp->props.diode.watts = value;
                 applied = true;
             }
             break;

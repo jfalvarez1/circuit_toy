@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-669 -207 925 429" width="1850" height="858">
-<rect x="-669" y="-207" width="925" height="429" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -201 547 416" width="1094" height="832">
+<rect x="-647" y="-201" width="547" height="416" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-480.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -10,22 +10,6 @@
 <path d="M-260.000 -140.000 L-180.000 -140.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-180.000 -140.000 L-180.000 -120.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-260.000 -100.000 L-260.000 -80.000" stroke="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-480.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-400.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-360.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-360.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-360.000" cy="-80.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="-80.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-180.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-180.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-380.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-380.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-180.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-80.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -98.000 L-500.000 -120.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -62.000 L-500.000 -40.000" stroke="#ffffff" opacity="1"/>
@@ -51,7 +35,7 @@
 <path d="M-491.000 -82.472 L-490.000 -80.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-500.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-645" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="121" lengthAdjust="spacingAndGlyphs" font-weight="500">14.7kV 60Hz</text>
+<text x="-623" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="99.0" lengthAdjust="spacingAndGlyphs" font-weight="500">14.7kV 60Hz</text>
 <path d="M-500.000 -20.000 L-500.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-515.000 0.000 L-485.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-510.000 6.000 L-490.000 6.000" stroke="#ffffff" opacity="1"/>
@@ -113,7 +97,7 @@
 <path d="M-412.000 -120.000 L-400.000 -120.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-480.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-400.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-476" y="-96.77" fill="#a0b4c8" font-size="15.18" textLength="55" lengthAdjust="spacingAndGlyphs" font-weight="500">184uH</text>
+<text x="-476" y="-96.77" fill="#a0b4c8" font-size="15.18" textLength="45.0" lengthAdjust="spacingAndGlyphs" font-weight="500">184uH</text>
 <path d="M-360.000 -140.000 L-340.000 -140.000" stroke="#ffffff" opacity="1"/>
 <path d="M-360.000 -100.000 L-340.000 -100.000" stroke="#ffffff" opacity="1"/>
 <path d="M-330.000 -130.000 L-331.294 -130.170" stroke="#ffffff" opacity="1"/>
@@ -228,7 +212,7 @@
 <circle cx="-360.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-260.000" cy="-140.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-260.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-356" y="-76.77" fill="#a0b4c8" font-size="15.18" textLength="77" lengthAdjust="spacingAndGlyphs" font-weight="500">1:19.17</text>
+<text x="-356" y="-76.77" fill="#a0b4c8" font-size="15.18" textLength="63.0" lengthAdjust="spacingAndGlyphs" font-weight="500">1:19.17</text>
 <path d="M-360.000 -80.000 L-360.000 -60.000" stroke="#ffffff" opacity="1"/>
 <path d="M-375.000 -60.000 L-345.000 -60.000" stroke="#ffffff" opacity="1"/>
 <path d="M-370.000 -54.000 L-350.000 -54.000" stroke="#ffffff" opacity="1"/>
@@ -252,27 +236,26 @@
 <path d="M-188.000 -68.000 L-172.000 -60.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-180.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-180.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-166" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">198</text>
+<text x="-166" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">198</text>
 <path d="M-180.000 -40.000 L-180.000 -20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-195.000 -20.000 L-165.000 -20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-190.000 -14.000 L-170.000 -14.000" stroke="#ffffff" opacity="1"/>
 <path d="M-185.000 -8.000 L-175.000 -8.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-180.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-480" y="-169.77" fill="#ffffff" font-size="15.18" textLength="473" lengthAdjust="spacingAndGlyphs" font-weight="500">Generator 18 kV + GSU -&gt; 345 kV bus, 600 MW</text>
-<text x="-520" y="90.23" fill="#ffffff" font-size="15.18" textLength="693" lengthAdjust="spacingAndGlyphs" font-weight="500">GENERATOR + GSU: an 18 kV (line-to-line) machine, 14.7 kVpk per</text>
-<text x="-520" y="107.23" fill="#ffffff" font-size="15.18" textLength="638" lengthAdjust="spacingAndGlyphs" font-weight="500">phase, with X'' = 0.15 pu on 700 MVA (0.184 mH) behind its</text>
-<text x="-520" y="124.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">terminals. The generator step-up transformer (1:19.17) lifts it to</text>
-<text x="-520" y="141.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">the 345 kV bus, which feeds 600 MW (198.4 ohm per phase). Referred</text>
-<text x="-520" y="158.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">to 345 kV the machine reactance is 25 ohm; at unity pf the bus stays</text>
-<text x="-520" y="175.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">within 1 %. PROBE: auto-placed on the 18 kV terminals and the 345 kV</text>
-<text x="-520" y="192.23" fill="#ffffff" font-size="15.18" textLength="352" lengthAdjust="spacingAndGlyphs" font-weight="500">bus - note the 19x scale change.</text>
+<text x="-623" y="71.23" fill="#ffffff" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Generator and step-up transformer</text>
+<text x="-623" y="94.23" fill="#ffd166" font-size="15.18" textLength="189.0" lengthAdjust="spacingAndGlyphs" font-weight="500">I = P / (sqrt(3) x V)</text>
+<text x="-623" y="117.23" fill="#d0d7e2" font-size="15.18" textLength="387.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Generators make about 18 kV, because higher</text>
+<text x="-623" y="132.23" fill="#d0d7e2" font-size="15.18" textLength="441.0" lengthAdjust="spacingAndGlyphs" font-weight="500">voltage is hard to insulate inside a machine. The</text>
+<text x="-623" y="147.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">transformer raises it to 345 kV, which cuts the</text>
+<text x="-623" y="162.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">current by 19 and the line losses by 19 squared.</text>
+<text x="-623" y="185.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the two scope channels differ by a factor of 19.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
 <circle cx="-180.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-180.000 -120.000 L-205.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-205.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-251" y="-139.77" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<text x="-223" y="-163.77" fill="#00ffff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
 </g>
 </svg>

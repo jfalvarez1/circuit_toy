@@ -1,30 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-574 -197 800 516" width="1600" height="1032">
-<rect x="-574" y="-197" width="800" height="516" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-665 -197 723 437" width="1446" height="874">
+<rect x="-665" y="-197" width="723" height="437" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -120.000 L-380.000 -120.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-380.000 -120.000 L-380.000 -100.000" stroke="#00d9ff" opacity="1"/>
-<path d="M-380.000 -20.000 L-380.000 60.000" stroke="#00d9ff" opacity="1"/>
-<path d="M-500.000 -40.000 L-500.000 60.000" stroke="#00d9ff" opacity="1"/>
-<path d="M-500.000 60.000 L-380.000 60.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-380.000 -20.000 L-380.000 20.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-500.000 -40.000 L-500.000 20.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-500.000 20.000 L-380.000 20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-140.000 -120.000 L-20.000 -120.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-20.000 -120.000 L-20.000 -100.000" stroke="#00d9ff" opacity="1"/>
-<path d="M-20.000 -20.000 L-20.000 60.000" stroke="#00d9ff" opacity="1"/>
-<path d="M-140.000 -40.000 L-140.000 60.000" stroke="#00d9ff" opacity="1"/>
-<path d="M-140.000 60.000 L-20.000 60.000" stroke="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-380.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-380.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-380.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-380.000" cy="60.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="60.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-140.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-140.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-20.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-20.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-20.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-20.000" cy="60.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-140.000" cy="60.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<path d="M-20.000 -20.000 L-20.000 20.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-140.000 -40.000 L-140.000 20.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-140.000 20.000 L-20.000 20.000" stroke="#00d9ff" opacity="1"/>
+<circle cx="-380.000" cy="20.000" r="3.500" fill="#00d9ff" opacity="1"/>
+<circle cx="-20.000" cy="20.000" r="3.500" fill="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-500.000 -98.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -62.000 L-500.000 -40.000" stroke="#ffffff" opacity="1"/>
 <path d="M-514.000 -98.000 L-486.000 -98.000" stroke="#ffffff" opacity="1"/>
@@ -36,7 +24,7 @@
 <path d="M-483.000 -107.000 L-483.000 -101.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-500.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-476" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="143" lengthAdjust="spacingAndGlyphs" font-weight="500">LiPo 3S 11.1V</text>
+<text x="-641" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="117.0" lengthAdjust="spacingAndGlyphs" font-weight="500">LiPo 3S 11.1V</text>
 <path d="M-380.000 -100.000 L-380.000 -88.000" stroke="#ffffff" opacity="1"/>
 <path d="M-380.000 -88.000 L-372.000 -81.000" stroke="#ffffff" opacity="1"/>
 <path d="M-372.000 -81.000 L-388.000 -67.000" stroke="#ffffff" opacity="1"/>
@@ -46,13 +34,13 @@
 <path d="M-380.000 -32.000 L-380.000 -20.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-380.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-380.000" cy="-20.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-366" y="-54.77" fill="#a0b4c8" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">300m</text>
-<path d="M-380.000 60.000 L-380.000 80.000" stroke="#ffffff" opacity="1"/>
-<path d="M-395.000 80.000 L-365.000 80.000" stroke="#ffffff" opacity="1"/>
-<path d="M-390.000 86.000 L-370.000 86.000" stroke="#ffffff" opacity="1"/>
-<path d="M-385.000 92.000 L-375.000 92.000" stroke="#ffffff" opacity="1"/>
-<circle cx="-380.000" cy="60.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-510" y="-159.77" fill="#ffffff" font-size="15.18" textLength="275" lengthAdjust="spacingAndGlyphs" font-weight="500">25C: 55 A rating, 30 mohm</text>
+<text x="-366" y="-54.77" fill="#a0b4c8" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">300m</text>
+<path d="M-380.000 20.000 L-380.000 40.000" stroke="#ffffff" opacity="1"/>
+<path d="M-395.000 40.000 L-365.000 40.000" stroke="#ffffff" opacity="1"/>
+<path d="M-390.000 46.000 L-370.000 46.000" stroke="#ffffff" opacity="1"/>
+<path d="M-385.000 52.000 L-375.000 52.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-380.000" cy="20.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-510" y="-159.77" fill="#ffffff" font-size="15.18" textLength="81.0" lengthAdjust="spacingAndGlyphs" font-weight="500">25C: 55 A</text>
 <path d="M-140.000 -120.000 L-140.000 -98.000" stroke="#ffffff" opacity="1"/>
 <path d="M-140.000 -62.000 L-140.000 -40.000" stroke="#ffffff" opacity="1"/>
 <path d="M-154.000 -98.000 L-126.000 -98.000" stroke="#ffffff" opacity="1"/>
@@ -64,7 +52,7 @@
 <path d="M-123.000 -107.000 L-123.000 -101.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-140.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-140.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-116" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="132" lengthAdjust="spacingAndGlyphs" font-weight="500">LiPo 3S 100C</text>
+<text x="-335" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="171.0" lengthAdjust="spacingAndGlyphs" font-weight="500">LiPo 3S 100C  11.1V</text>
 <path d="M-20.000 -100.000 L-20.000 -88.000" stroke="#ffffff" opacity="1"/>
 <path d="M-20.000 -88.000 L-12.000 -81.000" stroke="#ffffff" opacity="1"/>
 <path d="M-12.000 -81.000 L-28.000 -67.000" stroke="#ffffff" opacity="1"/>
@@ -74,28 +62,26 @@
 <path d="M-20.000 -32.000 L-20.000 -20.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-20.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-20.000" cy="-20.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-6" y="-54.77" fill="#a0b4c8" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">300m</text>
-<path d="M-20.000 60.000 L-20.000 80.000" stroke="#ffffff" opacity="1"/>
-<path d="M-35.000 80.000 L-5.000 80.000" stroke="#ffffff" opacity="1"/>
-<path d="M-30.000 86.000 L-10.000 86.000" stroke="#ffffff" opacity="1"/>
-<path d="M-25.000 92.000 L-15.000 92.000" stroke="#ffffff" opacity="1"/>
-<circle cx="-20.000" cy="60.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-150" y="-159.77" fill="#ffffff" font-size="15.18" textLength="308" lengthAdjust="spacingAndGlyphs" font-weight="500">100C: 220 A rating, 7.5 mohm</text>
-<text x="-550" y="170.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">C RATING: two packs a catalogue would describe almost identically -</text>
-<text x="-550" y="187.23" fill="#ffffff" font-size="15.18" textLength="649" lengthAdjust="spacingAndGlyphs" font-weight="500">3S, 11.1 V, 2200 mAh - into the same 0.3 ohm load. The only</text>
-<text x="-550" y="204.23" fill="#ffffff" font-size="15.18" textLength="671" lengthAdjust="spacingAndGlyphs" font-weight="500">difference is the C rating, and it is the number that decides</text>
-<text x="-550" y="221.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">whether the thing they power works: 25C is 55 A and 30 mohm, 100C is</text>
-<text x="-550" y="238.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">220 A and 7.5 mohm. Under this load the 25C pack sags to 11.46 V and</text>
-<text x="-550" y="255.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">the 100C holds 12.29 V. R_cell = k / (C * Ah), so the C rating and</text>
-<text x="-550" y="272.23" fill="#ffffff" font-size="15.18" textLength="704" lengthAdjust="spacingAndGlyphs" font-weight="500">the internal resistance are one number twice. PROBE: both packs'</text>
-<text x="-550" y="289.23" fill="#ffffff" font-size="15.18" textLength="528" lengthAdjust="spacingAndGlyphs" font-weight="500">terminals. The gap between them IS the C rating.</text>
+<text x="-6" y="-54.77" fill="#a0b4c8" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">300m</text>
+<path d="M-20.000 20.000 L-20.000 40.000" stroke="#ffffff" opacity="1"/>
+<path d="M-35.000 40.000 L-5.000 40.000" stroke="#ffffff" opacity="1"/>
+<path d="M-30.000 46.000 L-10.000 46.000" stroke="#ffffff" opacity="1"/>
+<path d="M-25.000 52.000 L-15.000 52.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-20.000" cy="20.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-150" y="-159.77" fill="#ffffff" font-size="15.18" textLength="99.0" lengthAdjust="spacingAndGlyphs" font-weight="500">100C: 220 A</text>
+<text x="-641" y="111.23" fill="#ffffff" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">What a battery's C rating means</text>
+<text x="-641" y="134.23" fill="#ffd166" font-size="15.18" textLength="234.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Imax = C rating x capacity</text>
+<text x="-641" y="157.23" fill="#d0d7e2" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Both packs hold the same charge. The one with</text>
+<text x="-641" y="172.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the higher C rating has less resistance inside,</text>
+<text x="-641" y="187.23" fill="#d0d7e2" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">so its voltage drops less under a heavy load.</text>
+<text x="-641" y="210.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the gap between the two voltages.</text>
 <circle cx="-380.000" cy="-100.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-380.000 -100.000 L-405.000 -135.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-405.000" cy="-135.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-423" y="-143.77" fill="#ffff00" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<text x="-423" y="-143.77" fill="#ffff00" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
 <circle cx="-20.000" cy="-100.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-20.000 -100.000 L-45.000 -135.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-45.000" cy="-135.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-63" y="-143.77" fill="#00ffff" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">100C</text>
+<text x="-63" y="-143.77" fill="#00ffff" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">100C</text>
 </g>
 </svg>

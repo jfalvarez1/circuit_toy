@@ -97,7 +97,7 @@ and note: build hash, steps, expected vs actual, stderr excerpt.
 | 0.6 | `[ ]` Headless regression: `build\tools\template_smoke.exe` (add `--verbose` for bias points, `--nodes` for net mapping) | Prints `96/96 templates passed`; run after every engine change (last engine change: the terminal-current re-stamp now evaluates time-dependent sources at `sim->time − dt` — it used the already-advanced time, one step of phase error, seen as a 12 % KCL mismatch through the 3-phase source's 1 mΩ `r_series`; before that the inductor companion moved to the theta = 0.6 method — all previous oracles still pass) |
 | 0.7 | `[ ]` `template_smoke --probe-test` | 86/86: every template's designated output node matches the hand calculation (DC level, amplitude, peak or mean) — includes the kV power buses, the three Line Model Ladder rows, the nine protection & control oracles (burden / R_d / VT secondary amplitudes, TRIP and BFT maxima, SIL / series-comp / 765 kV load ends) and the seven three-phase / generator oracles (373.3 V balanced load, 20.83 V neutral shift, 264 kV per phase, 169.3 V plus bus, ±15 V bistable, 7.5 V triangle, 4.9 V shaped sine) and the seven textbook oracles (3.00 V Thevenin load, 7.333 V superposition node, 5 V settled RC / RL steps, **9.53 V first RLC ring peak**, 5.0 V critical-damping row with no overshoot, 15 V op-amp clip) and the six batch-five oracles (4.5 V tuned-amp peak at f0 ±50 %, 1.88 V common base ±30 %, 0.91 Darlington ±12 %, SR latch Q max 5 V at 0.5 ms, 259.6 kVpk plant bus ±6 %, 103 kVpk substation feeder bus ±8 %). **Probe-dt rule:** the probe run never uses a dt coarser than the template's scope preset maps to (`simulation_scope_time_step(circuit_template_scope_time_div(t))`) — the ring oracle needs 1 µs from its 50 µs/div preset; set a new template's preset for its fastest feature |
 | 0.8 | `[ ]` `template_smoke --osc-test` (also `--osc-dt 5e-6`) | 9/9: Wien ~1.56 kHz, phase-shift ~6.0 kHz and relaxation ~455 Hz really oscillate at dt from 100 ns to 5 us (`--osc-dt` sets these three); Triangle/Square and Function Generator 5000 Hz at their own dt 200 ns, Colpitts 712 kHz (measured 710) at 5 ns, Ring 145 kHz (measured 139) at 20 ns, **Hartley 503 kHz (measured 557 — coupling cap and device C pull it; the pass band is ±25 %) at 5 ns, Clapp 1.744 MHz (measured 1.76) at 2 ns** — the **per-case dt** in `cases[]` overrides `--osc-dt` for those six, and the output node comes from the template output spec |
-| 0.9 | `[x]` `template_smoke --geom-test` | All 211 templates pass. Any crossed or shared wire segment fails this check. |
+| 0.9 | `[x]` `template_smoke --geom-test` | Every template passes. Any crossed or shared wire segment fails this check. |
 | 0.10 | `[ ]` `template_smoke --flow-test`, `--scope-test` | 96/96 and 8/8 (flow: behavioural logic gates have no terminal currents, so KCL is only asserted on passive nodes in 50BF, the Ring Oscillator and the SR Latch; the `COMP_SOURCE_3PH` terminal currents come from its three aux variables — `component_aux_count()` — and the t − dt re-stamp) |
 | 0.11 | `[ ]` `template_smoke --demo-test` | 96/96: every template honours its `DemoKind` contract (`template_demo[]`: LOWPASS/HIGHPASS/BANDPASS/NOTCH bracket f_char with the sweep, ENVELOPE/LIMITER follow or clamp the amplitude sweep, WAVEFORM varies, SWITCH swings rail to rail, DC is steady, OSC self-starts). WAVEFORM/SWITCH/DC run 6/f_char and judge the second half; the harness now **forces a usable dt for pulse-only circuits** (no AC source ⇒ auto-dt unusable: if dt is 0, > run/200 or < run/100000 it uses run/1000 — 50BF is the case that needs it) |
 | 0.12 | `[ ]` `template_smoke --tesla-test` | 3/3 plus the tuned-vs-detuned comparison (§3.10.2) |
@@ -562,15 +562,15 @@ Three checks were tightened after the Hartley/Colpitts report and a ground-under
 
 | # | Check | Expected |
 |---|-------|----------|
-| 3.19.1 | `[x]` `--geom-test` | All 211 templates have zero diagonal wires, symbol collisions, wire crossings and shared wire segments. |
-| 3.19.1b | `[x]` `--wire-test` | All 211 templates must have zero false junctions and zero loose wire ends. Each finding fails the check. |
+| 3.19.1 | `[x]` `--geom-test` | Every template has zero diagonal wires, symbol collisions, wire crossings and shared wire segments. |
+| 3.19.1b | `[x]` `--wire-test` | Every template must have zero false junctions and zero loose wire ends. Each finding fails the check. |
 | 3.19.1b.1 | `[x]` `--label-test` and `--probe-audit` on Discrete Buck, Node by Node | GATE measures the PMOS gate net and swings from about 0.04 V to 12 V. OUT averages about 5.91 V. |
 | 3.19.1c | `[x]` `--state-test` | Check all ten BCD segment patterns and the carry-driven decimal point. Check each clock digit before and after 09:59:59, 19:59:59 and 23:59:59, including the tick following rollover. |
-| 3.19.1d | `[x]` `--conn-test` | All 211 templates have zero unexpected loose pins and zero isolated parts. Blink has 13 independent spare inputs on D2 through D12, A0 and A1. |
+| 3.19.1d | `[x]` `--conn-test` | Every template has zero unexpected loose pins and zero isolated parts. Blink has 13 independent spare inputs on D2 through D12, A0 and A1. |
 | 3.19.1e | `[x]` `--mcu-test` | Over four 100 Hz cycles Blink drives only D13. The pin and LED anode alternate between 0 V and about 4.69 V and 1.95 V respectively. |
 | 3.19.1f | `[x]` `--ee-test` and `--probe-audit` | The strain bridge and two DACs have high-impedance output test points. Expect 1.2438 V at `out`, 3.125 V at `vout` and 1.3889 V at `buf`. The bridge has one trace for each of `vplus`, `vminus`, `out` and `IN`. |
 | 3.19.1g | `[x]` Run `--conn-test` on modified copies | Removing the D13 wire, removing the ground wire, driving D2 or joining two spare pins each fails the check. The templates from `850dd2b` fail on three output pins. |
-| 3.19.1h | `[x]` `--pin-test` and `--probe-audit` | All 211 templates have visible connections at every required pin. The seven repaired templates retain the minimum, maximum and mean readings for all 16 probes. The Buck Converter shows about 38 mV peak-to-peak ripple, close to the ideal 36 mV estimate. |
+| 3.19.1h | `[x]` `--pin-test` and `--probe-audit` | Every template has visible connections at every required pin. The seven repaired templates retain the minimum, maximum and mean readings for all 16 probes. The Buck Converter shows about 38 mV peak-to-peak ripple, close to the ideal 36 mV estimate. |
 | 3.19.2 | `[ ]` **Automated:** `--osc-test` frequency tolerance | Was ±25 %, which let a Hartley running 10 % fast pass. Now **±5 %**, and it immediately caught the Phase Shift oscillator (−8 % from loading) and the Hartley (+6 %); both expectations are now the measured values with the physical reason documented on the canvas. |
 | 3.19.3 | `[ ]` **Automated:** `--osc-test` waveform shape | New: AC rms ÷ peak-to-peak over the **settled quarter** of the run — 0.354 sine, 0.5 square, 0.289 triangle, ±12 %. Nothing previously checked shape, so a clipped or notched "sine" passed as long as it crossed its mean. Colpitts 0.355, Clapp 0.339, Hartley 0.370, Ring 0.471, Tri/Square 0.299. |
 | 3.19.4 | `[ ]` LC oscillators on screen | Colpitts / Hartley / Clapp swing about a 12 V rail and were being clipped by the top of the graticule; all three now preset **AC coupling** so the tank waveform is centred and complete. |
@@ -1043,8 +1043,8 @@ anything at all.
 | # | Check | Expected |
 |---|-------|----------|
 | 3.56.1 | `[ ]` `AUDIT_TIMES=1 bash tools/run_audits.sh` | per-unit cost, longest first |
-| 3.56.2 | `[ ]` `python tools/edge_gui.py <exe> 0/4` | 53 of the templates, not all 211 |
-| 3.56.3 | `[ ]` The four shards together | 53 + 53 + 53 + 52 = 211. Every template, none twice |
+| 3.56.2 | `[ ]` `python tools/edge_gui.py <exe> 0/4` | A quarter of the templates |
+| 3.56.3 | `[ ]` The four shards together | Every template, none twice |
 | 3.56.4 | `[ ]` `bash tools/shard_check.sh 4` | 92 units, 23 per leg, each on exactly one |
 | 3.56.5 | `[ ]` Which leg draws what | one quarter of `edge-gui` AND one of `bounce-test` per leg |
 | 3.56.6 | `[ ]` A full unsharded run | 77 suites, 0 failed, and edge-gui.0 through .3 all report |
@@ -2128,7 +2128,7 @@ The rebuilt 3.33.0 executable passed all 77 local suites in 458 seconds.
 - Run all 77 C suites and the Python audits, including `python tools/spice_run.py --check-cli`.
   Check coupled windings in either order, rejected duplicate use, private model nets,
   DC plus AC sources, initial capacitor charge and an impossible amplifier bias.
-- Sweep the 211 built-in circuits with the gallery output check. Manually inspect all
+- Sweep the built-in circuits with the gallery output check. Manually inspect all
   three Tesla coil captures, confirm a sensible time base and exercise Autoset.
 - Box-select a wireless transmitter and receiver with their probes, press Backspace,
   then repeat with Ctrl+A. Check for orphaned terminals and probes and verify undo.

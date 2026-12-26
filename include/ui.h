@@ -38,6 +38,7 @@ typedef enum {
 #define SYNTH_BG_DARK       0x0d, 0x02, 0x21  // Deep purple-black
 #define SYNTH_BG_MID        0x1a, 0x0a, 0x2e  // Dark purple
 #define SYNTH_BG_LIGHT      0x2d, 0x13, 0x4a  // Purple
+#define SYNTH_ON            0x4a, 0x22, 0x70  // A button or tab that is on
 
 // Accent colors
 #define SYNTH_PINK          0xff, 0x29, 0x75  // Hot pink
@@ -513,6 +514,8 @@ typedef struct {
     char spotlight_query[64];               // Search query text
     int spotlight_cursor;                   // Cursor position in query
     ComponentType spotlight_results[32];    // Matching component types
+    int spotlight_parts[32];                // The named part of each, or -1 for the plain type
+    int spotlight_part;                     // The named part of the result just chosen, or -1
     int spotlight_num_results;              // Number of matching results
     int spotlight_selected;                 // Currently highlighted result index
 
@@ -594,6 +597,7 @@ void ui_render_statusbar(UIState *ui, SDL_Renderer *renderer);
 void ui_render_shortcuts_dialog(UIState *ui, SDL_Renderer *renderer);
 void ui_render_spotlight(UIState *ui, SDL_Renderer *renderer);
 void ui_render_subcircuit_dialog(UIState *ui, SDL_Renderer *renderer);
+#define WINDOW_TRIM 5       /* the coloured frame, drawn over everything at the window's edge */
 void ui_render_neon_trim(UIState *ui, SDL_Renderer *renderer);
 
 // Subcircuit editor functions
@@ -787,6 +791,12 @@ int  ui_scope_knob_drag(UIState *ui, int knob, int dy);
 int  ui_scope_knob_drag_xy(UIState *ui, int knob, int dx, int dy);
 // Fill out[] with every scope control button (SCOPE_BTN_N entries)
 void ui_scope_buttons(UIState *ui, Button *out[]);
+/* A voltage or a time with three digits and its unit, as the scope shows them. */
+void fmt_volt_eng(char *buf, size_t size, double v);
+void fmt_time_eng(char *buf, size_t size, double t);
+extern int ui_labels_cut;
+void fmt_freq_eng(char *buf, size_t size, double f);
+void ui_volt_readout(char *out, size_t n, double v);
 // Hover tooltip, drawn after everything else
 // Dims the whole frame to ui->brightness (draw last, before present)
 void ui_render_brightness(UIState *ui, SDL_Renderer *renderer, int w, int h);

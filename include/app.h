@@ -119,6 +119,8 @@ const char *app_shot_region_name(int region);
    style the canvas was drawn in is the style that lands in the file. */
 bool app_save_shot(App *app, const char *path, int region);
 const char *app_toggle_model(Component *c);
+/* Turn a digit part's setting over, and say what it is now. NULL for a part or a row that has none. */
+const char *app_toggle_digit(Component *c, int prop);
 // Pop the oscilloscope into its own window (or dock it again). Used by the PopOut button and
 // by --popout, so a scripted screenshot gets the same window a user gets.
 void app_scope_popout(App *app, bool on);

@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -227 1223 833" width="2446" height="1666">
-<rect x="-647" y="-227" width="1223" height="833" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-611 -201 655 656" width="1310" height="1312">
+<rect x="-611" y="-201" width="655" height="656" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-400.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -11,24 +11,6 @@
 <path d="M-320.000 100.000 L-260.000 100.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-260.000 100.000 L-260.000 120.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-260.000 200.000 L-260.000 220.000" stroke="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-400.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-320.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="0.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="180.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="200.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-400.000" cy="100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-320.000" cy="100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="200.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="220.000" r="4.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-80.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -98.000 L-500.000 -120.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -62.000 L-500.000 -40.000" stroke="#ffffff" opacity="1"/>
@@ -54,7 +36,7 @@
 <path d="M-491.000 -82.472 L-490.000 -80.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-500.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-623" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="99" lengthAdjust="spacingAndGlyphs" font-weight="500">1V 1000Hz</text>
+<text x="-587" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="63.0" lengthAdjust="spacingAndGlyphs" font-weight="500">1V 1kHz</text>
 <path d="M-500.000 -20.000 L-500.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-515.000 0.000 L-485.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-510.000 6.000 L-490.000 6.000" stroke="#ffffff" opacity="1"/>
@@ -77,13 +59,13 @@
 <path d="M-260.000 -32.000 L-260.000 -20.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-260.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-260.000" cy="-20.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-246" y="-54.77" fill="#a0b4c8" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">1k</text>
+<text x="-246" y="-54.77" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">1k</text>
 <path d="M-260.000 0.000 L-260.000 20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-275.000 20.000 L-245.000 20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-270.000 26.000 L-250.000 26.000" stroke="#ffffff" opacity="1"/>
 <path d="M-265.000 32.000 L-255.000 32.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-260.000" cy="0.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-200" y="-109.77" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">IDEAL diode: dead below 0.7 V, then a hard 0.7 V drop -&gt; peak 0.30 V</text>
+<text x="-200" y="-109.77" fill="#ffffff" font-size="15.18" textLength="216.0" lengthAdjust="spacingAndGlyphs" font-weight="500">ideal diode: 0.30 V peak</text>
 <circle cx="-500.000" cy="140.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 122.000 L-500.000 100.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 158.000 L-500.000 180.000" stroke="#ffffff" opacity="1"/>
@@ -109,7 +91,7 @@
 <path d="M-491.000 137.528 L-490.000 140.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-500.000" cy="100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="180.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-623" y="145.23" fill="#a0b4c8" font-size="15.18" textLength="99" lengthAdjust="spacingAndGlyphs" font-weight="500">1V 1000Hz</text>
+<text x="-587" y="145.23" fill="#a0b4c8" font-size="15.18" textLength="63.0" lengthAdjust="spacingAndGlyphs" font-weight="500">1V 1kHz</text>
 <path d="M-500.000 200.000 L-500.000 220.000" stroke="#ffffff" opacity="1"/>
 <path d="M-515.000 220.000 L-485.000 220.000" stroke="#ffffff" opacity="1"/>
 <path d="M-510.000 226.000 L-490.000 226.000" stroke="#ffffff" opacity="1"/>
@@ -132,41 +114,31 @@
 <path d="M-260.000 188.000 L-260.000 200.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-260.000" cy="120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-260.000" cy="200.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-246" y="165.23" fill="#a0b4c8" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">1k</text>
+<text x="-246" y="165.23" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">1k</text>
 <path d="M-260.000 220.000 L-260.000 240.000" stroke="#ffffff" opacity="1"/>
 <path d="M-275.000 240.000 L-245.000 240.000" stroke="#ffffff" opacity="1"/>
 <path d="M-270.000 246.000 L-250.000 246.000" stroke="#ffffff" opacity="1"/>
 <path d="M-265.000 252.000 L-255.000 252.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-260.000" cy="220.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-200" y="110.23" fill="#ffffff" font-size="15.18" textLength="660" lengthAdjust="spacingAndGlyphs" font-weight="500">REAL diode (Shockley): soft knee near 0.52 V -&gt; peak ~0.48 V</text>
-<text x="-540" y="-189.77" fill="#ffffff" font-size="15.18" textLength="616" lengthAdjust="spacingAndGlyphs" font-weight="500">IDEAL vs REAL DIODE: the same 1 Vpk half-wave rectifier,</text>
-<text x="-540" y="-176.77" fill="#ffffff" font-size="15.18" textLength="627" lengthAdjust="spacingAndGlyphs" font-weight="500">one with the switch-plus-battery model, one with Shockley</text>
-<text x="-540" y="310.23" fill="#ffffff" font-size="15.18" textLength="616" lengthAdjust="spacingAndGlyphs" font-weight="500">The ideal model is a switch behind a 0.7 V battery, so a</text>
-<text x="-540" y="323.23" fill="#ffffff" font-size="15.18" textLength="627" lengthAdjust="spacingAndGlyphs" font-weight="500">1 V peak leaves 0.30 V. The real junction passes hundreds</text>
-<text x="-540" y="340.23" fill="#ffffff" font-size="15.18" textLength="627" lengthAdjust="spacingAndGlyphs" font-weight="500">of microamps well below 0.7 V, turns on around 0.52 V and</text>
-<text x="-540" y="353.23" fill="#ffffff" font-size="15.18" textLength="583" lengthAdjust="spacingAndGlyphs" font-weight="500">leaves ~0.48 V - 60 % more. Use the ideal model for a</text>
-<text x="-540" y="370.23" fill="#ffffff" font-size="15.18" textLength="572" lengthAdjust="spacingAndGlyphs" font-weight="500">mental estimate; it is wrong exactly where log amps,</text>
-<text x="-540" y="383.23" fill="#ffffff" font-size="15.18" textLength="572" lengthAdjust="spacingAndGlyphs" font-weight="500">temperature sensors and small-signal detectors live.</text>
-<text x="-580" y="440.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">IDEAL vs REAL DIODE: the same 1 Vpk 1 kHz half-wave rectifier twice.</text>
-<text x="-580" y="457.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">The ideal diode is a switch behind a 0.7 V battery: nothing at all</text>
-<text x="-580" y="474.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">until 0.7 V, then a hard 0.7 V drop, so the peak is 1.0 - 0.7 = 0.30</text>
-<text x="-580" y="491.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">V. The real one is Shockley, I = Is(exp(V/nVt) - 1): it is already</text>
-<text x="-580" y="508.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">passing hundreds of microamps at 0.5 V, so it turns on softly around</text>
-<text x="-580" y="525.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">0.52 V and the peak reaches ~0.48 V. The ideal model is the one to</text>
-<text x="-580" y="542.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">use for a mental estimate; it is wrong exactly where the interesting</text>
-<text x="-580" y="559.23" fill="#ffffff" font-size="15.18" textLength="638" lengthAdjust="spacingAndGlyphs" font-weight="500">circuits live (log amps, temperature sensors, small-signal</text>
-<text x="-580" y="576.23" fill="#ffffff" font-size="15.18" textLength="330" lengthAdjust="spacingAndGlyphs" font-weight="500">detectors). PROBE: both loads.</text>
+<text x="-200" y="110.23" fill="#ffffff" font-size="15.18" textLength="207.0" lengthAdjust="spacingAndGlyphs" font-weight="500">real diode: 0.48 V peak</text>
+<text x="-587" y="311.23" fill="#ffffff" font-size="15.18" textLength="180.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Ideal and real diode</text>
+<text x="-587" y="334.23" fill="#ffd166" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">I = Is x (e^(V / (n Vt)) - 1)</text>
+<text x="-587" y="357.23" fill="#d0d7e2" font-size="15.18" textLength="486.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The ideal diode is a switch that needs 0.7 V. The real</text>
+<text x="-587" y="372.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">one follows an exponential curve and already conducts a</text>
+<text x="-587" y="387.23" fill="#d0d7e2" font-size="15.18" textLength="504.0" lengthAdjust="spacingAndGlyphs" font-weight="500">little at 0.5 V, so more of a small signal gets through.</text>
+<text x="-587" y="410.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: raise the input to 10 V. The</text>
+<text x="-587" y="425.23" fill="#d0d7e2" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">difference hardly matters any more.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
 <circle cx="-260.000" cy="-100.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-260.000 -100.000 L-285.000 -135.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-285.000" cy="-135.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-303" y="-143.77" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<text x="-303" y="-143.77" fill="#00ffff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
 <circle cx="-260.000" cy="120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-260.000 120.000 L-285.000 85.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-285.000" cy="85.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-303" y="76.23" fill="#ff00ff" font-size="15.18" textLength="66" lengthAdjust="spacingAndGlyphs" font-weight="500">MODEL2</text>
+<text x="-303" y="76.23" fill="#ff00ff" font-size="15.18" textLength="54.0" lengthAdjust="spacingAndGlyphs" font-weight="500">MODEL2</text>
 </g>
 </svg>

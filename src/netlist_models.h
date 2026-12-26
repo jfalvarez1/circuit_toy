@@ -141,6 +141,11 @@ static bool nl_expand_pair(NetText *b, NetWinding *p, NetWinding *s, double k, c
     return isfinite(ratio) && len > 0 && len < (int)sizeof line && nl_append(b, line, (size_t)len);
 }
 
+/* These four are a transistor with other parts around it. */
+static bool nl_mos_made(const char *name) {
+    return !_stricmp(name, "NMOS_10M") || !_stricmp(name, "PMOS_20M") || !_stricmp(name, "POWER_NMOS") || !_stricmp(name, "POWER_PMOS");
+}
+
 static bool nl_expand_models(Circuit *c, const char *text, NetText *b, int *expanded) {
     NetWinding *coils = calloc(MAX_COMPONENTS, sizeof *coils);
     if (!coils) return false;
@@ -207,6 +212,9 @@ static bool nl_expand_models(Circuit *c, const char *text, NetText *b, int *expa
                 NetWinding *w = nl_winding(coils, count, tok[0]);
                 if (w && w->uses) continue;
             }
+            /* M1 d g s s NMOS_10M: these have their body on the source. */
+            if (kind == 'M' && n == 6 && nl_mos_made(tok[5]) &&
+                (!_stricmp(tok[3], tok[4]) || (nl_is_ground(tok[3]) && nl_is_ground(tok[4])))) tok[4] = tok[5], n = 5;
             /* Keep the user's MOSFET name ($0) in the drawing and warnings.
                Only the added body diode and capacitance need private names. */
             if (kind == 'M' && n == 5 && !_stricmp(tok[4], "NMOS_10M")) {
@@ -243,7 +251,9 @@ static bool nl_expand_models(Circuit *c, const char *text, NetText *b, int *expa
                 continue;
             }
             const NetModel *model = NULL;
-            if (kind == 'X') {
+            /* A block of the user's with the same name comes first. */
+            const SubCircuitDef *own = kind == 'X' && n > 2 ? block_called(tok[n-1]) : NULL;
+            if (kind == 'X' && !(own && own->num_pins == n - 2)) {
                 for (size_t i = 0; i < sizeof net_models / sizeof net_models[0]; i++) {
                     const NetModel *m = &net_models[i];
                     if (n == m->pins + 2 && !_stricmp(m->model, tok[n-1])) { model = m; break; }

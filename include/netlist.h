@@ -36,10 +36,16 @@ int netlist_build_inside(Circuit *circuit, const char *plain, char *err, size_t 
 /* The same as netlist_build, reading the text from a file. */
 int netlist_build_file(Circuit *circuit, const char *path, char *err, size_t err_size);
 
-/* Whether `name` is a transistor of this program's own on a Q line, as NPN or NPN_DARLINGTON, that needs no model
-   card, and whether the line of the transistor `name` takes `setting` after it. */
-bool netlist_own_transistor(const char *name);
-bool netlist_transistor_takes(const char *name, const char *setting);
+/* Whether `name` is a part of this program on a line that begins with `kind`, D, Q, J, M or X, and so needs no model
+   card and no subcircuit: NPN, 1N4148 or REAL_OPAMP. */
+bool netlist_own_name(char kind, const char *name);
+
+/* Which of the `n` words of such a line names its part, where that is one of this program's or a block of the user's.
+   It has the right number of nets before it. 0 if there is none. An = can be a word or be left out. */
+int netlist_part_at(const char *const *w, int n);
+
+/* How many bare numbers follow the name of a part on an X line, as in VCO 1k 500, if `next` is the word after it */
+int netlist_bare(const char *part, const char *next);
 
 /* CLI only. A .scope DURATION [steps=N] NET ... line requests a finite
    preview. The optional integration budget is independent of decimation. */

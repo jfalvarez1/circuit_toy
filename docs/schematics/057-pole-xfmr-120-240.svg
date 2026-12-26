@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-669 -207 925 429" width="1850" height="858">
-<rect x="-669" y="-207" width="925" height="429" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -201 505 401" width="1010" height="802">
+<rect x="-647" y="-201" width="505" height="401" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-440.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -9,20 +9,6 @@
 <path d="M-300.000 -140.000 L-220.000 -140.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-220.000 -140.000 L-220.000 -120.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-300.000 -100.000 L-300.000 -80.000" stroke="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-400.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-400.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-300.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-300.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-400.000" cy="-80.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-220.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-220.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-300.000" cy="-80.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-440.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-440.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-220.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-80.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -98.000 L-500.000 -120.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -62.000 L-500.000 -40.000" stroke="#ffffff" opacity="1"/>
@@ -48,7 +34,7 @@
 <path d="M-491.000 -82.472 L-490.000 -80.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-500.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-645" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="121" lengthAdjust="spacingAndGlyphs" font-weight="500">10.2kV 60Hz</text>
+<text x="-623" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="99.0" lengthAdjust="spacingAndGlyphs" font-weight="500">10.2kV 60Hz</text>
 <path d="M-500.000 -20.000 L-500.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-515.000 0.000 L-485.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-510.000 6.000 L-490.000 6.000" stroke="#ffffff" opacity="1"/>
@@ -168,7 +154,7 @@
 <circle cx="-400.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-300.000" cy="-140.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-300.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-396" y="-76.77" fill="#a0b4c8" font-size="15.18" textLength="99" lengthAdjust="spacingAndGlyphs" font-weight="500">1:0.03333</text>
+<text x="-396" y="-76.77" fill="#a0b4c8" font-size="15.18" textLength="81.0" lengthAdjust="spacingAndGlyphs" font-weight="500">1:0.03333</text>
 <path d="M-400.000 -80.000 L-400.000 -60.000" stroke="#ffffff" opacity="1"/>
 <path d="M-415.000 -60.000 L-385.000 -60.000" stroke="#ffffff" opacity="1"/>
 <path d="M-410.000 -54.000 L-390.000 -54.000" stroke="#ffffff" opacity="1"/>
@@ -187,7 +173,7 @@
 <path d="M-228.000 -68.000 L-212.000 -60.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-220.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-220.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-206" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">11.5</text>
+<text x="-206" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">11.5</text>
 <path d="M-300.000 -80.000 L-300.000 -60.000" stroke="#ffffff" opacity="1"/>
 <path d="M-315.000 -60.000 L-285.000 -60.000" stroke="#ffffff" opacity="1"/>
 <path d="M-310.000 -54.000 L-290.000 -54.000" stroke="#ffffff" opacity="1"/>
@@ -198,21 +184,19 @@
 <path d="M-230.000 -14.000 L-210.000 -14.000" stroke="#ffffff" opacity="1"/>
 <path d="M-225.000 -8.000 L-215.000 -8.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-220.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-480" y="-169.77" fill="#ffffff" font-size="15.18" textLength="473" lengthAdjust="spacingAndGlyphs" font-weight="500">Pole transformer 7.2 kV : 240 V, 5 kW house</text>
-<text x="-520" y="90.23" fill="#ffffff" font-size="15.18" textLength="693" lengthAdjust="spacingAndGlyphs" font-weight="500">POLE TRANSFORMER: 7.2 kV feeder phase to a 240 V service (turns</text>
-<text x="-520" y="107.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">ratio 30:1). A 25 kVA can serves a few houses; this one feeds a 5 kW</text>
-<text x="-520" y="124.23" fill="#ffffff" font-size="15.18" textLength="715" lengthAdjust="spacingAndGlyphs" font-weight="500">load (11.5 ohm). The secondary is really center-tapped (two 120 V</text>
-<text x="-520" y="141.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">halves); here it is drawn as the full 240 V winding. Current scales</text>
-<text x="-520" y="158.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">the other way: 20.8 A on the house side is only 0.7 A on the 7.2 kV</text>
-<text x="-520" y="175.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">side. PROBE: auto-placed on the 7.2 kV side and the 240 V side (100</text>
-<text x="-520" y="192.23" fill="#ffffff" font-size="15.18" textLength="220" lengthAdjust="spacingAndGlyphs" font-weight="500">V/div vs 5 kV/div!).</text>
+<text x="-623" y="71.23" fill="#ffffff" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Pole transformer, 7.2 kV to 240 V</text>
+<text x="-623" y="94.23" fill="#ffd166" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">V1 / V2 = N1 / N2 = 30, and I2 / I1 = 30</text>
+<text x="-623" y="117.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The transformer trades voltage for current. The</text>
+<text x="-623" y="132.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">house draws about 21 A at 240 V, but the 7.2 kV</text>
+<text x="-623" y="147.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">side carries only 0.7 A, so its wires can be thin.</text>
+<text x="-623" y="170.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: compare the two currents, one on each side.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
 <circle cx="-220.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-220.000 -120.000 L-245.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-245.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-291" y="-139.77" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<text x="-263" y="-163.77" fill="#00ffff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
 </g>
 </svg>

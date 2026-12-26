@@ -1611,7 +1611,7 @@ static const ComponentTypeInfo component_info[COMP_TYPE_COUNT] = {
     },
 
     [COMP_BCD_DECODER] = {
-        "BCD Decoder", "7447", 11,
+        "BCD Decoder", "DEC", 11,
         {{ -40, -60, "A" }, { -40, -20, "B" }, { -40, 20, "C" }, { -40, 60, "D" },
          { 40, -60, "a" }, { 40, -40, "b" }, { 40, -20, "c" }, { 40, 0, "d" },
          { 40, 20, "e" }, { 40, 40, "f" }, { 40, 60, "g" }},
@@ -1620,10 +1620,11 @@ static const ComponentTypeInfo component_info[COMP_TYPE_COUNT] = {
             .v_low = 0.0,
             .v_high = 5.0,
             .v_threshold = 2.5,
-            .active_low = true,
+            .active_low = false,        // lights a common-cathode digit, as the display is when placed
             .blanking = false,
             .lamp_test = false,
-            .ideal = true
+            .ideal = true,
+            .bcd = true
         }}
     },
 
@@ -1799,6 +1800,30 @@ static const ComponentTypeInfo component_info[COMP_TYPE_COUNT] = {
             .segments = 0,
             .ideal = true
         }}
+    },
+
+    [COMP_14SEG_DISPLAY] = {
+        "14-Seg Display", "14SEG", 16,
+        {{ -60, -70, "a" }, { -60, -50, "b" }, { -60, -30, "c" }, { -60, -10, "d" },
+         { -60, 10, "e" }, { -60, 30, "f" }, { -60, 50, "g" }, { -60, 70, "COM" },
+         { 60, -70, "h" }, { 60, -50, "j" }, { 60, -30, "k" }, { 60, -10, "l" },
+         { 60, 10, "m" }, { 60, 30, "n" }, { 60, 50, "p" }, { 60, 70, "DP" }},
+        120, 180,
+        { .display14 = { .common_anode = false } }
+    },
+
+    /* The inputs are on the rows of a counter's outputs, so the two join with four straight wires. */
+    [COMP_HEX_DISPLAY] = {
+        "Hex Display", "HEX", 5,
+        {{ -40, -60, "A" }, { -40, -20, "B" }, { -40, 20, "C" }, { -40, 60, "D" }, { 40, 60, "DP" }},
+        80, 140,
+        { .digit_display = { .v_threshold = 2.5 } }
+    },
+    [COMP_BCD_DISPLAY] = {
+        "BCD Display", "BCD", 5,
+        {{ -40, -60, "A" }, { -40, -20, "B" }, { -40, 20, "C" }, { -40, 60, "D" }, { 40, 60, "DP" }},
+        80, 140,
+        { .digit_display = { .v_threshold = 2.5 } }
     },
 
     [COMP_LED_ARRAY] = {
@@ -1997,8 +2022,6 @@ void arb_table_set(int idx, const double *v, int n) {
     for (int i = 0; i < n; i++) g_arb[idx][i] = v[i];
     g_arb_n[idx] = n;
 }
-int arb_table_len(int idx) { return (idx >= 0 && idx < ARB_TABLES) ? g_arb_n[idx] : 0; }
-
 /* Tables 0 and 1 hold a built-in outline until a file is loaded, so the X-Y Plotter draws
    something the moment it is placed. The curve is the classic heart parametrisation. */
 static void arb_default_tables(void) {
@@ -2019,13 +2042,18 @@ static void arb_default_tables(void) {
     arb_table_set(1, ys, 256);
 }
 
+int arb_table_len(int idx) {
+    if (idx < 0 || idx >= ARB_TABLES) return 0;
+    if (idx < 2 && g_arb_n[idx] == 0) arb_default_tables();
+    return g_arb_n[idx];
+}
+
 double arb_table_value(int idx, double phase) {
     /* Bounds first. "idx < 2" is true of every negative number, so this read of g_arb_n[idx]
        used to happen before anything had checked the index - and the index is a field in a saved
        file, which means a corrupted or hand-edited circuit could point it anywhere and take the
        whole app down. Everything below this line was already guarded; this line was not. */
     if (idx < 0 || idx >= ARB_TABLES) return 0.0;
-    if (idx < 2 && g_arb_n[idx] == 0) arb_default_tables();
     int n = arb_table_len(idx);
     if (n <= 0) return 0.0;
     if (n == 1) return g_arb[idx][0];
@@ -2118,6 +2146,11 @@ const char *component_search_keywords(ComponentType type) {
         case COMP_SCHMITT_INV: case COMP_SCHMITT_BUF:
                                    return "logic gate digital schmitt trigger hysteresis 74hc14";
         case COMP_VOLTMETER: case COMP_AMMETER: case COMP_WATTMETER: return "meter measure";
+        case COMP_7SEG_DISPLAY:    return "seven segment led digit number numeric common cathode anode";
+        case COMP_14SEG_DISPLAY:   return "fourteen segment starburst alphanumeric letters led common cathode anode";
+        case COMP_HEX_DISPLAY:     return "hexadecimal 7 seven segment digit number led 0-f";
+        case COMP_BCD_DISPLAY:     return "decimal 7 seven segment digit number led 0-9";
+        case COMP_BCD_DECODER:     return "hex 7 seven segment driver 7447 7448 74247 74248 74ls47 74ls48 74ls247 74ls248 4511";
         default:                   return "";
     }
 }
@@ -2890,6 +2923,17 @@ const ComponentTypeInfo *component_symbol_info(const Component *comp) {
     return component_get_info(comp->type);
 }
 
+bool component_segments(Component *comp, SegmentLeds *leds) {
+    static const signed char seven[] = { 0, 1, 2, 3, 5, 6, 7, 8 };
+    static const signed char fourteen[] = { 0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15 };
+    if (comp->type == COMP_7SEG_DISPLAY)
+        *leds = (SegmentLeds){ 8, 4, seven, !comp->props.seven_seg.common_cathode, comp->props.seven_seg.currents };
+    else if (comp->type == COMP_14SEG_DISPLAY)
+        *leds = (SegmentLeds){ 15, 7, fourteen, comp->props.display14.common_anode, comp->props.display14.currents };
+    else return false;
+    return true;
+}
+
 /* What each part type is called in a saved file.
 
    The files used to say only "type": 65, and 65 is a position in an enum, not a name. On
@@ -2941,7 +2985,8 @@ static const char *const component_type_keys[COMP_TYPE_COUNT] = {
     [COMP_PLL] = "pll", [COMP_MONOSTABLE] = "monostable", [COMP_OPTOCOUPLER] = "optocoupler",
     [COMP_LM317] = "lm317", [COMP_7805] = "7805", [COMP_TL431] = "tl431", [COMP_LAMP] = "lamp",
     [COMP_7SEG_DISPLAY] = "7seg_display", [COMP_LED_ARRAY] = "led_array",
-    [COMP_LED_MATRIX] = "led_matrix", [COMP_DC_MOTOR] = "dc_motor",
+    [COMP_LED_MATRIX] = "led_matrix", [COMP_HEX_DISPLAY] = "hex_display",
+    [COMP_BCD_DISPLAY] = "bcd_display", [COMP_14SEG_DISPLAY] = "14seg_display", [COMP_DC_MOTOR] = "dc_motor",
     [COMP_ANTENNA_TX] = "antenna_tx", [COMP_ANTENNA_RX] = "antenna_rx", [COMP_BUS] = "bus",
     [COMP_BUS_TAP] = "bus_tap", [COMP_VOLTMETER] = "voltmeter", [COMP_AMMETER] = "ammeter",
     [COMP_WATTMETER] = "wattmeter", [COMP_TEST_POINT] = "test_point", [COMP_TEXT] = "text",
@@ -2968,6 +3013,10 @@ ComponentType component_type_from_key(const char *key, size_t len) {
     return COMP_NONE;
 }
 
+/* Half a watt is what a 1N4148 is rated for. */
+double component_diode_watts(const Component *comp) {
+    return comp->props.diode.watts > 0 ? comp->props.diode.watts : 0.5;
+}
 double toroid_capacitance(const Component *comp) {
     // Bert Pool's toroid formula, D and d in inches, result in pF:
     //   C = (1 + (0.2781 - d/D)) * 2.8 * sqrt(pi * (D - d) * d / 4)
@@ -3535,6 +3584,9 @@ void component_adopt_props(Component *comp, const ComponentProps *p) {
     /* Older Darlingtons were one transistor, and had no row in Properties. */
     if (component_is_darlington(comp->type) && !(comp->props.bjt.tnom > 0))
         comp->props = component_get_info(comp->type)->default_props;
+    /* The PNP pair had no rating for a while, and was then taken for one in a TO-92. */
+    if (comp->type == COMP_PNP_DARLINGTON && comp->props.bjt.power_rating == 0)
+        comp->props.bjt.power_rating = component_get_info(comp->type)->default_props.bjt.power_rating;
     TunnelFit fit;
     if (comp->type == COMP_TUNNEL_DIODE && !tunnel_fit(comp, &fit)) {
         const double cjo = comp->props.diode.cjo;
@@ -4273,16 +4325,18 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
         return true;
     }
     double history = 0;
-    /* At least two steps per unity-feedback time constant. Read both
-       endpoints from accepted state, never the previous Newton iterate. */
-    if (trans && hold == 0 && comp->props.opamp.trapezoidal && 2.0 * M_PI * gbw * dt <= 0.5 &&
+    /* Half of each endpoint's slope up to two time constants of a follower, and beyond that as little of the
+       old one as it takes for a follower not to swing. Read both endpoints from accepted state, never the
+       previous Newton iterate. */
+    if (trans && hold == 0 && comp->props.opamp.trapezoidal &&
         (vmax <= vmin || (prev > vmin && prev < vmax))) {
         double vp = plus_idx > 0 ? vector_get(g_stamp_prev_step, plus_idx-1) : 0;
         double vm = minus_idx > 0 ? vector_get(g_stamp_prev_step, minus_idx-1) : 0;
         double error = gain * (vp - vm + offset) + acm * (vp + vm) / 2 - prev;
         if (sr <= 0 || fabs(error) < k * dt * sr * 1e6) {
-            k *= 2;
-            history = error;
+            double x = 2 * M_PI * gbw * dt, theta = x > 2 ? 1 - 1 / x : .5;
+            k /= theta;
+            history = (1 - theta) / theta * error;
         }
     }
     /* Free response through the series output resistance. */
@@ -6870,7 +6924,7 @@ static void stamp_bipolar(Component *comp, Matrix *A, Vector *b, int *n, Vector 
     double ne = comp->props.bjt.ne > 0 ? comp->props.bjt.ne : 2 * nf;
     double nc = comp->props.bjt.nc > 0 ? comp->props.bjt.nc : 2 * comp->props.bjt.nr;
     if (!ideal && temp_ratio > 0) {
-        double xti = comp->props.bjt.xti > 0 ? comp->props.bjt.xti : 3;
+        double xti = comp->props.bjt.xti != 0 ? comp->props.bjt.xti : 3;
         double eg = comp->props.bjt.eg > 0 ? comp->props.bjt.eg : 1.11;
         double grow = pow(temp_ratio, xti) * exp(eg * (temp_ratio - 1) / Vt);
         Is *= grow;
@@ -9643,21 +9697,23 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             stamp_lamp(comp, A, b, n, prev_solution, dt);
             break;
 
-        case COMP_7SEG_DISPLAY: {
-            // 7-segment display: terminals 0-3=a,b,c,d, 4=COM, 5-8=e,f,g,DP
-            // Each segment is a diode from segment pin to COM
+        case COMP_HEX_DISPLAY: case COMP_BCD_DISPLAY:       // Only looks at its pins (see circuit.c)
+            for (int k = 0; k < comp->num_terminals; k++)
+                if (n[k] > 0) matrix_add(A, n[k]-1, n[k]-1, 1e-12);
+            break;
+
+        case COMP_7SEG_DISPLAY: case COMP_14SEG_DISPLAY: {
+            // Each segment is an LED between its own pin and the one they share
+            SegmentLeds s;
+            component_segments(comp, &s);
             double Is, nVt;
             component_led_junction(LED_DISPLAY_VOLTS, 2, LED_COLOR_RED, &Is, &nVt, NULL);
-            int com = 4;  // COM is terminal 4
-
-            // Segment terminals: 0,1,2,3 (a,b,c,d) and 5,6,7,8 (e,f,g,DP)
-            int seg_terminals[] = {0, 1, 2, 3, 5, 6, 7, 8};
-            for (int j = 0; j < 8; j++) {
-                int i = seg_terminals[j];
+            for (int j = 0; j < s.leds; j++) {
+                int own = n[s.pin[j]], shared = n[s.com], a = s.common_anode ? shared : own, k = s.common_anode ? own : shared;
                 double Vd = 0.6;
                 if (prev_solution) {
-                    double v1 = (n[i] > 0) ? vector_get(prev_solution, n[i]-1) : 0;
-                    double v2 = (n[com] > 0) ? vector_get(prev_solution, n[com]-1) : 0;
+                    double v1 = (a > 0) ? vector_get(prev_solution, a-1) : 0;
+                    double v2 = (k > 0) ? vector_get(prev_solution, k-1) : 0;
                     Vd = CLAMP(v1 - v2, -1, 3);
                 }
                 double expTerm = exp(Vd / nVt);
@@ -9665,15 +9721,9 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 double Id = Is * (expTerm - 1);
                 double Ieq = Id - Gd * Vd;
 
-                /* Keep the segment current so the symbol can actually light up. Without this the
-                   display drew the same dead outline whatever it was driven with. */
-                comp->props.seven_seg.currents[j] = Id;
-                if (Id > 0.0001) comp->props.seven_seg.segments |= (uint8_t)(1u << j);
-                else             comp->props.seven_seg.segments &= (uint8_t)~(1u << j);
-
-                STAMP_CONDUCTANCE(n[i], n[com], Gd);
-                if (n[i] > 0) vector_add(b, n[i]-1, -Ieq);
-                if (n[com] > 0) vector_add(b, n[com]-1, Ieq);
+                STAMP_CONDUCTANCE(a, k, Gd);
+                if (a > 0) vector_add(b, a-1, -Ieq);
+                if (k > 0) vector_add(b, k-1, Ieq);
             }
             break;
         }
@@ -9980,7 +10030,7 @@ void format_engineering(double value, const char *unit, char *buf, size_t buf_si
     snprintf(buf, buf_size, "%.2e %s", value, unit);
 }
 
-void component_get_value_string(Component *comp, char *buf, size_t buf_size) {
+void component_get_value_string(const Component *comp, char *buf, size_t buf_size) {
     if (!comp || !buf) return;
 
     switch (comp->type) {

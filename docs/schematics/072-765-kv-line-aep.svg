@@ -1,16 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-658 -207 914 463" width="1828" height="926">
-<rect x="-658" y="-207" width="914" height="463" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-638 -201 487 431" width="974" height="862">
+<rect x="-638" y="-201" width="487" height="431" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-410.000 -120.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-330.000 -120.000 L-220.000 -120.000" stroke="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-410.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-330.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-220.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-220.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-80.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -98.000 L-500.000 -120.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -62.000 L-500.000 -40.000" stroke="#ffffff" opacity="1"/>
@@ -36,7 +29,7 @@
 <path d="M-491.000 -82.472 L-490.000 -80.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-500.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-634" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="110" lengthAdjust="spacingAndGlyphs" font-weight="500">625kV 60Hz</text>
+<text x="-614" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="90.0" lengthAdjust="spacingAndGlyphs" font-weight="500">625kV 60Hz</text>
 <path d="M-500.000 -20.000 L-500.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-515.000 0.000 L-485.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-510.000 6.000 L-490.000 6.000" stroke="#ffffff" opacity="1"/>
@@ -69,7 +62,7 @@
 <path d="M-350.000 -87.000 L-338.000 -87.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-410.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-330.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-406" y="-148.77" fill="#a0b4c8" font-size="15.18" textLength="132" lengthAdjust="spacingAndGlyphs" font-weight="500">300mi 6+j159</text>
+<text x="-406" y="-148.77" fill="#a0b4c8" font-size="15.18" textLength="108.0" lengthAdjust="spacingAndGlyphs" font-weight="500">300mi 6+j159</text>
 <path d="M-220.000 -120.000 L-220.000 -108.000" stroke="#ffffff" opacity="1"/>
 <path d="M-220.000 -52.000 L-220.000 -40.000" stroke="#ffffff" opacity="1"/>
 <path d="M-211.000 -108.000 L-211.000 -52.000" stroke="#ffffff" opacity="1"/>
@@ -83,29 +76,27 @@
 <path d="M-228.000 -68.000 L-212.000 -60.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-220.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-220.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-206" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">250</text>
+<text x="-206" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">250</text>
 <path d="M-220.000 -40.000 L-220.000 -20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-235.000 -20.000 L-205.000 -20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-230.000 -14.000 L-210.000 -14.000" stroke="#ffffff" opacity="1"/>
 <path d="M-225.000 -8.000 L-215.000 -8.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-220.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-480" y="-169.77" fill="#ffffff" font-size="15.18" textLength="561" lengthAdjust="spacingAndGlyphs" font-weight="500">765 kV, 300 mi, six-bundle, loaded at SIL (2340 MW)</text>
-<text x="-520" y="90.23" fill="#ffffff" font-size="15.18" textLength="682" lengthAdjust="spacingAndGlyphs" font-weight="500">765 kV (AEP's backbone since 1969): 300 miles of six-conductor</text>
-<text x="-520" y="107.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">bundle, R = 0.02, X = 0.53 ohm/mi, B = 8.5 uS/mi (bundling lowers X</text>
-<text x="-520" y="124.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">and raises B). Zc = sqrt(0.53/8.5e-6) = 250 ohm, so SIL = 765^2/250</text>
-<text x="-520" y="141.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">= 2340 MW - about 6 x a 345 kV circuit with half the losses per MW.</text>
-<text x="-520" y="158.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">Loaded at SIL the 300-mile profile stays flat (0.99). One nominal pi</text>
-<text x="-520" y="175.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">for 300 mi is coarse: for accuracy split it into 3 x 100 mi sections</text>
-<text x="-520" y="192.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">(place three TLine parts) - the pi model is exact only per section.</text>
-<text x="-520" y="209.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">PROBE: auto-placed on both ends; 200 kV/div. Try 2 x SIL (125 ohm)</text>
-<text x="-520" y="226.23" fill="#ffffff" font-size="15.18" textLength="121" lengthAdjust="spacingAndGlyphs" font-weight="500">and 600 mi.</text>
+<text x="-614" y="71.23" fill="#ffffff" font-size="15.18" textLength="198.0" lengthAdjust="spacingAndGlyphs" font-weight="500">765 kV line, 300 miles</text>
+<text x="-614" y="94.23" fill="#ffd166" font-size="15.18" textLength="216.0" lengthAdjust="spacingAndGlyphs" font-weight="500">SIL = V^2 / Zc = 2340 MW</text>
+<text x="-614" y="117.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Power at the surge impedance load grows</text>
+<text x="-614" y="132.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">with the square of the voltage. One 765 kV</text>
+<text x="-614" y="147.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">line carries as much as about six at 345</text>
+<text x="-614" y="162.23" fill="#d0d7e2" font-size="15.18" textLength="342.0" lengthAdjust="spacingAndGlyphs" font-weight="500">kV, with half the losses per megawatt.</text>
+<text x="-614" y="185.23" fill="#d0d7e2" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: set the load to 125 ohm, twice</text>
+<text x="-614" y="200.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the SIL, and see the far end sag.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
 <circle cx="-220.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-220.000 -120.000 L-245.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-245.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-291" y="-139.77" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<text x="-263" y="-163.77" fill="#00ffff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
 </g>
 </svg>

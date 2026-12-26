@@ -24,7 +24,9 @@ Select a part to edit its parameters. Most parts also have an **Ideal** switch t
 | **Current source** | Resistance across it | None across it |
 | **Op-amp** | Gain, gain-bandwidth, slew rate and rails | Unlimited bandwidth and slew rate |
 
-An electrolytic capacitor held above its voltage rating is damaged at half the share it is over, each second, until it is marked burnt and smokes. It goes on working as a capacitor, and reverse voltage is not judged.
+An electrolytic capacitor held above its voltage rating burns out: after 20 seconds at 10% over, after 4 seconds at 50% over. It smokes and is marked burnt but goes on working as a capacitor. Reverse voltage is not checked.
+
+A diode has a **Max heat** in watts at 25 °C, half a watt unless you set it. What counts is the average over a tenth of a second, so a short surge does no harm.
 
 The solver integrates capacitor charge and inductor flux, so nonlinear parts conserve both. The **Ideal vs real models** circuits put each pair side by side on the scope.
 
@@ -101,7 +103,7 @@ Known limits:
 
 ## LEDs, Schottky and Zener diodes
 
-An LED drops its forward voltage **Vf** at 20 mA and 25 °C. Picking a color sets it: 1.4 V for infrared, 2.0 V for red, 2.1 V for orange, yellow and green, 3.2 V for pure green, 3.4 V for blue, 3.3 V for white and 3.5 V for ultraviolet. Type another value to match a part.
+An LED drops its forward voltage **Vf** at 20 mA and 25 °C. Picking a color sets it: 1.4 V for infrared, 2.0 V for red, 2.1 V for orange, yellow and green, 3.2 V for emerald, 3.4 V for blue, 3.3 V for white and 3.5 V for ultraviolet. Type another value to match a part.
 
 The forward voltage falls as the room warms, by the typical figure on a data sheet of that color:
 
@@ -110,14 +112,14 @@ The forward voltage falls as the room warms, by the typical figure on a data she
 | Infrared | −1.8 mV/K | 1 mA | [TSAL6100](https://www.vishay.com/docs/81009/tsal6100.pdf) |
 | Red | −2 mV/K | 50 mA | [TLCS5100](https://www.vishay.com/docs/81346/tlcx5100.pdf) |
 | Orange, yellow, green | −3.5 mV/K | 50 mA | [TLCR5100 and TLCPG5100](https://www.vishay.com/docs/81346/tlcx5100.pdf), [TLCY5200](https://www.vishay.com/docs/81354/tlcy5200.pdf) |
-| Blue, white, pure green, ultraviolet | −3 mV/K | 10 mA | [VLMB41](https://www.vishay.com/docs/81641/vlmb41.pdf), [VLMW41](https://www.vishay.com/docs/81370/vlmw41.pdf) |
+| Blue, white, emerald, ultraviolet | −3 mV/K | 10 mA | [VLMB41](https://www.vishay.com/docs/81641/vlmb41.pdf), [VLMW41](https://www.vishay.com/docs/81370/vlmw41.pdf) |
 
 A Schottky diode's saturation current grows with temperature as a metal junction's does, with a 0.69 eV barrier. As placed it drops 1.3 mV less for each kelvin at 10 mA. Given a 1N5819's numbers (`Is` 31.7 µA, `N` 1.37) it drops 0.23 V at 20 mA and 25 °C and 0.10 V at 100 °C, where the [data sheet's typical curve](https://www.onsemi.com/pdf/datasheet/1n5817-d.pdf) reads about 0.23 V and 0.11 V. **Vf at 1 mA** on its panel is its drop at 1 mA and 25 °C, 0.31 V as placed, and typing another sets the saturation current that gives it. A Zener conducting forward is a silicon junction and drops about 2 mV less for each kelvin.
 
 Known limits:
 
 - Makers differ. One maker's typical figures run from −1.8 to −4.5 mV/K, and two of its white parts give −3 and −4.
-- No data sheet was read for a pure green or an ultraviolet part with a blue LED's junction. Both take the blue's figure.
+- No data sheet was read for an emerald or an ultraviolet part with a blue LED's junction. Both take the blue's figure.
 - An LED does not heat itself. The temperature is the room's.
 - The Schottky has no series resistance. At 0.1 A and 100 °C it drops 0.17 V where the data sheet reads 0.20 V.
 - Every LED of a seven-segment display or an LED matrix is a red one, 2.17 V at 20 mA, whatever color it is drawn in.
@@ -284,7 +286,7 @@ Use the **Part** control or enter a three-pin netlist call such as `X1 in out ou
 - `TNOM` specifies the reference temperature for the LM741 output junction parameters in °C. It defaults to 27 and accepts 20 through 30. For parameters characterized at 25 °C, use `X1 plus minus out LM741 TNOM=25`. Changing this reference adjusts the crossover current and internal headroom together. The ambient temperature setting stays separate.
 - At ±15 V and 25 °C, the LM741 model initially delivers or sinks about 25.44 mA into a grounded short at full drive. An external source forcing the pin against the drive can reach the 25.5 mA ceiling. Sustained loading warms the junction and changes the available current.
 - To reproduce the typical LM741 datasheet swing of ±13 V into 2 kΩ and ±14 V into 10 kΩ, select `LM741_DS` or use `X1 plus minus out LM741_DS`. This preset keeps the earlier two-point fit, 42 Ω incremental resistance and recovery settings. The TL072 also uses a two-point swing fit.
-- `X1 in out out MCP6001 VS=3.3` selects a 3.3 V supply. The model interpolates drive linearly and input leakage logarithmically between the listed temperature points of 1 pA at 25 °C, 19 pA at 85 °C and 1.1 nA at 125 °C. It uses a 4.5 mV offset magnitude at the specified limit, 3 pF between inputs and 6 pF from each input to ground. The solver also adds 1 pS per node to ground, which matters for picoamp measurements.
+- `X1 in out out MCP6001 VS=3.3` selects a 3.3 V supply. The model interpolates drive linearly and input leakage logarithmically between the listed temperature points of 1 pA at 25 °C, 19 pA at 85 °C and 1.1 nA at 125 °C. It uses a 4.5 mV offset magnitude at the specified limit, 3 pF between inputs and 6 pF from each input to ground. In a picoamp measurement, give each input a DC path: a net without one has a 1 pS leak to ground, and the others have none.
 
 ### Overload recovery
 
@@ -352,7 +354,7 @@ The solver uses modified nodal analysis. Each part adds its terms to one matrix,
 | **UJT** | A resistive bar whose lower part conducts better the more emitter current there is. See [Unijunction transistor](#unijunction-transistor) |
 | **OTA** | $I_{out} = I_{bias} \tanh(V_d / 2V_t)$. See [Transconductance amplifier](#transconductance-amplifier) |
 | **Lamp** | A tungsten filament that heats and cools, with tungsten's resistance at its temperature. See [Lamps](#lamps) |
-| **Transmission line** | `COMP_DELAY_LINE` is a lossless signal line with exact delay (Bergeron's method). What arrives was launched between two solver steps: it is read off the cubic through the four steps around that moment where the wave is smooth, and off a straight line at an edge. A cable shorter than the solver's step has both its ends in one step: they are then solved together, and a cable much shorter than the step is a wire. At DC it is a plain connection. `COMP_TLINE` is a 60 Hz power line with per-mile R, X and B |
+| **Transmission line** | **Delay** is a lossless signal line with exact delay (Bergeron's method). What arrives was launched between two solver steps: it is read off the cubic through the four steps around that moment where the wave is smooth, and off a straight line at an edge. A cable shorter than the solver's step has both its ends in one step: they are then solved together, and a cable much shorter than the step is a wire. At DC it is a plain connection. **TLine** is a 60 Hz power line with per-mile R, X and B |
 
 ### Thyristors
 
@@ -404,6 +406,23 @@ It follows the frequency of **IN**, like a [CD4046B](https://www.ti.com/lit/gpn/
 
 The 555 block contains the actual circuit: three 5 kΩ resistors, two comparators, a latch and a discharge transistor. With the default parts it runs at 4818 Hz, against 4800 Hz from 1.44/((R_A + 2 R_B) C).
 
+### Segment displays
+
+| Part | Takes | Shows |
+|---|---|---|
+| **7-Seg Display** | A pin for each segment, and COM | Whatever is lit |
+| **14-Seg Display** | A pin for each segment, and COM | Letters as well as digits |
+| **Hex Display** | Four bits | 0 to 9, then A b C d E F |
+| **BCD Display** | Four bits | 0 to 9, dark above |
+| **BCD Decoder** | Four bits | Drives the segments of a 7-Seg Display |
+
+- **Common** says which side the LEDs share. With a common cathode COM goes to ground and a high pin lights its segment. With a common anode COM goes to the supply and a low pin does. The name under the part then ends in CA.
+- **Lit by** on the decoder has to match: a high output for a common cathode, as on a [74LS248](https://www.ti.com/lit/ds/symlink/sn74ls247.pdf), or a low one for a common anode, as on a 74LS247. Otherwise the digit shows every segment that should be dark.
+- **Codes** on the decoder picks what 10 to 15 look like: the shapes in the table of the 74LS247, or the letters A to F. The BCD display goes dark there, like a [CD4511B](https://www.ti.com/lit/ds/symlink/cd4511b.pdf).
+- Every segment is an LED of its own, so it needs its own resistor unless a decoder drives it. It is drawn lit above 0.1 mA and brightest at 20 mA.
+
+Known limits: the Hex and BCD displays only read their pins and draw no current. A display that is scanned one digit at a time shows each instant as it is, not the steady glow an eye sees.
+
 ## Component list
 
 ### Sources
@@ -433,7 +452,7 @@ The 555 block contains the actual circuit: three 5 kΩ resistors, two comparator
 ### Diodes
 
 - Standard Diode (Shockley equation model)
-- LED (infrared, red, orange, yellow, green, pure green, blue, white and ultraviolet, with a settable forward voltage)
+- LED (infrared, red, orange, yellow, green, emerald, blue, white and ultraviolet, with a settable forward voltage)
 - Zener Diode (adjustable Vz, Rz)
 - Schottky Diode (lower forward voltage)
 - Photodiode (a BPW34 as placed, driven by the Lux slider)
@@ -449,12 +468,9 @@ The 555 block contains the actual circuit: three 5 kΩ resistors, two comparator
 
 ### Transistors - FET
 
-- N-Channel MOSFET (square-law model, Vth, Kn, lambda)
-- P-Channel MOSFET (complementary)
-- N-Channel JFET (IDSS, VP parameters)
-- P-Channel JFET (complementary)
-- N-Channel Enhancement MOSFET
-- P-Channel Enhancement MOSFET
+- N-channel and P-channel MOSFET (square-law model, Vth, Kn, lambda, enhancement or depletion)
+- BSIM3 MOSFET with a separate body pin
+- N-channel and P-channel JFET (IDSS, VP)
 
 ### Thyristors
 
@@ -464,7 +480,7 @@ The 555 block contains the actual circuit: three 5 kΩ resistors, two comparator
 
 ### Op-Amps
 
-- Ideal Op-Amp (adjustable gain, GBW, slew rate)
+- Op-Amp (gain and rails, and with **Ideal** off also bandwidth and slew rate)
 - Real Op-Amp: the same model with 1 mV of offset, 100 nA of bias current, 80 dB of common-mode rejection, 1 MHz, 0.5 V/µs and 75 Ω
 - OTA, a transconductance amplifier (half an LM13700)
 - Rail-to-rail option
@@ -494,8 +510,9 @@ Four pins each: `C+`/`C-` for a voltage input, `I+`/`I-` for a current input and
 ### Digital
 
 - 555 Timer IC (astable/monostable modes)
-- 7-Segment Display - every segment lights from its own current, decimal point included
-- BCD to 7-segment decoder (7447)
+- 7 and 14-segment displays - every segment lights from its own current, decimal point included
+- Hex and BCD displays with the decoder built in
+- BCD or hex to 7-segment decoder (74LS247, 74LS248), [as described above](#segment-displays)
 - Counter - four bits, a reset and a carry-out, with a settable modulus
 - D, JK and T flip-flops and an SR latch
 - Logic cell - one output that follows up to eight inputs after a delay. The [digital parts of an imported model file](NETLISTS.md#spice-files) become these
@@ -520,7 +537,6 @@ Four pins each: `C+`/`C-` for a voltage input, `I+`/`I-` for a current input and
 ### Regulators
 
 - 7805 (5V fixed regulator with IN/OUT/GND terminal labels)
-- 7812 (12V fixed regulator)
 - LM317 (adjustable regulator with IN/OUT/ADJ terminal labels)
 - TL431 (programmable shunt reference with K/A/REF terminal labels)
 

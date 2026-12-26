@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-814 -427 857 733" width="1714" height="1466">
-<rect x="-814" y="-427" width="857" height="733" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-829 -347 552 577" width="1104" height="1154">
+<rect x="-829" y="-347" width="552" height="577" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-700.000 -240.000 L-700.000 -220.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-700.000 -320.000 L-480.000 -320.000" stroke="#00d9ff" opacity="1"/>
@@ -16,28 +16,8 @@
 <path d="M-480.000 -40.000 L-480.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-480.000 -140.000 L-360.000 -140.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-360.000 -60.000 L-360.000 -20.000" stroke="#00d9ff" opacity="1"/>
-<circle cx="-700.000" cy="-320.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-700.000" cy="-240.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-700.000" cy="-220.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-480.000" cy="-320.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-700.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-700.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-700.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-700.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-520.000" cy="-220.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-520.000" cy="-60.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-600.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-600.000" cy="-220.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-600.000" cy="-60.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-480.000" cy="-240.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-480.000" cy="-200.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-480.000" cy="-80.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-480.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-480.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-480.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-360.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-360.000" cy="-60.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-360.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-600.000" cy="-140.000" r="3.500" fill="#00d9ff" opacity="1"/>
+<circle cx="-480.000" cy="-140.000" r="3.500" fill="#00d9ff" opacity="1"/>
 <circle cx="-700.000" cy="-280.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-700.000 -298.000 L-700.000 -320.000" stroke="#ffffff" opacity="1"/>
 <path d="M-700.000 -262.000 L-700.000 -240.000" stroke="#ffffff" opacity="1"/>
@@ -46,7 +26,7 @@
 <path d="M-705.000 -272.000 L-695.000 -272.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-700.000" cy="-320.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-700.000" cy="-240.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-746" y="-274.77" fill="#a0b4c8" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">5V</text>
+<text x="-742" y="-274.77" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">5V</text>
 <path d="M-700.000 -220.000 L-700.000 -200.000" stroke="#ffffff" opacity="1"/>
 <path d="M-715.000 -200.000 L-685.000 -200.000" stroke="#ffffff" opacity="1"/>
 <path d="M-710.000 -194.000 L-690.000 -194.000" stroke="#ffffff" opacity="1"/>
@@ -61,7 +41,7 @@
 <path d="M-695.000 -86.000 L-690.000 -74.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-700.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-700.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-790" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="66" lengthAdjust="spacingAndGlyphs" font-weight="500">2.50 V</text>
+<text x="-805" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="81.0" lengthAdjust="spacingAndGlyphs" font-weight="500">2.5V 1kHz</text>
 <path d="M-700.000 -20.000 L-700.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-715.000 0.000 L-685.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-710.000 6.000 L-690.000 6.000" stroke="#ffffff" opacity="1"/>
@@ -79,13 +59,13 @@
 <path d="M-488.000 -212.000 L-488.000 -200.000" stroke="#ffffff" opacity="1"/>
 <path d="M-488.000 -200.000 L-480.000 -200.000" stroke="#ffffff" opacity="1"/>
 <path d="M-503.000 -220.000 L-488.000 -220.000" stroke="#ffffff" opacity="1"/>
-<path d="M-488.000 -220.000 L-488.000 -228.000" stroke="#ffffff" opacity="1"/>
 <path d="M-497.000 -220.000 L-500.000 -223.000" stroke="#ffffff" opacity="1"/>
 <path d="M-497.000 -220.000 L-500.000 -217.000" stroke="#ffffff" opacity="1"/>
-<text x="-515" y="-237.77" fill="#00ffff" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">PMOS</text>
+<path d="M-488.000 -220.000 L-488.000 -228.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-520.000" cy="-220.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-480.000" cy="-200.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-480.000" cy="-240.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-526" y="-237.77" fill="#00ffff" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">PMOS</text>
 <path d="M-520.000 -60.000 L-508.000 -60.000" stroke="#ffffff" opacity="1"/>
 <path d="M-508.000 -70.000 L-508.000 -50.000" stroke="#ffffff" opacity="1"/>
 <path d="M-503.000 -72.000 L-503.000 -64.000" stroke="#ffffff" opacity="1"/>
@@ -98,13 +78,13 @@
 <path d="M-488.000 -52.000 L-488.000 -40.000" stroke="#ffffff" opacity="1"/>
 <path d="M-488.000 -40.000 L-480.000 -40.000" stroke="#ffffff" opacity="1"/>
 <path d="M-503.000 -60.000 L-488.000 -60.000" stroke="#ffffff" opacity="1"/>
-<path d="M-488.000 -60.000 L-488.000 -52.000" stroke="#ffffff" opacity="1"/>
 <path d="M-494.000 -60.000 L-491.000 -63.000" stroke="#ffffff" opacity="1"/>
 <path d="M-494.000 -60.000 L-491.000 -57.000" stroke="#ffffff" opacity="1"/>
-<text x="-515" y="-77.77" fill="#00ffff" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">NMOS</text>
+<path d="M-488.000 -60.000 L-488.000 -52.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-520.000" cy="-60.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-480.000" cy="-80.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-480.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-526" y="-77.77" fill="#00ffff" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">NMOS</text>
 <path d="M-480.000 -20.000 L-480.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-495.000 0.000 L-465.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-490.000 6.000 L-470.000 6.000" stroke="#ffffff" opacity="1"/>
@@ -116,32 +96,27 @@
 <path d="M-360.000 -94.000 L-360.000 -60.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-360.000" cy="-140.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-360.000" cy="-60.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-341" y="-94.77" fill="#a0b4c8" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">20pF</text>
+<text x="-341" y="-94.77" fill="#a0b4c8" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">20pF</text>
 <path d="M-360.000 -20.000 L-360.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-375.000 0.000 L-345.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-370.000 6.000 L-350.000 6.000" stroke="#ffffff" opacity="1"/>
 <path d="M-365.000 12.000 L-355.000 12.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-360.000" cy="-20.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-700" y="-389.77" fill="#ffffff" font-size="15.18" textLength="605" lengthAdjust="spacingAndGlyphs" font-weight="500">CMOS INVERTER: a 0-5 V triangle on the gates. Press Y-T</text>
-<text x="-700" y="-376.77" fill="#ffffff" font-size="15.18" textLength="561" lengthAdjust="spacingAndGlyphs" font-weight="500">for X-Y and CH1 becomes the x axis: that is the VTC</text>
-<text x="-700" y="70.23" fill="#ffffff" font-size="15.18" textLength="715" lengthAdjust="spacingAndGlyphs" font-weight="500">Both devices conduct only in the narrow middle band - that is the</text>
-<text x="-700" y="83.23" fill="#ffffff" font-size="15.18" textLength="671" lengthAdjust="spacingAndGlyphs" font-weight="500">crossbar current, and why CMOS burns power only while switchi</text>
-<text x="-740" y="140.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">CMOS INVERTER: a PMOS pull-up and an NMOS pull-down sharing a gate.</text>
-<text x="-740" y="157.23" fill="#ffffff" font-size="15.18" textLength="671" lengthAdjust="spacingAndGlyphs" font-weight="500">A 0-5 V triangle on the input walks the pair through all five</text>
-<text x="-740" y="174.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">regions, and the output is the voltage transfer characteristic: flat</text>
-<text x="-740" y="191.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">at 5 V while the NMOS is off, a steep near-vertical transition where</text>
-<text x="-740" y="208.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">both devices are saturated, then flat at 0 V. Press Y-T for X-Y and</text>
-<text x="-740" y="225.23" fill="#ffffff" font-size="15.18" textLength="682" lengthAdjust="spacingAndGlyphs" font-weight="500">CH1 becomes the x axis: the VTC appears directly. Both devices</text>
-<text x="-740" y="242.23" fill="#ffffff" font-size="15.18" textLength="682" lengthAdjust="spacingAndGlyphs" font-weight="500">conduct only in that narrow middle band, which is the crossbar</text>
-<text x="-740" y="259.23" fill="#ffffff" font-size="15.18" textLength="704" lengthAdjust="spacingAndGlyphs" font-weight="500">current - the reason CMOS burns power while switching and almost</text>
-<text x="-740" y="276.23" fill="#ffffff" font-size="15.18" textLength="275" lengthAdjust="spacingAndGlyphs" font-weight="500">none while it sits still.</text>
+<text x="-805" y="71.23" fill="#ffffff" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">CMOS inverter transfer curve</text>
+<text x="-805" y="94.23" fill="#ffd166" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT = NOT IN, switching near Vdd / 2</text>
+<text x="-805" y="117.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A slow ramp at the input shows the whole curve.</text>
+<text x="-805" y="132.23" fill="#d0d7e2" font-size="15.18" textLength="387.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Near the middle both transistors conduct at</text>
+<text x="-805" y="147.23" fill="#d0d7e2" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">once and the output falls steeply. Only there</text>
+<text x="-805" y="162.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">does current flow straight through both.</text>
+<text x="-805" y="185.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: switch the scope to X-Y</text>
+<text x="-805" y="200.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">to see output against input.</text>
 <circle cx="-700.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-700.000 -120.000 L-725.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-725.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-743" y="-163.77" fill="#ffff00" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<text x="-743" y="-163.77" fill="#ffff00" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
 <circle cx="-360.000" cy="-140.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-360.000 -140.000 L-385.000 -175.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-385.000" cy="-175.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-403" y="-183.77" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<text x="-403" y="-183.77" fill="#00ffff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
 </g>
 </svg>

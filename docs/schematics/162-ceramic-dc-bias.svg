@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-614 -227 1034 1306" width="2068" height="2612">
-<rect x="-614" y="-227" width="1034" height="1306" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -201 1043 957" width="2086" height="1914">
+<rect x="-647" y="-201" width="1043" height="957" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-400.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -19,39 +19,6 @@
 <path d="M-260.000 480.000 L-260.000 500.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-260.000 680.000 L-260.000 700.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-260.000 580.000 L-260.000 600.000" stroke="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-400.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-320.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="0.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="80.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="180.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="260.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="280.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-400.000" cy="180.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-320.000" cy="180.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="180.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="200.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="280.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="300.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="380.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="400.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="480.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="560.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="580.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-400.000" cy="480.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-320.000" cy="480.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="480.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="500.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="580.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="600.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="680.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="700.000" r="4.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-80.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -98.000 L-500.000 -120.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -62.000 L-500.000 -40.000" stroke="#ffffff" opacity="1"/>
@@ -64,7 +31,7 @@
 <path d="M-490.000 -86.000 L-490.000 -74.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-500.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-590" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="66" lengthAdjust="spacingAndGlyphs" font-weight="500">500 mV</text>
+<text x="-623" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="99.0" lengthAdjust="spacingAndGlyphs" font-weight="500">500mV 20kHz</text>
 <path d="M-500.000 -20.000 L-500.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-515.000 0.000 L-485.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-510.000 6.000 L-490.000 6.000" stroke="#ffffff" opacity="1"/>
@@ -79,14 +46,14 @@
 <path d="M-332.000 -120.000 L-320.000 -120.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-400.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-320.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-396" y="-96.77" fill="#a0b4c8" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">20</text>
+<text x="-396" y="-96.77" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">20</text>
 <path d="M-260.000 -100.000 L-260.000 -66.000" stroke="#ffffff" opacity="1"/>
 <path d="M-246.000 -66.000 L-274.000 -66.000" stroke="#ffffff" opacity="1"/>
 <path d="M-246.000 -54.000 L-274.000 -54.000" stroke="#ffffff" opacity="1"/>
 <path d="M-260.000 -54.000 L-260.000 -20.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-260.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-260.000" cy="-20.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-241" y="-54.77" fill="#a0b4c8" font-size="15.18" textLength="154" lengthAdjust="spacingAndGlyphs" font-weight="500">X5R 10uF  10uF</text>
+<text x="-241" y="-54.77" fill="#a0b4c8" font-size="15.18" textLength="72.0" lengthAdjust="spacingAndGlyphs" font-weight="500">X5R 10uF</text>
 <circle cx="-260.000" cy="40.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-260.000 22.000 L-260.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-260.000 58.000 L-260.000 80.000" stroke="#ffffff" opacity="1"/>
@@ -95,13 +62,13 @@
 <path d="M-265.000 48.000 L-255.000 48.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-260.000" cy="0.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-260.000" cy="80.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-306" y="45.23" fill="#a0b4c8" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">0V</text>
+<text x="-302" y="45.23" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">0V</text>
 <path d="M-260.000 100.000 L-260.000 120.000" stroke="#ffffff" opacity="1"/>
 <path d="M-275.000 120.000 L-245.000 120.000" stroke="#ffffff" opacity="1"/>
 <path d="M-270.000 126.000 L-250.000 126.000" stroke="#ffffff" opacity="1"/>
 <path d="M-265.000 132.000 L-255.000 132.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-260.000" cy="100.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-180" y="-109.77" fill="#ffffff" font-size="15.18" textLength="462" lengthAdjust="spacingAndGlyphs" font-weight="500">no bias: the full 10 uF, 62 mVpp of ripple</text>
+<text x="-180" y="-109.77" fill="#ffffff" font-size="15.18" textLength="198.0" lengthAdjust="spacingAndGlyphs" font-weight="500">no DC: 62 mV of ripple</text>
 <circle cx="-500.000" cy="220.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 202.000 L-500.000 180.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 238.000 L-500.000 260.000" stroke="#ffffff" opacity="1"/>
@@ -114,7 +81,7 @@
 <path d="M-490.000 214.000 L-490.000 226.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-500.000" cy="180.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="260.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-590" y="225.23" fill="#a0b4c8" font-size="15.18" textLength="66" lengthAdjust="spacingAndGlyphs" font-weight="500">500 mV</text>
+<text x="-623" y="225.23" fill="#a0b4c8" font-size="15.18" textLength="99.0" lengthAdjust="spacingAndGlyphs" font-weight="500">500mV 20kHz</text>
 <path d="M-500.000 280.000 L-500.000 300.000" stroke="#ffffff" opacity="1"/>
 <path d="M-515.000 300.000 L-485.000 300.000" stroke="#ffffff" opacity="1"/>
 <path d="M-510.000 306.000 L-490.000 306.000" stroke="#ffffff" opacity="1"/>
@@ -129,14 +96,14 @@
 <path d="M-332.000 180.000 L-320.000 180.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-400.000" cy="180.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-320.000" cy="180.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-396" y="203.23" fill="#a0b4c8" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">20</text>
+<text x="-396" y="203.23" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">20</text>
 <path d="M-260.000 200.000 L-260.000 234.000" stroke="#ffffff" opacity="1"/>
 <path d="M-246.000 234.000 L-274.000 234.000" stroke="#ffffff" opacity="1"/>
 <path d="M-246.000 246.000 L-274.000 246.000" stroke="#ffffff" opacity="1"/>
 <path d="M-260.000 246.000 L-260.000 280.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-260.000" cy="200.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-260.000" cy="280.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-241" y="245.23" fill="#a0b4c8" font-size="15.18" textLength="154" lengthAdjust="spacingAndGlyphs" font-weight="500">X5R 10uF  10uF</text>
+<text x="-241" y="245.23" fill="#a0b4c8" font-size="15.18" textLength="72.0" lengthAdjust="spacingAndGlyphs" font-weight="500">X5R 10uF</text>
 <circle cx="-260.000" cy="340.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-260.000 322.000 L-260.000 300.000" stroke="#ffffff" opacity="1"/>
 <path d="M-260.000 358.000 L-260.000 380.000" stroke="#ffffff" opacity="1"/>
@@ -145,13 +112,13 @@
 <path d="M-265.000 348.000 L-255.000 348.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-260.000" cy="300.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-260.000" cy="380.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-306" y="345.23" fill="#a0b4c8" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">2V</text>
+<text x="-302" y="345.23" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">2V</text>
 <path d="M-260.000 400.000 L-260.000 420.000" stroke="#ffffff" opacity="1"/>
 <path d="M-275.000 420.000 L-245.000 420.000" stroke="#ffffff" opacity="1"/>
 <path d="M-270.000 426.000 L-250.000 426.000" stroke="#ffffff" opacity="1"/>
 <path d="M-265.000 432.000 L-255.000 432.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-260.000" cy="400.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-180" y="190.23" fill="#ffffff" font-size="15.18" textLength="528" lengthAdjust="spacingAndGlyphs" font-weight="500">2 V bias: half the capacitance, twice the ripple</text>
+<text x="-180" y="190.23" fill="#ffffff" font-size="15.18" textLength="126.0" lengthAdjust="spacingAndGlyphs" font-weight="500">2 V DC: 125 mV</text>
 <circle cx="-500.000" cy="520.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 502.000 L-500.000 480.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 538.000 L-500.000 560.000" stroke="#ffffff" opacity="1"/>
@@ -164,7 +131,7 @@
 <path d="M-490.000 514.000 L-490.000 526.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-500.000" cy="480.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="560.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-590" y="525.23" fill="#a0b4c8" font-size="15.18" textLength="66" lengthAdjust="spacingAndGlyphs" font-weight="500">500 mV</text>
+<text x="-623" y="525.23" fill="#a0b4c8" font-size="15.18" textLength="99.0" lengthAdjust="spacingAndGlyphs" font-weight="500">500mV 20kHz</text>
 <path d="M-500.000 580.000 L-500.000 600.000" stroke="#ffffff" opacity="1"/>
 <path d="M-515.000 600.000 L-485.000 600.000" stroke="#ffffff" opacity="1"/>
 <path d="M-510.000 606.000 L-490.000 606.000" stroke="#ffffff" opacity="1"/>
@@ -179,14 +146,14 @@
 <path d="M-332.000 480.000 L-320.000 480.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-400.000" cy="480.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-320.000" cy="480.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-396" y="503.23" fill="#a0b4c8" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">20</text>
+<text x="-396" y="503.23" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">20</text>
 <path d="M-260.000 500.000 L-260.000 534.000" stroke="#ffffff" opacity="1"/>
 <path d="M-246.000 534.000 L-274.000 534.000" stroke="#ffffff" opacity="1"/>
 <path d="M-246.000 546.000 L-274.000 546.000" stroke="#ffffff" opacity="1"/>
 <path d="M-260.000 546.000 L-260.000 580.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-260.000" cy="500.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-260.000" cy="580.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-241" y="545.23" fill="#a0b4c8" font-size="15.18" textLength="154" lengthAdjust="spacingAndGlyphs" font-weight="500">X5R 10uF  10uF</text>
+<text x="-241" y="545.23" fill="#a0b4c8" font-size="15.18" textLength="72.0" lengthAdjust="spacingAndGlyphs" font-weight="500">X5R 10uF</text>
 <circle cx="-260.000" cy="640.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-260.000 622.000 L-260.000 600.000" stroke="#ffffff" opacity="1"/>
 <path d="M-260.000 658.000 L-260.000 680.000" stroke="#ffffff" opacity="1"/>
@@ -195,46 +162,39 @@
 <path d="M-265.000 648.000 L-255.000 648.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-260.000" cy="600.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-260.000" cy="680.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-306" y="645.23" fill="#a0b4c8" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">5V</text>
+<text x="-302" y="645.23" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">5V</text>
 <path d="M-260.000 700.000 L-260.000 720.000" stroke="#ffffff" opacity="1"/>
 <path d="M-275.000 720.000 L-245.000 720.000" stroke="#ffffff" opacity="1"/>
 <path d="M-270.000 726.000 L-250.000 726.000" stroke="#ffffff" opacity="1"/>
 <path d="M-265.000 732.000 L-255.000 732.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-260.000" cy="700.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-180" y="490.23" fill="#ffffff" font-size="15.18" textLength="572" lengthAdjust="spacingAndGlyphs" font-weight="500">5 V bias: 2.9 uF left of the marked 10 uF - 219 mVpp</text>
-<text x="-540" y="-189.77" fill="#ffffff" font-size="15.18" textLength="528" lengthAdjust="spacingAndGlyphs" font-weight="500">CERAMIC DC BIAS: the same 10 uF X5R three times,</text>
-<text x="-540" y="-176.77" fill="#ffffff" font-size="15.18" textLength="572" lengthAdjust="spacingAndGlyphs" font-weight="500">same 25 mA ripple current, three different DC biases</text>
-<text x="-540" y="770.23" fill="#ffffff" font-size="15.18" textLength="627" lengthAdjust="spacingAndGlyphs" font-weight="500">A class-II ceramic (X5R, X7R) is a ferroelectric, and its</text>
-<text x="-540" y="783.23" fill="#ffffff" font-size="15.18" textLength="638" lengthAdjust="spacingAndGlyphs" font-weight="500">permittivity falls as the field across it rises. This part</text>
-<text x="-540" y="800.23" fill="#ffffff" font-size="15.18" textLength="627" lengthAdjust="spacingAndGlyphs" font-weight="500">is down to half its marked value at 2 V and under a third</text>
-<text x="-540" y="813.23" fill="#ffffff" font-size="15.18" textLength="605" lengthAdjust="spacingAndGlyphs" font-weight="500">at 5 V, so the ripple on the same current triples - the</text>
-<text x="-540" y="830.23" fill="#ffffff" font-size="15.18" textLength="605" lengthAdjust="spacingAndGlyphs" font-weight="500">capacitor is still marked 10 uF. Set 'Bias 1/2' to 0 in</text>
-<text x="-540" y="843.23" fill="#ffffff" font-size="15.18" textLength="616" lengthAdjust="spacingAndGlyphs" font-weight="500">the properties panel for a class-I part (C0G/NP0), which</text>
-<text x="-540" y="860.23" fill="#ffffff" font-size="15.18" textLength="451" lengthAdjust="spacingAndGlyphs" font-weight="500">does not do this at all; that is what you</text>
-<text x="-540" y="873.23" fill="#ffffff" font-size="15.18" textLength="429" lengthAdjust="spacingAndGlyphs" font-weight="500">buy when the value has to be the value.</text>
-<text x="-580" y="930.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">CERAMIC DC BIAS: three copies of the same 10 uF 6.3 V X5R, each fed</text>
-<text x="-580" y="947.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">the same 25 mA ripple current, each sitting on a different DC bias.</text>
-<text x="-580" y="964.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">A class-II ceramic loses capacitance as the voltage across it rises</text>
-<text x="-580" y="981.23" fill="#ffffff" font-size="15.18" textLength="704" lengthAdjust="spacingAndGlyphs" font-weight="500">- this one is down to half at 2 V - so the ripple grows: 62 mVpp</text>
-<text x="-580" y="998.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">with no bias, 125 mV at 2 V, 219 mV at 5 V. The part is still marked</text>
-<text x="-580" y="1015.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">10 uF. This is why a rail decoupled with '22 uF' can ripple like 6</text>
-<text x="-580" y="1032.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">uF, and why a designer picks a bigger case size or a higher voltage</text>
-<text x="-580" y="1049.23" fill="#ffffff" font-size="15.18" textLength="605" lengthAdjust="spacingAndGlyphs" font-weight="500">rating. C0G/NP0 parts do not do this. PROBE: all three.</text>
+<text x="-180" y="490.23" fill="#ffffff" font-size="15.18" textLength="126.0" lengthAdjust="spacingAndGlyphs" font-weight="500">5 V DC: 219 mV</text>
+<text x="62" y="-163.77" fill="#ffffff" font-size="15.18" textLength="243.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Ceramic capacitors under DC</text>
+<text x="62" y="-140.77" fill="#ffd166" font-size="15.18" textLength="234.0" lengthAdjust="spacingAndGlyphs" font-weight="500">ripple = I x t / C, with C</text>
+<text x="62" y="-125.77" fill="#ffd166" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">falling as the DC voltage rises</text>
+<text x="62" y="-102.77" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">An X5R ceramic loses capacitance</text>
+<text x="62" y="-87.77" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">when a DC voltage is across it.</text>
+<text x="62" y="-72.77" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">This 10 uF part keeps only half of</text>
+<text x="62" y="-57.77" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">it at 2 V and less than a third at</text>
+<text x="62" y="-42.77" fill="#d0d7e2" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">5 V. C0G parts do not do this.</text>
+<text x="62" y="-19.77" fill="#d0d7e2" font-size="15.18" textLength="207.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the same current</text>
+<text x="62" y="-4.77" fill="#d0d7e2" font-size="15.18" textLength="216.0" lengthAdjust="spacingAndGlyphs" font-weight="500">gives more ripple on the</text>
+<text x="62" y="10.23" fill="#d0d7e2" font-size="15.18" textLength="216.0" lengthAdjust="spacingAndGlyphs" font-weight="500">capacitors with more DC.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
 <circle cx="-260.000" cy="-100.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-260.000 -100.000 L-285.000 -135.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-285.000" cy="-135.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-303" y="-143.77" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<text x="-303" y="-143.77" fill="#00ffff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
 <circle cx="-260.000" cy="200.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-260.000 200.000 L-285.000 165.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-285.000" cy="165.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-303" y="156.23" fill="#ff00ff" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">CAP2</text>
+<text x="-303" y="156.23" fill="#ff00ff" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">CAP2</text>
 <circle cx="-260.000" cy="500.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-260.000 500.000 L-285.000 465.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-285.000" cy="465.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-303" y="456.23" fill="#00ff00" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">CAP3</text>
+<text x="-303" y="456.23" fill="#00ff00" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">CAP3</text>
 </g>
 </svg>

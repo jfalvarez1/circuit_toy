@@ -8,6 +8,15 @@
 #include <SDL.h>
 #include "types.h"
 #include "circuit.h"
+#include "label.h"
+
+/* Every piece of text and every line of a frame, in canvas units. A check hands one in to see what was
+   really drawn, whichever symbol drew it. */
+typedef struct {
+    struct { char s[24]; float x0, y0, x1, y1; } text[2048];
+    struct { float ax, ay, bx, by; } line[32768];
+    int texts, lines;
+} DrawnRecord;
 
 // Render context
 typedef struct {
@@ -46,6 +55,8 @@ typedef struct {
     double animation_time;      // Real-time accumulator for smooth animation
     double last_frame_time;     // Last frame timestamp for delta calculation
     double flow_dt;             // seconds the flow dots should advance this frame
+
+    DrawnRecord *record;        // NULL except in a check
 } RenderContext;
 
 // Initialize/cleanup
@@ -113,8 +124,8 @@ float render_ui_scale(int device_h);
 float render_flow_offset(FlowState *fs, double current, double dt);
 void render_wire(RenderContext *ctx, Wire *wire, Circuit *circuit);
 /* The tag with the net's name goes above the node, or on the `side` of a block that its pin is on, as in SubCircuitPin. */
-void render_node(RenderContext *ctx, Node *node, bool show_voltage, int side);
-void render_probe(RenderContext *ctx, Circuit *circuit, Probe *probe, int index);
+void render_node(RenderContext *ctx, Node *node, bool show_voltage, int side, int ends);
+void render_probe(RenderContext *ctx, Probe *probe, int index, const ProbePlace *at);
 void render_circuit(RenderContext *ctx, Circuit *circuit);
 bool render_export_svg(Circuit *circuit, const char *filename);
 
@@ -126,9 +137,9 @@ void render_resistor(RenderContext *ctx, float x, float y, int rotation);
 void render_capacitor(RenderContext *ctx, float x, float y, int rotation);
 void render_inductor(RenderContext *ctx, float x, float y, int rotation);
 void render_diode(RenderContext *ctx, float x, float y, int rotation);
-void render_bjt(RenderContext *ctx, float x, float y, int rotation, bool is_pnp, const char *label);
-void render_mosfet(RenderContext *ctx, float x, float y, int rotation, bool is_pmos, bool source_on_top, const char *label);
-void render_mosfet4(RenderContext *ctx, float x, float y, int rotation, bool is_pmos, const char *label);
+void render_bjt(RenderContext *ctx, float x, float y, int rotation, bool is_pnp);
+void render_mosfet(RenderContext *ctx, float x, float y, int rotation, bool is_pmos, bool source_on_top);
+void render_mosfet4(RenderContext *ctx, float x, float y, int rotation, bool is_pmos);
 void render_opamp(RenderContext *ctx, float x, float y, int rotation, bool ideal);
 void render_opamp_flipped(RenderContext *ctx, float x, float y, int rotation);
 void render_square_wave(RenderContext *ctx, float x, float y, int rotation);

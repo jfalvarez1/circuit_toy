@@ -305,11 +305,11 @@ def c_tab():
 
 
 def c_scroll():
-    a = app(["--size", "1200x800", "--tab", "parts", "--scroll", "0",
-             "--dump-layout", "--no-update-check"])
-    b = app(["--size", "1200x800", "--tab", "parts", "--scroll", "120",
-             "--dump-layout", "--no-update-check"])
-    if not a or not b:
+    """With its groups folded the list is longer than a 420 px window, and shorter than an 800 px one."""
+    a, b, c, d = [app(["--size", "1200x" + high, "--tab", "parts", "--scroll", by,
+                       "--dump-layout", "--no-update-check"])
+                  for high, by in (("420", "0"), ("420", "120"), ("800", "0"), ("800", "120"))]
+    if not a or not b or not c or not d:
         return "timed out"
 
     def first_y(p):
@@ -322,8 +322,10 @@ def c_scroll():
     ya, yb = first_y(a), first_y(b)
     if ya is None or yb is None:
         return "no palette items to compare"
-    if ya == yb:
-        return "--scroll 120 did not move the palette (both at y=%d)" % ya
+    if ya - yb != 120:
+        return "--scroll 120 moved the palette by %d" % (ya - yb)
+    if first_y(c) is None or first_y(c) != first_y(d):
+        return "a palette that fits its window was scrolled off its end"
     return None
 
 

@@ -12,6 +12,8 @@
 #include "types.h"
 #include "component.h"
 #include "label.h"
+#include "logic.h"
+#include "va_part.h"
 
 /* Value label next to a component: R / C / L / source volts / line miles / transformer ratio ...
    The text and where it goes are worked out here, without touching the renderer, so that the
@@ -45,6 +47,13 @@ static void compact_eng(double v, const char *unit, char *buf, size_t n) {
         }
     }
     snprintf(buf, n, "%.2g%s", v, unit);
+}
+
+static void size_and_rate(double size, const char *unit, double hertz, char *buf, size_t n) {
+    char a[24], f[24];
+    compact_eng(size, unit, a, sizeof a);
+    compact_eng(hertz, "Hz", f, sizeof f);
+    snprintf(buf, n, "%s %s", a, f);
 }
 
 /* How a canvas annotation is broken into lines.
@@ -115,17 +124,11 @@ int label_wrap(const char *s, int max_chars, int *starts, int *lens, int max_lin
  * The four controlled sources have two pins that sense and two that drive, they look identical,
  * and the names in the type table used to be "+" and "-" on all four - the polarity, and not a
  * word about which pair was which. The OTA's bias pin had no name drawn and no lead either.
- *
- * PIN_NAME_PX is the small font's cell, and the box is measured at zoom 1 the same way the value
- * labels above are: the text is a fixed size on screen while the part scales, so there is no one
- * world size for it, and the audit picks the zoom where they agree.
  */
-#define PIN_NAME_PX 8
-
 bool label_part_shows_pin_names(ComponentType type) {
     switch (type) {
         case COMP_VCVS: case COMP_VCCS: case COMP_CCVS: case COMP_CCCS:
-        case COMP_OTA: case COMP_UJT:
+        case COMP_OTA: case COMP_UJT: case COMP_7SEG_DISPLAY:
             return true;
         default:
             return false;
@@ -140,19 +143,23 @@ bool label_pin_name_box(Component *comp, int terminal, const char **name,
         return false;
     const char *nm = ci->terminals[terminal].name;
     if (!nm || !nm[0]) return false;
+    if (comp->type == COMP_OTA && (!strcmp(nm, "-") || !strcmp(nm, "+"))) return false;     /* in the symbol */
+    if (comp->type == COMP_7SEG_DISPLAY && comp->props.seven_seg.inline_inputs) return false;  /* its decoder names them */
 
     float tx = 0, ty = 0;
     component_get_terminal_pos(comp, terminal, &tx, &ty);
-    float w = (float)strlen(nm) * PIN_NAME_PX;
+    float w = (float)strlen(nm) * CANVAS_TEXT_STEP;
     float dx = tx - comp->x;
-    /* Outboard of the pin and one line below it - the same rule render_pin_labels draws by. */
-    float lx = dx < 0 ? tx - w - 4 : (dx > 0 ? tx + 4 : tx - w / 2);
-    float ly = ty + 4;
+    /* Outboard of the pin and one line below it - the same rule render_pin_labels draws by.
+       Beside a middle pin, whose wire leaves straight on. */
+    float lx = dx < 0 ? tx - w - 4 : dx > 0 ? tx + 4 : tx + 6;
+    bool upright = dx == 0 || (comp->type == COMP_7SEG_DISPLAY && comp->rotation % 180);        /* its wire leaves up or down */
+    float ly = upright && ty < comp->y ? ty - 4 - CANVAS_TEXT_PX : ty + 4;     /* over the part, the other way */
     if (name) *name = nm;
     if (x0) *x0 = lx;
     if (y0) *y0 = ly;
     if (x1) *x1 = lx + w;
-    if (y1) *y1 = ly + PIN_NAME_PX;
+    if (y1) *y1 = ly + CANVAS_TEXT_PX;
     return true;
 }
 
@@ -160,8 +167,13 @@ bool label_pin_name_box(Component *comp, int terminal, const char **name,
    this text occupies and template_smoke does not link the renderer - the same reason
    render_component_value_label lives here. What is checked is then what is drawn. */
 void render_volt_str(char *out, size_t n, double v) {
-    if (fabs(v) >= 1000.0) snprintf(out, n, "%.4gkV", v / 1e3);
-    else snprintf(out, n, "%.2fV", v);
+    double a = fabs(v);
+    if (a < .005) snprintf(out, n, "0.00V");            /* and not -0.00V */
+    else if (a < 999.995) snprintf(out, n, "%.2fV", v);
+    else {
+        double unit = a < 999950 ? 1e3 : a < 999.95e6 ? 1e6 : 1e9;
+        snprintf(out, n, a / unit < 9999 ? "%.4g%sV" : "%.0f%sV", v / unit, unit < 1e6 ? "k" : unit < 1e9 ? "M" : "G");
+    }
 }
 
 /* ---------------------------------------------------------------------------------------------
@@ -178,44 +190,245 @@ void render_volt_str(char *out, size_t n, double v) {
    the first that is clear, and if none is clear it stays where it was rather than wandering off.
    --------------------------------------------------------------------------------------------- */
 
-static int box_hits(const CanvasTextBox *a, int n, float x0, float y0, float x1, float y1) {
-    for (int i = 0; i < n; i++)   /* 2 px of slack, as the audit uses: abutting is fine */
-        if (a[i].x0 < x1 - 2 && x0 < a[i].x1 - 2 && a[i].y0 < y1 - 2 && y0 < a[i].y1 - 2)
-            return 1;
-    return 0;
-}
-
-/* In a tight parallel pair the default side can put a resistance on a
-   capacitor plate, or a supply voltage across the bias resistor. Keep the
-   normal side on an open sheet. Fit a short value in one 40-unit bay. */
-int circuit_value_label(const Circuit *c, const Component *part, char *buf, size_t cap,
-                        float *x, float *y) {
-    if (!render_component_value_label(part, buf, cap, x, y)) return 0;
-    bool resistor = part->type == COMP_RESISTOR && part->rotation % 180 != 0;
-    bool source = part->type == COMP_DC_VOLTAGE && part->rotation % 180 == 0;
-    if (!resistor && !source) return CANVAS_TEXT_PX;
-    int len = (int)strlen(buf);
-    int advance = resistor && len == 3 ? 8 : CANVAS_TEXT_PX;
-    float alternate = resistor ? part->x - 13 - advance*len : part->x + 24;
-    bool blocked = false;
-    for (int i = 0; i < c->num_components; ++i) {
-        Component *p = c->components[i];
-        if (p == part || !p || fabsf(p->y - part->y) > 40) continue;
-        const ComponentTypeInfo *shape = component_symbol_info(p);
-        if (!shape) continue;
-        bool turned = p->rotation % 180 != 0;
-        float w = (turned ? shape->height : shape->width) * .5f;
-        float h = (turned ? shape->width : shape->height) * .5f;
-        if (p->y + h < *y || p->y - h > *y + CANVAS_TEXT_PX) continue;
-        if (p->x + w > alternate && p->x - w < alternate + advance*len) return CANVAS_TEXT_PX;
-        if (p->x + w > *x && p->x - w < *x + CANVAS_TEXT_PX*len) blocked = true;
+static const char *part_name(const Component *p) {
+    const char *own = p->part[0] ? p->part : NULL;
+    switch (p->type) {
+        case COMP_NPN_BJT: return own ? own : "NPN";
+        case COMP_PNP_BJT: return own ? own : "PNP";
+        case COMP_NMOS:    return own ? own : "NMOS";
+        case COMP_PMOS:    return own ? own : "PMOS";
+        case COMP_MOS_BSIM3: return own ? own : p->props.bsim3.gate_only ? "GATE" : "BSIM3";
+        case COMP_NJFET:   return "NJFET";
+        case COMP_PJFET:   return "PJFET";
+        case COMP_NPN_DARLINGTON: return "NPN-D";
+        case COMP_PNP_DARLINGTON: return "PNP-D";
+        default: return NULL;
     }
-    if (!blocked) return CANVAS_TEXT_PX;
-    *x = alternate;
-    return advance;
 }
 
-/* the static text: annotations, and the value labels; no probes */
+/* A quarter turn at a time, as the symbols are turned */
+static void turned(float dx, float dy, int rotation, float *x, float *y) {
+    switch (((rotation % 360) + 360) % 360) {
+        case 90:  *x = -dy; *y = dx;  break;
+        case 180: *x = -dx; *y = -dy; break;
+        case 270: *x = dy;  *y = -dx; break;
+        default:  *x = dx;  *y = dy;  break;
+    }
+}
+
+/* A title stands on the line that leaves (x, y) of the upright symbol along (dx, dy), 3 clear of that point. On a
+   turned part it still reads across, so it backs off by its width or by its height. */
+typedef struct { ComponentType type; const char *text; signed char x, y, dx, dy; } SymbolTitle;
+static const SymbolTitle TITLES[] = {
+    { COMP_D_FLIPFLOP, "D FF", 0, -28, 0, -1 },       { COMP_JK_FLIPFLOP, "JK FF", 0, -28, 0, -1 },
+    { COMP_T_FLIPFLOP, "T FF", 0, -28, 0, -1 },       { COMP_SR_LATCH, "SR LATCH", 0, -28, 0, -1 },
+    { COMP_SHIFT_REG, "SHIFT 2", 0, -28, 0, -1 },     { COMP_MUX_2TO1, "MUX", 0, -28, 0, -1 },
+    { COMP_DEMUX_1TO2, "DEMUX", 0, -28, 0, -1 },      { COMP_DECODER, "DECODER", 0, -28, 0, -1 },
+    { COMP_HALF_ADDER, "HALF ADD", 0, -28, 0, -1 },   { COMP_FULL_ADDER, "FULL ADD", 0, -28, 0, -1 },
+    { COMP_DAC, "DAC", 0, -28, 0, -1 },               { COMP_ADC, "ADC", 0, -28, 0, -1 },
+    { COMP_PLL, "PLL", 0, -28, 0, -1 },               { COMP_MONOSTABLE, "ONE-SHOT", 0, -28, 0, -1 },
+    { COMP_LM317, "LM317", 0, -25, 0, -1 },           { COMP_7805, "7805", 0, -25, 0, -1 },
+    { COMP_TL431, "TL431", 0, -25, 0, -1 },           { COMP_VCO, "VCO", 0, -18, 0, -1 },
+    { COMP_OPTOCOUPLER, "OPTO", 0, -25, 0, -1 },      { COMP_LED_ARRAY, "LED BAR", 0, 32, 0, 1 },
+    { COMP_BCD_DECODER, NULL, 0, 65, 0, 1 },             { COMP_COUNTER, NULL, 0, -70, 0, -1 },
+    { COMP_VOLTMETER, NULL, 0, -20, 0, -1 },          { COMP_AMMETER, NULL, 0, -22, 0, -1 },
+    { COMP_PWL_SOURCE, "PWL", 0, 0, 0, 0 },           { COMP_EXPR_SOURCE, "f(t)", 0, 0, 0, 0 },
+    { COMP_EXPR_CURRENT, "f(t)", 0, 0, 0, 0 },        { COMP_7SEG_DISPLAY, NULL, 0, 0, 0, 1 },
+    { COMP_HEX_DISPLAY, "HEX", 0, 65, 0, 1 },         { COMP_BCD_DISPLAY, "BCD", 0, 65, 0, 1 },
+    { COMP_14SEG_DISPLAY, NULL, 0, 88, 0, 1 },
+    { COMP_SUBCIRCUIT, NULL, 0, 0, 0, 1 },            { COMP_VA, NULL, 0, 0, 0, 1 },
+    { COMP_LOGIC_CELL, NULL, 0, 0, 0, 1 },
+};
+
+bool component_title(const Component *p, char *text, size_t cap, float box[4]) {
+    const SymbolTitle *t = NULL;
+    for (size_t k = 0; p && k < sizeof TITLES / sizeof TITLES[0]; k++) if (TITLES[k].type == p->type) t = &TITLES[k];
+    if (!t || !cap) return false;
+    float lx = t->x, ly = t->y, dx = t->dx, dy = t->dy, side, ox, oy;
+    int turn = p->rotation, letters = 0;
+    snprintf(text, cap, "%s", t->text ? t->text : "");
+    switch (p->type) {
+        case COMP_COUNTER:      /* over the package: a lead leaves under it */
+            snprintf(text, cap, "CNT mod%d", p->props.counter.modulus > 0 ? p->props.counter.modulus : 10);
+            break;
+        case COMP_VOLTMETER: {
+            double v = p->props.voltmeter.reading;
+            if (fabs(v) >= 1000.0) snprintf(text, cap, "%.2fkV", v / 1000.0);
+            else if (fabs(v) >= 1.0) render_volt_str(text, cap, v);
+            else if (fabs(v) >= 0.001) snprintf(text, cap, "%.2fmV", v * 1000.0);
+            else snprintf(text, cap, "%.2fuV", v * 1e6);
+            letters = 9;
+            break;
+        }
+        case COMP_AMMETER: {
+            char value[24];
+            format_engineering(circuit_ammeter_display(p), "A", value, sizeof value);
+            snprintf(text, cap, "%s%s", p->props.ammeter.average_period > 0 ? "avg " : "", value);
+            letters = p->props.ammeter.average_period > 0 ? 13 : 9;
+            break;
+        }
+        case COMP_PWL_SOURCE: case COMP_EXPR_SOURCE: case COMP_EXPR_CURRENT:
+            /* The leads are over and under an upright source, and its value is on the left. */
+            if (turn % 180) { ly = -20; dy = -1; } else { lx = 20; dx = 1; }
+            turn = 0;
+            break;
+        case COMP_7SEG_DISPLAY: {
+            const ComponentTypeInfo *info = component_symbol_info(p);
+            ly = info ? (float)info->height / 2 - 5 : 60;
+            snprintf(text, cap, "%s", p->props.seven_seg.common_cathode ? "7SEG" : "7SEG CA");      /* common anode */
+            break;
+        }
+        case COMP_14SEG_DISPLAY: snprintf(text, cap, "%s", p->props.display14.common_anode ? "14SEG CA" : "14SEG"); break;
+        case COMP_BCD_DECODER:
+            snprintf(text, cap, "%s", !p->props.bcd_decoder.bcd ? "HEX 7SEG" : p->props.bcd_decoder.active_low ? "74LS247" : "74LS248");
+            break;
+        case COMP_SUBCIRCUIT: {     /* drawn upright whichever way it is turned */
+            const char *name = p->props.subcircuit.name;
+            ly = 60.0f / 2 - 4;
+            for (int i = 0; i < g_subcircuit_library.count; i++)
+                if (g_subcircuit_library.defs[i].id == p->props.subcircuit.def_id) {
+                    ly = g_subcircuit_library.defs[i].block_height / 2.0f - 4;
+                    if (g_subcircuit_library.defs[i].name[0]) name = g_subcircuit_library.defs[i].name;
+                    break;
+                }
+            snprintf(text, cap, "%s", name[0] ? name : "IC");
+            turn = 0;
+            break;
+        }
+        case COMP_VA: case COMP_LOGIC_CELL:
+            va_pin_place(p->num_terminals, (p->num_terminals + 1) / 2 - 1, &side, &ly);
+            ly += 10;
+            snprintf(text, cap, "%s", p->type == COMP_VA ? p->props.va.module : logic_cell_word(p->props.logic_cell.kind));
+            break;
+        default: break;
+    }
+    if (!text[0]) return false;
+    int len = (int)strlen(text);
+    float half_w = .5f * CANVAS_TEXT_STEP * (float)(len > letters ? len : letters), half_h = .5f * CANVAS_TEXT_PX;
+    turned(lx, ly, turn, &lx, &ly);
+    turned(dx, dy, turn, &ox, &oy);
+    lx += p->x + ox * (half_w + 3);
+    ly += p->y + oy * (half_h + 3);
+    box[0] = lx - half_w; box[1] = ly - half_h;
+    box[2] = lx + half_w; box[3] = ly + half_h;
+    return true;
+}
+
+/* The box of a note, as it is wrapped and drawn. */
+static bool note_box(const Component *t, float *x0, float *y0, float *x1, float *y1) {
+    const char *str = t->props.text.text;
+    int len = (int)strlen(str), fs = t->props.text.font_size;
+    if (len <= 0) return false;
+    if (fs < 1) fs = 1;
+    if (fs > 3) fs = 3;
+    int st[CANVAS_TEXT_MAX_LINES], ln[CANVAS_TEXT_MAX_LINES];
+    int nl = label_wrap(str, CANVAS_TEXT_WRAP, st, ln, CANVAS_TEXT_MAX_LINES);
+    int widest = 0;
+    for (int k = 0; k < nl; k++) if (ln[k] > widest) widest = ln[k];
+    if (nl <= 0) { widest = len; nl = 1; }
+    *x0 = t->x; *x1 = t->x + (float)(CANVAS_TEXT_STEP * fs * widest);
+    *y0 = t->y; *y1 = t->y + (float)((CANVAS_TEXT_ROW * (nl - 1) + CANVAS_TEXT_PX) * fs);
+    return true;
+}
+
+static bool segment_in_box(float ax, float ay, float bx, float by, float x0, float y0, float x1, float y1) {
+    float t0 = 0, t1 = 1, d[2] = { bx - ax, by - ay }, from[2] = { ax, ay }, lo[2] = { x0, y0 }, hi[2] = { x1, y1 };
+    for (int k = 0; k < 2; k++) {
+        if (fabsf(d[k]) < 1e-3f) {
+            if (from[k] <= lo[k] || from[k] >= hi[k]) return false;
+            continue;
+        }
+        float a = (lo[k] - from[k]) / d[k], b = (hi[k] - from[k]) / d[k];
+        t0 = fmaxf(t0, fminf(a, b));
+        t1 = fminf(t1, fmaxf(a, b));
+    }
+    return t0 < t1;
+}
+
+bool component_drawn_box(const Component *part, float *x0, float *y0, float *x1, float *y1) {
+    if (part->type == COMP_TEXT || part->type == COMP_LABEL) return false;
+    const ComponentTypeInfo *shape = component_symbol_info((Component *)part);
+    if (!shape) return false;
+    bool turned = part->rotation % 180 != 0;
+    float w = shape->width * .325f, h = shape->height * .425f;      /* the leads take the rest of the box */
+    if (part->type == COMP_CAPACITOR || part->type == COMP_CAPACITOR_ELEC) h = 14;
+    if (part->type == COMP_OPAMP || part->type == COMP_OPAMP_FLIPPED || part->type == COMP_OPAMP_REAL) h = shape->height * .5f;
+    if (part->num_terminals == 2 && shape->terminals[0].dx == 0 && shape->terminals[1].dx == 0) {   /* upright: over and under */
+        w = shape->width * .45f;
+        h = shape->height * .325f;
+    }
+    *x0 = part->x - (turned ? h : w); *x1 = part->x + (turned ? h : w);
+    *y0 = part->y - (turned ? w : h); *y1 = part->y + (turned ? w : h);
+    return true;
+}
+
+bool component_lead(const Component *part, int terminal, float *ax, float *ay, float *bx, float *by) {
+    float x0, y0, x1, y1;
+    if (terminal >= part->num_terminals || !component_drawn_box(part, &x0, &y0, &x1, &y1)) return false;
+    component_get_terminal_pos((Component *)part, terminal, ax, ay);
+    *bx = fminf(fmaxf(*ax, x0), x1);
+    *by = fminf(fmaxf(*ay, y0), y1);
+    return (*ax == part->x) != (*ay == part->y) && (*ax != *bx || *ay != *by);
+}
+
+/* What a name in this box would cover: wires, its own leads, other parts, notes. */
+static int name_hits(const Circuit *c, const Component *part, float x0, float y0, float x1, float y1) {
+    int hits = 0;
+    x0 += 1; y0 += 1; x1 -= 1; y1 -= 1;
+    for (int w = 0; w < c->num_wires; w++) {
+        const Node *a = circuit_get_node((Circuit *)c, c->wires[w].start_node_id);
+        const Node *b = circuit_get_node((Circuit *)c, c->wires[w].end_node_id);
+        if (a && b && segment_in_box(a->x, a->y, b->x, b->y, x0, y0, x1, y1)) hits++;
+    }
+    for (int i = 0; i < c->num_components; i++) {
+        Component *p = c->components[i];
+        if (!p || p == part || fabsf(p->y - part->y) > 1000) continue;
+        float ax, ay, bx, by;
+        if (p->type == COMP_TEXT) {
+            if (!note_box(p, &ax, &ay, &bx, &by)) continue;
+        } else {
+            const ComponentTypeInfo *shape = component_symbol_info(p);
+            if (!shape) continue;
+            bool turned = p->rotation % 180 != 0;
+            float w = (turned ? shape->height : shape->width) * .5f, h = (turned ? shape->width : shape->height) * .5f;
+            ax = p->x - w; bx = p->x + w; ay = p->y - h; by = p->y + h;
+        }
+        if (ax < x1 && x0 < bx && ay < y1 && y0 < by) hits++;
+    }
+    for (int k = 0; k < part->num_terminals; k++) {
+        float tx, ty;
+        component_get_terminal_pos((Component *)part, k, &tx, &ty);
+        bool turned = part->rotation % 180 != 0;            /* a lead comes in along the part, then turns */
+        float in = part->type == COMP_NJFET || part->type == COMP_PJFET ? 0 : 12.0f / 20.0f, mx = turned ? tx : part->x + (tx - part->x) * in, my = turned ? part->y + (ty - part->y) * in : ty;
+        if (segment_in_box(tx, ty, mx, my, x0, y0, x1, y1)) hits++;
+    }
+    return hits;
+}
+
+bool circuit_part_name(const Circuit *c, const Component *part, const char **name, float *x, float *y) {
+    const char *nm = part ? part_name(part) : NULL;
+    if (!nm) return false;
+    float w = (float)CANVAS_TEXT_STEP * (float)strlen(nm);
+    bool pair = part->type == COMP_NPN_DARLINGTON || part->type == COMP_PNP_DARLINGTON;
+    float up = pair ? -34.0f : -28.0f, down = pair ? 23.0f : 17.0f;
+    /* Between the leads first, then outside them, then under the part and beside it. */
+    float at[][2] = { { -10, up }, { 10 - w, up }, { 4, up }, { -4 - w, up }, { 24, up }, { -24 - w, up },
+                      { 10 - w, down }, { -10, down }, { 4, down }, { -4 - w, down }, { 24, down }, { -24 - w, down },
+                      { 24, -5 }, { -24 - w, -5 } };
+    int tries = (int)(sizeof at / sizeof at[0]), best = 0, fewest = 1 << 30;
+    if (part->type == COMP_MOS_BSIM3) { at[0][0] = -12 - w; at[0][1] = -24; }
+    for (int k = 0; c && k < tries && fewest > 0; k++) {
+        float x0 = part->x + at[k][0], y0 = part->y + at[k][1];
+        int hits = name_hits(c, part, x0, y0, x0 + w, y0 + CANVAS_TEXT_PX);
+        if (hits < fewest) { fewest = hits; best = k; }
+    }
+    *name = nm;
+    *x = part->x + at[best][0];
+    *y = part->y + at[best][1];
+    return true;
+}
+
+/* the static text: annotations, names, and the value labels; no probes */
 static int canvas_static_boxes(const Circuit *c, CanvasTextBox *out, int max, int with_values) {
     int n = 0;
     for (int i = 0; i < c->num_components && n < max; i++) {
@@ -234,116 +447,343 @@ static int canvas_static_boxes(const Circuit *c, CanvasTextBox *out, int max, in
                 n++;
             }
         }
+        if (n < max && component_title(t, out[n].s, sizeof out[n].s, &out[n].x0)) {     /* the four numbers of the box */
+            out[n].is_value = 1; out[n].owner = t;
+            n++;
+        }
+        const char *name;
+        float nx, ny;
+        if (n < max && circuit_part_name(c, t, &name, &nx, &ny)) {      /* drawn with or without the values */
+            out[n].x0 = nx; out[n].x1 = nx + (float)CANVAS_TEXT_STEP * (float)strlen(name);
+            out[n].y0 = ny; out[n].y1 = ny + (float)CANVAS_TEXT_PX;
+            snprintf(out[n].s, sizeof out[n].s, "%.20s", name);
+            out[n].is_value = 1; out[n].owner = t;
+            if (++n >= max) break;
+        }
         if (t->type != COMP_TEXT && !with_values) continue;
         if (t->type == COMP_TEXT) {
-            const char *str = t->props.text.text;
-            int len = (int)strlen(str);
-            if (len <= 0) continue;
-            int fs = t->props.text.font_size;
-            if (fs < 1) fs = 1;
-            if (fs > 3) fs = 3;
-            /* the wrapped box: as wide as the longest line it breaks into, as tall as the
-               number of lines - the same call the renderer makes */
-            float cell = (float)CANVAS_TEXT_PX * fs;
-            int st[CANVAS_TEXT_MAX_LINES], ln[CANVAS_TEXT_MAX_LINES];
-            int nl = label_wrap(str, CANVAS_TEXT_WRAP, st, ln, CANVAS_TEXT_MAX_LINES);
-            int widest = 0;
-            for (int k = 0; k < nl; k++) if (ln[k] > widest) widest = ln[k];
-            if (nl <= 0) { widest = len; nl = 1; }
-            out[n].x0 = t->x; out[n].x1 = t->x + cell * widest;
-            out[n].y0 = t->y; out[n].y1 = t->y + (float)nl * (cell + 2.0f);
-            snprintf(out[n].s, sizeof out[n].s, "%.20s", str);
+            if (!note_box(t, &out[n].x0, &out[n].y0, &out[n].x1, &out[n].y1)) continue;
+            snprintf(out[n].s, sizeof out[n].s, "%.20s", t->props.text.text);
             out[n].is_value = 0; out[n].owner = t;
             n++;
         } else {
             char buf[96]; float lx, ly;
-            int advance = circuit_value_label(c, t, buf, sizeof buf, &lx, &ly);
-            if (!advance) continue;
+            int size = circuit_value_label(c, t, buf, sizeof buf, &lx, &ly);
+            if (!size) continue;
             int len = (int)strlen(buf);
             if (len <= 0) continue;
-            out[n].x0 = lx; out[n].x1 = lx + (float)advance * len;
+            out[n].x0 = lx; out[n].x1 = lx + (float)(size * len) * CANVAS_TEXT_STEP / CANVAS_TEXT_PX;
             out[n].y0 = ly; out[n].y1 = ly + (float)CANVAS_TEXT_PX;
             snprintf(out[n].s, sizeof out[n].s, "%.20s", buf);
             out[n].is_value = 1; out[n].owner = t;
             n++;
+            SweepReading now[2];
+            for (int k = 0, lines = circuit_sweep_readings(c, t, 0, now); k < lines && n < max; k++, n++) {
+                out[n].x0 = now[k].room_x; out[n].x1 = now[k].room_x + now[k].room_w;
+                out[n].y0 = now[k].y; out[n].y1 = now[k].y + (float)CANVAS_TEXT_PX;
+                snprintf(out[n].s, sizeof out[n].s, "%.20s", now[k].s);
+                out[n].is_value = 1; out[n].owner = t;
+            }
         }
     }
     return n;
 }
 
 /* the probe's channel name, at its home position by the grip - the far end of the handle */
-static const char *probe_name_home(const Probe *p, float *x, float *y) {
-    *x = p->x - 25.0f - 10.0f - 8.0f;    /* handle_dx - 10, then the renderer's -8 in screen px */
-    *y = p->y - 35.0f + 5.0f;            /* handle_dy + 5 */
-    return p->label[0] ? p->label : "CH?";
+static const char *probe_name_home(const Probe *p, const ProbePlace *at, float *x, float *y) {
+    const char *name = p->label[0] ? p->label : "CH?";
+    *x = p->x + (at->body_x < 0 ? at->body_x - 18 : at->body_x + 18 - (float)CANVAS_TEXT_STEP * (float)strlen(name));
+    *y = p->y + at->body_y + 5;
+    return name;
 }
 
-/* Take the first offset in a ladder that puts a w x h box clear of everything placed so far, and
-   record it as an obstacle for whatever comes next. Falls back to the home position: a readout
-   that cannot find room should stay by its own probe, not wander to the far side of the canvas. */
-static void place_text(CanvasTextBox *b, int *n, int maxb, float hx, float hy, float w, float h,
-                       const float *dx, const float *dy, int nd, float *ox, float *oy) {
-    float bx = hx, by = hy;
-    for (int k = 0; k < nd; k++) {
-        float x = hx + dx[k], y = hy + dy[k];
-        if (!box_hits(b, *n, x, y, x + w, y + h)) { bx = x; by = y; break; }
+void probe_cable(const ProbePlace *at, float bend[2], float end[2]) {
+    float length = sqrtf(at->body_x * at->body_x + at->body_y * at->body_y), ux = at->body_x / length, uy = at->body_y / length;
+    float side = ux * uy > 0 ? 1.0f : -1.0f;
+    bend[0] = at->body_x + ux * 7 + uy * 7 * side;  bend[1] = at->body_y + uy * 7 - ux * 7 * side;
+    end[0] = at->body_x + ux * 8 + uy * 18 * side;  end[1] = at->body_y + uy * 8 - ux * 18 * side;
+}
+
+float probe_depth(const Probe *p, const ProbePlace *at, float x0, float y0, float x1, float y1) {
+    float deepest = 0;
+    for (int k = 6; k <= 20; k++) {
+        float x = p->x + at->body_x * k / 20, y = p->y + at->body_y * k / 20;
+        deepest = fmaxf(deepest, fminf(fminf(x - x0, x1 - x), fminf(y - y0, y1 - y)) + PROBE_BODY_R);
     }
-    *ox = bx; *oy = by;
-    if (*n < maxb) {
-        b[*n].x0 = bx; b[*n].x1 = bx + w;
-        b[*n].y0 = by; b[*n].y1 = by + h;
-        b[*n].s[0] = 0; b[*n].is_value = 1; b[*n].owner = NULL;
-        (*n)++;
+    /* the finger guard, a crossbar 10 up the needle */
+    float long_ = sqrtf(at->body_x * at->body_x + at->body_y * at->body_y), ux = at->body_x / long_, uy = at->body_y / long_;
+    for (int side = -1; side <= 1; side += 2) {
+        float x = p->x + ux * 10 - uy * 6 * (float)side, y = p->y + uy * 10 + ux * 6 * (float)side;
+        deepest = fmaxf(deepest, fminf(fminf(x - x0, x1 - x), fminf(y - y0, y1 - y)) + 2);
+    }
+    float bend[2], end[2];
+    probe_cable(at, bend, end);
+    for (int k = 0; k <= 4; k++) {
+        float x = p->x + bend[0] + (end[0] - bend[0]) * (float)k / 4, y = p->y + bend[1] + (end[1] - bend[1]) * (float)k / 4;
+        deepest = fmaxf(deepest, fminf(fminf(x - x0, x1 - x), fminf(y - y0, y1 - y)) + 2);
+    }
+    return deepest;
+}
+
+/* The parts and wires around a place, which text should not cover. */
+enum { AROUND_PARTS = 64, AROUND_WIRES = 192 };     /* a lead is a wire here */
+typedef struct {
+    CanvasTextBox part[AROUND_PARTS];
+    struct { float ax, ay, bx, by; } wire[AROUND_WIRES];
+    int parts, wires;
+} Surroundings;
+
+static void look_around(const Circuit *c, float x, float y, float far, const Component *own, Surroundings *s) {
+    s->parts = s->wires = 0;
+    for (int i = 0; i < c->num_components && s->parts < AROUND_PARTS; i++) {
+        CanvasTextBox *b = &s->part[s->parts];
+        for (int k = 0; c->components[i] && c->components[i] != own && k < c->components[i]->num_terminals && s->wires < AROUND_WIRES; k++) {
+            float ax, ay, bx, by;
+            if (!component_lead(c->components[i], k, &ax, &ay, &bx, &by) ||
+                !segment_in_box(ax, ay, bx, by, x - far, y - far, x + far, y + far)) continue;
+            s->wire[s->wires].ax = ax; s->wire[s->wires].ay = ay;
+            s->wire[s->wires].bx = bx; s->wire[s->wires++].by = by;
+        }
+        if (c->components[i] && c->components[i] != own && component_drawn_box(c->components[i], &b->x0, &b->y0, &b->x1, &b->y1) &&
+            b->x0 < x + far && b->x1 > x - far && b->y0 < y + far && b->y1 > y - far) s->parts++;
+    }
+    for (int i = 0; i < c->num_wires && s->wires < AROUND_WIRES; i++) {
+        const Node *a = circuit_get_node((Circuit *)c, c->wires[i].start_node_id);
+        const Node *b = circuit_get_node((Circuit *)c, c->wires[i].end_node_id);
+        if (!a || !b || !segment_in_box(a->x, a->y, b->x, b->y, x - far, y - far, x + far, y + far)) continue;
+        s->wire[s->wires].ax = a->x; s->wire[s->wires].ay = a->y;
+        s->wire[s->wires].bx = b->x; s->wire[s->wires++].by = b->y;
     }
 }
 
-void probe_text_positions(const Circuit *c, float *name_x, float *name_y,
-                          float *volt_x, float *volt_y) {
-    /* Ladders in world units. Both start at 0,0 - the home position - so a probe with room around
-       it does not move at all, and only a colliding one is pushed. The name is allowed a smaller
-       range than the voltage because it belongs to the grip and reads wrong far from it. */
-    // Prefer the space above the cable. Text at the grip crosses the barrel.
-    static const float ndx[] = {   0, -28,   0,   0,   0, -14,  14,   0 };
-    static const float ndy[] = { -24,   0,   0, -14,  14,   0,   0, -28 };
-    static const float vdx[] = { 0,  0,  0, -20, -20, -20,  0, -20 };
-    static const float vdy[] = { 0, -32, 16,   0, -32,  16, -44,  28 };
+/* What text in this box would cover. Other text is worst, then a part, then a wire. */
+static float text_cost(const Surroundings *s, const CanvasTextBox *b, int n, float x, float y, float w) {
+    float x1 = x + w, y1 = y + CANVAS_TEXT_PX, cost = 0;
+    for (int i = 0; i < n + s->parts; i++) {
+        const CanvasTextBox *o = i < n ? &b[i] : &s->part[i - n];
+        float slack = i < n ? .5f : 1.f, side = i < n ? 2.f : 0.f;
+        if (o->y0 >= y1 - slack || y >= o->y1 - slack) continue;
+        if (o->x0 < x1 - side && x < o->x1 - side) cost += i < n ? 40 : 12;
+        else if (i < n && o->x0 < x1 + 4 && x < o->x1 + 4) cost += 4;       /* two values that read as one */
+    }
+    for (int i = 0; i < s->wires; i++)
+        cost += 2 * segment_in_box(s->wire[i].ax, s->wire[i].ay, s->wire[i].bx, s->wire[i].by, x - 1, y + 1, x1 + 1, y1 - 1);
+    return cost;
+}
 
+static void add_box(CanvasTextBox *b, int *n, int max, float x0, float y0, float x1, float y1) {
+    if (*n < max) b[(*n)++] = (CanvasTextBox){ .x0 = x0, .y0 = y0, .x1 = x1, .y1 = y1, .is_value = 1 };
+}
+
+/* The text a value has to leave alone: notes, names, and where the values of the parts before it would like to be. */
+static int text_near(const Circuit *c, const Component *part, CanvasTextBox *b, int max) {
+    int n = 0;
+    bool before = true;
+    for (int i = 0; i < c->num_components; i++) {
+        Component *p = c->components[i];
+        float x0, y0, x1, y1;
+        if (p == part) before = false;
+        if (!p) continue;
+        if (p->type == COMP_TEXT) {
+            if (p->y < part->y + 90 && p->y > part->y - 400 && p->x < part->x + 260 && note_box(p, &x0, &y0, &x1, &y1))
+                add_box(b, &n, max, x0, y0, x1, y1);
+            continue;
+        }
+        if (fabsf(p->x - part->x) > 400 || fabsf(p->y - part->y) > 160) continue;
+        for (int k = 0; label_part_shows_pin_names(p->type) && k < p->num_terminals; k++)
+            if (label_pin_name_box(p, k, NULL, &x0, &y0, &x1, &y1)) add_box(b, &n, max, x0, y0, x1, y1);
+        char title[64];
+        float box[4];
+        if (component_title(p, title, sizeof title, box)) add_box(b, &n, max, box[0], box[1], box[2], box[3]);
+        const char *name;
+        if (circuit_part_name(c, p, &name, &x0, &y0))
+            add_box(b, &n, max, x0, y0, x0 + (float)CANVAS_TEXT_STEP * (float)strlen(name), y0 + CANVAS_TEXT_PX);
+        char value[96];
+        if (before && render_component_value_label(p, value, sizeof value, &x0, &y0))
+            add_box(b, &n, max, x0, y0, x0 + (float)CANVAS_TEXT_STEP * (float)strlen(value), y0 + CANVAS_TEXT_PX);
+    }
+    return n;
+}
+
+/* How many letters a value may come to while the circuit runs */
+static int value_room(const Component *part, const char *value) {
+    int room = (int)strlen(value);
+    if (part->type != COMP_RESISTOR || !part->props.resistor.high_power) return room;
+    if (part->props.resistor.power_dissipated > 0)
+        while (room > 0 && value[room - 1] != ' ') room--;        /* the watts are what comes last */
+    else room += 2;
+    return room + 6;
+}
+
+int circuit_value_label(const Circuit *c, const Component *part, char *buf, size_t cap, float *x, float *y) {
+    if (!render_component_value_label(part, buf, cap, x, y)) return 0;
+    if (!c) return CANVAS_TEXT_PX;
+    static Surroundings around;
+    CanvasTextBox text[96];
+    look_around(c, part->x, part->y, 260, part, &around);
+    int n = text_near(c, part, text, 96);
+
+    /* A power resistor shows its watts while it runs. Keep room for them, so that nothing moves when they appear. */
+    int len = (int)strlen(buf), room = value_room(part, buf);
+    const ComponentTypeInfo *shape = component_symbol_info((Component *)part);
+    bool turned = part->rotation % 180 != 0;
+    float w = shape ? (float)(turned ? shape->height : shape->width) * .5f : 30, h = shape ? (float)(turned ? shape->width : shape->height) * .5f : 20;
+    float home_x = *x, home_y = *y, least = 1e30f;
+    int size = CANVAS_TEXT_PX;
+    bool tall = h > w;
+    for (int k = 0; k < 28; k++) {
+        static const signed char dy[7] = { 0, 0, -14, 14, -14, 14, -26 };
+        int cell = k < 14 ? CANVAS_TEXT_PX : 8, j = k % 14;     /* smaller text is the way out of a tight bay */
+        float step = (float)(cell * CANVAS_TEXT_STEP) / CANVAS_TEXT_PX, wide = step * len, all = step * room, at_x = home_x, at_y = home_y, right = 0;
+        if (tall) {             /* beside the part, on its usual side or the other, then a line up or down */
+            bool left = (home_x < part->x) != (j % 2 == 1);
+            if (j >= 7) { left = !left; j -= 7; }
+            at_x = left ? part->x - w - 4 - wide : part->x + w + 4;
+            at_y = home_y + dy[j];
+            if (left) right = all - wide;
+        } else if (j) {         /* under or over it, from its left end, its middle or its right end */
+            bool over = (home_y < part->y) != (j % 2 == 1);
+            int along = j / 2 % 3, out = j / 6 * 12;
+            at_x = along == 0 ? home_x : along == 1 ? part->x - all / 2 : part->x + w - 4 - all;
+            at_y = over ? part->y - h - CANVAS_TEXT_PX - 3 - (float)out : part->y + h + 3 + (float)out;
+        }
+        float cost = text_cost(&around, text, n, at_x - right, at_y, all) + (k ? .3f + .01f * (float)k : 0) + (cell < CANVAS_TEXT_PX ? .5f : 0);
+        if (cost >= least) continue;
+        least = cost;
+        *x = at_x; *y = at_y;
+        size = cell;
+        if (cost < .3f) break;
+    }
+    return size;
+}
+
+int circuit_sweep_readings(const Circuit *c, const Component *part, double time, SweepReading out[2]) {
+    if (part->type != COMP_AC_VOLTAGE) return 0;
+    const SweepConfig *f = &part->props.ac_voltage.frequency_sweep, *a = &part->props.ac_voltage.amplitude_sweep;
+    char value[96];
+    float x = part->x, y = part->y;
+    int n = 0;
+    if (!f->enabled && !a->enabled) return 0;
+    int size = circuit_value_label(c, part, value, sizeof value, &x, &y);
+    float right = x + (float)(size * (int)strlen(value)) * CANVAS_TEXT_STEP / CANVAS_TEXT_PX;
+    bool left = right <= part->x;
+    if (f->enabled) {
+        double hz = sweep_get_value(f, part->props.ac_voltage.frequency, time);
+        if (hz >= 1e6) snprintf(out[n].s, sizeof out[n].s, "f=%.2fMHz", hz / 1e6);
+        else if (hz >= 1e3) snprintf(out[n].s, sizeof out[n].s, "f=%.2fkHz", hz / 1e3);
+        else snprintf(out[n].s, sizeof out[n].s, "f=%.1fHz", hz);
+        out[n++].room_w = 11 * CANVAS_TEXT_STEP;        /* f=100.00kHz */
+    }
+    if (a->enabled) {
+        snprintf(out[n].s, sizeof out[n].s, "A=%.2fV", sweep_get_value(a, part->props.ac_voltage.amplitude, time));
+        out[n++].room_w = 9 * CANVAS_TEXT_STEP;         /* A=100.00V */
+    }
+    for (int i = 0; i < n; i++) {
+        float w = (float)CANVAS_TEXT_STEP * (float)strlen(out[i].s);
+        out[i].room_w = fmaxf(out[i].room_w, w);
+        out[i].room_x = left ? right - out[i].room_w : x;
+        out[i].x = left ? right - w : x;
+        out[i].y = y + (float)((i + 1) * (CANVAS_TEXT_PX + 2));
+    }
+    return n;
+}
+
+/* Which way a probe leans, and its name with it: up and to the left unless that covers more than another way. */
+static void place_probe(const Probe *p, const Surroundings *s, const CanvasTextBox *b, int n, ProbePlace *at) {
+    static const float way[4][2] = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } };
+    /* Outwards is positive. Text at the grip would cross the barrel, so past its end first. */
+    static const float out[8] = { 0, 28, 0, 0, 0, 14, -14, 0 }, up[8] = { 24, 0, 0, 14, -14, 0, 0, 28 };
+    float least = 1e30f;
+    for (int d = 0; d < 4; d++) {
+        ProbePlace here = { .body_x = way[d][0] * PROBE_BODY_X, .body_y = way[d][1] * PROBE_BODY_Y };
+        float body = d ? 1.5f : 0, hx, hy;
+        for (int k = 0; k < n + s->parts; k++) {
+            const CanvasTextBox *o = k < n ? &b[k] : &s->part[k - n];
+            body += (k < n ? 5 : .5f) * probe_depth(p, &here, o->x0, o->y0, o->x1, o->y1);
+        }
+        float w = (float)CANVAS_TEXT_STEP * (float)strlen(probe_name_home(p, &here, &hx, &hy));
+        for (int k = 0; k < 10; k++) {
+            float x = hx + out[k % 8] * way[d][0], y = hy + (d < 2 ? -up[k % 8] : k ? up[k % 8] : 0);
+            if (k >= 8) {       /* a long name ends beside the probe, or it runs back over the wire */
+                x = way[d][0] < 0 ? p->x - 8 - w : p->x + 8;
+                y = hy + way[d][1] * (k == 8 ? 24 : 34);
+            }
+            float cost = body + text_cost(s, b, n, x, y, w) + .01f * k;
+            if (probe_depth(p, &here, x, y, x + w, y + CANVAS_TEXT_PX) >= 3) cost += 40;
+            if (cost >= least) continue;
+            least = cost;
+            *at = here;
+            at->name_x = x;
+            at->name_y = y;
+        }
+    }
+}
+
+void circuit_probe_places(const Circuit *c, ProbePlace out[MAX_PROBES]) {
     if (!c) return;
-
     enum { MAX_B = 512 };
     static CanvasTextBox b[MAX_B];
-    int n = canvas_static_boxes(c, b, MAX_B, 1);
+    static Surroundings around[MAX_PROBES];
+    int n = canvas_static_boxes(c, b, MAX_B, 1), probes = c->num_probes < MAX_PROBES ? c->num_probes : MAX_PROBES;
 
-    /* Names first, then voltages. Both in probe order, each placement becoming an obstacle for
-       the next - so two probes on the same node do not step aside into the same empty space. */
-    for (int i = 0; i < c->num_probes && i < MAX_PROBES; i++) {
-        float hx, hy, ox, oy;
-        const char *nm = probe_name_home(&c->probes[i], &hx, &hy);
-        place_text(b, &n, MAX_B, hx, hy, (float)CANVAS_TEXT_PX * (float)strlen(nm),
-                   (float)CANVAS_TEXT_PX, ndx, ndy, (int)(sizeof ndx / sizeof ndx[0]), &ox, &oy);
-        if (name_x) name_x[i] = ox;
-        if (name_y) name_y[i] = oy;
+    /* Each one placed is in the way of the next, so two probes on a node do not step into the same space. */
+    for (int i = 0; i < probes; i++) {
+        const Probe *p = &c->probes[i];
+        look_around(c, p->x, p->y, 130, NULL, &around[i]);
+        place_probe(p, &around[i], b, n, &out[i]);
+        for (int k = 8; k <= 20; k += 4) {
+            float x = p->x + out[i].body_x * k / 20, y = p->y + out[i].body_y * k / 20;
+            add_box(b, &n, MAX_B, x - 5, y - 5, x + 5, y + 5);
+        }
+        add_box(b, &n, MAX_B, out[i].name_x, out[i].name_y,
+                out[i].name_x + (float)CANVAS_TEXT_STEP * (float)strlen(p->label[0] ? p->label : "CH?"), out[i].name_y + CANVAS_TEXT_PX);
     }
-    for (int i = 0; i < c->num_probes && i < MAX_PROBES; i++) {
+    /* The voltages last: their length changes as the circuit runs, and nothing else should move with it. */
+    for (int i = 0; i < probes; i++) {
+        static const struct { signed char left, dx, dy; } step[] = {
+            { 0, 0, 0 }, { 0, 0, -32 }, { 0, 0, 16 }, { 1, 0, 0 }, { 1, 0, -32 }, { 0, 0, -44 }, { 0, 0, 28 }, { 1, 0, 16 },
+            { 1, 0, -44 }, { 0, -20, 0 }, { 0, -20, -32 }, { 0, -20, 16 }, { 0, 16, 0 }, { 0, 16, -32 }, { 0, -20, 28 }, { 1, 0, 28 },
+            { 0, 32, 16 }, { 0, 32, -32 }, { 1, -16, 0 }, { 1, -16, -32 }, { 0, 0, -26 }, { 1, 0, -26 }, { 0, 0, 8 }, { 1, 0, 8 },
+            { 0, 0, 40 }, { 1, 0, 40 }, { 0, 0, -56 }, { 1, 0, -56 }, { 0, 32, 0 }, { 0, 48, 0 }, { 0, 48, -32 }, { 0, 48, 16 }
+        };
+        const Probe *p = &c->probes[i];
         char vs[16];
-        render_volt_str(vs, sizeof vs, c->probes[i].voltage);
-        float ox, oy;
-        /* A vertical load can start just below the probe. Leave room
-           for its body and the full width of the first digit. */
-        place_text(b, &n, MAX_B, c->probes[i].x + 16.0f, c->probes[i].y + 10.0f,
-                   (float)CANVAS_TEXT_PX * (float)strlen(vs), (float)CANVAS_TEXT_PX,
-                   vdx, vdy, (int)(sizeof vdx / sizeof vdx[0]), &ox, &oy);
-        if (volt_x) volt_x[i] = ox;
-        if (volt_y) volt_y[i] = oy;
+        render_volt_str(vs, sizeof vs, p->voltage);
+        enum { ROOM = 7 };              /* -12.34V */
+        float w = (float)CANVAS_TEXT_STEP * (float)strlen(vs), room = fmaxf(w, CANVAS_TEXT_STEP * ROOM), least = 1e30f;
+        for (int k = 0; k < (int)(sizeof step / sizeof step[0]) && least >= 1; k++) {
+            /* A vertical load can start just below the probe. Leave room for its body. */
+            float x = p->x + (step[k].left ? -10 - room : 16) + step[k].dx, y = p->y + 10 + step[k].dy;
+            float cost = text_cost(&around[i], b, n, x, y, room) + .01f * k;
+            if (cost >= least) continue;
+            least = cost;
+            out[i].volt_x = step[k].left ? x + room - w : x;
+            out[i].volt_y = y;
+            out[i].room_x = x;
+            out[i].room_w = room;
+        }
+        add_box(b, &n, MAX_B, out[i].room_x, out[i].volt_y, out[i].room_x + room, out[i].volt_y + CANVAS_TEXT_PX);
     }
+}
+
+int circuit_probe_at(const Circuit *c, float wx, float wy) {
+    ProbePlace at[MAX_PROBES];
+    circuit_probe_places(c, at);
+    for (int i = 0; i < c->num_probes && i < MAX_PROBES; i++) {
+        float dx = at[i].body_x, dy = at[i].body_y, x = wx - c->probes[i].x, y = wy - c->probes[i].y;
+        float t = (x * dx + y * dy) / (dx * dx + dy * dy);
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        if ((x - t * dx) * (x - t * dx) + (y - t * dy) * (y - t * dy) < 15 * 15) return i;
+    }
+    return -1;
 }
 
 int canvas_text_boxes(const Circuit *c, CanvasTextBox *out, int max, int with_values) {
     int n = canvas_static_boxes(c, out, max, with_values);
     if (!with_values) return n;   /* the annotations-only set is read for its owner pointers */
 
-    float nx[MAX_PROBES], ny[MAX_PROBES], vx[MAX_PROBES], vy[MAX_PROBES];
-    probe_text_positions(c, nx, ny, vx, vy);
+    ProbePlace at[MAX_PROBES];
+    circuit_probe_places(c, at);
 
     for (int i = 0; i < c->num_probes && i < MAX_PROBES && n < max; i++) {
         const Probe *p = &c->probes[i];
@@ -352,8 +792,8 @@ int canvas_text_boxes(const Circuit *c, CanvasTextBox *out, int max, int with_va
         render_volt_str(vs, sizeof vs, p->voltage);
         int vlen = (int)strlen(vs);
         if (vlen > 0) {
-            out[n].x0 = vx[i]; out[n].x1 = vx[i] + (float)CANVAS_TEXT_PX * vlen;
-            out[n].y0 = vy[i]; out[n].y1 = vy[i] + (float)CANVAS_TEXT_PX;
+            out[n].x0 = at[i].volt_x; out[n].x1 = at[i].volt_x + (float)CANVAS_TEXT_STEP * vlen;
+            out[n].y0 = at[i].volt_y; out[n].y1 = at[i].volt_y + (float)CANVAS_TEXT_PX;
             snprintf(out[n].s, sizeof out[n].s, "%.20s", vs);
             out[n].is_value = 1; out[n].owner = NULL;
             n++;
@@ -361,13 +801,81 @@ int canvas_text_boxes(const Circuit *c, CanvasTextBox *out, int max, int with_va
         if (n >= max) break;
 
         const char *nm = p->label[0] ? p->label : "CH?";
-        out[n].x0 = nx[i]; out[n].x1 = nx[i] + (float)CANVAS_TEXT_PX * (float)strlen(nm);
-        out[n].y0 = ny[i]; out[n].y1 = ny[i] + (float)CANVAS_TEXT_PX;
+        out[n].x0 = at[i].name_x; out[n].x1 = at[i].name_x + (float)CANVAS_TEXT_STEP * (float)strlen(nm);
+        out[n].y0 = at[i].name_y; out[n].y1 = at[i].name_y + (float)CANVAS_TEXT_PX;
         snprintf(out[n].s, sizeof out[n].s, "%.20s", nm);
         out[n].is_value = 1; out[n].owner = NULL;
         n++;
     }
     return n;
+}
+
+static void reach(float box[4], float x0, float y0, float x1, float y1) {
+    box[0] = fminf(box[0], x0); box[1] = fminf(box[1], y0);
+    box[2] = fmaxf(box[2], x1); box[3] = fmaxf(box[3], y1);
+}
+
+bool circuit_drawn_extent(const Circuit *c, int first, float box[4]) {
+    enum { MOST = 4096 };
+    static CanvasTextBox text[MOST];
+    box[0] = box[1] = 1e30f;
+    box[2] = box[3] = -1e30f;
+    if (!c || first >= c->num_components) return false;
+    for (int i = first; i < c->num_components; i++) {
+        const Component *p = c->components[i];
+        float x0, y0, x1, y1;
+        if (!p || p->type == COMP_TEXT) continue;
+        if (component_drawn_box(p, &x0, &y0, &x1, &y1)) reach(box, x0, y0, x1, y1);
+        else reach(box, p->x, p->y, p->x, p->y);
+        for (int k = 0; k < p->num_terminals; k++) {
+            component_get_terminal_pos((Component *)p, k, &x0, &y0);
+            reach(box, x0, y0, x0, y0);
+        }
+    }
+    /* A wire belongs to the parts it reaches, and so do the corners it goes round */
+    for (int more = 1, turn = 0; more && turn < c->num_wires; turn++) {
+        more = 0;
+        for (int i = 0; i < c->num_wires; i++) {
+            const Node *a = circuit_get_node((Circuit *)c, c->wires[i].start_node_id);
+            const Node *b = circuit_get_node((Circuit *)c, c->wires[i].end_node_id);
+            if (!a || !b) continue;
+            bool in[2];
+            for (int k = 0; k < 2; k++) {
+                const Node *n = k ? b : a;
+                in[k] = n->x >= box[0] && n->x <= box[2] && n->y >= box[1] && n->y <= box[3];
+            }
+            if (in[0] == in[1] && (in[0] || first > 0)) continue;
+            reach(box, a->x, a->y, a->x, a->y);
+            reach(box, b->x, b->y, b->x, b->y);
+            more = 1;
+        }
+    }
+    float drawn[4] = { box[0], box[1], box[2], box[3] };
+    int n = canvas_text_boxes(c, text, MOST, 1);
+    for (int i = 0; i < n; i++) {
+        const CanvasTextBox *b = &text[i];
+        bool ours = first == 0;
+        for (int k = first; !ours && b->owner && k < c->num_components; k++) ours = c->components[k] == b->owner;
+        if (!ours && !b->owner)     /* what a probe says */
+            ours = b->x0 < drawn[2] + 40 && b->x1 > drawn[0] - 40 && b->y0 < drawn[3] + 40 && b->y1 > drawn[1] - 40;
+        if (!ours) continue;
+        reach(box, b->x0, b->y0, b->x1, b->y1);
+        char value[96];
+        if (!b->owner || b->owner->type != COMP_RESISTOR || !render_component_value_label(b->owner, value, sizeof value, NULL, NULL)) continue;
+        float more = (float)((value_room(b->owner, value) - (int)strlen(value)) * CANVAS_TEXT_STEP);
+        if (more > 0) reach(box, b->x0 < b->owner->x ? b->x0 - more : b->x0, b->y0, b->x0 < b->owner->x ? b->x1 : b->x1 + more, b->y1);
+    }
+    ProbePlace at[MAX_PROBES];
+    circuit_probe_places(c, at);
+    for (int i = 0; i < c->num_probes && i < MAX_PROBES; i++)
+        if (first == 0 || (c->probes[i].x > drawn[0] - 40 && c->probes[i].x < drawn[2] + 40 && c->probes[i].y > drawn[1] - 40 && c->probes[i].y < drawn[3] + 40))
+            reach(box, at[i].room_x, at[i].volt_y, at[i].room_x + at[i].room_w, at[i].volt_y + CANVAS_TEXT_PX);
+    return box[2] >= box[0];
+}
+
+float circuit_fit_zoom(const float box[4], float w, float h) {
+    float z = fminf(w / (box[2] - box[0] + 2 * FIT_MARGIN), h / (box[3] - box[1] + 2 * FIT_MARGIN));
+    return z < MIN_ZOOM ? MIN_ZOOM : z > FIT_MOST ? FIT_MOST : z;
 }
 
 bool render_component_value_label(const Component *comp, char *out, size_t outn,
@@ -421,13 +929,11 @@ bool render_component_value_label(const Component *comp, char *out, size_t outn,
         case COMP_SOURCE_3PH:
             snprintf(buf, sizeof buf, "%.4gkV 3ph", comp->props.source_3ph.v_peak / 1.41421356 * 1.7320508 / 1e3);
             break;
-        case COMP_AC_VOLTAGE: {
+        case COMP_AC_VOLTAGE:
             /* "170V 60Hz", not "170.0 Vpk 60Hz": three-phase templates put these sources 100 px
                apart and the long form ran one label into the next. */
-            char v[24]; compact_eng(comp->props.ac_voltage.amplitude, "V", v, sizeof v);
-            snprintf(buf, sizeof buf, "%s %.4gHz", v, comp->props.ac_voltage.frequency);
+            size_and_rate(comp->props.ac_voltage.amplitude, "V", comp->props.ac_voltage.frequency, buf, sizeof buf);
             break;
-        }
         case COMP_ZENER: snprintf(buf, sizeof buf, "%.3gV", comp->props.zener.vz); break;
         /* The four that appear over and over, in the notation a schematic uses */
         case COMP_RESISTOR:  compact_eng(comp->props.resistor.resistance, "", buf, sizeof buf); break;
@@ -435,12 +941,29 @@ bool render_component_value_label(const Component *comp, char *out, size_t outn,
         case COMP_INDUCTOR:  compact_eng(comp->props.inductor.inductance, "H", buf, sizeof buf); break;
         case COMP_DC_VOLTAGE: compact_eng(comp->props.dc_voltage.voltage, "V", buf, sizeof buf); break;
         case COMP_DC_CURRENT: compact_eng(comp->props.dc_current.current, "A", buf, sizeof buf); break;
+        case COMP_CAPACITOR_ELEC: compact_eng(comp->props.capacitor_elec.capacitance, "F", buf, sizeof buf); break;
+        case COMP_POTENTIOMETER: compact_eng(comp->props.potentiometer.resistance, "", buf, sizeof buf); break;
+        case COMP_THERMISTOR: compact_eng(comp->props.thermistor.r_25, "", buf, sizeof buf); break;
+        case COMP_FUSE: compact_eng(comp->props.fuse.rating, "A", buf, sizeof buf); break;
+        case COMP_BATTERY: compact_eng(comp->props.battery.nominal_voltage, "V", buf, sizeof buf); break;
+        case COMP_TOROID: compact_eng(toroid_capacitance(comp), "F", buf, sizeof buf); break;
+        case COMP_SPARK_GAP: compact_eng(spark_gap_breakdown(comp), "V", buf, sizeof buf); break;
+        case COMP_PULSE_SOURCE: compact_eng(comp->props.pulse_source.v_high, "V", buf, sizeof buf); break;
+        case COMP_PULSE_CURRENT: compact_eng(comp->props.pulse_source.v_high, "A", buf, sizeof buf); break;
+        case COMP_NOISE_SOURCE: compact_eng(comp->props.noise_source.amplitude, "V", buf, sizeof buf); break;
+        case COMP_AC_CURRENT: size_and_rate(comp->props.ac_current.amplitude, "A", comp->props.ac_current.frequency, buf, sizeof buf); break;
+        case COMP_CLOCK: size_and_rate(comp->props.clock.v_high, "V", comp->props.clock.frequency, buf, sizeof buf); break;
+        case COMP_PWM_SOURCE: size_and_rate(comp->props.pwm_source.amplitude, "V", comp->props.pwm_source.frequency, buf, sizeof buf); break;
+        case COMP_SQUARE_WAVE: size_and_rate(comp->props.square_wave.amplitude, "V", comp->props.square_wave.frequency, buf, sizeof buf); break;
+        case COMP_TRIANGLE_WAVE: size_and_rate(comp->props.triangle_wave.amplitude, "V", comp->props.triangle_wave.frequency, buf, sizeof buf); break;
+        case COMP_SAWTOOTH_WAVE: size_and_rate(comp->props.sawtooth_wave.amplitude, "V", comp->props.sawtooth_wave.frequency, buf, sizeof buf); break;
         default:
             component_get_value_string(comp, buf, sizeof buf);
             break;
     }
     if (comp->type == COMP_RESISTOR && comp->props.resistor.high_power && comp->props.resistor.power_dissipated > 0) {
-        char pw[24]; format_engineering(comp->props.resistor.power_dissipated, "W", pw, sizeof pw);
+        double watts = comp->props.resistor.power_dissipated;
+        char pw[24]; compact_eng(watts < 1e-12 ? 0 : watts, "W", pw, sizeof pw);
         size_t n = strlen(buf); snprintf(buf + n, sizeof buf - n, "  %s", pw);   // show the real dissipation instead of a warning
     }
     /* A named device shows its part number - that is what a schematic is labelled with. The
@@ -449,8 +972,8 @@ bool render_component_value_label(const Component *comp, char *out, size_t outn,
     if (comp->part[0] && comp->type != COMP_NMOS && comp->type != COMP_PMOS &&
         comp->type != COMP_NPN_BJT && comp->type != COMP_PNP_BJT) {
         char merged[96];
-        if (buf[0]) snprintf(merged, sizeof merged, "%s  %s", comp->part, buf);
-        else        snprintf(merged, sizeof merged, "%s", comp->part);
+        if (buf[0] && !strstr(comp->part, buf)) snprintf(merged, sizeof merged, "%s  %s", comp->part, buf);
+        else snprintf(merged, sizeof merged, "%s", comp->part);     /* "LiPo 2S 7.4V" says it already */
         snprintf(buf, sizeof buf, "%s", merged);
     }
     if (!buf[0]) return false;
@@ -475,7 +998,8 @@ bool render_component_value_label(const Component *comp, char *out, size_t outn,
             case COMP_SQUARE_WAVE: case COMP_TRIANGLE_WAVE: case COMP_SAWTOOTH_WAVE:
             case COMP_PULSE_CURRENT: case COMP_PULSE_SOURCE: case COMP_CLOCK: case COMP_NOISE_SOURCE:
             case COMP_ARB_SOURCE: case COMP_SOURCE_3PH: case COMP_EXPR_SOURCE: case COMP_EXPR_CURRENT:
-                lx = comp->x - ew / 2 - 4 - (float)CANVAS_TEXT_PX * (float)strlen(buf);
+            case COMP_AC_CURRENT: case COMP_PWM_SOURCE: case COMP_BATTERY:
+                lx = comp->x - ew / 2 - 4 - (float)CANVAS_TEXT_STEP * (float)strlen(buf);
                 break;
             default: break;
         }
@@ -486,8 +1010,8 @@ bool render_component_value_label(const Component *comp, char *out, size_t outn,
     /* A transmission line's label carries its length and its impedance, which is wider than the
        gap to the next part in a substation bay - it landed on the breaker's own CLOSED. Above
        the symbol there is nothing to compete with, and a line's rating reads naturally there. */
-    if (comp->type == COMP_TLINE && rot != 90 && rot != 270)
-        ly = comp->y - h / 2 - CANVAS_TEXT_PX - 3;
+    if (comp->type == COMP_TLINE && rot != 90 && rot != 270)        /* upside down, its capacitors are on top */
+        ly = comp->y - (rot == 180 && comp->props.tline.model >= 2 ? 33 : h / 2) - CANVAS_TEXT_PX - 3;
     /* Keep the state opposite the switch control pin and its probe. */
     if (comp->type == COMP_ANALOG_SWITCH && rot == 0)
         ly = comp->y - h / 2 - CANVAS_TEXT_PX - 3;

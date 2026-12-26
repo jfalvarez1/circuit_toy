@@ -1,197 +1,170 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-603 -221 1136 620" width="2272" height="1240">
-<rect x="-603" y="-221" width="1136" height="620" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-593 -207 728 803" width="1456" height="1606">
+<rect x="-593" y="-207" width="728" height="803" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
-<path d="M-500.000 -60.000 L-500.000 -40.000" stroke="#00d9ff" opacity="1"/>
-<path d="M-500.000 -140.000 L-360.000 -140.000" stroke="#00d9ff" opacity="1"/>
-<path d="M-360.000 -140.000 L-360.000 -120.000" stroke="#00d9ff" opacity="1"/>
-<path d="M-360.000 -40.000 L-360.000 0.000" stroke="#00d9ff" opacity="1"/>
-<path d="M-360.000 80.000 L-360.000 140.000" stroke="#00d9ff" opacity="1"/>
-<path d="M-140.000 -60.000 L-140.000 -40.000" stroke="#00d9ff" opacity="1"/>
-<path d="M-140.000 -140.000 L0.000 -140.000" stroke="#00d9ff" opacity="1"/>
-<path d="M0.000 -140.000 L0.000 -120.000" stroke="#00d9ff" opacity="1"/>
-<path d="M0.000 -40.000 L0.000 0.000" stroke="#00d9ff" opacity="1"/>
-<path d="M0.000 80.000 L0.000 140.000" stroke="#00d9ff" opacity="1"/>
-<path d="M220.000 -60.000 L220.000 -40.000" stroke="#00d9ff" opacity="1"/>
-<path d="M220.000 -140.000 L360.000 -140.000" stroke="#00d9ff" opacity="1"/>
-<path d="M360.000 -140.000 L360.000 -120.000" stroke="#00d9ff" opacity="1"/>
-<path d="M360.000 -40.000 L360.000 0.000" stroke="#00d9ff" opacity="1"/>
-<path d="M360.000 80.000 L360.000 140.000" stroke="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-60.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-360.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-360.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-360.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-360.000" cy="0.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-360.000" cy="80.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-360.000" cy="140.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-140.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-140.000" cy="-60.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-140.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="0.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="0.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="0.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="0.000" cy="0.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="0.000" cy="80.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="0.000" cy="140.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="220.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="220.000" cy="-60.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="220.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="360.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="360.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="360.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="360.000" cy="0.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="360.000" cy="80.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="360.000" cy="140.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-100.000" r="18.000" stroke="#ffffff" opacity="1"/>
-<path d="M-500.000 -118.000 L-500.000 -140.000" stroke="#ffffff" opacity="1"/>
-<path d="M-500.000 -82.000 L-500.000 -60.000" stroke="#ffffff" opacity="1"/>
-<path d="M-505.000 -108.000 L-495.000 -108.000" stroke="#ffffff" opacity="1"/>
-<path d="M-500.000 -113.000 L-500.000 -103.000" stroke="#ffffff" opacity="1"/>
-<path d="M-505.000 -92.000 L-495.000 -92.000" stroke="#ffffff" opacity="1"/>
-<circle cx="-500.000" cy="-140.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-60.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-579" y="-94.77" fill="#a0b4c8" font-size="15.18" textLength="55" lengthAdjust="spacingAndGlyphs" font-weight="500">14.4V</text>
-<path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#ffffff" opacity="1"/>
-<path d="M-515.000 -20.000 L-485.000 -20.000" stroke="#ffffff" opacity="1"/>
-<path d="M-510.000 -14.000 L-490.000 -14.000" stroke="#ffffff" opacity="1"/>
-<path d="M-505.000 -8.000 L-495.000 -8.000" stroke="#ffffff" opacity="1"/>
-<circle cx="-500.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<path d="M-360.000 -120.000 L-360.000 -108.000" stroke="#ffffff" opacity="1"/>
-<path d="M-360.000 -108.000 L-352.000 -101.000" stroke="#ffffff" opacity="1"/>
-<path d="M-352.000 -101.000 L-368.000 -87.000" stroke="#ffffff" opacity="1"/>
-<path d="M-368.000 -87.000 L-352.000 -73.000" stroke="#ffffff" opacity="1"/>
-<path d="M-352.000 -73.000 L-368.000 -59.000" stroke="#ffffff" opacity="1"/>
-<path d="M-368.000 -59.000 L-360.000 -52.000" stroke="#ffffff" opacity="1"/>
-<path d="M-360.000 -52.000 L-360.000 -40.000" stroke="#ffffff" opacity="1"/>
-<circle cx="-360.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-360.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-346" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="11" lengthAdjust="spacingAndGlyphs" font-weight="500">1</text>
-<path d="M-360.000 0.000 L-360.000 22.000" stroke="#ffffff" opacity="1"/>
-<path d="M-360.000 58.000 L-360.000 80.000" stroke="#ffffff" opacity="1"/>
-<path d="M-374.000 22.000 L-346.000 22.000" stroke="#ffffff" opacity="1"/>
-<path d="M-367.000 30.000 L-353.000 30.000" stroke="#ffffff" opacity="1"/>
-<path d="M-374.000 42.000 L-346.000 42.000" stroke="#ffffff" opacity="1"/>
-<path d="M-367.000 50.000 L-353.000 50.000" stroke="#ffffff" opacity="1"/>
-<path d="M-360.000 30.000 L-360.000 42.000" stroke="#ffffff" opacity="1"/>
-<path d="M-346.000 16.000 L-340.000 16.000" stroke="#ffffff" opacity="1"/>
-<path d="M-343.000 13.000 L-343.000 19.000" stroke="#ffffff" opacity="1"/>
+<path d="M-500.000 -20.000 L-500.000 0.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-500.000 -100.000 L-360.000 -100.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-360.000 -100.000 L-360.000 -80.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-360.000 0.000 L-360.000 40.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-360.000 120.000 L-360.000 160.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-180.000 -60.000 L-180.000 -40.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-180.000 -140.000 L-40.000 -140.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-40.000 -140.000 L-40.000 -120.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-40.000 -40.000 L-40.000 0.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-40.000 80.000 L-40.000 120.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-500.000 360.000 L-500.000 380.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-500.000 280.000 L-360.000 280.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-360.000 280.000 L-360.000 300.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-360.000 380.000 L-360.000 420.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-360.000 500.000 L-360.000 540.000" stroke="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="-60.000" r="18.000" stroke="#ffffff" opacity="1"/>
+<path d="M-500.000 -78.000 L-500.000 -100.000" stroke="#ffffff" opacity="1"/>
+<path d="M-500.000 -42.000 L-500.000 -20.000" stroke="#ffffff" opacity="1"/>
+<path d="M-505.000 -68.000 L-495.000 -68.000" stroke="#ffffff" opacity="1"/>
+<path d="M-500.000 -73.000 L-500.000 -63.000" stroke="#ffffff" opacity="1"/>
+<path d="M-505.000 -52.000 L-495.000 -52.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-500.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="-20.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-569" y="-54.77" fill="#a0b4c8" font-size="15.18" textLength="45.0" lengthAdjust="spacingAndGlyphs" font-weight="500">14.4V</text>
+<path d="M-500.000 0.000 L-500.000 20.000" stroke="#ffffff" opacity="1"/>
+<path d="M-515.000 20.000 L-485.000 20.000" stroke="#ffffff" opacity="1"/>
+<path d="M-510.000 26.000 L-490.000 26.000" stroke="#ffffff" opacity="1"/>
+<path d="M-505.000 32.000 L-495.000 32.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-500.000" cy="0.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<path d="M-360.000 -80.000 L-360.000 -68.000" stroke="#ffffff" opacity="1"/>
+<path d="M-360.000 -68.000 L-352.000 -61.000" stroke="#ffffff" opacity="1"/>
+<path d="M-352.000 -61.000 L-368.000 -47.000" stroke="#ffffff" opacity="1"/>
+<path d="M-368.000 -47.000 L-352.000 -33.000" stroke="#ffffff" opacity="1"/>
+<path d="M-352.000 -33.000 L-368.000 -19.000" stroke="#ffffff" opacity="1"/>
+<path d="M-368.000 -19.000 L-360.000 -12.000" stroke="#ffffff" opacity="1"/>
+<path d="M-360.000 -12.000 L-360.000 0.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-360.000" cy="-80.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-360.000" cy="0.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-360.000" cy="80.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-336" y="45.23" fill="#a0b4c8" font-size="15.18" textLength="121" lengthAdjust="spacingAndGlyphs" font-weight="500">SLA 12V 7Ah</text>
-<path d="M-360.000 140.000 L-360.000 160.000" stroke="#ffffff" opacity="1"/>
-<path d="M-375.000 160.000 L-345.000 160.000" stroke="#ffffff" opacity="1"/>
-<path d="M-370.000 166.000 L-350.000 166.000" stroke="#ffffff" opacity="1"/>
-<path d="M-365.000 172.000 L-355.000 172.000" stroke="#ffffff" opacity="1"/>
-<circle cx="-360.000" cy="140.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-510" y="-169.77" fill="#ffffff" font-size="15.18" textLength="165" lengthAdjust="spacingAndGlyphs" font-weight="500">BULK: flat pack</text>
-<circle cx="-140.000" cy="-100.000" r="18.000" stroke="#ffffff" opacity="1"/>
-<path d="M-140.000 -118.000 L-140.000 -140.000" stroke="#ffffff" opacity="1"/>
-<path d="M-140.000 -82.000 L-140.000 -60.000" stroke="#ffffff" opacity="1"/>
-<path d="M-145.000 -108.000 L-135.000 -108.000" stroke="#ffffff" opacity="1"/>
-<path d="M-140.000 -113.000 L-140.000 -103.000" stroke="#ffffff" opacity="1"/>
-<path d="M-145.000 -92.000 L-135.000 -92.000" stroke="#ffffff" opacity="1"/>
-<circle cx="-140.000" cy="-140.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-140.000" cy="-60.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-219" y="-94.77" fill="#a0b4c8" font-size="15.18" textLength="55" lengthAdjust="spacingAndGlyphs" font-weight="500">14.4V</text>
-<path d="M-140.000 -40.000 L-140.000 -20.000" stroke="#ffffff" opacity="1"/>
-<path d="M-155.000 -20.000 L-125.000 -20.000" stroke="#ffffff" opacity="1"/>
-<path d="M-150.000 -14.000 L-130.000 -14.000" stroke="#ffffff" opacity="1"/>
-<path d="M-145.000 -8.000 L-135.000 -8.000" stroke="#ffffff" opacity="1"/>
-<circle cx="-140.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<path d="M0.000 -120.000 L0.000 -108.000" stroke="#ffffff" opacity="1"/>
-<path d="M0.000 -108.000 L8.000 -101.000" stroke="#ffffff" opacity="1"/>
-<path d="M8.000 -101.000 L-8.000 -87.000" stroke="#ffffff" opacity="1"/>
-<path d="M-8.000 -87.000 L8.000 -73.000" stroke="#ffffff" opacity="1"/>
-<path d="M8.000 -73.000 L-8.000 -59.000" stroke="#ffffff" opacity="1"/>
-<path d="M-8.000 -59.000 L0.000 -52.000" stroke="#ffffff" opacity="1"/>
-<path d="M0.000 -52.000 L0.000 -40.000" stroke="#ffffff" opacity="1"/>
-<circle cx="0.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<circle cx="0.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="14" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="11" lengthAdjust="spacingAndGlyphs" font-weight="500">1</text>
-<path d="M0.000 0.000 L0.000 22.000" stroke="#ffffff" opacity="1"/>
-<path d="M0.000 58.000 L0.000 80.000" stroke="#ffffff" opacity="1"/>
-<path d="M-14.000 22.000 L14.000 22.000" stroke="#ffffff" opacity="1"/>
-<path d="M-7.000 30.000 L7.000 30.000" stroke="#ffffff" opacity="1"/>
-<path d="M-14.000 42.000 L14.000 42.000" stroke="#ffffff" opacity="1"/>
-<path d="M-7.000 50.000 L7.000 50.000" stroke="#ffffff" opacity="1"/>
-<path d="M0.000 30.000 L0.000 42.000" stroke="#ffffff" opacity="1"/>
-<path d="M14.000 16.000 L20.000 16.000" stroke="#ffffff" opacity="1"/>
-<path d="M17.000 13.000 L17.000 19.000" stroke="#ffffff" opacity="1"/>
-<circle cx="0.000" cy="0.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<circle cx="0.000" cy="80.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="24" y="45.23" fill="#a0b4c8" font-size="15.18" textLength="121" lengthAdjust="spacingAndGlyphs" font-weight="500">SLA 12V 7Ah</text>
-<path d="M0.000 140.000 L0.000 160.000" stroke="#ffffff" opacity="1"/>
-<path d="M-15.000 160.000 L15.000 160.000" stroke="#ffffff" opacity="1"/>
-<path d="M-10.000 166.000 L10.000 166.000" stroke="#ffffff" opacity="1"/>
-<path d="M-5.000 172.000 L5.000 172.000" stroke="#ffffff" opacity="1"/>
-<circle cx="0.000" cy="140.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-150" y="-169.77" fill="#ffffff" font-size="15.18" textLength="198" lengthAdjust="spacingAndGlyphs" font-weight="500">ABSORPTION: 14.4 V</text>
-<circle cx="220.000" cy="-100.000" r="18.000" stroke="#ffffff" opacity="1"/>
-<path d="M220.000 -118.000 L220.000 -140.000" stroke="#ffffff" opacity="1"/>
-<path d="M220.000 -82.000 L220.000 -60.000" stroke="#ffffff" opacity="1"/>
-<path d="M215.000 -108.000 L225.000 -108.000" stroke="#ffffff" opacity="1"/>
-<path d="M220.000 -113.000 L220.000 -103.000" stroke="#ffffff" opacity="1"/>
-<path d="M215.000 -92.000 L225.000 -92.000" stroke="#ffffff" opacity="1"/>
-<circle cx="220.000" cy="-140.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<circle cx="220.000" cy="-60.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="141" y="-94.77" fill="#a0b4c8" font-size="15.18" textLength="55" lengthAdjust="spacingAndGlyphs" font-weight="500">13.5V</text>
-<path d="M220.000 -40.000 L220.000 -20.000" stroke="#ffffff" opacity="1"/>
-<path d="M205.000 -20.000 L235.000 -20.000" stroke="#ffffff" opacity="1"/>
-<path d="M210.000 -14.000 L230.000 -14.000" stroke="#ffffff" opacity="1"/>
-<path d="M215.000 -8.000 L225.000 -8.000" stroke="#ffffff" opacity="1"/>
-<circle cx="220.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<path d="M360.000 -120.000 L360.000 -108.000" stroke="#ffffff" opacity="1"/>
-<path d="M360.000 -108.000 L368.000 -101.000" stroke="#ffffff" opacity="1"/>
-<path d="M368.000 -101.000 L352.000 -87.000" stroke="#ffffff" opacity="1"/>
-<path d="M352.000 -87.000 L368.000 -73.000" stroke="#ffffff" opacity="1"/>
-<path d="M368.000 -73.000 L352.000 -59.000" stroke="#ffffff" opacity="1"/>
-<path d="M352.000 -59.000 L360.000 -52.000" stroke="#ffffff" opacity="1"/>
-<path d="M360.000 -52.000 L360.000 -40.000" stroke="#ffffff" opacity="1"/>
-<circle cx="360.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<circle cx="360.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="374" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="11" lengthAdjust="spacingAndGlyphs" font-weight="500">1</text>
-<path d="M360.000 0.000 L360.000 22.000" stroke="#ffffff" opacity="1"/>
-<path d="M360.000 58.000 L360.000 80.000" stroke="#ffffff" opacity="1"/>
-<path d="M346.000 22.000 L374.000 22.000" stroke="#ffffff" opacity="1"/>
-<path d="M353.000 30.000 L367.000 30.000" stroke="#ffffff" opacity="1"/>
-<path d="M346.000 42.000 L374.000 42.000" stroke="#ffffff" opacity="1"/>
-<path d="M353.000 50.000 L367.000 50.000" stroke="#ffffff" opacity="1"/>
-<path d="M360.000 30.000 L360.000 42.000" stroke="#ffffff" opacity="1"/>
-<path d="M374.000 16.000 L380.000 16.000" stroke="#ffffff" opacity="1"/>
-<path d="M377.000 13.000 L377.000 19.000" stroke="#ffffff" opacity="1"/>
-<circle cx="360.000" cy="0.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<circle cx="360.000" cy="80.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="384" y="45.23" fill="#a0b4c8" font-size="15.18" textLength="121" lengthAdjust="spacingAndGlyphs" font-weight="500">SLA 12V 7Ah</text>
-<path d="M360.000 140.000 L360.000 160.000" stroke="#ffffff" opacity="1"/>
-<path d="M345.000 160.000 L375.000 160.000" stroke="#ffffff" opacity="1"/>
-<path d="M350.000 166.000 L370.000 166.000" stroke="#ffffff" opacity="1"/>
-<path d="M355.000 172.000 L365.000 172.000" stroke="#ffffff" opacity="1"/>
-<circle cx="360.000" cy="140.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="210" y="-169.77" fill="#ffffff" font-size="15.18" textLength="143" lengthAdjust="spacingAndGlyphs" font-weight="500">FLOAT: 13.5 V</text>
-<text x="-550" y="250.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">LEAD-ACID, THREE STAGES: one rail at three setpoints, each against a</text>
-<text x="-550" y="267.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">pack where that stage finds it. BULK is current limited into a flat</text>
-<text x="-550" y="284.23" fill="#ffffff" font-size="15.18" textLength="704" lengthAdjust="spacingAndGlyphs" font-weight="500">pack and does most of the work. ABSORPTION holds 2.40 V a cell -</text>
-<text x="-550" y="301.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">14.4 V here - while the current tapers off. FLOAT drops to 2.25 V a</text>
-<text x="-550" y="318.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">cell, 13.5 V, and holds there for ever without cooking the plates. A</text>
-<text x="-550" y="335.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">real charger is ONE rail moving between these on current and voltage</text>
-<text x="-550" y="352.23" fill="#ffffff" font-size="15.18" textLength="704" lengthAdjust="spacingAndGlyphs" font-weight="500">thresholds. It is shown as three because a stage controller is a</text>
-<text x="-550" y="369.23" fill="#ffffff" font-size="15.18" textLength="473" lengthAdjust="spacingAndGlyphs" font-weight="500">latch, and this shows what each stage does.</text>
-<circle cx="-500.000" cy="-140.000" r="2.500" fill="#ffffff" opacity="1"/>
-<path d="M-500.000 -140.000 L-525.000 -175.000" stroke="#ffffff" opacity="1"/>
-<circle cx="-525.000" cy="-175.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-543" y="-183.77" fill="#ffff00" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
-<circle cx="-360.000" cy="-40.000" r="2.500" fill="#ffffff" opacity="1"/>
-<path d="M-360.000 -40.000 L-385.000 -75.000" stroke="#ffffff" opacity="1"/>
-<circle cx="-385.000" cy="-75.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-403" y="-83.77" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
-<circle cx="0.000" cy="-40.000" r="2.500" fill="#ffffff" opacity="1"/>
-<path d="M0.000 -40.000 L-25.000 -75.000" stroke="#ffffff" opacity="1"/>
-<circle cx="-25.000" cy="-75.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-43" y="-83.77" fill="#ff00ff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">ABS</text>
-<circle cx="360.000" cy="-40.000" r="2.500" fill="#ffffff" opacity="1"/>
-<path d="M360.000 -40.000 L335.000 -75.000" stroke="#ffffff" opacity="1"/>
-<circle cx="335.000" cy="-75.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="317" y="-83.77" fill="#00ff00" font-size="15.18" textLength="55" lengthAdjust="spacingAndGlyphs" font-weight="500">FLOAT</text>
+<text x="-346" y="-34.77" fill="#a0b4c8" font-size="15.18" textLength="9.0" lengthAdjust="spacingAndGlyphs" font-weight="500">1</text>
+<path d="M-360.000 40.000 L-360.000 62.000" stroke="#ffffff" opacity="1"/>
+<path d="M-360.000 98.000 L-360.000 120.000" stroke="#ffffff" opacity="1"/>
+<path d="M-374.000 62.000 L-346.000 62.000" stroke="#ffffff" opacity="1"/>
+<path d="M-367.000 70.000 L-353.000 70.000" stroke="#ffffff" opacity="1"/>
+<path d="M-374.000 82.000 L-346.000 82.000" stroke="#ffffff" opacity="1"/>
+<path d="M-367.000 90.000 L-353.000 90.000" stroke="#ffffff" opacity="1"/>
+<path d="M-360.000 70.000 L-360.000 82.000" stroke="#ffffff" opacity="1"/>
+<path d="M-346.000 56.000 L-340.000 56.000" stroke="#ffffff" opacity="1"/>
+<path d="M-343.000 53.000 L-343.000 59.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-360.000" cy="40.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-360.000" cy="120.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-483" y="85.23" fill="#a0b4c8" font-size="15.18" textLength="99.0" lengthAdjust="spacingAndGlyphs" font-weight="500">SLA 12V 7Ah</text>
+<path d="M-360.000 160.000 L-360.000 180.000" stroke="#ffffff" opacity="1"/>
+<path d="M-375.000 180.000 L-345.000 180.000" stroke="#ffffff" opacity="1"/>
+<path d="M-370.000 186.000 L-350.000 186.000" stroke="#ffffff" opacity="1"/>
+<path d="M-365.000 192.000 L-355.000 192.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-360.000" cy="160.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-510" y="-129.77" fill="#ffffff" font-size="15.18" textLength="135.0" lengthAdjust="spacingAndGlyphs" font-weight="500">BULK: flat pack</text>
+<circle cx="-180.000" cy="-100.000" r="18.000" stroke="#ffffff" opacity="1"/>
+<path d="M-180.000 -118.000 L-180.000 -140.000" stroke="#ffffff" opacity="1"/>
+<path d="M-180.000 -82.000 L-180.000 -60.000" stroke="#ffffff" opacity="1"/>
+<path d="M-185.000 -108.000 L-175.000 -108.000" stroke="#ffffff" opacity="1"/>
+<path d="M-180.000 -113.000 L-180.000 -103.000" stroke="#ffffff" opacity="1"/>
+<path d="M-185.000 -92.000 L-175.000 -92.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-180.000" cy="-140.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-180.000" cy="-60.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-249" y="-94.77" fill="#a0b4c8" font-size="15.18" textLength="45.0" lengthAdjust="spacingAndGlyphs" font-weight="500">14.4V</text>
+<path d="M-180.000 -40.000 L-180.000 -20.000" stroke="#ffffff" opacity="1"/>
+<path d="M-195.000 -20.000 L-165.000 -20.000" stroke="#ffffff" opacity="1"/>
+<path d="M-190.000 -14.000 L-170.000 -14.000" stroke="#ffffff" opacity="1"/>
+<path d="M-185.000 -8.000 L-175.000 -8.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-180.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<path d="M-40.000 -120.000 L-40.000 -108.000" stroke="#ffffff" opacity="1"/>
+<path d="M-40.000 -108.000 L-32.000 -101.000" stroke="#ffffff" opacity="1"/>
+<path d="M-32.000 -101.000 L-48.000 -87.000" stroke="#ffffff" opacity="1"/>
+<path d="M-48.000 -87.000 L-32.000 -73.000" stroke="#ffffff" opacity="1"/>
+<path d="M-32.000 -73.000 L-48.000 -59.000" stroke="#ffffff" opacity="1"/>
+<path d="M-48.000 -59.000 L-40.000 -52.000" stroke="#ffffff" opacity="1"/>
+<path d="M-40.000 -52.000 L-40.000 -40.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-40.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-40.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-26" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="9.0" lengthAdjust="spacingAndGlyphs" font-weight="500">1</text>
+<path d="M-40.000 0.000 L-40.000 22.000" stroke="#ffffff" opacity="1"/>
+<path d="M-40.000 58.000 L-40.000 80.000" stroke="#ffffff" opacity="1"/>
+<path d="M-54.000 22.000 L-26.000 22.000" stroke="#ffffff" opacity="1"/>
+<path d="M-47.000 30.000 L-33.000 30.000" stroke="#ffffff" opacity="1"/>
+<path d="M-54.000 42.000 L-26.000 42.000" stroke="#ffffff" opacity="1"/>
+<path d="M-47.000 50.000 L-33.000 50.000" stroke="#ffffff" opacity="1"/>
+<path d="M-40.000 30.000 L-40.000 42.000" stroke="#ffffff" opacity="1"/>
+<path d="M-26.000 16.000 L-20.000 16.000" stroke="#ffffff" opacity="1"/>
+<path d="M-23.000 13.000 L-23.000 19.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-40.000" cy="0.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-40.000" cy="80.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-163" y="45.23" fill="#a0b4c8" font-size="15.18" textLength="99.0" lengthAdjust="spacingAndGlyphs" font-weight="500">SLA 12V 7Ah</text>
+<path d="M-40.000 120.000 L-40.000 140.000" stroke="#ffffff" opacity="1"/>
+<path d="M-55.000 140.000 L-25.000 140.000" stroke="#ffffff" opacity="1"/>
+<path d="M-50.000 146.000 L-30.000 146.000" stroke="#ffffff" opacity="1"/>
+<path d="M-45.000 152.000 L-35.000 152.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-40.000" cy="120.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-190" y="-169.77" fill="#ffffff" font-size="15.18" textLength="162.0" lengthAdjust="spacingAndGlyphs" font-weight="500">ABSORPTION: 14.4 V</text>
+<circle cx="-500.000" cy="320.000" r="18.000" stroke="#ffffff" opacity="1"/>
+<path d="M-500.000 302.000 L-500.000 280.000" stroke="#ffffff" opacity="1"/>
+<path d="M-500.000 338.000 L-500.000 360.000" stroke="#ffffff" opacity="1"/>
+<path d="M-505.000 312.000 L-495.000 312.000" stroke="#ffffff" opacity="1"/>
+<path d="M-500.000 307.000 L-500.000 317.000" stroke="#ffffff" opacity="1"/>
+<path d="M-505.000 328.000 L-495.000 328.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-500.000" cy="280.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="360.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-569" y="325.23" fill="#a0b4c8" font-size="15.18" textLength="45.0" lengthAdjust="spacingAndGlyphs" font-weight="500">13.5V</text>
+<path d="M-500.000 380.000 L-500.000 400.000" stroke="#ffffff" opacity="1"/>
+<path d="M-515.000 400.000 L-485.000 400.000" stroke="#ffffff" opacity="1"/>
+<path d="M-510.000 406.000 L-490.000 406.000" stroke="#ffffff" opacity="1"/>
+<path d="M-505.000 412.000 L-495.000 412.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-500.000" cy="380.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<path d="M-360.000 300.000 L-360.000 312.000" stroke="#ffffff" opacity="1"/>
+<path d="M-360.000 312.000 L-352.000 319.000" stroke="#ffffff" opacity="1"/>
+<path d="M-352.000 319.000 L-368.000 333.000" stroke="#ffffff" opacity="1"/>
+<path d="M-368.000 333.000 L-352.000 347.000" stroke="#ffffff" opacity="1"/>
+<path d="M-352.000 347.000 L-368.000 361.000" stroke="#ffffff" opacity="1"/>
+<path d="M-368.000 361.000 L-360.000 368.000" stroke="#ffffff" opacity="1"/>
+<path d="M-360.000 368.000 L-360.000 380.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-360.000" cy="300.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-360.000" cy="380.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-346" y="345.23" fill="#a0b4c8" font-size="15.18" textLength="9.0" lengthAdjust="spacingAndGlyphs" font-weight="500">1</text>
+<path d="M-360.000 420.000 L-360.000 442.000" stroke="#ffffff" opacity="1"/>
+<path d="M-360.000 478.000 L-360.000 500.000" stroke="#ffffff" opacity="1"/>
+<path d="M-374.000 442.000 L-346.000 442.000" stroke="#ffffff" opacity="1"/>
+<path d="M-367.000 450.000 L-353.000 450.000" stroke="#ffffff" opacity="1"/>
+<path d="M-374.000 462.000 L-346.000 462.000" stroke="#ffffff" opacity="1"/>
+<path d="M-367.000 470.000 L-353.000 470.000" stroke="#ffffff" opacity="1"/>
+<path d="M-360.000 450.000 L-360.000 462.000" stroke="#ffffff" opacity="1"/>
+<path d="M-346.000 436.000 L-340.000 436.000" stroke="#ffffff" opacity="1"/>
+<path d="M-343.000 433.000 L-343.000 439.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-360.000" cy="420.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-360.000" cy="500.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-483" y="465.23" fill="#a0b4c8" font-size="15.18" textLength="99.0" lengthAdjust="spacingAndGlyphs" font-weight="500">SLA 12V 7Ah</text>
+<path d="M-360.000 540.000 L-360.000 560.000" stroke="#ffffff" opacity="1"/>
+<path d="M-375.000 560.000 L-345.000 560.000" stroke="#ffffff" opacity="1"/>
+<path d="M-370.000 566.000 L-350.000 566.000" stroke="#ffffff" opacity="1"/>
+<path d="M-365.000 572.000 L-355.000 572.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-360.000" cy="540.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-510" y="250.23" fill="#ffffff" font-size="15.18" textLength="117.0" lengthAdjust="spacingAndGlyphs" font-weight="500">FLOAT: 13.5 V</text>
+<text x="-289" y="210.23" fill="#ffffff" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Charging lead-acid in three stages</text>
+<text x="-289" y="233.23" fill="#ffd166" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">14.4 V to fill, then 13.5 V to hold</text>
+<text x="-289" y="256.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Bulk pushes a limited current into the empty</text>
+<text x="-289" y="271.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">battery. Absorption holds a higher voltage</text>
+<text x="-289" y="286.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">while the current fades. Float lowers it, so</text>
+<text x="-289" y="301.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the battery can stay connected without harm.</text>
+<text x="-289" y="324.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: a real charger moves one battery</text>
+<text x="-289" y="339.23" fill="#d0d7e2" font-size="15.18" textLength="387.0" lengthAdjust="spacingAndGlyphs" font-weight="500">through these three. Here each has its own.</text>
+<circle cx="-500.000" cy="-100.000" r="2.500" fill="#ffffff" opacity="1"/>
+<path d="M-500.000 -100.000 L-525.000 -135.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-525.000" cy="-135.000" r="4.000" stroke="#ffffff" opacity="1"/>
+<text x="-543" y="-143.77" fill="#ffff00" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<circle cx="-360.000" cy="0.000" r="2.500" fill="#ffffff" opacity="1"/>
+<path d="M-360.000 0.000 L-385.000 -35.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-385.000" cy="-35.000" r="4.000" stroke="#ffffff" opacity="1"/>
+<text x="-403" y="-43.77" fill="#00ffff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<circle cx="-40.000" cy="-40.000" r="2.500" fill="#ffffff" opacity="1"/>
+<path d="M-40.000 -40.000 L-65.000 -75.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-65.000" cy="-75.000" r="4.000" stroke="#ffffff" opacity="1"/>
+<text x="-83" y="-83.77" fill="#ff00ff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">ABS</text>
+<circle cx="-360.000" cy="380.000" r="2.500" fill="#ffffff" opacity="1"/>
+<path d="M-360.000 380.000 L-385.000 345.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-385.000" cy="345.000" r="4.000" stroke="#ffffff" opacity="1"/>
+<text x="-431" y="360.23" fill="#00ff00" font-size="15.18" textLength="45.0" lengthAdjust="spacingAndGlyphs" font-weight="500">FLOAT</text>
 </g>
 </svg>

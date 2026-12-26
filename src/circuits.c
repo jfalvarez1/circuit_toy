@@ -204,8 +204,8 @@ static const CircuitTemplateInfo template_info[] = {
     [CIRCUIT_WHEATSTONE] = {"Wheatstone Bridge", "Whst", "Wheatstone bridge measurement circuit", TG_BASICS},
     [CIRCUIT_PEAK_DETECTOR] = {"Peak Detector", "Peak", "Op-amp peak detector circuit", TG_OPAMPS},
     // Signal Processing Circuits
-    [CIRCUIT_CLAMPER] = {"Neg Clamper", "Clmp", "Negative clamper (DC restorer)", TG_POWER_SUPPLY},
-    [CIRCUIT_PHASE_SHIFT_OSC] = {"Phase Shift Osc", "PhOsc", "RC phase shift oscillator (keep noise on)", TG_OSCILLATORS},
+    [CIRCUIT_CLAMPER] = {"Pos Clamper", "Clmp", "Positive clamper (DC restorer)", TG_POWER_SUPPLY},
+    [CIRCUIT_PHASE_SHIFT_OSC] = {"Phase Shift Osc", "PhOsc", "RC phase shift oscillator, 6.5 kHz", TG_OSCILLATORS},
     [CIRCUIT_RC_BANDPASS] = {"RC Band-Pass", "RC BP", "Passive RC high-pass into low-pass", TG_FILTERS},
     [CIRCUIT_LC_LOWPASS] = {"LC Low-Pass", "LC LP", "2nd-order LC low-pass with load", TG_FILTERS},
     [CIRCUIT_ZENER_CLIPPER] = {"Zener Clipper", "ZClip", "Back-to-back zeners limit the swing", TG_POWER_SUPPLY},
@@ -248,7 +248,7 @@ static const CircuitTemplateInfo template_info[] = {
     [CIRCUIT_OPAMP_SAT] = {"Op-Amp Saturation", "Sat", "Gain -10 clips at the rails; the virtual short is lost", TG_OPAMPS},
     [CIRCUIT_SINGLE_TUNED_AMP] = {"Single-Tuned Amplifier", "Tuned", "CE stage with an LC tank load: gain peaks at f0 = 100 kHz", TG_TRANSISTORS},
     [CIRCUIT_COMMON_BASE] = {"Common Base", "CB", "Non-inverting, low input resistance, gain g_m R_C", TG_TRANSISTORS},
-    [CIRCUIT_DARLINGTON] = {"Darlington Follower", "Darl", "beta^2 input resistance: a 100k source still drives 100 ohm", TG_TRANSISTORS},
+    [CIRCUIT_DARLINGTON] = {"Darlington Follower", "Darl", "Input resistance grows by beta^2: a 100k source still drives 100 ohm", TG_TRANSISTORS},
     [CIRCUIT_SR_LATCH] = {"SR Latch (NOR)", "SRlat", "Cross-coupled NOR gates remember S and R pulses", TG_DIGITAL},
     [CIRCUIT_POWER_PLANT] = {"Power Plant (3-phase)", "Plant", "3-phase generator, GSU bank, breakers, 345 kV line, load", TG_POWER_SYSTEMS},
     [CIRCUIT_SUBSTATION] = {"Transmission Substation", "Substn", "345 kV lines, breakers, 345/138 autos, feeders, cap banks", TG_POWER_SYSTEMS},
@@ -270,7 +270,7 @@ static const CircuitTemplateInfo template_info[] = {
     [CIRCUIT_TX_PLANT] = {"13.8 kV Industrial Service", "13k8", "13.8/4.16 kV plant transformer, motor bus, 480 V shop", TG_POWER_SYSTEMS},
     [CIRCUIT_RES_SERVICE] = {"240/120 V Service", "Split", "Centre-tapped pole transformer, unbalanced legs, neutral", TG_BUILDING},
     [CIRCUIT_RES_BRANCH] = {"120 V Branch Circuits", "Branch", "#14 vs #10, 100 ft, 12 A: the NEC 3 % voltage drop", TG_BUILDING},
-    [CIRCUIT_RES_ACSTART] = {"AC Compressor Start", "ACstart", "LRA 104 A on a weak service: a 10 % flicker dip", TG_BUILDING},
+    [CIRCUIT_RES_ACSTART] = {"AC Compressor Start", "ACstart", "LRA 104 A on a weak service: a 7 % flicker dip", TG_BUILDING},
     [CIRCUIT_RES_SOLAR] = {"Rooftop Solar Backfeed", "Solar", "7.6 kW export raises the PCC (IEEE 1547 / C84.1)", TG_BUILDING},
     [CIRCUIT_COM_480Y] = {"480Y/277 V Service", "480Y", "3-phase 30 hp motor plus 277 V lighting", TG_BUILDING},
     [CIRCUIT_COM_208Y] = {"208Y/120 V Panel", "208Y", "Unbalanced 20/12/6 A and the shared neutral (NEC 220.61)", TG_BUILDING},
@@ -305,7 +305,7 @@ static const CircuitTemplateInfo template_info[] = {
     [CIRCUIT_HW_PDN] = {"Power Delivery Network", "PDN", "Bulk, ceramic and plane inductance against a load step", TG_HARDWARE},
     [CIRCUIT_HW_CAPS] = {"Input vs Output Capacitance", "Ccomp", "Same cap, two places, very different result", TG_HARDWARE},
     [CIRCUIT_HW_MATCH] = {"Impedance Matching", "Zmatch", "5 / 50 / 500 ohm on a 50 ohm source", TG_HARDWARE},
-    [CIRCUIT_HW_REFLECT] = {"Signal Reflections", "Refl", "Artificial 50 ohm line, terminated or not", TG_HARDWARE},
+    [CIRCUIT_HW_REFLECT] = {"Signal Reflections", "Refl", "50 ohm, 400 ns line, terminated or not", TG_HARDWARE},
     [CIRCUIT_HW_LOOP] = {"Loop Stability & Phase Margin", "Loop", "The same stage with and without compensation", TG_HARDWARE},
     [CIRCUIT_HW_CCM_DCM] = {"CCM vs DCM", "CCMDCM", "Same duty, two loads: continuous and discontinuous", TG_HARDWARE},
     [CIRCUIT_ID_SOURCE] = {"Ideal vs Real Source", "IdSrc", "Internal resistance: the terminal voltage sags", TG_IDEAL},
@@ -344,41 +344,42 @@ static const CircuitTemplateInfo template_info[] = {
     [CIRCUIT_WIRELESS_LINK] = {"Wireless Link (TX/RX)", "Wless", "Antenna pair on a shared channel, 50 ohm both ends", TG_IC_IO},
     [CIRCUIT_BCD_COUNTER] = {"BCD Counter to 7-Segment", "Count", "Clock, decade counter, decoder, digit", TG_DIGITAL},
     [CIRCUIT_DIGITAL_CLOCK] = {"Digital Clock (HH:MM:SS)", "Clock", "Six digits, carry chained, reset at 24", TG_DIGITAL},
+    [CIRCUIT_HEX_COUNTER] = {"Hex and BCD Displays", "Hex", "Counting 0 to F on three kinds of digit", TG_DIGITAL},
     [CIRCUIT_BMI_ELOAD_CC] = {"E-Load: Constant Current Sink", "ELoad", "1 A out of a cell, set by a reference and one resistor", TG_BMI},
-    [CIRCUIT_BMI_ELOAD_CR] = {"E-Load: Constant Resistance", "ELoadCR", "the same sink, with a reference that tracks the cell", TG_BMI},
-    [CIRCUIT_BMI_ELOAD_CV] = {"E-Load: Constant Voltage", "ELoadCV", "holds the terminal at a set voltage and takes what flows", TG_BMI},
-    [CIRCUIT_BMI_THERMAL_CUTOUT] = {"BMI: NTC Thermal Cutout", "ThermCut", "an NTC divider against a reference - drag the Tmp slider", TG_BMI},
-    [CIRCUIT_BMI_SUPERCAP] = {"BMI: Supercap Cell Simulator", "SupCap", "a supercapacitor standing in for a cell under charge", TG_BMI},
+    [CIRCUIT_BMI_ELOAD_CR] = {"E-Load: Constant Resistance", "ELoadCR", "The same sink, with a reference that tracks the cell", TG_BMI},
+    [CIRCUIT_BMI_ELOAD_CV] = {"E-Load: Constant Voltage", "ELoadCV", "Holds the terminal at a set voltage and takes what flows", TG_BMI},
+    [CIRCUIT_BMI_THERMAL_CUTOUT] = {"BMI: NTC Thermal Cutout", "ThermCut", "An NTC divider against a reference - drag the Tmp slider", TG_BMI},
+    [CIRCUIT_BMI_SUPERCAP] = {"BMI: Supercap Cell Simulator", "SupCap", "A supercapacitor standing in for a cell under charge", TG_BMI},
     [CIRCUIT_BMI_CHARGER_CC] = {"LiPo Charger: CC Stage", "ChgCC", "1.1 A into the cell, high-side PMOS, sensed in the return", TG_BMI},
     [CIRCUIT_BMI_CHARGER_CV] = {"LiPo Charger: CV Stage", "ChgCV", "4.2 V from two cascaded LM317s, 200 mA", TG_BMI},
-    [CIRCUIT_BMI_INSTRUMENT] = {"BMI: Full Instrument", "BMI", "the window comparator, the enable and the pass device", TG_BMI},
-    [CIRCUIT_BMI_CC_OUTPUT] = {"BMI: CC Output (LM317 current source)", "CCout", "one resistor round an LM317 makes a current source", TG_BMI},
-    [CIRCUIT_BMI_OCP] = {"BMI: Over-current Trip", "OCP", "sense, threshold, relay - and the load goes away", TG_BMI},
+    [CIRCUIT_BMI_INSTRUMENT] = {"BMI: Full Instrument", "BMI", "The window comparator, the enable and the pass device", TG_BMI},
+    [CIRCUIT_BMI_CC_OUTPUT] = {"BMI: CC Output (LM317 current source)", "CCout", "One resistor round an LM317 makes a current source", TG_BMI},
+    [CIRCUIT_BMI_OCP] = {"BMI: Over-current Trip", "OCP", "Sense, threshold, relay - and the load goes away", TG_BMI},
     [CIRCUIT_BATT_PACKS] = {"Battery Packs: 1S to 4S", "Packs",
-        "the same LiPo cell wired one, two, three and four deep", TG_BMI},
+        "The same LiPo cell wired one, two, three and four deep", TG_BMI},
     [CIRCUIT_BATT_CRATE] = {"Battery: 25C vs 100C", "C-rate",
-        "two packs a catalogue calls identical, into the same load", TG_BMI},
+        "Two packs a catalogue calls identical, into the same load", TG_BMI},
     [CIRCUIT_BATT_LEAD_STAGES] = {"Lead-Acid: Bulk, Absorption, Float", "3Stage",
-        "the three stages of a lead-acid charger, and what each one does", TG_BMI},
+        "The three stages of a lead-acid charger, and what each one does", TG_BMI},
     [CIRCUIT_EE_STRAIN_BRIDGE] = {"Strain Gauge Bridge", "Strain",
         "350 ohm bridge, one active gauge, and 12.4 mV out of 5 V", TG_SENSORS},
     [CIRCUIT_EE_EMITTER_FOLLOWER] = {"Emitter Follower", "EmFol",
-        "gain 0.98, not 1: the r_e a follower cannot get rid of", TG_TRANSISTORS},
+        "Gain 0.98, not 1: the r_e a follower cannot get rid of", TG_TRANSISTORS},
     [CIRCUIT_EE_MOS_CASCODE] = {"Cascode Current Mirror", "Cascode",
-        "same 200 uA reference twice: +0.18 % of mirror error against -0.04 %", TG_TRANSISTORS},
+        "Same 200 uA reference twice: +0.18 % of mirror error against -0.04 %", TG_TRANSISTORS},
     [CIRCUIT_EE_TC_CJC] = {"Thermocouple: Cold Junction", "TC-CJC",
         "40 uV/degC measures a difference: 275 degC of it, until CJC adds the 25", TG_SENSORS},
     [CIRCUIT_EE_DAC_R2R] = {"R-2R Ladder DAC", "R2R",
-        "code 1010 into 10k/20k rungs: every node halves, and out is 3.125 V", TG_DATACONV},
+        "Code 1010 into 10k/20k rungs: every node halves, and out is 3.125 V", TG_DATACONV},
     [CIRCUIT_EE_DAC_STRING] = {"String DAC: DNL and INL", "StrDAC",
-        "one tap resistor 1.5k instead of 1k - a 1.33 LSB step and 138.9 mV of INL", TG_DATACONV},
+        "One tap resistor 1.5k instead of 1k - a 1.33 LSB step and 138.9 mV of INL", TG_DATACONV},
     [CIRCUIT_BATT_CHEMISTRIES] = {"Battery Chemistries Compared", "Chem",
-        "alkaline, NiMH, LiFePO4 and Li-ion into the same load", TG_BMI},
+        "Alkaline, NiMH, LiFePO4 and Li-ion into the same load", TG_BMI},
     [CIRCUIT_BATT_CHARGING] = {"Charging by Chemistry", "Charge",
-        "the voltage each chemistry has to be charged to, and the taper", TG_BMI},
+        "The voltage each chemistry has to be charged to, and the taper", TG_BMI},
     [CIRCUIT_MCU_BLINK] = {"Blink (programmable block)", "Blink",
-        "Arduino-shaped code driving an LED, solved with the circuit", TG_DIGITAL},
-    [CIRCUIT_BMI_RAIL] = {"BMI: Switching Rail (MC34063)", "Rail", "a divider sets the output, not a duty cycle", TG_BMI},
+        "Arduino-style code driving an LED, solved with the circuit", TG_DIGITAL},
+    [CIRCUIT_BMI_RAIL] = {"BMI: Switching Rail (MC34063)", "Rail", "A divider sets the output, not a duty cycle", TG_BMI},
 
 
 
@@ -1063,11 +1064,6 @@ static int place_common_emitter(Circuit *circuit, float x, float y) {
     Component *cout = add_comp(circuit, COMP_CAPACITOR, x + 260, y + 20, 0);
     cout->props.capacitor.capacitance = 10e-6;
 
-    // Label
-    Component *label = add_comp(circuit, COMP_TEXT, x + 60, y - 160, 0);
-    strncpy(label->props.text.text, "Common Emitter Amp", sizeof(label->props.text.text)-1);
-    label->props.text.font_size = 2;
-
     // === CONNECTIONS ===
     // Direct ground connections
     connect_terminals(circuit, vcc, 1, gnd_vcc, 0);
@@ -1221,11 +1217,6 @@ static int place_common_source(Circuit *circuit, float x, float y) {
     Component *cout = add_comp(circuit, COMP_CAPACITOR, x + 260, y + 20, 0);
     cout->props.capacitor.capacitance = 10e-6;
 
-    // Label
-    Component *label = add_comp(circuit, COMP_TEXT, x + 60, y - 160, 0);
-    strncpy(label->props.text.text, "Common Source Amp", sizeof(label->props.text.text)-1);
-    label->props.text.font_size = 2;
-
     // === CONNECTIONS ===
     connect_terminals(circuit, vdd, 1, gnd_vdd, 0);
     connect_terminals(circuit, vin, 1, gnd_in, 0);
@@ -1368,11 +1359,6 @@ static int place_common_drain(Circuit *circuit, float x, float y) {
     // === OUTPUT COUPLING ===
     Component *cout = add_comp(circuit, COMP_CAPACITOR, x + 240, y + 60, 0);
     cout->props.capacitor.capacitance = 10e-6;
-
-    // Label
-    Component *label = add_comp(circuit, COMP_TEXT, x + 20, y - 160, 0);
-    strncpy(label->props.text.text, "Source Follower (Gain~1)", sizeof(label->props.text.text)-1);
-    label->props.text.font_size = 2;
 
     // === CONNECTIONS ===
     connect_terminals(circuit, vdd, 1, gnd_vdd, 0);
@@ -1523,11 +1509,6 @@ static int place_multistage_amp(Circuit *circuit, float x, float y) {
     // === OUTPUT COUPLING ===
     Component *c3 = add_comp(circuit, COMP_CAPACITOR, x + 400, y, 0);
     c3->props.capacitor.capacitance = 10e-6;
-
-    // Label
-    Component *label = add_comp(circuit, COMP_TEXT, x + 100, y - 180, 0);
-    strncpy(label->props.text.text, "Two-Stage CE Amplifier", sizeof(label->props.text.text)-1);
-    label->props.text.font_size = 2;
 
     // === GROUND CONNECTIONS ===
     connect_terminals(circuit, vcc, 1, gnd_vcc, 0);
@@ -1710,11 +1691,6 @@ static int place_differential_pair(Circuit *circuit, float x, float y) {
     // Input sources beside each base (DC-biased), base resistors feed into bases
 
     // Label at top
-    Component *label = add_comp(circuit, COMP_TEXT, x - 160, y - 220, 0);
-    if (!label) return 0;
-    strncpy(label->props.text.text, "Differential Pair", sizeof(label->props.text.text)-1);
-    label->props.text.font_size = 2;
-
     // VCC power supply - off to the right, so its return can run down the outside edge
     Component *vcc = add_comp(circuit, COMP_DC_VOLTAGE, x + 560, y - 100, 0);
     vcc->props.dc_voltage.voltage = 12.0;
@@ -1929,10 +1905,6 @@ static int place_current_mirror(Circuit *circuit, float x, float y) {
     Component *rload = add_comp(circuit, COMP_RESISTOR, x + 180, y - 60, 90);
     rload->props.resistor.resistance = 1000.0;
 
-    Component *label = add_comp(circuit, COMP_TEXT, x + 60, y - 180, 0);
-    strncpy(label->props.text.text, "Current Mirror", sizeof(label->props.text.text)-1);
-    label->props.text.font_size = 2;
-
     // Get positions
     float vcc_pos_x, vcc_pos_y, vcc_neg_x, vcc_neg_y;
     component_get_terminal_pos(vcc, 0, &vcc_pos_x, &vcc_pos_y);
@@ -2041,10 +2013,6 @@ static int place_push_pull(Circuit *circuit, float x, float y) {
     Component *rload = add_comp(circuit, COMP_RESISTOR, x + 240, y + 40, 90);
     rload->props.resistor.resistance = 100.0;
     Component *gnd_load = add_comp(circuit, COMP_GROUND, x + 240, y + 100, 0);
-
-    Component *label = add_comp(circuit, COMP_TEXT, x + 20, y - 200, 0);
-    strncpy(label->props.text.text, "Push-Pull Output", sizeof(label->props.text.text)-1);
-    label->props.text.font_size = 2;
 
     // --- terminal positions ---
     float vcc_pos_x, vcc_pos_y, vcc_neg_x, vcc_neg_y;
@@ -2177,10 +2145,6 @@ static int place_cmos_inverter(Circuit *circuit, float x, float y) {
     Component *cload = add_comp(circuit, COMP_CAPACITOR, x + 240, y + 140, 90);
     cload->props.capacitor.capacitance = 100e-12;
 
-    Component *label = add_comp(circuit, COMP_TEXT, x + 20, y - 200, 0);
-    strncpy(label->props.text.text, "CMOS Inverter", sizeof(label->props.text.text)-1);
-    label->props.text.font_size = 2;
-
     connect_terminals(circuit, vdd, 0, q1, 2);
     int gates = circuit_find_or_create_node(circuit, x + 40, y, 5.0f);
     circuit_add_wire(circuit, create_node_at(circuit, vin, 0), gates);
@@ -2217,10 +2181,6 @@ static int place_integrator(Circuit *circuit, float x, float y) {
 
     Component *cf = add_comp(circuit, COMP_CAPACITOR, x + 180, y - 40, 0);
     cf->props.capacitor.capacitance = 100e-9;
-
-    Component *label = add_comp(circuit, COMP_TEXT, x + 80, y - 80, 0);
-    strncpy(label->props.text.text, "Op-Amp Integrator", sizeof(label->props.text.text)-1);
-    label->props.text.font_size = 2;
 
     // Get positions
     float vsrc_pos_x, vsrc_pos_y, vsrc_neg_x, vsrc_neg_y;
@@ -2301,10 +2261,6 @@ static int place_differentiator(Circuit *circuit, float x, float y) {
     Component *rf = add_comp(circuit, COMP_RESISTOR, x + 180, y - 40, 0);
     rf->props.resistor.resistance = 10000.0;
 
-    Component *label = add_comp(circuit, COMP_TEXT, x + 60, y - 80, 0);
-    strncpy(label->props.text.text, "Op-Amp Differentiator", sizeof(label->props.text.text)-1);
-    label->props.text.font_size = 2;
-
     // Get positions
     float vsrc_pos_x, vsrc_pos_y, vsrc_neg_x, vsrc_neg_y;
     component_get_terminal_pos(vsrc, 0, &vsrc_pos_x, &vsrc_pos_y);
@@ -2371,23 +2327,23 @@ static int place_differentiator(Circuit *circuit, float x, float y) {
 // Redesigned with horizontal layout to avoid wire overlaps
 static int place_summing_amp(Circuit *circuit, float x, float y) {
     // Positive pins face their input resistors. Returns share the top rail.
-    Component *v1 = add_comp(circuit, COMP_DC_VOLTAGE, x - 80, y - 80, 180);
+    Component *v1 = add_comp(circuit, COMP_DC_VOLTAGE, x - 160, y - 80, 180);
     if (!v1) return 0;
     v1->props.dc_voltage.voltage = 1.0;
 
-    Component *v2 = add_comp(circuit, COMP_DC_VOLTAGE, x, y - 80, 180);
+    Component *v2 = add_comp(circuit, COMP_DC_VOLTAGE, x - 40, y - 80, 180);
     v2->props.dc_voltage.voltage = 2.0;
 
     Component *v3 = add_comp(circuit, COMP_DC_VOLTAGE, x + 80, y - 80, 180);
     v3->props.dc_voltage.voltage = 3.0;
 
     // Ground on left side - cleaner routing for V- terminals
-    Component *gnd = add_comp(circuit, COMP_GROUND, x - 140, y + 120, 0);
+    Component *gnd = add_comp(circuit, COMP_GROUND, x - 260, y + 120, 0);
 
     // Input resistors (vertical) - aligned with V+ terminals
-    Component *r1 = add_comp(circuit, COMP_RESISTOR, x - 80, y + 20, 90);
+    Component *r1 = add_comp(circuit, COMP_RESISTOR, x - 160, y + 20, 90);
     r1->props.resistor.resistance = 10000.0;
-    Component *r2 = add_comp(circuit, COMP_RESISTOR, x, y + 20, 90);
+    Component *r2 = add_comp(circuit, COMP_RESISTOR, x - 40, y + 20, 90);
     r2->props.resistor.resistance = 10000.0;
     Component *r3 = add_comp(circuit, COMP_RESISTOR, x + 80, y + 20, 90);
     r3->props.resistor.resistance = 10000.0;
@@ -2398,10 +2354,6 @@ static int place_summing_amp(Circuit *circuit, float x, float y) {
     // Feedback resistor
     Component *rf = add_comp(circuit, COMP_RESISTOR, x + 180, y + 20, 0);
     rf->props.resistor.resistance = 10000.0;
-
-    Component *label = add_comp(circuit, COMP_TEXT, x - 40, y - 180, 0);
-    strncpy(label->props.text.text, "Summing Amp (Vout = -(V1+V2+V3))", sizeof(label->props.text.text)-1);
-    label->props.text.font_size = 2;
 
     connect_terminals(circuit, v1, 0, r1, 0);
     connect_terminals(circuit, v2, 0, r2, 0);
@@ -2443,10 +2395,6 @@ static int place_comparator(Circuit *circuit, float x, float y) {
 
     Component *rpu = add_comp(circuit, COMP_RESISTOR, x + 440, y - 20, 90);
     rpu->props.resistor.resistance = 10000.0;
-
-    Component *label = add_comp(circuit, COMP_TEXT, x + 20, y - 160, 0);
-    strncpy(label->props.text.text, "Voltage Comparator", sizeof(label->props.text.text)-1);
-    label->props.text.font_size = 2;
 
     Component *vin_gnd = add_comp(circuit, COMP_GROUND, x + 200, y + 40, 0);
     int rail = circuit_find_or_create_node(circuit, x, y - 100, 5.0f);
@@ -3561,20 +3509,20 @@ static int place_sallen_key_lp(Circuit *circuit, float x, float y) {
     int opamp_inv_node = circuit_find_or_create_node(circuit, opamp_inv_x, opamp_inv_y, 5.0f);
     int opamp_out_node = circuit_find_or_create_node(circuit, opamp_out_x, opamp_out_y, 5.0f);
     int out_junc = circuit_find_or_create_node(circuit, opamp_out_x + 20, opamp_out_y, 5.0f);
-    int feedback_corner = circuit_find_or_create_node(circuit, opamp_out_x + 20, opamp_inv_y, 5.0f);
     circuit_add_wire(circuit, opamp_out_node, out_junc);
-    circuit_add_wire(circuit, out_junc, feedback_corner);
-    circuit_add_wire(circuit, feedback_corner, opamp_inv_node);
     opamp->node_ids[0] = opamp_inv_node;
     opamp->node_ids[2] = opamp_out_node;
 
-    // C1 right to output junction
+    // C1 right to output junction, over the op-amp, and the inverting input up to the same wire
     float c1_right_x, c1_right_y;
     component_get_terminal_pos(c1, 1, &c1_right_x, &c1_right_y);
 
     int c1_right_node = circuit_find_or_create_node(circuit, c1_right_x, c1_right_y, 5.0f);
     int c1_out_corner = circuit_find_or_create_node(circuit, opamp_out_x + 20, c1_right_y, 5.0f);
-    circuit_add_wire(circuit, c1_right_node, c1_out_corner);
+    int feedback_tap = circuit_find_or_create_node(circuit, opamp_inv_x, c1_right_y, 5.0f);
+    circuit_add_wire(circuit, c1_right_node, feedback_tap);
+    circuit_add_wire(circuit, feedback_tap, c1_out_corner);
+    circuit_add_wire(circuit, feedback_tap, opamp_inv_node);
     circuit_add_wire(circuit, c1_out_corner, out_junc);
     c1->node_ids[1] = c1_right_node;
 
@@ -3812,10 +3760,6 @@ static int place_notch_filter(Circuit *circuit, float x, float y) {
     Component *rload = add_comp(circuit, COMP_RESISTOR, x + 340, y + 140, 90);       // (340,100)-(340,180)
     rload->props.resistor.resistance = 10000.0;
     Component *gnd_l = add_comp(circuit, COMP_GROUND, x + 340, y + 200, 0);          // terminal (340,180)
-    Component *label = add_comp(circuit, COMP_TEXT, x + 80, y - 100, 0);
-    strncpy(label->props.text.text, "Twin-T Notch (60 Hz)", sizeof(label->props.text.text)-1);
-    label->props.text.font_size = 2;
-
 #define NN(cx, cy) circuit_find_or_create_node(circuit, (cx), (cy), 5.0f)
 #define NW(a_, b_) circuit_add_wire(circuit, (a_), (b_))
     connect_terminals(circuit, vsrc, 1, gnd1, 0);
@@ -4054,26 +3998,26 @@ static int place_current_source(Circuit *circuit, float x, float y) {
     Component *gnd_dec = add_comp(circuit, COMP_GROUND, x + 40, y - 80, 0);
 
     // Reference voltage divider
-    Component *r1 = add_comp(circuit, COMP_RESISTOR, x + 80, y - 80, 90);
+    Component *r1 = add_comp(circuit, COMP_RESISTOR, x + 120, y - 80, 90);
     r1->props.resistor.resistance = 10000.0;
 
-    Component *r2 = add_comp(circuit, COMP_RESISTOR, x + 80, y, 90);
+    Component *r2 = add_comp(circuit, COMP_RESISTOR, x + 120, y, 90);
     r2->props.resistor.resistance = 2200.0;
 
-    Component *gnd2 = add_comp(circuit, COMP_GROUND, x + 80, y + 60, 0);
+    Component *gnd2 = add_comp(circuit, COMP_GROUND, x + 120, y + 60, 0);
 
     // NPN transistor
-    Component *q1 = add_comp(circuit, COMP_NPN_BJT, x + 160, y - 40, 0);
+    Component *q1 = add_comp(circuit, COMP_NPN_BJT, x + 200, y - 40, 0);
     q1->props.bjt.bf = 100;
 
     // Emitter resistor (sets current)
-    Component *re = add_comp(circuit, COMP_RESISTOR, x + 180, y + 20, 90);
+    Component *re = add_comp(circuit, COMP_RESISTOR, x + 220, y + 20, 90);
     re->props.resistor.resistance = 470.0; // ~2mA with Vref ~1.8V
 
-    Component *gnd3 = add_comp(circuit, COMP_GROUND, x + 180, y + 80, 0);
+    Component *gnd3 = add_comp(circuit, COMP_GROUND, x + 220, y + 80, 0);
 
     // Load resistor (collector load)
-    Component *rload = add_comp(circuit, COMP_RESISTOR, x + 180, y - 100, 90);
+    Component *rload = add_comp(circuit, COMP_RESISTOR, x + 220, y - 100, 90);
     rload->props.resistor.resistance = 1000.0;
 
     // Connect Vcc to ground
@@ -4391,7 +4335,7 @@ static int place_hysteresis_comp(Circuit *circuit, float x, float y) {
     connect_terminals(circuit, vin, 1, gnd_in, 0);
 
     // Input resistor (horizontal)
-    Component *rin = add_comp(circuit, COMP_RESISTOR, x + 100, y + 20, 0);
+    Component *rin = add_comp(circuit, COMP_RESISTOR, x + 120, y + 20, 0);
     rin->props.resistor.resistance = 10000.0;
 
     // === OP-AMP SECTION (center) ===
@@ -4625,10 +4569,6 @@ static int place_precision_rect(Circuit *circuit, float x, float y) {
     Component *rload = add_comp(circuit, COMP_RESISTOR, x + 620, y + 120, 90);    // (620,80)-(620,160)
     rload->props.resistor.resistance = 10000.0;
     Component *gnd_load = add_comp(circuit, COMP_GROUND, x + 620, y + 180, 0);
-    Component *label = add_comp(circuit, COMP_TEXT, x + 180, y - 200, 0);
-    strncpy(label->props.text.text, "Precision Full-Wave Rectifier", sizeof(label->props.text.text)-1);
-    label->props.text.font_size = 2;
-
 #define PN(cx, cy) circuit_find_or_create_node(circuit, (cx), (cy), 5.0f)
 #define PW(a, b) circuit_add_wire(circuit, (a), (b))
     connect_terminals(circuit, vin, 1, gnd_in, 0);
@@ -4691,14 +4631,14 @@ static int place_7805_reg(Circuit *circuit, float x, float y) {
     Component *reg = add_comp(circuit, COMP_7805, x + 80, y, 0);
 
     // Output filter capacitor
-    Component *cout = add_comp(circuit, COMP_CAPACITOR, x + 160, y + 30, 90);
+    Component *cout = add_comp(circuit, COMP_CAPACITOR, x + 180, y + 30, 90);
     cout->props.capacitor.capacitance = 0.1e-6;  // 0.1uF
 
     // Load resistor (50 ohms for 100mA at 5V)
-    Component *rload = add_comp(circuit, COMP_RESISTOR, x + 240, y + 30, 90);
+    Component *rload = add_comp(circuit, COMP_RESISTOR, x + 280, y + 30, 90);
     rload->props.resistor.resistance = 50.0; rload->props.resistor.power_rating = 1.0;    // 0.5 W at 5 V / 100 mA: 1 W part
 
-    Component *gnd_load = add_comp(circuit, COMP_GROUND, x + 240, y + 90, 0);
+    Component *gnd_load = add_comp(circuit, COMP_GROUND, x + 280, y + 90, 0);
 
     // Get terminal positions
     float vin_pos_x, vin_pos_y, vin_neg_x, vin_neg_y;
@@ -4834,23 +4774,23 @@ static int place_lm317_reg(Circuit *circuit, float x, float y) {
     Component *reg = add_comp(circuit, COMP_LM317, x + 80, y, 0);
 
     // R1 (between OUT and ADJ) - 240 ohm
-    Component *r1 = add_comp(circuit, COMP_RESISTOR, x + 140, y + 50, 90);
+    Component *r1 = add_comp(circuit, COMP_RESISTOR, x + 180, y + 50, 90);
     r1->props.resistor.resistance = 240.0;
 
     /* R2 sits a body-length below R1, not overlapping it: at y + 110 the two symbols shared
        twenty pixels and the wires to the ADJ junction ran across R2's body. */
-    Component *r2 = add_comp(circuit, COMP_RESISTOR, x + 140, y + 140, 90);
+    Component *r2 = add_comp(circuit, COMP_RESISTOR, x + 180, y + 140, 90);
     r2->props.resistor.resistance = 720.0;
 
     // Output filter capacitor
-    Component *cout = add_comp(circuit, COMP_CAPACITOR, x + 200, y + 30, 90);
+    Component *cout = add_comp(circuit, COMP_CAPACITOR, x + 260, y + 30, 90);
     cout->props.capacitor.capacitance = 1.0e-6;  // 1uF
 
     // Load resistor
-    Component *rload = add_comp(circuit, COMP_RESISTOR, x + 260, y + 30, 90);
+    Component *rload = add_comp(circuit, COMP_RESISTOR, x + 340, y + 30, 90);
     rload->props.resistor.resistance = 100.0;
 
-    Component *gnd_load = add_comp(circuit, COMP_GROUND, x + 200, y + 210, 0);
+    Component *gnd_load = add_comp(circuit, COMP_GROUND, x + 260, y + 210, 0);
 
     // Get terminal positions
     float vin_pos_x, vin_pos_y, vin_neg_x, vin_neg_y;
@@ -5208,10 +5148,6 @@ static int place_parallel_rlc(Circuit *circuit, float x, float y) {
     Component *cap = add_comp(circuit, COMP_CAPACITOR, x + 260, y + 60, 90);         // (260,20)-(260,100)
     cap->props.capacitor.capacitance = 100e-6;
     Component *gnd2 = add_comp(circuit, COMP_GROUND, x + 260, y + 140, 0);           // terminal (260,120)
-    Component *label = add_comp(circuit, COMP_TEXT, x + 60, y - 40, 0);
-    strncpy(label->props.text.text, "Parallel RLC (tank)", sizeof(label->props.text.text)-1);
-    label->props.text.font_size = 2;
-
     connect_terminals(circuit, vsrc, 1, gnd, 0);
     connect_terminals(circuit, vsrc, 0, res, 0);          // (0,20) -> (60,20)
     int tank = circuit_find_or_create_node(circuit, x + 180, y + 20, 5.0f);
@@ -5510,7 +5446,7 @@ static int place_clamper(Circuit *circuit, float x, float y) {
     Component *cap = add_comp(circuit, COMP_CAPACITOR, x + 60, grid_y, 0);
     cap->props.capacitor.capacitance = 1e-6;  // 1uF - small enough for fast charging (τ=C/Gd ~33µs)
 
-    // Clamping diode (vertical) - NEGATIVE clamper topology
+    // Clamping diode (vertical): it holds the bottom of the wave, so the whole wave moves up
     // Rotation 270: cathode at top (connects to signal bus), anode at bottom (to ground)
     // When signal goes negative, diode conducts and clamps output to ~-0.3V
     Component *diode = add_comp(circuit, COMP_DIODE, x + 140, grid_y2, 270);
@@ -5688,10 +5624,6 @@ static int place_phase_shift_osc(Circuit *circuit, float x, float y) {
     pls->props.pulse_source.pulse_width = 0.0001;
     Component *gnd_k = add_comp(circuit, COMP_GROUND, x + 400, y + 80, 0);
 
-    Component *label = add_comp(circuit, COMP_TEXT, x + 80, y - 220, 0);
-    strncpy(label->props.text.text, "RC Phase-Shift Oscillator", sizeof(label->props.text.text)-1);
-    label->props.text.font_size = 2;
-
     // --- terminal-aligned connections (all straight) ---
     connect_terminals(circuit, u, 1, gnd_p, 0);         // + input left to x-80, then down to ground
     connect_terminals(circuit, rf, 0, u, 0);            // Rf left down to - input
@@ -5864,6 +5796,7 @@ static int place_wireless_link(Circuit *circuit, float x, float y);
 static int place_bcd_counter(Circuit *circuit, float x, float y);
 static int place_pierce(Circuit *circuit, float x, float y);
 static int place_digital_clock(Circuit *circuit, float x, float y);
+static int place_hex_counter(Circuit *circuit, float x, float y);
 static int place_3ph_345_line(Circuit *circuit, float x, float y);
 static int place_3ph_rectifier(Circuit *circuit, float x, float y);
 static int place_3ph_unbalanced(Circuit *circuit, float x, float y);
@@ -6227,6 +6160,7 @@ static int place_template_body(Circuit *circuit, CircuitTemplateType type, float
         case CIRCUIT_WIRELESS_LINK:      return place_wireless_link(circuit, x, y);
         case CIRCUIT_BCD_COUNTER:        return place_bcd_counter(circuit, x, y);
         case CIRCUIT_DIGITAL_CLOCK:      return place_digital_clock(circuit, x, y);
+        case CIRCUIT_HEX_COUNTER:        return place_hex_counter(circuit, x, y);
         case CIRCUIT_TESLA_COIL:       return place_tesla_coil(circuit, x, y);
         case CIRCUIT_TESLA_COIL_BIG:   return place_tesla_coil_big(circuit, x, y);
         case CIRCUIT_TESLA_COIL_DETUNED: return place_tesla_coil_detuned(circuit, x, y);
@@ -6235,1614 +6169,1083 @@ static int place_template_body(Circuit *circuit, CircuitTemplateType type, float
     }
 }
 
-// One-paragraph "how it works" note placed under every example circuit.
-/* Slots per note. Each one is a separate text component, drawn at CANVAS_TEXT_WRAP; author them
-   no wider than that or the renderer wraps them a second time and the remainder falls onto a
-   line of its own. They were written at ~90 against a wrap of 68 and every sheet drew ragged
-   for it. 9 is the most any note needs at 68 columns; --text-test fails if one drifts wider. */
-#define TEMPLATE_NOTE_LINES 10
+/* The note under every built-in circuit: what it is, the equation it runs on, why it works, and
+   one thing to try or to look at. Numbers belong in the drawing, where the probes and the value
+   labels show them; a note keeps the few it cannot do without. --text-test holds them to that. */
+typedef struct {
+    const char *title;
+    const char *law;
+    const char *why;
+    const char *last;
+} TemplateNote;
 
-static const char *const template_notes[CIRCUIT_TYPE_COUNT][TEMPLATE_NOTE_LINES] = {
-    [CIRCUIT_RC_LOWPASS] = {"RC LOW-PASS FILTER: R in series, C to ground. The cap cannot change",
-                            "voltage instantly, so fast wiggles are shorted away and slow ones",
-                            "pass. Corner fc = 1/(2*pi*R*C) = 1.59 kHz here; at fc the output is",
-                            "0.707x and lags 45 deg. Try: raise the source frequency 10x and",
-                            "watch Vout shrink. PROBE: auto-placed on input and output. The",
-                            "source sweeps 100 Hz-20 kHz: Vout is full below 1.59 kHz and shrinks",
-                            "above it. Read f under the source; use 200 us/div."},
-    [CIRCUIT_RC_HIGHPASS] = {"RC HIGH-PASS FILTER: C in series, R to ground. The cap blocks DC and",
-                             "slow changes but passes fast ones. fc = 1/(2*pi*R*C) = 1.59 kHz;",
-                             "below fc the output falls 20 dB/decade and leads the input in phase.",
-                             "Try: add a DC offset to the source - the output stays centred on 0",
-                             "V. PROBE: auto-placed. Source sweeps 100 Hz-20 kHz: Vout is tiny at",
-                             "100 Hz and grows to the full input above 1.59 kHz. Read f under the",
-                             "source; use 200 us/div."},
-    [CIRCUIT_RL_LOWPASS] = {"RL LOW-PASS: L in series, R to ground. An inductor resists changes",
-                            "in current, so high-frequency current (and the drop across R) is",
-                            "small. fc = R/(2*pi*L) = 1.59 kHz. Same response shape as the RC",
-                            "low-pass. PROBE: auto-placed. Source sweeps 100 Hz-20 kHz: output",
-                            "falls past 1.59 kHz."},
-    [CIRCUIT_RL_HIGHPASS] = {"RL HIGH-PASS: R in series, L to ground. At low frequency the",
-                             "inductor is a short and pulls the output to 0; at high frequency it",
-                             "is open and the output follows the input. fc = R/(2*pi*L) = 1.59",
-                             "kHz. PROBE: auto-placed. Source sweeps 100 Hz-20 kHz: output rises",
-                             "past 1.59 kHz."},
-    [CIRCUIT_VOLTAGE_DIVIDER] = {"VOLTAGE DIVIDER: two resistors in series share the supply in",
-                                 "proportion to their resistance: Vout = Vin * R2/(R1+R2) = 10 V *",
-                                 "10k/20k = 5 V. Same current (0.5 mA) flows through both. Loading the",
-                                 "output with a third resistor lowers Vout - that is why dividers are",
-                                 "for references, not power. PROBE: the R1-R2 junction. Expect a flat",
-                                 "5.00 V line (use the VM readout too)."},
-    [CIRCUIT_INVERTING_AMP] = {"INVERTING AMPLIFIER: the op-amp holds its - input at the + input (0",
-                               "V, a 'virtual ground'). Input current Vin/Rin must flow through Rf,",
-                               "so Vout = -Rf/Rin * Vin = -10x. Output is 5 Vpk and 180 deg out of",
-                               "phase. Try: Rf = 100k -> gain 100 and the output clips at the +/-15",
-                               "V rails. PROBE: input (0.5 Vpk) and op-amp OUT. Expect 5 Vpk,",
-                               "inverted."},
-    [CIRCUIT_NONINVERTING_AMP] = {"NON-INVERTING AMPLIFIER: feedback divider Rg/Rf returns a fraction",
-                                  "of Vout to the - input; the op-amp drives Vout until that equals",
-                                  "Vin. Gain = 1 + Rf/Rg = 11, in phase, very high input impedance.",
-                                  "PROBE: input (0.5 Vpk) and op-amp OUT. Expect 5.5 Vpk, in phase."},
-    [CIRCUIT_VOLTAGE_FOLLOWER] = {"VOLTAGE FOLLOWER (unity buffer): output wired straight to the -",
-                                  "input, so Vout = Vin exactly. Gain 1, but it draws no current from",
-                                  "the source and can drive a heavy load - an impedance converter.",
-                                  "PROBE: input and OUT. The two traces sit exactly on top of each",
-                                  "other."},
-    [CIRCUIT_HALFWAVE_RECT] = {"HALF-WAVE RECTIFIER: the diode conducts only when the anode is ~0.7",
-                               "V above the cathode, so only positive half-cycles reach the load.",
-                               "Peak out = 5 - 0.7 = 4.3 V, average = Vpk/pi = 1.4 V, ripple at 60",
-                               "Hz. Try: add a capacitor across the load to smooth it into DC.",
-                               "PROBE: source + and the diode-R junction. Expect only the positive",
-                               "humps."},
-    [CIRCUIT_LED_WITH_RESISTOR] = {"LED WITH SERIES RESISTOR: the resistor sets the current, the LED",
-                                   "sets the voltage (~1.9 V for red). I = (5 - Vf)/330 = 9.4 mA.",
-                                   "Without the resistor the LED would draw amps and burn. Try: cycle",
-                                   "the LED colour (Vf changes). PROBE: the R-LED junction. Expect ~1.9",
-                                   "V; LED glows; current view shows 9 mA."},
-    [CIRCUIT_COMMON_EMITTER] = {"COMMON-EMITTER AMPLIFIER: R1/R2 bias the base at 2.1 V so the",
-                                "transistor sits mid-way (Ve 1.4 V, Ic 1.4 mA, Vc 9 V). A small base",
-                                "wiggle steers Ic, which drops across Rc: gain ~ -Rc/(Re+re) ~ -2,",
-                                "inverted. Coupling caps pass the AC but keep the bias DC where it",
-                                "is. PROBE: base (2.1 V DC + tiny wiggle) and collector (9 V,",
-                                "inverted, ~2x)."},
-    [CIRCUIT_COMMON_SOURCE] = {"COMMON-SOURCE (MOSFET) AMPLIFIER: 1M/330k bias the gate at 3 V,",
-                               "above Vth = 1.5 V, so ~2.7 mA flows. Gate voltage controls drain",
-                               "current (square law); the swing across Rd is the inverted output. Rs",
-                               "adds negative feedback that stabilises the bias point. PROBE: gate",
-                               "(3 V DC) and drain. Expect an inverted swing around 6 V."},
-    [CIRCUIT_COMMON_DRAIN] = {"SOURCE FOLLOWER: the drain is tied to Vdd, the output is taken at",
-                              "the source. Vs tracks Vg minus Vgs, so gain is just under 1 with no",
-                              "inversion - a buffer with high input and low output impedance.",
-                              "PROBE: gate (6 V) and source. Same shape, 1.7 V lower, not inverted."},
-    [CIRCUIT_MULTISTAGE_AMP] = {"TWO-STAGE AMPLIFIER: two identical common-emitter stages in cascade.",
-                                "Each inverts; ~4.7x unloaded, ~13x overall once stage 2 loads stage",
-                                "1 - and back in phase. Interstage cap C2 passes the signal but",
-                                "isolates the two bias networks. PROBE: input (10 mVpk) and the",
-                                "second collector. Expect ~0.13 Vpk, in phase."},
-    [CIRCUIT_DIFFERENTIAL_PAIR] = {"DIFFERENTIAL PAIR: both bases sit at 6 V; the shared tail resistor",
-                                   "carries 0.54 mA. A difference between the inputs steers that current",
-                                   "from one transistor to the other, so the collectors swing in",
-                                   "opposite directions (gain g_m R_C / 2 = 25 per side). Common-mode",
-                                   "changes cancel. PROBE: base (10 mV) and both collectors:",
-                                   "mirror-image 0.5 V swings around 10.75 V. Raise the inputs to 50 mV",
-                                   "and the pair saturates - the outputs turn into rounded squares."},
-    [CIRCUIT_CURRENT_MIRROR] = {"CURRENT MIRROR: Q1 is diode-connected, so Rref sets Iref =",
-                                "(12-0.65)/10k = 1.1 mA and fixes Vbe. Q2 shares the same Vbe and",
-                                "copies the current into its own load regardless of that load's",
-                                "resistance (up to compliance). PROBE: the Rload-Q2 collector node.",
-                                "Expect ~10.9 V; change Rload, I stays 1.1 mA."},
-    [CIRCUIT_PUSH_PULL] = {"PUSH-PULL (CLASS B) OUTPUT: NPN sources current on positive swings,",
-                           "PNP sinks it on negative swings; each is an emitter follower (gain",
-                           "~1). Neither conducts within +/-0.7 V of zero, so you see crossover",
-                           "distortion - the flat step at the zero crossing. Bias diodes would",
-                           "fix it. PROBE: input (5 Vpk) and the output node. Same sine with a",
-                           "flat notch at 0 V."},
-    [CIRCUIT_CMOS_INVERTER] = {"CMOS INVERTER: PMOS on top, NMOS below, gates tied together. Input",
-                               "low turns the PMOS on -> output pulled to Vdd; input high turns the",
-                               "NMOS on -> output pulled to 0 V. Only one conducts at a time, so",
-                               "almost no static current. The 100 pF load sets the edge speed.",
-                               "PROBE: gate input and the drain output. Expect the square wave",
-                               "inverted."},
-    [CIRCUIT_INTEGRATOR] = {"OP-AMP INTEGRATOR: input current Vin/R must flow into the capacitor,",
-                            "so Vout ramps at -Vin/(R*C). A square wave in becomes a triangle",
-                            "out. Any DC offset also integrates, so a real integrator needs a",
-                            "bleed resistor across C - watch this one drift toward the rail.",
-                            "PROBE: square input and OUT. Expect a triangle that slowly drifts to",
-                            "a rail."},
-    [CIRCUIT_DIFFERENTIATOR] = {"OP-AMP DIFFERENTIATOR: the capacitor passes current proportional to",
-                                "dVin/dt, which flows through R: Vout = -R*C*dVin/dt. A triangle in",
-                                "becomes a square out (+/-0.4 V here). Edges produce sharp spikes.",
-                                "PROBE: triangle input and OUT. Expect a +/-0.4 V square wave."},
-    [CIRCUIT_SUMMING_AMP] = {"SUMMING AMPLIFIER: each input pushes Vi/Ri into the virtual ground;",
-                             "the currents add and all flow through Rf. With equal resistors Vout",
-                             "= -(V1+V2+V3) = -6 V. The basis of audio mixers and DACs. PROBE:",
-                             "op-amp OUT. Expect a flat -6 V line."},
-    [CIRCUIT_COMPARATOR] = {"COMPARATOR: no feedback, so the op-amp slams to a rail depending on",
-                            "which input is higher. The 10k/10k divider sets a 5 V threshold; the",
-                            "input sine (5 V +/- 6 V) crosses it twice per cycle -> a 100 Hz",
-                            "square wave. PROBE: sine input and OUT. Expect a +/-15 V square wave",
-                            "switching at 5 V."},
-    [CIRCUIT_FULLWAVE_BRIDGE] = {"FULL-WAVE BRIDGE RECTIFIER: on each half-cycle a diagonal pair of",
-                                 "diodes conducts, so both halves reach the load with the same",
-                                 "polarity. Peak 12 - 1.4 = 10.6 V; the cap holds the peak and ripples",
-                                 "at 120 Hz by about I/(f*C) = 0.9 V. Bigger C or lighter load -> less",
-                                 "ripple. PROBE: the load (cap) node. Expect ~10 V DC with 0.9 V",
-                                 "sawtooth ripple."},
-    [CIRCUIT_CENTERTAP_RECT] = {"CENTER-TAP RECTIFIER: the transformer steps 120 V down to 12 V",
-                                "across the whole secondary; the tap is ground, so each half gives 6",
-                                "Vpk. Each diode conducts on alternate half-cycles -> full-wave DC",
-                                "with only one diode drop. PROBE: the load node. Expect ~5.3 V DC",
-                                "with small 120 Hz ripple."},
-    [CIRCUIT_AC_DC_SUPPLY] = {"AC-DC POWER SUPPLY: transformer (10:1) -> bridge rectifier ->",
-                              "reservoir capacitor. 170 Vpk becomes 17 Vpk, minus two diode drops =",
-                              "15.6 V DC with ~1.3 V of 120 Hz ripple into 100 ohm. This is the",
-                              "front end of every linear supply; a regulator would follow. PROBE:",
-                              "transformer secondary (17 Vpk sine) and the load node (~15 V DC)."},
-    [CIRCUIT_AC_DC_AMERICAN] = {"120 V / 60 Hz TO 12 V DC: same as the AC-DC supply with a 2200 uF",
-                                "reservoir (ripple ~0.6 V). Note the cap is rated 25 V - raise the",
-                                "turns ratio and watch the peak exceed the rating. PROBE: the load",
-                                "node. Expect ~15 V DC with ~0.6 V ripple at 120 Hz."},
-    [CIRCUIT_DIFFERENCE_AMP] = {"DIFFERENCE AMPLIFIER: four equal resistors make Vout = V2 - V1.",
-                                "Anything common to both inputs cancels; only the difference is",
-                                "amplified (x1). Try: mismatch one resistor to 11k and see",
-                                "common-mode leak through. PROBE: OUT. Expect the 1 Vpk sine shifted",
-                                "by the 0.5 V DC input."},
-    [CIRCUIT_TRANSIMPEDANCE] = {"TRANSIMPEDANCE AMPLIFIER. The source draws 1 mA from the",
-                                "inverting input to ground. The op-amp supplies that current",
-                                "through the 10k feedback resistor to hold the input near 0 V.",
-                                "Expect 1 mA x 10k = +10 V at OUT. Try changing the current."},
-    [CIRCUIT_INSTR_AMP] = {"INSTRUMENTATION AMPLIFIER: two input buffers share gain resistor Rg",
-                           "(gain 1 + 2R/Rg = 21), then a difference amp subtracts. Very high",
-                           "input impedance on both inputs and excellent common-mode rejection.",
-                           "PROBE: the final op-amp OUT. Expect ~2.1 Vpk (gain 21) on a -1 V",
-                           "offset."},
-    [CIRCUIT_SALLEN_KEY_LP] = {"SALLEN-KEY LOW-PASS: a 2nd-order active filter - two RC sections",
-                               "with the op-amp bootstrapping the first cap for a sharper knee. fc =",
-                               "1/(2*pi*R*C) = 1.59 kHz, rolls off 40 dB/decade. Try the Bode tool.",
-                               "PROBE: auto-placed. Source sweeps 100 Hz-20 kHz: 2nd-order roll-off",
-                               "above 1.59 kHz."},
-    [CIRCUIT_BANDPASS_ACTIVE] = {"ACTIVE BAND-PASS: a high-pass RC into the op-amp and a low-pass RC",
-                                 "in the feedback. Only frequencies near f0 = 1/(2*pi*R*C) = 1.59 kHz",
-                                 "pass; sweep the source or use the Bode tool to see the peak. PROBE:",
-                                 "auto-placed. Source sweeps 100 Hz-20 kHz: output peaks near 1.6 kHz."},
-    [CIRCUIT_NOTCH_FILTER] = {"TWIN-T NOTCH: two T networks (R-R-C and C-C-R/2) whose outputs",
-                              "cancel exactly at f = 1/(2*pi*R*C) = 60 Hz. Everything else passes.",
-                              "The classic hum filter - detune one resistor and the notch fills in.",
-                              "PROBE: auto-placed on the source and the load. Sweeping 10-300 Hz",
-                              "the output vanishes at 60 Hz."},
-    [CIRCUIT_WIEN_OSCILLATOR] = {"WIEN BRIDGE OSCILLATOR: the series/parallel RC network has zero",
-                                 "phase shift and 1/3 gain at f = 1/(2*pi*R*C) = 1.59 kHz; the",
-                                 "amplifier gives a little over 3x, so that frequency builds up until",
-                                 "the rails limit it. A tiny pulse kicks it off (an ideal loop at",
-                                 "exactly 0 V never starts). PROBE: op-amp OUT. Expect a 1.6 kHz sine",
-                                 "growing to the +/-15 V rails."},
-    [CIRCUIT_CURRENT_SOURCE] = {"CONSTANT-CURRENT SOURCE: the divider fixes the base at 2.16 V, so",
-                                "the emitter sits at 1.46 V and Re sets I = 3.1 mA. The collector",
-                                "delivers that current to any load up to the compliance limit -",
-                                "change Rload and the current stays put. PROBE: the load top node.",
-                                "Expect 3.1 V (3.1 mA x 1k); change Rload -> V scales."},
-    [CIRCUIT_WINDOW_COMP] = {"WINDOW COMPARATOR: two comparators check Vin against 3.33 V and 1.67",
-                             "V from a 3-resistor divider. Both outputs go high only inside the",
-                             "window; the summing resistors light the LED only then. Move Vin",
-                             "outside to test. PROBE: both comparator outputs (+15 V inside",
-                             "window). LED on at 2.5 V input."},
-    [CIRCUIT_HYSTERESIS_COMP] = {"SCHMITT TRIGGER: the - input sits at a 6 V reference; the input (6 V",
-                                 "+/- 3 V) is compared to it. Positive feedback (Rf 100k / R 10k)",
-                                 "moves the threshold +/-1.4 V after each switch, so the output flips",
-                                 "only past the far threshold. PROBE: sine input and OUT. Square wave",
-                                 "switching at 6 +/- 1.4 V, not at 6 V."},
-    [CIRCUIT_ZENER_REF] = {"ZENER REFERENCE: the zener is reverse-biased through Rs; once it",
-                           "reaches breakdown it holds ~5.1 V while Rs absorbs the rest of the",
-                           "12 V. Extra current only changes Vz by I*Rz. Load lightly or it",
-                           "drops out. PROBE: the zener cathode node. Expect a flat 5.1 V.",
-                           "Change Vin 8-20 V."},
-    [CIRCUIT_PRECISION_RECT] = {"PRECISION RECTIFIER: D1/D2 sit inside op1's feedback loop, so their",
-                                "0.7 V drop is divided by the loop gain: P = |Vin| for Vin < 0, 0",
-                                "otherwise. op2 sums Vin (10k) and P (5k): out = -(Vin + 2P) =",
-                                "-|Vin|. Works down to millivolts. PROBE: input and op2 OUT. Expect",
-                                "-|sin|: every half-cycle negative, 1 Vpk."},
-    [CIRCUIT_7805_REG] = {"7805 REGULATOR: 9 V in, 5.00 V out regardless of load or small input",
-                          "changes. Needs at least ~7 V in (dropout). The small caps stabilise",
-                          "it. Try: lower Vin to 6 V and watch the output follow. PROBE: OUT",
-                          "pin node. Expect a flat 5.00 V. Drop Vin below 7 V to see dropout."},
-    [CIRCUIT_LM317_REG] = {"LM317 ADJUSTABLE REGULATOR: it keeps 1.25 V between OUT and ADJ, so",
-                           "Vout = 1.25 * (1 + R2/R1) = 1.25 * (1 + 720/240) = 5.0 V. Change R2",
-                           "to set any voltage up to the input minus dropout. PROBE: OUT node.",
-                           "Expect 5.0 V. Change R2 (720) to 1.2k -> 7.5 V."},
-    [CIRCUIT_TL431_REF] = {"TL431 SHUNT REFERENCE: with REF tied to the cathode it regulates its",
-                           "own cathode at 2.50 V, shunting whatever current Rs supplies beyond",
-                           "the load. A programmable zener - add a divider on REF for other",
-                           "voltages. PROBE: the cathode node. Expect a flat 2.50 V."},
-    [CIRCUIT_SERIES_RLC] = {"SERIES RLC: at resonance f0 = 1/(2*pi*sqrt(L*C)) = 159 Hz the",
-                            "reactances cancel and only R (3.3 ohm) limits the current: 1.5 A. Q",
-                            "= sqrt(L/C)/R = 3, so the capacitor voltage magnifies to Q*Vin = 15",
-                            "V right at f0 and falls either side. PROBE: auto-placed on the",
-                            "source and across C. Source sweeps 30-800 Hz: Vc peaks at 159 Hz."},
-    [CIRCUIT_PARALLEL_RLC] = {"PARALLEL RLC (TANK): at f0 = 159 Hz the tank impedance is maximum,",
-                              "so almost the whole source voltage appears across it. Q =",
-                              "R*sqrt(C/L) = 100: shift the source a few Hz and the output",
-                              "collapses. PROBE: auto-placed: source vs the tank (one net across",
-                              "the top). Sweeping 50-500 Hz, the tank voltage is tiny off-resonance",
-                              "and rises toward the full 5 V only around 159 Hz."},
-    [CIRCUIT_WHEATSTONE] = {"WHEATSTONE BRIDGE: two dividers side by side. With R4 = 1.1k the",
-                            "right midpoint sits at 5.24 V vs 5.00 V on the left - a 0.24 V",
-                            "imbalance that measures the unknown resistor. Set R4 = 1k and the",
-                            "bridge nulls. PROBE: both bridge midpoints. Expect 5.00 V and 5.24 V",
-                            "(0.24 V imbalance)."},
-    [CIRCUIT_PEAK_DETECTOR] = {"PEAK DETECTOR: the op-amp charges C through the diode whenever Vin",
-                               "exceeds the stored voltage; when Vin falls the diode blocks and C",
-                               "holds the peak. The 47k bleed (R*C = 47 ms) lets it decay, so the",
-                               "output rides the envelope of the 1 kHz carrier whose amplitude",
-                               "sweeps 1 V -> 5 V -> 1 V each second. PROBE: input and the cap node",
-                               "at 50 ms/div: the cap traces the envelope 1..5 V."},
-    [CIRCUIT_CLAMPER] = {"CLAMPER (DC RESTORER): the cap charges to the negative peak through",
-                         "the diode, then acts as a 5 V battery in series with the signal. The",
-                         "whole sine is shifted so its bottom sits at ~-0.7 V. R*C >> period",
-                         "keeps it. PROBE: input and the cap-diode node at 50 ms/div: bottom",
-                         "pinned at -0.7 V, top follows 2A."},
-    [CIRCUIT_PHASE_SHIFT_OSC] = {"RC PHASE-SHIFT OSCILLATOR: three RC sections each shift 60 deg at f",
-                                 "= 1/(2*pi*sqrt(6)*R*C) = 6.5 kHz, totalling 180 deg; the inverting",
-                                 "amplifier adds the other 180 deg. Gain must exceed 29 (Rf/R = 33",
-                                 "here). Split +/-5 V rails limit the swing; a pulse through Ck starts",
-                                 "it. PROBE: op-amp OUT. Expect ~6.5 kHz clipped sine, +/-5 V. Set dt",
-                                 "1 us."},
-    [CIRCUIT_RC_BANDPASS] = {"RC BAND-PASS: C1/R1 form a high-pass (fc1 = 1/(2*pi*R1*C1) = 800",
-                             "Hz), then R2/C2 a low-pass (fc2 = 3.2 kHz). Only the band between",
-                             "passes; the response peaks near sqrt(fc1*fc2) = 1.6 kHz at about",
-                             "0.8x and falls 20 dB/decade on both sides. PROBE: auto-placed.",
-                             "Source sweeps 100 Hz-20 kHz: output rises, peaks ~1.6 kHz, falls."},
-    [CIRCUIT_LC_LOWPASS] = {"LC LOW-PASS: series L, shunt C, load R. Second order: f0 =",
-                            "1/(2*pi*sqrt(LC)) = 1.59 kHz and it rolls off 40 dB/decade above f0",
-                            "(twice as steep as RC). The load sets the damping: Q = R*sqrt(C/L) =",
-                            "1 here, so only a slight peak near f0. PROBE: auto-placed. Sweep 100",
-                            "Hz-20 kHz: flat, slight hump at 1.6 kHz, then steep fall."},
-    [CIRCUIT_ZENER_CLIPPER] = {"ZENER CLIPPER: two 5.1 V zeners back to back. Below ~5.8 V neither",
-                               "conducts and the output follows the input; above it one zener breaks",
-                               "down while the other is forward biased, clamping the output at",
-                               "+/-(Vz + 0.7). R limits the zener current. PROBE: auto-placed.",
-                               "Amplitude sweeps 1-10 V: the tops flatten once the input passes 5.8",
-                               "V."},
-    [CIRCUIT_VOLTAGE_DOUBLER] = {"VOLTAGE DOUBLER: on negative half-cycles D1 charges C1 to Vpk",
-                                 "(clamper); on positive ones the clamped waveform swings to 2*Vpk and",
-                                 "D2 charges C2 to it (peak detector). Vout = 2*Vpk - 2*0.7 V. Each",
-                                 "extra diode/cap stage adds another Vpk (Cockcroft-Walton). PROBE:",
-                                 "auto-placed on source and C2. Amplitude sweeps 1-5 V: output tracks",
-                                 "2*A - 1.4."},
-    [CIRCUIT_RELAXATION_OSC] = {"RELAXATION OSCILLATOR: the op-amp is a Schmitt trigger (R1/R2 feed",
-                                "half of Vout to +). C charges through R toward the rail until V(C)",
-                                "crosses the threshold, the output flips and C charges the other way.",
-                                "f = 1/(2RC*ln((1+b)/(1-b))) = 455 Hz. PROBE: auto-placed on OUT",
-                                "(square, +/-15 V). Also probe C: a triangle-ish exponential."},
-    [CIRCUIT_HALFWAVE_FILTERED] = {"HALF-WAVE + SMOOTHING CAP: the diode charges C to the peak; between",
-                                   "peaks the load drains it, giving a sawtooth ripple dV = I/(f*C) =",
-                                   "(Vdc/R)/(60*100u) ~ 1.5 V. Bigger C or lighter load -> less ripple;",
-                                   "this is the simplest DC supply. PROBE: auto-placed on the cap.",
-                                   "Amplitude sweeps 2-10 V: DC follows Vpk - 0.7 with ripple."},
-    [CIRCUIT_HV_345_LINE] = {"345 kV TRANSMISSION LINE (ERCOT/CREZ class): single-phase equivalent",
-                             "of 100 miles of twin-Drake conductor: R = 0.06 ohm/mi, X = 0.55",
-                             "ohm/mi -> 6 ohm + 145.9 mH. Source is the phase-to-neutral peak",
-                             "345k/sqrt3*sqrt2 = 281.7 kV; the 198.4 ohm load draws 600 MW (3-ph).",
-                             "Expect I = 941 A rms, load 186.7 kV rms (264 kVpk): a 6.3 % drop,",
-                             "mostly I*X, lagging. PROBE: auto-placed at both ends. Compare",
-                             "amplitudes (281.7 vs 264 kVpk) and the phase lag."},
-    [CIRCUIT_HV_138_LINE_VAR] = {"138 kV LINE + VAR SUPPORT: 30 miles of single Drake (3.9 ohm + 57.3",
-                                 "mH) feeding 90 MW at power factor 0.9 lagging (171.5 ohm + 0.22 H).",
-                                 "The reactive current through the line X drops the bus to about 74 kV",
-                                 "rms (-6.7 %). Close SW: the 6.1 uF capacitor bank supplies the",
-                                 "load's VARs locally and the bus recovers to ~78 kV. This is what",
-                                 "substation cap banks do. PROBE: auto-placed on the source and the",
-                                 "load bus. Toggle SW while running (100 kV/div)."},
-    [CIRCUIT_MV_FEEDER] = {"12.47 kV DISTRIBUTION FEEDER: 7.2 kV phase-to-neutral (10.18 kVpk),",
-                           "5 miles of 1/0 ACSR (1.53 ohm + 8.22 mH), 1 MW per phase (51.84",
-                           "ohm). Expect 134.5 A, 6,973 V rms at the end (-3.2 %). Utilities",
-                           "keep feeders within +/-5 % (ANSI C84.1) with regulators and cap",
-                           "banks. PROBE: auto-placed. The far end sits ~3 % below the",
-                           "substation; add load to see it sag."},
-    [CIRCUIT_POLE_XFMR] = {"POLE TRANSFORMER: 7.2 kV feeder phase to a 240 V service (turns",
-                           "ratio 30:1). A 25 kVA can serves a few houses; this one feeds a 5 kW",
-                           "load (11.5 ohm). The secondary is really center-tapped (two 120 V",
-                           "halves); here it is drawn as the full 240 V winding. Current scales",
-                           "the other way: 20.8 A on the house side is only 0.7 A on the 7.2 kV",
-                           "side. PROBE: auto-placed on the 7.2 kV side and the 240 V side (100",
-                           "V/div vs 5 kV/div!)."},
-    [CIRCUIT_GEN_GSU] = {"GENERATOR + GSU: an 18 kV (line-to-line) machine, 14.7 kVpk per",
-                         "phase, with X'' = 0.15 pu on 700 MVA (0.184 mH) behind its",
-                         "terminals. The generator step-up transformer (1:19.17) lifts it to",
-                         "the 345 kV bus, which feeds 600 MW (198.4 ohm per phase). Referred",
-                         "to 345 kV the machine reactance is 25 ohm; at unity pf the bus stays",
-                         "within 1 %. PROBE: auto-placed on the 18 kV terminals and the 345 kV",
-                         "bus - note the 19x scale change."},
-    [CIRCUIT_GRID_CHAIN] = {"WHOLE GRID IN ONE LINE: generator 18 kV -> GSU -> 100 mi of 345 kV",
-                            "-> 345/138 kV auto -> 30 mi of 138 kV -> 138/12.47 kV substation ->",
-                            "5 mi feeder -> pole transformer -> a house. Each transformer trades",
-                            "voltage for current; each line drops I*Z. With only this one house",
-                            "the lines are unloaded, so the 240 V end sits at ~239 V; scale the",
-                            "loads up to see the sag. PROBE: probe any bus: 14.7 kVpk, 282 kVpk,",
-                            "113 kVpk, 10.2 kVpk, 339 Vpk left to right."},
-    [CIRCUIT_FERRANTI_LINE] = {"FERRANTI EFFECT: a long unloaded line is a capacitor; its charging",
-                               "current flowing through the series inductance RAISES the",
-                               "receiving-end voltage. 200 mi of 345 kV as a pi section: 12 ohm +",
-                               "291.8 mH with 2.12 uF at each end, open end (10 Mohm). Expect +9.9 %",
-                               "(309.6 kVpk). Close SW to connect a 3.54 H shunt reactor: it absorbs",
-                               "the charging VARs and cancels the rise. PROBE: auto-placed on both",
-                               "ends. The far end is HIGHER than the source until SW closes."},
-    [CIRCUIT_TESLA_COIL] = {"TESLA COIL: the NST (120 V -> 9 kV rms, current-limited by the 10",
-                            "ohm) charges C1 = 25 nF. Near each peak the 3.2 mm gap breaks down",
-                            "(~9.6 kV) and C1 rings with L1 = 29 uH at f1 = 1/(2 pi sqrt(L1 C1))",
-                            "= 186 kHz. The T-model (L1(1-k), k L1, 1:32, L2(1-k), k = 0.2)",
-                            "couples it to the 30 mH secondary, which resonates with the toroid",
-                            "(14.5 pF) + 10 pF self-C at the same 186 kHz, so the 1.2 J in C1",
-                            "pumps the toroid to ~150 kV (E = 1/2 C V^2, minus losses). PROBE:",
-                            "auto-placed on the toroid. At 10 us/div you see one ring burst; arcs",
-                            "show on the gaps."},
-    [CIRCUIT_TESLA_COIL_BIG] = {"BIG TOROID: an 8x24 in toroid is 26.5 pF (Bert Pool: C = (1.2781 -",
-                                "d/D) 2.8 sqrt(pi (D-d) d/4)), so the secondary now resonates at 152",
-                                "kHz. The primary was RETUNED with C1 = 38 nF to match. More C1 at",
-                                "the same 9.6 kV means more energy per bang (1.75 J vs 1.15 J): the",
-                                "toroid reaches a higher voltage and the streamer jumps a 45 mm gap",
-                                "(135 kV in this simple 3 kV/mm model). Click the toroid and edit D /",
-                                "d: watch C and the resonance move. Compare with Tesla (detuned).",
-                                "PROBE: auto-placed on the toroid; also probe C1 (12.7 kV sawtooth)",
-                                "and the primary node."},
-    [CIRCUIT_TESLA_COIL_DETUNED] = {"DETUNED COIL: same 8x24 in toroid (secondary at 152 kHz) but the",
-                                    "primary has an 18 nF cap, ringing at 220 kHz. The two resonators are",
-                                    "45 % apart, so energy sloshes back into the primary instead of",
-                                    "building up on the toroid: peak voltage is far lower and the 40 mm",
-                                    "rod gap never fires. Tuning the primary (C1 or the tap on L1) is the",
-                                    "first thing a coiler does. Fix it here: click C1 and set 38 nF, or",
-                                    "shrink the toroid to 4x13 in. PROBE: auto-placed on the toroid.",
-                                    "Compare the envelope with the tuned coils."},
-    [CIRCUIT_LINE_MODEL_LADDER] = {"LINE MODEL LADDER: one 138 kV source feeds three copies of a 30-mile",
-                                   "line into equal 90 MW loads. Row 1 keeps only the conductor",
-                                   "resistance (R = 0.13 ohm/mi x 30 = 3.9 ohm). Row 2 adds the series",
-                                   "reactance (X = 0.72 ohm/mi -> 57 mH): the drop grows and lags. Row 3",
-                                   "is the nominal pi: 6 uS/mi of charging susceptance as C/2 at each",
-                                   "end (Ferranti). Click any line: length, R/mi, X/mi, B/mi and the",
-                                   "model number are editable properties. PROBE: the three load buses",
-                                   "(auto probe on row 2). Row 1 ~110.7 kVpk, row 2 ~110.1 kVpk."},
-    [CIRCUIT_DC_LINE_DROP] = {"LINE DROP BASICS: the wire is a resistor too. I = V/(R_wire +",
-                              "R_load) = 12/11 = 1.09 A, so the load only sees 10.9 V and the wire",
-                              "burns 1.2 W. Longer wire = more ohms (R = rho L/A): double the",
-                              "length and the drop doubles. Everything in the power examples is",
-                              "this idea plus reactance (X) and charging (B) - open Line Model",
-                              "Ladder to see those added one by one. PROBE: auto-placed on the",
-                              "load; also probe the battery to compare 12 V vs 10.9 V."},
-    [CIRCUIT_PC_OVERCURRENT] = {"50/51 OVERCURRENT: the CT (600:5, N = 120) turns 600 A of feeder",
-                                "current into 5 A through the 1 ohm burden = 7.07 Vpk. Diode + 10 uF",
-                                "hold the peak; the comparator trips above 8 V, i.e. when the primary",
-                                "exceeds 738 A rms (the 50 element; hold tau = 100 ms). The fault",
-                                "switch (13 ohm) closes at t = 40 ms and raises the current to 1200",
-                                "A: TRIP goes high. AEP feeds every BES breaker from redundant A/B",
-                                "relays; a 51 time curve is just a longer RC delay on V_hold. PROBE:",
-                                "TRIP is auto-probed; also probe the burden top (7 V -> 14 V) and the",
-                                "pulse source."},
-    [CIRCUIT_PC_DIFFERENTIAL] = {"87 LINE DIFFERENTIAL: the two 120:1 CTs bracket the protected zone",
-                                 "and are wired in opposition so their secondary currents circulate:",
-                                 "with equal current at both ends (load, or a THROUGH fault beyond CT2",
-                                 "at t = 240 ms) nothing flows in the 1 ohm differential burden. An",
-                                 "INTERNAL fault (2 ohm at t = 100 ms) makes I1 = 2828 A but I2 = 257",
-                                 "A: (I1-I2)/120 = 21 A rms -> 30 Vpk on R_d, far above the 1 V pickup",
-                                 "(hold tau 22 ms). AEP prefers 87L over direct fiber, distance as",
-                                 "backup. PROBE: TRIP auto-probed; probe R_d (top) to see the two",
-                                 "faults treated differently."},
-    [CIRCUIT_PC_DISTANCE] = {"21 DISTANCE, ZONE 1: the relay compares |I| x Z_set (CT 400:1 into a",
-                             "3.35 ohm replica, equal to 80 % of the 50-mile line impedance",
-                             "referred through the VT ratio) against |V| from the VT (2875:1). |I",
-                             "Z_set| > |V| means the apparent impedance V/I is inside the reach ->",
-                             "TRIP. The 40 % fault (t = 100 ms): V_sec 38 V, I Z_set 76 V -> trip.",
-                             "The 100 % fault (t = 240 ms): 52 V vs 42 V -> no trip (zone 2, with",
-                             "a 0.3 s timer, covers it). Zone 1 is set short of the far end so it",
-                             "never overreaches. PROBE: TRIP auto-probed; also probe the two",
-                             "peak-detector caps (|V| below-left, |I Z| top)."},
-    [CIRCUIT_PC_BREAKER_FAIL] = {"50BF BREAKER FAILURE: when a relay trips a breaker (TRIP pulse at 50",
-                                 "ms) the current must vanish within ~5 cycles. START = TRIP AND",
-                                 "current-still-present charges C through R (tau = 150 ms); if the",
-                                 "current is still there when the timer expires, BFT = timer AND",
-                                 "current trips the adjacent breakers. Here the current pulse stays on",
-                                 "(stuck breaker): BFT fires at ~200 ms. Set the 50BF pulse width to",
-                                 "83 ms (healthy breaker): C only reaches 5 V of the 7.6 V (0.632 x",
-                                 "12) threshold. PROBE: BFT auto-probed; probe the capacitor to see",
-                                 "the timer ramp reset when START drops."},
-    [CIRCUIT_SIL_LOADING] = {"SURGE IMPEDANCE LOADING: a line loaded with its characteristic",
-                             "impedance Zc = sqrt(L/C) = 283 ohm absorbs exactly the VARs it",
-                             "generates: the voltage profile is flat (Vr/Vs = 0.996 here) and the",
-                             "angle is small. P_SIL = V^2/Zc = 345^2/283 = 420 MW. Close SW (2 x",
-                             "SIL, 141 ohm): the line now needs VARs it cannot supply and the far",
-                             "end sags to 0.80. St. Clair: ~2 SIL is OK at 100 mi, ~1 SIL at 300",
-                             "mi - long lines are limited by voltage and stability, not by",
-                             "conductor heating. PROBE: auto-placed on both ends: nearly equal at",
-                             "SIL, 20 % apart after closing SW."},
-    [CIRCUIT_SERIES_COMP] = {"SERIES COMPENSATION: the line reactance X = 120 ohm (200 mi) limits",
-                             "how much power can flow before the far end sags. A capacitor with Xc",
-                             "= 60 ohm (44 uF) in the middle cancels half of it: at 2 x SIL the",
-                             "receiving end rises from 0.80 to about 0.90. Close SW to bypass the",
-                             "capacitor and watch the drop return. AEP uses series caps on long",
-                             "765/345 kV paths (with protection against subsynchronous resonance",
-                             "and MOV bypass on faults). PROBE: auto-placed on both ends; the",
-                             "source-side probe barely moves, the load end jumps."},
-    [CIRCUIT_HV_765_LINE] = {"765 kV (AEP's backbone since 1969): 300 miles of six-conductor",
-                             "bundle, R = 0.02, X = 0.53 ohm/mi, B = 8.5 uS/mi (bundling lowers X",
-                             "and raises B). Zc = sqrt(0.53/8.5e-6) = 250 ohm, so SIL = 765^2/250",
-                             "= 2340 MW - about 6 x a 345 kV circuit with half the losses per MW.",
-                             "Loaded at SIL the 300-mile profile stays flat (0.99). One nominal pi",
-                             "for 300 mi is coarse: for accuracy split it into 3 x 100 mi sections",
-                             "(place three TLine parts) - the pi model is exact only per section.",
-                             "PROBE: auto-placed on both ends; 200 kV/div. Try 2 x SIL (125 ohm)",
-                             "and 600 mi."},
-    [CIRCUIT_3PH_Y_BALANCED] = {"THREE-PHASE Y, BALANCED: three equal sources 120 deg apart (277 V",
-                                "rms = 480 V line-line) feeding equal loads. The three load currents",
-                                "also sum to zero at every instant, so the neutral carries nothing",
-                                "(probe it: ~0 V across the 1 ohm neutral resistor) and the total",
-                                "power is constant, not pulsating - that is why motors and generators",
-                                "are three-phase. Line-line voltage = sqrt(3) x line-neutral; phase",
-                                "order A-B-C sets the direction a motor turns. PROBE: A (source), B",
-                                "and C loads, and the neutral node (~0). Use Stack to separate them."},
-    [CIRCUIT_3PH_UNBALANCED] = {"THREE-PHASE Y, UNBALANCED: loads 10 / 20 / 40 ohm. The phase",
-                                "currents no longer cancel; their sum (I_A + I_B + I_C) returns",
-                                "through the neutral. With 1 ohm of neutral impedance the neutral",
-                                "point shifts (probe it: tens of volts at 60 Hz) and the lightly",
-                                "loaded phases see a higher voltage than the heavily loaded one - the",
-                                "classic 'lost neutral' hazard in a service. Set the neutral resistor",
-                                "to 1 mohm (solid neutral) or 1 Mohm (open neutral) and compare.",
-                                "PROBE: A (source), B and C load nodes and the neutral. Compare load",
-                                "amplitudes per phase."},
-    [CIRCUIT_3PH_345_LINE] = {"THREE-PHASE 345 kV LINE: the single-phase 345 kV example done for",
-                              "all three phases (100 mi of twin Drake per phase, 198.4 ohm per",
-                              "phase = 600 MW). Everything in a balanced system can be computed per",
-                              "phase and multiplied by three - the reason the other power examples",
-                              "are single-phase equivalents. Each phase drops the same 6.3 % (281.7",
-                              "-> 264 kVpk) 120 deg apart. Unbalance one load and the neutral (1",
-                              "ohm) shows the zero-sequence current. PROBE: load nodes A, B (auto)",
-                              "and C, 100 kV/div; Stack view separates the three phases."},
-    [CIRCUIT_3PH_RECTIFIER] = {"SIX-PULSE RECTIFIER: three phases into a diode bridge. The plus bus",
-                               "always follows the highest phase and the minus bus the lowest, so V+",
-                               "- V- = line-line peak x cos(0..30 deg): DC = 1.35 x V_LL(rms) = 2.34",
-                               "x V_LN(rms) (here ~ 280 V), ripple only 4 % at 6 x 60 = 360 Hz - far",
-                               "smoother than single-phase bridges; this is the front end of every",
-                               "VFD and HVDC pole. Each diode conducts 120 deg per cycle. Add a",
-                               "capacitor across the load and watch the pulses shrink. PROBE: plus",
-                               "bus (auto), minus bus (extra) and phase A. The load sees their",
-                               "difference."},
-    [CIRCUIT_SCHMITT_BISTABLE] = {"BISTABLE MULTIVIBRATOR (S&S 18.4): positive feedback R1/R2 makes the",
-                                  "op-amp a latch. With the output at +15 V the + input sits at +7.5 V,",
-                                  "so the input must rise ABOVE 7.5 V before the output snaps to -15 V;",
-                                  "it then has to fall below -7.5 V to snap back. That hysteresis (15 V",
-                                  "wide) is why a Schmitt trigger ignores noise near the threshold.",
-                                  "V_TH = L+ R1/(R1+R2), V_TL = L- R1/(R1+R2). Try the X-Y (Y-T button)",
-                                  "view: output vs input draws the hysteresis loop. PROBE: triangle",
-                                  "input and OUT (auto). Two clean edges per input cycle, at +/-7.5 V",
-                                  "exactly."},
-    [CIRCUIT_TRI_SQUARE_GEN] = {"TRIANGLE / SQUARE GENERATOR (S&S 18.5.2): a non-inverting bistable",
-                                "(thresholds +/-15 R1/R2 = +/-7.5 V) drives an integrator; the",
-                                "integrator ramps at 15 V/RC until it reaches a threshold, the",
-                                "bistable flips and the ramp reverses. f = R2/(4 R C R1) = 20k/(4 x",
-                                "10k x 10n x 10k) = 5 kHz. Frequency: R or C. Amplitude: R1/R2 (or",
-                                "the supply). The rails cancel out of f: that is the trick. A 50 us",
-                                "kick on the bistable input breaks the perfect 0 V equilibrium at",
-                                "start-up. PROBE: triangle (auto) and square (extra probe). Stack",
-                                "view shows the square edges at the peaks."},
-    [CIRCUIT_FUNCTION_GEN] = {"FUNCTION GENERATOR (S&S 18.8.2): the triangle from the generator",
-                              "above feeds R_in and a piecewise-linear diode network. Below 2.6 V",
-                              "nothing conducts (slope 1); above it the 22k branch to +2.0 V loads",
-                              "the node (slope 0.69); above 4.3 V the 5.6k branch to +3.7 V (slope",
-                              "0.31). Mirror branches handle the negative half. Three breakpoints",
-                              "turn the triangle into a ~5 V sine (THD a few %). Frequency: edit R",
-                              "(10k) or C; amplitude: R2 of the bistable, then re-scale the bias V.",
-                              "PROBE: sine output (auto) and triangle (extra). Try the FFT button:",
-                              "3rd harmonic > 30 dB down."},
-    [CIRCUIT_COLPITTS] = {"COLPITTS (S&S 18.3.1): the tank is L with a capacitive divider",
-                          "C1-C2; the divider feeds back a fraction C1/C2 of the drain swing to",
-                          "the gate, so oscillation needs g_m R_tank > C2/C1 (= 1 here). f =",
-                          "1/(2 pi sqrt(L C1C2/(C1+C2))) = 1/(2 pi sqrt(100u x 0.5n)) = 712",
-                          "kHz. The 1 mH RFC is an open circuit at RF but passes the DC drain",
-                          "current; the 10 nF coupling cap keeps 12 V off the gate; 1M/1M bias",
-                          "the gate at 6 V. Amplitude limits when the MOSFET cuts off each",
-                          "cycle (class C). PROBE: drain (auto). 500 ns/div. A 50 ns kick",
-                          "starts it; edit C1 to 2 nF -> 616 kHz."},
-    [CIRCUIT_RING_OSC] = {"RING OSCILLATOR: an odd number of inverters in a loop can never",
-                          "settle - each stage inverts, so the signal returns inverted and the",
-                          "ring keeps flipping. Period = 2 N t_pd. Real gates delay by their",
-                          "own capacitance; here each stage has R 1k / C 1n, and a gate flips",
-                          "when its RC reaches the 2.5 V threshold: t ~ 0.69 RC = 0.7 us -> f ~",
-                          "1/(2 x 5 x 0.7 us) ~ 145 kHz. Edit any C to retune. Probe several",
-                          "stages: five squares, each shifted by one fifth of a half period.",
-                          "PROBE: last stage (auto). 2 us/div. The 2 us kick pulse on the first",
-                          "RC breaks the symmetry."},
-    [CIRCUIT_HARTLEY] = {"HARTLEY (S&S 18.3.1): the Colpitts with the roles swapped - a tapped",
-                         "inductor (L1 = L2 = 50 uH, tap at Vdd = AC ground; L1 is the drain",
-                         "load) and C = 1 nF. f = 1/(2 pi sqrt((L1 + L2) C)) = 503 kHz;",
-                         "start-up needs g_m R_tank > L1/L2 (= 1). A 220 nF cap keeps the 6 V",
-                         "gate bias off L2. It runs at 534 kHz, 6 % above the ideal: the tap",
-                         "is only an AC ground through the supply and the device capacitances",
-                         "sit across part of the tank. PROBE: drain, AC-coupled, 500 ns/div."},
-    [CIRCUIT_CLAPP] = {"CLAPP: a Colpitts whose L has a small series capacitor C3 = 100 pF.",
-                       "The effective tank C is 1/(1/C1 + 1/C2 + 1/C3) = 83 pF, dominated by",
-                       "C3, so f = 1/(2 pi sqrt(L C3_eff)) = 1.744 MHz and the transistor",
-                       "capacitances (which sit across C1, C2) hardly pull the frequency:",
-                       "better stability. C1 = C2 = 1 nF swamp the device; the price is a",
-                       "weaker feedback fraction, so g_m must be higher. PROBE: drain",
-                       "(auto), 200 ns/div. Change C3 to 47 pF -> 2.4 MHz."},
-    [CIRCUIT_THEVENIN] = {"THEVENIN EQUIVALENT (A&L 3.6): everything left of the load is",
-                          "replaced by V_th (the open-circuit voltage, 10 x 3k/(2k+3k) = 6 V)",
-                          "in series with R_th (sources zeroed: 2k||3k + 1k = 2.2k). Then V_L =",
-                          "V_th R_L/(R_L + R_th) = 3.0 V, and the load gets the most power when",
-                          "R_L = R_th (4.1 mW). Norton: I_N = V_th/R_th = 2.73 mA. Edit R_L: 1k",
-                          "-> 1.875 V, open -> 6 V. PROBE: load node (auto): 3.00 V. The",
-                          "battery probe reads 10 V - the divider does the rest."},
-    [CIRCUIT_SUPERPOSITION] = {"SUPERPOSITION (A&L 3.5): with linear elements the node voltage is",
-                               "the sum of each source acting alone (voltage sources shorted,",
-                               "current sources opened). 12 V alone: 12 x (4k||4k)/(4k + 4k||4k) = 4",
-                               "V; 6 V alone: 2 V; 1 mA alone into 4k||4k||4k = 1.33 V. Total 7.33",
-                               "V. Zero one source and watch. Try it: set the current source to 0 ->",
-                               "6.00 V; set V1 to 0 -> 3.33 V. PROBE: node N (auto). Turn the 1 mA",
-                               "source into an AC source to see the ripple ride on the DC."},
-    [CIRCUIT_RC_STEP] = {"RC STEP RESPONSE (A&L 10.1): V_C = 5 (1 - e^(-t/tau)), tau = RC = 1",
-                         "ms. At t = tau the capacitor has 63 % (3.16 V); at 2.2 tau it passed",
-                         "90 %; after 5 tau it is settled. Discharge is the mirror. Use the",
-                         "cursors: put A on the edge and B where V_C = 3.16 V - the readout",
-                         "says 1.00 ms. Double R or C and tau doubles; the 100 Hz square (5 ms",
-                         "half period = 5 tau) just settles. PROBE: square input and capacitor",
-                         "(auto)."},
-    [CIRCUIT_RL_STEP] = {"RL STEP RESPONSE (A&L 10.2): the inductor opposes changes in",
-                         "current, so i_L rises as (V/R)(1 - e^(-t/tau)) with tau = L/R = 100",
-                         "us. The resistor voltage IS the current (100 ohm x i_L): 5 V final =",
-                         "50 mA, 3.16 V (31.6 mA) at t = tau. The inductor voltage jumps to 5",
-                         "V then decays. Interchange with the RC case: here the CURRENT is the",
-                         "state that cannot jump. PROBE: square input and resistor (auto).",
-                         "Probe the L-R junction for the inductor voltage."},
-    [CIRCUIT_RLC_RING] = {"SERIES RLC STEP (A&L 12.2): w0 = 1/sqrt(LC) = 31.6 krad/s (5.03",
-                          "kHz), alpha = R/2L = 1000/s, zeta = alpha/w0 = 0.032 -> underdamped.",
-                          "The capacitor overshoots to 5(1 + e^(-pi zeta/sqrt(1-zeta^2))) = 9.5",
-                          "V and rings at the damped frequency with an envelope tau = 1/alpha =",
-                          "1 ms (Q = 16). Raise R and the ringing dies: 632 ohm is critical, 2k",
-                          "overdamped (see RLC Damping Ladder). PROBE: square input and",
-                          "capacitor (auto). Cursors on two peaks: period 199 us."},
-    [CIRCUIT_RLC_DAMPING] = {"DAMPING LADDER (A&L 12.2-12.3): same L = 10 mH, C = 100 nF, three",
-                             "values of R. R = 20 ohm rings (zeta 0.03); R = 632 ohm = 2 sqrt(L/C)",
-                             "is critically damped - the fastest rise with no overshoot (4.0 V at",
-                             "3/w0 = 95 us); R = 2k is overdamped: two real roots, the slow one",
-                             "tau = 195 us. The rows share the same square input; compare the",
-                             "three capacitor voltages in Stack view. PROBE: the critical-row",
-                             "capacitor (auto) plus the underdamped and overdamped rows (extra)."},
-    [CIRCUIT_OPAMP_SAT] = {"OP-AMP SATURATION (S&S 2.8, A&L 15.5): the inverting amplifier wants",
-                           "-10 x 2 Vpk = 20 Vpk, but the output can only reach the +/-15 V",
-                           "rails. While clipped the feedback loop is broken: the inverting",
-                           "input is no longer a virtual ground - it follows (v_i R2 + v_o",
-                           "R1)/(R1 + R2), 0.45 V at the input peak. Clipping starts at |v_i| =",
-                           "1.5 V; lower the input to 1 V and the sine is clean. PROBE: output",
-                           "(auto) and the inverting input (extra probe): watch it leave 0 V",
-                           "while clipped."},
-    [CIRCUIT_SINGLE_TUNED_AMP] = {"SINGLE-TUNED AMPLIFIER: a common-emitter stage whose collector load",
-                                  "is a parallel LC tank (L 1 mH, C 2.53 nF, Rq 10k). At resonance f0 =",
-                                  "1/(2 pi sqrt(LC)) = 100 kHz the tank impedance is just Rq, so the",
-                                  "gain peaks at g_m (Rq || RL) ~ 500; off resonance L or C shorts the",
-                                  "collector and the gain collapses. Bandwidth = f0/Q with Q = Rq / (2",
-                                  "pi f0 L) = 16 -> ~6 kHz. This is the IF stage of every classic",
-                                  "radio; Rq (or the coil loss) sets the selectivity, C tunes the",
-                                  "station. PROBE: input (10 mV) and output (auto). The sweep 20-500",
-                                  "kHz shows the narrow peak; use Trk."},
-    [CIRCUIT_COMMON_BASE] = {"COMMON BASE (S&S 7.3.5): the base is AC-grounded (10 uF), the signal",
-                             "enters the emitter and leaves at the collector IN PHASE. Input",
-                             "resistance is only r_e = V_T/I_E = 25 ohm (I_E = 1 mA), gain A_v =",
-                             "g_m R_C = 40 mA/V x 4.7k = +188. Low R_in and no Miller effect make",
-                             "it the natural RF / cascode partner; it is a lousy voltage buffer.",
-                             "Add 50 ohm in series with the source: 1/3 lost. PROBE: input (10 mV)",
-                             "and output (auto): ~1.9 V peak, same polarity as the input."},
-    [CIRCUIT_DARLINGTON] = {"DARLINGTON FOLLOWER (S&S 7.3.7): two emitter followers in cascade",
-                            "multiply the current gain, so R_in ~ beta1 beta2 R_E = 100 x 100 x",
-                            "100 = 1 M. Even through a 100k source resistor the output still",
-                            "follows the 1 Vpk input (0.91 Vpk); a single transistor (beta R_E =",
-                            "10k) would only pass 0.09 Vpk. The price: two V_BE drops (6 V in ->",
-                            "4.6 V out) and slower turn-off. PROBE: input (6 V + 1 Vpk) and the",
-                            "emitter output (auto)."},
-    [CIRCUIT_SR_LATCH] = {"SR LATCH (S&S 15.1.1): two NOR gates feed each other. S = 1 forces Q",
-                          "= 1 (Qbar = 0); when S returns to 0 the cross-coupling keeps Q = 1:",
-                          "memory. R = 1 forces Q = 0. Both = 1 is forbidden (both outputs 0,",
-                          "and the result after release depends on which drops last). S pulses",
-                          "at 0.2 ms, R at 0.6 ms (1 ms period): Q is a 0.4 ms-wide pulse every",
-                          "millisecond. PROBE: S (auto), Q (auto), Qbar and R (extra probes) -",
-                          "use Stack view. S feeds the Qbar gate, R the Q gate."},
-    [CIRCUIT_POWER_PLANT] = {"POWER PLANT: the 3-phase block is a synchronous generator (18 kV",
-                             "line-line, 14.7 kVpk per phase) behind its subtransient reactance",
-                             "X'' (0.184 mH per phase). Three single-phase GSU transformers",
-                             "(1:19.17) lift it to 345 kV; breakers connect the 100-mile lines",
-                             "that deliver 600 MW (198 ohm/phase). Open one breaker: that phase's",
-                             "load drops and the neutral currents no longer cancel. Real plants:",
-                             "500-1300 MW units, 13.8-24 kV terminals, GSU 300-700 MVA at 10-14 %",
-                             "impedance. PROBE: generator phase A (auto), the three 345 kV load",
-                             "buses (auto + extra). 100 kV/div, Stack."},
-    [CIRCUIT_SUBSTATION] = {"TRANSMISSION SUBSTATION: the 3-phase block stands for the 345 kV",
-                            "grid. Each phase: 50 mi of 345 kV line -> breaker -> 345/138 kV",
-                            "autotransformer (0.4) -> 138 kV bus -> 30 mi feeder -> 90 MW at pf",
-                            "0.9 (171.5 ohm + 0.22 H). The lagging load drags the far bus down ~7",
-                            "%; close the cap-bank switches (6.1 uF per phase) and it recovers.",
-                            "Open a breaker to drop one phase. AEP practice: breaker-and-a-half",
-                            "bus, redundant A/B relaying, cap banks switched by voltage. PROBE:",
-                            "grid phase A (auto), the three 138 kV feeder buses (auto + extra).",
-                            "50 kV/div, Stack."},
-    [CIRCUIT_IO_PUSH_PULL] = {"PUSH-PULL (CMOS) OUTPUT: this is what a GPIO pin is inside. Input",
-                              "HIGH turns the NMOS on (output pulled to 0 V) and the PMOS off;",
-                              "input LOW does the opposite, so the output is actively driven both",
-                              "ways - fast edges into 20 pF, no pull-up needed, but two push-pull",
-                              "pins on one wire fight (shoot-through). The stage inverts. PROBE:",
-                              "input pulse (1 MHz) and the output across the 10k / 20 pF load:",
-                              "clean inverted 0-3.3 V."},
-    [CIRCUIT_IO_OPEN_DRAIN] = {"OPEN-DRAIN OUTPUT: only an NMOS to ground. The pin can pull LOW",
-                               "hard, but HIGH is made by the external 4.7k pull-up charging the 100",
-                               "pF line: tau = 470 ns, so the rising edge is slow and the falling",
-                               "edge is fast. That asymmetry is the signature of I2C, reset lines",
-                               "and interrupt pins. Raise C or R and watch the rise stretch; several",
-                               "open-drain pins can share the wire (wired-AND). PROBE: input (200",
-                               "kHz) and the drain / pull-up node."},
-    [CIRCUIT_IO_OPEN_COLLECTOR] = {"OPEN-COLLECTOR LEVEL SHIFT: a 3.3 V pin drives the NPN base through",
-                                   "1k (2.6 mA), the collector is pulled up to a different rail (5 V)",
-                                   "through 4.7k. Output LOW = Vce(sat) ~0.1 V, HIGH = 5 V, and it is",
-                                   "INVERTED. The classic way to drive a 5 V (or 12 V or 24 V) input",
-                                   "from a low-voltage MCU; the pull-up and the line capacitance set the",
-                                   "rise time. PROBE: 3.3 V input (100 kHz) and the 5 V collector node."},
-    [CIRCUIT_IO_I2C_BUS] = {"I2C SDA, WIRED-AND: master (50 kHz, 30 %) and slave (20 kHz, 20 %,",
-                            "delayed) are both open-drain on the same 3.3 V line. The line is LOW",
-                            "whenever EITHER device pulls; it is HIGH only when both release -",
-                            "that is how ACK and clock stretching work. The 4.7k pull-up against",
-                            "200 pF of bus gives ~1 us rising edges (standard mode allows 1 us at",
-                            "100 kHz). PROBE: master pulse, slave pulse (extra) and SDA. Stack",
-                            "view shows the AND."},
-    [CIRCUIT_IO_I2C_LEVEL] = {"I2C LEVEL SHIFTER (NXP AN10441): one NMOS with its gate on the 3.3 V",
-                              "rail, source on the 3.3 V bus, drain on the 5 V bus, pull-ups on",
-                              "both sides. Idle: both sides high, the MOSFET is off (Vgs = 0). When",
-                              "the 3.3 V side is pulled low Vgs = 3.3 V, the MOSFET turns on and",
-                              "drags the 5 V side down too; release and both pull-ups restore their",
-                              "own level. It works in both directions (the body diode pulls the low",
-                              "side when the 5 V side drops). PROBE: driver pulse, 3.3 V side",
-                              "(extra) and the 5 V side: same timing, two levels."},
-    [CIRCUIT_IO_INPUT_DEBOUNCE] = {"GPIO INPUT: the 10k pull-up idles the pin at 3.3 V; pressing the",
-                                   "button (the analog switch, driven by the 50 Hz pulse: 10 ms press,",
-                                   "10 ms release) shorts it to 0 V. Real contacts bounce for ~1 ms, so",
-                                   "10k + 100 nF low-passes the pin before the inverter (threshold 1.65",
-                                   "V): discharge tau 1 ms, recharge tau 2 ms (through both 10k) - a",
-                                   "bounce never reaches the threshold. Cost: ~1-2 ms of latency; the",
-                                   "pin itself ramps because the RC loads it. PROBE: button, pin",
-                                   "(extra), RC node (extra) and the inverter output: sharp / slow /",
-                                   "delayed."},
-    [CIRCUIT_IO_LOW_SIDE] = {"LOW-SIDE SWITCH: the load (relay coil: 10 mH + 50 ohm) hangs from",
-                             "the 12 V rail and the NMOS pulls its bottom end to ground - the",
-                             "simplest way an MCU drives a coil, motor or LED string. Gate needs 5",
-                             "V for a plain NMOS (logic-level part). At turn-off the coil current",
-                             "(240 mA) has nowhere to go: without the diode the drain would fly to",
-                             "kilovolts and kill the MOSFET; the flyback diode clamps it at 12.7 V",
-                             "and the current decays with L/R = 200 us. PROBE: gate pulse (500 Hz)",
-                             "and the drain: 0 V on, 12.7 V clamp then 12 V off."},
-    [CIRCUIT_IO_HIGH_SIDE] = {"HIGH-SIDE SWITCH: the load sits between the PMOS and ground, so the",
-                              "switch is in the 12 V rail. A 3.3 V pin cannot reach 12 V, so an NPN",
-                              "level shifter pulls the PMOS gate down: logic HIGH -> NPN on -> gate",
-                              "0 V -> Vgs = -12 V -> PMOS on -> load sees 12 V. Logic LOW -> 10k",
-                              "pull-up parks the gate at 12 V -> PMOS off. Two inversions =",
-                              "non-inverting overall. Used for switched power rails, LED strips,",
-                              "'ignition' style loads. PROBE: logic pulse, PMOS gate (extra) and",
-                              "the load: 0 / 12 V in phase with the input."},
-    [CIRCUIT_IO_SPI] = {"SPI: push-pull drivers, SCLK 10 MHz and MOSI 5 MHz (a 1010 pattern),",
-                        "each through a 33 ohm series termination into 200 pF of ribbon",
-                        "cable. tau = 6.6 ns rounds every edge; at 10 MHz the clock still",
-                        "reaches the rails, at 50 MHz it would not - that is why long SPI",
-                        "cables fail and why the series resistor sits at the driver (it damps",
-                        "the reflection a real cable adds). PROBE: SCLK source, SCLK at the",
-                        "load, MOSI source and MOSI at the load (extras). Stack view."},
-    [CIRCUIT_IO_UART] = {"UART BETWEEN 5 V AND 3.3 V PARTS: TX of the 5 V device goes through",
-                         "a 1k / 2k divider, so the 3.3 V RX pin sees 3.33 V (never 5 V",
-                         "straight in - the ESD diode would conduct). The other direction",
-                         "needs nothing: a 5 V TTL input takes anything above V_IH = 2 V as",
-                         "HIGH, so the 3.3 V TX drives it directly (the inverter here is the 5",
-                         "V input stage). Idle level is HIGH. PROBE: 5 V TX, 3.3 V RX node,",
-                         "3.3 V TX (extra) and the 5 V receiver output (extra)."},
-    [CIRCUIT_IO_RS485] = {"RS-485 (differential, half-duplex): A carries the data, B its",
-                          "complement (the inverter), 120 ohm at both ends of the pair so the",
-                          "line is matched. The receiver is a comparator on A - B: it only",
-                          "needs a 200 mV difference. 1 V of 100 kHz noise is injected into",
-                          "BOTH wires (ground shift, coupling) - each wire wobbles, the",
-                          "difference does not, and the output is a clean 0 / 5 V copy of the",
-                          "data. That is why every long industrial bus is differential. PROBE:",
-                          "data, A at the far end (extra), B at the far end (extra), receiver",
-                          "output. Stack."},
-    [CIRCUIT_IO_SPMI] = {"SPMI (MIPI System Power Management Interface): the two-wire 1.8 V",
-                         "bus between an SoC and its PMIC. SCLK (5 MHz here, up to 26 MHz) and",
-                         "SDATA are push-pull, 33 ohm into 15 pF of on-board load. Bus",
-                         "arbitration and the SDATA bus-keeper are protocol level (not",
-                         "modelled); the electrical lesson is the 1.8 V swing: V_IH ~ 1.2 V",
-                         "leaves ~0.6 V of noise margin, so ground bounce and crosstalk that a",
-                         "5 V bus shrugs off will corrupt this one. PROBE: SCLK source, SDATA",
-                         "at the load and SCLK at the load (extra). 50 ns/div."},
-    [CIRCUIT_TX_69KV] = {"AEP TEXAS 69 kV SUBTRANSMISSION: 20 miles of 336.4 ACSR (Linnet) is",
-                         "6.1 + j15 ohm. The load is 20 MVA three-phase at 0.95 pf lagging -",
-                         "AEP's design power factor - so per phase 226 ohm in series with 197",
-                         "mH. The receiving bus lands at 0.957 pu, inside the 0.95-1.05 pu",
-                         "ERCOT Planning Guide / NERC TPL-001 system-normal band with almost",
-                         "nothing to spare. PROBE: sending bus (source) and the load bus. Both",
-                         "are 60 Hz sines; read the peaks. TRY: 25 MVA -> 0.946 pu, a",
-                         "steady-state violation. Model 1 -> 2 gives the line its charging."},
-    [CIRCUIT_TX_LADDER] = {"TEXAS VOLTAGE LADDER: every level a Texas electron passes through.",
-                           "345 kV (ERCOT's highest transmission voltage) -> 138 kV -> 69 kV",
-                           "subtransmission -> 12.47 kV distribution -> the 240 V service, with",
-                           "a tap load at each level (300 / 100 / 15 / 3 MW and a 10 kW house).",
-                           "The 69/12.47 kV substation transformer carries its LTC 8 steps up",
-                           "(+5 %, 0.625 % per step) - without it the house sits at 112 V, below",
-                           "ANSI C84.1 Range A. Buses: 0.99 / 0.97 / 0.96 / 0.99 pu, service",
-                           "117.7 V. PROBE: 345 kV source, the house, and the 138 / 69 / 12.47",
-                           "kV buses. Use Stack + Fit."},
-    [CIRCUIT_TX_WIND] = {"CREZ WIND COLLECTOR: the Texas build-out that put 345 kV lines out",
-                         "to the Panhandle. Two 34.5 kV turbine strings (each behind its pad",
-                         "transformer, 1 + j2 ohm) feed a 6 mi collector cable, a 34.5/345 kV",
-                         "GSU and 30 mi of 345 kV line into the ERCOT grid. The strings run 6",
-                         "deg ahead of the grid: that angle is what pushes ~50 MW out, and it",
-                         "lifts the collector bus above the grid - the voltage-rise problem",
-                         "every collector system has. ERCOT wants 0.95 pf at the POI. PROBE:",
-                         "string A, the collector bus, the 345 kV POI. TRY: open the string-B",
-                         "switch."},
-    [CIRCUIT_TX_PLANT] = {"AEP 13.8 kV INDUSTRIAL SERVICE: a 13.8 kV primary (2 mi of 4/0) into",
-                          "the plant's 13.8/4.16 kV transformer. The 4.16 kV bus carries a 2500",
-                          "hp motor group (0.88 pf) and feeds a 4160/480 V shop transformer",
-                          "with 300 kVA of 0.95 pf load. This is the standard industrial",
-                          "ladder: medium voltage for the big motors, 480 V for everything",
-                          "else. PROBE: 13.8 kV source, the 480 V shop bus, and the 4.16 kV",
-                          "motor bus. TRY: the motor R down (more load) and watch both",
-                          "downstream buses sag together."},
-    [CIRCUIT_RES_SERVICE] = {"240/120 V RESIDENTIAL SERVICE: the pole transformer is two 7200:120",
-                             "windings in series and the joint is the grounded neutral, so L1 and",
-                             "L2 are 120 V either side of it and 240 V apart. 1.2 kW on L1, 600 W",
-                             "on L2, a 4.8 kW range across 240 V. The neutral carries only the",
-                             "difference of the two 120 V legs (10 A - 5 A = 5 A), which is why it",
-                             "can be smaller. PROBE: primary, L1, L2 and the range. L1 and L2 are",
-                             "180 deg apart - that is the 240 V. TRY: neutral 0.02 -> 5 ohm (a",
-                             "corroded splice): L1 collapses, L2 rises past 126 V."},
-    [CIRCUIT_RES_BRANCH] = {"120 V BRANCH CIRCUITS: the same 12 A load (80 % of a 15 A circuit)",
-                            "at the end of 100 ft of #14 copper and of 100 ft of #10. Both",
-                            "conductors count, so #14 is 2 x 100 x 2.525/1000 = 0.505 ohm and #10",
-                            "is 0.20 ohm. The loads land at 114.2 V (4.8 %) and 117.7 V (2.0 %).",
-                            "NEC 210.19(A) informs 3 % on a branch and 5 % overall - the #14 run",
-                            "misses it, the #10 run passes. PROBE: the panel, the #14 load and",
-                            "the #10 load. Read the peaks: 169.7 / 161 / 166 V. TRY: halve the",
-                            "load current, or run the #14 circuit only 50 ft, and it comes into",
-                            "compliance."},
-    [CIRCUIT_RES_ACSTART] = {"AC COMPRESSOR START: a 5-ton condenser draws its locked-rotor",
-                             "current (104 A at 0.5 pf) for the first fraction of a second. On a",
-                             "long rural service (0.20 + j0.12 ohm of transformer and conductor)",
-                             "the panel falls from 333 to 310 Vpk - a 7 % dip to 219 V (109.6 V",
-                             "per leg) - and every lamp dims. IEEE 1453 and AEP distribution",
-                             "practice allow roughly 3 % for a rare start. PROBE: utility, the",
-                             "panel and the motor branch. The contactor closes at 50 ms. TRY:",
-                             "service R 0.20 -> 0.05 ohm (bigger transformer / conductor), or a",
-                             "soft starter."},
-    [CIRCUIT_RES_SOLAR] = {"ROOFTOP SOLAR BACKFEED: a 7.6 kW inverter pushes 31.7 A back through",
-                           "the 0.25 ohm service. Current out of the house instead of into it",
-                           "means the voltage at the point of common coupling rises rather than",
-                           "sags: +7.9 V, so about 124 V per leg. IEEE 1547-2018 and the ERCOT",
-                           "DG rules require the PCC to stay inside ANSI C84.1 Range A (114-126",
-                           "V) while exporting. PROBE: utility, the PCC and the house load.",
-                           "Compare the PCC peak with the utility peak. TRY: double the inverter",
-                           "current - the PCC passes 126 V, where volt-var / volt-watt kicks in."},
-    [CIRCUIT_COM_480Y] = {"480Y/277 V COMMERCIAL SERVICE: the standard American commercial",
-                          "system. Each phase is 277 V to neutral, 480 V phase to phase. A 30",
-                          "hp motor (0.85 pf) sits across all three phases and 6 kW of 277 V",
-                          "lighting hangs on phase A - NEC 210.6(C) allows 277 V luminaires.",
-                          "Phase A is loaded more heavily, so it sits slightly lower than B and",
-                          "C. PROBE: phase A source and the three phase buses. Stack shows the",
-                          "120 deg spacing. TRY: Range A for a 480 V service is 456-504 V",
-                          "line-to-line, i.e. 263-291 V here."},
-    [CIRCUIT_COM_208Y] = {"208Y/120 V PANEL: three 120 V branches loaded 20 / 12 / 6 A. Because",
-                          "the phases are 120 deg apart the neutral carries the vector",
-                          "unbalance, not the sum: sqrt(a^2+b^2+c^2-ab-bc-ca) = 12.2 A, not 38",
-                          "A. That is why NEC 220.61 lets the neutral be sized on the",
-                          "unbalance. The 0.05 ohm shared neutral lifts the panel neutral",
-                          "slightly, so the loaded phase sags and the light one rises. PROBE:",
-                          "source A and the three branch buses. TRY: neutral 0.05 -> 1 ohm and",
-                          "the three 120 V branches spread apart badly."},
-    [CIRCUIT_COM_PFC] = {"POWER FACTOR CORRECTION: a 33 kVA motor at 0.75 pf lagging on a 277",
-                         "V phase draws 120 A, but only 25 kW of that is real. Close the",
-                         "switch and a 478 uF bank supplies 13.8 kvar locally: the same kW now",
-                         "needs 95 A, a 21 % smaller supply current. The scope watches a 0.05",
-                         "ohm shunt in the supply return, so 50 mV on CH1 is one amp. ERCOT /",
-                         "AEP tariffs price reactive power and NERC VAR-001 makes it a",
-                         "planning obligation. TRY: 956 uF over-corrects into a leading pf and",
-                         "the current climbs again."},
-    [CIRCUIT_COM_ATS] = {"STANDBY GENERATOR TRANSFER: the utility contactor opens at 50 ms (an",
-                         "outage) and the generator contactor closes at 70 ms, so the",
-                         "life-safety load is dead for 20 ms. This is an open-transition",
-                         "transfer - the two sources are never closed together, which is what",
-                         "keeps a generator from being back-fed into the utility. NEC 700",
-                         "gives emergency systems 10 s to transfer, NEC 701 gives legally",
-                         "required standby 60 s; NFPA 110 Type 10 is the 10 s class. PROBE:",
-                         "utility, the load bus and the generator. TRY: overlap the contactors",
-                         "and watch them fight."},
-    [CIRCUIT_GS_N1] = {"N-1 CONTINGENCY (NERC TPL-001-5.1): two 200 mi 345 kV circuits feed",
-                       "one 340 MW bus. System intact (category P0) the parallel pair is 6 +",
-                       "j27.5 ohm and the bus sits at 0.972 pu, inside the 0.95-1.05 pu",
-                       "envelope AEP files under FERC Form 715. Open the breaker and the",
-                       "single remaining circuit doubles the impedance: 0.925 pu - below the",
-                       "P0 floor, but inside the 0.92-1.05 pu post-contingency envelope, and",
-                       "the 4.8 % deviation is under the 8 % threshold that would force a",
-                       "documented engineering review. PROBE: source and the load bus."},
-    [CIRCUIT_GS_IBR] = {"INVERTER RIDE-THROUGH (NERC PRC-029-1, ERCOT NOGRR-245, IEEE",
-                        "2800-2022): a fault 100 ms in holds the point of interconnection",
-                        "near 0.3 pu for 150 ms. Under the old settings-based PRC-024-3 an",
-                        "inverter was allowed to trip on its own relay curve; from October",
-                        "2026 the performance-based rule asks whether the plant actually",
-                        "stayed on, kept injecting current through the sag, and restored its",
-                        "pre-disturbance power within 1.0 s of recovery. PROBE: grid, the POI",
-                        "and the inverter branch. TRY: open the inverter breaker (the old",
-                        "behaviour)."},
-    [CIRCUIT_GS_BOLD] = {"AEP BOLD: the same 150 mi 345 kV corridor at 600 MW, built twice. A",
-                         "conventional double-circuit tower gives 0.06 + j0.55 ohm/mi and 8",
-                         "uS/mi, so Zc = sqrt(L/C) = 262 ohm and SIL = V^2/Zc = 454 MW. BOLD's",
-                         "arch crossarm compacts the phases into a tight triangle, which",
-                         "raises the line's capacitance and lowers its inductance: Zc falls to",
-                         "162 ohm and SIL rises to 735 MW (+62 %), with 40 % lower I^2R",
-                         "losses. Carrying the transfer naturally means no series capacitors -",
-                         "and therefore no sub-synchronous resonance risk. PROBE: source and",
-                         "both receiving buses. Stack."},
-    [CIRCUIT_GS_DERATE] = {"EXTREME TEMPERATURE (NERC TPL-008-1, PUCT 16 TAC 25.55):",
-                           "weather-related outages are up 67 % since 2000, so planners now",
-                           "build cases that couple a benchmark temperature with load growth and",
-                           "equipment derating. This 20 mi 12.47 kV feeder uses a real aluminium",
-                           "conductor coefficient (4030 ppm/degC): 6.0 ohm at 25 degC, 7.2 ohm",
-                           "at 75 degC. Drag the Tmp slider in the status bar and watch the bus",
-                           "fall; close the switch to add the summer air-conditioning block on",
-                           "top. PROBE: source and the feeder bus. The two effects arrive",
-                           "together, which is the point."},
-    [CIRCUIT_GS_FACRATE] = {"FACILITY RATING (NERC FAC-008-5): a circuit's rating is set by its",
-                            "MOST LIMITING ELEMENT, not by the conductor. Four series elements",
-                            "each carry their own rating: line conductor 800 kW, breaker 20 kW,",
-                            "CT 4 kW, buswork 25 kW (the simulator compares instantaneous power,",
-                            "so it holds twice those as peak limits). At 400 A everything is",
-                            "inside its rating; close the switch to push 500 A and only the CT",
-                            "crosses 100 % - so 500 A is past the path rating even though the",
-                            "conductor sits at 63 % and could carry far more. PROBE: the source",
-                            "and the load bus; watch the CT label."},
-    [CIRCUIT_GS_KRON] = {"KRON REDUCTION: bulk grid models eliminate zero-injection buses with",
-                         "Y_red = Y_aa - Y_ab Y_bb^-1 Y_ba, the Schur complement of the",
-                         "admittance matrix. For a single interior node that is exactly the",
-                         "Y-to-delta transform: three 10 ohm arms become three 30 ohm arms",
-                         "(R12 = Ra + Rb + Ra Rb / Rc). The two halves here are driven",
-                         "identically and loaded identically, and their load voltages match",
-                         "digit for digit - the 'effective resistance invariance' that makes",
-                         "the reduction exact. PROBE: both load buses; they overlay perfectly."},
-    [CIRCUIT_GS_RX] = {"R/X AND FAST DECOUPLED POWER FLOW: FDPF (Stott-Alsac 1974) assumes",
-                       "lines are almost purely inductive, so active power moves the angle",
-                       "and reactive power moves the magnitude, and the Jacobian splits into",
-                       "two constant matrices. The top branch is transmission (1 + j11 ohm,",
-                       "R/X = 0.09) and the bottom is a distribution feeder (11 + j7.3 ohm,",
-                       "R/X = 1.5). Close each reactive block in turn: on the transmission",
-                       "branch the vars dominate the magnitude change; on the feeder watts",
-                       "and vars move it about equally - the cross-coupling that makes FDPF",
-                       "diverge."},
-    [CIRCUIT_GS_GOVERNOR] = {"GOVERNOR DROOP AND THE SWING EQUATION (NERC BAL-001-TRE-2): ERCOT is",
-                             "an electrical island, so it has to arrest its own frequency",
-                             "excursions. This is the standard analog-computer patch: U1",
-                             "integrates 2H/f0 dDf/dt = Pm - Pe - D Df/f0 (H = 4 s, D = 1 pu), U2",
-                             "inverts the sign, and U3 is the 5 % droop with the 0.3 s steam-chest",
-                             "lag. Scale: 1 V = 1 Hz, 1 V = 0.1 pu of power. A 0.05 pu load step",
-                             "at 0.2 s gives the nadir, then recovery to -0.05/(1/R + D) = -0.143",
-                             "Hz. PROBE: the load step and the frequency deviation. UFLS starts at",
-                             "59.3 Hz, load resources 59.7."},
-    [CIRCUIT_GS_PIDS] = {"SUPERVISED PERIMETER ZONE (NERC CIP-014-2, layers 2 'detect' and 5",
-                         "'communicate'): a fence sensor is reported to the substation RTU as",
-                         "a dry contact on one twisted pair. The pair is supervised so that a",
-                         "cut or a short cannot look like 'all clear': the 5.6k end-of-line",
-                         "resistor and the 2.2k zone resistor give four distinct levels at the",
-                         "RTU input - normal 8.5 V, alarm 9.2 V, cable cut 12 V, short 0 V.",
-                         "The contact opens at 4 s for 3 s. Passive loops and fibre are used",
-                         "here because ordinary wireless sensors false-alarm in the EMI around",
-                         "energised HV plant."},
-    [CIRCUIT_MOS_IDVGS] = {"MOSFET TRANSFER CURVES: a single 0-4 V triangle drives three gates,",
-                           "and every device sits over its own 1 ohm source sense resistor, so",
-                           "each probed node reads I_D directly (1 V = 1 A). The three parts are",
-                           "a 2N7000 (Vth 2.1 V, k_n 105 mA/V2), a 2N7002 (1.6 V, 60 mA/V2) and",
-                           "a textbook 1 um NMOS (0.7 V, 1.1 mA/V2) - each leaves cutoff at its",
-                           "own threshold and climbs with its own k_n. Press the scope's Y-T",
-                           "button for X-Y and CH1 becomes the x axis: real I_D-V_GS curves.",
-                           "TRY: select a device and edit Vth, W/L or Kn - the curve moves while",
-                           "you type."},
-    [CIRCUIT_MOS_IDVDS] = {"MOSFET OUTPUT CHARACTERISTICS: one 0-6 V triangle sweeps the drains",
-                           "of three identical 2N7000-class devices held at V_GS = 2.5, 3.0 and",
-                           "3.5 V. Each source sense resistor is 2 ohm, so the probes read 2 x",
-                           "I_D. In X-Y mode (the Y-T button) with the sweep on CH1 you get the",
-                           "classic family: a steep triode slope while V_DS < V_OV, then the",
-                           "knee, then the flat saturation region whose height goes as (V_GS -",
-                           "Vth)^2 - which is why the 3.5 V curve sits far above the 2.5 V one.",
-                           "TRY: raise lambda and saturation stops being flat; that tilt is",
-                           "channel-length modulation."},
-    [CIRCUIT_MOS_TUNED] = {"MOSFET SINGLE-TUNED AMPLIFIER: the MOSFET counterpart of the BJT",
-                           "tuned stage. A common-source device (1M/330k gate bias, 470 ohm",
-                           "source bypassed by 10 uF) drives an L-C-Rq tank: 1 mH, 2.53 nF and",
-                           "10 k, so f0 = 1/(2 pi sqrt(LC)) = 100 kHz. Away from resonance the",
-                           "tank impedance collapses and so does the gain; at f0 the gain is g_m",
-                           "(Rq || RL). The source sweeps 20-500 kHz. PROBE: input and output.",
-                           "Turn on Trk so the time base follows the sweep. TRY: change C to",
-                           "move f0; raise Rq for a narrower, taller peak (higher Q)."},
-    [CIRCUIT_MOS_CG] = {"COMMON GATE: the signal drives the SOURCE and the gate is held at AC",
-                        "ground by a 10 uF cap. Input resistance is only 1/g_m - a few tens",
-                        "of ohms - so it loads a source badly, but there is no Miller",
-                        "capacitance and the output at the drain is IN PHASE with the input.",
-                        "That combination makes it the RF input stage and the top half of a",
-                        "cascode. PROBE: the input at the source and the output at the drain:",
-                        "same polarity, gain g_m R_D. TRY: raise the source resistor and",
-                        "watch the input divide down before it ever reaches the device."},
-    [CIRCUIT_MOS_CASCODE] = {"CASCODE: a common-source device with a common-gate device stacked on",
-                             "its drain. The lower device sees an almost constant drain voltage",
-                             "because the upper one holds that node, so its gate-drain capacitance",
-                             "is never multiplied by the gain - the Miller effect that limits a",
-                             "plain common-source stage practically disappears, and the bandwidth",
-                             "goes up with it. The pair still delivers the full g_m R_D gain",
-                             "because the upper device passes the current on. PROBE: input and the",
-                             "top drain. TRY: compare with the plain Common Source at the same",
-                             "drive."},
-    [CIRCUIT_MOS_DIFF] = {"MOSFET DIFFERENTIAL PAIR: both gates sit at 3 V and share a 2.2 k",
-                          "tail resistor. The two sources are driven in antiphase (20 mV each),",
-                          "so the tail current is steered from one device to the other and the",
-                          "drains swing in opposite directions with gain g_m R_D / 2. Anything",
-                          "common to both gates moves the tail node instead and cancels - the",
-                          "front end of every op-amp. PROBE: one gate and both drains: two",
-                          "mirror-image swings. TRY: drive both gates in phase (set one phase",
-                          "to 0) and watch the output collapse."},
-    [CIRCUIT_MOS_MIRROR] = {"MOSFET CURRENT MIRROR: M1 has its gate tied to its drain, so it is",
-                            "forced into saturation and the 10 k reference resistor sets its",
-                            "current. M2 shares the same gate-source voltage, so it carries the",
-                            "same current into whatever load it is given - within the compliance",
-                            "limit set by keeping M2 in saturation (V_DS > V_GS - Vth). PROBE:",
-                            "the reference node and the mirrored drain. TRY: change the load",
-                            "resistor - the mirrored current barely moves until M2 leaves",
-                            "saturation."},
-    [CIRCUIT_CMOS_INV] = {"CMOS INVERTER: a PMOS pull-up and an NMOS pull-down sharing a gate.",
-                          "A 0-5 V triangle on the input walks the pair through all five",
-                          "regions, and the output is the voltage transfer characteristic: flat",
-                          "at 5 V while the NMOS is off, a steep near-vertical transition where",
-                          "both devices are saturated, then flat at 0 V. Press Y-T for X-Y and",
-                          "CH1 becomes the x axis: the VTC appears directly. Both devices",
-                          "conduct only in that narrow middle band, which is the crossbar",
-                          "current - the reason CMOS burns power while switching and almost",
-                          "none while it sits still."},
-    [CIRCUIT_CMOS_NAND] = {"CMOS NAND AT THE TRANSISTOR LEVEL: two PMOS devices in PARALLEL from",
-                           "the rail and two NMOS devices in SERIES to ground, all four gates",
-                           "driven by the two inputs. Either input low turns on a PMOS and pulls",
-                           "the output up; only both inputs high can turn both NMOS devices on",
-                           "and pull it down. That is the NAND function falling straight out of",
-                           "the topology - and the series NMOS stack is why a NAND is slower",
-                           "falling than rising, and why wide gates get slow. PROBE: A, B and",
-                           "the output. A runs at 1 kHz and B at 500 Hz, so all four input codes",
-                           "appear."},
-    [CIRCUIT_CMOS_TGATE] = {"TRANSMISSION GATE vs a LONE NMOS: the same 0-5 V ramp is passed by a",
-                            "complementary pair (NMOS gate at Vdd, PMOS gate at ground) and by a",
-                            "single NMOS. The pair passes the whole rail: the NMOS carries the",
-                            "low end well and the PMOS takes over at the top. The lone NMOS stops",
-                            "one threshold short - it cannot pull its source above Vdd - Vth, so",
-                            "the top of the ramp is clipped and its on-resistance rises badly as",
-                            "the signal approaches that limit. PROBE: the input and both outputs.",
-                            "That threshold drop is why CMOS switches come in pairs."},
-    [CIRCUIT_XY_LISSAJOUS] = {"LISSAJOUS FIGURES: two independent sine sources, each into its own",
-                              "10 k load, so CH1 is the x axis and CH2 the y axis once you press",
-                              "the scope's Y-T button to reach X-Y mode. The shape counts the ratio",
-                              "for you: the number of horizontal tangents divided by the number of",
-                              "vertical ones is f_y / f_x. 1:1 draws a straight line at 0 deg, a",
-                              "circle at 90 deg and an ellipse in between; 1:2 is a figure of",
-                              "eight; 2:3 is the classic pretzel. Before frequency counters this",
-                              "was how you measured an unknown frequency against a reference. TRY:",
-                              "edit CH2's frequency/phase."},
-    [CIRCUIT_XY_PLOTTER] = {"X-Y PLOTTER: two arbitrary-waveform sources (ARB) replay sample",
-                            "tables 0 and 1 - one for x, one for y - so in X-Y mode the scope",
-                            "draws whatever shape those tables describe. Load your own with",
-                            "circuit-playground.exe --xy points.txt where the file holds 'x y'",
-                            "pairs one per line (commas and semicolons also work, # lines are",
-                            "ignored, up to 2048 points). Both axes are normalised to -1..1 and",
-                            "then scaled by each source's amplitude, so any units plot sensibly.",
-                            "The period property sets how fast the shape is traced."},
-    [CIRCUIT_HW_CCM_DCM] = {"CCM vs DCM: the same 12 V buck twice - 100 kHz, 50 % duty, 22 uH -",
-                            "differing only in the load. Vout = D x Vin = 6 V is a",
-                            "CONTINUOUS-conduction result: the 6 ohm half obeys it at 5.44 V. The",
-                            "30 ohm half settles at 8.37 V, because below about 680 mA the",
-                            "inductor current reaches zero before the cycle ends - a third",
-                            "interval where neither the switch nor the diode conducts, and",
-                            "nothing holds the output down through it. PROBE: both outputs. TRY:",
-                            "lower the 30 ohm load until DCM turns back into CCM."},
-    [CIRCUIT_HW_BUCK] = {"BUCK CONVERTER. The switch feeds the inductor for half of",
-                         "each cycle. The diode carries its current during the other",
-                         "half. At 100 kHz, each interval lasts 5 us. For ideal parts",
-                         "in continuous conduction, Vout = D x Vin = 6 V.",
-                         "With 22 uH, the ideal current swing is 6 V x 5 us / 22 uH",
-                         "= 1.36 A peak to peak. The 47 uF capacitor gives an estimated",
-                         "1.36 A / (8 x 47 uF x 100 kHz) = 36 mV peak to peak.",
-                         "Switch and diode drops lower the simulated output to about",
-                         "5.44 V with 38 mV of ripple. IN shows the 5 V control pulse."},
-    [CIRCUIT_HW_BOOST] = {"BOOST CONVERTER: the switch grounds the inductor to charge it, then",
-                          "opens so the inductor's collapsing field drives current through the",
-                          "diode into the output. Vout = Vin/(1-D) = 10 V at D = 0.5 - the",
-                          "output can only ever sit above the input. The input current is",
-                          "continuous but the output current arrives in pulses, which is why a",
-                          "boost needs far more output capacitance than a buck of the same",
-                          "power. PROBE: the switch node and the output. TRY: D 0.5 -> 0.75",
-                          "gives 20 V; watch the input current stay smooth while the output",
-                          "pulses."},
-    [CIRCUIT_HW_BUCKBOOST] = {"BUCK-BOOST: the inductor is the only path from input to output, and",
-                              "it is connected the other way round when it discharges - so the",
-                              "output is INVERTED: Vout = -D/(1-D) x Vin = -12 V at D = 0.5. Below",
-                              "D = 0.5 it steps down, above it steps up, which is what makes it",
-                              "useful when the input can be either side of the output. Neither the",
-                              "input nor the output current is continuous, so both ends need",
-                              "filtering. PROBE: the switch node and the negative output. TRY: D ->",
-                              "0.67 for -24 V, D -> 0.33 for -6 V."},
-    [CIRCUIT_HW_CUK] = {"CUK CONVERTER: energy crosses from input to output through the 47 uF",
-                        "capacitor rather than through the inductor, and there is an inductor",
-                        "on BOTH sides. That makes the input and the output current",
-                        "continuous - the quietest of the basic topologies, at the cost of a",
-                        "capacitor that has to carry the full transfer current. Like the",
-                        "buck-boost the output is inverted: Vout = -D/(1-D) x Vin = -12 V at",
-                        "D = 0.5. NOTE: this model settles on the right mean but its ripple",
-                        "is coarser than a real Cuk - the transfer loop wants a finer step",
-                        "than the preset. See ROADMAP."},
-    [CIRCUIT_HW_INTERLEAVED] = {"TWO-PHASE INTERLEAVED BUCK: two 100 kHz buck stages sharing one",
-                                "output, switched 180 degrees apart. Each carries half the load, and",
-                                "because their inductor ripples are out of phase they partly cancel:",
-                                "the output sees ripple at 200 kHz with a much smaller amplitude than",
-                                "one phase would give. That is why every CPU and GPU rail is",
-                                "multiphase. Coupling the two inductors into one magnetic part - a",
-                                "coupled-inductor voltage regulator (CLVR) - cancels more of it again",
-                                "and shrinks the magnetics. TRY: set phase B's pulse delay to 0 and",
-                                "watch the ripple double."},
-    [CIRCUIT_HW_PDN] = {"POWER DELIVERY NETWORK: a 1.8 V rail reaches the die through 20 mOhm",
-                        "of resistance and 2 nH of plane and via inductance, with 100 uF of",
-                        "bulk (20 mOhm ESR) and 1 uF of ceramic (5 mOhm) along the way. A 0.9",
-                        "A load step every 80 us asks the network what it can actually",
-                        "deliver. The first nanoseconds belong to the ceramic - the plane",
-                        "inductance blocks everything upstream - then the bulk takes over,",
-                        "and only later the regulator. That is the whole reason decoupling is",
-                        "a hierarchy. TRY: delete the ceramic (sharp spike) or raise the",
-                        "plane inductance to 20 nH."},
-    [CIRCUIT_HW_CAPS] = {"INPUT vs OUTPUT CAPACITANCE: two identical rails, the same 1 A load",
-                         "step, and the same 100 uF - the only difference is which side of the",
-                         "1 uH lead inductance the capacitor sits on. On the source side it is",
-                         "useless against the step: the inductance stands between it and the",
-                         "load. On the load side it holds the rail up until the source can",
-                         "respond. This is why decoupling goes AT the part it feeds, and why",
-                         "an input capacitor's job is to keep the SOURCE quiet, not the load.",
-                         "PROBE: both rails. The two traces are the same experiment with one",
-                         "thing moved."},
-    [CIRCUIT_ID_SOURCE] = {"IDEAL vs REAL SOURCE: three copies of a 5 V supply into a load. The",
-                           "ideal one has no internal resistance, so its terminal voltage is",
-                           "5.000 V whatever it feeds. The other two are the same 5 V behind r =",
-                           "200 ohm: into 1k that divider gives 5 x 1000/1200 = 4.167 V, and",
-                           "into 100 ohm only 5 x 100/300 = 1.667 V. The source has not changed",
-                           "- the LOAD decided the terminal voltage. This is Thevenin from the",
-                           "source's side: every real supply, battery and signal generator is a",
-                           "voltage behind a resistance. PROBE: all three loads. Set r_series or",
-                           "tick Ideal to move between them."},
-    [CIRCUIT_ID_DIODE] = {"IDEAL vs REAL DIODE: the same 1 Vpk 1 kHz half-wave rectifier twice.",
-                          "The ideal diode is a switch behind a 0.7 V battery: nothing at all",
-                          "until 0.7 V, then a hard 0.7 V drop, so the peak is 1.0 - 0.7 = 0.30",
-                          "V. The real one is Shockley, I = Is(exp(V/nVt) - 1): it is already",
-                          "passing hundreds of microamps at 0.5 V, so it turns on softly around",
-                          "0.52 V and the peak reaches ~0.48 V. The ideal model is the one to",
-                          "use for a mental estimate; it is wrong exactly where the interesting",
-                          "circuits live (log amps, temperature sensors, small-signal",
-                          "detectors). PROBE: both loads."},
-    [CIRCUIT_ID_CAP] = {"IDEAL vs REAL CAPACITOR (ESR): a +/-5 V 20 kHz square through 100",
-                        "ohm into 5 uF. The current is a 50 mA square, so the ideal capacitor",
-                        "integrates it into a triangle: dV = I(T/2)/C = 250 mVpp. A real",
-                        "capacitor is C in series with its ESR, and that resistance turns the",
-                        "current square straight into a voltage square ON TOP of the",
-                        "triangle: +/-25 mV at 0.5 ohm, +/-100 mV at 2 ohm. This is why a",
-                        "supply's output ripple barely improves when you add capacitance but",
-                        "collapses when you pick a low-ESR part. ESL does the same to the",
-                        "fast edges. PROBE: all three capacitors."},
-    [CIRCUIT_ID_IND] = {"IDEAL vs REAL INDUCTOR (DCR): a 5 V step into a series R-L-C, 10 ohm",
-                        "+ 10 mH + 1 uF, so f0 = 1/(2 pi sqrt(LC)) = 1592 Hz. With an ideal",
-                        "inductor the only loss is the 10 ohm resistor: zeta = (R/2)",
-                        "sqrt(C/L) = 0.05 and the capacitor overshoots to 1.85 x 5 V = 9.3 V,",
-                        "ringing for many cycles. Give the winding its real 50 ohm DCR and",
-                        "zeta = 0.30: the peak drops to 6.9 V and the ring is gone in three",
-                        "cycles. An ideal inductor makes any L-C loop ring for ever, which is",
-                        "exactly how switching converters run away in a simulator that",
-                        "ignores DCR. PROBE: both capacitors."},
-    [CIRCUIT_ID_OPAMP] = {"IDEAL vs REAL OP-AMP: three non-inverting stages, gain 1 + 9k/1k =",
-                          "10, at 100 kHz. The ideal op-amp has infinite gain and bandwidth, so",
-                          "50 mVpk comes out as 500 mVpk however fast you drive it. A real part",
-                          "has a gain-bandwidth product: at Acl = 10 a 1 MHz GBW leaves 100 kHz",
-                          "of bandwidth, so at exactly 100 kHz the output is 3 dB down - 354",
-                          "mV, not 500. Row 3 asks the same part for 5 V at 100 kHz, which",
-                          "needs 3.1 V/us; it can only do 0.5 V/us, so the sine comes out as a",
-                          "TRIANGLE about 1.25 V tall. Bandwidth is a small-signal limit, slew",
-                          "rate a large-signal one. PROBE: all three."},
-    [CIRCUIT_ID_BJT] = {"IDEAL vs REAL BJT (Early effect): the same fixed-bias stage twice.",
-                        "1.13 M from 12 V sets I_B = (12 - 0.7)/1.13M = 10 uA, and beta = 100",
-                        "gives I_C = 1 mA, so V_C = 12 - 1 mA x 4.7k = 7.3 V. That is the",
-                        "textbook answer, and the ideal model gives it. A real transistor's",
-                        "collector current also rises with V_CE - the Early effect, I_C = I_S",
-                        "exp(V_BE/V_T)(1 + V_CE/V_AF) - so with V_AF = 80 V the current is ~9",
-                        "% higher and the collector sits lower. It is the same effect that",
-                        "sets a stage's output resistance r_o = V_AF/I_C, so it is not a",
-                        "rounding error. PROBE: both collectors."},
-    [CIRCUIT_TLINE_REAL] = {"TRANSMISSION LINE WITH A REAL DELAY: one 50 ohm, 5 ns cable, ended",
-                            "three ways. The Delay Line part is not a ladder of Ls and Cs",
-                            "approximating a cable - it records what each end launches and hands",
-                            "it to the other end one delay later, which is Bergeron's method and",
-                            "is exact for a lossless line at any time step. So the delay is a",
-                            "property of the cable, not of the solver: the far end sits at",
-                            "exactly zero for 5 ns and then steps. Matched, it arrives once and",
-                            "stays; shorted it comes back inverted at 10 ns; open it doubles.",
-                            "PROBE: the far end of the matched line."},
-    [CIRCUIT_SEVENSEG_TEST] = {"7-SEGMENT SEGMENT TEST: the eight segments of a common-cathode",
-                               "display, each on its own switch and its own 150 ohm resistor from a",
-                               "5 V rail. All eight are closed on load, so the digit reads 8 with",
-                               "its decimal point; open any switch and that one segment goes out and",
-                               "the rest do not care. Each segment is an ordinary LED to the shared",
-                               "cathode - about 2.2 V forward at 19 mA - so the brightness on screen",
-                               "follows the current through it, and dropping the rail dims all eight",
-                               "together. PROBE: segment a's pin, which sits at the forward drop",
-                               "while it is lit and near zero when it is not."},
-    [CIRCUIT_WIRELESS_LINK] = {"WIRELESS LINK: what the TX and RX antenna parts actually do. TX",
-                               "measures the voltage across its own two terminals and publishes it",
-                               "on a channel number; RX, set to the same channel, becomes a source",
-                               "of that voltage. There is no distance, no path loss and no carrier -",
-                               "the channel is just a name the two of them share, and changing",
-                               "either one silences the link. Both present 50 ohm, so a 50 ohm load",
-                               "gets half of what was sent: 2 V in, 1 V across the load. PROBE: the",
-                               "load resistor. Set both channels to 1 and it goes quiet; set them",
-                               "both back and it returns."},
-    [CIRCUIT_BCD_COUNTER] = {"BCD COUNTER DRIVING A 7-SEGMENT DISPLAY: a clock, a decade counter,",
-                             "a decoder and a digit. Every rising clock edge steps the counter",
-                             "0,1,2..9 and back to 0; the decoder turns that four-bit value into",
-                             "the seven segments that spell it. This is the real test of the",
-                             "display, because ten counts light every segment in a different",
-                             "combination - a segment that is stuck or mis-wired reads as a wrong",
-                             "digit rather than as a dark bar you have to hunt for. PROBE: segment",
-                             "a, which is lit for every digit except 1 and 4. CARRY is the pin",
-                             "that chains digits."},
-    [CIRCUIT_DIGITAL_CLOCK] = {"DIGITAL CLOCK: six digits of the same counter-decoder-display block,",
-                               "one pulse a second into the right-hand one, and every digit clocking",
-                               "the one to its left when it rolls over. The moduli do most of the",
-                               "work - 10 and 6 give 0-59 twice over - but the hours would run to 29",
-                               "on 10 and 3, so an AND gate watching for tens=2 with units=4 resets",
-                               "both hour digits the instant they read 24. That gate is the entire",
-                               "difference between a chain of counters and a clock. PROBE: segment a",
-                               "of the seconds digit. Raise the speed to watch the minutes and hours",
-                               "turn over."},
-    [CIRCUIT_IV_CAP_ENERGY] = {"THE TWO-CAPACITOR PROBLEM: 100 uF charged to 10 V is switched onto",
-                               "an equal empty one. Charge is conserved, so both settle at 5 V.",
-                               "Energy is not: 1/2 C V^2 was 5 mJ and is now 2 x 1/2 x 100 uF x 25 =",
-                               "2.5 mJ. Half has gone - and it goes for ANY resistance, including",
-                               "the 1 ohm copy that finishes in 100 us, because the integral of i^2",
-                               "R dt does not depend on R: a smaller R raises the current by exactly",
-                               "as much as it shortens the time. At R = 0 it leaves as radiation",
-                               "instead. The same algebra says charging any cap from a fixed voltage",
-                               "wastes half of what the source delivered."},
-    [CIRCUIT_IV_MILLER] = {"THE MILLER EFFECT: a capacitor between the input and the output of",
-                           "an inverting stage is not C at the input. While the input rises by v",
-                           "the drain falls by A v, so the charge that has to be supplied is C",
-                           "(1 + A) v - the input sees C (1 + A). Here a harmless-looking 10 pF",
-                           "of C_gd on a stage with a gain of 12 becomes 130 pF, and against a",
-                           "10 k source that is a pole at 122 kHz: at 1 MHz the second stage is",
-                           "down to a seventh of the first, which still has all of it. This is",
-                           "why gain and bandwidth trade against each other in one stage, and",
-                           "why a cascode holds the drain still to stop it."},
-    [CIRCUIT_IV_SWITCH_CHOICE] = {"BJT OR MOSFET AS A SWITCH: same 12 V, same 100 ohm load, same 5 V of",
-                                  "logic. The 2N3904 saturates at 0.16 V here, 0.11 V of it in its own",
-                                  "0.92 ohm of collector resistance, and costs 9 mA of base current for",
-                                  "as long as it is on. The 2N7000 drops I x R_DS(on), and at V_GS = 5 V",
-                                  "that is about 3.4 ohm - 0.41 V, not the 0.14 V the 1.2 ohm on the",
-                                  "data sheet would suggest, because 1.2 ohm is quoted at V_GS = 10 V.",
-                                  "So this BJT wins on drop and pays for it in standby current; the",
-                                  "MOSFET needs charge only at each edge. 'Logic level' is a",
-                                  "specification, and 5 V is not 10 V."},
-    [CIRCUIT_IV_INRUSH] = {"HOT-PLUG INRUSH: an empty capacitor is a short circuit, and the only",
-                           "thing between it and 12 V is whatever resistance exists. With 50",
-                           "mohm of connector and the supply's own 10 mohm that is 200 A for the",
-                           "first 60 us, and it drags the 12 V rail down to 10 V. The energy is",
-                           "not the problem - 1/2 C V^2 = 72 mJ either way - the peak current",
-                           "is: 200 A through a 5 A connector pits it, and the sag browns out",
-                           "everything else on the board. 4.7 ohm in series makes it 2.5 A and",
-                           "charges the cap in 20 ms. That is an inrush limiter: an NTC that",
-                           "falls to a few tenths once warm, or a ramped MOSFET."},
-    [CIRCUIT_IV_TERMINATION] = {"TERMINATION: the same 3.3 V driver into the same 50 ohm line, ended",
-                                "three ways. NONE: the far end is open, the step reflects in full,",
-                                "and the driver sees it back one round trip later - 10 ns here.",
-                                "SERIES 33 ohm at the source: the driver's own 25 ohm plus 33 matches",
-                                "the line, so whatever comes back is absorbed there; the far end",
-                                "still shows the full 3.3 V, because incident plus reflected is",
-                                "exactly that. PARALLEL 50 ohm at the load: nothing reflects at all,",
-                                "but the receiver only sees 2.2 V and the driver holds 44 mA the",
-                                "whole time it is high. INTERVIEW: the trade."},
-    [CIRCUIT_IV_PULLUP_SIZING] = {"PULL-UP SIZING: one open-drain bus with 400 pF on it, three",
-                                  "pull-ups. An open-drain pin can only pull down, so the rising edge",
-                                  "is the pull-up charging that capacitance: 10 % to 90 % takes 2.2 R",
-                                  "C. 10 k gives 8.8 us and sinks 330 uA; 4.7 k gives 4.1 us and 700",
-                                  "uA; 1 k gives 880 ns and 3.3 mA. The whole choice is that trade, and",
-                                  "I2C specifies both ends of it - 300 ns maximum rise for fast mode, 3",
-                                  "mA maximum sink - which is also why the specification caps the bus",
-                                  "at 400 pF, because with more than that no resistor satisfies both.",
-                                  "INTERVIEW: 'why 4.7 k?' It is a compromise, not a law."},
-    [CIRCUIT_IV_GROUND_BOUNCE] = {"GROUND BOUNCE: a driver charging 100 pF to 3.3 V through 10 ohm",
-                                  "pulls 330 mA for about a nanosecond, and all of it goes home through",
-                                  "the 5 nH of bond wire and via that every pin on the die shares. L",
-                                  "di/dt swings that local ground 2.2 V pk-pk. Nothing is broken - but",
-                                  "every other signal on the die is referred to the lifted ground, so a",
-                                  "pin that is holding LOW appears to pulse, and a receiver with a 0.8",
-                                  "V threshold may believe it. The fixes are all the same fix: fewer",
-                                  "ways for the current to be shared - more ground pins, shorter",
-                                  "returns, a plane instead of a trace, slower edges."},
-    [CIRCUIT_IV_CROSSTALK] = {"CROSSTALK: one aggressor edge, 2 pF of coupling, two victims that",
-                              "differ only in what holds them. The coupled charge is identical: C_m",
-                              "dV = 2 pF x 3.3 V = 6.6 pC. Into a victim with 5 pF of its own",
-                              "capacitance and only a 10 k pull-down to drain it, that is 3.3 x 2/7",
-                              "= 0.94 V - a logic level - and it takes 70 ns to bleed away. Into a",
-                              "10 ohm driver the same charge is gone in 70 ps. The lesson is not",
-                              "'avoid coupling': it is that coupling becomes a fault only when the",
-                              "victim's impedance lets it. Drive your quiet nets, and never leave",
-                              "an input floating."},
-    [CIRCUIT_IV_ESD_CLAMP] = {"ESD CLAMPS. In this model a diode connects the input pin to",
-                              "each rail. With 6 V applied through 1 k, the upper diode",
-                              "conducts about 2.1 mA into the 3.3 V rail. The pin reaches",
-                              "3.85 V. Through 220 k the pin reaches 3.70 V. About 10.4 uA",
-                              "flows through the series resistor, split between the 1 M input",
-                              "(3.7 uA) and the diode (6.7 uA). Compare OUT with 220k.",
-                              "The ideal supply holds the rail at 3.3 V in both cases."},
-    [CIRCUIT_IV_BUCK_NODES] = {"DISCRETE BUCK, NODE BY NODE. A 12 V supply and a 50 kHz drive",
-                               "at 50% duty give about 5.9 V out. Compare GATE with SW NODE.",
-                               "The NPN pulls the gate near 0 V, so Vgs is about -12 V. The",
-                               "IRF9540N conducts and SW NODE rises to about 11.9 V. The 1k",
-                               "pull-up carries about 12 mA while the NPN is on.",
-                               "When the NPN turns off, the pull-up returns GATE to 12 V.",
-                               "The PMOS turns off and inductor current flows through the",
-                               "Schottky diode, holding SW NODE near -0.5 V."},
-    [CIRCUIT_IV_LDO_VS_BUCK] = {"LDO vs SWITCHER. Both circuits feed a 5 ohm load from 12 V.",
-                                "Each ammeter averages the input current over 1 ms, or 100",
-                                "switching cycles. Let both outputs settle before comparing.",
-                                "The linear regulator delivers about 4.9 V and draws 980 mA.",
-                                "It loses about 7 W as heat. The switcher supplies about 4.8 V",
-                                "and draws roughly 420 mA. Its efficiency is about 90 percent.",
-                                "When would you choose a linear regulator? Consider voltage",
-                                "drop, load current, and how much ripple the load can tolerate."},
-    [CIRCUIT_IV_BOOTSTRAP] = {"BOOTSTRAP HIGH-SIDE DRIVE: an N-channel on the high side needs its",
-                              "gate ABOVE the rail, because its source is the switch node. C_boot",
-                              "floats on that node: while SW is low the diode charges it to 11.5 V",
-                              "from the 12 V supply, and when SW rises to 12 V the whole capacitor",
-                              "rides up, putting BOOT at 23.5 V - still 11.5 V above the source,",
-                              "which is what the gate needs. The catch is in the second copy: hold",
-                              "SW high and the diode never conducts again, the driver's own current",
-                              "empties the cap, and the high side turns itself off. Hence a maximum",
-                              "duty cycle, never 100 %."},
-    [CIRCUIT_IV_PROBE_COMP] = {"PROBE COMPENSATION: a 10x probe is a 9M/1M divider, and a resistive",
-                               "divider is only flat if the stray capacitance across each half",
-                               "divides the same way. The trimmer sets the probe's own C so that 9M",
-                               "x Cp = 1M x 15 pF -> 1.67 pF. Under-compensated the edge rounds with",
-                               "tau = 14 us; over-compensated it overshoots to 0.9 V and decays.",
-                               "Both are the probe, not the circuit. Compensate on the CAL output in",
-                               "10x - in 1x the trimmer is not in the path. INTERVIEW: 'the scope",
-                               "shows ringing on a slow signal' - check this first."},
-    [CIRCUIT_IV_PROBE_LOADING] = {"PROBE LOADING: the probe is a capacitor you attach to the node. A 1",
-                                  "MHz square out of 10 k sees 5 pF of board stray on its own: tau = 50",
-                                  "ns. Hang a 1x probe (1M || 100 pF) on it and tau becomes 1.05 us -",
-                                  "the square is a triangle and the circuit never changed. A 10x probe",
-                                  "is 12 pF: tau = 170 ns, loaded but usable. That is the whole reason",
-                                  "10x is the default and why you do not leave a probe in 1x for the",
-                                  "bigger picture. INTERVIEW: 'why does the edge get slower when you",
-                                  "probe it' - and 'what would you use instead' (active or FET probe)."},
-    [CIRCUIT_IV_GROUND_LEAD] = {"GROUND LEAD RINGING: the signal goes down the probe and the return",
-                                "comes back through the ground lead, and that loop has inductance.",
-                                "With the probe tip's 12 pF it is an LC tank at f = 1/(2 pi sqrt(L",
-                                "C)). A 6 inch clip is about 150 nH: 119 MHz, right in the band you",
-                                "came to measure, so every fast edge appears to ring. A half-inch",
-                                "spring tip is 15 nH: 375 MHz, above the probe's own bandwidth, and",
-                                "the ring disappears. Nothing on the board changed. INTERVIEW: 'you",
-                                "see 100 MHz ringing on a 3.3 V edge - is it real?' Move the ground",
-                                "and find out."},
-    [CIRCUIT_IV_SCOPE_INPUT_Z] = {"SCOPE INPUT IMPEDANCE: a generator marked 1 V is 1 V INTO 50 OHMS -",
-                                  "internally it is a 2 V source behind 50 ohms. Terminate the cable in",
-                                  "the scope's 50 ohm input and you read 1 V. Leave the scope on 1 M",
-                                  "and the far end of the cable is open: the step reflects, adds to",
-                                  "itself and you read exactly twice what it is sending - 2 V for a",
-                                  "generator set to 1. The cable is a real 50 ohm line with 5 ns of",
-                                  "propagation delay, so the reflection arrives when it arrives.",
-                                  "INTERVIEW: 'the generator reads double' - and 'when may you NOT use",
-                                  "50 ohms?'"},
-    [CIRCUIT_IV_AC_COUPLING] = {"AC COUPLING: 200 mVpp of ripple on a 12 V rail. DC-coupled you must",
-                                "fit 12 V on screen. At 5 V/div the ripple spans only 0.04 of",
-                                "a division. AC coupling puts the scope's own",
-                                "0.1 uF in series with its 1 M input - a high-pass at 1.6 Hz - which",
-                                "throws the DC away so the gain can go to 50 mV/div and 200 mVpp",
-                                "becomes four divisions. The cost is that the DC level is gone and",
-                                "anything under a few Hz is attenuated and phase-shifted. INTERVIEW:",
-                                "'how would you measure 20 mV of ripple on a 12 V rail?' AC couple,",
-                                "and limit the bandwidth."},
-    [CIRCUIT_IV_SHUNT_SENSE] = {"CURRENT SENSE: 1 A through 100 mohm is 100 mV either way, but where",
-                                "the shunt goes decides everything else. LOW SIDE (in the return) is",
-                                "single-ended and cheap, but the load's ground now sits 100 mV above",
-                                "real ground and a short from the load to ground is invisible - no",
-                                "current flows in the shunt. HIGH SIDE keeps the load grounded and",
-                                "sees that short, but the 100 mV rides on 12 V of common mode, so it",
-                                "needs a difference amp and the CMRR of that amp becomes your",
-                                "accuracy. Both pay the same burden voltage. INTERVIEW: asked at TI",
-                                "and Apple, almost verbatim."},
-    [CIRCUIT_BMI_ELOAD_CC] = {"E-LOAD, CONSTANT CURRENT SINK: the circuit an electronic load is",
-                              "built round, and the discharge half of a battery monitoring",
-                              "instrument. The op-amp compares the voltage across the sense",
-                              "resistor with a reference and drives the gate until they match, so",
-                              "the current through the cell is V_ref / R_sense and nothing else -",
-                              "not the cell voltage, not the temperature, not the MOSFET. 3.2 V",
-                              "across 3.2 ohm is 1 A. Change the reference and the current follows",
-                              "it; that is how a microcontroller sets the load. PROBE: the sense",
-                              "voltage sits at the reference while it regulates."},
-    [CIRCUIT_BMI_ELOAD_CR] = {"E-LOAD, CONSTANT RESISTANCE: the same sink, with one change - the",
-                              "reference is no longer a fixed source but a fraction of the cell's",
-                              "own voltage, taken from a 90k/10k divider. The op-amp still forces",
-                              "the sense resistor to the reference, so the current is now",
-                              "k*V_cell/R_sense and the ratio V/I is R_sense/k however far the cell",
-                              "sags: 1 ohm over 0.1 is a 10 ohm load. That is the whole trick - a",
-                              "constant-resistance mode needs no multiplier, only a reference that",
-                              "tracks. PROBE: the sense voltage, which is one tenth of the cell.",
-                              "Divide the cell by it and you get 10 ohms."},
-    [CIRCUIT_BMI_ELOAD_CV] = {"E-LOAD, CONSTANT VOLTAGE: the load holds its own terminal at a set",
-                              "voltage and takes whatever current that needs, which is the mode you",
-                              "use to test a charger or hold a cell at a storage voltage. Note",
-                              "which way the inputs go: the terminal is on +, the setpoint on -,",
-                              "the opposite of the current sink. A terminal above the setpoint has",
-                              "to pull MORE current to come down, so the sense of the loop is",
-                              "inverted. 7.4 V behind 4.4 ohm, held at 3.0 V, is exactly 1 A.",
-                              "PROBE: the terminal, which sits at the setpoint. R_src is the source",
-                              "impedance the load is working into."},
-    [CIRCUIT_BMI_THERMAL_CUTOUT] = {"NTC THERMAL CUTOUT: every battery instrument needs one, because a",
-                                    "cell that is charging and getting hot is the one failure that starts",
-                                    "a fire. A 10k NTC and a 10k resistor divide 6 V; the NTC falls as it",
-                                    "warms, so the midpoint falls, and a comparator against 2.4 V trips",
-                                    "when the NTC reaches 6.67k - about 34 C for a beta of 3950. Cold,",
-                                    "the midpoint is 3.0 V and the output sits near the rail. DRAG THE",
-                                    "Tmp SLIDER at the bottom of the window past 35 C and the output",
-                                    "falls to the negative rail. That edge is what a microcontroller",
-                                    "reads to stop the charge."},
-    [CIRCUIT_BMI_SUPERCAP] = {"SUPERCAP CELL SIMULATOR: a bench stand-in for a cell, so a charger",
-                              "can be tested without waiting hours or risking a real one. 0.1 F",
-                              "charges through 2 ohm with 10 ohm across it and settles at 5 * 10/12",
-                              "= 4.167 V; tau is C*(2||10) = 0.167 s rising and C*10 = 1 s draining",
-                              "- a cell's charge curve compressed into a second. The supply is",
-                              "STEPPED at 0.2 Hz, not held: a solver starts a capacitor at its",
-                              "operating point, so a DC rail would show the cap already at 4.167 V",
-                              "and no curve. PROBE: the cap. The bleed resistor is why it settles",
-                              "below the supply, as a cell's leakage does."},
-    [CIRCUIT_BMI_CHARGER_CC] = {"LIPO CHARGER, CONSTANT CURRENT STAGE: the first half of a charge",
-                                "cycle - hold the current steady and let the cell voltage climb where",
-                                "it likes. A P-channel pass device sits on the high side and the",
-                                "sense resistor goes in the RETURN leg, which is the trick worth",
-                                "taking away: sensed down there the measurement is referenced to",
-                                "ground and one op-amp does it, where a high-side sense would need a",
-                                "difference amp and its CMRR. Note the inputs are the other way round",
-                                "from the e-load - a PMOS turns on as its gate goes DOWN. PROBE: the",
-                                "sense, 4.95 V over 4.5 ohm = 1.1 A."},
-    [CIRCUIT_BMI_CHARGER_CV] = {"LIPO CHARGER, CONSTANT VOLTAGE STAGE: the second half - hold 4.2 V",
-                                "and let the current fall away as the cell fills. Two LM317s in",
-                                "cascade, not one: the first drops 15 V to about 8 V so the second",
-                                "has a sane input, and the heat is split between two packages instead",
-                                "of cooked into one. Each is set by its own divider, V = 1.25 * (1 +",
-                                "R2/R1), so 240 and 580 land 4.20 V at the load. Getting it right is",
-                                "what the whole cell chemistry depends on: 50 mV high shortens its",
-                                "life, 50 mV low leaves capacity on the table. PROBE: the output,",
-                                "4.20 V into 21 ohm = 200 mA."},
-    [CIRCUIT_BMI_INSTRUMENT] = {"THE INSTRUMENT ITSELF: what makes a battery monitor a monitor is not",
-                                "the charger or the load, it is the circuit that decides whether",
-                                "either may run at all. A divider sets two thresholds from the 5 V",
-                                "rail - 6437, 1420 and 10k give 3.20 V and 2.80 V - and two",
-                                "comparators ask whether the cell is between them. Their answers are",
-                                "ANDed, and ANDed again with the microcontroller's enable, and only",
-                                "that drives the pass MOSFET. Cell inside the window and enable high:",
-                                "0.3 A through the 10 ohm load. Outside it, or enable low: nothing.",
-                                "EDIT THE CELL."},
-    [CIRCUIT_BMI_CC_OUTPUT] = {"CC OUTPUT: an LM317 with ONE resistor is not a voltage regulator, it",
-                               "is a current source. The part works to hold 1.25 V between its",
-                               "output and its adjust pin, and if the only thing between them is R",
-                               "then the current through R is 1.25/R whatever is downstream - here",
-                               "1.25 / 2025.6 = 617 uA. Nothing sets the voltage at all; the load",
-                               "does. CHANGE THE LOAD from 1k to 5k and the voltage across it",
-                               "triples while the current does not move. The 7805 beside it is the",
-                               "ordinary use of the same idea with the adjust pin tied down instead.",
-                               "PROBE: the load - 617 uA x 1k = 0.617 V."},
-    [CIRCUIT_BMI_OCP] = {"OVER-CURRENT TRIP: a sense resistor, something to compare its",
-                         "voltage against, and a switch the comparison can open. The load",
-                         "current runs through 1 ohm, a 350/650 divider takes 65 % of that to",
-                         "a BC547's base, and when it reaches a base-emitter drop the",
-                         "transistor pulls a relay coil whose contact shorts the pass MOSFET's",
-                         "gate to its own source - which turns it off. 0.65 of the sense",
-                         "voltage reaching 0.65 V means the trip is at about 1 A. LOWER THE",
-                         "LOAD from 10 ohm to 2 and it trips; it does not latch, so it retries",
-                         "- which is what a protection without a reset button does."},
-    [CIRCUIT_BATT_LEAD_STAGES] = {"LEAD-ACID, THREE STAGES: one rail at three setpoints, each against a",
-                                  "pack where that stage finds it. BULK is current limited into a flat",
-                                  "pack and does most of the work. ABSORPTION holds 2.40 V a cell -",
-                                  "14.4 V here - while the current tapers off. FLOAT drops to 2.25 V a",
-                                  "cell, 13.5 V, and holds there for ever without cooking the plates. A",
-                                  "real charger is ONE rail moving between these on current and voltage",
-                                  "thresholds. It is shown as three because a stage controller is a",
-                                  "latch, and this shows what each stage does."},
-    [CIRCUIT_EE_STRAIN_BRIDGE] = {"STRAIN GAUGE BRIDGE: four 350 ohm arms across 5 V, with R3 strained",
-                                  "to 353.5 ohm - 5 milli-strain on a gauge factor of 2, which is +1 %",
-                                  "of 350. The reference half sits at exactly 2.5 V and the strained",
-                                  "half at 2.51244 V, so the bridge output is 12.44 mV: a quarter of a",
-                                  "percent of the excitation, which is why the x100 amplifier is not",
-                                  "optional. Both halves drift together with temperature, which is the",
-                                  "reason for the bridge at all. PROBE: vplus, vminus and out. Set R3",
-                                  "back to 350 for zero strain. (EE_Review m18l07)"},
-    [CIRCUIT_EE_DAC_R2R] = {"R-2R LADDER DAC: four bits set to 1010 - b3 and b1 at 5 V, b2 and b0",
-                            "at 0 - which is 10 of 16, so the output is 10/16 x 5 = 3.125 V.",
-                            "Every rung sees 20k to its own bit and 10k along the chain, and that",
-                            "is the whole trick: looking back from any node the ladder always",
-                            "presents the same resistance, so each bit contributes exactly half",
-                            "the one above. The four ladder nodes are the lesson - 1.171875,",
-                            "2.34375, 2.1875 and 3.125 V. RTERM carries no current: the buffer",
-                            "draws none, so out sits at V(n3). (EE_Review m17l01)"},
-    [CIRCUIT_EE_DAC_STRING] = {"STRING DAC, DNL AND INL: four taps off 2.5 V that should each be a",
-                               "quarter, except R3 is 1.5k where the others are 1k. That one",
-                               "resistor is the whole lesson. The taps land at 0.556, 1.389 and",
-                               "1.944 V instead of 0.625, 1.250 and 1.875, so the step from t1 to t2",
-                               "is 1.33 LSB rather than 1 - that is the DNL - and t2 sits 138.9 mV",
-                               "above where its code says - that is the INL. A step over 2 LSB would",
-                               "skip a code entirely and the DAC would be non-monotonic. Set R3 to",
-                               "1k to see all three errors go to zero. (EE_Review m17l16)"},
-    [CIRCUIT_EE_EMITTER_FOLLOWER] = {"EMITTER FOLLOWER: the emitter follows the base, one diode drop",
-                                     "below it and a little short of all the way. 22k and 22k put the",
-                                     "base at 5.881 V, 0.681 above the emitter's 5.201, and 2.2k sets",
-                                     "2.364 mA. Gain is not 1: the emitter sees RE in parallel with the",
-                                     "1k load, 687 ohm, against an r_e of 26 mV / 2.364 mA = 11 ohm, so",
-                                     "687/(687+11) = 0.984 and a 1.000 V input comes out at 0.983.",
-                                     "That missing 1.6 % IS r_e, and it is the whole reason a follower",
-                                     "is a buffer and not a wire: it turns 1k into (beta+1) x 698 ohm",
-                                     "of input impedance. PROBE: in, out, base, emit. (m05l07)"},
-    [CIRCUIT_EE_MOS_CASCODE] = {"CASCODE CURRENT MIRROR: two mirrors from one 200 uA reference.",
-                                "A mirror copies its reference only as well as it can hold the two",
-                                "drain voltages together, because channel-length modulation makes Id",
-                                "depend on Vds. On the left the mirroring device sits at 993 mV while",
-                                "its reference sits at 899 - 93 mV apart - so it passes 200.4 uA",
-                                "instead of 200.0, an error of +0.18 %. On the right a cascode holds",
-                                "it at 877 against the same 899, 23 mV apart, and the error falls to",
-                                "-0.04 %: four times tighter for two transistors and a bias. All six",
-                                "are W/L = 90, lambda 0.020. PROBE: nout1, nout2. (EE_Review m06l09)"},
-    [CIRCUIT_EE_TC_CJC] = {"THERMOCOUPLE AND THE COLD JUNCTION: a Type K junction makes about",
-                           "40 uV per degree C between its hot end and its cold end - a",
-                           "DIFFERENCE, never a temperature. Hot at 300 C with terminals at 25 C",
-                           "is 275 C of it: the loop makes 11.00 mV and a gain of 100 reads",
-                           "1.100 V, or 275 C - wrong by exactly the ambient temperature.",
-                           "The lower chain adds 1.00 mV, 40 uV/C x the 25 C its terminals sit",
-                           "at, and reads 1.200 V = 300 C. That is cold junction compensation.",
-                           "Seebeck here is the course's linear 40 uV/C; a real Type K table",
-                           "gives 12.209 mV at 300 C. PROBE: raw and comp. (EE_Review m18l06)"},
-    [CIRCUIT_BATT_CHEMISTRIES] = {"CHEMISTRIES: four cells at the same state of charge into the same 10",
-                                  "ohm load. The voltages differ - 1.5, 1.2, 3.2, 3.7 nominal - and so",
-                                  "does what happens as they empty: the LiFePO4 holds its voltage",
-                                  "across most of its range and then falls off a cliff, while the",
-                                  "alkaline slopes from the moment it is connected. A circuit designed",
-                                  "against a flat pack and run on a sloping one is the lesson, and it",
-                                  "is why chemistry is a property here. PROBE: all four terminals.",
-                                  "Select any cell and step its Chemistry row to compare."},
-    [CIRCUIT_BATT_CHARGING] = {"CHARGING: three chemistries, three charge voltages, and the same",
-                               "circuit each time. A constant-voltage rail and a resistor to set the",
-                               "current is what a charger IS; the number the rail is set to is the",
-                               "whole of the chemistry's requirement. 4.20 V a cell for Li-ion and",
-                               "LiPo, 3.65 for LiFePO4, 2.40 for lead-acid in absorption and 2.25 to",
-                               "float. Charge a LiFePO4 to 4.2 and it is damaged; charge a Li-ion to",
-                               "3.65 and it is never full. PROBE: each pack's terminal. They start",
-                               "half charged, so each is taking current now."},
-    [CIRCUIT_BATT_PACKS] = {"BATTERY PACKS: the same 2200 mAh LiPo cell wired one, two, three and",
-                            "four deep. Series multiplies VOLTAGE and nothing else - every column",
-                            "here is still 2200 mAh, and the 4S is 14.8 V because four times 3.7",
-                            "is 14.8. Cells in parallel would do the opposite: same voltage, more",
-                            "capacity and more current. Internal resistance follows the same",
-                            "arithmetic, S times the cell and divided by P, which is why a big",
-                            "series pack is not a stiff one. PROBE: one on each column. Select a",
-                            "pack and step its Chemistry to see the voltage move."},
-    [CIRCUIT_BATT_CRATE] = {"C RATING: two packs a catalogue would describe almost identically -",
-                            "3S, 11.1 V, 2200 mAh - into the same 0.3 ohm load. The only",
-                            "difference is the C rating, and it is the number that decides",
-                            "whether the thing they power works: 25C is 55 A and 30 mohm, 100C is",
-                            "220 A and 7.5 mohm. Under this load the 25C pack sags to 11.46 V and",
-                            "the 100C holds 12.29 V. R_cell = k / (C * Ah), so the C rating and",
-                            "the internal resistance are one number twice. PROBE: both packs'",
-                            "terminals. The gap between them IS the C rating."},
-    [CIRCUIT_MCU_BLINK] = {"BLINK. D13 drives the LED through a 220 ohm resistor. The",
-                           "pin has 25 ohm of output resistance, so OUT reaches 4.69 V.",
-                           "The LED probe shows the voltage at the anode.",
-                           "The sketch holds D13 high for 5 ms and low for 5 ms. That",
-                           "makes a 10 ms period, or 100 Hz, in simulated time. Double",
-                           "both delays to halve the frequency. Try 500 ms for a slow",
-                           "blink and increase the time per division to see a full cycle.",
-                           "D2 through D12, A0 and A1 are spare inputs for your sketch."},
-    [CIRCUIT_BMI_RAIL] = {"THE SWITCHING RAIL: the instrument's 3.3 V comes from an MC34063,",
-                          "and the thing worth taking from it is that NOTHING here sets a duty",
-                          "cycle. A comparator watches a divider against an internal 1.25 V and",
-                          "closes the switch whenever the output has sagged below it, so the",
-                          "output is 1.25 x (1 + 2025.6/1200) = 3.36 V and the duty cycle is",
-                          "whatever that happens to need. Change the load and the duty changes",
-                          "on its own; change the divider and the output moves. Compare with",
-                          "Buck Converter, which is the same power stage told a duty cycle",
-                          "instead. PROBE: the rail, and the switch."},
-    [CIRCUIT_IV_KELVIN] = {"4-WIRE (KELVIN) SENSING: 1 A forced through a 10 mohm shunt whose",
-                           "leads are 50 mohm each. Measure at the connector and you read 110",
-                           "mV: 110 mohm, eleven times the part, and the part is the smallest",
-                           "thing in the measurement. Land two more wires directly on the",
-                           "resistor body and feed them to a 10 M input: they carry no current,",
-                           "so their own 50 mohm drops nothing, and the meter reads the 10 mV",
-                           "that is really across the part. This is why a milliohm meter and an",
-                           "LCR bridge have four terminals, and why sense pads sit inside force",
-                           "pads. INTERVIEW: NI classic."},
-    [CIRCUIT_PIERCE] = {"PIERCE CRYSTAL OSCILLATOR: an inverting amplifier with a pi network",
-                        "- C2, the crystal and C1 - closing the loop. The crystal is one",
-                        "component with a real quartz model: a motional arm (Ls 100 mH, Cs",
-                        "25.33 pF, Rs 200) resonating at fs = 100.0 kHz with a Q of 314, in",
-                        "parallel with the 33 pF of its holder. Between fs and the parallel",
-                        "resonance fp the arm looks INDUCTIVE, and that band is the only",
-                        "place the pi network gives the 180 deg the inverter needs - so it",
-                        "settles at 100.5 kHz, pulled off fs by the load caps. PROBE: op-amp",
-                        "output, a clipped square."},
-    [CIRCUIT_NE555_ASTABLE] = {"555 ASTABLE: the 555 here is a real subcircuit, not a box - inside",
-                               "it are the three 5k divider resistors that set 1/3 and 2/3 of the",
-                               "supply, the two comparators that watch TRIGGER and THRESHOLD against",
-                               "them, the NOR latch they drive, and the discharge transistor.",
-                               "Outside, C charges from V+ through R_A + R_B and discharges through",
-                               "R_B into the DISCH pin, so it oscillates between 1/3 and 2/3 of the",
-                               "supply: f = 1.44/((R_A + 2 R_B) C) = 4.8 kHz with 10k, 10k and 10",
-                               "nF. Open the block with Ctrl+G's library to see the parts. PROBE:",
-                               "OUT."},
-    [CIRCUIT_CAP_DCBIAS] = {"CERAMIC DC BIAS: three copies of the same 10 uF 6.3 V X5R, each fed",
-                            "the same 25 mA ripple current, each sitting on a different DC bias.",
-                            "A class-II ceramic loses capacitance as the voltage across it rises",
-                            "- this one is down to half at 2 V - so the ripple grows: 62 mVpp",
-                            "with no bias, 125 mV at 2 V, 219 mV at 5 V. The part is still marked",
-                            "10 uF. This is why a rail decoupled with '22 uF' can ripple like 6",
-                            "uF, and why a designer picks a bigger case size or a higher voltage",
-                            "rating. C0G/NP0 parts do not do this. PROBE: all three."},
-    [CIRCUIT_PARTS_MOSFET] = {"NAMED PARTS: the same low-side switch three times, with three real",
-                              "MOSFETs from the library. Each gate is held at 10 V - the voltage",
-                              "their data sheets specify R_DS(on) at - so the drop across each",
-                              "device is 12 V x R_DS(on) / (R_load + R_DS(on)): 143 mV for the",
-                              "2N7000 (1.2 ohm), 233 mV for the 2N7002 (2 ohm) and 5 mV for the",
-                              "IRF540N (44 mohm). CLOSE THE SWITCH to halve the first load: twice",
-                              "the current, twice the drop, four times the heat in the device. Pick",
-                              "a part in the properties panel. PROBE: all three drains."},
-    [CIRCUIT_ID_OPAMP_ERR] = {"OP-AMP ERROR SOURCES AT DC: two x100 non-inverting stages with their",
-                              "inputs grounded through a source resistance, so whatever comes out",
-                              "is error. The ideal part gives 0.000 V; the real one has V_os = 1 mV",
-                              "and I_B = 100 nA, and the bias current has to flow through whatever",
-                              "the input sees: V_out = 100 (V_os - I_B (R_s - R1||Rf)) = 100 (1 mV",
-                              "- 9.9 mV) = -0.89 V. CLOSE THE SWITCH to short 99k of it: R_s",
-                              "becomes 1k, almost exactly the 990 ohm the other input sees, the",
-                              "bias errors cancel and only the offset is left (+0.10 V). PROBE:",
-                              "both outputs."},
-    [CIRCUIT_ID_MOSFET] = {"IDEAL vs REAL MOSFET (channel-length modulation): common source,",
-                           "V_GS = 3 V, V_th = 1.5 V, K = u_Cox(W/L) = 2 mA/V^2. The square law",
-                           "gives I_D = K V_ov^2/2 = 2.25 mA and V_D = 12 - 2.2k x I_D = 7.05 V,",
-                           "and with lambda = 0 that is exactly what the left device does.",
-                           "Switch lambda to 0.05 /V and I_D picks up a (1 + lambda V_DS) term:",
-                           "the operating point moves to 5.65 V, a 1.4 V shift. lambda is also",
-                           "what gives the device a finite output resistance r_o = 1/(lambda",
-                           "I_D) - without it the saturation curves are flat and a current",
-                           "mirror would be perfect. PROBE: both drains."},
-    [CIRCUIT_HW_MATCH] = {"IMPEDANCE MATCHING: one 2 Vpk source behind 50 ohm, feeding 5 ohm,",
-                          "50 ohm and 500 ohm. The load voltage rises with R_L, but the load",
-                          "POWER does not: V^2/R gives 33 mW, 20 mW and 3.3 mW... wait - work",
-                          "it through and the matched 50 ohm load takes the most, because power",
-                          "is (V_s R_L / (R_s + R_L))^2 / R_L, which peaks at R_L = R_s.",
-                          "Maximum power transfer is a match, not the biggest or smallest load.",
-                          "Maximum voltage would want an open circuit and maximum current a",
-                          "short; neither delivers power. PROBE: all three loads."},
-    [CIRCUIT_HW_REFLECT] = {"SIGNAL REFLECTIONS: a 50 ohm line with 400 ns of one-way delay,",
-                            "driven from 50 ohm. The line is a real one - Bergeron's method, with",
-                            "the delay carried in the part's own history - so the far end sits at",
-                            "exactly zero for 400 ns and then steps, which an L-C ladder cannot",
-                            "do. With the far-end switch OPEN the line is unterminated: the edge",
-                            "runs to the end, reflects with the same sign and comes back, so the",
-                            "driver end shows the classic staircase and the far end doubles the",
-                            "incident step. CLOSE the switch for a matched 50 ohm end and the",
-                            "reflection disappears."},
-    [CIRCUIT_HW_LOOP] = {"LOOP STABILITY AND PHASE MARGIN: two identical inverting stages",
-                         "(gain -10) driving 1 nF through 1 k. The load pole and the",
-                         "amplifier's own pole both sit inside the loop, so by the time the",
-                         "loop gain reaches unity the phase has fallen close to -180 degrees:",
-                         "little phase margin, and the step response rings. The lower copy has",
-                         "100 pF across the feedback resistor, which adds a zero, returns",
-                         "phase before crossover and damps the ringing - at the cost of",
-                         "bandwidth. PROBE: both outputs on the same step. Use the Bode button",
-                         "to see the margin directly."},
+static const TemplateNote template_notes[CIRCUIT_TYPE_COUNT] = {
+    [CIRCUIT_RC_LOWPASS] = {
+        "RC low-pass filter", "fc = 1 / (2 pi R C) = 1.6 kHz",
+        "The capacitor needs time to charge. A slow signal gives it that time, so the output follows the input. A "
+        "fast one reverses too soon, so little of it gets through.",
+        "Watch: the source sweeps upward, and the output fades once f passes fc."},
+    [CIRCUIT_RC_HIGHPASS] = {
+        "RC high-pass filter", "fc = 1 / (2 pi R C) = 1.6 kHz",
+        "A slow signal gives the capacitor time to charge and cancel it, so DC never gets through. A fast one "
+        "passes before the capacitor can react.",
+        "Watch: the source sweeps upward, and the output grows until f passes fc."},
+    [CIRCUIT_RL_LOWPASS] = {
+        "RL low-pass filter", "fc = R / (2 pi L) = 1.6 kHz",
+        "The inductor resists changes in current. A slow signal gets its current through to the resistor. A fast "
+        "one reverses before much current has built up.",
+        "Watch: the source sweeps upward, and the output fades once f passes fc."},
+    [CIRCUIT_RL_HIGHPASS] = {
+        "RL high-pass filter", "fc = R / (2 pi L) = 1.6 kHz",
+        "At low frequency the inductor acts like a wire and holds the output near zero. At high frequency it acts "
+        "like an open circuit, so the output follows the input.",
+        "Watch: the source sweeps upward, and the output grows until f passes fc."},
+    [CIRCUIT_VOLTAGE_DIVIDER] = {
+        "Voltage divider", "Vout = Vin x R2 / (R1 + R2) = 5 V",
+        "The same current flows through both resistors, so each takes a share of the voltage in proportion to its "
+        "resistance.",
+        "Try: add a load across R2. Vout drops, which is why dividers make references and not power supplies."},
+    [CIRCUIT_INVERTING_AMP] = {
+        "Inverting amplifier", "Vout = -(Rf / Rin) x Vin = -10 Vin",
+        "The op-amp holds its - input at 0 V. The current through Rin can only go on through Rf, so the two "
+        "resistors alone set the gain.",
+        "Try: set Rf to 100k. The gain becomes 100 and the output hits the supply rails."},
+    [CIRCUIT_NONINVERTING_AMP] = {
+        "Non-inverting amplifier", "Vout = (1 + Rf / Rg) x Vin = 11 Vin",
+        "Rf and Rg feed a fraction of the output back to the - input. The op-amp raises its output until that "
+        "fraction equals Vin.",
+        "Try: double Rf and check that the gain follows the equation."},
+    [CIRCUIT_VOLTAGE_FOLLOWER] = {
+        "Voltage follower", "Vout = Vin",
+        "The output is wired straight to the - input, so the op-amp moves it until it equals Vin. The source "
+        "supplies almost no current, and the op-amp drives the load.",
+        "Watch: the two traces sit on top of each other."},
+    [CIRCUIT_HALFWAVE_RECT] = {
+        "Half-wave rectifier", "Vout = Vin - 0.7 V, positive half-cycles only",
+        "The diode conducts only while its anode is about 0.7 V above its cathode, so the negative half-cycles "
+        "never reach the load.",
+        "Try: put a capacitor across the load to smooth the humps into DC."},
+    [CIRCUIT_LED_WITH_RESISTOR] = {
+        "LED with a series resistor", "I = (Vs - Vf) / R = 9 mA",
+        "The LED holds a nearly fixed voltage, about 1.9 V for red. The resistor takes the rest, and that sets "
+        "the current. Without it the LED would burn out.",
+        "Try: change the LED's color. Vf changes, and the current with it."},
+    [CIRCUIT_COMMON_EMITTER] = {
+        "Common-emitter amplifier", "gain = -Rc / (Re + re) = about -2",
+        "R1 and R2 hold the transistor partly on. A small change at the base changes the collector current, and "
+        "Rc turns that into a larger, inverted voltage. The capacitors pass the signal and leave the DC bias "
+        "alone.",
+        "Try: move the IN probe to the base to see the bias voltage."},
+    [CIRCUIT_COMMON_SOURCE] = {
+        "Common-source amplifier", "gain = -gm Rd / (1 + gm Rs)",
+        "The divider holds the gate above its threshold, so some current always flows. A small change at the gate "
+        "changes that current, and Rd turns it into an inverted voltage. Rs steadies the bias and costs some "
+        "gain.",
+        "Watch: the drain moves opposite to the gate."},
+    [CIRCUIT_COMMON_DRAIN] = {
+        "Source follower", "Vout = Vg - Vgs, so the gain is just under 1",
+        "The output is the source, and it follows the gate one Vgs lower. The gate takes no DC current, and the "
+        "source can drive a load.",
+        "Watch: the output has the input's shape and sits lower, not inverted."},
+    [CIRCUIT_MULTISTAGE_AMP] = {
+        "Two-stage amplifier", "total gain = A1 x A2 = about 13",
+        "Each stage inverts, so after two the output is back in phase. The second stage loads the first, so the "
+        "total is less than the two unloaded gains multiplied. C2 passes the signal and keeps the bias of the "
+        "stages apart.",
+        "Watch: a 10 mV input comes out at about 130 mV, in phase."},
+    [CIRCUIT_DIFFERENTIAL_PAIR] = {
+        "Differential pair", "gain per side = gm Rc / 2 = 25",
+        "Both transistors share one tail current. A difference between the inputs steers it from one side to the "
+        "other, so the outputs move in opposite directions. A change common to both inputs has little effect.",
+        "Try: raise the input to 50 mV. The tail current switches over completely and the outputs flatten."},
+    [CIRCUIT_CURRENT_MIRROR] = {
+        "Current mirror", "Iout = Iref = (12 V - Vbe) / Rref = 1.1 mA",
+        "Q1 turns the reference current into a base voltage. Q2 gets the same base voltage, so it carries the "
+        "same current whatever its load is.",
+        "Try: change Rload. Its voltage moves, its current stays."},
+    [CIRCUIT_PUSH_PULL] = {
+        "Push-pull output (class B)", "Vout = Vin -/+ 0.7 V",
+        "The NPN drives the positive half and the PNP the negative half. Neither conducts within about 0.7 V of "
+        "zero, which leaves a flat step at each crossing: crossover distortion.",
+        "Watch: the step at zero. Two bias diodes between the bases would remove it."},
+    [CIRCUIT_CMOS_INVERTER] = {
+        "CMOS inverter", "OUT = NOT IN",
+        "A low input turns on the PMOS, which pulls the output up. A high input turns on the NMOS, which pulls it "
+        "down. Only one is on at a time, so almost no current flows between edges.",
+        "Try: raise the load capacitor and watch the edges slow down."},
+    [CIRCUIT_INTEGRATOR] = {
+        "Op-amp integrator", "dVout/dt = -Vin / (R C)",
+        "The current through R can only go into the capacitor, so the output ramps at a rate set by Vin. A square "
+        "wave in gives a triangle out.",
+        "Watch: the triangle drifts toward a rail, because any offset is integrated too. A large resistor across "
+        "C stops that."},
+    [CIRCUIT_DIFFERENTIATOR] = {
+        "Op-amp differentiator", "Vout = -R C x dVin/dt",
+        "The capacitor passes a current that depends on how fast the input changes, and R turns it into a "
+        "voltage. A steady slope gives a constant output.",
+        "Watch: the triangle in becomes a square wave out."},
+    [CIRCUIT_SUMMING_AMP] = {
+        "Summing amplifier", "Vout = -(V1 + V2 + V3) = -6 V",
+        "The op-amp holds its - input at 0 V, so the inputs do not disturb each other. Their currents add up and "
+        "all flow through Rf.",
+        "Try: change one input. The output moves by the same amount, the other way."},
+    [CIRCUIT_COMPARATOR] = {
+        "Comparator", "Vout = +15 V or -15 V, by which input is higher",
+        "Without feedback, even a tiny difference between the inputs drives the output all the way to a rail. The "
+        "divider sets the threshold at 5 V.",
+        "Try: change a divider resistor. The threshold moves and the pulses get wider or narrower."},
+    [CIRCUIT_FULLWAVE_BRIDGE] = {
+        "Bridge rectifier", "ripple = I / (2 f C) = 0.9 V",
+        "On each half-cycle a different pair of diodes conducts, so both halves reach the load the same way up. "
+        "The capacitor holds the voltage between the peaks.",
+        "Try: double C. The ripple halves."},
+    [CIRCUIT_CENTERTAP_RECT] = {
+        "Center-tap rectifier", "Vout = Vpeak of one half - 0.7 V = 5.3 V",
+        "The grounded tap splits the secondary into two halves of opposite phase. Each diode takes its own "
+        "half-cycle, so the load gets both through a single diode drop.",
+        "Watch: the ripple runs at twice the line frequency."},
+    [CIRCUIT_AC_DC_SUPPLY] = {
+        "AC to DC supply", "Vdc = Vpeak x Ns/Np - 2 x 0.7 V = 15.6 V",
+        "The transformer lowers the voltage, the bridge turns both half-cycles the same way up, and the capacitor "
+        "fills the gaps between peaks. A regulator would normally follow.",
+        "Try: lower the load resistance. More current means more ripple."},
+    [CIRCUIT_AC_DC_AMERICAN] = {
+        "120 V AC to 12 V DC supply", "ripple = I / (2 f C) = 0.6 V",
+        "A transformer steps the wall voltage down, a bridge rectifies it, and a large capacitor carries the load "
+        "between peaks. The larger the capacitor, the less the voltage sags.",
+        "Try: use a smaller capacitor and watch the ripple grow."},
+    [CIRCUIT_DIFFERENCE_AMP] = {
+        "Difference amplifier", "Vout = V2 - V1",
+        "With four equal resistors, anything common to both inputs cancels. Only the difference reaches the "
+        "output.",
+        "Try: change one resistor by 10%. The common part starts to leak through."},
+    [CIRCUIT_TRANSIMPEDANCE] = {
+        "Transimpedance amplifier", "Vout = I x Rf = 10 V",
+        "The source draws its current out of the - input. The op-amp holds that input at 0 V, so all of the "
+        "current has to come through Rf.",
+        "Try: change the source current. The output follows in proportion."},
+    [CIRCUIT_INSTR_AMP] = {
+        "Instrumentation amplifier", "gain = 1 + 2R / Rg = 21",
+        "Two buffers read the inputs without loading them, and Rg between them sets the gain. The last stage "
+        "subtracts, so whatever is common to both inputs cancels.",
+        "Try: change Rg. That one resistor sets the whole gain."},
+    [CIRCUIT_SALLEN_KEY_LP] = {
+        "Sallen-Key low-pass filter", "fc = 1 / (2 pi R C) = 1.6 kHz",
+        "Two RC sections fall twice as steeply as one. The op-amp feeds its output back through the first "
+        "capacitor, which sharpens the corner.",
+        "Watch: the source sweeps upward, and the output drops quickly past fc."},
+    [CIRCUIT_BANDPASS_ACTIVE] = {
+        "Active band-pass filter", "f0 = 1 / (2 pi R C) = 1.6 kHz",
+        "The input capacitor blocks low frequencies and the feedback capacitor removes high ones. Only signals "
+        "near f0 get through.",
+        "Watch: the output peaks as the sweep passes f0."},
+    [CIRCUIT_NOTCH_FILTER] = {
+        "Twin-T notch filter", "f0 = 1 / (2 pi R C) = 60 Hz",
+        "The signal takes two paths. At f0 they arrive equal and opposite, so they cancel. Everything else "
+        "passes, which makes this the classic hum filter.",
+        "Try: change one resistor. The notch fills in."},
+    [CIRCUIT_WIEN_OSCILLATOR] = {
+        "Wien bridge oscillator", "f = 1 / (2 pi R C) = 1.6 kHz, with a gain above 3",
+        "Only at f does the RC network return the signal in phase, at a third of its size. The amplifier makes up "
+        "for that with a little over 3, so f grows until the rails limit it.",
+        "Try: lower the gain below 3. The oscillation dies out."},
+    [CIRCUIT_CURRENT_SOURCE] = {
+        "Constant-current source", "I = (Vb - Vbe) / Re = 3.1 mA",
+        "The divider fixes the base voltage, so the voltage across Re is fixed too. That sets the current, and "
+        "the collector passes it on whatever the load is.",
+        "Try: change Rload. Its voltage changes, its current does not."},
+    [CIRCUIT_WINDOW_COMP] = {
+        "Window comparator", "LED on while 1.67 V < Vin < 3.33 V",
+        "Three equal resistors set the two limits, and a comparator watches each one. The LED lights only when "
+        "both say Vin is inside.",
+        "Try: move Vin above or below the window. The LED goes out."},
+    [CIRCUIT_HYSTERESIS_COMP] = {
+        "Schmitt trigger", "thresholds = 6 V +/- 1.4 V, set by R / Rf",
+        "Feedback to the + input moves the threshold each time the output switches. The input has to cross the "
+        "far one to switch back, so noise cannot make the output chatter.",
+        "Try: raise Rf. The two thresholds move closer together."},
+    [CIRCUIT_ZENER_REF] = {
+        "Zener reference", "I = (Vin - Vz) / Rs",
+        "In breakdown the zener holds about 5.1 V. Rs takes the rest, so a change at the input changes the "
+        "current and hardly moves the output.",
+        "Try: change Vin between 8 V and 20 V."},
+    [CIRCUIT_PRECISION_RECT] = {
+        "Precision rectifier", "Vout = -|Vin|",
+        "The diodes sit inside the first op-amp's feedback loop, which makes up for their 0.7 V drop. The second "
+        "op-amp adds the halves, so even millivolt signals are rectified.",
+        "Try: lower the input to a few millivolts. A plain diode would pass nothing."},
+    [CIRCUIT_7805_REG] = {
+        "7805 regulator", "Vout = 5 V, while Vin is above about 7 V",
+        "The regulator compares its output with a built-in reference and corrects it. It needs about 2 V of "
+        "headroom to do that.",
+        "Try: lower Vin to 6 V. The output drops with it."},
+    [CIRCUIT_LM317_REG] = {
+        "LM317 adjustable regulator", "Vout = 1.25 V x (1 + R2 / R1) = 5 V",
+        "The LM317 always keeps 1.25 V between its OUT and ADJ pins. That sets a fixed current through R1, the "
+        "same current flows through R2, and their voltages add up to the output.",
+        "Try: change R2 to 1.2k for 7.5 V."},
+    [CIRCUIT_TL431_REF] = {
+        "TL431 shunt reference", "Vout = 2.5 V, with REF tied to the cathode",
+        "The TL431 works like an adjustable zener. It draws just enough current through Rs to hold its REF pin at "
+        "2.5 V.",
+        "Try: add a divider between the output and REF for a higher voltage."},
+    [CIRCUIT_SERIES_RLC] = {
+        "Series RLC", "f0 = 1 / (2 pi sqrt(L C)) = 159 Hz",
+        "At resonance the voltages across L and C are equal and opposite, so they cancel and only R limits the "
+        "current. That large current makes the capacitor voltage Q times the source.",
+        "Watch: the capacitor voltage peaks as the sweep passes f0."},
+    [CIRCUIT_PARALLEL_RLC] = {
+        "Parallel RLC (tank)", "f0 = 1 / (2 pi sqrt(L C)) = 159 Hz",
+        "At resonance the currents in L and C cancel, so the tank draws almost nothing from the source and nearly "
+        "the whole voltage appears across it. Away from f0 it is close to a short.",
+        "Watch: the tank voltage only rises near f0. A high Q makes that peak narrow."},
+    [CIRCUIT_WHEATSTONE] = {
+        "Wheatstone bridge", "Vdiff = Vs x (R4 / (R3 + R4) - R2 / (R1 + R2)) = 0.24 V",
+        "Two dividers sit side by side. When their ratios match, both midpoints are at the same voltage. A small "
+        "change in one resistor shows up directly as a difference.",
+        "Try: set R4 to 1k. The bridge balances and the difference goes to zero."},
+    [CIRCUIT_PEAK_DETECTOR] = {
+        "Peak detector", "decay time = R C = 47 ms",
+        "The op-amp charges C through the diode whenever the input is above the stored voltage. When the input "
+        "falls the diode blocks, so C keeps the peak. The resistor lets it decay slowly.",
+        "Watch: the capacitor voltage follows the outline of the 1 kHz signal."},
+    [CIRCUIT_CLAMPER] = {
+        "Positive clamper", "Vout = Vin + (Vpeak - 0.7 V)",
+        "On the negative peak the diode charges the capacitor. After that the capacitor acts like a battery in "
+        "series with the signal and lifts all of it.",
+        "Watch: the bottom of the sine stays at about -0.7 V while its size changes."},
+    [CIRCUIT_PHASE_SHIFT_OSC] = {
+        "RC phase-shift oscillator", "f = 1 / (2 pi sqrt(6) R C) = 6.5 kHz",
+        "At f the three RC sections turn the signal by 180 degrees together, and the inverting amplifier adds the "
+        "other 180. The signal comes back in phase and keeps itself going.",
+        "Try: lower Rf. Below a gain of 29 the oscillation dies out."},
+    [CIRCUIT_RC_BANDPASS] = {
+        "RC band-pass", "f0 = sqrt(f1 x f2) = 1.6 kHz",
+        "C1 and R1 remove what is below f1 = 800 Hz. R2 and C2 remove what is above f2 = 3.2 kHz. The band "
+        "between them passes.",
+        "Watch: the output rises, peaks near f0 and falls again as the source sweeps upward."},
+    [CIRCUIT_LC_LOWPASS] = {
+        "LC low-pass filter", "f0 = 1 / (2 pi sqrt(L C)) = 1.6 kHz",
+        "The inductor blocks fast changes and the capacitor shorts what is left, so the slope is twice that of an "
+        "RC filter. The load sets how much the response peaks at f0.",
+        "Try: raise the load resistance. The peak at f0 grows."},
+    [CIRCUIT_ZENER_CLIPPER] = {
+        "Zener clipper", "limit = Vz + 0.7 V = 5.8 V, both ways",
+        "Below the limit neither zener conducts and the output follows the input. Above it one breaks down while "
+        "the other conducts forward, and R takes the rest of the voltage.",
+        "Watch: the tops flatten once the input passes the limit."},
+    [CIRCUIT_VOLTAGE_DOUBLER] = {
+        "Voltage doubler", "Vout = 2 Vpeak - 1.4 V",
+        "On the negative half-cycle C1 charges to the peak. On the positive one that stored voltage adds to the "
+        "source, and D2 passes the sum to C2.",
+        "Try: add another diode and capacitor pair for one more Vpeak."},
+    [CIRCUIT_RELAXATION_OSC] = {
+        "Relaxation oscillator", "f = 1 / (2 R C ln((1 + b) / (1 - b))) = 455 Hz",
+        "The capacitor charges toward the output voltage. When it crosses the threshold the output flips, and it "
+        "charges the other way. The fraction b is the part of the output that R1 and R2 feed back.",
+        "Try: double C. The frequency halves."},
+    [CIRCUIT_HALFWAVE_FILTERED] = {
+        "Half-wave rectifier with a capacitor", "ripple = I / (f C)",
+        "The diode charges C at each peak. Between peaks the load drains it, which leaves a sawtooth. This is the "
+        "simplest DC supply.",
+        "Try: make C larger or the load lighter. The ripple shrinks."},
+    [CIRCUIT_HV_345_LINE] = {
+        "345 kV line, 100 miles, 600 MW", "Vdrop = I x (R + jX)",
+        "A long line has about nine times more reactance than resistance. The drop is therefore mostly I x X, "
+        "which delays the voltage at the far end more than it lowers it.",
+        "Watch: the load end is 6% lower and lags the source."},
+    [CIRCUIT_HV_138_LINE_VAR] = {
+        "138 kV line with a capacitor bank", "Vdrop = (P R + Q X) / V",
+        "The load needs reactive power Q, and sending it down the line costs voltage. A capacitor bank next to "
+        "the load supplies Q on the spot, so the line no longer has to.",
+        "Try: close SW. The load voltage recovers from 74 kV to 78 kV."},
+    [CIRCUIT_MV_FEEDER] = {
+        "12.47 kV feeder, 5 miles", "Vdrop = I x Z of the feeder = 3%",
+        "Every customer's current flows through the same feeder, so the voltage falls with distance. Utilities "
+        "keep it within 5% using regulators and capacitor banks.",
+        "Try: lower the load resistance and see the far end sag."},
+    [CIRCUIT_POLE_XFMR] = {
+        "Pole transformer, 7.2 kV to 240 V", "V1 / V2 = N1 / N2 = 30, and I2 / I1 = 30",
+        "The transformer trades voltage for current. The house draws about 21 A at 240 V, but the 7.2 kV side "
+        "carries only 0.7 A, so its wires can be thin.",
+        "Watch: compare the two currents, one on each side."},
+    [CIRCUIT_GEN_GSU] = {
+        "Generator and step-up transformer", "I = P / (sqrt(3) x V)",
+        "Generators make about 18 kV, because higher voltage is hard to insulate inside a machine. The "
+        "transformer raises it to 345 kV, which cuts the current by 19 and the line losses by 19 squared.",
+        "Watch: the two scope channels differ by a factor of 19."},
+    [CIRCUIT_GRID_CHAIN] = {
+        "From the generator to a house", "V x I stays nearly the same at every transformer",
+        "The voltage goes up for the long distances, where a small current keeps the losses low, and comes down "
+        "in steps until it is safe to use. Each line in between costs a little voltage.",
+        "Try: lower the house load's resistance and see which part of the chain drops most."},
+    [CIRCUIT_FERRANTI_LINE] = {
+        "Ferranti effect: an open line", "Vfar / Vsource = 1 / (1 - w^2 L C / 2) = 1.10",
+        "A long line with no load is mostly a capacitor. Its charging current flows through the line's own "
+        "inductance and raises the voltage, so the open end sits higher than the source.",
+        "Try: close SW. The shunt reactor takes the charging current and the rise disappears."},
+    [CIRCUIT_LINE_MODEL_LADDER] = {
+        "Three models of one line", "R only, then R + jX, then a pi with its capacitance",
+        "The same 30-mile line feeds three equal loads. Each row adds one more effect: the wire's resistance, "
+        "then its inductance, then its capacitance to ground.",
+        "Try: click a line and change its length. The longer it is, the more the rows disagree."},
+    [CIRCUIT_DC_LINE_DROP] = {
+        "Voltage drop in a wire", "I = V / (Rwire + Rload) = 1.09 A",
+        "The wire is a resistor too. It shares the battery voltage with the load, so the load gets 10.9 V of the "
+        "12 V and the wire turns the rest into heat.",
+        "Try: double the wire's resistance, as if it were twice as long."},
+    [CIRCUIT_PC_OVERCURRENT] = {
+        "Overcurrent relay (50/51)", "TRIP when I > 738 A",
+        "A current transformer scales the feeder current down to a small voltage. A diode and capacitor hold its "
+        "peak, and a comparator trips when that passes the setting.",
+        "Watch: the fault doubles the current at 40 ms and TRIP goes high."},
+    [CIRCUIT_PC_DIFFERENTIAL] = {
+        "Line differential relay (87L)", "TRIP when |I1 - I2| > pickup",
+        "What flows into a healthy line also flows out. Two current transformers, wired against each other, "
+        "cancel for any load or fault outside the zone. Only a fault between them leaves a difference.",
+        "Watch: the inside fault at 100 ms trips. The outside one at 240 ms does not."},
+    [CIRCUIT_PC_DISTANCE] = {
+        "Distance relay, zone 1 (21)", "TRIP when |V| / |I| < Zset",
+        "Voltage divided by current gives the impedance up to the fault, and so the distance. Zone 1 is set to "
+        "80% of the line, so a small error cannot make it trip for a fault beyond the far end.",
+        "Watch: the fault at 40% of the line trips. The one at 100% does not."},
+    [CIRCUIT_PC_BREAKER_FAIL] = {
+        "Breaker failure relay (50BF)", "BFT = TRIP and current still flowing after 150 ms",
+        "After a trip the current should stop within a few cycles. If it does not, the breaker is stuck. The "
+        "timer capacitor runs out and the relay trips the breakers around it.",
+        "Try: shorten the 50BF pulse to 83 ms, a healthy breaker. BFT stays low."},
+    [CIRCUIT_SIL_LOADING] = {
+        "Surge impedance loading", "SIL = V^2 / Zc = 420 MW, with Zc = sqrt(L / C)",
+        "At this load the line's capacitance makes exactly the reactive power its inductance uses, so the voltage "
+        "stays level from end to end. With more load the far end sags.",
+        "Try: close SW for twice the load. The far end drops to 80%."},
+    [CIRCUIT_SERIES_COMP] = {
+        "Series compensation", "X = Xline - Xc",
+        "A long line's reactance limits how much power it can carry before the far end sags. A capacitor in "
+        "series cancels half of that reactance, as if the line were half as long.",
+        "Try: close SW to bypass the capacitor. The load end drops."},
+    [CIRCUIT_HV_765_LINE] = {
+        "765 kV line, 300 miles", "SIL = V^2 / Zc = 2340 MW",
+        "Power at the surge impedance load grows with the square of the voltage. One 765 kV line carries as much "
+        "as about six at 345 kV, with half the losses per megawatt.",
+        "Try: set the load to 125 ohm, twice the SIL, and see the far end sag."},
+    [CIRCUIT_3PH_Y_BALANCED] = {
+        "Balanced three-phase Y", "Ia + Ib + Ic = 0, and Vll = sqrt(3) x Vln",
+        "The three currents are equal and 120 degrees apart, so they add up to zero and the neutral carries "
+        "nothing. The total power is constant, which is why large motors are three-phase.",
+        "Watch: the neutral stays at 0 V."},
+    [CIRCUIT_3PH_UNBALANCED] = {
+        "Unbalanced three-phase Y", "In = Ia + Ib + Ic, no longer zero",
+        "With different loads the currents stop cancelling, and the neutral carries what is left. Its resistance "
+        "then shifts the neutral voltage, and the lightly loaded phases rise.",
+        "Try: set the neutral to 1 Mohm, a lost neutral. The phase voltages spread apart."},
+    [CIRCUIT_3PH_345_LINE] = {
+        "Three-phase 345 kV line", "P = 3 x Vln x I x pf = 600 MW",
+        "In a balanced system each phase behaves the same, only shifted by 120 degrees. You can work out one "
+        "phase and multiply by three.",
+        "Try: change one load. The neutral starts to carry current."},
+    [CIRCUIT_3PH_RECTIFIER] = {
+        "Six-pulse rectifier", "Vdc = 1.35 x Vll = 280 V",
+        "The plus bus follows whichever phase is highest and the minus bus whichever is lowest. The gaps between "
+        "six pulses per cycle are small, so the ripple is only 4% without a capacitor.",
+        "Watch: the two buses. Motor drives start with this circuit."},
+    [CIRCUIT_SCHMITT_BISTABLE] = {
+        "Bistable (Schmitt trigger)", "thresholds = +/- 15 V x R1 / (R1 + R2) = +/- 7.5 V",
+        "Positive feedback makes the op-amp hold its state. The input has to pass the far threshold before the "
+        "output flips, so noise near one threshold does nothing.",
+        "Try: switch the scope to X-Y. Output against input draws the hysteresis loop."},
+    [CIRCUIT_TRI_SQUARE_GEN] = {
+        "Triangle and square generator", "f = R2 / (4 R C R1) = 5 kHz",
+        "The integrator ramps until it reaches the Schmitt trigger's threshold. The trigger flips, and the ramp "
+        "turns around. The supply voltage cancels out of f.",
+        "Try: change C. The frequency moves, the size of the triangle does not."},
+    [CIRCUIT_FUNCTION_GEN] = {
+        "Triangle to sine shaper", "slope 1, then 0.69, then 0.31",
+        "Diodes switch in extra load resistors as the triangle rises, so its slope drops in steps. Three slopes "
+        "are enough to bend a triangle into something close to a sine.",
+        "Try: turn on the FFT. The third harmonic is more than 30 dB down."},
+    [CIRCUIT_COLPITTS] = {
+        "Colpitts oscillator", "f = 1 / (2 pi sqrt(L Cs)) = 712 kHz, Cs = C1 C2 / (C1 + C2)",
+        "L and the two capacitors form a tank. The capacitors also divide its voltage and feed part of it back to "
+        "the gate, which replaces what the tank loses each cycle.",
+        "Try: change C1 to 2 nF for 616 kHz."},
+    [CIRCUIT_RING_OSC] = {
+        "Ring oscillator", "f = 1 / (2 N td), with N = 5 inverters",
+        "With an odd number of inverters in a loop no state is stable, so a change keeps running around. One trip "
+        "takes N delays, and a full cycle takes two trips.",
+        "Try: change any C. That stage gets slower, and f drops."},
+    [CIRCUIT_HARTLEY] = {
+        "Hartley oscillator", "f = 1 / (2 pi sqrt((L1 + L2) C)) = 503 kHz",
+        "This is the Colpitts turned around: a tapped inductor divides the tank voltage and feeds part of it back "
+        "to the gate. It runs about 6% above the equation, because the tap is not a perfect ground.",
+        "Try: change C and compare the frequency with the equation."},
+    [CIRCUIT_CLAPP] = {
+        "Clapp oscillator", "f = 1 / (2 pi sqrt(L Ct)) = 1.74 MHz",
+        "It is a Colpitts with a small capacitor C3 in series with L. Ct is the three capacitors in series, so C3 "
+        "sets it almost alone and the transistor's own capacitances barely matter. That keeps f stable.",
+        "Try: change C3 to 47 pF for 2.4 MHz."},
+    [CIRCUIT_THEVENIN] = {
+        "Thevenin equivalent", "VL = Vth x RL / (RL + Rth) = 3 V",
+        "Any network of sources and resistors behaves like one source Vth behind one resistor Rth. Vth is the "
+        "voltage with the load removed. Rth is what you measure with the sources turned off.",
+        "Try: remove the load to see Vth = 6 V. RL = Rth gets the most power."},
+    [CIRCUIT_SUPERPOSITION] = {
+        "Superposition", "V = 4 V + 2 V + 1.33 V = 7.33 V",
+        "In a linear circuit each source adds its own share. Take one at a time, with the other voltage sources "
+        "shorted and the current sources open, then add the results.",
+        "Try: set the current source to 0. V drops by its share, to 6 V."},
+    [CIRCUIT_RC_STEP] = {
+        "RC step response", "Vc = 5 V x (1 - e^(-t / RC)), with RC = 1 ms",
+        "The capacitor charges fast at first, when the voltage across R is large, and slower as it fills. After "
+        "one RC it has 63% of the step, and after five it has settled.",
+        "Try: double R and measure the new time to 63% with the cursors."},
+    [CIRCUIT_RL_STEP] = {
+        "RL step response", "i = (V / R) x (1 - e^(-t R / L)), with L / R = 100 us",
+        "The inductor lets the current change only gradually. At first it takes the whole 5 V, and the current "
+        "climbs. As the current settles, the voltage moves over to the resistor.",
+        "Try: double L. The current takes twice as long to rise."},
+    [CIRCUIT_RLC_RING] = {
+        "RLC step response", "f = 1 / (2 pi sqrt(L C)) = 5 kHz",
+        "The energy keeps moving between the inductor and the capacitor, so the voltage overshoots and rings. "
+        "Only the small resistor removes some of it each cycle.",
+        "Try: raise R to 632 ohm. The ringing stops."},
+    [CIRCUIT_RLC_DAMPING] = {
+        "Three kinds of damping", "critical R = 2 sqrt(L / C) = 632 ohm",
+        "The same L and C respond in three ways. A small R lets them ring. A large R makes them slow. The "
+        "critical value is the fastest one that does not overshoot.",
+        "Watch: compare the three capacitor voltages in Stack view."},
+    [CIRCUIT_OPAMP_SAT] = {
+        "Op-amp saturation", "Vout = -10 Vin, but never beyond the +/- 15 V supply",
+        "A 2 V peak at the input would need 20 V at the output. The op-amp stops at its rails, and from there it "
+        "can no longer hold the - input at 0 V.",
+        "Try: lower the input to 1 V. The clipping is gone."},
+    [CIRCUIT_SINGLE_TUNED_AMP] = {
+        "Single-tuned amplifier", "f0 = 1 / (2 pi sqrt(L C)) = 100 kHz, bandwidth = f0 / Q",
+        "The load is an LC tank. At f0 its impedance is high, so the gain is high. Away from f0 the coil or the "
+        "capacitor shorts the signal. Radios pick one station this way.",
+        "Try: change C. The peak moves to another frequency."},
+    [CIRCUIT_COMMON_BASE] = {
+        "Common-base amplifier", "gain = gm Rc = 188, Rin = 1 / gm = 25 ohm",
+        "The base is held still and the signal drives the emitter. The same current comes out of the collector, "
+        "where Rc turns it into a large voltage of the same polarity. The input resistance is very low.",
+        "Try: add 50 ohm in series with the source. Two thirds of the signal is lost."},
+    [CIRCUIT_DARLINGTON] = {
+        "Darlington follower", "Rin = beta1 x beta2 x Re = 1 Mohm",
+        "The first transistor drives the base of the second, so their current gains multiply. The input takes so "
+        "little current that even a 100k source is hardly loaded.",
+        "Watch: the output follows the input, two Vbe drops lower."},
+    [CIRCUIT_SR_LATCH] = {
+        "SR latch from two NOR gates", "S sets Q to 1, R resets it to 0, S = R = 0 keeps it",
+        "Each gate's output feeds the other gate. Once Q is high it holds the other output low, and that keeps Q "
+        "high. The loop remembers one bit.",
+        "Watch: Q stays high after the S pulse ends, until R comes."},
+    [CIRCUIT_POWER_PLANT] = {
+        "Power plant, three-phase", "P = sqrt(3) x V x I x pf = 600 MW",
+        "The generator makes 18 kV and the transformers raise it to 345 kV, so the same power leaves with a much "
+        "smaller current. A breaker in each phase can disconnect its line.",
+        "Try: open one breaker. That phase loses its load and the other two carry on."},
+    [CIRCUIT_SUBSTATION] = {
+        "Transmission substation", "V2 = V1 x N2 / N1, from 345 kV to 138 kV",
+        "Lines come in at 345 kV and pass a breaker. Autotransformers step them down for the 138 kV feeders. The "
+        "loads also need reactive power, which pulls the far bus down.",
+        "Try: close the capacitor switches. The far bus recovers by about 5%."},
+    [CIRCUIT_IO_PUSH_PULL] = {
+        "Push-pull output", "OUT = NOT IN, driven both ways",
+        "The PMOS connects the pin to the supply and the NMOS connects it to ground. One of them is always on, so "
+        "both edges are fast. This is the inside of a normal GPIO pin.",
+        "Never join two such outputs: if they disagree, they short the supply."},
+    [CIRCUIT_IO_OPEN_DRAIN] = {
+        "Open-drain output", "rise time constant = Rpullup x C = 470 ns",
+        "The transistor can only pull the line low. The resistor brings it back up, and it has to charge the "
+        "line's capacitance, so the rising edge is slow. Several such pins can share one wire.",
+        "Try: use a smaller pull-up. The line rises faster but costs more current when low."},
+    [CIRCUIT_IO_OPEN_COLLECTOR] = {
+        "Open-collector level shift", "OUT = NOT IN, 3.3 V in and 5 V out",
+        "The 3.3 V signal only has to turn the transistor on. The high level comes from the pull-up, and that can "
+        "go to any supply you like.",
+        "Try: connect the pull-up to 12 V. The output swings to 12 V."},
+    [CIRCUIT_IO_I2C_BUS] = {
+        "I2C bus", "the line is high only when every device lets go",
+        "All outputs are open-drain and share one pull-up. Any device can hold the line low without a conflict. "
+        "Acknowledge and clock stretching depend on that.",
+        "Watch: SDA is low whenever the master or the slave pulls."},
+    [CIRCUIT_IO_I2C_LEVEL] = {
+        "I2C level shifter", "MOSFET on when one side is pulled low",
+        "The gate sits at 3.3 V. With both sides high the MOSFET is off and each pull-up holds its own level. "
+        "When one side goes low the MOSFET turns on and pulls the other side down too.",
+        "Watch: both sides switch together, one at 3.3 V and one at 5 V."},
+    [CIRCUIT_IO_INPUT_DEBOUNCE] = {
+        "Button input with debounce", "time constant = R C = 1 ms",
+        "A button's contacts bounce for about a millisecond. The capacitor needs longer than that to change, so "
+        "the short bounces never reach the inverter's threshold.",
+        "Try: use a 10 nF capacitor and compare the delay."},
+    [CIRCUIT_IO_LOW_SIDE] = {
+        "Low-side switch for a coil", "V = L x dI/dt, held to 12.7 V by the diode",
+        "The MOSFET connects the coil to ground. When it turns off, the coil keeps its current flowing and would "
+        "push the drain up to a destructive voltage. The diode gives the current a path back to the supply.",
+        "Watch: the drain goes just above 12 V at turn-off, not higher."},
+    [CIRCUIT_IO_HIGH_SIDE] = {
+        "High-side switch", "PMOS on when its gate is well below 12 V",
+        "The switch sits between the supply and the load. A 3.3 V pin cannot reach the 12 V needed to turn a PMOS "
+        "off, so an NPN pulls the gate low and a resistor pulls it back up.",
+        "Watch: a high input gives the load 12 V, a low one gives 0 V."},
+    [CIRCUIT_IO_SPI] = {
+        "SPI lines", "edge time constant = R x Ccable = 6.6 ns",
+        "Push-pull outputs drive the clock and the data. The 33 ohm resistor at the driver absorbs reflections, "
+        "but with the cable's capacitance it also rounds the edges.",
+        "Try: set the cable to 1 nF. The clock no longer reaches 3.3 V."},
+    [CIRCUIT_IO_UART] = {
+        "UART between 5 V and 3.3 V", "Vrx = 5 V x 2k / (1k + 2k) = 3.3 V",
+        "A 5 V output would damage a 3.3 V input, so a divider lowers it. The other direction needs nothing, "
+        "because a 5 V TTL input already reads anything above 2 V as high.",
+        "Watch: the two directions side by side in Stack view."},
+    [CIRCUIT_IO_RS485] = {
+        "RS-485 differential link", "OUT depends on A - B only",
+        "The data travels on two wires, one the inverse of the other. Noise hits both of them equally, so it "
+        "cancels when the receiver subtracts. That is why long industrial cables use it.",
+        "Watch: A and B wobble by 1 V, and the output stays clean."},
+    [CIRCUIT_IO_SPMI] = {
+        "SPMI bus at 1.8 V", "noise margin = 1.8 V - 1.2 V = 0.6 V",
+        "This bus connects a processor to its power chip on the same board. The low voltage saves power, but it "
+        "leaves little room for noise, so the wires and their return path must be short.",
+        "Try: raise the load capacitance and watch the levels suffer."},
+    [CIRCUIT_TX_69KV] = {
+        "69 kV line, 20 miles", "Vdrop = (P R + Q X) / V = 4%",
+        "Both the real and the reactive power of the load cost voltage on the way. The far bus has to stay above "
+        "95% of its rating, and this line just makes it.",
+        "Try: raise the load by a quarter. The far bus falls below the limit."},
+    [CIRCUIT_TX_LADDER] = {
+        "Texas voltage ladder", "I = P / (sqrt(3) x V)",
+        "Power crosses Texas at 345 kV and steps down through 138, 69 and 12.47 kV to the 240 V at a house. The "
+        "transformer at 12.47 kV has adjustable taps that make up for the losses before it.",
+        "Watch: every bus stays within a few percent of its rated voltage."},
+    [CIRCUIT_TX_WIND] = {
+        "Wind farm collector", "P = V1 x V2 x sin(angle) / X",
+        "Two rows of turbines feed one cable, and a transformer raises that to 345 kV. Their voltage runs 6 "
+        "degrees ahead of the grid, and that angle is what pushes the power out.",
+        "Try: open the switch of string B. The export drops, and so does the collector voltage."},
+    [CIRCUIT_TX_PLANT] = {
+        "Industrial service at 13.8 kV", "I = P / (sqrt(3) x V x pf)",
+        "Large motors run at 4.16 kV, because the current would be too high at 480 V. A second transformer makes "
+        "480 V for the shop. Everything hangs on the same source, so heavy motor load pulls down both.",
+        "Try: lower the motor resistance and see both buses sag."},
+    [CIRCUIT_RES_SERVICE] = {
+        "240/120 V house service", "In = I1 - I2 = 5 A",
+        "The transformer's center tap is the neutral, so the two legs are 120 V each and 240 V apart. The neutral "
+        "only carries the difference between them.",
+        "Try: set the neutral to 5 ohm, a corroded joint. One leg drops and the other rises."},
+    [CIRCUIT_RES_BRANCH] = {
+        "Voltage drop in house wiring", "Vdrop = I x R, over both conductors",
+        "The same 12 A load sits 100 ft away on thin #14 wire and on thicker #10 wire. The thin wire loses 4.8% "
+        "and the thick one 2%. The NEC suggests no more than 3%.",
+        "Try: halve the load current. The thin wire is then fine too."},
+    [CIRCUIT_RES_ACSTART] = {
+        "Air conditioner starting", "Vdrop = Istart x Zservice = 7%",
+        "A motor that is not yet turning draws several times its normal current. On a long, thin service line "
+        "that pulls the voltage down for everyone in the house, and the lights dim.",
+        "Try: lower the service resistance to 0.05 ohm. The dip shrinks."},
+    [CIRCUIT_RES_SOLAR] = {
+        "Rooftop solar feeding back", "Vrise = I x R = 7.9 V",
+        "Current flowing out of the house reverses the usual drop, so the voltage at the house rises above the "
+        "utility's. Standards allow this up to 126 V per leg.",
+        "Try: double the inverter current. The voltage passes the limit."},
+    [CIRCUIT_COM_480Y] = {
+        "480Y/277 V service", "Vll = sqrt(3) x Vln = sqrt(3) x 277 V = 480 V",
+        "Motors connect across all three phases. Lights use one phase and neutral at 277 V, which needs less "
+        "current than 120 V. Here only phase A has lights.",
+        "Watch: phase A sits slightly lower, because it carries more load."},
+    [CIRCUIT_COM_208Y] = {
+        "208Y/120 V panel", "In = sqrt(a^2 + b^2 + c^2 - ab - bc - ca) = 12 A",
+        "The three phase currents are 120 degrees apart, so in the neutral they mostly cancel. It carries only "
+        "the imbalance, here 12 A and not the 38 A you get by adding them.",
+        "Try: set the neutral to 1 ohm. The three voltages spread apart."},
+    [CIRCUIT_COM_PFC] = {
+        "Power factor correction", "I = P / (V x pf)",
+        "The motor needs reactive current for its magnetic field. A capacitor next to it can supply that, so the "
+        "utility only has to deliver the current that does work.",
+        "Try: close the switch. The line current falls from 120 A to 95 A for the same power."},
+    [CIRCUIT_COM_ATS] = {
+        "Standby generator transfer", "utility opens at 50 ms, generator closes at 70 ms",
+        "The two sources must never be connected together, or the generator would feed into the dead utility "
+        "line. The switch therefore opens one before it closes the other.",
+        "Watch: the load has no power for 20 ms. Codes allow 10 s for emergency systems."},
+    [CIRCUIT_GS_N1] = {
+        "Losing one of two lines (N-1)", "Vload = Vs - I x Z, and Z doubles",
+        "Two equal lines share the load. The grid must stay within limits even when any one of them fails, so "
+        "planners check every such case (NERC TPL-001).",
+        "Try: open the breaker. The load voltage falls from 97% to 92.5%, still inside the limit."},
+    [CIRCUIT_GS_IBR] = {
+        "Inverter ride-through", "after a fault, full power again within 1 s",
+        "A short circuit nearby pulls the voltage down to about 30% for 150 ms. Solar and wind inverters used to "
+        "switch off then. The newer rules (NERC PRC-029) require them to stay on and keep feeding current.",
+        "Try: open the inverter's breaker to see the old behavior."},
+    [CIRCUIT_GS_BOLD] = {
+        "Compact line against a normal one", "SIL = V^2 / Zc, with Zc = sqrt(L / C)",
+        "Moving the three phases closer together lowers the inductance and raises the capacitance. The line then "
+        "carries 62% more at its natural load, on the same strip of land. AEP calls its version BOLD.",
+        "Watch: with the same 600 MW, the compact line holds its voltage better."},
+    [CIRCUIT_GS_DERATE] = {
+        "A hot power line", "R = R25 x (1 + 0.004 x (T - 25))",
+        "Aluminum gains about 0.4% resistance per degree. On a hot day the line drops more voltage, just when the "
+        "air conditioners ask for the most current.",
+        "Try: drag the Tmp slider up, then close the switch to add the summer load."},
+    [CIRCUIT_GS_FACRATE] = {
+        "The weakest part sets the rating", "path rating = the lowest rating in the path",
+        "A line, a breaker, a current transformer and a bus carry the same current, but each has its own limit. "
+        "The path can carry only what the weakest one allows (NERC FAC-008).",
+        "Try: close the switch for 500 A. Only the current transformer goes over its limit."},
+    [CIRCUIT_GS_KRON] = {
+        "Kron reduction", "Rab = Ra + Rb + Ra x Rb / Rc = 30 ohm",
+        "A node where nothing connects from outside can be removed without changing what the other nodes see. For "
+        "one node this is the Y-to-delta transform. Large grid models shrink this way.",
+        "Watch: both halves give exactly the same load voltages."},
+    [CIRCUIT_GS_RX] = {
+        "R/X ratio of lines", "Vdrop = (P R + Q X) / V",
+        "On a transmission line X is far larger than R, so reactive power sets the voltage and real power only "
+        "the angle. On a distribution feeder R and X are similar, so both affect the voltage.",
+        "Try: close each reactive load and compare how far the two voltages move."},
+    [CIRCUIT_GS_GOVERNOR] = {
+        "Grid frequency and governor", "df = -dP / (1/R + D) = -0.14 Hz",
+        "When load is added the generators slow down, and the frequency falls. The governor sees that and opens "
+        "the steam valves. It stops the fall but leaves a small error, the droop. Here 1 V stands for 1 Hz.",
+        "Try: double U3's input resistor. The droop doubles, and so does the final error."},
+    [CIRCUIT_GS_PIDS] = {
+        "Supervised alarm loop", "Vin = 12 V x Rloop / (R + Rloop)",
+        "Resistors at the far end give every state its own voltage: normal 8.5 V, alarm 9.2 V, cut cable 12 V, "
+        "short 0 V. Nobody can silence the alarm by cutting or shorting the wire.",
+        "Try: open the integrity switch, as if the cable were cut."},
+    [CIRCUIT_MOS_IDVGS] = {
+        "MOSFET transfer curves", "Id = (kn / 2) x (Vgs - Vth)^2",
+        "One gate ramp drives three different MOSFETs. Each starts to conduct at its own threshold and climbs "
+        "with its own kn. Every source resistor is 1 ohm, so 1 V on the scope means 1 A.",
+        "Try: switch the scope to X-Y to see current against gate voltage."},
+    [CIRCUIT_MOS_IDVDS] = {
+        "MOSFET output curves", "Id = (kn / 2) x (Vgs - Vth)^2, once Vds > Vgs - Vth",
+        "The same MOSFET is held at three gate voltages while the drain voltage sweeps. At first the current "
+        "rises with Vds, as in a resistor. Then it levels off, and only the gate decides how high.",
+        "Try: switch the scope to X-Y to see the usual family of curves."},
+    [CIRCUIT_MOS_TUNED] = {
+        "MOSFET tuned amplifier", "f0 = 1 / (2 pi sqrt(L C)) = 100 kHz, gain = gm x Rtank",
+        "The load is an LC tank. Its impedance is high only near f0, so only signals near f0 are amplified.",
+        "Try: raise the tank's resistor. The peak gets taller and narrower."},
+    [CIRCUIT_MOS_CG] = {
+        "Common-gate amplifier", "gain = gm Rd, Rin = 1 / gm",
+        "The gate is held still and the signal drives the source. The same current comes out of the drain, where "
+        "Rd turns it into a larger voltage of the same polarity. The input resistance is low.",
+        "Try: raise the resistor in series with the source. More of the signal is lost before the transistor."},
+    [CIRCUIT_MOS_CASCODE] = {
+        "MOSFET cascode", "gain = -gm Rd, without the Miller effect",
+        "The upper transistor holds the lower one's drain almost still. The lower one's gate-drain capacitance "
+        "then sees little voltage change, so it no longer slows the stage down.",
+        "Try: compare its bandwidth with the plain Common Source circuit."},
+    [CIRCUIT_MOS_DIFF] = {
+        "MOSFET differential pair", "gain per side = gm Rd / 2",
+        "Both transistors share one tail current. A difference between the gates steers it from one side to the "
+        "other, so the drains swing in opposite directions. A change common to both gates mostly cancels.",
+        "Try: set both sources to the same phase. The output almost disappears."},
+    [CIRCUIT_MOS_MIRROR] = {
+        "MOSFET current mirror", "Iout = Iref = (Vdd - Vgs) / Rref",
+        "M1 turns the reference current into a gate voltage. M2 gets the same gate voltage, so it carries the "
+        "same current, as long as its drain voltage is high enough.",
+        "Try: change the load resistor. The current hardly moves until M2 runs out of voltage."},
+    [CIRCUIT_CMOS_INV] = {
+        "CMOS inverter transfer curve", "OUT = NOT IN, switching near Vdd / 2",
+        "A slow ramp at the input shows the whole curve. Near the middle both transistors conduct at once and the "
+        "output falls steeply. Only there does current flow straight through both.",
+        "Try: switch the scope to X-Y to see output against input."},
+    [CIRCUIT_CMOS_NAND] = {
+        "CMOS NAND gate", "OUT = NOT (A AND B)",
+        "The two PMOS are in parallel, so either low input pulls the output up. The two NMOS are in series, so "
+        "the output goes low only when both inputs are high.",
+        "Watch: A and B run at different speeds, so all four combinations appear."},
+    [CIRCUIT_CMOS_TGATE] = {
+        "Transmission gate", "a single NMOS stops at Vdd - Vth",
+        "An NMOS passes low voltages well but stops one threshold below its gate. A PMOS passes the high ones. "
+        "Together they pass the whole range.",
+        "Watch: the single NMOS cuts off the top of the ramp, the pair does not."},
+    [CIRCUIT_XY_LISSAJOUS] = {
+        "Lissajous figures", "fy / fx = 2",
+        "One sine moves the spot sideways, the other moves it up and down. The shape shows how the two "
+        "frequencies compare: a line, ellipse or circle for equal ones, a figure of eight for double.",
+        "Try: switch the scope to X-Y, then change the second source's frequency or phase."},
+    [CIRCUIT_XY_PLOTTER] = {
+        "X-Y plotter", "x(t) on one channel, y(t) on the other",
+        "Two sources play back a table of coordinates, so in X-Y mode the scope draws any shape you give it.",
+        "Try: start the app with --xy points.txt, a text file with one x y pair per line."},
+    [CIRCUIT_HW_BUCK] = {
+        "Buck converter: 12 V down to 6 V", "Vout = D x Vin",
+        "The switch connects the inductor to the input for a fraction D of each cycle. When it opens, the "
+        "inductor keeps its current flowing through the diode. L and C smooth these pulses into a steady voltage. "
+        "The real output is a little lower, because the switch and the diode each drop some voltage.",
+        "Try: change the duty cycle D. The output follows it."},
+    [CIRCUIT_HW_BOOST] = {
+        "Boost converter: 5 V up to 10 V", "Vout = Vin / (1 - D)",
+        "While the switch is closed, current builds up in the inductor. When it opens, that current has to keep "
+        "flowing, so the inductor's voltage adds to the input and pushes charge through the diode.",
+        "Try: raise D from 0.5 to 0.75. The ideal output doubles to 20 V."},
+    [CIRCUIT_HW_BUCKBOOST] = {
+        "Buck-boost converter", "Vout = -Vin x D / (1 - D)",
+        "The inductor first takes energy from the input, then hands it to the output. It is connected the other "
+        "way round for the second part, so the output is negative. Its size can be above or below the input.",
+        "Try: set D to 0.33 for half the input voltage, or 0.67 for double."},
+    [CIRCUIT_HW_CUK] = {
+        "Cuk converter", "Vout = -Vin x D / (1 - D)",
+        "The energy crosses in a capacitor, with an inductor on each side. Both the input and the output current "
+        "therefore flow without breaks, which makes this one of the quietest converters.",
+        "Try: set C1 to 1 uF and see how much more the voltages ripple."},
+    [CIRCUIT_HW_INTERLEAVED] = {
+        "Two-phase buck", "ripple frequency = 2 x fsw",
+        "Two buck converters share one output and switch half a cycle apart. One inductor current rises while the "
+        "other falls, so their ripples partly cancel. Processor supplies use many such phases.",
+        "Try: set phase B's delay to 0. Both switch together and the ripple doubles."},
+    [CIRCUIT_HW_PDN] = {
+        "Power delivery to a chip", "dV = L x dI/dt + I x R",
+        "When a chip suddenly draws current, the inductance of the board keeps the supply from answering at once. "
+        "The small ceramic capacitor next to the chip covers the first moment, the large one the time after it.",
+        "Try: delete the ceramic capacitor. A sharp spike appears at each step."},
+    [CIRCUIT_HW_CAPS] = {
+        "Where to put the capacitor", "dV = L x dI/dt",
+        "Both supplies see the same load step and have the same capacitor. Before the lead it cannot help, "
+        "because the lead's inductance is in the way. Next to the load it can.",
+        "Watch: compare the two supply voltages at the load step."},
+    [CIRCUIT_HW_MATCH] = {
+        "Impedance matching", "Pload is highest when RL = Rs",
+        "A small load gets a lot of current but little voltage. A large one gets the voltage but little current. "
+        "Power needs both, and the best balance is where the two resistances are equal.",
+        "Watch: the 5 ohm and 500 ohm loads each get a third of the power of the 50 ohm one."},
+    [CIRCUIT_HW_REFLECT] = {
+        "Signal reflections", "reflected part = (RL - Z0) / (RL + Z0)",
+        "An edge travels down the line and arrives 400 ns later. If the end does not match the line's impedance, "
+        "part of it bounces back, and the driver end shows a staircase.",
+        "Try: close the switch to match the end. The reflection disappears."},
+    [CIRCUIT_HW_LOOP] = {
+        "Loop stability", "phase margin = 180 - phase lag at the crossover",
+        "The capacitive load delays the feedback. If it comes back almost half a cycle late, the amplifier pushes "
+        "in the wrong direction and rings. A small capacitor across Rf gives some of that phase back.",
+        "Try: run the Bode tool on both and compare the phase margins."},
+    [CIRCUIT_HW_CCM_DCM] = {
+        "Light load on a buck converter", "Vout = D x Vin only while the inductor current never stops",
+        "With a light load the inductor empties before the cycle ends. For the rest of it nothing pulls the "
+        "output down, so it settles higher than D x Vin.",
+        "Try: lower the 30 ohm load. Below about 9 ohm both outputs agree."},
+    [CIRCUIT_ID_SOURCE] = {
+        "Ideal and real voltage source", "V = Vs x RL / (RL + r)",
+        "A real supply behaves like an ideal one behind a small resistor r. The more current the load takes, the "
+        "more voltage stays behind in r.",
+        "Try: tick Ideal on the second source. Its load gets the full 5 V."},
+    [CIRCUIT_ID_DIODE] = {
+        "Ideal and real diode", "I = Is x (e^(V / (n Vt)) - 1)",
+        "The ideal diode is a switch that needs 0.7 V. The real one follows an exponential curve and already "
+        "conducts a little at 0.5 V, so more of a small signal gets through.",
+        "Try: raise the input to 10 V. The difference hardly matters any more."},
+    [CIRCUIT_ID_CAP] = {
+        "Ideal and real capacitor", "ripple = I t / C + I x ESR",
+        "A real capacitor has some series resistance (ESR). The capacitance turns the current into a triangle, "
+        "and the ESR adds a square step on top. A larger C does not remove that step.",
+        "Try: lower the ESR and compare that with doubling C."},
+    [CIRCUIT_ID_IND] = {
+        "Ideal and real inductor", "damping = (R / 2) x sqrt(C / L)",
+        "A real inductor's winding has resistance (DCR). It turns some energy into heat each cycle, so the "
+        "ringing is smaller and ends sooner.",
+        "Try: change the DCR and count the rings."},
+    [CIRCUIT_ID_OPAMP] = {
+        "Ideal and real op-amp", "bandwidth = GBW / gain = 100 kHz",
+        "A real op-amp runs out of gain as the frequency rises, so at 100 kHz its output is 30% too small. A "
+        "large output also needs a steep slope, and past the slew rate the sine turns into a triangle.",
+        "Try: lower the frequency to 5 kHz. All three rows then behave."},
+    [CIRCUIT_ID_BJT] = {
+        "Ideal and real BJT", "Ic = beta x Ib x (1 + Vce / Vaf)",
+        "In the ideal model only the base sets the collector current. In a real transistor it also rises a little "
+        "with Vce, the Early effect. The current is higher, so the collector sits lower.",
+        "Try: raise Vaf. The real stage moves toward the ideal one."},
+    [CIRCUIT_ID_MOSFET] = {
+        "Ideal and real MOSFET", "Id = (K / 2) x (Vgs - Vth)^2 x (1 + lambda Vds)",
+        "In the ideal model the drain voltage does not change the current. In a real MOSFET a higher drain "
+        "voltage shortens the channel, and the current rises a little.",
+        "Try: set lambda to 0 on the second MOSFET. Both drains then agree."},
+    [CIRCUIT_ID_OPAMP_ERR] = {
+        "Op-amp DC errors", "Vout = 100 x (Vos - Ib x (Rs - R1 || Rf))",
+        "The input is grounded, so the output should be 0 V. The real op-amp has a small offset, and its bias "
+        "current makes a voltage across the source resistance. Both are amplified by 100.",
+        "Try: close the switch. Both inputs then see the same resistance, and most of the error cancels."},
+    [CIRCUIT_PARTS_MOSFET] = {
+        "Three real MOSFETs as switches", "Vds = I x Rds(on)",
+        "A MOSFET that is fully on acts like a small resistor. Each of these is set up from its data sheet, and "
+        "the bigger the part, the lower that resistance.",
+        "Try: close the switch to double the current in the first one. Its drop doubles too."},
+    [CIRCUIT_CAP_DCBIAS] = {
+        "Ceramic capacitors under DC", "ripple = I x t / C, with C falling as the DC voltage rises",
+        "An X5R ceramic loses capacitance when a DC voltage is across it. This 10 uF part keeps only half of it "
+        "at 2 V and less than a third at 5 V. C0G parts do not do this.",
+        "Watch: the same current gives more ripple on the capacitors with more DC."},
+    [CIRCUIT_NE555_ASTABLE] = {
+        "555 timer as an oscillator", "f = 1.44 / ((Ra + 2 Rb) x C) = 4.8 kHz",
+        "The capacitor charges through Ra and Rb until it reaches 2/3 of the supply. The 555 then discharges it "
+        "through Rb down to 1/3, and starts again.",
+        "Try: double-click the block to see the parts inside."},
+    [CIRCUIT_PIERCE] = {
+        "Pierce crystal oscillator", "f is just above fs = 1 / (2 pi sqrt(Ls Cs)) = 100 kHz",
+        "The inverting amplifier needs another 180 degrees to keep itself going. The crystal and two capacitors "
+        "only provide that in a very narrow band, so the frequency can hardly move.",
+        "Watch: it settles at 100.5 kHz. The two capacitors pull it slightly off fs."},
+    [CIRCUIT_IV_PROBE_COMP] = {
+        "Scope probe compensation", "Rprobe x Cprobe = Rscope x Cscope",
+        "A 10x probe is a divider, and it only divides fast and slow signals alike when both halves have the same "
+        "RC. The trimmer sets that. Set wrong, it bends the edges of a perfect square wave.",
+        "Watch: the same signal through three trimmer settings."},
+    [CIRCUIT_IV_PROBE_LOADING] = {
+        "What a scope probe does to a circuit", "rise time constant = R x (Cnode + Cprobe)",
+        "A probe adds its own capacitance to the node. A 1x probe has about 100 pF, far more than the node "
+        "itself, so the edge you measure is the probe's. A 10x probe adds only about 12 pF.",
+        "Watch: the same edge without a probe, with a 1x and with a 10x."},
+    [CIRCUIT_IV_GROUND_LEAD] = {
+        "Ringing from a long ground lead", "f = 1 / (2 pi sqrt(Llead x Cprobe))",
+        "The signal's return current flows through the probe's ground lead, and that wire has inductance. "
+        "Together with the probe's capacitance it rings on every fast edge. The board itself does nothing wrong.",
+        "Watch: a 6 inch clip rings at 119 MHz. A half inch tip is too fast for the probe to show."},
+    [CIRCUIT_IV_SCOPE_INPUT_Z] = {
+        "Scope input: 1 Mohm or 50 ohm", "V = 2 V x Rscope / (50 ohm + Rscope)",
+        "A generator set to 1 V is really a 2 V source behind 50 ohm. Into a 50 ohm input you read 1 V. Into 1 "
+        "Mohm nothing divides it, so you read 2 V.",
+        "If a generator seems to give twice its setting, check this first."},
+    [CIRCUIT_IV_AC_COUPLING] = {
+        "Small ripple on a large voltage", "fc = 1 / (2 pi R C) = 1.6 Hz",
+        "At a scale that shows 12 V, a ripple of 0.2 V is invisible. AC coupling puts a capacitor in series with "
+        "the scope input. It blocks the 12 V, so you can zoom in on the rest.",
+        "Watch: the same node on both channels. The AC-coupled one has lost the DC level."},
+    [CIRCUIT_IV_SHUNT_SENSE] = {
+        "Current sensing: high or low side", "Vshunt = I x Rshunt = 100 mV",
+        "In the ground wire the shunt is easy to read, but it lifts the load off ground and misses a short to "
+        "ground. In the supply wire it avoids both, but the 100 mV then rides on 12 V and needs a difference "
+        "amplifier.",
+        "Try: change the load and check that both outputs follow the current."},
+    [CIRCUIT_IV_KELVIN] = {
+        "4-wire (Kelvin) sensing", "2 wires: V = I x (R + 2 Rlead). 4 wires: V = I x R",
+        "The leads have more resistance than the part. A second pair of wires, connected right at the part, "
+        "carries almost no current. Nothing is lost in them, so they read the part alone.",
+        "Watch: two wires read 110 mohm, four wires read the true 10 mohm."},
+    [CIRCUIT_IV_BUCK_NODES] = {
+        "Buck converter from real parts", "Vout = D x Vin, slope of the coil current = V / L",
+        "The NPN pulls the PMOS gate low and the PMOS connects the coil to 12 V. When it turns off, the coil's "
+        "current continues through the Schottky diode. The coil and capacitor average the two states.",
+        "Watch: the switch node jumps between 12 V and -0.5 V."},
+    [CIRCUIT_IV_LDO_VS_BUCK] = {
+        "Linear regulator or switcher", "linear: efficiency = Vout / Vin = 41%",
+        "The linear regulator passes the full load current and burns the extra voltage as heat. The switcher "
+        "stores energy in a coil instead, so it draws less than half the input current.",
+        "Watch: the two input meters. The linear one is simpler and has no switching ripple."},
+    [CIRCUIT_IV_BOOTSTRAP] = {
+        "Bootstrap for a high-side MOSFET", "Vboot = Vsw + 11.5 V",
+        "An N-channel MOSFET at the top needs a gate voltage above the supply. A capacitor charges while the "
+        "switch node is low and rides up with it when it goes high.",
+        "Watch: in the second copy the switch stays on. Nothing recharges the capacitor, so the MOSFET turns off "
+        "by itself."},
+    [CIRCUIT_IV_TERMINATION] = {
+        "Three ways to end a line", "no reflection when the end matches Z0 = 50 ohm",
+        "Without termination the edge bounces between the ends. A resistor at the source absorbs what comes back "
+        "and uses no DC power. A resistor at the load stops the reflection, but takes current all the time and "
+        "lowers the level.",
+        "Watch: compare the three receivers. The source resistor suits one receiver at the far end."},
+    [CIRCUIT_IV_PULLUP_SIZING] = {
+        "Choosing a pull-up resistor", "rise time = 2.2 R C, current when low = V / R",
+        "The resistor alone has to charge the bus capacitance. A small one makes fast edges, but the pin must "
+        "sink more current to pull the bus low. Every value is a compromise.",
+        "Watch: 1k, 4.7k and 10k on the same 400 pF bus."},
+    [CIRCUIT_IV_GROUND_BOUNCE] = {
+        "Ground bounce", "V = L x dI/dt",
+        "All pins of a chip share one short ground wire. When one output switches fast, its current pulse makes a "
+        "voltage across that wire's inductance. The chip's whole ground moves, and a pin that is low appears to "
+        "pulse.",
+        "Try: halve the inductance, as if there were more ground pins."},
+    [CIRCUIT_IV_CROSSTALK] = {
+        "Crosstalk between two lines", "dV = 3.3 V x Cm / (Cm + Cvictim) = 0.94 V",
+        "A fast edge pushes a small charge into the line next to it. If only a large resistor holds that line, "
+        "the charge stays for a while and looks like a signal. A strong driver removes it at once.",
+        "Watch: the same coupling, once on a weakly held line and once on a driven one."},
+    [CIRCUIT_IV_ESD_CLAMP] = {
+        "Input protection diodes", "I = (6 V - Vpin) / Rseries",
+        "Every chip input has diodes to both supplies. If the input goes above the supply, the upper diode "
+        "conducts and holds the pin about half a volt above it. Only the series resistor limits the current.",
+        "Try: change the series resistor and watch the diode current."},
+    [CIRCUIT_IV_CAP_ENERGY] = {
+        "The two-capacitor problem", "E = C V^2 / 2: 5 mJ before, 2.5 mJ after",
+        "The charge spreads over both capacitors, so the voltage halves. Half of the energy is gone, whatever the "
+        "resistance is: a small resistor only makes the current larger and the transfer shorter.",
+        "Watch: 1 ohm and 100 ohm end at the same 5 V."},
+    [CIRCUIT_IV_MILLER] = {
+        "The Miller effect", "Cin = C x (1 + gain) = 130 pF",
+        "The capacitor sits between the input and an output that moves 12 times as far the other way. The source "
+        "has to supply charge for both ends, so 10 pF feels like 130 pF and the stage gets slow.",
+        "Watch: at 1 MHz the stage with the capacitor has lost most of its signal."},
+    [CIRCUIT_IV_SWITCH_CHOICE] = {
+        "BJT or MOSFET as a switch", "BJT: Vce(sat). MOSFET: I x Rds(on)",
+        "The BJT drops less voltage here but needs base current all the time. The MOSFET's gate takes current "
+        "only while it switches, but at 5 V this one is not fully on.",
+        "Try: raise the gate voltage to 10 V. The MOSFET's drop falls."},
+    [CIRCUIT_IV_INRUSH] = {
+        "Inrush when plugging in", "Ipeak = V / R = 200 A",
+        "An empty capacitor acts like a short circuit. Only the resistance of the connector and the supply limits "
+        "the current, so the first moment can damage contacts and pull the supply down.",
+        "Watch: 4.7 ohm in series keeps the peak at 2.5 A, and charging takes 20 ms."},
+    [CIRCUIT_TLINE_REAL] = {
+        "A cable with a real delay", "far end = near end, 5 ns later",
+        "What enters one end comes out of the other after the cable's delay. A matched end absorbs it. A short "
+        "sends it back inverted, and an open end sends it back unchanged, which doubles the voltage there.",
+        "Watch: the far end stays at exactly 0 V until the 5 ns are over."},
+    [CIRCUIT_SEVENSEG_TEST] = {
+        "7-segment display", "I = (5 V - Vf) / 150 ohm = 19 mA per segment",
+        "Each segment is a separate LED with its own resistor, and all of them share one cathode. A digit is a "
+        "choice of which ones to light.",
+        "Try: open a switch. That segment goes out and the others stay lit."},
+    [CIRCUIT_WIRELESS_LINK] = {
+        "Wireless link", "Vload = Vtx x 50 / (50 + 50) = Vtx / 2",
+        "The transmitter puts its voltage on a numbered channel and a receiver on the same channel plays it back. "
+        "Both have 50 ohm inside, so a 50 ohm load gets half. Distance and losses are not modeled.",
+        "Try: change one channel number. The link goes quiet."},
+    [CIRCUIT_BCD_COUNTER] = {
+        "Counter with a 7-segment display", "count = 0 to 9, then 0 again",
+        "Each rising clock edge adds one to the counter. The decoder turns its four bits into the seven segments "
+        "that draw that digit.",
+        "Watch: the decimal point lights when the count goes from 9 back to 0."},
+    [CIRCUIT_DIGITAL_CLOCK] = {
+        "Digital clock", "10 x 6 seconds, 10 x 6 minutes, 24 hours",
+        "Each counter clocks the next digit when it starts over. Seconds and minutes count to 59 that way. The "
+        "hours need one extra gate, which resets both digits when they reach 24.",
+        "Try: raise the simulation speed to see the minutes and hours turn over."},
+    [CIRCUIT_HEX_COUNTER] = {
+        "Hex and BCD displays", "count = 0 to 15, in hex 0 to F",
+        "Three counters share one clock. Four bits count to 15, so a hex display goes on after 9 with the letters "
+        "A to F. A BCD display only knows 0 to 9 and stays dark. The decoder draws other shapes. The point lights when the count starts over.",
+        "Try: select the decoder and set Codes to Hex. Its digit then shows A to F as well."},
+    [CIRCUIT_BMI_ELOAD_CC] = {
+        "Electronic load: constant current", "I = Vref / Rsense = 1 A",
+        "The op-amp turns the MOSFET on until the voltage across the sense resistor equals the reference. The "
+        "battery's voltage does not matter, so the current stays the same while it empties.",
+        "Try: change the reference. The current follows it."},
+    [CIRCUIT_BMI_ELOAD_CR] = {
+        "Electronic load: constant resistance", "R = Rsense / 0.1 = 10 ohm",
+        "The reference is now a tenth of the battery voltage. When the battery sags the current drops in "
+        "proportion, just as with a plain resistor.",
+        "Try: change the battery voltage. Voltage divided by current stays 10 ohm."},
+    [CIRCUIT_BMI_ELOAD_CV] = {
+        "Electronic load: constant voltage", "I = (Vsource - Vset) / Rsource = 1 A",
+        "The op-amp draws whatever current it takes to pull the terminal down to the set voltage. If the terminal "
+        "is too high, it draws more. This mode is used to test chargers.",
+        "Try: change the set voltage. The current adjusts by itself."},
+    [CIRCUIT_BMI_THERMAL_CUTOUT] = {
+        "Battery over-temperature cutout", "trips when Rntc < 6.7k, at about 34 C",
+        "The sensor's resistance falls as it warms, and with it the voltage at the divider. Below 2.4 V the "
+        "comparator switches, and that signal stops the charger.",
+        "Try: drag the Tmp slider past 35 C."},
+    [CIRCUIT_BMI_SUPERCAP] = {
+        "A capacitor in place of a battery", "Vfinal = 5 V x 10 / (2 + 10) = 4.2 V",
+        "To test a charger you need a battery that fills in a second. A large capacitor does that. The resistor "
+        "across it stands for the battery's leakage, so it settles a little below the supply.",
+        "Watch: it fills quickly and drains more slowly."},
+    [CIRCUIT_BMI_CHARGER_CC] = {
+        "Charger, first stage: constant current", "I = Vref / Rsense = 1.1 A",
+        "An empty lithium cell is charged with a steady current while its voltage climbs. The sense resistor sits "
+        "in the ground wire, so a single op-amp can read it and control the MOSFET.",
+        "Try: change the reference to set another charge current."},
+    [CIRCUIT_BMI_CHARGER_CV] = {
+        "Charger, second stage: constant voltage", "Vout = 1.25 V x (1 + R2 / R1) = 4.2 V at the load",
+        "When the cell is nearly full, its voltage is held at 4.2 V and the current fades by itself. Two "
+        "regulators in a row share the heat.",
+        "Try: change R2 a little. A lithium cell needs this voltage to be exact."},
+    [CIRCUIT_BMI_INSTRUMENT] = {
+        "Battery monitor", "load on while 2.8 V < Vcell < 3.2 V",
+        "Three resistors set the two limits, and a comparator checks each one. The MOSFET connects the load only "
+        "if both agree and the controller has enabled it.",
+        "Try: set the cell to 2.7 V or 3.3 V. The load switches off."},
+    [CIRCUIT_BMI_CC_OUTPUT] = {
+        "LM317 as a current source", "I = 1.25 V / R = 617 uA",
+        "The LM317 keeps 1.25 V between its OUT and ADJ pins. With only one resistor there, the current through "
+        "it is fixed, and the same current goes on to the load.",
+        "Try: change the load from 1k to 5k. The voltage grows five times, the current stays."},
+    [CIRCUIT_BMI_OCP] = {
+        "Over-current protection", "trips at I = 0.65 V / (0.65 x 1 ohm) = 1 A",
+        "The load current makes a voltage across 1 ohm. When enough of it reaches the transistor's base, the "
+        "transistor pulls in a relay that turns the MOSFET off. The current stops, and it tries again.",
+        "Try: lower the load to 2 ohm."},
+    [CIRCUIT_BATT_PACKS] = {
+        "Battery packs: 1 to 4 cells in series", "V = S x Vcell",
+        "Cells in series add their voltages and also their internal resistances. The capacity stays that of one "
+        "cell. Cells in parallel do the opposite.",
+        "Try: select a pack and change its chemistry."},
+    [CIRCUIT_BATT_CRATE] = {
+        "What a battery's C rating means", "Imax = C rating x capacity",
+        "Both packs hold the same charge. The one with the higher C rating has less resistance inside, so its "
+        "voltage drops less under a heavy load.",
+        "Watch: the gap between the two voltages."},
+    [CIRCUIT_BATT_LEAD_STAGES] = {
+        "Charging lead-acid in three stages", "14.4 V to fill, then 13.5 V to hold",
+        "Bulk pushes a limited current into the empty battery. Absorption holds a higher voltage while the "
+        "current fades. Float lowers it, so the battery can stay connected without harm.",
+        "Watch: a real charger moves one battery through these three. Here each has its own."},
+    [CIRCUIT_EE_STRAIN_BRIDGE] = {
+        "Strain gauge bridge", "Vdiff = 5 V x dR / (4 R) = 12.4 mV",
+        "Stretching the gauge changes its resistance by only 1%. The bridge subtracts the large steady part and "
+        "leaves the change, which the amplifier makes 100 times larger.",
+        "Try: set R3 back to 350 ohm, no strain. The output goes to zero."},
+    [CIRCUIT_EE_EMITTER_FOLLOWER] = {
+        "Emitter follower", "gain = RL / (RL + re) = 0.98",
+        "The emitter follows the base, about 0.7 V lower. The base only needs a small current, so the source is "
+        "hardly loaded while the transistor drives the load.",
+        "Try: use a smaller load resistor. The gain drops a little further below 1."},
+    [CIRCUIT_EE_MOS_CASCODE] = {
+        "Cascode current mirror", "error = lambda x difference in Vds",
+        "A mirror copies exactly only when both transistors have the same drain voltage. On the right, an extra "
+        "pair of transistors holds the two drains closer together, and the copy gets four times better.",
+        "Watch: the two output currents against the 200 uA reference."},
+    [CIRCUIT_EE_TC_CJC] = {
+        "Thermocouple and its cold junction", "V = 40 uV x (Thot - Tcold)",
+        "A thermocouple measures only the difference between its two ends. The cold end sits at 25 C here, so the "
+        "plain reading is 25 C too low. The second amplifier adds that part back.",
+        "Watch: 275 C without the correction and 300 C with it."},
+    [CIRCUIT_EE_DAC_R2R] = {
+        "R-2R ladder DAC", "Vout = 5 V x code / 16 = 3.125 V",
+        "Seen from any node, the ladder has the same resistance. Each bit therefore adds exactly half as much as "
+        "the one above it, using only two resistor values.",
+        "Try: set b0 to 5 V. The output rises by a sixteenth of 5 V."},
+    [CIRCUIT_EE_DAC_STRING] = {
+        "String DAC and its errors", "ideal step = 2.5 V / 4 = 0.625 V",
+        "A row of equal resistors divides the reference into equal steps. One of them is 50% too large here. That "
+        "makes its own step too big (DNL) and shifts the levels around it (INL).",
+        "Try: set R3 to 1k. Both errors disappear."},
+    [CIRCUIT_BATT_CHEMISTRIES] = {
+        "Battery types compared", "V = Vcell(charge) - I x Rinternal",
+        "Each chemistry has its own voltage and its own way of running down. LiFePO4 stays level almost to the "
+        "end, while an alkaline cell falls from the start.",
+        "Try: select a cell and change its Chemistry."},
+    [CIRCUIT_BATT_CHARGING] = {
+        "Charge voltage by battery type", "I = (Vcharge - Vbattery) / R",
+        "All three are charged from a fixed voltage through a resistor. Only that voltage differs. Too high "
+        "damages the battery, and too low never fills it.",
+        "Watch: the current fades as each battery's voltage nears the charger's."},
+    [CIRCUIT_MCU_BLINK] = {
+        "Blink", "f = 1 / (time on + time off) = 100 Hz",
+        "The sketch sets pin D13 high, waits, sets it low and waits again. The resistor limits the LED current.",
+        "Try: copy your own sketch, select the block and press Paste."},
+    [CIRCUIT_BMI_RAIL] = {
+        "Switching supply with a comparator", "Vout = 1.25 V x (1 + R2 / R1) = 3.36 V",
+        "Nothing here sets a duty cycle. A comparator closes the switch whenever the output has dropped below its "
+        "target, so the switch works exactly as much as the load needs.",
+        "Try: change the load. The switching changes, the voltage does not."},
+    [CIRCUIT_TESLA_COIL] = {
+        "Tesla coil", "f = 1 / (2 pi sqrt(L1 C1)) = 186 kHz, on both sides",
+        "A transformer charges C1 until the spark gap fires. C1 and L1 then ring at the frequency of the "
+        "secondary, so the energy moves across and builds up a very high voltage on the toroid.",
+        "Watch: one burst after each spark, at 10 us per division."},
+    [CIRCUIT_TESLA_COIL_BIG] = {
+        "Tesla coil with a larger toroid", "f = 1 / (2 pi sqrt(L C)) = 152 kHz",
+        "The larger toroid has more capacitance, which lowers the secondary's frequency. A larger C1 brings the "
+        "primary down to match, and also stores more energy for each spark.",
+        "Try: select the toroid, change its size and see its capacitance move."},
+    [CIRCUIT_TESLA_COIL_DETUNED] = {
+        "Tesla coil out of tune", "primary 220 kHz, secondary 152 kHz",
+        "The two sides ring at different frequencies, so the energy goes back to the primary before it can build "
+        "up on the toroid. The voltage stays low and the gap does not fire.",
+        "Try: set C1 to 38 nF. The two sides match again."},
 };
 
 
@@ -7870,6 +7273,13 @@ static void set_amp_sweep(Component *v, double a0, double a1, double t) {
     v->props.ac_voltage.amplitude_sweep.repeat = true;
     v->props.ac_voltage.amplitude_sweep.bidirectional = true;
 }
+/* A 1N4007: it blocks 1000 V, and between 25 C and the 150 C its junction stands, 50 C/W to the air lets 2.5 W out. */
+static void rectifier(Component *d) {
+    if (!d) return;
+    d->props.diode.bv = 1000.0;
+    d->props.diode.watts = 2.5;
+}
+
 static Component *add_label(Circuit *circuit, float x, float y, const char *text) {
     Component *l = add_comp(circuit, COMP_TEXT, x, y, 0);
     if (l) { strncpy(l->props.text.text, text, sizeof(l->props.text.text)-1); l->props.text.font_size = 1; }
@@ -7893,7 +7303,6 @@ static int place_rc_bandpass(Circuit *circuit, float x, float y) {
     Component *c2 = add_comp(circuit, COMP_CAPACITOR, x + 200, y + 60, 90);      // (200,20)-(200,100)
     c2->props.capacitor.capacitance = 5e-9;
     Component *g2 = add_comp(circuit, COMP_GROUND, x + 200, y + 120, 0);
-    add_label(circuit, x + 40, y - 40, "RC Band-Pass");
     connect_terminals(circuit, v, 1, g0, 0);
     connect_terminals(circuit, v, 0, c1, 0);
     connect_terminals(circuit, r1, 1, g1, 0);
@@ -7919,7 +7328,6 @@ static int place_lc_lowpass(Circuit *circuit, float x, float y) {
     Component *r = add_comp(circuit, COMP_RESISTOR, x + 180, y + 60, 90);        // (180,20)-(180,100)
     r->props.resistor.resistance = 100.0;
     Component *g2 = add_comp(circuit, COMP_GROUND, x + 180, y + 120, 0);
-    add_label(circuit, x + 30, y - 40, "LC Low-Pass (2nd order)");
     connect_terminals(circuit, v, 1, g0, 0);
     connect_terminals(circuit, v, 0, l, 0);
     connect_terminals(circuit, c, 1, g1, 0);
@@ -7944,7 +7352,6 @@ static int place_zener_clipper(Circuit *circuit, float x, float y) {
     Component *z2 = add_comp(circuit, COMP_ZENER, x + 100, y + 140, 90);         // A top (100,100), K bottom (100,180)
     z2->props.zener.vz = 5.1;
     Component *g1 = add_comp(circuit, COMP_GROUND, x + 100, y + 200, 0);         // terminal (100,180)
-    add_label(circuit, x + 30, y - 40, "Zener Clipper (limiter)");
     connect_terminals(circuit, v, 1, g0, 0);
     connect_terminals(circuit, v, 0, r, 0);
     int n = TN(x + 100, y + 20), mid = TN(x + 100, y + 100), gb = TN(x + 100, y + 180);
@@ -7970,7 +7377,6 @@ static int place_voltage_doubler(Circuit *circuit, float x, float y) {
     Component *r = add_comp(circuit, COMP_RESISTOR, x + 280, y + 60, 90);        // (280,20)-(280,100)
     r->props.resistor.resistance = 100000.0;
     Component *g3 = add_comp(circuit, COMP_GROUND, x + 280, y + 120, 0);
-    add_label(circuit, x + 40, y - 40, "Voltage Doubler");
     connect_terminals(circuit, v, 1, g0, 0);
     connect_terminals(circuit, v, 0, c1, 0);
     connect_terminals(circuit, d1, 0, g1, 0);
@@ -8004,7 +7410,6 @@ static int place_relaxation_osc(Circuit *circuit, float x, float y) {
     Component *rk = add_comp(circuit, COMP_RESISTOR, x + 60, y + 100, 90);       // (60,60)-(60,140)
     rk->props.resistor.resistance = 100000.0;
     Component *gk = add_comp(circuit, COMP_GROUND, x + 60, y + 240, 0);          // terminal (60,220)
-    add_label(circuit, x + 100, y - 100, "Relaxation Oscillator (455 Hz)");
     connect_terminals(circuit, c, 1, gc, 0);
     connect_terminals(circuit, r2, 1, g2, 0);
     connect_terminals(circuit, kick, 1, gk, 0);
@@ -8035,7 +7440,6 @@ static int place_halfwave_filtered(Circuit *circuit, float x, float y) {
     Component *r = add_comp(circuit, COMP_RESISTOR, x + 180, y + 60, 90);        // (180,20)-(180,100)
     r->props.resistor.resistance = 1000.0;
     Component *g2 = add_comp(circuit, COMP_GROUND, x + 180, y + 120, 0);
-    add_label(circuit, x + 20, y - 40, "Half-Wave Rectifier + Smoothing Cap");
     connect_terminals(circuit, v, 1, g0, 0);
     connect_terminals(circuit, v, 0, d, 0);
     connect_terminals(circuit, c, 1, g1, 0);
@@ -8091,7 +7495,6 @@ static Component *ac_source(Circuit *circuit, float x, float y, double vpk) {
 static int place_hv_345_line(Circuit *circuit, float x, float y) {
     Component *v = ac_source(circuit, x, y, 281700.0); if (!v) return 0;
     chain_line_load(circuit, x, y, v, 100.0, 0.06, 0.55, 8.0, 1, 198.4, NULL, NULL);   // R-L model (click the line: model 2 = pi)
-    add_label(circuit, x + 20, y - 40, "345 kV line, 100 mi, 600 MW");
     return 5;
 }
 
@@ -8116,7 +7519,6 @@ static int place_hv_138_line_var(Circuit *circuit, float x, float y) {
     int mid = TN(x + 280, y + 100), swb = TN(x + 380, y + 100);
     v->node_ids[0] = sp; tl->node_ids[0] = tll; tl->node_ids[1] = lr; ld->node_ids[0] = n; ld->node_ids[1] = mid; xl->node_ids[0] = mid;
     sw->node_ids[0] = swt; sw->node_ids[1] = swb; cb->node_ids[0] = swb;
-    add_label(circuit, x + 20, y - 40, "138 kV line, 30 mi, 90 MW pf 0.9 - close SW for the cap bank");
     return 10;
 }
 
@@ -8124,7 +7526,6 @@ static int place_hv_138_line_var(Circuit *circuit, float x, float y) {
 static int place_mv_feeder(Circuit *circuit, float x, float y) {
     Component *v = ac_source(circuit, x, y, 10182.0); if (!v) return 0;
     chain_line_load(circuit, x, y, v, 5.0, 0.306, 0.62, 0.0, 1, 51.84, NULL, NULL);      // 1/0 ACSR: 0.306 + j0.62 ohm/mi
-    add_label(circuit, x + 20, y - 40, "12.47 kV feeder, 5 mi, 1 MW/phase");
     return 5;
 }
 
@@ -8138,7 +7539,6 @@ static int place_pole_xfmr(Circuit *circuit, float x, float y) {
     house->props.resistor.resistance = 11.52;
     Component *gs = add_comp(circuit, COMP_GROUND, x + 200, y + 80, 0);          // S2 (200,40) -> (200,60)
     Component *gh = add_comp(circuit, COMP_GROUND, x + 280, y + 120, 0);
-    add_label(circuit, x + 20, y - 40, "Pole transformer 7.2 kV : 240 V, 5 kW house");
     int vp = TN(x, y + 20), p1 = TN(x + 100, y), c1 = TN(x + 60, y + 20), c2 = TN(x + 60, y);
     TW(vp, c1); TW(c1, c2); TW(c2, p1);
     int p2 = TN(x + 100, y + 40), gpt = TN(x + 100, y + 60);
@@ -8165,7 +7565,6 @@ static int place_gen_gsu(Circuit *circuit, float x, float y) {
     Component *ld = add_comp(circuit, COMP_RESISTOR, x + 320, y + 60, 90);       // (320,20)-(320,100)
     ld->props.resistor.resistance = 198.4;
     Component *gl = add_comp(circuit, COMP_GROUND, x + 320, y + 120, 0);
-    add_label(circuit, x + 20, y - 40, "Generator 18 kV + GSU -> 345 kV bus, 600 MW");
     connect_terminals(circuit, v, 0, xd, 0);
     int xr = TN(x + 100, y + 20), c = TN(x + 120, y + 20), c2 = TN(x + 120, y), p1 = TN(x + 140, y);
     TW(xr, c); TW(c, c2); TW(c2, p1);
@@ -8203,6 +7602,15 @@ static int place_grid_chain(Circuit *circuit, float x, float y) {
     SERIES_LINE(100.0, 0.06, 0.55, 8.0);   // 345 kV, 100 mi twin Drake
     XFMR(0.4);                             // 345/138 kV autotransformer
     SERIES_LINE(30.0, 0.13, 0.72, 6.0);    // 138 kV, 30 mi Drake
+    /* The second half on a row of its own: in one line the chain is far too wide to be read */
+    {
+        int right = TN(cx + 20, y + 20), low = TN(cx + 20, y + 190), back = TN(x, y + 190);
+        TW(bus, right); TW(right, low); TW(low, back);
+        y += 250;
+        cx = x;
+        bus = TN(x, y + 20);
+        TW(back, bus);
+    }
     XFMR(1.0 / 11.07);                     // 138 kV -> 12.47 kV (7.2 kV L-N)
     SERIES_LINE(5.0, 0.306, 0.62, 0.0);    // 5-mile feeder, 1/0 ACSR
     XFMR(1.0 / 30.0);                      // pole transformer -> 240 V
@@ -8213,7 +7621,6 @@ static int place_grid_chain(Circuit *circuit, float x, float y) {
     Component *gh = add_comp(circuit, COMP_GROUND, cx + 40, y + 120, 0);
     int ht = TN(cx + 40, y + 20); TW(bus, ht); house->node_ids[0] = ht;
     connect_terminals(circuit, house, 1, gh, 0);
-    add_label(circuit, x + 200, y - 60, "Grid chain: generator -> 345 kV -> 138 kV -> 12.47 kV -> 240 V house");
     return count + 2;
 }
 
@@ -8230,7 +7637,6 @@ static int place_ferranti_line(Circuit *circuit, float x, float y) {
     Component *xr = add_comp(circuit, COMP_INDUCTOR, x + 380, y + 140, 90);             // (380,100)-(380,180)
     xr->props.inductor.inductance = 3.54;
     Component *g4 = add_comp(circuit, COMP_GROUND, x + 380, y + 200, 0);
-    add_label(circuit, x + 20, y - 80, "Ferranti rise: 345 kV, 200 mi pi line, open end - close SW for the shunt reactor");
     int sp = TN(x, y + 20), tll = TN(x + 90, y + 20), tlr = TN(x + 170, y + 20), ot = TN(x + 280, y + 20), swt = TN(x + 380, y + 20), swb = TN(x + 380, y + 100);
     TW(sp, tll); TW(tlr, ot); TW(ot, swt);
     connect_terminals(circuit, open_load, 1, g3, 0);
@@ -8262,7 +7668,6 @@ static int place_line_model_ladder(Circuit *circuit, float x, float y) {
         t->node_ids[0] = tl; t->node_ids[1] = tr; ld->node_ids[0] = n;
         add_label(circuit, x + 80, ry - 70, names[row]);   /* right of the bus at x+60, in the gap above the row it names */
     }
-    add_label(circuit, x + 20, y - 100, "Line model ladder: 138 kV, 30 mi, 90 MW - probe the three load buses");
     return 13;
 }
 
@@ -8279,8 +7684,6 @@ static int place_dc_line_drop(Circuit *circuit, float x, float y) {
     Component *g1 = add_comp(circuit, COMP_GROUND, x + 200, y + 120, 0);
     Component *rw2 = add_comp(circuit, COMP_RESISTOR, x + 100, y + 120, 0);             // (60,120)-(140,120) return wire (drawn, grounded both ends)
     rw2->props.resistor.resistance = 1.0; rw2->props.resistor.power_rating = 5.0;
-    add_label(circuit, x + 20, y - 40, "Line drop basics: 12 V, 1 ohm wire, 10 ohm load -> 10.9 V (I = 1.09 A)");
-    add_label(circuit, x + 30, y + 160, "(return conductor shown for the picture; both ends are the 0 V reference)");
     connect_terminals(circuit, v, 1, g0, 0);
     connect_terminals(circuit, rl, 1, g1, 0);
     int sp = TN(x, y + 20), wl = TN(x + 60, y + 20), wr = TN(x + 140, y + 20), lt = TN(x + 200, y + 20);
@@ -8306,7 +7709,7 @@ static int place_dc_line_drop(Circuit *circuit, float x, float y) {
 // ---------------------------------------------------------------------------------------
 #define TN(cx, cy) circuit_find_or_create_node(circuit, (cx), (cy), 5.0f)
 #define TW(a_, b_) circuit_add_wire(circuit, (a_), (b_))
-static int place_tesla(Circuit *circuit, float x, float y, double c1, double toroid_D, double toroid_d, double rod_gap_mm, const char *title) {
+static int place_tesla(Circuit *circuit, float x, float y, double c1, double toroid_D, double toroid_d, double rod_gap_mm) {
     const double L1 = 29e-6, L2 = 30e-3, k = 0.2;
     // NST -> junction A. Gap: A -> ground. Tank: A -> C1 -> R -> L1(1-k) -> nc -> k L1 -> ground,
     // so the RF loop C1-L1-gap closes on itself and the NST (281 kOhm referred) only recharges C1.
@@ -8336,20 +7739,21 @@ static int place_tesla(Circuit *circuit, float x, float y, double c1, double tor
     t->props.transformer.turns_ratio = sqrt(L2 / L1);
     Component *gtp = add_comp(circuit, COMP_GROUND, x + 590, y + 80, 0);
     Component *gts = add_comp(circuit, COMP_GROUND, x + 690, y + 80, 0);
-    Component *l2 = add_comp(circuit, COMP_INDUCTOR, x + 750, y, 0);             // (710,0)-(790,0)
+    /* The secondary on a row of its own, back towards the left: in one line the coil is too wide to be read */
+    const float low = y + 240;
+    Component *l2 = add_comp(circuit, COMP_INDUCTOR, x + 650, low, 180);         // (690,low)-(610,low)
     l2->props.inductor.inductance = L2 * (1 - k);
-    Component *rs = add_comp(circuit, COMP_RESISTOR, x + 850, y, 0);             // (810,0)-(890,0) coil resistance
+    Component *rs = add_comp(circuit, COMP_RESISTOR, x + 550, low, 180);         // (590,low)-(510,low) coil resistance
     rs->props.resistor.resistance = 50.0;
-    Component *cs = add_comp(circuit, COMP_CAPACITOR, x + 890, y + 40, 90);      // (890,0)-(890,80) coil self-C
+    Component *cs = add_comp(circuit, COMP_CAPACITOR, x + 510, low + 40, 90);    // (510,low)-(510,low+80) coil self-C
     cs->props.capacitor.capacitance = 10e-12;
-    Component *gcs = add_comp(circuit, COMP_GROUND, x + 890, y + 100, 0);
-    Component *top = add_comp(circuit, COMP_TOROID, x + 990, y - 40, 0);         // terminal (990,0)
+    Component *gcs = add_comp(circuit, COMP_GROUND, x + 510, low + 100, 0);
+    Component *top = add_comp(circuit, COMP_TOROID, x + 410, low - 40, 0);       // terminal (410,low)
     top->props.toroid.major_in = toroid_D; top->props.toroid.minor_in = toroid_d;
-    Component *rod = add_comp(circuit, COMP_SPARK_GAP, x + 1090, y + 40, 90);    // (1090,0)-(1090,80) streamer to the rod
+    Component *rod = add_comp(circuit, COMP_SPARK_GAP, x + 290, low + 40, 90);   // (290,low)-(290,low+80) streamer to the rod
     rod->props.spark_gap.gap_mm = rod_gap_mm; rod->props.spark_gap.r_on = 2e5; rod->props.spark_gap.hold_current = 0.05; rod->props.spark_gap.quench_time = 20e-6;
-    Component *grod = add_comp(circuit, COMP_GROUND, x + 1090, y + 100, 0);
-    add_label(circuit, x + 300, y - 110, title);
-    add_label(circuit, x + 1050, y + 120, "grounded rod");
+    Component *grod = add_comp(circuit, COMP_GROUND, x + 290, low + 100, 0);
+    add_label(circuit, x + 160, low + 95, "grounded rod");
     // wiring
     connect_terminals(circuit, v, 1, g0, 0);
     connect_terminals(circuit, v, 0, rn, 0);
@@ -8363,10 +7767,10 @@ static int place_tesla(Circuit *circuit, float x, float y, double c1, double tor
     int nc = TN(x + 540, y), tp1 = TN(x + 590, y); TW(nc, tp1);
     connect_terminals(circuit, lk, 1, gk, 0);
     int tp2 = TN(x + 590, y + 40), gtpt = TN(x + 590, y + 60); TW(tp2, gtpt);
-    int ts1 = TN(x + 690, y), l2l = TN(x + 710, y); TW(ts1, l2l);
+    int ts1 = TN(x + 690, y), out = TN(x + 740, y), down = TN(x + 740, low), l2l = TN(x + 690, low); TW(ts1, out); TW(out, down); TW(down, l2l);
     int ts2 = TN(x + 690, y + 40), gtst = TN(x + 690, y + 60); TW(ts2, gtst);
     connect_terminals(circuit, l2, 1, rs, 0);
-    int ne = TN(x + 890, y), topt = TN(x + 990, y), rodt = TN(x + 1090, y); TW(ne, topt); TW(topt, rodt);
+    int ne = TN(x + 510, low), topt = TN(x + 410, low), rodt = TN(x + 290, low); TW(ne, topt); TW(topt, rodt);
     connect_terminals(circuit, cs, 1, gcs, 0);
     connect_terminals(circuit, rod, 1, grod, 0);
     rn->node_ids[1] = rnr; nst->node_ids[0] = p1; nst->node_ids[1] = p2; nst->node_ids[2] = s1; nst->node_ids[3] = s2;
@@ -8376,9 +7780,9 @@ static int place_tesla(Circuit *circuit, float x, float y, double c1, double tor
     top->node_ids[0] = topt; rod->node_ids[0] = rodt;
     return 25;
 }
-static int place_tesla_coil(Circuit *circuit, float x, float y)         { return place_tesla(circuit, x, y, 25e-9, 13.0, 4.0, 40.0, "Spark-gap Tesla coil: 4x13 in toroid, primary tuned to 186 kHz"); }
-static int place_tesla_coil_big(Circuit *circuit, float x, float y)     { return place_tesla(circuit, x, y, 38e-9, 24.0, 8.0, 45.0, "Tesla coil with an 8x24 in toroid: C1 retuned to 152 kHz, rod at 45 mm"); }
-static int place_tesla_coil_detuned(Circuit *circuit, float x, float y) { return place_tesla(circuit, x, y, 18e-9, 24.0, 8.0, 40.0, "DETUNED: big toroid (152 kHz) but the primary rings at 220 kHz"); }
+static int place_tesla_coil(Circuit *circuit, float x, float y)         { return place_tesla(circuit, x, y, 25e-9, 13.0, 4.0, 40.0); }
+static int place_tesla_coil_big(Circuit *circuit, float x, float y)     { return place_tesla(circuit, x, y, 38e-9, 24.0, 8.0, 45.0); }
+static int place_tesla_coil_detuned(Circuit *circuit, float x, float y) { return place_tesla(circuit, x, y, 18e-9, 24.0, 8.0, 40.0); }
 #undef TN
 #undef TW
 
@@ -8409,8 +7813,8 @@ static Component *fault_switch(Circuit *circuit, float x, float y, double delay,
 static int peak_hold(Circuit *circuit, float x0, float y, double C, double R) {
     Component *d = add_comp(circuit, COMP_DIODE, x0 + 60, y, 0);                // (x0+20,y)-(x0+100,y)
     /* It holds a peak, so it stands off up to twice that peak: more than 100 V off a 345 kV line's voltage
-       transformer. A rectifier rated 1000 V, as a 1N4007 is. */
-    if (d) d->props.diode.bv = 1000.0;
+       transformer. */
+    rectifier(d);
     Component *c = add_comp(circuit, COMP_CAPACITOR, x0 + 100, y + 40, 90);     // (x0+100,y)-(x0+100,y+80)
     c->props.capacitor.capacitance = C;
     Component *gc = add_comp(circuit, COMP_GROUND, x0 + 100, y + 100, 0);
@@ -8465,12 +7869,11 @@ static int place_pc_overcurrent(Circuit *circuit, float x, float y) {
     Component *sw = fault_switch(circuit, x + 340, y + 220, 0.040, 0.060, 0.200); // IN (300,220) OUT (380,220)
     Component *gsw = add_comp(circuit, COMP_GROUND, x + 380, y + 240, 0);
     int hold = peak_hold(circuit, x + 260, y + 20, 10e-6, 10e3);                 // tau 100 ms -> (460,20)
-    int plus = TN(x + 560, y + 60), c1 = TN(x + 480, y + 20), c2 = TN(x + 480, y + 60);
+    int plus = TN(x + 680, y + 60), c1 = TN(x + 620, y + 20), c2 = TN(x + 620, y + 60);
     TW(hold, c1); TW(c1, c2); TW(c2, plus);
-    Component *u = comparator_with_ref(circuit, x + 600, y + 40, 8.0, plus);     // -(560,20) +(560,60) out(640,40)
+    Component *u = comparator_with_ref(circuit, x + 720, y + 40, 8.0, plus);     // -(680,20) +(680,60) out(760,40)
     (void)u;
-    add_label(circuit, x + 20, y - 150, "CT + 50/51 overcurrent: 600 A normal, fault 1200 A at t = 40-100 ms (repeats)");
-    add_label(circuit, x + 700, y + 30, "TRIP");
+    add_label(circuit, x + 820, y + 30, "TRIP");
     // wiring
     int sp = TN(x, y + 20), p1 = TN(x + 100, y + 20); TW(sp, p1);
     int p2 = TN(x + 100, y + 60), b0 = TN(x + 100, y + 140), bl = TN(x + 200, y + 140), br = TN(x + 300, y + 140);
@@ -8508,18 +7911,15 @@ static int place_pc_differential(Circuit *circuit, float x, float y) {
     Component *swe = fault_switch(circuit, x + 640, y + 320, 0.240, 0.060, 0.400); // IN (600,320) OUT (680,320)
     Component *ge = add_comp(circuit, COMP_GROUND, x + 680, y + 340, 0);
     Component *gb = add_comp(circuit, COMP_GROUND, x + 300, y + 120, 0);         // B node ground, terminal (300,100)
-    Component *rd = add_comp(circuit, COMP_RESISTOR, x + 620, y + 60, 90);       // differential burden (620,20)-(620,100)
+    const float relay = y - 140;                                                 // the relay stands above the line it protects
+    Component *rd = add_comp(circuit, COMP_RESISTOR, x + 260, relay + 40, 90);   // differential burden
     rd->props.resistor.resistance = 1.0;
-    Component *gd = add_comp(circuit, COMP_GROUND, x + 620, y + 120, 0);
-    int hold = peak_hold(circuit, x + 620, y + 20, 2.2e-6, 10e3);                // tau 22 ms -> (820,20)
-    int plus = TN(x + 940, y + 60), c1 = TN(x + 880, y + 20), c2 = TN(x + 880, y + 60);
+    Component *gd = add_comp(circuit, COMP_GROUND, x + 260, relay + 100, 0);
+    int hold = peak_hold(circuit, x + 260, relay, 2.2e-6, 10e3);                 // tau 22 ms -> (460,relay)
+    int plus = TN(x + 600, relay + 40), c1 = TN(x + 560, relay), c2 = TN(x + 560, relay + 40);
     TW(hold, c1); TW(c1, c2); TW(c2, plus);
-    comparator_with_ref(circuit, x + 980, y + 40, 1.0, plus);
-    /* Two labels, not one 92-char line: this caption spans the whole schematic and used to be
-       broken up by CANVAS_TEXT_WRAP, which is not its to depend on. */
-    add_label(circuit, x + 20, y - 110, "87 line differential: internal fault (100-160 ms) trips,");
-    add_label(circuit, x + 20, y - 92,  "through fault (240-300 ms) does not");
-    add_label(circuit, x + 1080, y + 30, "TRIP");
+    comparator_with_ref(circuit, x + 640, relay + 20, 1.0, plus);
+    add_label(circuit, x + 740, relay + 14, "TRIP");
     // primary path
     connect_terminals(circuit, v, 0, rs, 0);
     int p1 = TN(x + 100, y + 20), p2 = TN(x + 100, y + 60), z0 = TN(x + 100, y + 140), zf = TN(x + 250, y + 140), z1 = TN(x + 420, y + 140);
@@ -8532,8 +7932,8 @@ static int place_pc_differential(Circuit *circuit, float x, float y) {
     int rfeb = TN(x + 600, y + 320), sweo = TN(x + 680, y + 320); rfe->node_ids[1] = rfeb; swe->node_ids[0] = rfeb; swe->node_ids[1] = sweo; ge->node_ids[0] = sweo;
     connect_terminals(circuit, ld, 1, gl, 0);
     // secondaries: A = CT1 S1 + CT2 S2 -> R_d ; B = CT1 S2 + CT2 S1 -> ground
-    int s1a = TN(x + 200, y + 20), a1 = TN(x + 560, y + 20), a2 = TN(x + 560, y + 180), s2b = TN(x + 520, y + 180), rdt = TN(x + 620, y + 20);
-    TW(s1a, a1); TW(a1, a2); TW(a2, s2b); TW(a1, rdt);
+    int s1a = TN(x + 200, y + 20), a1 = TN(x + 560, y + 20), a2 = TN(x + 560, y + 180), s2b = TN(x + 520, y + 180), up = TN(x + 200, relay), rdt = TN(x + 260, relay);
+    TW(s1a, a1); TW(a1, a2); TW(a2, s2b); TW(s1a, up); TW(up, rdt);
     int s2a = TN(x + 200, y + 60), b1 = TN(x + 200, y + 100), b2 = TN(x + 300, y + 100), b3 = TN(x + 540, y + 100), b4 = TN(x + 540, y + 140), s1b = TN(x + 520, y + 140);
     TW(s2a, b1); TW(b1, b2); TW(b2, b3); TW(b3, b4); TW(b4, s1b);
     ct1->node_ids[2] = s1a; ct1->node_ids[3] = s2a; ct2->node_ids[2] = s1b; ct2->node_ids[3] = s2b;
@@ -8570,9 +7970,9 @@ static int place_pc_distance(Circuit *circuit, float x, float y) {
        would cut kiloamps off in the line's inductance, and the voltage that makes is no part of this lesson. */
     sw1->props.analog_switch.at_zero = sw2->props.analog_switch.at_zero = true;
     Component *g2 = add_comp(circuit, COMP_GROUND, x + 680, line_y + 80, 0);
-    Component *ld = add_comp(circuit, COMP_RESISTOR, x + 760, line_y + 40, 90);
+    Component *ld = add_comp(circuit, COMP_RESISTOR, x + 730, line_y + 40, 90);
     ld->props.resistor.resistance = 500.0;
-    Component *gl = add_comp(circuit, COMP_GROUND, x + 760, line_y + 100, 0);
+    Component *gl = add_comp(circuit, COMP_GROUND, x + 730, line_y + 100, 0);
     // VT secondary peak detector, routed below-left, then a long loop to the comparator's - input at the top.
     /* It holds its peak ten times as long as the current's detector does (tau 220 ms against 22 ms). The comparator
        reads both the whole time, and the current's peak comes most of a cycle after the voltage's. With 22 ms this
@@ -8586,7 +7986,7 @@ static int place_pc_distance(Circuit *circuit, float x, float y) {
     u->props.opamp.ideal = true; u->props.opamp.gain = 1e5;   /* algebraic model, finite gain: see sat_opamp */
     int plus = TN(x + 600, y - 20), i1 = TN(x + 560, y + 20), i2 = TN(x + 560, y - 20);
     TW(vi, i1); TW(i1, i2); TW(i2, plus);
-    int minus = TN(x + 600, y - 60), m1 = TN(x + 500, line_y + 400), m2 = TN(x - 60, line_y + 400), m3 = TN(x - 60, y - 60);
+    int minus = TN(x + 600, y - 60), m1 = TN(x + 500, line_y + 400), m2 = TN(x - 160, line_y + 400), m3 = TN(x - 160, y - 60);
     // Leave the peak detector sideways, clear of its discharge resistor.
     wire_ortho(circuit, vv, m1);
     TW(m1, m2); TW(m2, m3); TW(m3, minus);
@@ -8598,7 +7998,6 @@ static int place_pc_distance(Circuit *circuit, float x, float y) {
     url->node_ids[0] = ult;
     connect_terminals(circuit, url, 1, ugl, 0);
     u->node_ids[0] = minus; u->node_ids[1] = plus; u->node_ids[2] = uout;
-    add_label(circuit, x + 20, y - 120, "21 distance, zone 1 (80 % reach): fault at 40 % trips, fault at 100 % does not");
     add_label(circuit, x + 740, y - 60, "TRIP");
     add_label(circuit, x + 330, y - 20, "|I| x Z_set");
     add_label(circuit, x + 90, line_y + 230, "|V| (VT)");
@@ -8618,7 +8017,7 @@ static int place_pc_distance(Circuit *circuit, float x, float y) {
     int e1 = TN(x + 380, line_y), mid = TN(x + 400, line_y), e2 = TN(x + 480, line_y), f1 = TN(x + 400, line_y + 60);
     TW(e1, mid); TW(mid, e2); TW(mid, f1);
     seg1->node_ids[0] = r2; seg1->node_ids[1] = e1; seg2->node_ids[0] = e2;
-    int e3 = TN(x + 560, line_y), end = TN(x + 600, line_y), f2 = TN(x + 600, line_y + 60), lt = TN(x + 760, line_y);
+    int e3 = TN(x + 560, line_y), end = TN(x + 600, line_y), f2 = TN(x + 600, line_y + 60), lt = TN(x + 730, line_y);
     TW(e3, end); TW(end, f2); TW(end, lt);
     seg2->node_ids[1] = e3; ld->node_ids[0] = lt;
     int o1 = TN(x + 480, line_y + 60), o2 = TN(x + 680, line_y + 60);
@@ -8650,9 +8049,8 @@ static int place_pc_breaker_fail(Circuit *circuit, float x, float y) {
     Component *rl = add_comp(circuit, COMP_RESISTOR, x + 700, y + 110, 90);      // (700,70)-(700,150)
     rl->props.resistor.resistance = 100e3;
     Component *gl = add_comp(circuit, COMP_GROUND, x + 700, y + 170, 0);
-    add_label(circuit, x + 20, y - 140, "50BF: TRIP at 50 ms, breaker current still present -> BFT 150 ms later (stuck breaker)");
     add_label(circuit, x + 720, y + 60, "BFT");
-    add_label(circuit, x + 20, y + 310, "TRIP (top pulse) and 50BF current detector (bottom pulse); shorten the 50BF pulse to 83 ms for a healthy breaker");
+    add_label(circuit, x + 20, y + 310, "TRIP pulse above, breaker current below");
     // wiring
     int tp = TN(x, y + 20), ga = TN(x + 80, y + 20); TW(tp, ga);
     int cp = TN(x, y + 180), b1 = TN(x + 60, y + 180), b2 = TN(x + 60, y + 60), gb = TN(x + 80, y + 60); TW(cp, b1); TW(b1, b2); TW(b2, gb);
@@ -8687,7 +8085,6 @@ static int place_sil_loading(Circuit *circuit, float x, float y) {
     Component *l2 = add_comp(circuit, COMP_RESISTOR, x + 380, y + 140, 90);      // (380,100)-(380,180)
     l2->props.resistor.resistance = 283.0;
     Component *g2 = add_comp(circuit, COMP_GROUND, x + 380, y + 200, 0);
-    add_label(circuit, x + 20, y - 80, "SIL loading: 200 mi 345 kV line into Zc = 283 ohm (420 MW) - close SW for 2 x SIL");
     int sp = TN(x, y + 20), tll = TN(x + 90, y + 20), tlr = TN(x + 170, y + 20), lt = TN(x + 280, y + 20), swt = TN(x + 380, y + 20), swb = TN(x + 380, y + 100);
     TW(sp, tll); TW(tlr, lt); TW(lt, swt);
     v->node_ids[0] = sp; tl->node_ids[0] = tll; tl->node_ids[1] = tlr; ld->node_ids[0] = lt; sw->node_ids[0] = swt; sw->node_ids[1] = swb; l2->node_ids[0] = swb;
@@ -8708,7 +8105,6 @@ static int place_series_comp(Circuit *circuit, float x, float y) {
     Component *ld = add_comp(circuit, COMP_RESISTOR, x + 480, y + 60, 90);       // (480,20)-(480,100)
     ld->props.resistor.resistance = 141.5;
     Component *gl = add_comp(circuit, COMP_GROUND, x + 480, y + 120, 0);
-    add_label(circuit, x + 20, y - 90, "Series compensation: 50 % of X_line in a capacitor, load 2 x SIL - close SW to bypass it");
     int sp = TN(x, y + 20), a = TN(x + 90, y + 20), b = TN(x + 170, y + 20), cl = TN(x + 210, y + 20), cr = TN(x + 290, y + 20), d = TN(x + 330, y + 20), e = TN(x + 410, y + 20), lt = TN(x + 480, y + 20);
     int swl = TN(x + 210, y - 40), swr = TN(x + 290, y - 40);
     TW(sp, a); TW(b, cl); TW(cr, d); TW(e, lt); TW(cl, swl); TW(cr, swr);
@@ -8722,7 +8118,6 @@ static int place_series_comp(Circuit *circuit, float x, float y) {
 static int place_hv_765_line(Circuit *circuit, float x, float y) {
     Component *v = ac_source(circuit, x, y, 624600.0); if (!v) return 0;
     chain_line_load(circuit, x, y, v, 300.0, 0.02, 0.53, 8.5, 2, 250.0, NULL, NULL);
-    add_label(circuit, x + 20, y - 40, "765 kV, 300 mi, six-bundle, loaded at SIL (2340 MW)");
     return 5;
 }
 #undef TN
@@ -8740,7 +8135,7 @@ static Component *ph_source(Circuit *circuit, float x, float y, double vpk, doub
     return v;
 }
 // rows at y, y+140, y+280: source -> series R -> load R -> neutral bus at x+300 -> R_n -> ground
-static int place_3ph_y(Circuit *circuit, float x, float y, const double *loads, const char *title) {
+static int place_3ph_y(Circuit *circuit, float x, float y, const double *loads) {
     static const double deg[3] = { 0, -120, 120 };
     int bus_prev = -1;
     for (int k = 0; k < 3; k++) {
@@ -8761,17 +8156,16 @@ static int place_3ph_y(Circuit *circuit, float x, float y, const double *loads, 
     Component *gn = add_comp(circuit, COMP_GROUND, x + 300, y + 400, 0);
     rn->node_ids[0] = bus_prev;
     connect_terminals(circuit, rn, 1, gn, 0);
-    add_label(circuit, x + 20, y - 40, title);
     add_label(circuit, x + 370, y + 330, "neutral (1 ohm to ground)");
     return 11;
 }
 static int place_3ph_y_balanced(Circuit *circuit, float x, float y) {
     static const double loads[3] = { 10.0, 10.0, 10.0 };
-    return place_3ph_y(circuit, x, y, loads, "Balanced Y: 277 V rms per phase (480 V line-line), 10 ohm loads, 0.5 ohm lines");
+    return place_3ph_y(circuit, x, y, loads);
 }
 static int place_3ph_unbalanced(Circuit *circuit, float x, float y) {
     static const double loads[3] = { 10.0, 20.0, 40.0 };
-    return place_3ph_y(circuit, x, y, loads, "Unbalanced Y: loads 10 / 20 / 40 ohm - the neutral carries the difference");
+    return place_3ph_y(circuit, x, y, loads);
 }
 // three per-phase 345 kV lines (100 mi, R-L) into 198.4 ohm loads, neutral through 1 ohm
 static int place_3ph_345_line(Circuit *circuit, float x, float y) {
@@ -8797,7 +8191,6 @@ static int place_3ph_345_line(Circuit *circuit, float x, float y) {
     Component *gn = add_comp(circuit, COMP_GROUND, x + 320, y + 400, 0);
     rn->node_ids[0] = bus_prev;
     connect_terminals(circuit, rn, 1, gn, 0);
-    add_label(circuit, x + 20, y - 80, "Three-phase 345 kV, 100 mi per phase, 600 MW: every phase drops the same 6 %");
     return 11;
 }
 // six-pulse bridge: phase columns at x+100/200/300, plus bus y=0, minus bus y=260 (neutral grounded)
@@ -8805,16 +8198,16 @@ static int place_3ph_rectifier(Circuit *circuit, float x, float y) {
     static const double deg[3] = { 0, -120, 120 };
     int plus_prev = -1, minus_prev = -1;
     for (int k = 0; k < 3; k++) {
-        float cx = x + 100 + k * 100;
+        float cx = x + 100 + k * 180;
         Component *du = add_comp(circuit, COMP_DIODE, cx, y + 60, 270);          // A (cx,100) K (cx,20)
         Component *v = add_comp(circuit, COMP_AC_VOLTAGE, cx, y + 160, 0);       // +(cx,120) -(cx,200)
         if (!v) return 0;
         v->props.ac_voltage.amplitude = 170.0; v->props.ac_voltage.frequency = 60.0; v->props.ac_voltage.phase = deg[k];
         Component *g = add_comp(circuit, COMP_GROUND, cx, y + 220, 0);
         Component *dl = add_comp(circuit, COMP_DIODE, cx + 40, y + 180, 270);    // K (cx+40,140) A (cx+40,220)
-        /* 294 V from line to line at the peak: rectifiers rated 1000 V, as a 1N4007 is. */
-        if (du) du->props.diode.bv = 1000.0;
-        if (dl) dl->props.diode.bv = 1000.0;
+        /* 294 V from line to line at the peak, and an amp each: rectifiers. */
+        rectifier(du);
+        rectifier(dl);
         int kt = TN(cx, y + 20), plus = TN(cx, y), an = TN(cx, y + 100), vp = TN(cx, y + 120);
         TW(kt, plus); TW(an, vp);
         int j = TN(cx + 40, y + 120), kl = TN(cx + 40, y + 140), al = TN(cx + 40, y + 220), minus = TN(cx + 40, y + 260);
@@ -8825,13 +8218,12 @@ static int place_3ph_rectifier(Circuit *circuit, float x, float y) {
         du->node_ids[0] = an; du->node_ids[1] = kt; v->node_ids[0] = vp; dl->node_ids[0] = al; dl->node_ids[1] = kl;
         connect_terminals(circuit, v, 1, g, 0);
     }
-    Component *ld = add_comp(circuit, COMP_RESISTOR, x + 440, y + 130, 90);     // (440,90)-(440,170)
+    Component *ld = add_comp(circuit, COMP_RESISTOR, x + 600, y + 130, 90);     // (600,90)-(600,170)
     ld->props.resistor.resistance = 100.0;
-    int p1 = TN(x + 440, y), p2 = TN(x + 440, y + 90), m1 = TN(x + 440, y + 260), m2 = TN(x + 440, y + 170);
+    int p1 = TN(x + 600, y), p2 = TN(x + 600, y + 90), m1 = TN(x + 600, y + 260), m2 = TN(x + 600, y + 170);
     TW(plus_prev, p1); TW(p1, p2); TW(minus_prev, m1); TW(m1, m2);
     ld->node_ids[0] = p2; ld->node_ids[1] = m2;
-    add_label(circuit, x + 40, y - 40, "Six-pulse rectifier: 170 Vpk per phase -> plus bus follows the highest phase, minus bus the lowest");
-    add_label(circuit, x + 510, y + 120, "load 100 ohm (V+ - V-)");
+    add_label(circuit, x + 614, y + 150, "load, V+ to V-");
     return 13;
 }
 #undef TN
@@ -8876,7 +8268,6 @@ static int place_schmitt_bistable(Circuit *circuit, float x, float y) {
     Component *rl = add_comp(circuit, COMP_RESISTOR, x + 320, y + 80, 90);       // (320,40)-(320,120) load
     rl->props.resistor.resistance = 100e3;
     Component *gl = add_comp(circuit, COMP_GROUND, x + 320, y + 140, 0);
-    add_label(circuit, x + 20, y - 40, "Bistable multivibrator (inverting Schmitt): flips at +/-7.5 V, output +/-15 V");
     int in = TN(x, y + 20), minus = TN(x + 160, y + 20); TW(in, minus);
     int out = TN(x + 240, y + 40), o1 = TN(x + 280, y + 40), o2 = TN(x + 280, y + 100), r1r = TN(x + 260, y + 100), r1l = TN(x + 180, y + 100), p1 = TN(x + 160, y + 100), plus = TN(x + 160, y + 60), r2t = TN(x + 120, y + 60);
     TW(out, o1); TW(o1, o2); TW(o2, r1r); TW(r1l, p1); TW(p1, plus); TW(plus, r2t);
@@ -8929,7 +8320,6 @@ static int place_tri_square_core(Circuit *circuit, float x, float y, int *tri_no
 static int place_tri_square_gen(Circuit *circuit, float x, float y) {
     int tri; int n = place_tri_square_core(circuit, x, y, &tri);
     if (!n) return 0;
-    add_label(circuit, x + 20, y - 40, "Triangle / square generator: f = R2 / (4 R C R1) = 5 kHz, triangle +/-7.5 V, square +/-15 V");
     return n;
 }
 // 18.8.2: + R_in 10k and a 3-breakpoint diode shaper (22k to +/-2.0 V, 5.6k to +/-3.7 V)
@@ -8962,13 +8352,12 @@ static int place_function_gen(Circuit *circuit, float x, float y) {
         vb->node_ids[0] = bot;
         connect_terminals(circuit, vb, 1, g, 0);
     }
-    add_label(circuit, x + 20, y - 40, "Function generator: triangle -> R_in -> diode breakpoints -> ~5 V sine. Edit R (f) or R2 (amplitude)");
     add_label(circuit, x + 590, y + 110, "sine out");
     return n + 13;
 }
 
 // 18.3.1: common-source Colpitts, L 100 uH, C1 = C2 = 1 nF -> f = 1/(2 pi sqrt(L C1C2/(C1+C2))) = 712 kHz
-static int place_lc_core(Circuit *circuit, float x, float y, int hartley, double cc_val, const char *title) {
+static int place_lc_core(Circuit *circuit, float x, float y, int hartley, double cc_val) {
     Component *vdd = add_comp(circuit, COMP_DC_VOLTAGE, x + 100, y - 80, 0);    // +(100,-120) -(100,-40)
     if (!vdd) return 0;
     vdd->props.dc_voltage.voltage = 12.0;
@@ -8998,18 +8387,17 @@ static int place_lc_core(Circuit *circuit, float x, float y, int hartley, double
     Component *rb = add_comp(circuit, COMP_RESISTOR, x + 60, y + 140, 90);       // (60,100)-(60,180)
     rb->props.resistor.resistance = 1e6;
     Component *gb = add_comp(circuit, COMP_GROUND, x + 60, y + 200, 0);
-    add_label(circuit, x + 20, y - 160, title);
     int vp = TN(x + 100, y - 120), rt0 = TN(x + 60, y - 120), rail = TN(x + 220, y - 120), rfct = TN(x + 220, y - 40);
     TW(vp, rt0); TW(vp, rail); TW(rail, rfct);
     int rfcb = TN(x + 220, y + 40), d = TN(x + 220, y + 80), tank = TN(x + 300, y + 40), lt = TN(x + 320, y + 40);
     TW(rfcb, d); TW(rfcb, tank); TW(tank, lt);
-    int lr = TN(x + 400, y + 40), ccr = TN(x + 480, y + 40), f1 = TN(x + 480, y + 180), f2 = TN(x + 140, y + 180), f3 = TN(x + 140, y + 100), gate = TN(x + 180, y + 100), gn = TN(x + 100, y + 100), rb0 = TN(x + 60, y + 100), rt1 = TN(x + 60, y - 40);
+    int lr = TN(x + 400, y + 40), ccr = TN(x + 480, y + 40), f1 = TN(x + 480, y + 180), f2 = TN(x + 160, y + 180), f3 = TN(x + 160, y + 100), gate = TN(x + 180, y + 100), gn = TN(x + 100, y + 100), rb0 = TN(x + 60, y + 100), rt1 = TN(x + 60, y - 40);
     TW(ccr, f1); TW(f1, f2); TW(f2, f3); TW(f3, gate);
     if (hartley) {
         // gate node -> 10 nF -> L2 top (gn): keeps the 6 V bias off the inductor; bias joins the gate at (60,20)
         Component *cg = add_comp(circuit, COMP_CAPACITOR, x + 100, y + 60, 90);  // (100,20)-(100,100)
         cg->props.capacitor.capacitance = 10e-9;
-        int cgt = TN(x + 100, y + 20), b1 = TN(x + 140, y + 20), mid = TN(x + 60, y + 20);
+        int cgt = TN(x + 100, y + 20), b1 = TN(x + 160, y + 20), mid = TN(x + 60, y + 20);
         TW(f3, b1); TW(b1, cgt); TW(rt1, mid); TW(mid, rb0); TW(mid, cgt);
         cg->node_ids[0] = cgt; cg->node_ids[1] = gn;
     } else {
@@ -9027,13 +8415,13 @@ static int place_lc_core(Circuit *circuit, float x, float y, int hartley, double
     return 15;
 }
 static int place_colpitts(Circuit *circuit, float x, float y) {
-    return place_lc_core(circuit, x, y, 0, 10e-9, "Colpitts (common source): tank L 100 uH with C1 = C2 = 1 nF -> 712 kHz; 1 mH RFC feeds the drain");
+    return place_lc_core(circuit, x, y, 0, 10e-9);
 }
 static int place_hartley(Circuit *circuit, float x, float y) {
-    return place_lc_core(circuit, x, y, 1, 220e-9, "Hartley (common source): L1 = L2 = 50 uH with the tap at Vdd (AC ground), C = 1 nF -> 503 kHz");
+    return place_lc_core(circuit, x, y, 1, 220e-9);
 }
 static int place_clapp(Circuit *circuit, float x, float y) {
-    return place_lc_core(circuit, x, y, 0, 100e-12, "Clapp: Colpitts with 100 pF in series with L - the small cap sets f = 1.744 MHz");
+    return place_lc_core(circuit, x, y, 0, 100e-12);
 }
 
 // Pierce with a "teaching crystal": Ls 100 mH, Cs 25.33 pF (f_s = 100.0 kHz), Rs 200 (Q ~ 314), Cp 1 nF;
@@ -9073,7 +8461,6 @@ static int place_pierce(Circuit *circuit, float x, float y) {
     Component *c1 = add_comp(circuit, COMP_CAPACITOR, x + 780, y + 80, 90);      // (780,40)-(780,120)
     c1->props.capacitor.capacitance = 4.7e-9;                                 // C1 of the pi network
     Component *g1 = add_comp(circuit, COMP_GROUND, x + 780, y + 140, 0);
-    add_label(circuit, x + 20, y - 100, "Pierce crystal oscillator: f_s = 100 kHz, Q = 314, C1 = C2 = 4.7 nF - it runs just above f_s, where the crystal looks inductive");
     int minus = TN(x + 160, y + 20), r1r = TN(x + 140, y + 20), r1l = TN(x + 60, y + 20), plus = TN(x + 160, y + 60), gpt = TN(x + 140, y + 60);
     TW(r1r, minus); TW(plus, gpt); gp->node_ids[0] = gpt;
     int out = TN(x + 240, y + 40), o1 = TN(x + 280, y + 40), o2 = TN(x + 280, y - 40), r2r = TN(x + 240, y - 40), r2l = TN(x + 160, y - 40);
@@ -9123,7 +8510,6 @@ static int place_ring_osc(Circuit *circuit, float x, float y) {
     }
     int f1 = TN(x + 880, y + 20), f2 = TN(x + 880, y - 40), f3 = TN(x + 40, y - 40), f4 = TN(x + 40, y + 20);
     TW(prev, f1); TW(f1, f2); TW(f2, f3); TW(f3, f4); TW(f4, first_in);
-    add_label(circuit, x + 20, y - 80, "Ring oscillator: odd number of inverters; each RC adds ~0.69 RC = 0.7 us -> f ~ 1/(2 x 5 x 0.7 us) ~ 145 kHz");
     return 18;
 }
 #undef TN
@@ -9180,7 +8566,6 @@ static int place_thevenin(Circuit *circuit, float x, float y) {
     Component *rl = add_comp(circuit, COMP_RESISTOR, x + 240, y + 140, 90);      // (240,100)-(240,180)
     rl->props.resistor.resistance = 2.2e3;
     Component *gl = add_comp(circuit, COMP_GROUND, x + 240, y + 200, 0);
-    add_label(circuit, x + 20, y - 40, "Thevenin: V_th = 10 x 3/(2+3) = 6 V, R_th = 2k||3k + 1k = 2.2k -> V_L = 6 x 2.2/4.4 = 3 V");
     int sp = TN(x, y + 20), r1t = TN(x + 100, y + 20), tap = TN(x + 100, y + 100), r3l = TN(x + 120, y + 100), r3r = TN(x + 200, y + 100), lt = TN(x + 240, y + 100);
     TW(sp, r1t); TW(tap, r3l); TW(r3r, lt);
     v->node_ids[0] = sp; r1->node_ids[0] = r1t; r1->node_ids[1] = tap; r2->node_ids[0] = tap; r3->node_ids[0] = r3l; r3->node_ids[1] = r3r; rl->node_ids[0] = lt;
@@ -9207,7 +8592,6 @@ static int place_superposition(Circuit *circuit, float x, float y) {
     Component *i1 = add_comp(circuit, COMP_DC_CURRENT, x + 120, y + 100, 180);   // rotated: -(120,60) top, +(120,140) bottom: injects into the node
     i1->props.dc_current.current = 1e-3;
     Component *g4 = add_comp(circuit, COMP_GROUND, x + 120, y + 160, 0);
-    add_label(circuit, x + 20, y - 40, "Superposition: V_N = 12/3 + 6/3 + 1 mA x (4k||4k||4k) = 4 + 2 + 1.33 = 7.33 V");
     int sp = TN(x, y + 20), r1l = TN(x + 40, y + 20), n = TN(x + 120, y + 20), r3t = TN(x + 160, y + 20), r2l = TN(x + 200, y + 20), r2r = TN(x + 280, y + 20), v2p = TN(x + 320, y + 20);
     TW(sp, r1l); TW(n, r3t); TW(r3t, r2l); TW(r2r, v2p);
     int it = TN(x + 120, y + 60); TW(n, it);
@@ -9225,7 +8609,6 @@ static int place_rc_step(Circuit *circuit, float x, float y) {
     Component *r = add_comp(circuit, COMP_RESISTOR, x + 60, y + 20, 0); r->props.resistor.resistance = 10e3;
     Component *c = add_comp(circuit, COMP_CAPACITOR, x + 220, y + 60, 90); c->props.capacitor.capacitance = 100e-9;
     series_series_shunt(circuit, x, y, v, r, NULL, c);
-    add_label(circuit, x + 20, y - 40, "RC step: tau = RC = 1 ms; V_C(tau) = 63 % of 5 V = 3.16 V; 10-90 % rise = 2.2 tau");
     return 5;
 }
 static int place_rl_step(Circuit *circuit, float x, float y) {
@@ -9233,7 +8616,6 @@ static int place_rl_step(Circuit *circuit, float x, float y) {
     Component *l = add_comp(circuit, COMP_INDUCTOR, x + 60, y + 20, 0); l->props.inductor.inductance = 10e-3;
     Component *r = add_comp(circuit, COMP_RESISTOR, x + 220, y + 60, 90); r->props.resistor.resistance = 100.0; r->props.resistor.power_rating = 0.5;   // 0.25 W peak: 1/2 W part
     series_series_shunt(circuit, x, y, v, l, NULL, r);
-    add_label(circuit, x + 20, y - 40, "RL step: tau = L/R = 100 us; the resistor voltage = 100 x i_L rises to 5 V (50 mA), 63 % at tau");
     return 5;
 }
 static int place_rlc_ring(Circuit *circuit, float x, float y) {
@@ -9242,12 +8624,11 @@ static int place_rlc_ring(Circuit *circuit, float x, float y) {
     Component *l = add_comp(circuit, COMP_INDUCTOR, x + 160, y + 20, 0); l->props.inductor.inductance = 10e-3;
     Component *c = add_comp(circuit, COMP_CAPACITOR, x + 220, y + 60, 90); c->props.capacitor.capacitance = 100e-9;
     series_series_shunt(circuit, x, y, v, r, l, c);
-    add_label(circuit, x + 20, y - 40, "Series RLC step: w0 = 1/sqrt(LC) (5.03 kHz), zeta = R/(2 sqrt(L/C)) = 0.03 -> 90 % overshoot, rings for ~1 ms");
     return 6;
 }
 static int place_rlc_damping(Circuit *circuit, float x, float y) {
     static const double rs[3] = { 20.0, 632.0, 2000.0 };
-    static const char *names[3] = { "R = 20: underdamped (zeta 0.03)", "R = 632 = 2 sqrt(L/C): critical", "R = 2k: overdamped (slow root tau 195 us)" };
+    static const char *names[3] = { "20 ohm: rings", "632 ohm: critical", "2k: slow" };
     for (int k = 0; k < 3; k++) {
         float ry = y + k * 140;
         Component *v = square_source(circuit, x, ry, 200.0); if (!v) return 0;
@@ -9257,7 +8638,6 @@ static int place_rlc_damping(Circuit *circuit, float x, float y) {
         series_series_shunt(circuit, x, ry, v, r, l, c);
         add_label(circuit, x + 330, ry + 50, names[k]);
     }
-    add_label(circuit, x + 20, y - 40, "Damping ladder: same L = 10 mH, C = 100 nF; only R changes the shape of the step response");
     return 18;
 }
 
@@ -9274,7 +8654,6 @@ static int place_opamp_sat(Circuit *circuit, float x, float y) {
     Component *rl = add_comp(circuit, COMP_RESISTOR, x + 320, y + 80, 90);       // (320,40)-(320,120)
     rl->props.resistor.resistance = 10e3;
     Component *gl = add_comp(circuit, COMP_GROUND, x + 320, y + 140, 0);
-    add_label(circuit, x + 20, y - 100, "Op-amp saturation: gain -10 with 2 Vpk in wants +/-20 V but the rails stop it at +/-15 V; the - input leaves 0 V");
     int sp = TN(x, y + 20), r1l = TN(x + 40, y + 20), minus = TN(x + 160, y + 20), plus = TN(x + 160, y + 60), gt = TN(x + 140, y + 60);
     TW(sp, r1l); TW(plus, gt);
     int out = TN(x + 240, y + 40), o1 = TN(x + 280, y + 40), o2 = TN(x + 280, y - 40), r2r = TN(x + 240, y - 40), r2l = TN(x + 160, y - 40), lt = TN(x + 320, y + 40);
@@ -9368,7 +8747,6 @@ static int place_single_tuned_amp(Circuit *circuit, float x, float y) {
     Component *co = hcap(circuit, x + 520, y - 20, 10e-9);
     Component *rl = vres(circuit, x + 640, y + 20, 100e3);
     gnd_below(circuit, rl, 1, x + 640, y + 80);
-    add_label(circuit, x - 80, y - 160, "Single-tuned amplifier: gain g_m (Rq || RL) only near f0 = 1/(2 pi sqrt(LC)) = 100 kHz; sweep 20-500 kHz");
     int rail0 = TN(x, y - 100), rail1 = TN(x + 100, y - 100), rail2 = TN(x + 300, y - 100), rail3 = TN(x + 360, y - 100), rail4 = create_node_at(circuit, rq, 0);
     TW(rail0, rail1); TW(rail1, rail2); TW(rail2, rail3); TW(rail3, rail4);
     int r1b = TN(x + 100, y - 20), bn = TN(x + 100, y), r2t = TN(x + 100, y + 20), base = TN(x + 180, y);
@@ -9406,7 +8784,6 @@ static int place_common_base(Circuit *circuit, float x, float y) {
     Component *co = hcap(circuit, x + 380, y - 20, 10e-6);                                 // (340,-20)-(420,-20)
     Component *rl = vres(circuit, x + 420, y + 20, 100e3);                                 // (420,-20)-(420,60)
     gnd_below(circuit, rl, 1, x + 420, y + 80);
-    add_label(circuit, x - 80, y - 160, "Common base: input at the emitter (R_in = r_e = 25 ohm), output in phase, A_v = g_m R_C = +188");
     int rail0 = TN(x, y - 100), rail1 = TN(x + 100, y - 100), rail2 = TN(x + 300, y - 100); TW(rail0, rail1); TW(rail1, rail2);
     int r1b = TN(x + 100, y - 20), bn = TN(x + 100, y), r2t = TN(x + 100, y + 20), base = TN(x + 180, y), cbt = TN(x + 40, y + 20), cbj = TN(x + 40, y);
     TW(r1b, bn); TW(bn, r2t); TW(bn, base); TW(bn, cbj); TW(cbj, cbt);
@@ -9431,7 +8808,6 @@ static int place_darlington(Circuit *circuit, float x, float y) {
     Component *q2 = add_comp(circuit, COMP_NPN_BJT, x + 280, y + 60, 0);                  // B(260,60) C(300,40) E(300,80)
     Component *re = vres(circuit, x + 300, y + 120, 100.0); re->props.resistor.power_rating = 1.0;   // 46 mA emitter current: 1 W part
     gnd_below(circuit, re, 1, x + 300, y + 180);
-    add_label(circuit, x - 40, y - 160, "Darlington follower: R_in ~ beta^2 R_E = 1 M, so a 100k source loses only 9 %; two V_BE drops (4.6 V DC out)");
     int rail0 = TN(x, y - 100), rail1 = TN(x + 220, y - 100), rail2 = TN(x + 300, y - 100), c1 = TN(x + 220, y - 20), c2 = TN(x + 300, y + 40);
     TW(rail0, rail1); TW(rail1, rail2); TW(rail1, c1); TW(rail2, c2);
     int sp = TN(x, y + 60), rsl = TN(x + 60, y + 60), rsr = TN(x + 140, y + 60), j1 = TN(x + 160, y + 60), j2 = TN(x + 160, y), b1 = TN(x + 180, y);
@@ -9456,7 +8832,6 @@ static int place_sr_latch(Circuit *circuit, float x, float y) {
     Component *gr = add_comp(circuit, COMP_GROUND, x + 40, y + 250, 0);
     Component *lq = vres(circuit, x + 340, y + 200, 100e3);                                // (340,160)-(340,240) load on Q
     gnd_below(circuit, lq, 1, x + 340, y + 260);
-    add_label(circuit, x, y - 110, "SR latch: S sets Q (0.2 ms), R resets it (0.6 ms); with S = R = 0 the cross-coupling holds the state");
     add_label(circuit, x + 250, y + 25, "Qbar"); add_label(circuit, x + 250, y + 145, "Q");
     int spp = TN(x + 60, y - 60), s1 = TN(x + 140, y - 60), s2 = TN(x + 140, y + 20), a1 = TN(x + 160, y + 20);
     TW(spp, s1); TW(s1, s2); TW(s2, a1);
@@ -9521,8 +8896,6 @@ static int place_power_plant(Circuit *circuit, float x, float y) {
         TW(tr, lt);
         br->node_ids[0] = s1; br->node_ids[1] = bl; tl->node_ids[0] = bl; tl->node_ids[1] = tr; ld->node_ids[0] = lt;
     }
-    add_label(circuit, x + 20, y - 240, "Power plant: 18 kV generator (X'' = 0.15 pu) -> GSU bank 18/345 kV -> 345 kV breakers -> 100 mi lines -> 600 MW");
-    add_label(circuit, x + 280, y - 190, "open a breaker: that phase's load drops, the others keep going (unbalanced)");
     return 22;
 }
 
@@ -9558,8 +8931,6 @@ static int place_substation(Circuit *circuit, float x, float y) {
         int swb = TN(x + 620, r + 80);
         sw->node_ids[0] = ct; sw->node_ids[1] = swb; cb->node_ids[0] = swb;
     }
-    add_label(circuit, x + 20, y - 290, "Transmission substation: 345 kV grid -> 50 mi lines -> breakers -> 345/138 kV autotransformers -> 138 kV bus");
-    add_label(circuit, x + 20, y - 230, "-> 30 mi feeders into 90 MW pf 0.9 loads. Close the cap-bank switches: the far bus recovers ~5 %");
     return 34;
 }
 #undef TN
@@ -9608,7 +8979,6 @@ static int place_io_push_pull(Circuit *circuit, float x, float y) {
     gnd_below(circuit, rl, 1, x + 420, y + 120);
     Component *cl = vcap(circuit, x + 500, y + 60, 20e-12);                                // (500,20)-(500,100)
     gnd_below(circuit, cl, 1, x + 500, y + 120);
-    add_label(circuit, x - 40, y - 200, "Push-pull (CMOS) output: PMOS sources, NMOS sinks - drives both ways, never leave two of them fighting on one wire");
     int rail0 = TN(x, y - 140), rail1 = TN(x + 260, y - 140), ps = TN(x + 260, y - 60);
     TW(rail0, rail1); TW(rail1, ps);
     int sp = TN(x, y + 40), rl_ = TN(x + 60, y + 40), rr = TN(x + 140, y + 40), gb = TN(x + 180, y + 40), gp = TN(x + 180, y - 40), gn = TN(x + 180, y + 120), gpt = TN(x + 220, y - 40), gnt = TN(x + 220, y + 120);
@@ -9630,7 +9000,6 @@ static int place_io_open_drain(Circuit *circuit, float x, float y) {
     Component *rpu = vres(circuit, x + 340, y - 60, 4.7e3);                                // (340,-100)-(340,-20)
     Component *cl = vcap(circuit, x + 420, y + 20, 100e-12);                               // (420,-20)-(420,60)
     gnd_below(circuit, cl, 1, x + 420, y + 80);
-    add_label(circuit, x - 40, y - 200, "Open-drain output + 4.7k pull-up: the pin can only pull LOW; the resistor makes the HIGH (tau = R C = 470 ns)");
     int rail0 = TN(x, y - 140), rail1 = TN(x + 340, y - 140), rt = TN(x + 340, y - 100); TW(rail0, rail1); TW(rail1, rt);
     int sp = TN(x, y + 40), rl_ = TN(x + 60, y + 40), rr = TN(x + 140, y + 40), g = TN(x + 220, y + 40); TW(sp, rl_); TW(rr, g);
     int d = TN(x + 260, y + 20), dj = TN(x + 340, y + 20), out = TN(x + 340, y - 20), ct = TN(x + 420, y - 20); TW(d, dj); TW(dj, out); TW(out, ct);
@@ -9649,7 +9018,6 @@ static int place_io_open_collector(Circuit *circuit, float x, float y) {
     Component *rpu = vres(circuit, x + 340, y - 60, 4.7e3);                                // (340,-100)-(340,-20)
     Component *cl = vres(circuit, x + 420, y + 20, 100e3);                                 // 5 V receiver input
     gnd_below(circuit, cl, 1, x + 420, y + 80);
-    add_label(circuit, x - 40, y - 200, "Open-collector level shift: a 3.3 V pin drives a 5 V line through an NPN (1k base) - output is inverted, 0 / 5 V");
     int rail0 = TN(x, y - 140), rail1 = TN(x + 340, y - 140), rt = TN(x + 340, y - 100); TW(rail0, rail1); TW(rail1, rt);
     int sp = TN(x, y + 40), rl_ = TN(x + 60, y + 40), rr = TN(x + 140, y + 40), b = TN(x + 220, y + 40); TW(sp, rl_); TW(rr, b);
     int c = TN(x + 260, y + 20), cj = TN(x + 340, y + 20), out = TN(x + 340, y - 20), ct = TN(x + 420, y - 20); TW(c, cj); TW(cj, out); TW(out, ct);
@@ -9670,7 +9038,6 @@ static int place_io_i2c_bus(Circuit *circuit, float x, float y) {
     Component *rpu = vres(circuit, x + 340, y - 60, 4.7e3);                                // (340,-100)-(340,-20)
     Component *cb = vcap(circuit, x + 420, y + 20, 200e-12);                               // bus capacitance
     gnd_below(circuit, cb, 1, x + 420, y + 80);
-    add_label(circuit, x - 40, y - 200, "I2C SDA (wired-AND): master and slave are both open-drain; the 4.7k pull-up + 200 pF bus set the rise time (~1 us)");
     int rail0 = TN(x, y - 140), rail1 = TN(x + 340, y - 140), rt = TN(x + 340, y - 100); TW(rail0, rail1); TW(rail1, rt);
     int spa = TN(x, y + 40), ral = TN(x + 60, y + 40), rar = TN(x + 140, y + 40), ga = TN(x + 220, y + 40); TW(spa, ral); TW(rar, ga);
     int spb = TN(x, y + 240), rbl = TN(x + 60, y + 240), rbr = TN(x + 140, y + 240), gb = TN(x + 220, y + 240); TW(spb, rbl); TW(rbr, gb);
@@ -9696,7 +9063,6 @@ static int place_io_i2c_level(Circuit *circuit, float x, float y) {
     Component *v5 = dc_rail(circuit, x + 700, y - 140, 5.0);                               // +(700,-140)
     Component *ch = vcap(circuit, x + 660, y + 20, 50e-12);                                // (660,-20)-(660,60)
     gnd_below(circuit, ch, 1, x + 660, y + 80);
-    add_label(circuit, x - 40, y - 200, "I2C level shifter: NMOS gate at 3.3 V; pull the 3.3 V side low and the 5 V side follows (either side can drive, pull-ups both sides)");
     int rail0 = TN(x, y - 140), rail1 = TN(x + 340, y - 140), rlt = TN(x + 340, y - 100); TW(rail0, rail1); TW(rail1, rlt);
     int sp = TN(x, y + 40), rl_ = TN(x + 60, y + 40), rr = TN(x + 140, y + 40), g = TN(x + 220, y + 40); TW(sp, rl_); TW(rr, g);
     int d = TN(x + 260, y + 20), dj = TN(x + 340, y + 20), low = TN(x + 340, y - 20), clt = TN(x + 400, y - 20), lj = TN(x + 440, y - 20), lj2 = TN(x + 440, y + 40), ssh = TN(x + 520, y + 40);
@@ -9725,7 +9091,6 @@ static int place_io_input_debounce(Circuit *circuit, float x, float y) {
     inv->props.logic_gate.v_high = 3.3; inv->props.logic_gate.v_threshold = 1.65;
     Component *rl = vres(circuit, x + 620, y + 20, 100e3);                                 // (620,-20)-(620,60)
     gnd_below(circuit, rl, 1, x + 620, y + 80);
-    add_label(circuit, x - 40, y - 200, "GPIO input: 10k pull-up idles the pin HIGH, the button shorts it LOW; 10k + 100 nF (tau 1 ms) debounces before the inverter");
     int rail0 = TN(x, y - 140), rail1 = TN(x + 200, y - 140), rt = TN(x + 200, y - 100); TW(rail0, rail1); TW(rail1, rt);
     int pin = TN(x + 200, y - 20), pj = TN(x + 200, y + 20), swin = TN(x + 220, y + 20), ctl = TN(x + 260, y + 40), bp = TN(x + 260, y + 100);
     TW(pin, pj); TW(pj, swin); TW(ctl, bp);
@@ -9745,7 +9110,6 @@ static int place_io_low_side(Circuit *circuit, float x, float y) {
     Component *rcoil = vres(circuit, x + 340, y - 180, 50.0); rcoil->props.resistor.power_rating = 5.0;   // (340,-220)-(340,-140); 2.9 W coil resistance
     Component *lcoil = add_comp(circuit, COMP_INDUCTOR, x + 340, y - 100, 90); lcoil->props.inductor.inductance = 10e-3;   // (340,-140)-(340,-60)
     Component *dfb = add_comp(circuit, COMP_DIODE, x + 420, y - 140, 270);                // A(420,-100) K(420,-180)
-    add_label(circuit, x - 40, y - 280, "Low-side switch: 5 V gate drive, NMOS sinks the coil current; the flyback diode clamps the turn-off spike to 12.7 V (delete it: kV!)");
     int rail0 = TN(x, y - 220), rail1 = TN(x + 340, y - 220), rail2 = TN(x + 420, y - 220), kt = TN(x + 420, y - 180); TW(rail0, rail1); TW(rail1, rail2); TW(rail2, kt);
     int sp = TN(x, y + 40), rl_ = TN(x + 60, y + 40), rr = TN(x + 140, y + 40), g = TN(x + 220, y + 40); TW(sp, rl_); TW(rr, g);
     int lb = TN(x + 340, y - 60), dj = TN(x + 340, y + 20), d = TN(x + 260, y + 20), at = TN(x + 420, y - 100), aj = TN(x + 420, y - 60);
@@ -9768,7 +9132,6 @@ static int place_io_high_side(Circuit *circuit, float x, float y) {
     mp->props.mosfet.source_on_top = true;
     Component *rload = vres(circuit, x + 420, y + 40, 100.0); rload->props.resistor.power_rating = 3.0;    // (420,0)-(420,80); 1.44 W at 12 V
     gnd_below(circuit, rload, 1, x + 420, y + 100);
-    add_label(circuit, x - 40, y - 200, "High-side switch: logic HIGH turns the NPN on, pulls the PMOS gate to 0 V (Vgs = -12), the load gets the full 12 V rail");
     int rail0 = TN(x, y - 140), rail1 = TN(x + 200, y - 140), rail2 = TN(x + 320, y - 140), rgt = TN(x + 200, y - 80), s = TN(x + 320, y - 40);
     TW(rail0, rail1); TW(rail1, rail2); TW(rail1, rgt); TW(rail2, s);
     int sp = TN(x, y + 100), rbl = TN(x + 60, y + 100), rbr = TN(x + 140, y + 100), b = TN(x + 160, y + 100); TW(sp, rbl); TW(rbr, b);
@@ -9799,15 +9162,11 @@ static int io_two_lines(Circuit *circuit, float x, float y, double v, double f1,
 // 9. SPI: SCLK 10 MHz and MOSI 5 MHz push-pull, 33 ohm series termination into 200 pF of ribbon cable
 static int place_io_spi(Circuit *circuit, float x, float y) {
     int n = io_two_lines(circuit, x, y, 3.3, 10e6, 5e6, 0, 33.0, 200e-12);
-    add_label(circuit, x - 40, y - 40, "SPI: SCLK 10 MHz / MOSI 5 MHz push-pull, 33 ohm series termination, 200 pF cable -> tau 6.6 ns rounds the edges");
-    add_label(circuit, x - 40, y + 400, "Try: 1 nF (long cable) and the clock never reaches 3.3 V; 0 ohm and a real trace would ring");
     return n;
 }
 // 12. SPMI (MIPI): 1.8 V two-wire, SCLK 5 MHz push-pull, SDATA 2.5 MHz, 15 pF on-board loads
 static int place_io_spmi(Circuit *circuit, float x, float y) {
     int n = io_two_lines(circuit, x, y, 1.8, 5e6, 2.5e6, 50e-9, 33.0, 15e-12);
-    add_label(circuit, x - 40, y - 40, "SPMI (MIPI): 1.8 V SCLK 5 MHz and SDATA 2.5 MHz, push-pull through 33 ohm into 15 pF (PMIC on the same board)");
-    add_label(circuit, x - 40, y + 400, "1.8 V logic: V_IH is only ~1.2 V, so 0.3 V of noise or ground bounce already matters; keep the return path short");
     return n;
 }
 
@@ -9824,8 +9183,8 @@ static int place_io_uart(Circuit *circuit, float x, float y) {
     rx5->props.logic_gate.v_high = 5.0; rx5->props.logic_gate.v_threshold = 2.0;
     Component *rl = vres(circuit, x + 260, y + 280, 100e3);                                // (260,240)-(260,320)
     gnd_below(circuit, rl, 1, x + 260, y + 320);
-    add_label(circuit, x - 40, y - 40, "UART 5 V <-> 3.3 V: TX(5 V) -> 1k/2k divider -> 3.33 V at the 3.3 V RX pin (never feed 5 V straight into a 3.3 V pin)");
-    add_label(circuit, x - 40, y + 380, "The other way needs nothing: a 5 V TTL input takes anything above V_IH = 2 V as HIGH, so 3.3 V TX drives it directly");
+    add_label(circuit, x - 40, y - 40, "5 V to 3.3 V: divider");
+    add_label(circuit, x - 40, y + 380, "3.3 V to 5 V: direct");
     int sp = TN(x, y + 40), rl_ = TN(x + 60, y + 40), rr = TN(x + 140, y + 40), ct = TN(x + 220, y + 40); TW(sp, rl_); TW(rr, ct);
     int sp2 = TN(x, y + 240), gi = TN(x + 140, y + 240), go = TN(x + 220, y + 240), lt = TN(x + 260, y + 240); TW(sp2, gi); TW(go, lt);
     tx5->node_ids[0] = sp; rt->node_ids[0] = rl_; rt->node_ids[1] = rr; rbt->node_ids[0] = rr; crx->node_ids[0] = ct;
@@ -9841,26 +9200,25 @@ static int place_io_rs485(Circuit *circuit, float x, float y) {
     Component *rla = hres(circuit, x + 240, y + 40, 10.0);                                 // (200,40)-(280,40)
     Component *rlb = hres(circuit, x + 240, y + 120, 10.0);                                // (200,120)-(280,120)
     Component *rt0 = vres(circuit, x + 180, y + 80, 120.0);                                // (180,40)-(180,120) driver-end termination
-    Component *rt = vres(circuit, x + 420, y + 80, 120.0);                                 // (420,40)-(420,120) far-end termination
+    Component *rt = vres(circuit, x + 480, y + 80, 120.0);                                 // (480,40)-(480,120) far-end termination
     Component *na = add_comp(circuit, COMP_AC_VOLTAGE, x + 320, y, 0);                    // +(320,-40) -(320,40): noise into A
     na->props.ac_voltage.amplitude = 1.0; na->props.ac_voltage.frequency = 100e3;
     Component *nb = add_comp(circuit, COMP_AC_VOLTAGE, x + 340, y + 160, 0);              // +(340,120) -(340,200): same noise into B
     nb->props.ac_voltage.amplitude = 1.0; nb->props.ac_voltage.frequency = 100e3;
     // A feeds +, B feeds -. Use the same finite-gain rail limits as sat_opamp.
-    Component *rx = add_comp(circuit, COMP_OPAMP_FLIPPED, x + 520, y + 80, 0);
+    Component *rx = add_comp(circuit, COMP_OPAMP_FLIPPED, x + 580, y + 80, 0);
     rx->props.opamp.ideal = true; rx->props.opamp.gain = 1e5;
     rx->props.opamp.slew_rate = 1000.0; rx->props.opamp.gbw = 1e9; rx->props.opamp.vmax = 5.0; rx->props.opamp.vmin = 0.0;
-    Component *rl = vres(circuit, x + 600, y + 120, 10e3);                                 // (600,80)-(600,160)
-    gnd_below(circuit, rl, 1, x + 600, y + 180);
-    add_label(circuit, x - 40, y - 100, "RS-485: A = data, B = NOT data, 120 ohm at both ends; 1 V of common-mode noise rides on BOTH wires and the receiver (A-B) ignores it");
+    Component *rl = vres(circuit, x + 660, y + 120, 10e3);                                 // (660,80)-(660,160)
+    gnd_below(circuit, rl, 1, x + 660, y + 180);
     int sp = TN(x, y + 40), ij = TN(x + 60, y + 40), gi = TN(x + 60, y + 120), t0a = TN(x + 180, y + 40), ral = TN(x + 200, y + 40);
     TW(sp, ij); TW(ij, gi); TW(ij, t0a); TW(t0a, ral);
     int go = TN(x + 140, y + 120), t0b = TN(x + 180, y + 120), rbl = TN(x + 200, y + 120); TW(go, t0b); TW(t0b, rbl);
-    int rar = TN(x + 280, y + 40), nam = TN(x + 320, y + 40), nap = TN(x + 320, y - 40), aj = TN(x + 360, y - 40), aj2 = TN(x + 360, y + 40), ta = TN(x + 420, y + 40);
+    int rar = TN(x + 280, y + 40), nam = TN(x + 320, y + 40), nap = TN(x + 320, y - 40), aj = TN(x + 360, y - 40), aj2 = TN(x + 360, y + 40), ta = TN(x + 480, y + 40);
     TW(rar, nam); TW(nap, aj); TW(aj, aj2); TW(aj2, ta);
-    int rbr = TN(x + 280, y + 120), bj = TN(x + 300, y + 120), bj2 = TN(x + 300, y + 200), nbm = TN(x + 340, y + 200), nbp = TN(x + 340, y + 120), tb = TN(x + 420, y + 120);
+    int rbr = TN(x + 280, y + 120), bj = TN(x + 300, y + 120), bj2 = TN(x + 300, y + 200), nbm = TN(x + 340, y + 200), nbp = TN(x + 340, y + 120), tb = TN(x + 480, y + 120);
     TW(rbr, bj); TW(bj, bj2); TW(bj2, nbm); TW(nbp, tb);
-    int rxp = TN(x + 480, y + 60), rxm = TN(x + 480, y + 100), out = TN(x + 560, y + 80), lt = TN(x + 600, y + 80);
+    int rxp = TN(x + 540, y + 60), rxm = TN(x + 540, y + 100), out = TN(x + 620, y + 80), lt = TN(x + 660, y + 80);
     wire_ortho(circuit, ta, rxp); wire_ortho(circuit, tb, rxm); TW(out, lt);
     data->node_ids[0] = sp; invb->node_ids[0] = gi; invb->node_ids[1] = go; rla->node_ids[0] = ral; rla->node_ids[1] = rar; rlb->node_ids[0] = rbl; rlb->node_ids[1] = rbr;
     rt0->node_ids[0] = t0a; rt0->node_ids[1] = t0b; rt->node_ids[0] = ta; rt->node_ids[1] = tb;
@@ -9935,7 +9293,6 @@ static int place_tx_69kv(Circuit *circuit, float x, float y) {
     int bus = line_seg(circuit, x + 160, y + 20, sp, 20.0, 0.306, 0.75, 5.4, 1);   // 336.4 ACSR Linnet
     int b2 = TN(x + 300, y + 20); TW(bus, b2);
     rl_load(circuit, x + 300, y + 20, b2, 226.2, 197.1e-3);                  // 20 MVA 3ph at 0.95 pf lag
-    add_label(circuit, x - 40, y - 60, "AEP Texas 69 kV subtransmission: 20 mi 336 ACSR (6.1 + j15 ohm), 20 MVA at 0.95 pf -> 0.957 pu (ERCOT limit 0.95)");
     return 8;
 }
 
@@ -9964,12 +9321,11 @@ static int place_tx_ladder(Circuit *circuit, float x, float y) {
             in = d4;
         } else {
             int serv = res_seg(circuit, x + 660, ry, sec, 0.05);             // 100 ft 4/0 AL service drop
-            int h = TN(x + 740, ry); TW(serv, h);
-            rl_load(circuit, x + 740, ry, h, 5.76, 0);                       // 10 kW house at 240 V
+            int h = TN(x + 800, ry); TW(serv, h);
+            rl_load(circuit, x + 800, ry, h, 5.76, 0);                       // 10 kW house at 240 V
             add_label(circuit, x + 640, ry - 30, "240 V service (117.7 V per leg)");
         }
     }
-    add_label(circuit, x - 40, y - 110, "TEXAS VOLTAGE LADDER - 345 / 138 / 69 / 12.47 kV and the 240 V service, each with its own tap load");
     return 40;
 }
 
@@ -9997,13 +9353,11 @@ static int place_tx_wind(Circuit *circuit, float x, float y) {
     TW(ar, coll); TW(swr, cb); TW(cb, coll);
     int cf = line_seg(circuit, x + 520, y + 20, coll, 6.0, 0.15, 0.12, 0.0, 0);   // 6 mi 1000 kcmil collector cable
     int gsu = xfmr_row(circuit, x + 700, y + 20, 10.0, cf);                 // 34.5 -> 345 kV GSU (P1 x+650, S1 x+750)
-    int poi = line_seg(circuit, x + 860, y + 20, gsu, 30.0, 0.06, 0.55, 8.0, 1);  // 30 mi 345 kV to the POI
-    Component *grid = ac_source(circuit, x + 1000, y + 60, 281700.0);       // ERCOT 345 kV bus, + terminal (x+1000,y+80)
-    int gp = TN(x + 1000, y + 80), pj = TN(x + 940, y + 20), pj2 = TN(x + 940, y + 80);
-    TW(poi, pj); TW(pj, pj2); TW(pj2, gp);
+    int poi = line_seg(circuit, x + 840, y + 20, gsu, 30.0, 0.06, 0.55, 8.0, 1);  // 30 mi 345 kV to the POI
+    Component *grid = ac_source(circuit, x + 920, y + 60, 281700.0);        // ERCOT 345 kV bus, + terminal (x+920,y+80)
+    int gp = TN(x + 920, y + 80), pj = TN(x + 920, y + 20);
+    TW(poi, pj); TW(pj, gp);
     grid->node_ids[0] = gp;
-    add_label(circuit, x - 40, y - 60, "CREZ WIND COLLECTOR: two 34.5 kV strings -> 6 mi collector -> 34.5/345 kV GSU -> 30 mi to the ERCOT 345 kV grid");
-    add_label(circuit, x + 260, y + 300, "Open the string-B switch (or set the string phase to 0 deg) and the export - and the collector voltage rise - collapse");
     return 20;
 }
 
@@ -10019,7 +9373,6 @@ static int place_tx_plant(Circuit *circuit, float x, float y) {
     int lv = xfmr_row(circuit, x + 640, y + 20, 0.11538, m2);               // 4.16 kV -> 480 V shop
     int l2 = res_seg(circuit, x + 760, y + 20, lv, 0.02);                   // 200 ft of 480 V feeder
     rl_load(circuit, x + 840, y + 20, l2, 2.56, 0.84e-3);                    // 300 kVA shop load at 0.95 pf
-    add_label(circuit, x - 40, y - 60, "AEP 13.8 kV INDUSTRIAL SERVICE: 13.8/4.16 kV plant transformer, 2500 hp motor bus, 4160/480 V shop feeder");
     return 16;
 }
 
@@ -10068,8 +9421,6 @@ static int place_res_service(Circuit *circuit, float x, float y) {
     TW(r1t, r3j); TW(r3j, r3t);
     TW(r3b, r3k); TW(r3k, l2j);
     r3->node_ids[0] = r3t; r3->node_ids[1] = r3b;
-    add_label(circuit, x - 40, y - 60, "240/120 V RESIDENTIAL SERVICE: centre-tapped pole transformer, 1.2 kW on L1, 600 W on L2, 4.8 kW range across 240 V");
-    add_label(circuit, x + 360, y + 300, "Raise the neutral conductor to 5 ohm (a corroded connection): L1 collapses and L2 rises past 126 V - the open-neutral failure");
     return 19;
 }
 
@@ -10084,8 +9435,6 @@ static int place_res_branch(Circuit *circuit, float x, float y) {
     int p10 = res_seg(circuit, x + 140, y + 220, b2, 0.200);                 // #10 Cu, 100 ft
     int n10 = TN(x + 240, y + 220); TW(p10, n10);
     rl_load(circuit, x + 240, y + 220, n10, 10.0, 0);
-    add_label(circuit, x - 40, y - 60, "120 V BRANCH CIRCUITS (NEC 210.19(A)): the same 12 A load 100 ft away on #14 (0.505 ohm) and on #10 (0.20 ohm)");
-    add_label(circuit, x + 100, y + 340, "#14: 114.2 V at the load = 4.8 % drop, over the 3 % guideline. #10: 117.7 V = 2.0 %, compliant");
     return 10;
 }
 
@@ -10104,9 +9453,6 @@ static int place_res_acstart(Circuit *circuit, float x, float y) {
     int mtr = TN(x + 500, y + 20); sw->node_ids[1] = mtr;
     int m2 = TN(x + 560, y + 20); TW(mtr, m2);
     rl_load(circuit, x + 560, y + 20, m2, 1.15, 5.30e-3);                    // locked rotor: 104 A at 0.5 pf
-    add_label(circuit, x - 40, y - 60, "AC COMPRESSOR START: 5-ton unit (LRA 104 A) on a long rural 240 V service (0.20 + j0.12 ohm)");
-    add_label(circuit, x + 120, y + 300, "The contactor closes at 50 ms: the panel sags 7 % (333 -> 310 Vpk), past the ~3 % flicker limit (IEEE 1453 / AEP planning).");
-    add_label(circuit, x + 120, y + 330, "Fix it: service R 0.20 -> 0.05 ohm (bigger transformer and conductor) or a soft starter (raise the motor R).");
     return 14;
 }
 
@@ -10122,9 +9468,6 @@ static int place_res_solar(Circuit *circuit, float x, float y) {
     Component *gi = add_comp(circuit, COMP_GROUND, x + 400, y + 160, 0);
     wire_ortho(circuit, pcc, create_node_at(circuit, inv, 1));
     connect_terminals(circuit, inv, 0, gi, 0);
-    add_label(circuit, x - 40, y - 60, "ROOFTOP SOLAR BACKFEED (IEEE 1547 / ERCOT DG): a 7.6 kW inverter exports 31.7 A through a 0.25 ohm service");
-    add_label(circuit, x + 60, y + 260, "Export raises the PCC by I x Z = 7.9 V (124 V per leg): inside ANSI C84.1 Range A, but only just.");
-    add_label(circuit, x + 60, y + 290, "Double the inverter current (or the service resistance) and the PCC passes 126 V - where 1547 volt-var / volt-watt takes over.");
     return 11;
 }
 
@@ -10146,8 +9489,6 @@ static int place_com_480y(Circuit *circuit, float x, float y) {
             rl_load(circuit, x + 480, py, lt, 12.8, 0);                      // 6 kW of 277 V lighting
         }
     }
-    add_label(circuit, x - 40, y - 60, "480Y/277 V COMMERCIAL SERVICE: 30 hp motor across the three phases plus 6 kW of 277 V lighting on A (NEC 210.6(C))");
-    add_label(circuit, x + 200, y + 680, "ANSI C84.1 Range A for a 480 V service is 456-504 V line-to-line (263-291 V line-to-neutral).");
     return 24;
 }
 
@@ -10176,8 +9517,6 @@ static int place_com_208y(Circuit *circuit, float x, float y) {
     TW(neutral, create_node_at(circuit, rn, 0));
     Component *gn = add_comp(circuit, COMP_GROUND, x + 680, y + 220, 0);
     connect_terminals(circuit, rn, 1, gn, 0);
-    add_label(circuit, x - 40, y - 60, "208Y/120 V PANEL: 20 / 12 / 6 A on A / B / C. The neutral carries the unbalance (~12.2 A), not the sum (NEC 220.61)");
-    add_label(circuit, x + 200, y + 480, "Raise the neutral conductor and the panel neutral shifts: the lightly loaded phase rises, the heavy one sags.");
     return 22;
 }
 
@@ -10204,9 +9543,7 @@ static int place_com_pfc(Circuit *circuit, float x, float y) {
     int ct = TN(x + 520, y + 20), cb = TN(x + 520, y + 100); TW(swr, ct);
     Component *gc = add_comp(circuit, COMP_GROUND, x + 520, y + 120, 0);
     c->node_ids[0] = ct; c->node_ids[1] = cb; gc->node_ids[0] = cb;
-    add_label(circuit, x - 40, y - 60, "POWER FACTOR CORRECTION: 33 kVA motor at 0.75 pf on 277 V; close the switch for 478 uF (13.8 kvar) -> 0.95 pf");
-    add_label(circuit, x + 60, y + 300, "CH1 is the 0.05 ohm supply shunt (50 mV per amp): the line current falls from 120 A to 95 A for the same kW.");
-    add_label(circuit, x + 60, y + 330, "ERCOT / AEP tariffs and NERC VAR-001 both push the delivery point to 0.95; the kvar comes from the bank, not the line.");
+    add_label(circuit, x + 60, y + 300, "50 mV here = 1 A");
     return 12;
 }
 
@@ -10226,8 +9563,6 @@ static int place_com_ats(Circuit *circuit, float x, float y) {
     int f = res_seg(circuit, x + 440, y + 20, bus, 0.05);
     int lb = TN(x + 520, y + 20); TW(f, lb);
     rl_load(circuit, x + 520, y + 20, lb, 11.52, 0);                         // 5 kW life-safety load
-    add_label(circuit, x - 40, y - 60, "STANDBY GENERATOR TRANSFER (NEC 700 / NFPA 110): the utility contactor opens at 50 ms, the generator closes at 70 ms");
-    add_label(circuit, x + 100, y + 420, "The load is dead for 20 ms (open transition). NEC 700 allows 10 s for emergency systems, 60 s for legally required standby.");
     return 16;
 }
 #undef TN
@@ -10259,9 +9594,6 @@ static int place_gs_n1(Circuit *circuit, float x, float y) {
     sw->node_ids[0] = swl; sw->node_ids[1] = swr;
     int bus = TN(x + 400, y + 20), bj = TN(x + 400, y + 180); TW(a, bus); TW(swr, bj); TW(bj, bus);
     rl_load(circuit, x + 520, y + 20, bus, 350.0, 0);                                // 340 MW three-phase
-    add_label(circuit, x - 40, y - 60, "NERC TPL-001-5.1: two 200 mi 345 kV circuits into one load bus. Open the breaker to run the P1 (N-1) case.");
-    add_label(circuit, x + 60, y + 320, "Both in service (P0): 0.972 pu - inside 0.95-1.05. One out (P1): 0.925 pu - below the P0 floor but");
-    add_label(circuit, x + 60, y + 350, "inside the 0.92-1.05 post-contingency envelope. The 4.8 % deviation is under the 8 % review threshold.");
     return 12;
 }
 
@@ -10291,9 +9623,6 @@ static int place_gs_ibr(Circuit *circuit, float x, float y) {
     Component *gi = add_comp(circuit, COMP_GROUND, x + 720, y + 160, 0);
     wire_ortho(circuit, tr, create_node_at(circuit, inv, 1));
     connect_terminals(circuit, inv, 0, gi, 0);
-    add_label(circuit, x - 40, y - 60, "IBR RIDE-THROUGH (NERC PRC-029-1 / ERCOT NOGRR-245 / IEEE 2800): a 150 ms fault at 100 ms drags the POI to ~0.3 pu");
-    add_label(circuit, x + 60, y + 300, "0.90-1.10 pu is the continuous envelope; below 0.90 the inverter must ride through and inject current,");
-    add_label(circuit, x + 60, y + 330, "and must be back to its pre-disturbance real power within 1.0 s. Open the inverter breaker for the non-compliant case.");
     return 16;
 }
 
@@ -10309,10 +9638,8 @@ static int place_gs_bold(Circuit *circuit, float x, float y) {
     int b = line_seg(circuit, x + 200, y + 260, d1, 150.0, 0.036, 0.38, 14.5, 2);    // BOLD: Zc 162 ohm
     int bb = TN(x + 320, y + 260); TW(b, bb);
     rl_load(circuit, x + 320, y + 260, bb, 198.4, 0);
-    add_label(circuit, x - 40, y - 120, "AEP BOLD (Breakthrough Overhead Line Design): the same 150 mi 345 kV corridor at 600 MW, twice");
-    add_label(circuit, x + 120, y - 70, "conventional: 0.06 + j0.55 ohm/mi, 8 uS/mi  ->  Zc = sqrt(L/C) = 262 ohm, SIL = 345^2/Zc = 454 MW");
-    add_label(circuit, x + 120, y + 170, "BOLD: compact triangular phasing raises C and lowers L  ->  Zc = 162 ohm, SIL = 735 MW (+62 %), losses -40 %");
-    add_label(circuit, x + 60, y + 420, "Because BOLD carries the transfer naturally it needs no series capacitors - and so has no sub-synchronous resonance risk.");
+    add_label(circuit, x + 120, y - 70, "normal line: Zc 262 ohm, SIL 454 MW");
+    add_label(circuit, x + 120, y + 170, "compact line: Zc 162 ohm, SIL 735 MW");
     return 14;
 }
 
@@ -10335,9 +9662,6 @@ static int place_gs_derate(Circuit *circuit, float x, float y) {
     int swl = TN(x + 460, y + 20), swr = TN(x + 540, y + 20); TW(bus, swl);
     sw->node_ids[0] = swl; sw->node_ids[1] = swr;
     rl_load(circuit, x + 600, y + 20, swr, 150.0, 0);                                // the summer air-conditioning block
-    add_label(circuit, x - 40, y - 60, "EXTREME TEMPERATURE (NERC TPL-008-1 / PUCT 25.55): the conductor carries a real 4030 ppm/degC aluminium coefficient");
-    add_label(circuit, x + 60, y + 240, "Drag the Tmp slider in the status bar: at 25 degC the conductor is 6.0 ohm, at 75 degC it is 7.2 ohm (+20 %).");
-    add_label(circuit, x + 60, y + 270, "Close the switch for the summer-peak air-conditioning block - hotter conductor and heavier load arrive together.");
     return 14;
 }
 
@@ -10350,24 +9674,21 @@ static int place_gs_facrate(Circuit *circuit, float x, float y) {
     static const char *nm[4] = { "line conductor 800 kW", "breaker 20 kW", "CT 4 kW", "buswork 25 kW" };   // average ratings, shown to the reader
     int n = sp;
     for (int k = 0; k < 4; k++) {
-        Component *r = hres(circuit, x + 140 + k * 160, y + 20, R[k]);
+        Component *r = hres(circuit, x + 120 + k * 140, y + 20, R[k]);
         r->props.resistor.power_rating = rate[k];                                    // explicit: the post-pass leaves these alone
-        int l = TN(x + 100 + k * 160, y + 20), rr = TN(x + 180 + k * 160, y + 20);
+        int l = TN(x + 80 + k * 140, y + 20), rr = TN(x + 160 + k * 140, y + 20);
         if (n != l) TW(n, l);
         r->node_ids[0] = l; r->node_ids[1] = rr;
-        add_label(circuit, x + 100 + k * 160, y - 20 - (k % 2) * 26, nm[k]);
+        add_label(circuit, x + 80 + k * 140, y - 20 - (k % 2) * 26, nm[k]);
         n = rr;
     }
-    int bus = TN(x + 800, y + 20); TW(n, bus);
-    rl_load(circuit, x + 800, y + 20, bus, 199.0, 0);                                // 400 A
-    Component *sw = add_comp(circuit, COMP_SPST_SWITCH, x + 900, y + 20, 0);         // extra block (open)
+    int bus = TN(x + 640, y + 20); TW(n, bus);
+    rl_load(circuit, x + 640, y + 20, bus, 199.0, 0);                                // 400 A
+    Component *sw = add_comp(circuit, COMP_SPST_SWITCH, x + 740, y + 20, 0);         // extra block (open)
     sw->props.switch_spst.closed = false;
-    int swl = TN(x + 860, y + 20), swr = TN(x + 940, y + 20); TW(bus, swl);
+    int swl = TN(x + 700, y + 20), swr = TN(x + 780, y + 20); TW(bus, swl);
     sw->node_ids[0] = swl; sw->node_ids[1] = swr;
-    rl_load(circuit, x + 1000, y + 20, swr, 799.0, 0);                               // closing the switch takes the path to 500 A
-    add_label(circuit, x - 40, y - 80, "FACILITY RATING (NERC FAC-008-5): four elements in one path, each with its own rating");
-    add_label(circuit, x + 60, y + 240, "At 400 A everything is inside its rating. Close the switch (500 A) and only the CT crosses 100 % - it is the");
-    add_label(circuit, x + 60, y + 270, "most limiting element, so it sets the rating of the whole path no matter how strong the conductor is.");
+    rl_load(circuit, x + 820, y + 20, swr, 799.0, 0);                               // closing the switch takes the path to 500 A
     return 16;
 }
 
@@ -10385,7 +9706,7 @@ static int place_gs_kron(Circuit *circuit, float x, float y) {
     int c1 = res_seg(circuit, x + 320, y + 140, mj, 10.0);                           // Rc
     int l2 = TN(x + 400, y + 140); TW(c1, l2);
     rl_load(circuit, x + 400, y + 140, l2, 25.0, 0);
-    add_label(circuit, x + 60, y - 20, "Y network: the interior node is a zero-injection bus");
+    add_label(circuit, x + 60, y - 20, "Y network");
     // -- the Kron-reduced (delta) equivalent, driven identically
     Component *v2 = ac_source(circuit, x, y + 320, 169.71);
     int s2 = TN(x, y + 340); v2->node_ids[0] = s2;
@@ -10402,9 +9723,7 @@ static int place_gs_kron(Circuit *circuit, float x, float y) {
     TW(m1, TN(x + 400, y + 340)); TW(TN(x + 400, y + 340), rt);
     TW(rb, TN(x + 400, y + 460)); TW(TN(x + 400, y + 460), m2);
     r23->node_ids[0] = rt; r23->node_ids[1] = rb;
-    add_label(circuit, x + 60, y + 300, "Kron-reduced equivalent: the interior node is gone, the boundary sees the same network");
-    add_label(circuit, x - 40, y - 60, "KRON REDUCTION: Y_red = Y_aa - Y_ab Y_bb^-1 Y_ba is the Schur complement - for one interior node it is the Y-to-delta transform");
-    add_label(circuit, x + 60, y + 600, "Both halves are driven identically: the two load voltages match to the last digit, which is what 'effective resistance invariance' means.");
+    add_label(circuit, x + 60, y + 300, "reduced to a delta");
     return 22;
 }
 
@@ -10440,11 +9759,8 @@ static int place_gs_rx(Circuit *circuit, float x, float y) {
     int s2l = TN(x + 440, y + 300), s2r = TN(x + 520, y + 300); TW(bd, s2l);
     sw2->node_ids[0] = s2l; sw2->node_ids[1] = s2r;
     rl_load(circuit, x + 580, y + 300, s2r, 0.1, 32.0e-3);
-    add_label(circuit, x - 40, y - 60, "R/X AND FAST DECOUPLED POWER FLOW: the top branch is transmission (1 + j11 ohm, R/X = 0.09), the bottom");
-    add_label(circuit, x + 60, y - 20, "is a distribution feeder (11 + j7.3 ohm, R/X = 1.5). Both carry the same 12 ohm load.");
-    add_label(circuit, x + 60, y + 560, "FDPF assumes R/X ~ 0 so that P moves angle and Q moves magnitude. Close each reactive block in turn:");
-    add_label(circuit, x + 60, y + 590, "on the transmission branch the extra vars move the magnitude much more than the watts do; on the feeder the");
-    add_label(circuit, x + 60, y + 620, "two effects are comparable, which is the coupling that makes the decoupled Jacobian diverge below 100 kV.");
+    add_label(circuit, x - 40, y - 60, "transmission line: R/X = 0.09");
+    add_label(circuit, x + 60, y - 20, "distribution feeder: R/X = 1.5");
     return 24;
 }
 
@@ -10503,11 +9819,6 @@ static int place_gs_governor(Circuit *circuit, float x, float y) {
     if (pm < 0) return 0;
     int f1 = TN(x + 980, y + 180), f2 = TN(x - 100, y + 180), f3 = TN(x - 100, y - 60);
     TW(pm, f1); TW(f1, f2); TW(f2, f3); TW(f3, r2l);
-    add_label(circuit, x - 40, y - 280, "GOVERNOR DROOP AND THE SWING EQUATION (NERC BAL-001-TRE-2): an analog-computer patch of the ERCOT frequency response");
-    add_label(circuit, x + 60, y + 200, "1 V = 1 Hz of deviation, 1 V = 0.1 pu of power. U1 integrates 2H/f0 dDf/dt = Pm - Pe - D Df/f0 (H = 4 s, D = 1);");
-    add_label(circuit, x + 60, y + 230, "U2 inverts the sign; U3 is the 5 % droop with the 0.3 s steam-chest lag, fed back into U1's summing junction.");
-    add_label(circuit, x + 60, y + 260, "A 0.05 pu load step at 0.2 s gives the nadir, then recovery to -0.05/(1/R + D) = -0.143 Hz (59.857 Hz).");
-    add_label(circuit, x + 60, y + 290, "TRY: droop 5 -> 10 % (U3 input 90k -> 180k) doubles the deviation; H 4 -> 2 s (U1 cap 10 -> 5 uF) deepens the nadir.");
     return 26;
 }
 
@@ -10538,11 +9849,6 @@ static int place_gs_pids(Circuit *circuit, float x, float y) {
     TW(zr, TN(x + 560, y)); TW(TN(x + 560, y), et);
     Component *ge = add_comp(circuit, COMP_GROUND, x + 560, y + 160, 0);
     eol->node_ids[0] = et; eol->node_ids[1] = eb; ge->node_ids[0] = eb;
-    add_label(circuit, x - 40, y - 80, "SUPERVISED PERIMETER ZONE (NERC CIP-014-2 layers 2 and 5): a fence sensor reported to the substation RTU");
-    add_label(circuit, x + 60, y + 290, "One wire carries four states, so a cut or a short cannot be mistaken for 'all clear':");
-    add_label(circuit, x + 60, y + 330, "  normal (contact shorts the zone resistor, 5.6k end-of-line) = 8.5 V     alarm (contact opens, 2.2k + 5.6k) = 9.2 V");
-    add_label(circuit, x + 60, y + 370, "  cable cut (open the integrity switch) = 12 V                            short across the pair = 0 V");
-    add_label(circuit, x + 60, y + 410, "The contact opens at 4 s for 3 s. Passive loops and fibre are used because wireless sensors fail in substation EMI.");
     return 18;
 }
 #undef TN
@@ -10613,10 +9919,6 @@ static int place_mos_idvgs(Circuit *circuit, float x, float y) {
         gj = gn;
         rail = rn;
     }
-    add_label(circuit, x - 40, y - 320, "MOSFET TRANSFER CURVES: one 0-4 V gate ramp into three devices; each source sense resistor makes the probe read I_D");
-    add_label(circuit, x - 40, y + 420, "Press the scope's Y-T button for X-Y and CH1 (the gate) becomes the x axis: these are I_D vs V_GS curves.");
-    add_label(circuit, x - 40, y + 330, "Each channel is 1 ohm x I_D, so 1 V = 1 A. Watch each device leave cutoff at its own Vth and rise with its own kn.");
-    add_label(circuit, x - 40, y + 360, "TRY: select a device and edit Vth, W/L or Kn in the properties panel - the curve moves as you type.");
     return 20;
 }
 
@@ -10644,10 +9946,6 @@ static int place_mos_idvds(Circuit *circuit, float x, float y) {
         add_label(circuit, dx - 60, y + 200, nm[k]);
         rail = rn;
     }
-    add_label(circuit, x - 40, y - 300, "MOSFET OUTPUT CHARACTERISTICS: one 0-6 V drain sweep, the same 2N7000-class device held at three gate voltages");
-    add_label(circuit, x - 40, y + 260, "Press Y-T for X-Y with CH1 (the sweep) as the x axis and you get the classic I_D vs V_DS family:");
-    add_label(circuit, x - 40, y + 290, "a steep triode slope up to V_DS = V_OV, then the flat saturation region. Each channel is 2 ohm x I_D.");
-    add_label(circuit, x - 40, y + 320, "TRY: raise lambda on a device and its saturation region stops being flat - that is channel-length modulation.");
     return 22;
 }
 #undef TN
@@ -10691,10 +9989,16 @@ static void mos_source_leg(Circuit *circuit, float sx, float y, int src_node, do
         c->node_ids[0] = ct; c->node_ids[1] = cb; g2->node_ids[0] = cb;
     }
 }
-static Component *mos_dev(Circuit *circuit, float x, float y, double vth, double kp) {
-    Component *m = add_comp(circuit, COMP_NMOS, x, y, 0);
-    if (m) { m->props.mosfet.vth = vth; m->props.mosfet.kp = kp; m->props.mosfet.ideal = false; }
+/* With its gate on the right the pins are drain (x - 20, y - 20), source (x - 20, y + 20) and gate (x + 20, y). */
+static Component *mos_facing(Circuit *circuit, float x, float y, double vth, double kp, bool gate_right) {
+    Component *m = add_comp(circuit, COMP_NMOS, x, y, gate_right ? 180 : 0);
+    if (!m) return NULL;
+    m->props.mosfet.vth = vth; m->props.mosfet.kp = kp; m->props.mosfet.ideal = false;
+    m->props.mosfet.source_on_top = gate_right;     /* turned round, that puts the drain back on top */
     return m;
+}
+static Component *mos_dev(Circuit *circuit, float x, float y, double vth, double kp) {
+    return mos_facing(circuit, x, y, vth, kp, false);
 }
 
 // 1. MOSFET single-tuned amplifier: the MOSFET counterpart of the BJT one, LC tank drain load
@@ -10742,7 +10046,6 @@ static int place_mos_tuned(Circuit *circuit, float x, float y) {
     Component *gl = add_comp(circuit, COMP_GROUND, x + 360, y + 40, 0);
     int rt = TN(x + 360, y - 60), rb = TN(x + 360, y + 20); TW(cor, rt);
     rl->node_ids[0] = rt; rl->node_ids[1] = rb; gl->node_ids[0] = rb;
-    add_label(circuit, x - 320, y - 260, "MOSFET single-tuned amplifier: the same 100 kHz tank as the BJT version, driven by a common-source stage");
     return 20;
 }
 
@@ -10785,7 +10088,6 @@ static int place_mos_cg(Circuit *circuit, float x, float y) {
     Component *gl = add_comp(circuit, COMP_GROUND, x + 240, y + 40, 0);
     int lt = TN(x + 240, y - 60), lb = TN(x + 240, y + 20); TW(orr, lt);
     rl->node_ids[0] = lt; rl->node_ids[1] = lb; gl->node_ids[0] = lb;
-    add_label(circuit, x - 320, y - 260, "COMMON GATE: the signal drives the SOURCE, the gate is an AC ground, the output leaves the drain IN PHASE");
     return 18;
 }
 
@@ -10832,7 +10134,6 @@ static int place_mos_cascode(Circuit *circuit, float x, float y) {
     Component *gl = add_comp(circuit, COMP_GROUND, x + 240, y - 120, 0);
     int lt = TN(x + 240, y - 220), lb = TN(x + 240, y - 140); TW(orr, lt);
     rl->node_ids[0] = lt; rl->node_ids[1] = lb; gl->node_ids[0] = lb;
-    add_label(circuit, x - 320, y - 400, "CASCODE: a common-source device under a common-gate device. The lower drain barely moves, so Miller feedback nearly vanishes");
     return 22;
 }
 
@@ -10841,22 +10142,20 @@ static int place_mos_diff(Circuit *circuit, float x, float y) {
     Component *vdd = dc_rail(circuit, x - 260, y - 180, 12.0); if (!vdd) return 0;
     int rail = TN(x - 260, y - 180), railA = TN(x + 40, y - 180), railB = TN(x + 240, y - 180);
     TW(rail, railA); TW(railA, railB);
-    int tail = TN(x + 140, y + 60);
+    const float mid = x + 140;
+    int tail = TN(mid, y + 60);
     for (int k = 0; k < 2; k++) {
-        float dx = x + k * 200;
-        Component *m = mos_dev(circuit, dx, y, 1.5, 0.01); if (!m) return 0;
-        int d = TN(dx + 20, y - 20), sN = TN(dx + 20, y + 20), gt = TN(dx - 20, y);
-        Component *rd = add_comp(circuit, COMP_RESISTOR, dx + 40, y - 100, 90);
+        /* The right half is the left one mirrored about the tail, so each input comes in from its own outside. */
+        float side = k ? 1.0f : -1.0f, pin = mid + side * 120, load = mid + side * 100, sx2 = mid + side * 260;
+        Component *m = mos_facing(circuit, mid + side * 140, y, 1.5, 0.01, k == 1); if (!m) return 0;
+        int d = TN(pin, y - 20), sN = TN(pin, y + 20), gt = TN(mid + side * 160, y);
+        Component *rd = add_comp(circuit, COMP_RESISTOR, load, y - 100, 90);
         rd->props.resistor.resistance = 2.2e3;
-        int rt = TN(dx + 40, y - 140), rb = TN(dx + 40, y - 60);
-        TW(rt, TN(dx + 40, y - 180)); TW(d, TN(dx + 40, y - 20)); TW(TN(dx + 40, y - 20), rb);
+        int rt = TN(load, y - 140), rb = TN(load, y - 60);
+        TW(rt, TN(load, y - 180)); TW(d, TN(load, y - 20)); TW(TN(load, y - 20), rb);
         rd->node_ids[0] = rt; rd->node_ids[1] = rb;
         m->node_ids[1] = d; m->node_ids[2] = sN;
-        TW(sN, TN(dx + 20, y + 60)); TW(TN(dx + 20, y + 60), tail);
-        /* Each source sits outside its own half of the pair. Both used to be placed to the left
-           of their transistor, which put the second one between the two devices - directly on
-           the row the sources share to reach the tail, so that wire ran through its body. */
-        float sx2 = (k == 0) ? dx - 120 : dx + 120;
+        TW(sN, TN(pin, y + 60)); TW(TN(pin, y + 60), tail);
         Component *vin = add_comp(circuit, COMP_AC_VOLTAGE, sx2, y + 60, 0);        // +(sx2,y+20)
         vin->props.ac_voltage.amplitude = 0.02; vin->props.ac_voltage.frequency = 1000.0;
         vin->props.ac_voltage.phase = k ? 180.0 : 0.0; vin->props.ac_voltage.offset = 3.0;
@@ -10871,7 +10170,6 @@ static int place_mos_diff(Circuit *circuit, float x, float y) {
     Component *gt2 = add_comp(circuit, COMP_GROUND, x + 140, y + 200, 0);
     int tt = TN(x + 140, y + 100), tb = TN(x + 140, y + 180); TW(tail, tt);
     rt2->node_ids[0] = tt; rt2->node_ids[1] = tb; gt2->node_ids[0] = tb;
-    add_label(circuit, x - 260, y - 260, "MOSFET DIFFERENTIAL PAIR: the tail resistor sets the current, a difference between the gates steers it one way or the other");
     return 20;
 }
 
@@ -10904,7 +10202,6 @@ static int place_mos_mirror(Circuit *circuit, float x, float y) {
     int lt = TN(x + 240, y - 140), lb = TN(x + 240, y - 60);
     TW(lt, TN(x + 240, y - 180)); TW(TN(x + 240, y - 180), railB); TW(d2, TN(x + 240, y - 20)); TW(TN(x + 240, y - 20), lb);
     rl->node_ids[0] = lt; rl->node_ids[1] = lb;
-    add_label(circuit, x - 260, y - 260, "MOSFET CURRENT MIRROR: M1 is diode-connected so Rref sets its current; M2 shares the gate-source voltage and copies it");
     return 14;
 }
 
@@ -10940,8 +10237,6 @@ static int place_cmos_inv(Circuit *circuit, float x, float y) {
     int clt = TN(x + 140, y), clb = TN(x + 140, y + 80), gct = TN(x + 140, y + 120);
     TW(out, clt); TW(clb, gct);
     cl->node_ids[0] = clt; cl->node_ids[1] = clb; gc->node_ids[0] = gct;
-    add_label(circuit, x - 200, y - 260, "CMOS INVERTER: a 0-5 V triangle on the gates. Press Y-T for X-Y and CH1 becomes the x axis: that is the VTC");
-    add_label(circuit, x - 200, y + 200, "Both devices conduct only in the narrow middle band - that is the crossbar current, and why CMOS burns power only while switching.");
     return 14;
 }
 
@@ -11003,7 +10298,6 @@ static int place_cmos_nand(Circuit *circuit, float x, float y) {
     int ct2 = TN(x + 320, y - 80), cb2 = TN(x + 320, y), cg2 = TN(x + 320, y + 20);
     TW(lt, ct2); TW(cb2, cg2);
     cld->node_ids[0] = ct2; cld->node_ids[1] = cb2; gcl->node_ids[0] = cg2;
-    add_label(circuit, x - 260, y - 300, "CMOS NAND: the PMOS pair is in PARALLEL (either input low pulls the output up), the NMOS pair in SERIES (both must be high to pull it down)");
     return 18;
 }
 
@@ -11063,8 +10357,6 @@ static int place_cmos_tgate(Circuit *circuit, float x, float y) {
     int cc2t = TN(x + 220, y + 340), cc2b = TN(x + 220, y + 420), cc2g = TN(x + 220, y + 440);
     TW(l2t, cc2t); TW(cc2b, cc2g);
     cg2->node_ids[0] = cc2t; cg2->node_ids[1] = cc2b; ggc2->node_ids[0] = cc2g;
-    add_label(circuit, x - 300, y - 280, "TRANSMISSION GATE vs a LONE NMOS: both pass the same 0-5 V ramp");
-    add_label(circuit, x - 300, y + 500, "The complementary pair passes the whole rail; the single NMOS stops one threshold below Vdd - that is why CMOS switches come in pairs.");
     return 18;
 }
 #undef TN
@@ -11099,9 +10391,6 @@ static int place_xy_lissajous(Circuit *circuit, float x, float y) {
     Component *vy = xy_channel(circuit, x, y + 260, COMP_AC_VOLTAGE);
     vy->props.ac_voltage.amplitude = 5.0; vy->props.ac_voltage.frequency = 2000.0;
     vy->props.ac_voltage.phase = 90.0;
-    add_label(circuit, x - 40, y - 60, "LISSAJOUS: CH1 is 1 kHz, CH2 is 2 kHz at 90 deg. Press the scope's Y-T button for X-Y.");
-    add_label(circuit, x - 40, y + 460, "The figure counts the ratio: horizontal tangents / vertical tangents = f_y / f_x. 1:1 gives a line, circle or");
-    add_label(circuit, x - 40, y + 490, "ellipse depending on phase; 1:2 a figure of eight; 2:3 the classic pretzel. Edit CH2's frequency and phase and watch.");
     return 10;
 }
 
@@ -11111,10 +10400,6 @@ static int place_xy_plotter(Circuit *circuit, float x, float y) {
     vx->props.arb_source.table = 0; vx->props.arb_source.period = 0.01; vx->props.arb_source.amplitude = 5.0;
     Component *vy = xy_channel(circuit, x, y + 260, COMP_ARB_SOURCE);
     vy->props.arb_source.table = 1; vy->props.arb_source.period = 0.01; vy->props.arb_source.amplitude = 5.0;
-    add_label(circuit, x - 40, y - 60, "X-Y PLOTTER: two arbitrary-waveform sources replay a table of coordinates. Press Y-T for X-Y mode.");
-    add_label(circuit, x - 40, y + 460, "Load your own shape with  circuit-playground.exe --xy points.txt  - a text file of 'x y' pairs, one per line");
-    add_label(circuit, x - 40, y + 490, "(commas or semicolons work too, # comments are ignored). Both axes are normalised to -1..1 and scaled by the");
-    add_label(circuit, x - 40, y + 520, "source amplitude, so any units plot sensibly. Without a file both sources hold the built-in demo outline.");
     return 10;
 }
 #undef TN
@@ -11217,9 +10502,6 @@ static int place_hw_buck(Circuit *circuit, float x, float y) {
     l->node_ids[0] = ll; l->node_ids[1] = lr;
     int out = TN(x + 440, y); TW(lr, out);
     out_stage(circuit, x + 440, y, out, 47e-6, 6.0, 6.0);
-    add_label(circuit, x - 40, y - 80, "BUCK CONVERTER. At 50% duty, 12 V in gives 6 V ideally. Expect about 5.44 V across the 6 ohm load.");
-    add_label(circuit, x - 40, y + 220, "Ideal peak-to-peak ripple at 100 kHz is 1.36 A in the inductor and 36 mV at the output.");
-    add_label(circuit, x - 40, y + 250, "Try lowering the inductance from 22 uH to 10 uH. Watch for the current to reach zero between pulses.");
     power_parts(circuit, from);
     return 16;
 }
@@ -11269,15 +10551,9 @@ static int place_hw_ccm_dcm(Circuit *circuit, float x, float y) {
         Component *load = out_stage(circuit, x + 440, yy, out, 47e-6, rload, v0);
 
         probe_named(circuit, load, 0, half ? "DCM" : "CCM");
-        add_label(circuit, x + 560, yy - 10, half ? "30 ohm load: DISCONTINUOUS, 8.4 V"
-                                                  : "6 ohm load: continuous, 5.4 V");
+        add_label(circuit, x + 560, yy - 10, half ? "30 ohm load: 8.4 V"
+                                                  : "6 ohm load: 5.4 V");
     }
-    add_label(circuit, x - 40, y - 90, "CCM vs DCM: the same 12 V buck twice - 100 kHz, 50 % duty, 22 uH - differing only in the load it drives");
-    add_label(circuit, x - 40, y + 700, "Vout = D x Vin = 6 V is a CONTINUOUS-conduction result. The top half obeys it (5.44 V). The bottom half sits at 8.37 V.");
-    add_label(circuit, x - 40, y + 730, "Below about 680 mA of output (roughly 9 ohm here) the inductor current reaches zero before the cycle ends. The diode");
-    add_label(circuit, x - 40, y + 760, "stops conducting, and for the rest of the period neither device carries anything - a third interval that CCM does not have.");
-    add_label(circuit, x - 40, y + 790, "Nothing holds the output down through it, so it drifts up toward Vin: 30 ohm gives 8.4 V, 120 ohm 10.6 V, 2 k almost 12 V.");
-    add_label(circuit, x - 40, y + 820, "ALSO SEE: Buck Converter for one converter on its own, and Discrete Buck, Node by Node for the same thing built from real parts.");
     power_parts(circuit, from);
     return 32;
 }
@@ -11302,9 +10578,6 @@ static int place_hw_boost(Circuit *circuit, float x, float y) {
     d->node_ids[0] = da; d->node_ids[1] = dk;
     int out = TN(x + 420, y); TW(dk, out);
     out_stage(circuit, x + 420, y, out, 47e-6, 20.0, 10.0);
-    add_label(circuit, x - 40, y - 80, "BOOST CONVERTER: Vout = Vin / (1 - D) = 5 / 0.5 = 10 V. The switch charges L from the input, then L dumps into the output through the diode");
-    add_label(circuit, x - 40, y + 320, "The output can only ever be ABOVE the input, and the input current is continuous while the output current is not -");
-    add_label(circuit, x - 40, y + 350, "which is why a boost needs far more output capacitance than a buck. TRY: duty 0.5 -> 0.75 gives 20 V.");
     power_parts(circuit, from);
     return 16;
 }
@@ -11325,13 +10598,11 @@ static int place_hw_buckboost(Circuit *circuit, float x, float y) {
     TW(node_sw, lt); TW(lb, TN(x + 240, y + 140)); gl->node_ids[0] = TN(x + 240, y + 140);
     l->node_ids[0] = lt; l->node_ids[1] = lb;
     Component *d = add_comp(circuit, COMP_DIODE, x + 340, y, 180);         // rotated: K(300,y) A(380,y)
+    d->props.diode.watts = 2.5;                                            /* half a watt goes into it: a 1 A diode, not a small glass one */
     int dk = TN(x + 300, y), da = TN(x + 380, y); TW(node_sw, dk);
     d->node_ids[0] = da; d->node_ids[1] = dk;
     int out = TN(x + 440, y); TW(da, out);
     out_stage(circuit, x + 440, y, out, 47e-6, 20.0, -12.0);
-    add_label(circuit, x - 40, y - 80, "BUCK-BOOST: Vout = -D/(1-D) x Vin = -12 V at D = 0.5. The output is INVERTED, and can be above or below the input");
-    add_label(circuit, x - 40, y + 220, "The inductor is the only energy path: it charges from the input, then discharges into the output with the opposite");
-    add_label(circuit, x - 40, y + 250, "polarity. Neither the input nor the output current is continuous. TRY: D 0.5 -> 0.67 gives -24 V.");
     power_parts(circuit, from);
     return 16;
 }
@@ -11366,6 +10637,7 @@ static int place_hw_cuk(Circuit *circuit, float x, float y) {
     resr->node_ids[0] = esl; resr->node_ids[1] = esr2;
     int node_b = TN(x + 500, y); TW(esr2, node_b);
     Component *d = add_comp(circuit, COMP_DIODE, x + 500, y + 80, 90);     // rot 90: A(500,40) K(500,120)
+    d->props.diode.watts = 2.5;                                            /* half a watt goes into it: a 1 A diode, not a small glass one */
     int da2 = TN(x + 500, y + 40), dk2 = TN(x + 500, y + 120);
     Component *gd = add_comp(circuit, COMP_GROUND, x + 500, y + 160, 0);
     TW(node_b, da2); TW(dk2, TN(x + 500, y + 140)); gd->node_ids[0] = TN(x + 500, y + 140);
@@ -11376,9 +10648,6 @@ static int place_hw_cuk(Circuit *circuit, float x, float y) {
     l2->node_ids[0] = l2l; l2->node_ids[1] = l2r;
     int out = TN(x + 700, y); TW(l2r, out);
     out_stage(circuit, x + 700, y, out, 100e-6, 20.0, -12.0);   /* 2 ms of output filter: the converter settles inside the visible window */
-    add_label(circuit, x - 40, y - 80, "CUK CONVERTER: energy moves through the 47 uF transfer capacitor instead of an inductor, so BOTH the input and");
-    add_label(circuit, x - 40, y - 50, "output currents are continuous - the quietest of the basic topologies. Vout = -D/(1-D) x Vin = -12 V at D = 0.5.");
-    add_label(circuit, x - 40, y + 300, "The 0.5 ohm with C1 is its ESR; with no real loss the C1-L2 loop rings away at start-up. TRY: C1 -> 1 uF.");
     power_parts(circuit, from);
     return 22;
 }
@@ -11409,10 +10678,6 @@ static int place_hw_interleaved(Circuit *circuit, float x, float y) {
         TW(lr, TN(x + 440, py)); TW(TN(x + 440, py), TN(x + 440, y)); TW(TN(x + 440, y), out);
     }
     out_stage(circuit, x + 520, y, out, 47e-6, 3.0, 6.0);
-    add_label(circuit, x - 40, y - 200, "TWO-PHASE INTERLEAVED BUCK: two 100 kHz buck stages 180 degrees out of phase into one output");
-    add_label(circuit, x - 40, y + 460, "Each phase carries half the current, and their ripples partly cancel, so the output ripple is far smaller than one");
-    add_label(circuit, x - 40, y + 490, "phase alone would give at 200 kHz effective. Coupling the two inductors (a CLVR) cancels more still and shrinks them.");
-    add_label(circuit, x - 40, y + 520, "TRY: set phase B's pulse delay to 0 so both switch together - the ripple doubles.");
     power_parts(circuit, from);
     return 26;
 }
@@ -11449,19 +10714,15 @@ static int place_hw_pdn(Circuit *circuit, float x, float y) {
     int dt = TN(x + 560, y + 40), db = TN(x + 560, y + 120), dg = TN(x + 560, y + 140);
     int dtap = TN(x + 560, y); TW(rail, dtap); TW(dtap, dt); TW(db, dg);
     rdc->node_ids[0] = dt; rdc->node_ids[1] = db; gdc->node_ids[0] = dg;
-    Component *sw = fault_switch(circuit, x + 660, y, 20e-6, 20e-6, 80e-6);  // IN(620,y) OUT(700,y)
-    TW(rail, TN(x + 620, y)); sw->node_ids[0] = TN(x + 620, y);
-    Component *rstep = add_comp(circuit, COMP_RESISTOR, x + 740, y + 80, 90);
+    Component *sw = fault_switch(circuit, x + 720, y, 20e-6, 20e-6, 80e-6);  // IN(680,y) OUT(760,y)
+    TW(rail, TN(x + 680, y)); sw->node_ids[0] = TN(x + 680, y);
+    Component *rstep = add_comp(circuit, COMP_RESISTOR, x + 820, y + 80, 90);
     rstep->props.resistor.resistance = 2.0;
-    Component *gst = add_comp(circuit, COMP_GROUND, x + 740, y + 160, 0);
-    int st = TN(x + 740, y + 40), sb = TN(x + 740, y + 120), sg = TN(x + 740, y + 140);
-    TW(TN(x + 700, y), TN(x + 740, y)); TW(TN(x + 740, y), st); TW(sb, sg);
-    sw->node_ids[1] = TN(x + 700, y);
+    Component *gst = add_comp(circuit, COMP_GROUND, x + 820, y + 160, 0);
+    int st = TN(x + 820, y + 40), sb = TN(x + 820, y + 120), sg = TN(x + 820, y + 140);
+    TW(TN(x + 760, y), TN(x + 820, y)); TW(TN(x + 820, y), st); TW(sb, sg);
+    sw->node_ids[1] = TN(x + 760, y);
     rstep->node_ids[0] = st; rstep->node_ids[1] = sb; gst->node_ids[0] = sg;
-    add_label(circuit, x - 40, y - 80, "POWER DELIVERY NETWORK: a 1.8 V rail through 20 mOhm and 2 nH of plane into 100 uF bulk (20 mOhm ESR)");
-    add_label(circuit, x - 40, y - 50, "and 1 uF of ceramic (5 mOhm) at the die. A 0.9 A load step every 80 us shows what the rail actually does.");
-    add_label(circuit, x - 40, y + 320, "The first nanoseconds are the ceramic's job (the plane inductance blocks everything else), then the bulk takes over,");
-    add_label(circuit, x - 40, y + 350, "and finally the regulator. TRY: delete the ceramic and the step edge gets a sharp spike; raise the plane L to 20 nH.");
     return 22;
 }
 
@@ -11494,19 +10755,16 @@ static int place_hw_caps(Circuit *circuit, float x, float y) {
         TW(TN(x + 440, py), TN(x + 480, py)); TW(TN(x + 480, py), st); TW(sb, sg);
         sw->node_ids[1] = TN(x + 440, py);
         rs->node_ids[0] = st; rs->node_ids[1] = sb; gs->node_ids[0] = sg;
-        add_label(circuit, x - 40, py - 50, k ? "OUTPUT capacitance: the 100 uF sits at the load, after the 1 uH lead"
-                                              : "INPUT capacitance: the same 100 uF sits at the source, before the lead");
+        add_label(circuit, x - 40, py - 50, k ? "capacitor at the load"
+                                              : "capacitor at the source");
     }
-    add_label(circuit, x - 40, y - 110, "INPUT vs OUTPUT CAPACITANCE: identical rails, identical 1 A load step, the only difference is which side of the");
-    add_label(circuit, x - 40, y + 520, "lead inductance the 100 uF sits on. At the source it can do nothing about the step - the 1 uH is between it and the");
-    add_label(circuit, x - 40, y + 550, "load. At the load it holds the rail up. This is why decoupling goes AT the part, and why input caps are for the source.");
     return 26;
 }
 
 // 8. Impedance matching: a source into three loads, one of them matched
 static int place_hw_match(Circuit *circuit, float x, float y) {
     static const double rl[3] = { 5.0, 50.0, 500.0 };
-    static const char *nm[3] = { "R_L = 5 ohm (too low)", "R_L = 50 ohm (matched)", "R_L = 500 ohm (too high)" };
+    static const char *nm[3] = { "5 ohm: too low", "50 ohm: matched", "500 ohm: too high" };
     for (int k = 0; k < 3; k++) {
         float py = y + k * 220;
         Component *v = add_comp(circuit, COMP_AC_VOLTAGE, x, py + 60, 0);   // +(x,py+20)
@@ -11528,10 +10786,6 @@ static int place_hw_match(Circuit *circuit, float x, float y) {
         r->node_ids[0] = rt; r->node_ids[1] = rb; g2->node_ids[0] = gt;
         add_label(circuit, x + 300, py + 20, nm[k]);
     }
-    add_label(circuit, x - 40, y - 60, "IMPEDANCE MATCHING: the same 2 Vpk source behind 50 ohm feeding 5, 50 and 500 ohm");
-    add_label(circuit, x - 40, y + 680, "Power in the load is V^2/R after the divider: 0.033 W, 0.020 W, 0.0033 W - the MATCHED load takes the most power");
-    add_label(circuit, x - 40, y + 710, "even though it does not have the highest voltage across it. Maximum power transfer is R_L = R_S, not R_L as large as");
-    add_label(circuit, x - 40, y + 740, "possible (that maximises voltage) nor as small as possible (that maximises current).");
     return 22;
 }
 
@@ -11570,11 +10824,6 @@ static int place_hw_reflect(Circuit *circuit, float x, float y) {
     int tt = TN(x + 660, y + 40), tb = TN(x + 660, y + 120), tg = TN(x + 660, y + 140);
     TW(swr, TN(x + 660, y + 20)); TW(TN(x + 660, y + 20), tt); TW(tb, tg);
     rt->node_ids[0] = tt; rt->node_ids[1] = tb; gt2->node_ids[0] = tg;
-    add_label(circuit, x - 40, y - 60, "SIGNAL REFLECTIONS: a 50 ohm line with 400 ns of real propagation delay, driven through 50 ohm");
-    add_label(circuit, x - 40, y + 240, "With the termination switch OPEN the far end is unterminated: the edge reflects back with the same sign, and the");
-    add_label(circuit, x - 40, y + 270, "source end shows the classic staircase. CLOSE the switch for a matched 50 ohm end and the reflection disappears.");
-    add_label(circuit, x - 40, y + 300, "PROBE: the driver end and the far end. TRY: make the termination 10 ohm for a negative (inverted)");
-    add_label(circuit, x - 40, y + 330, "reflection, or edit the line: Z0 and the delay are both properties of the part, not of the drawing.");
     return 7;
 }
 
@@ -11621,12 +10870,8 @@ static int place_hw_loop(Circuit *circuit, float x, float y) {
             TW(cfl, fl); TW(cfr, fr);
             cf->node_ids[0] = cfl; cf->node_ids[1] = cfr;
         }
-        add_label(circuit, x + 560, py + 20, k ? "compensated: 100 pF across Rf" : "uncompensated: rings on every edge");
+        add_label(circuit, x + 560, py + 20, k ? "100 pF across Rf: settles" : "no capacitor: rings");
     }
-    add_label(circuit, x - 40, y - 240, "LOOP STABILITY AND PHASE MARGIN: two identical x10 inverting stages driving 1 nF, one with a feedback capacitor");
-    add_label(circuit, x - 40, y + 560, "The load capacitance and the amplifier's own pole put two poles inside the loop, so the phase reaches -180 deg near");
-    add_label(circuit, x - 40, y + 590, "the crossover and the step response rings. 100 pF across the feedback resistor adds a zero, pulls the phase back and");
-    add_label(circuit, x - 40, y + 620, "the ringing disappears - at the cost of bandwidth. Use the Bode button on each to compare the two loops directly.");
     return 30;
 }
 
@@ -11639,9 +10884,9 @@ static int place_hw_loop(Circuit *circuit, float x, float y) {
 static int place_id_source(Circuit *circuit, float x, float y) {
     static const double rl[3] = { 1000.0, 1000.0, 100.0 };
     static const int idl[3] = { 1, 0, 0 };
-    static const char *nm[3] = { "IDEAL 5 V, 1k load -> 5.000 V",
-                                 "REAL 5 V (r = 200 ohm), 1k load -> 4.167 V",
-                                 "REAL 5 V (r = 200 ohm), 100 ohm load -> 1.667 V" };
+    static const char *nm[3] = { "ideal source, 1k load: 5.00 V",
+                                 "r = 200 ohm, 1k load: 4.17 V",
+                                 "r = 200 ohm, 100 ohm load: 1.67 V" };
     for (int k = 0; k < 3; k++) {
         float py = y + k * 220;
         Component *v = add_comp(circuit, COMP_DC_VOLTAGE, x, py + 60, 0);       // +(x,py+20) -(x,py+100)
@@ -11661,18 +10906,14 @@ static int place_id_source(Circuit *circuit, float x, float y) {
         r->node_ids[0] = rt; r->node_ids[1] = rb; g2->node_ids[0] = gt;
         add_label(circuit, x + 300, py + 20, nm[k]);
     }
-    add_label(circuit, x - 40, y - 60, "IDEAL vs REAL SOURCE: one 5 V supply three times - ideal, then twice behind its 200 ohm internal resistance");
-    add_label(circuit, x - 40, y + 660, "A real supply, battery or signal generator is a voltage BEHIND a resistance, so the LOAD decides the terminal");
-    add_label(circuit, x - 40, y + 690, "voltage: 5 x 1000/1200 = 4.167 V into 1k, but only 5 x 100/300 = 1.667 V into 100 ohm. Tick Ideal on the second");
-    add_label(circuit, x - 40, y + 720, "source, or set its r_series to 0, and it climbs back to a flat 5.000 V whatever you hang on it.");
     return 12;
 }
 
 // 2. The 0.7 V brick wall against the Shockley knee
 static int place_id_diode(Circuit *circuit, float x, float y) {
     static const int idl[2] = { 1, 0 };
-    static const char *nm[2] = { "IDEAL diode: dead below 0.7 V, then a hard 0.7 V drop -> peak 0.30 V",
-                                 "REAL diode (Shockley): soft knee near 0.52 V -> peak ~0.48 V" };
+    static const char *nm[2] = { "ideal diode: 0.30 V peak",
+                                 "real diode: 0.48 V peak" };
     for (int k = 0; k < 2; k++) {
         float py = y + k * 220;
         Component *v = add_comp(circuit, COMP_AC_VOLTAGE, x, py + 60, 0);
@@ -11694,19 +10935,15 @@ static int place_id_diode(Circuit *circuit, float x, float y) {
         r->node_ids[0] = rt; r->node_ids[1] = rb; g2->node_ids[0] = gt;
         add_label(circuit, x + 300, py + 20, nm[k]);
     }
-    add_label(circuit, x - 40, y - 60, "IDEAL vs REAL DIODE: the same 1 Vpk half-wave rectifier, one with the switch-plus-battery model, one with Shockley");
-    add_label(circuit, x - 40, y + 440, "The ideal model is a switch behind a 0.7 V battery, so a 1 V peak leaves 0.30 V. The real junction passes hundreds");
-    add_label(circuit, x - 40, y + 470, "of microamps well below 0.7 V, turns on around 0.52 V and leaves ~0.48 V - 60 % more. Use the ideal model for a");
-    add_label(circuit, x - 40, y + 500, "mental estimate; it is wrong exactly where log amps, temperature sensors and small-signal detectors live.");
     return 10;
 }
 
 // 3. ESR: the resistance that turns ripple into a square
 static int place_id_cap(Circuit *circuit, float x, float y) {
     static const double esr[3] = { 0.0, 0.5, 2.0 };
-    static const char *nm[3] = { "IDEAL 5 uF: pure triangle, 250 mVpp",
-                                 "REAL 5 uF, ESR = 0.5 ohm: a +/-25 mV square rides on the triangle",
-                                 "REAL 5 uF, ESR = 2 ohm: +/-100 mV - now the ESR dominates the ripple" };
+    static const char *nm[3] = { "ideal: a clean triangle",
+                                 "ESR 0.5 ohm: small steps",
+                                 "ESR 2 ohm: mostly steps" };
     for (int k = 0; k < 3; k++) {
         float py = y + k * 220;
         Component *v = add_comp(circuit, COMP_SQUARE_WAVE, x, py + 60, 0);
@@ -11733,18 +10970,14 @@ static int place_id_cap(Circuit *circuit, float x, float y) {
         cc->node_ids[0] = rt; cc->node_ids[1] = rb; g2->node_ids[0] = gt;
         add_label(circuit, x + 300, py + 20, nm[k]);
     }
-    add_label(circuit, x - 40, y - 60, "IDEAL vs REAL CAPACITOR: a +/-5 V 20 kHz square through 100 ohm charges 5 uF - so the current is a +/-50 mA square");
-    add_label(circuit, x - 40, y + 660, "An ideal capacitor integrates that square into a triangle: dV = I(T/2)/C = 250 mVpp. A real one is C in SERIES with");
-    add_label(circuit, x - 40, y + 690, "its ESR, and the resistance copies the current square straight onto the output. That is why a supply's ripple barely");
-    add_label(circuit, x - 40, y + 720, "improves when you add capacitance but collapses when you pick a low-ESR part. ESL does the same to the fast edges.");
     return 15;
 }
 
 // 4. DCR: the winding resistance that stops an L-C loop ringing for ever
 static int place_id_ind(Circuit *circuit, float x, float y) {
     static const int idl[2] = { 1, 0 };
-    static const char *nm[2] = { "IDEAL inductor: only the 10 ohm damps it, zeta = 0.05, peak 9.3 V",
-                                 "REAL inductor, DCR = 50 ohm: zeta = 0.30, peak 6.9 V, ring gone in 3 cycles" };
+    static const char *nm[2] = { "ideal inductor: 9.3 V peak",
+                                 "DCR 50 ohm: 6.9 V peak" };
     for (int k = 0; k < 2; k++) {
         float py = y + k * 260;
         Component *v = add_comp(circuit, COMP_PULSE_SOURCE, x, py + 60, 0);
@@ -11773,11 +11006,6 @@ static int place_id_ind(Circuit *circuit, float x, float y) {
         cc->node_ids[0] = rt; cc->node_ids[1] = rb; g2->node_ids[0] = gt;
         add_label(circuit, x + 460, py + 20, nm[k]);
     }
-    add_label(circuit, x - 40, y - 60, "IDEAL vs REAL INDUCTOR: a 5 V step into 10 ohm + 10 mH + 1 uF, so f0 = 1/(2 pi sqrt(LC)) = 1592 Hz");
-    add_label(circuit, x - 40, y + 480, "Damping is zeta = (R/2) sqrt(C/L). With an ideal inductor only the 10 ohm resistor counts: zeta = 0.05 and the");
-    add_label(circuit, x - 40, y + 510, "capacitor overshoots to 1.85 x 5 V = 9.3 V, ringing for many cycles. Give the winding its real 50 ohm DCR and");
-    add_label(circuit, x - 40, y + 540, "zeta = 0.30: the peak falls to 6.9 V and the ring is gone in three. A lossless inductor is how a switching");
-    add_label(circuit, x - 40, y + 570, "converter runs away in a simulator - the L-C loop it lives in has nothing to dissipate the energy.");
     return 12;
 }
 
@@ -11785,9 +11013,9 @@ static int place_id_ind(Circuit *circuit, float x, float y) {
 static int place_id_opamp(Circuit *circuit, float x, float y) {
     static const int idl[3] = { 1, 0, 0 };
     static const double amp[3] = { 0.05, 0.05, 0.5 };
-    static const char *nm[3] = { "IDEAL: 50 mV in, 500 mV out, at any frequency you like",
-                                 "REAL (GBW 1 MHz): at Acl = 10 the bandwidth is 100 kHz, so 354 mV - 3 dB down",
-                                 "REAL, 500 mV in: 5 V at 100 kHz needs 3.1 V/us, the part slews at 0.5 - a TRIANGLE" };
+    static const char *nm[3] = { "ideal: 500 mV out",
+                                 "real, small signal: 354 mV out",
+                                 "real, large signal: a triangle" };
     for (int k = 0; k < 3; k++) {
         float py = y + k * 300;
         Component *v = add_comp(circuit, COMP_AC_VOLTAGE, x, py + 100, 0);      // +(x,py+60) -(x,py+140)
@@ -11828,19 +11056,14 @@ static int place_id_opamp(Circuit *circuit, float x, float y) {
         rl->node_ids[0] = lt; rl->node_ids[1] = lb; gl->node_ids[0] = glt;
         add_label(circuit, x + 470, py + 40, nm[k]);
     }
-    add_label(circuit, x - 140, y - 100, "IDEAL vs REAL OP-AMP: three non-inverting stages, gain 1 + 9k/1k = 10, all driven at 100 kHz");
-    add_label(circuit, x - 140, y + 800, "An ideal op-amp has infinite gain and infinite bandwidth, so 50 mV in is 500 mV out however fast you drive it. A real");
-    add_label(circuit, x - 140, y + 840, "part has a gain-bandwidth PRODUCT: 1 MHz at a closed-loop gain of 10 leaves 100 kHz of bandwidth, so at exactly");
-    add_label(circuit, x - 140, y + 880, "100 kHz the output is 3 dB down. Row 3 asks the same part for 5 V at 100 kHz, which needs 2 pi f V = 3.1 V/us; it");
-    add_label(circuit, x - 140, y + 920, "can only manage 0.5, so the sine leaves as a triangle. Bandwidth is small-signal, slew rate is large-signal.");
     return 24;
 }
 
 // 6. The Early effect moves the operating point
 static int place_id_bjt(Circuit *circuit, float x, float y) {
     static const int idl[2] = { 1, 0 };
-    static const char *nm[2] = { "IDEAL BJT (no Early effect): I_C = beta I_B = 1.00 mA, V_C = 7.30 V",
-                                 "REAL BJT (V_AF = 80 V): I_C climbs with V_CE, so the collector settles lower" };
+    static const char *nm[2] = { "ideal: collector at 7.30 V",
+                                 "real: collector sits lower" };
     for (int k = 0; k < 2; k++) {
         float py = y + k * 320;
         Component *vcc = add_comp(circuit, COMP_DC_VOLTAGE, x, py + 60, 0);     // +(x,py+20)
@@ -11874,11 +11097,6 @@ static int place_id_bjt(Circuit *circuit, float x, float y) {
         q->node_ids[0] = base; q->node_ids[1] = coll; q->node_ids[2] = emit;
         add_label(circuit, x + 420, py + 140, nm[k]);
     }
-    add_label(circuit, x - 40, y - 60, "IDEAL vs REAL BJT: the same fixed-bias stage twice. 1.13 M sets I_B = (12 - 0.7)/1.13M = 10 uA, beta = 100");
-    add_label(circuit, x - 40, y + 620, "The textbook answer is I_C = beta I_B = 1 mA and V_C = 12 - 1 mA x 4.7k = 7.30 V, and that is what the ideal");
-    add_label(circuit, x - 40, y + 650, "model gives. A real transistor's collector current also rises with V_CE - the Early effect, the (1 + V_CE/V_AF)");
-    add_label(circuit, x - 40, y + 680, "term - so with V_AF = 80 V it draws ~9 % more and the collector sits lower. The same slope is the stage's output");
-    add_label(circuit, x - 40, y + 710, "resistance r_o = V_AF/I_C, so it decides the gain of every current-source-loaded amplifier you will build.");
     return 12;
 }
 
@@ -11886,8 +11104,8 @@ static int place_id_bjt(Circuit *circuit, float x, float y) {
 static int place_id_mosfet(Circuit *circuit, float x, float y) {
     static const int idl[2] = { 1, 0 };
     static const double lam[2] = { 0.0, 0.05 };
-    static const char *nm[2] = { "IDEAL (lambda = 0): I_D = K V_ov^2 / 2 = 2.25 mA, V_D = 7.05 V",
-                                 "REAL (lambda = 0.05 /V): the (1 + lambda V_DS) term pulls V_D down to 5.65 V" };
+    static const char *nm[2] = { "ideal: drain at 7.05 V",
+                                 "real: drain at 5.65 V" };
     for (int k = 0; k < 2; k++) {
         float py = y + k * 340;
         Component *vdd = add_comp(circuit, COMP_DC_VOLTAGE, x, py + 60, 0);
@@ -11928,11 +11146,6 @@ static int place_id_mosfet(Circuit *circuit, float x, float y) {
         m->node_ids[0] = gate; m->node_ids[1] = drain; m->node_ids[2] = src;
         add_label(circuit, x + 420, py + 140, nm[k]);
     }
-    add_label(circuit, x - 40, y - 60, "IDEAL vs REAL MOSFET: common source, 900k/300k biases the gate at 3.0 V, V_th = 1.5 V, K = u_Cox(W/L) = 2 mA/V^2");
-    add_label(circuit, x - 40, y + 660, "The square law gives I_D = K V_ov^2/2 = 2.25 mA and V_D = 12 - 2.2k x I_D = 7.05 V, which is exactly what the");
-    add_label(circuit, x - 40, y + 690, "lambda = 0 device does. Switch lambda to 0.05 /V and the drain current picks up a (1 + lambda V_DS) factor: the");
-    add_label(circuit, x - 40, y + 720, "operating point moves to 5.65 V, a 1.4 V shift. lambda is also what gives the device a finite output resistance");
-    add_label(circuit, x - 40, y + 750, "r_o = 1/(lambda I_D); without it the saturation curves are flat and a current mirror would be perfect.");
     return 16;
 }
 
@@ -11985,17 +11198,12 @@ static int place_id_opamp_err(Circuit *circuit, float x, float y) {
             int swt = TN(x + 40, py + 100), swb = TN(x + 40, py + 180);
             TW(ptop, swt); TW(swb, mid);
             sw->node_ids[0] = swt; sw->node_ids[1] = swb;
-            add_label(circuit, x + 360, py + 100, "CLOSE to short the 99k: R_s = 1k matches R1||Rf = 990 ohm");
+            add_label(circuit, x + 360, py + 100, "close: Rs = 1k");
         }
         add_label(circuit, x + 360, py + 40,
-                  real ? "REAL: V_os = 1 mV, I_B = 100 nA -> -0.89 V out of a grounded input"
-                       : "IDEAL: no offset, no bias current -> 0.000 V");
+                  real ? "real: -0.89 V"
+                       : "ideal: 0 V");
     }
-    add_label(circuit, x - 180, y - 100, "OP-AMP ERROR SOURCES: two x100 non-inverting stages with the input grounded through a source resistance");
-    add_label(circuit, x - 180, y + 700, "Everything at the output is error. V_out = 100 (V_os - I_B (R_s - R1||Rf)): the offset contributes 100 mV and the");
-    add_label(circuit, x - 180, y + 730, "bias current 990 mV, in opposite directions, so the real stage sits at -0.89 V with nothing at its input. Close the");
-    add_label(circuit, x - 180, y + 760, "switch and R_s becomes 1k - almost exactly the 990 ohm the inverting input sees - so the two bias-current drops");
-    add_label(circuit, x - 180, y + 790, "cancel and only the offset is left. Matching the DC resistance at both inputs is a free 10x accuracy improvement.");
     return 15;
 }
 
@@ -12004,9 +11212,9 @@ static int place_id_opamp_err(Circuit *circuit, float x, float y) {
 static int place_parts_mosfet(Circuit *circuit, float x, float y) {
     static const char *parts[3] = { "2N7000", "2N7002", "IRF540N" };
     static const char *nm[3] = {
-        "2N7000: R_DS(on) 1.2 ohm at V_GS = 10 V -> 143 mV across the switch",
-        "2N7002: R_DS(on) 2 ohm -> 233 mV, and it is the same silicon in a smaller package",
-        "IRF540N: R_DS(on) 44 mohm -> 5 mV; a power part earns its size in the drop"
+        "2N7000: 143 mV",
+        "2N7002: 233 mV",
+        "IRF540N: 5 mV"
     };
     for (int k = 0; k < 3; k++) {
         float py = y + k * 360;
@@ -12015,24 +11223,24 @@ static int place_parts_mosfet(Circuit *circuit, float x, float y) {
         vdd->props.dc_voltage.voltage = 12.0;
         Component *g0 = add_comp(circuit, COMP_GROUND, x, py + 140, 0);
         connect_terminals(circuit, vdd, 1, g0, 0);
-        int rail = TN(x, py + 20), rt = TN(x + 240, py + 20);
+        int rail = TN(x, py + 20), rt = TN(x + 200, py + 20);
         vdd->node_ids[0] = rail; TW(rail, rt);
 
-        Component *rl = add_comp(circuit, COMP_RESISTOR, x + 240, py + 60, 90);   // (240,py+20)-(240,py+100)
+        Component *rl = add_comp(circuit, COMP_RESISTOR, x + 200, py + 60, 90);   // (200,py+20)-(200,py+100)
         rl->props.resistor.resistance = 100.0;
         rl->props.resistor.power_rating = 5.0;                                    /* 1.4 W in this circuit */
-        int rb = TN(x + 240, py + 100), rdrop = TN(x + 240, py + 140);
+        int rb = TN(x + 200, py + 100), rdrop = TN(x + 200, py + 140);
         rl->node_ids[0] = rt; rl->node_ids[1] = rb;
         TW(rb, rdrop);
 
-        Component *m = add_comp(circuit, COMP_NMOS, x + 320, py + 160, 0);   // G(300,py+160) D(340,py+140) S(340,py+180)
+        Component *m = add_comp(circuit, COMP_NMOS, x + 280, py + 160, 0);   // G(260,py+160) D(300,py+140) S(300,py+180)
         component_apply_part(m, parts[k]);                                   /* the data sheet model, by name */
-        int drain = TN(x + 340, py + 140), gate = TN(x + 300, py + 160), src = TN(x + 340, py + 180);
+        int drain = TN(x + 300, py + 140), gate = TN(x + 260, py + 160), src = TN(x + 300, py + 180);
         TW(rdrop, drain);
         m->node_ids[0] = gate; m->node_ids[1] = drain; m->node_ids[2] = src;
-        int sb = TN(x + 340, py + 220);
+        int sb = TN(x + 300, py + 220);
         TW(src, sb);
-        Component *gm = add_comp(circuit, COMP_GROUND, x + 340, py + 240, 0);
+        Component *gm = add_comp(circuit, COMP_GROUND, x + 300, py + 240, 0);
         gm->node_ids[0] = sb;
 
         /* gate held at the data sheet's 10 V test condition */
@@ -12046,27 +11254,22 @@ static int place_parts_mosfet(Circuit *circuit, float x, float y) {
 
         if (k == 0) {
             /* a second load the switch can bring in: twice the current through the same device */
-            Component *r2 = add_comp(circuit, COMP_RESISTOR, x + 460, py + 60, 90);  // (460,py+20)-(460,py+100)
+            Component *r2 = add_comp(circuit, COMP_RESISTOR, x + 400, py + 60, 90);  // (400,py+20)-(400,py+100)
             r2->props.resistor.resistance = 100.0;
             r2->props.resistor.power_rating = 5.0;
-            Component *sw = add_comp(circuit, COMP_SPST_SWITCH, x + 460, py + 160, 90); // (460,py+120)-(460,py+200)
+            Component *sw = add_comp(circuit, COMP_SPST_SWITCH, x + 400, py + 160, 90); // (400,py+120)-(400,py+200)
             sw->props.switch_spst.closed = false;
-            int r2t = TN(x + 460, py + 20), r2b = TN(x + 460, py + 100);
-            int swt = TN(x + 460, py + 120), swb = TN(x + 460, py + 200), sj = TN(x + 460, py + 220);
+            int r2t = TN(x + 400, py + 20), r2b = TN(x + 400, py + 100);
+            int swt = TN(x + 400, py + 120), swb = TN(x + 400, py + 200), sj = TN(x + 400, py + 220);
             TW(rt, r2t); TW(r2b, swt); TW(swb, sj);
-            int dj = TN(x + 400, py + 220), dd = TN(x + 400, py + 140);
+            int dj = TN(x + 350, py + 220), dd = TN(x + 350, py + 140);
             TW(sj, dj); TW(dj, dd); TW(dd, drain);
             r2->node_ids[0] = r2t; r2->node_ids[1] = r2b;
             sw->node_ids[0] = swt; sw->node_ids[1] = swb;
-            add_label(circuit, x + 570, py + 160, "CLOSE: a second 100 ohm load, so twice the current");
+            add_label(circuit, x + 220, py - 2, "close: twice the current");
         }
-        add_label(circuit, x + 520, py + 60, nm[k]);
+        add_label(circuit, x + 30, py - 2, nm[k]);
     }
-    add_label(circuit, x - 40, y - 60, "NAMED PARTS: the same low-side switch with three real MOSFETs, each at the 10 V gate drive its data sheet specifies");
-    add_label(circuit, x - 40, y + 1080, "F2 shows each part number on the canvas, and the properties panel's Part row swaps a device for another in the");
-    add_label(circuit, x - 40, y + 1110, "library - the parameters come from the data sheet, and template_smoke --part-test rebuilds each one's test");
-    add_label(circuit, x - 40, y + 1140, "condition to check it. The drop across a closed switch is I x R_DS(on): the 2N7000 loses 143 mV and dissipates");
-    add_label(circuit, x - 40, y + 1170, "17 mW, the IRF540N loses 5 mV. Close the switch to double the current and watch the drop double with it.");
     return 24;
 }
 
@@ -12075,9 +11278,9 @@ static int place_parts_mosfet(Circuit *circuit, float x, float y) {
 static int place_cap_dcbias(Circuit *circuit, float x, float y) {
     static const double bias[3] = { 0.0, 2.0, 5.0 };
     static const char *nm[3] = {
-        "no bias: the full 10 uF, 62 mVpp of ripple",
-        "2 V bias: half the capacitance, twice the ripple",
-        "5 V bias: 2.9 uF left of the marked 10 uF - 219 mVpp"
+        "no DC: 62 mV of ripple",
+        "2 V DC: 125 mV",
+        "5 V DC: 219 mV"
     };
     for (int k = 0; k < 3; k++) {
         float py = y + k * 300;
@@ -12108,11 +11311,6 @@ static int place_cap_dcbias(Circuit *circuit, float x, float y) {
         TW(cb, bp);
         add_label(circuit, x + 320, py + 20, nm[k]);
     }
-    add_label(circuit, x - 40, y - 60, "CERAMIC DC BIAS: the same 10 uF X5R three times, same 25 mA ripple current, three different DC biases");
-    add_label(circuit, x - 40, y + 900, "A class-II ceramic (X5R, X7R) is a ferroelectric, and its permittivity falls as the field across it rises. This part");
-    add_label(circuit, x - 40, y + 930, "is down to half its marked value at 2 V and under a third at 5 V, so the ripple on the same current triples - the");
-    add_label(circuit, x - 40, y + 960, "capacitor is still marked 10 uF. Set 'Bias 1/2' to 0 in the properties panel for a class-I part (C0G/NP0), which");
-    add_label(circuit, x - 40, y + 990, "does not do this at all; that is what you buy when the value has to be the value.");
     return 18;
 }
 
@@ -12366,10 +11564,6 @@ static int place_ne555_astable(Circuit *circuit, float x, float y) {
     Component *gl = add_comp(circuit, COMP_GROUND, x + 700, y + 340, 0);
     connect_terminals(circuit, rl, 1, gl, 0);
 
-    add_label(circuit, x - 40, y - 60, "555 ASTABLE: the block is a real subcircuit - comparators, divider, NOR latch and discharge transistor inside");
-    add_label(circuit, x - 40, y + 500, "C charges from V+ through R_A + R_B until THRESHOLD reaches 2/3 of the supply, then the latch flips, the");
-    add_label(circuit, x - 40, y + 530, "discharge transistor pulls the DISCH pin down and C empties through R_B alone until TRIGGER falls to 1/3.");
-    add_label(circuit, x - 40, y + 560, "f = 1.44/((R_A + 2 R_B) C) = 4.8 kHz here, and the duty cycle is (R_A + R_B)/(R_A + 2 R_B) = 67 %.");
     return 10;
 }
 
@@ -12417,9 +11611,9 @@ static int place_iv_probe_comp(Circuit *circuit, float x, float y) {
     /* the scope's own CAL output: 1 kHz square, 0..5 V, out of about 1 k */
     static const double ccomp[3] = { 0.8e-12, 1.67e-12, 3.3e-12 };
     static const char *tag[3] = {
-        "UNDER-compensated (0.8 pF): the edge is rounded, tau = 14 us - you would report a slow driver that is not slow",
-        "CORRECT (1.67 pF): 9M x 1.67p = 1M x 15p, so the divider is 1/10 at every frequency and the top is flat",
-        "OVER-compensated (3.3 pF): the edge overshoots to 0.9 V and decays - you would report ringing that is not there"
+        "trimmer too low: rounded edge",
+        "trimmer right: square",
+        "trimmer too high: overshoot"
     };
     for (int k = 0; k < 3; k++) {
         float py = y + k * 320;
@@ -12435,11 +11629,6 @@ static int place_iv_probe_comp(Circuit *circuit, float x, float y) {
         TW(sp, sl); rsrc->node_ids[0] = sl; rsrc->node_ids[1] = sr;
         probe_channel(circuit, x + 180, py + 20, ccomp[k], sr, tag[k]);
     }
-    add_label(circuit, x - 40, y - 120, "PROBE COMPENSATION: the same 1 kHz CAL square through three 10x probes - the only difference is the trimmer");
-    add_label(circuit, x - 40, y + 1000, "A 10x probe is a 9M/1M divider, and a divider made of resistors is only flat if the strays across them divide the");
-    add_label(circuit, x - 40, y + 1030, "same way. The trimmer sets the probe's own capacitance so that 9M x Cp equals 1M x 15 pF. Compensate on the");
-    add_label(circuit, x - 40, y + 1060, "CAL output before you trust an edge - and do it in 10x, never 1x: in 1x the trimmer is not in the path at all.");
-    add_label(circuit, x - 40, y + 1090, "ALSO SEE: Probe Loading (what the probe takes from the node) and Ground Lead Ringing (what the return adds).");
     return 24;
 }
 
@@ -12448,9 +11637,9 @@ static int place_iv_probe_loading(Circuit *circuit, float x, float y) {
     static const double cprobe[3] = { 0.0, 100e-12, 12e-12 };
     static const double rprobe[3] = { 0.0, 1e6, 10e6 };
     static const char *tag[3] = {
-        "no probe: 10 k into the 5 pF of the board alone, tau = 50 ns - this is the edge that is really there",
-        "1x probe (1M || 100 pF): tau = 1.05 us. The 1 MHz square is now a triangle. The circuit did not change",
-        "10x probe (10M || 12 pF): tau = 170 ns. Still loaded, but you can see an edge - this is why 10x is the default"
+        "no probe: 50 ns",
+        "1x probe: 1050 ns",
+        "10x probe: 170 ns"
     };
     for (int k = 0; k < 3; k++) {
         float py = y + k * 260;
@@ -12485,11 +11674,6 @@ static int place_iv_probe_loading(Circuit *circuit, float x, float y) {
         }
         add_label(circuit, x + 480, py + 80, tag[k]);
     }
-    add_label(circuit, x - 40, y - 60, "PROBE LOADING: one 1 MHz driver out of 10 k, measured three ways. The probe is part of the circuit");
-    add_label(circuit, x - 40, y + 820, "A probe is a capacitor you solder onto the node. On a 50 ohm node nobody notices; on a 10 k node a 1x probe's");
-    add_label(circuit, x - 40, y + 850, "100 pF is twenty times the board's own stray and the edge you came to measure is the probe's edge. Rule of");
-    add_label(circuit, x - 40, y + 880, "thumb: the probe must be small against the node's own C, or high against its R at the frequency of interest.");
-    add_label(circuit, x - 40, y + 910, "ALSO SEE: Probe Compensation, and Ideal vs Real Capacitor for what else a real part brings with it.");
     return 20;
 }
 
@@ -12497,8 +11681,8 @@ static int place_iv_ground_lead(Circuit *circuit, float x, float y) {
     /* 12 pF of probe tip resonating with the inductance of the return path */
     static const double lead[2] = { 150e-9, 15e-9 };
     static const char *tag[2] = {
-        "6 inch ground clip, 150 nH: rings at 119 MHz. Every fast edge you probe will now have this on it",
-        "half inch spring tip, 15 nH: 375 MHz, above the probe's own bandwidth - the ring is simply not there"
+        "6 inch clip: rings at 119 MHz",
+        "half inch tip: 375 MHz"
     };
     for (int k = 0; k < 2; k++) {
         float py = y + k * 300;
@@ -12527,11 +11711,6 @@ static int place_iv_ground_lead(Circuit *circuit, float x, float y) {
         g2->node_ids[0] = TN(x + 220, py + 240); TW(lb, TN(x + 220, py + 240));
         add_label(circuit, x + 300, py + 120, tag[k]);
     }
-    add_label(circuit, x - 40, y - 60, "GROUND LEAD RINGING: the same 1 ns edge into the same probe tip, with two different return paths");
-    add_label(circuit, x - 40, y + 640, "The signal goes down the probe and the return comes back through the ground lead, and that loop has inductance.");
-    add_label(circuit, x - 40, y + 670, "With the probe's 12 pF it is an LC tank: f = 1/(2 pi sqrt(L C)). A 6 inch clip puts it right in the band you are");
-    add_label(circuit, x - 40, y + 700, "trying to measure, so every edge appears to ring. Nothing on the board changed - shorten the return and it stops.");
-    add_label(circuit, x - 40, y + 730, "ALSO SEE: Signal Reflections and SPI Lines, where the ringing is real and the board is what has to change.");
     return 14;
 }
 
@@ -12539,8 +11718,8 @@ static int place_iv_scope_input_z(Circuit *circuit, float x, float y) {
     /* a 50 ohm generator into 3 ft of 50 ohm coax (five LC sections), read two ways */
     static const double rterm[2] = { 1e6, 50.0 };
     static const char *tag[2] = {
-        "1 M input: the cable end is open, so the 1 V launched doubles to 2 V. The generator is not putting out 2 V",
-        "50 ohm input: matched, 1 Vpk, flat. This is the setting the generator's amplitude is calibrated into"
+        "1 Mohm input: reads 2 V",
+        "50 ohm input: reads 1 V"
     };
     for (int k = 0; k < 2; k++) {
         float py = y + k * 340;
@@ -12575,11 +11754,6 @@ static int place_iv_scope_input_z(Circuit *circuit, float x, float y) {
         g2->node_ids[0] = TN(x + 460, py + 160); TW(rb, TN(x + 460, py + 160));
         add_label(circuit, x + 540, py + 80, tag[k]);
     }
-    add_label(circuit, x - 40, y - 60, "SCOPE INPUT: 1 M or 50 ohm. Same generator, same cable, two different answers");
-    add_label(circuit, x - 40, y + 740, "A signal generator marked 1 V is 1 V into 50 ohms - it is a 2 V source behind 50 ohms. Terminate the cable in");
-    add_label(circuit, x - 40, y + 770, "50 ohms and you read 1 V. Leave the scope on 1 M and the far end is open: the step reflects, adds to itself and");
-    add_label(circuit, x - 40, y + 800, "you read exactly twice what it is sending. The classic 'my generator is out of calibration' bug report.");
-    add_label(circuit, x - 40, y + 830, "ALSO SEE: Signal Reflections and Impedance Matching - the same physics, in the board rather than the bench.");
     return 12;
 }
 
@@ -12623,14 +11797,8 @@ static int place_iv_ac_coupling(Circuit *circuit, float x, float y) {
     Component *ga = add_comp(circuit, COMP_GROUND, x + 640, y + 200, 0);
     ga->node_ids[0] = TN(x + 640, y + 180); TW(ab, TN(x + 640, y + 180));
 
-    add_label(circuit, x - 140, y - 80, "AC COUPLING: 200 mVpp of ripple sitting on a 12 V rail - one node, two channels");
-    add_label(circuit, x + 300, y + 260, "DC-coupled: 12.00 V. At 5 V/div the ripple spans 0.04 division");
-    add_label(circuit, x + 300, y + 290, "AC-coupled: 0 V mean. Now 50 mV/div fits, and 200 mVpp is four divisions");
-    add_label(circuit, x - 40, y + 340, "TRY IT: on the DC-coupled trace, work out what V/div you would need to see 200 mV on 12 V. You cannot - the rail");
-    add_label(circuit, x - 40, y + 370, "would be 60 divisions off screen before the ripple is one. AC coupling is a 0.1 uF cap into the 1 M input, a");
-    add_label(circuit, x - 40, y + 400, "high-pass at 1.6 Hz: it throws the DC away and keeps everything above it, so the gain can be turned all the way up.");
-    add_label(circuit, x - 40, y + 430, "The cost: you can no longer read the DC level, and anything slower than a couple of Hz is attenuated or shifted.");
-    add_label(circuit, x - 40, y + 460, "ALSO SEE: Power Delivery Network, where finding millivolts of ripple on a rail is the whole job.");
+    add_label(circuit, x + 300, y + 260, "DC-coupled: 12 V, ripple too small to see");
+    add_label(circuit, x + 300, y + 290, "AC-coupled: only the ripple");
     return 12;
 }
 
@@ -12643,13 +11811,12 @@ static int place_iv_shunt_sense(Circuit *circuit, float x, float y) {
     int l1t = TN(x + 160, y + 180), l1b = TN(x + 160, y + 260);
     TW(rail1, TN(x + 160, y)); TW(TN(x + 160, y), l1t);
     rl1->node_ids[0] = l1t; rl1->node_ids[1] = l1b;
-    Component *sh1 = vres(circuit, x + 160, y + 340, 0.1);    // (160,300)-(160,380): the LOW-SIDE shunt
-    int s1t = TN(x + 160, y + 300), s1b = TN(x + 160, y + 380);
+    Component *sh1 = vres(circuit, x + 160, y + 380, 0.1);    // (160,340)-(160,420): the LOW-SIDE shunt
+    int s1t = TN(x + 160, y + 340), s1b = TN(x + 160, y + 420);
     TW(l1b, s1t); sh1->node_ids[0] = s1t; sh1->node_ids[1] = s1b;
-    Component *g1 = add_comp(circuit, COMP_GROUND, x + 160, y + 440, 0);
-    g1->node_ids[0] = TN(x + 160, y + 420); TW(s1b, TN(x + 160, y + 420));
-    add_label(circuit, x + 240, y + 400, "LOW SIDE: 100 mV across the shunt, referred to ground - a single-ended input reads it directly.");
-    add_label(circuit, x + 240, y + 430, "The price: the load's 'ground' now sits 100 mV up, and every other signal it shares is offset by that.");
+    Component *g1 = add_comp(circuit, COMP_GROUND, x + 160, y + 480, 0);
+    g1->node_ids[0] = TN(x + 160, y + 460); TW(s1b, TN(x + 160, y + 460));
+    add_label(circuit, x - 40, y + 520, "low side: lifts the load's ground");
 
     /* high side: same shunt at the top of the rail, read by a difference amp */
     float hx = x + 900;
@@ -12692,15 +11859,8 @@ static int place_iv_shunt_sense(Circuit *circuit, float x, float y) {
     Component *g3 = add_comp(circuit, COMP_GROUND, hx + 420, y + 340, 0);
     g3->node_ids[0] = TN(hx + 420, y + 320); TW(gb, TN(hx + 420, y + 320));
     u->node_ids[0] = minus; u->node_ids[1] = plus; u->node_ids[2] = out;
-    add_label(circuit, hx + 620, y + 140, "HIGH SIDE: the load keeps a real ground, and a short to ground still shows up as current.");
-    add_label(circuit, hx + 620, y + 170, "The price: 100 mV of signal riding on 12 V of common mode - it takes a difference amp, and the");
-    add_label(circuit, hx + 620, y + 200, "CMRR of that amp is now your accuracy. Gain 20 here: 100 mV of shunt becomes 2 V at the output.");
+    add_label(circuit, hx - 20, y + 240, "high side: load stays grounded");
 
-    add_label(circuit, x - 40, y - 100, "CURRENT SENSE: high side or low side. Same 1 A, same 100 mohm shunt, two different sets of problems");
-    add_label(circuit, x - 40, y + 560, "Interview answer: low side is cheap and single-ended but lifts the load's ground and cannot see a short to");
-    add_label(circuit, x - 40, y + 590, "ground; high side keeps the ground clean and catches that short, but needs common-mode rejection at the rail");
-    add_label(circuit, x - 40, y + 620, "voltage. Either way the shunt costs you burden voltage - 100 mV here - which is why it is not 1 ohm.");
-    add_label(circuit, x - 40, y + 650, "ALSO SEE: Difference Amp and Instrumentation Amp for the amplifier, and 4-Wire Sensing for the shunt itself.");
     return 20;
 }
 
@@ -12768,14 +11928,8 @@ static int place_iv_kelvin(Circuit *circuit, float x, float y) {
     g4->node_ids[0] = TN(x + 420, y + 540); TW(gb, TN(x + 420, y + 540));
     u->node_ids[0] = minus; u->node_ids[1] = plus; u->node_ids[2] = out;
 
-    add_label(circuit, x - 40, y - 60, "4-WIRE (KELVIN) SENSING: 1 A through a 10 mohm shunt with 50 mohm of lead at each end");
-    add_label(circuit, x + 620, y + 220, "2-wire: 110 mV at the connector -> 110 mohm. The leads are ten times the part");
-    add_label(circuit, x + 620, y + 360, "4-wire: the difference amp reads 10 mV -> 10 mohm. The sense leads carry no");
-    add_label(circuit, x + 620, y + 390, "current, so their own 50 mohm drops nothing - and the reading is the part");
-    add_label(circuit, x - 40, y + 620, "The force leads carry the current and the sense leads carry none, so IR drop in the sense path is zero and what");
-    add_label(circuit, x - 40, y + 650, "the meter sees is the part. This is why a milliohm meter, an LCR bridge and a good shunt all have four terminals,");
-    add_label(circuit, x - 40, y + 680, "and why a current-sense resistor is laid out with its sense pads inside its force pads.");
-    add_label(circuit, x - 40, y + 710, "ALSO SEE: High-side vs Low-side Current Sense, and Line Drop Basics for the same IR drop at another scale.");
+    add_label(circuit, x + 620, y + 220, "2 wires: 110 mV");
+    add_label(circuit, x + 620, y + 360, "4 wires: 10 mV");
     return 22;
 }
 
@@ -12847,13 +12001,6 @@ static int place_iv_buck_nodes(Circuit *circuit, float x, float y) {
     Component *ldb = out_stage(circuit, x + 640, y + 20, out, 100e-6, 6.0, 0.0);
     ldb->props.resistor.power_rating = 30.0;    /* 5 W steady - and it rings to 12 V before the L-C settles */
 
-    add_label(circuit, x - 40, y - 200, "DISCRETE BUCK, NODE BY NODE. With 12 V in and 50% duty at 50 kHz, expect about 5.9 V out.");
-    add_label(circuit, x + 60, y + 380, "GATE sits at 12 V when off. The NPN pulls it down near 0 V, turning the PMOS on.");
-    add_label(circuit, x + 60, y + 410, "SW NODE reaches about 11.9 V when the PMOS conducts and -0.5 V when the Schottky conducts.");
-    add_label(circuit, x + 60, y + 440, "The fast voltage changes at SW NODE can cause electromagnetic interference.");
-    add_label(circuit, x + 60, y + 470, "Inductor current ramps up and down. Its slope is (Vsw - Vout)/L.");
-    add_label(circuit, x + 60, y + 500, "For an ideal switch, dI = (Vin-Vout) D/(L f) is about 270 mA and dV = dI/(8 C f) is about 7 mV.");
-    add_label(circuit, x + 60, y + 530, "ALSO SEE: Buck Converter for the ideal-switch version, and Input vs Output Capacitance.");
     return 20;
 }
 
@@ -12913,10 +12060,8 @@ static int place_iv_ldo_vs_buck(Circuit *circuit, float x, float y) {
     Component *ld2 = out_stage(circuit, x + 560, by, o2, 220e-6, 5.0, 5.0);
     ld2->props.resistor.power_rating = 15.0;   /* 4.8 W steady, and it rings a little on the way there */
 
-    add_label(circuit, x - 40, y - 120, "LDO vs SWITCHER. Input current averaged over 1 ms");
-    add_label(circuit, x + 560, y + 60, "LINEAR draws about 980 mA at 4.9 V out and loses about 7 W as heat.");
-    add_label(circuit, x + 760, by + 60, "SWITCHING draws about 420 mA at 4.8 V out, about 90% efficient.");
-    add_label(circuit, x - 40, by + 320, "ALSO SEE: 7805 Regulator, LM317 Adj Reg, Buck Converter, Input vs Output Capacitance.");
+    add_label(circuit, x + 560, y + 60, "linear: about 980 mA in");
+    add_label(circuit, x + 760, by + 60, "switcher: about 420 mA in");
     return 30;
 }
 
@@ -12926,8 +12071,8 @@ static int place_iv_bootstrap(Circuit *circuit, float x, float y) {
     static const double duty[2] = { 0.5, 0.999 };
     static const double period[2] = { 10e-6, 100e-3 };  /* the second one simply never comes back down */
     static const char *tag[2] = {
-        "SWITCHING at 50 %: every time SW goes low the diode refills C_boot to 11.5 V, so BOOT rides",
-        "STUCK ON: SW never goes low, the diode never conducts, and the driver's own current drains"
+        "switching: the capacitor refills every cycle",
+        "always on: the capacitor runs empty"
     };
     for (int k = 0; k < 2; k++) {
         float py = y + k * 320;
@@ -12960,14 +12105,6 @@ static int place_iv_bootstrap(Circuit *circuit, float x, float y) {
         connect_terminals(circuit, swn, 1, gs, 0);
         add_label(circuit, x + 460, py + 100, tag[k]);
     }
-    add_label(circuit, x - 40, y - 80, "BOOTSTRAP HIGH-SIDE DRIVE: C_boot floats on the switch node so the gate can go above the 12 V rail");
-    add_label(circuit, x + 460, y + 130, "to 23.5 V while SW is high. The gate always has 11.5 V above its own source.");
-    add_label(circuit, x + 460, y + 450, "it to nothing. BOOT falls to SW, Vgs goes to zero and the high-side turns itself off.");
-    add_label(circuit, x - 40, y + 700, "This is why an N-channel high-side driver has a maximum duty cycle, and why a bootstrapped buck cannot");
-    add_label(circuit, x - 40, y + 730, "run at 100 %: it has to put the switch node on the floor often enough to refill the capacitor. A design that");
-    add_label(circuit, x - 40, y + 760, "must reach 100 % needs a charge pump or an isolated supply instead. INTERVIEW: asked whenever a candidate");
-    add_label(circuit, x - 40, y + 790, "says 'N-channel on top' - the follow-up is always 'so how do you drive its gate?'");
-    add_label(circuit, x - 40, y + 820, "ALSO SEE: High-side PMOS Switch, which sidesteps the whole problem, and Discrete Buck, Node by Node.");
     return 16;
 }
 
@@ -13003,9 +12140,9 @@ static int place_iv_termination(Circuit *circuit, float x, float y) {
     static const double rser[3] = { 25.0, 58.0, 25.0 };   /* driver alone, driver + 33 series, driver alone */
     static const double rpar[3] = { 0.0,  0.0,  50.0 };
     static const char *tag[3] = {
-        "NONE: the far end is open, so the 2.2 V the driver launched arrives and doubles to 4.4 V, and the",
-        "SERIES 33 ohm at the SOURCE: 25 + 33 = 58 ohm matches the line, so the reflection that comes",
-        "PARALLEL 50 ohm at the LOAD: nothing reflects at all, the cleanest edge of the three - and the"
+        "no termination: overshoots to 4.4 V",
+        "33 ohm at the source: clean 3.3 V",
+        "50 ohm at the load: clean, but only 2.2 V"
     };
     for (int k = 0; k < 3; k++) {
         float py = y + k * 320;
@@ -13034,15 +12171,6 @@ static int place_iv_termination(Circuit *circuit, float x, float y) {
         gr->node_ids[0] = TN(x + 1160, py + 160); TW(cb, TN(x + 1160, py + 160));
         add_label(circuit, x + 1240, py + 60, tag[k]);
     }
-    add_label(circuit, x - 40, y - 60, "TERMINATION: the same 3.3 V driver into the same 50 ohm line, ended three ways");
-    add_label(circuit, x + 1240, y + 420, "back is absorbed there. The far end still doubles the step, which is exactly right: the");
-    add_label(circuit, x + 1240, y + 460, "receiver is high impedance, so the incident half plus the reflected half make the full 3.3 V.");
-    add_label(circuit, x + 1240, y + 750, "receiver only ever sees 3.3 x 50/75 = 2.2 V, and the driver holds 44 mA the whole time it is high.");
-    add_label(circuit, x - 40, y + 1000, "The interview answer is the trade: SERIES costs nothing at DC and one line delay of latency, and it works");
-    add_label(circuit, x - 40, y + 1030, "for exactly one receiver at the far end. PARALLEL works for a bus with receivers along it, and costs DC");
-    add_label(circuit, x - 40, y + 1060, "current and amplitude forever. NONE is fine when the edge is slow next to the round trip - the real rule is");
-    add_label(circuit, x - 40, y + 1090, "terminate when the rise time is shorter than about twice the one-way delay, which here is 10 ns.");
-    add_label(circuit, x - 40, y + 1120, "ALSO SEE: Signal Reflections, Impedance Matching, SPI Lines, RS-485 Differential Link.");
     return 42;
 }
 
@@ -13050,54 +12178,48 @@ static int place_iv_pullup_sizing(Circuit *circuit, float x, float y) {
     /* the same open-drain bus, three pull-ups, 400 pF of bus capacitance */
     static const double rp[3] = { 10e3, 4.7e3, 1e3 };
     static const char *tag[3] = {
-        "10 k: rise time 2.2 R C = 8.8 us. Only 330 uA of sink current, but the bus cannot run at 400 kHz",
-        "4.7 k: 4.1 us, 700 uA. The I2C default, and it is a compromise, not a magic number",
-        "1 k: 880 ns, 3.3 mA. Fast enough for fast-mode, but check the sink spec: 3 mA is a lot for some parts"
+        "10k: 8.8 us, 0.33 mA",
+        "4.7k: 4.1 us, 0.7 mA",
+        "1k: 0.88 us, 3.3 mA"
     };
     for (int k = 0; k < 3; k++) {
-        float py = y + k * 560;
+        float py = y + k * 380;
         Component *rail = dc_rail(circuit, x, py, 3.3); if (!rail) return 0;
         int vdd = TN(x, py);
-        Component *r = vres(circuit, x + 200, py + 60, rp[k]);            // (200,py+20)-(200,py+100)
-        int rt = TN(x + 200, py + 20), rb = TN(x + 200, py + 100);
-        TW(vdd, TN(x + 200, py)); TW(TN(x + 200, py), rt);
+        Component *r = vres(circuit, x + 100, py + 60, rp[k]);            // (100,py+20)-(100,py+100)
+        int rt = TN(x + 100, py + 20), rb = TN(x + 100, py + 100);
+        TW(vdd, TN(x + 100, py)); TW(TN(x + 100, py), rt);
         r->node_ids[0] = rt; r->node_ids[1] = rb;
-        int bus = TN(x + 200, py + 140); TW(rb, bus);
+        int bus = TN(x + 100, py + 140); TW(rb, bus);
 
-        Component *cb = vcap(circuit, x + 320, py + 200, 400e-12);        // (320,py+160)-(320,py+240)
-        int ct = TN(x + 320, py + 160), cbm = TN(x + 320, py + 240);
-        TW(bus, TN(x + 320, py + 140)); TW(TN(x + 320, py + 140), ct);
+        Component *cb = vcap(circuit, x + 200, py + 200, 400e-12);        // (200,py+160)-(200,py+240)
+        int ct = TN(x + 200, py + 160), cbm = TN(x + 200, py + 240);
+        TW(bus, TN(x + 200, py + 140)); TW(TN(x + 200, py + 140), ct);
         cb->node_ids[0] = ct; cb->node_ids[1] = cbm;
-        Component *gc = add_comp(circuit, COMP_GROUND, x + 320, py + 300, 0);
-        gc->node_ids[0] = TN(x + 320, py + 280); TW(cbm, TN(x + 320, py + 280));
+        Component *gc = add_comp(circuit, COMP_GROUND, x + 200, py + 300, 0);
+        gc->node_ids[0] = TN(x + 200, py + 280); TW(cbm, TN(x + 200, py + 280));
 
         /* the open-drain device that pulls the bus down */
-        Component *m = add_comp(circuit, COMP_NMOS, x + 460, py + 160, 0);  // G(440,160) D(480,140) S(480,180)
+        Component *m = add_comp(circuit, COMP_NMOS, x + 360, py + 160, 0);  // G(340,160) D(380,140) S(380,180)
         component_apply_part(m, "2N7000");
         /* Isolate the pull-up and the explicitly placed bus capacitance. */
         m->props.mosfet.external_gate_caps = true;
         m->props.mosfet.cds = 0;
-        int gate = TN(x + 440, py + 160), drain = TN(x + 480, py + 140), srcn = TN(x + 480, py + 180);
-        TW(TN(x + 320, py + 140), TN(x + 480, py + 140));   /* through the junction, not across it: a wire that passes over a node makes the flow display guess */
+        int gate = TN(x + 340, py + 160), drain = TN(x + 380, py + 140), srcn = TN(x + 380, py + 180);
+        TW(TN(x + 200, py + 140), TN(x + 380, py + 140));   /* through the junction, not across it: a wire that passes over a node makes the flow display guess */
         m->node_ids[0] = gate; m->node_ids[1] = drain; m->node_ids[2] = srcn;
-        Component *gm = add_comp(circuit, COMP_GROUND, x + 480, py + 240, 0);
-        gm->node_ids[0] = TN(x + 480, py + 220); TW(srcn, TN(x + 480, py + 220));
-        Component *pw = add_comp(circuit, COMP_PULSE_SOURCE, x + 340, py + 380, 0);  // +(340,340) -(340,420)
+        Component *gm = add_comp(circuit, COMP_GROUND, x + 380, py + 240, 0);
+        gm->node_ids[0] = TN(x + 380, py + 220); TW(srcn, TN(x + 380, py + 220));
+        Component *pw = add_comp(circuit, COMP_PULSE_SOURCE, x + 280, py + 240, 0);  // +(280,200) -(280,280)
         pw->props.pulse_source.v_low = 0; pw->props.pulse_source.v_high = 5.0;
         pw->props.pulse_source.period = 40e-6; pw->props.pulse_source.pulse_width = 20e-6;
         pw->props.pulse_source.rise_time = pw->props.pulse_source.fall_time = 1e-6;
-        int pp = TN(x + 340, py + 340); pw->node_ids[0] = pp;
-        TW(pp, TN(x + 340, py + 320)); TW(TN(x + 340, py + 320), TN(x + 440, py + 320)); TW(TN(x + 440, py + 320), gate);
-        Component *gp = add_comp(circuit, COMP_GROUND, x + 340, py + 480, 0);
+        int pp = TN(x + 280, py + 200); pw->node_ids[0] = pp;
+        TW(pp, TN(x + 280, py + 160)); TW(TN(x + 280, py + 160), gate);
+        Component *gp = add_comp(circuit, COMP_GROUND, x + 280, py + 300, 0);
         connect_terminals(circuit, pw, 1, gp, 0);
-        add_label(circuit, x + 560, py + 160, tag[k]);
+        add_label(circuit, x + 165, py + 10, tag[k]);
     }
-    add_label(circuit, x - 40, y - 60, "PULL-UP SIZING: one open-drain bus with 400 pF on it, three pull-ups, 25 kHz of switching");
-    add_label(circuit, x - 40, y + 1720, "An open-drain pin can only pull down. The rise is the pull-up charging the bus capacitance, so the whole");
-    add_label(circuit, x - 40, y + 1750, "choice is a trade between rise time (2.2 R C to get from 10 % to 90 %) and the current the pin has to sink");
-    add_label(circuit, x - 40, y + 1780, "while it holds the bus low. I2C specifies both ends of it: 300 ns maximum rise for fast mode, 3 mA maximum");
-    add_label(circuit, x - 40, y + 1810, "sink. With 400 pF of bus you cannot satisfy both, which is why the specification also caps the bus at 400 pF.");
-    add_label(circuit, x - 40, y + 1840, "ALSO SEE: I2C Bus (wired-AND), Open-Drain + Pull-up, I2C Level Shifter.");
     return 33;
 }
 
@@ -13148,17 +12270,8 @@ static int place_iv_ground_bounce(Circuit *circuit, float x, float y) {
     Component *gq = add_comp(circuit, COMP_GROUND, x + 760, y + 220, 0);
     gq->node_ids[0] = TN(x + 760, y + 200); TW(cqb, TN(x + 760, y + 200));
 
-    add_label(circuit, x - 40, y - 60, "GROUND BOUNCE: one driver switching 100 pF in a nanosecond, and one quiet pin sharing its return");
-    add_label(circuit, x + 840, y + 100, "The quiet pin is 'low'. Measured against the board's ground it is not:");
-    add_label(circuit, x + 840, y + 130, "it moves with the local ground, because that is what it is referred to.");
-    add_label(circuit, x + 480, y + 280, "5 nH of bond wire and via: the local ground swings 2.2 V pk-pk.");
-    add_label(circuit, x - 40, y + 460, "Nothing here is broken. The driver charges 100 pF to 3.3 V through 10 ohm, so 330 mA flows for about a");
-    add_label(circuit, x - 40, y + 490, "nanosecond, and all of it goes home through the shared 5 nH: L di/dt swings the local ground 2.2 V pk-pk.");
-    add_label(circuit, x - 40, y + 520, "Every other signal on that die is referred to the lifted ground, so a pin that is holding low appears to");
-    add_label(circuit, x - 40, y + 550, "pulse - and a receiver with a 0.8 V threshold may believe it. The fixes are all the same fix: fewer ways for");
-    add_label(circuit, x - 40, y + 580, "the current to be shared. More ground pins, shorter returns, a plane instead of a trace, slower edges.");
-    add_label(circuit, x - 40, y + 610, "ALSO SEE: Power Delivery Network for the same story on the supply side, and Ground Lead Ringing for the");
-    add_label(circuit, x - 40, y + 640, "measurement version of it - where the inductance you are fighting is in your own probe.");
+    add_label(circuit, x + 840, y + 100, "quiet pin: held low");
+    add_label(circuit, x + 480, y + 280, "shared ground lead, 5 nH");
     return 13;
 }
 
@@ -13166,8 +12279,8 @@ static int place_iv_crosstalk(Circuit *circuit, float x, float y) {
     /* one aggressor, two victims: the difference is what drives the victim */
     static const double rv[2] = { 10e3, 10.0 };
     static const char *tag[2] = {
-        "WEAK victim (10 k pull-down): 2 pF of coupling against 5 pF of victim capacitance is a divider.",
-        "STRONG victim (10 ohm driver): the same charge arrives and is swallowed in 70 ps. No glitch,"
+        "weakly held by 10k: jumps 0.94 V",
+        "held by a 10 ohm driver: no glitch"
     };
     for (int k = 0; k < 2; k++) {
         float py = y + k * 320;
@@ -13208,17 +12321,6 @@ static int place_iv_crosstalk(Circuit *circuit, float x, float y) {
         grv->node_ids[0] = TN(x + 620, py + 160); TW(rvb, TN(x + 620, py + 160));
         add_label(circuit, x + 700, py + 80, tag[k]);
     }
-    add_label(circuit, x - 40, y - 60, "CROSSTALK: one aggressor edge, 2 pF of coupling, and two victims that differ only in what holds them");
-    add_label(circuit, x + 700, y + 110, "The victim jumps 3.3 x 2/7 = 0.94 V and takes 10 k x 7 pF = 70 ns to bleed away.");
-    add_label(circuit, x + 700, y + 140, "That is a logic level, on a line nothing is driving. This is how a floating input");
-    add_label(circuit, x + 700, y + 170, "or a slow reset line picks up its neighbour and glitches.");
-    add_label(circuit, x + 700, y + 430, "and nothing to debug. The lesson is not 'avoid coupling' - it is that coupling only");
-    add_label(circuit, x + 700, y + 460, "becomes a fault when the victim's impedance lets it become one.");
-    add_label(circuit, x - 40, y + 700, "The coupled charge is the same in both copies: C_m dV = 2 pF x 3.3 V = 6.6 pC. What differs is where it");
-    add_label(circuit, x - 40, y + 730, "goes. Into 5 pF of victim capacitance with only 10 k to drain it, that charge is nearly a volt for 70 ns.");
-    add_label(circuit, x - 40, y + 760, "Into a 10 ohm driver it is gone before the aggressor edge has finished. Hence: drive your quiet nets, do");
-    add_label(circuit, x - 40, y + 790, "not leave inputs floating, and give the aggressor a return path close to it so its field stays local.");
-    add_label(circuit, x - 40, y + 820, "ALSO SEE: GPIO Input + Debounce (a real pull-up on a real input), Signal Reflections.");
     return 24;
 }
 
@@ -13226,8 +12328,8 @@ static int place_iv_esd_clamp(Circuit *circuit, float x, float y) {
     /* an input pin with rail clamps, overdriven two ways */
     static const double rlim[2] = { 1e3, 220e3 };
     static const char *tag[2] = {
-        "1 k in series. The pin reaches 3.85 V. About 2.1 mA flows through the upper diode.",
-        "220 k in series. The pin reaches 3.70 V. About 6.7 uA flows through the upper diode."
+        "1k: 2.1 mA in the diode",
+        "220k: 6.7 uA in the diode"
     };
     for (int k = 0; k < 2; k++) {
         float py = y + k * 460;
@@ -13259,12 +12361,6 @@ static int place_iv_esd_clamp(Circuit *circuit, float x, float y) {
         gri->node_ids[0] = TN(x + 560, py + 200); TW(rib, TN(x + 560, py + 200));
         add_label(circuit, x + 660, py + 120, tag[k]);
     }
-    add_label(circuit, x - 40, y - 200, "ESD CLAMPS: 6 V applied to a 3.3 V input, through 1 k and through 220 k");
-    add_label(circuit, x + 660, y + 150, "The ideal 3.3 V supply absorbs the injected current.");
-    add_label(circuit, x + 660, y + 610, "The 1 M input draws the remaining 3.7 uA from the series resistor.");
-    add_label(circuit, x - 40, y + 860, "Compare the two pin voltages. Why does the forward voltage decrease as current drops?");
-    add_label(circuit, x - 40, y + 890, "Try varying the series resistance and watch the current through each upper diode.");
-    add_label(circuit, x - 40, y + 920, "See UART 5 V <-> 3.3 V and I2C Level Shifter for examples of logic level translation.");
     return 20;
 }
 
@@ -13281,8 +12377,8 @@ static int place_iv_cap_energy(Circuit *circuit, float x, float y) {
        resistances, to make the point that the resistance is not what decides the loss. */
     static const double rt[2] = { 1.0, 100.0 };
     static const char *tag[2] = {
-        "1 ohm: the transfer takes 100 us. Both end at 5 V, and 2.5 mJ of the 5 mJ has gone",
-        "100 ohm: 10 ms instead - and exactly the same 2.5 mJ has gone. R sets the time, not the loss"
+        "1 ohm: done in 100 us",
+        "100 ohm: done in 10 ms"
     };
     for (int k = 0; k < 2; k++) {
         float py = y + k * 320;
@@ -13326,15 +12422,6 @@ static int place_iv_cap_energy(Circuit *circuit, float x, float y) {
         g2->node_ids[0] = TN(x + 340, py + 180); TW(c2b, TN(x + 340, py + 180));
         add_label(circuit, x + 420, py + 100, tag[k]);
     }
-    add_label(circuit, x - 40, y - 60, "THE TWO-CAPACITOR PROBLEM: 100 uF charged to 10 V, switched onto an equal empty one at t = 20 ms");
-    add_label(circuit, x - 40, y + 700, "Before: 1/2 C V^2 = 1/2 x 100 uF x 100 = 5 mJ. After: charge is conserved, so both sit at 5 V, and the");
-    add_label(circuit, x - 40, y + 730, "energy is 2 x 1/2 x 100 uF x 25 = 2.5 mJ. Half of it is gone, and it is gone for ANY resistance, including");
-    add_label(circuit, x - 40, y + 760, "one so small the transfer takes microseconds: the integral of i^2 R dt is independent of R, because a");
-    add_label(circuit, x - 40, y + 790, "smaller R makes the current bigger by exactly as much as it shortens the time. Make R zero and the energy");
-    add_label(circuit, x - 40, y + 820, "still leaves - as radiation from a loop carrying an enormous current. The same algebra says a capacitor");
-    add_label(circuit, x - 40, y + 850, "charged from a fixed voltage source always wastes half of what the source delivered, which is why a");
-    add_label(circuit, x - 40, y + 880, "switching pre-regulator exists at all. INTERVIEW: asked at TI, and the follow-up is 'where did it go?'");
-    add_label(circuit, x - 40, y + 910, "ALSO SEE: RC Step Response, and Input vs Output Capacitance.");
     return 16;
 }
 
@@ -13342,8 +12429,8 @@ static int place_iv_miller(Circuit *circuit, float x, float y) {
     /* the same common-source stage twice; the second one has its C_gd made explicit */
     static const double cgd[2] = { 0.0, 10e-12 };
     static const char *tag[2] = {
-        "NO C_gd: the 10 k source sees only the gate capacitance, and the stage does its full gain at 1 MHz",
-        "10 pF from drain to gate: the input sees 10 pF x (1 + 12) = 130 pF, and 10 k x 130 pF rolls off at"
+        "no drain-gate capacitor: full gain",
+        "10 pF drain to gate: slow"
     };
     for (int k = 0; k < 2; k++) {
         float py = y + k * 400;
@@ -13403,14 +12490,6 @@ static int place_iv_miller(Circuit *circuit, float x, float y) {
         wire_ortho(circuit, md, rdb);
         add_label(circuit, x + 480, py + 20, tag[k]);
     }
-    add_label(circuit, x - 40, y - 300, "THE MILLER EFFECT: two identical common-source stages driven at 1 MHz. The second has a 10 pF C_gd");
-    add_label(circuit, x + 480, y + 450, "122 kHz, so at 1 MHz most of the signal never reaches the gate at all.");
-    add_label(circuit, x - 40, y + 700, "A capacitor between the input and the output of an inverting stage is not a capacitor of C to the input:");
-    add_label(circuit, x - 40, y + 730, "while the input moves up by v the far end moves DOWN by A v, so the charge that has to be supplied is");
-    add_label(circuit, x - 40, y + 760, "C (1 + A) v. The input sees C (1 + A), and with a gain of 10 a harmless 10 pF becomes 110 pF. That is why");
-    add_label(circuit, x - 40, y + 790, "gain and bandwidth trade against each other in a single stage, and why the cascode exists: putting a");
-    add_label(circuit, x - 40, y + 820, "common-gate device above the common-source one holds the drain still, so A across C_gd is about 1.");
-    add_label(circuit, x - 40, y + 850, "ALSO SEE: Cascode (MOSFET) for the fix, and Common Source for the stage without the argument.");
     return 22;
 }
 
@@ -13459,17 +12538,8 @@ static int place_iv_switch_choice(Circuit *circuit, float x, float y) {
     TW(TN(mx - 100, y + 200), rgl);
     (void)d1; (void)d2;
 
-    add_label(circuit, x - 40, y - 100, "BJT OR MOSFET AS A SWITCH: the same 12 V, 100 ohm load, the same 5 V of logic to drive it");
-    add_label(circuit, x + 320, y + 360, "2N3904 saturated: V_CE(sat) about 0.16 V, so the load gets 11.8 V.");
-    add_label(circuit, x + 320, y + 390, "It costs 9 mA of base current the whole time it is on, forever.");
-    add_label(circuit, mx + 320, y + 180, "2N7000 at V_GS = 5 V: about 3.4 ohm, so 0.41 V. The data sheet's 1.2 ohm");
-    add_label(circuit, mx + 320, y + 210, "is at V_GS = 10 V - and the gate takes current only while it changes.");
-    add_label(circuit, x - 40, y + 420, "The interview answer is not 'MOSFETs are better'. A saturated BJT drops some 50 mV plus I x 0.9 ohm, this");
-    add_label(circuit, x - 40, y + 450, "MOSFET I x 3.4 ohm. With a tenth of the current in the base they tie near 15 mA: the BJT wins above, the MOSFET");
-    add_label(circuit, x - 40, y + 480, "below. The BJT costs continuous base current, which matters on a battery; the MOSFET costs");
-    add_label(circuit, x - 40, y + 510, "gate charge per edge, which matters at 100 kHz. And 'logic level' is a real specification: a 2N7000 needs");
-    add_label(circuit, x - 40, y + 540, "V_GS = 4.5 V to be properly on, and an IRF540N would still be half off at 5 V.");
-    add_label(circuit, x - 40, y + 570, "ALSO SEE: Named Parts: MOSFET Switches, Low-side Switch + Flyback, Common Emitter.");
+    add_label(circuit, x + 320, y + 360, "2N3904: drops 0.16 V, 9 mA of base current");
+    add_label(circuit, mx + 320, y + 180, "2N7000: drops 0.41 V, no gate current");
     return 20;
 }
 
@@ -13572,10 +12642,7 @@ static int place_bmi_eload_cc(Circuit *circuit, float x, float y) {
     TW(TN(x + 80, y - 20), TN(x + 80, y + 40));
     TW(TN(x + 80, y + 40), minus);
 
-    add_label(circuit, x - 40, y - 80, "E-LOAD, CONSTANT CURRENT SINK: the op-amp drives the gate until the sense resistor");
-    add_label(circuit, x - 40, y - 50, "carries the reference voltage. 3.2 V across 3.2 ohm is 1 A, out of a cell at any voltage.");
-    add_label(circuit, x + 560, y + 300, "R_sense: the only part that sets the current");
-    add_label(circuit, x + 560, y + 330, "I = V_ref / R_sense = 3.2 / 3.2 = 1 A");
+    add_label(circuit, x + 560, y + 300, "Rsense sets the current");
     return 14;
 }
 
@@ -13657,9 +12724,6 @@ static int place_bmi_eload_cr(Circuit *circuit, float x, float y) {
     TW(TN(x + 200, y + 400), TN(x + 200, y + 160));
     TW(TN(x + 200, y + 160), minus);
 
-    add_label(circuit, x - 40, y - 140, "E-LOAD, CONSTANT RESISTANCE: the reference is a tenth of the cell, not a fixed source,");
-    add_label(circuit, x - 40, y - 110, "so I = 0.1*V_cell / 1 ohm and V/I stays at 10 ohm however far the cell sags.");
-    add_label(circuit, x + 640, y + 180, "R_equiv = R_sense / k = 1 / 0.1 = 10 ohm");
     return 16;
 }
 
@@ -13741,10 +12805,6 @@ static int place_bmi_eload_cv(Circuit *circuit, float x, float y) {
     TW(TN(x + 80, y - 20), TN(x + 80, y + 40));
     TW(TN(x + 80, y + 40), plus);
 
-    add_label(circuit, x - 40, y - 100, "E-LOAD, CONSTANT VOLTAGE: the terminal is on +, the setpoint on - - the opposite of the");
-    add_label(circuit, x - 40, y - 70, "current sink, because a terminal that is too high needs MORE current to pull it down.");
-    add_label(circuit, x + 580, y + 300, "7.4 V behind 4.4 ohm, held at 3.0 V:");
-    add_label(circuit, x + 580, y + 330, "I = (7.4 - 3.0) / 4.4 = 1 A exactly");
     return 15;
 }
 
@@ -13805,10 +12865,6 @@ static int place_bmi_thermal_cutout(Circuit *circuit, float x, float y) {
     grout->node_ids[0] = TN(x + 480, y + 480);
     TW(routb, grout->node_ids[0]);
 
-    add_label(circuit, x - 40, y - 100, "NTC THERMAL CUTOUT: the NTC falls as it warms, so the midpoint falls. Below 2.4 V the");
-    add_label(circuit, x - 40, y - 70, "comparator flips - about 34 C for a 10k NTC with beta 3950 against a 10k resistor.");
-    add_label(circuit, x + 620, y + 400, "DRAG THE Tmp SLIDER at the bottom");
-    add_label(circuit, x + 620, y + 430, "of the window past 35 C to trip it.");
     return 14;
 }
 
@@ -13852,10 +12908,7 @@ static int place_bmi_supercap(Circuit *circuit, float x, float y) {
     grl->node_ids[0] = TN(x + 440, y + 180);
     TW(rlb, grl->node_ids[0]);
 
-    add_label(circuit, x - 40, y - 120, "SUPERCAP CELL SIMULATOR: 0.1 F charging through 2 ohm with 10 ohm across it. It settles");
-    add_label(circuit, x - 40, y - 90, "at 5 * 10/12 = 4.167 V, tau = 0.1 * (2||10) = 0.167 s charging, 0.1 * 10 = 1 s draining.");
-    add_label(circuit, x + 500, y + 60, "the bleed resistor is why it settles");
-    add_label(circuit, x + 500, y + 90, "below the supply, as a cell's leakage does");
+    add_label(circuit, x + 500, y + 60, "stands for leakage");
     return 11;
 }
 
@@ -13932,10 +12985,6 @@ static Component *bmi_cc_core(Circuit *circuit, float x, float y, int *gate_join
 
 static int place_bmi_charger_cc(Circuit *circuit, float x, float y) {
     if (!bmi_cc_core(circuit, x, y, NULL, NULL, NULL)) return 0;
-    add_label(circuit, x - 40, y - 160, "LIPO CHARGER, CC STAGE: hold the current and let the cell voltage go where it likes. The");
-    add_label(circuit, x - 40, y - 130, "sense resistor is in the RETURN leg, so it is referenced to ground and one op-amp reads it.");
-    add_label(circuit, x + 800, y + 340, "I = V_ref / R_sense");
-    add_label(circuit, x + 800, y + 370, "  = 4.95 / 4.5 = 1.1 A");
     return 12;
 }
 
@@ -14023,11 +13072,6 @@ static int place_bmi_charger_cv(Circuit *circuit, float x, float y) {
     grl->node_ids[0] = TN(x + 760, y + 160);
     TW(rlb, grl->node_ids[0]);
 
-    add_label(circuit, x - 40, y - 160, "LIPO CHARGER, CV STAGE: hold 4.2 V and let the current fall away as the cell fills. Two");
-    add_label(circuit, x - 40, y - 130, "LM317s in cascade - the first drops 15 V to about 8 V so the heat is split between two parts.");
-    add_label(circuit, x + 820, y + 40, "V = 1.25 * (1 + R2/R1)");
-    add_label(circuit, x + 820, y + 70, "  = 1.25 * (1 + 580/240) = 4.20 V");
-    add_label(circuit, x + 820, y + 100, "into 21 ohm = 200 mA");
     return 20;
 }
 
@@ -14060,107 +13104,101 @@ static int place_bmi_instrument(Circuit *circuit, float x, float y) {
     TW(r12b, gdiv->node_ids[0]);
 
     /* the cell, and the sense line that every comparator watches */
-    Component *bat = add_comp(circuit, COMP_BATTERY, x + 1180, y + 120, 0);  // +(1180,80) -(1180,160)
+    Component *bat = add_comp(circuit, COMP_BATTERY, x + 920, y + 120, 0);  // +(920,80) -(920,160)
     /* The comparators see the actual cell voltage. A full cell with a
        nominal 3 V rating can already be above the 3.20 V cutoff. */
     component_battery_set_open_circuit(bat, 3.0);
     bat->props.battery.ideal = true;
-    int bp = TN(x + 1180, y + 80), bn = TN(x + 1180, y + 160);
+    int bp = TN(x + 920, y + 80), bn = TN(x + 920, y + 160);
     bat->node_ids[0] = bp; bat->node_ids[1] = bn;
-    Component *gbat = add_comp(circuit, COMP_GROUND, x + 1180, y + 220, 0);
-    gbat->node_ids[0] = TN(x + 1180, y + 200);
+    Component *gbat = add_comp(circuit, COMP_GROUND, x + 920, y + 220, 0);
+    gbat->node_ids[0] = TN(x + 920, y + 200);
     TW(bn, gbat->node_ids[0]);
     /* The sense line runs above everything and drops to each comparator on its own column.
        One long vertical with the two inputs tapped off its middle looks the same and is not:
        a wire connects at its ends, so a node placed part way along it belongs to nothing, and
        --conn-test says so. Every tap here is the end of a segment. */
-    TW(bp, TN(x + 1180, y - 40));
-    TW(TN(x + 1180, y - 40), TN(x + 340, y - 40));
-    TW(TN(x + 340, y - 40), TN(x - 60, y - 40));
-    TW(TN(x + 340, y - 40), TN(x + 340, y + 100));
+    TW(bp, TN(x + 920, y - 40));
+    TW(TN(x + 920, y - 40), TN(x + 300, y - 40));
+    TW(TN(x + 300, y - 40), TN(x - 60, y - 40));
+    TW(TN(x + 300, y - 40), TN(x + 300, y + 100));
     TW(TN(x - 60, y - 40), TN(x - 60, y + 440));
-    TW(TN(x - 60, y + 440), TN(x + 350, y + 440));
-    TW(TN(x + 350, y + 440), TN(x + 350, y + 320));
+    TW(TN(x - 60, y + 440), TN(x + 310, y + 440));
+    TW(TN(x + 310, y + 440), TN(x + 310, y + 320));
 
     /* U7: is the cell BELOW the top of the window? + on the upper tap, - on the cell. */
-    Component *u7 = add_comp(circuit, COMP_OPAMP, x + 420, y + 120, 0);  // -(380,100) +(380,140) out(460,120)
+    Component *u7 = add_comp(circuit, COMP_OPAMP, x + 380, y + 120, 0);  // -(340,100) +(340,140) out(420,120)
     u7->props.opamp.gain = 1e5;
     u7->props.opamp.vmax = 5.0; u7->props.opamp.vmin = 0.0;   /* the levels the gate expects */
-    int u7m = TN(x + 380, y + 100), u7p = TN(x + 380, y + 140), u7o = TN(x + 460, y + 120);
+    int u7m = TN(x + 340, y + 100), u7p = TN(x + 340, y + 140), u7o = TN(x + 420, y + 120);
     u7->node_ids[0] = u7m; u7->node_ids[1] = u7p; u7->node_ids[2] = u7o;
-    TW(r11t, TN(x + 380, y + 140));
-    TW(TN(x + 340, y + 100), u7m);
+    TW(r11t, TN(x + 340, y + 140));
+    TW(TN(x + 300, y + 100), u7m);
 
     /* U8: is it ABOVE the bottom? The inputs are the other way round, which is the whole
        difference between an over-voltage check and an under-voltage one. */
-    Component *u8 = add_comp(circuit, COMP_OPAMP, x + 420, y + 300, 0);  // -(380,280) +(380,320) out(460,300)
+    Component *u8 = add_comp(circuit, COMP_OPAMP, x + 380, y + 300, 0);  // -(340,280) +(340,320) out(420,300)
     u8->props.opamp.gain = 1e5;
     u8->props.opamp.vmax = 5.0; u8->props.opamp.vmin = 0.0;
-    int u8m = TN(x + 380, y + 280), u8p = TN(x + 380, y + 320), u8o = TN(x + 460, y + 300);
+    int u8m = TN(x + 340, y + 280), u8p = TN(x + 340, y + 320), u8o = TN(x + 420, y + 300);
     u8->node_ids[0] = u8m; u8->node_ids[1] = u8p; u8->node_ids[2] = u8o;
-    TW(r12t, TN(x + 300, y + 260));
-    TW(TN(x + 300, y + 260), TN(x + 300, y + 280));
-    TW(TN(x + 300, y + 280), u8m);
-    TW(TN(x + 350, y + 320), u8p);
+    TW(r12t, TN(x + 260, y + 260));
+    TW(TN(x + 260, y + 260), TN(x + 260, y + 280));
+    TW(TN(x + 260, y + 280), u8m);
+    TW(TN(x + 310, y + 320), u8p);
 
-    Component *and1 = add_comp(circuit, COMP_AND_GATE, x + 600, y + 210, 0);  // A(560,190) B(560,230) OUT(640,210)
-    int a1a = TN(x + 560, y + 190), a1b = TN(x + 560, y + 230), a1o = TN(x + 640, y + 210);
+    Component *and1 = add_comp(circuit, COMP_AND_GATE, x + 560, y + 210, 0);  // A(520,190) B(520,230) OUT(600,210)
+    int a1a = TN(x + 520, y + 190), a1b = TN(x + 520, y + 230), a1o = TN(x + 600, y + 210);
     and1->node_ids[0] = a1a; and1->node_ids[1] = a1b; and1->node_ids[2] = a1o;
-    TW(u7o, TN(x + 520, y + 120));
-    TW(TN(x + 520, y + 120), TN(x + 520, y + 190));
-    TW(TN(x + 520, y + 190), a1a);
-    TW(u8o, TN(x + 520, y + 300));
-    TW(TN(x + 520, y + 300), TN(x + 520, y + 230));
-    TW(TN(x + 520, y + 230), a1b);
+    TW(u7o, TN(x + 480, y + 120));
+    TW(TN(x + 480, y + 120), TN(x + 480, y + 190));
+    TW(TN(x + 480, y + 190), a1a);
+    TW(u8o, TN(x + 480, y + 300));
+    TW(TN(x + 480, y + 300), TN(x + 480, y + 230));
+    TW(TN(x + 480, y + 230), a1b);
 
     /* the microcontroller's enable. On the real sheet this is a pin on an ESP PICO W called
        Signal 1; here it is the 5 V it drives, because what the firmware decides is not a
        circuit question. Set it to 0 and the instrument refuses to conduct however good the
        cell is, which is the point of it being in series. */
-    Component *ven = add_comp(circuit, COMP_DC_VOLTAGE, x + 600, y + 480, 0);
+    Component *ven = add_comp(circuit, COMP_DC_VOLTAGE, x + 560, y + 480, 0);
     ven->props.dc_voltage.voltage = 5.0;
-    ven->node_ids[0] = TN(x + 600, y + 440); ven->node_ids[1] = TN(x + 600, y + 520);
-    Component *gen = add_comp(circuit, COMP_GROUND, x + 600, y + 580, 0);
-    gen->node_ids[0] = TN(x + 600, y + 560);
+    ven->node_ids[0] = TN(x + 560, y + 440); ven->node_ids[1] = TN(x + 560, y + 520);
+    Component *gen = add_comp(circuit, COMP_GROUND, x + 560, y + 560, 0);
+    gen->node_ids[0] = TN(x + 560, y + 540);
     TW(ven->node_ids[1], gen->node_ids[0]);
 
-    Component *and2 = add_comp(circuit, COMP_AND_GATE, x + 840, y + 300, 0);  // A(800,280) B(800,320) OUT(880,300)
-    int a2a = TN(x + 800, y + 280), a2b = TN(x + 800, y + 320), a2o = TN(x + 880, y + 300);
+    Component *and2 = add_comp(circuit, COMP_AND_GATE, x + 720, y + 300, 0);  // A(680,280) B(680,320) OUT(760,300)
+    int a2a = TN(x + 680, y + 280), a2b = TN(x + 680, y + 320), a2o = TN(x + 760, y + 300);
     and2->node_ids[0] = a2a; and2->node_ids[1] = a2b; and2->node_ids[2] = a2o;
-    TW(a1o, TN(x + 760, y + 210));
-    TW(TN(x + 760, y + 210), TN(x + 760, y + 280));
-    TW(TN(x + 760, y + 280), a2a);
-    TW(ven->node_ids[0], TN(x + 720, y + 440));
-    TW(TN(x + 720, y + 440), TN(x + 720, y + 320));
-    TW(TN(x + 720, y + 320), a2b);
+    TW(a1o, TN(x + 650, y + 210));
+    TW(TN(x + 650, y + 210), TN(x + 650, y + 280));
+    TW(TN(x + 650, y + 280), a2a);
+    TW(ven->node_ids[0], TN(x + 630, y + 440));
+    TW(TN(x + 630, y + 440), TN(x + 630, y + 320));
+    TW(TN(x + 630, y + 320), a2b);
 
-    Component *q2 = add_comp(circuit, COMP_NMOS, x + 1040, y + 300, 0);  // G(1020,300) D(1060,280) S(1060,320)
+    Component *q2 = add_comp(circuit, COMP_NMOS, x + 820, y + 300, 0);  // G(800,300) D(840,280) S(840,320)
     component_apply_part(q2, "IRLZ44N");
     q2->props.mosfet.cgso = q2->props.mosfet.cgdo = q2->props.mosfet.cgbo = 0.0;
-    int qg = TN(x + 1020, y + 300), qd = TN(x + 1060, y + 280), qs = TN(x + 1060, y + 320);
+    int qg = TN(x + 800, y + 300), qd = TN(x + 840, y + 280), qs = TN(x + 840, y + 320);
     q2->node_ids[0] = qg; q2->node_ids[1] = qd; q2->node_ids[2] = qs;
     TW(a2o, qg);
-    TW(bp, TN(x + 1240, y + 80));
-    TW(TN(x + 1240, y + 80), TN(x + 1240, y + 280));
-    TW(TN(x + 1240, y + 280), qd);
+    TW(bp, TN(x + 840, y + 80));
+    TW(TN(x + 840, y + 80), qd);
 
-    Component *r19 = vres(circuit, x + 1060, y + 400, 10.0);             // (1060,360)-(1060,440)
+    Component *r19 = vres(circuit, x + 840, y + 400, 10.0);             // (840,360)-(840,440)
     r19->props.resistor.power_rating = 5.0;
-    int r19t = TN(x + 1060, y + 360), r19b = TN(x + 1060, y + 440);
+    int r19t = TN(x + 840, y + 360), r19b = TN(x + 840, y + 440);
     r19->node_ids[0] = r19t; r19->node_ids[1] = r19b;
     TW(qs, r19t);
-    Component *gr19 = add_comp(circuit, COMP_GROUND, x + 1060, y + 500, 0);
-    gr19->node_ids[0] = TN(x + 1060, y + 480);
+    Component *gr19 = add_comp(circuit, COMP_GROUND, x + 840, y + 500, 0);
+    gr19->node_ids[0] = TN(x + 840, y + 480);
     TW(r19b, gr19->node_ids[0]);
 
-    add_label(circuit, x - 40, y - 140, "THE BATTERY MONITORING INSTRUMENT: the divider sets the window, the two comparators");
-    add_label(circuit, x - 40, y - 110, "ask whether the cell is inside it, and nothing conducts unless they and the firmware agree.");
-    add_label(circuit, x + 100, y + 440, "6437 / 1420 / 10k across 5 V");
-    add_label(circuit, x + 100, y + 470, "  upper tap 3.20 V");
-    add_label(circuit, x + 100, y + 500, "  lower tap 2.80 V");
-    add_label(circuit, x + 900, y + 520, "cell 3.0 V, inside the window:");
-    add_label(circuit, x + 900, y + 550, "0.3 A through the 10 ohm load.");
-    add_label(circuit, x + 900, y + 580, "EDIT THE CELL outside 2.8-3.2 and it stops.");
+    add_label(circuit, x + 100, y + 470, "upper limit 3.2 V");
+    add_label(circuit, x + 100, y + 500, "lower limit 2.8 V");
+    add_label(circuit, x + 870, y + 250, "cell, 3.0 V");
     return 18;
 }
 
@@ -14241,11 +13279,6 @@ static int place_bmi_cc_output(Circuit *circuit, float x, float y) {
     grl->node_ids[0] = TN(x + 460, y + 460);
     TW(rlb, grl->node_ids[0]);
 
-    add_label(circuit, x - 40, y - 120, "CC OUTPUT: the 7805 above holds a VOLTAGE. The LM317 below, with one resistor between");
-    add_label(circuit, x - 40, y - 90, "its output and its adjust pin and nothing else, holds a CURRENT: 1.25 / 2025.6 = 617 uA.");
-    add_label(circuit, x + 520, y + 340, "I = 1.25 / R6 = 617 uA");
-    add_label(circuit, x + 520, y + 370, "CHANGE THE LOAD 1k -> 5k:");
-    add_label(circuit, x + 520, y + 400, "the voltage triples, the current does not move.");
     return 16;
 }
 
@@ -14336,11 +13369,6 @@ static int place_bmi_ocp(Circuit *circuit, float x, float y) {
     TW(TN(x + 600, y + 140), TN(x + 600, y + 200));
     TW(TN(x + 600, y + 200), qc);
 
-    add_label(circuit, x - 40, y - 140, "OVER-CURRENT TRIP: 1 ohm turns the load current into a voltage, 65 % of that reaches a");
-    add_label(circuit, x - 40, y - 110, "BC547's base, and at a base-emitter drop it pulls a relay that shorts the gate off.");
-    add_label(circuit, x + 740, y + 380, "trip at about 1 A:");
-    add_label(circuit, x + 740, y + 410, "0.65 x (1 A x 1 ohm) = 0.65 V");
-    add_label(circuit, x + 740, y + 440, "LOWER THE LOAD 10 -> 2 ohm to see it go.");
     return 19;
 }
 
@@ -14677,8 +13705,6 @@ static int place_ee_emitter_follower(Circuit *circuit, float x, float y) {
     if (!grl) return 0;
     grl->node_ids[0] = TN(x + 360, y + 100);
 
-    add_label(circuit, x - 460, y - 320, "1 V at 1 kHz in, 0.983 V out");
-    add_label(circuit, x + 180, y - 300, "the 1.6 % is r_e");
 
     probe_named(circuit, cin, 0, "in");
     probe_named(circuit, rl, 0, "out");
@@ -14702,8 +13728,8 @@ static int place_ee_emitter_follower(Circuit *circuit, float x, float y) {
  * Iout/Iref = (1 + lambda*Vds,out)/(1 + lambda*Vds,ref) reproduces both errors from the node
  * voltages alone - +0.184 % on the left, -0.045 % on the right.
  */
-static Component *cascode_fet(Circuit *circuit, float x, float y) {
-    Component *m = mos_dev(circuit, x, y, 0.7, 110e-6);   /* clears `ideal` for us */
+static Component *cascode_fet(Circuit *circuit, float x, float y, bool gate_right) {
+    Component *m = mos_facing(circuit, x, y, 0.7, 110e-6, gate_right);   /* clears `ideal` for us */
     if (m) {
         m->props.mosfet.w = 90e-6;
         m->props.mosfet.l = 1e-6;
@@ -14726,8 +13752,8 @@ static int place_ee_mos_cascode(Circuit *circuit, float x, float y) {
     TW(TN(x + 280, rail_y), TN(x + 440, rail_y));   /* node part-way along a wire joins nothing */
 
     /* ---- the simple mirror ---- */
-    Component *m1 = cascode_fet(circuit, x - 520, y);
-    Component *m2 = cascode_fet(circuit, x - 280, y);
+    Component *m1 = cascode_fet(circuit, x - 520, y, false);
+    Component *m2 = cascode_fet(circuit, x - 280, y, false);
     if (!m1 || !m2) return 0;
     int g1 = TN(x - 540, y), d1 = TN(x - 500, y - 20), s1 = TN(x - 500, y + 20);
     int g2 = TN(x - 300, y), d2 = TN(x - 260, y - 20), s2 = TN(x - 260, y + 20);
@@ -14769,15 +13795,15 @@ static int place_ee_mos_cascode(Circuit *circuit, float x, float y) {
     TW(TN(x - 220, y - 20), d2);
 
     /* ---- the cascode ---- */
-    Component *m1c = cascode_fet(circuit, x + 80,  y);
-    Component *m3c = cascode_fet(circuit, x + 80,  y - 140);
-    Component *m2c = cascode_fet(circuit, x + 340, y);
-    Component *m4c = cascode_fet(circuit, x + 340, y - 140);
+    Component *m1c = cascode_fet(circuit, x + 80,  y, false);
+    Component *m3c = cascode_fet(circuit, x + 80,  y - 140, false);
+    Component *m2c = cascode_fet(circuit, x + 340, y, false);
+    Component *m4c = cascode_fet(circuit, x + 380, y - 140, true);    /* its gate faces the bias wire */
     if (!m1c || !m3c || !m2c || !m4c) return 0;
     int g1c = TN(x + 60,  y),       d1c = TN(x + 100, y - 20),   s1c = TN(x + 100, y + 20);
     int g3c = TN(x + 60,  y - 140), d3c = TN(x + 100, y - 160), s3c = TN(x + 100, y - 120);
     int g2c = TN(x + 320, y),       d2c = TN(x + 360, y - 20),   s2c = TN(x + 360, y + 20);
-    int g4c = TN(x + 320, y - 140), d4c = TN(x + 360, y - 160), s4c = TN(x + 360, y - 120);
+    int g4c = TN(x + 400, y - 140), d4c = TN(x + 360, y - 160), s4c = TN(x + 360, y - 120);
     m1c->node_ids[0] = g1c; m1c->node_ids[1] = d1c; m1c->node_ids[2] = s1c;
     m3c->node_ids[0] = g3c; m3c->node_ids[1] = d3c; m3c->node_ids[2] = s3c;
     m2c->node_ids[0] = g2c; m2c->node_ids[1] = d2c; m2c->node_ids[2] = s2c;
@@ -14813,8 +13839,8 @@ static int place_ee_mos_cascode(Circuit *circuit, float x, float y) {
     r2->props.resistor.power_rating = 1.0;
     r2->node_ids[0] = TN(x + 440, y - 270); r2->node_ids[1] = TN(x + 440, y - 190);
     TW(TN(x + 440, y - 270), TN(x + 440, rail_y));
-    TW(TN(x + 440, y - 190), TN(x + 440, y - 160));
-    TW(TN(x + 440, y - 160), d4c);
+    TW(TN(x + 440, y - 190), TN(x + 360, y - 190));
+    TW(TN(x + 360, y - 190), d4c);
 
     /* The cascode bias, out to both upper gates around the OUTSIDE of each stack rather than
        between the rows, where it would have to cross both stack wires. */
@@ -14832,8 +13858,7 @@ static int place_ee_mos_cascode(Circuit *circuit, float x, float y) {
     TW(TN(x + 20, y + 160), TN(x + 20, y - 140));
     TW(TN(x + 20, y - 140), g3c);
     TW(TN(x + 180, y + 160), TN(x + 400, y + 160));
-    TW(TN(x + 400, y + 160), TN(x + 400, y - 140));
-    TW(TN(x + 400, y - 140), g4c);
+    TW(TN(x + 400, y + 160), g4c);
 
     /* The one part not in the lesson's table, and it is inert at the lesson's values.
      *
@@ -14858,9 +13883,8 @@ static int place_ee_mos_cascode(Circuit *circuit, float x, float y) {
 
     /* Short, and starting left of R2: at about 11 px a character the first version of this
        label was 470 px wide and ran straight across the load resistor. */
-    add_label(circuit, x + 120, y - 340, "clamp, not in the table");
-    add_label(circuit, x - 640, y - 380, "simple mirror: 200.4 uA, +0.18 %");
-    add_label(circuit, x + 20,  y - 380, "cascode: 199.9 uA, -0.04 %");
+    add_label(circuit, x - 640, y - 380, "simple mirror: 200.4 uA");
+    add_label(circuit, x + 20,  y - 380, "cascode: 199.9 uA");
     add_label(circuit, x + 180, y + 340, "Vb 1.80 V");
 
     probe_named(circuit, m2,  1, "nout1");
@@ -14953,8 +13977,8 @@ static int place_ee_tc_cjc(Circuit *circuit, float x, float y) {
         if (!point[leg]) return 0;
     }
 
-    add_label(circuit, x - 460, y - 460, "no compensation: reads 275 C");
-    add_label(circuit, x - 460, y - 60,  "cold junction compensated: reads 300 C");
+    add_label(circuit, x - 460, y - 460, "without correction: 275 C");
+    add_label(circuit, x - 460, y - 60,  "with correction: 300 C");
     add_label(circuit, x + 300, y - 300, "x100");
     add_label(circuit, x + 300, y + 100, "x100");
 
@@ -14968,39 +13992,39 @@ static int place_ee_tc_cjc(Circuit *circuit, float x, float y) {
 static int place_ee_dac_r2r(Circuit *circuit, float x, float y) {
     int first = circuit->num_components;
     /* The chain: n0 .. n3 left to right along one rail, 10k between neighbours. */
-    Component *ra = hres(circuit, x - 200, y, 10e3);
+    Component *ra = hres(circuit, x - 160, y, 10e3);
     Component *rb = hres(circuit, x,       y, 10e3);
-    Component *rc = hres(circuit, x + 200, y, 10e3);
-    Component *rt = hres(circuit, x + 400, y, 10e3);      /* RTERM */
+    Component *rc = hres(circuit, x + 160, y, 10e3);
+    Component *rt = hres(circuit, x + 320, y, 10e3);      /* RTERM */
     if (!ra || !rb || !rc || !rt) return 0;
 
-    TW(TN(x - 300, y), TN(x - 240, y));  TW(TN(x - 160, y), TN(x - 100, y));
-    TW(TN(x - 100, y), TN(x -  40, y));  TW(TN(x +  40, y), TN(x + 100, y));
-    TW(TN(x + 100, y), TN(x + 160, y));  TW(TN(x + 240, y), TN(x + 300, y));
-    TW(TN(x + 300, y), TN(x + 360, y));
+    TW(TN(x - 240, y), TN(x - 200, y));  TW(TN(x - 120, y), TN(x - 80, y));
+    TW(TN(x - 80, y), TN(x - 40, y));  TW(TN(x + 40, y), TN(x + 80, y));
+    TW(TN(x + 80, y), TN(x + 120, y));  TW(TN(x + 200, y), TN(x + 240, y));
+    TW(TN(x + 240, y), TN(x + 280, y));
 
     /* The 2R rungs, one per bit, hanging below their node. */
-    Component *r0 = vres(circuit, x - 300, y + 100, 20e3);
-    Component *r1 = vres(circuit, x - 100, y + 100, 20e3);
-    Component *r2 = vres(circuit, x + 100, y + 100, 20e3);
-    Component *r3 = vres(circuit, x + 300, y + 100, 20e3);
+    Component *r0 = vres(circuit, x - 240, y + 100, 20e3);
+    Component *r1 = vres(circuit, x - 80, y + 100, 20e3);
+    Component *r2 = vres(circuit, x + 80, y + 100, 20e3);
+    Component *r3 = vres(circuit, x + 240, y + 100, 20e3);
     if (!r0 || !r1 || !r2 || !r3) return 0;
-    TW(TN(x - 300, y), TN(x - 300, y + 60));  TW(TN(x - 100, y), TN(x - 100, y + 60));
-    TW(TN(x + 100, y), TN(x + 100, y + 60));  TW(TN(x + 300, y), TN(x + 300, y + 60));
+    TW(TN(x - 240, y), TN(x - 240, y + 60));  TW(TN(x - 80, y), TN(x - 80, y + 60));
+    TW(TN(x + 80, y), TN(x + 80, y + 60));  TW(TN(x + 240, y), TN(x + 240, y + 60));
 
     /* The terminating 2R at the bottom of the ladder, out to the left so it does not sit under
        a rung and get read as one. */
-    Component *r0a = vres(circuit, x - 460, y + 100, 20e3);
+    Component *r0a = vres(circuit, x - 360, y + 100, 20e3);
     if (!r0a) return 0;
-    TW(TN(x - 300, y), TN(x - 460, y));
-    TW(TN(x - 460, y), TN(x - 460, y + 60));
-    TW(TN(x - 460, y + 140), TN(x - 460, y + 300));
-    TW(TN(x - 460, y + 300), TN(x - 300, y + 300));
+    TW(TN(x - 240, y), TN(x - 360, y));
+    TW(TN(x - 360, y), TN(x - 360, y + 60));
+    TW(TN(x - 360, y + 140), TN(x - 360, y + 300));
+    TW(TN(x - 360, y + 300), TN(x - 240, y + 300));
 
     /* The four bit sources. 1010: b3 and b1 high. */
     static const double bit[4] = { 0.0, 5.0, 0.0, 5.0 };     /* b0, b1, b2, b3 */
     for (int i = 0; i < 4; i++) {
-        float bx = x - 300 + 200.0f * i;
+        float bx = x - 240 + 160.0f * i;
         /* Rotation 0: a DC source is already vertical, pins at (0,-40) and (0,+40). At 90 it
            lies down and its pins move to (-40,0) and (+40,0), leaving all eight wire ends below
            in open space beside the four symbols. */
@@ -15017,10 +14041,10 @@ static int place_ee_dac_r2r(Circuit *circuit, float x, float y) {
        lies along a longer wire is not connected to it - the four bit sources came back floating
        in series and the ladder solved as a plain chain with equal steps. It looks identical on
        the canvas either way, which is what makes it worth a comment. */
-    TW(TN(x - 300, y + 300), TN(x - 100, y + 300));
-    TW(TN(x - 100, y + 300), TN(x,       y + 300));
-    TW(TN(x,       y + 300), TN(x + 100, y + 300));
-    TW(TN(x + 100, y + 300), TN(x + 300, y + 300));
+    TW(TN(x - 240, y + 300), TN(x - 80, y + 300));
+    TW(TN(x - 80, y + 300), TN(x,       y + 300));
+    TW(TN(x,       y + 300), TN(x + 80, y + 300));
+    TW(TN(x + 80, y + 300), TN(x + 240, y + 300));
 
     Component *gnd = add_comp(circuit, COMP_GROUND, x, y + 360, 0);
     /* to the ground's PIN, which is (0,-20) from its origin, and not to the origin: a wire run
@@ -15030,30 +14054,30 @@ static int place_ee_dac_r2r(Circuit *circuit, float x, float y) {
 
     /* The follower. Its + input is the ladder's output; the loop is closed by the unity gain
        itself, which is what makes 1/A the whole error. */
-    Component *e = add_comp(circuit, COMP_VCVS, x + 560, y - 60, 0);
+    Component *e = add_comp(circuit, COMP_VCVS, x + 440, y - 60, 0);
     if (!e) return 0;
     e->props.controlled_source.gain = 1.0;
-    TW(TN(x + 440, y), TN(x + 440, y - 80));
-    TW(TN(x + 440, y - 80), TN(x + 520, y - 80));
-    e->node_ids[0] = TN(x + 520, y - 80);
-    e->node_ids[1] = TN(x + 520, y - 40);
-    e->node_ids[3] = TN(x + 600, y - 40);
+    TW(TN(x + 360, y), TN(x + 360, y - 80));
+    TW(TN(x + 360, y - 80), TN(x + 400, y - 80));
+    e->node_ids[0] = TN(x + 400, y - 80);
+    e->node_ids[1] = TN(x + 400, y - 40);
+    e->node_ids[3] = TN(x + 480, y - 40);
     Component *point = vcvs_output_point(circuit, e);
     if (!point) return 0;
 
-    Component *g2 = add_comp(circuit, COMP_GROUND, x + 560, y + 140, 0);
+    Component *g2 = add_comp(circuit, COMP_GROUND, x + 440, y + 140, 0);
     if (g2) {
-        g2->node_ids[0] = TN(x + 560, y + 120);      /* the PIN, 20 px above the origin */
-        TW(TN(x + 520, y - 40), TN(x + 520, y + 80));
-        TW(TN(x + 520, y + 80), TN(x + 560, y + 80));
-        TW(TN(x + 600, y - 40), TN(x + 600, y + 80));
-        TW(TN(x + 600, y + 80), TN(x + 560, y + 80));
-        TW(TN(x + 560, y + 80), TN(x + 560, y + 120));
+        g2->node_ids[0] = TN(x + 440, y + 120);      /* the PIN, 20 px above the origin */
+        TW(TN(x + 400, y - 40), TN(x + 400, y + 80));
+        TW(TN(x + 400, y + 80), TN(x + 440, y + 80));
+        TW(TN(x + 480, y - 40), TN(x + 480, y + 80));
+        TW(TN(x + 480, y + 80), TN(x + 440, y + 80));
+        TW(TN(x + 440, y + 80), TN(x + 440, y + 120));
     }
 
-    add_label(circuit, x - 560, y - 140, "code 1010 = 10/16 of 5 V = 3.125 V");
-    add_label(circuit, x - 560, y + 340, "b0=0  b1=5  b2=0  b3=5");
-    add_label(circuit, x + 300, y - 180, "unity buffer");
+    add_label(circuit, x - 360, y - 140, "code 1010 = 10 of 16");
+    add_label(circuit, x - 360, y + 340, "b0=0  b1=5  b2=0  b3=5");
+    add_label(circuit, x + 385, y - 130, "unity buffer");
 
     probe_named(circuit, r0, 0, "n0");
     probe_named(circuit, r1, 0, "n1");
@@ -15141,12 +14165,12 @@ static int place_batt_chemistries(Circuit *circuit, float x, float y) {
     int n = 0;
     n += place_batt_column(circuit, x,       y, "AA Alkaline", 10.0);
     add_label(circuit, x - 10, y - 30, "Alkaline 1.5 V");
-    n += place_batt_column(circuit, x + 260, y, "AA NiMH", 10.0);
-    add_label(circuit, x + 250, y - 30, "NiMH 1.2 V");
-    n += place_batt_column(circuit, x + 520, y, "LiFePO4 1S", 10.0);
-    add_label(circuit, x + 510, y - 30, "LiFePO4 3.2 V");
-    n += place_batt_column(circuit, x + 780, y, "18650", 10.0);
-    add_label(circuit, x + 770, y - 30, "Li-ion 3.7 V");
+    n += place_batt_column(circuit, x + 360, y, "AA NiMH", 10.0);
+    add_label(circuit, x + 350, y - 30, "NiMH 1.2 V");
+    n += place_batt_column(circuit, x + 720, y, "LiFePO4 1S", 10.0);
+    add_label(circuit, x + 710, y - 30, "LiFePO4 3.2 V");
+    n += place_batt_column(circuit, x + 1080, y, "18650", 10.0);
+    add_label(circuit, x + 1070, y - 30, "Li-ion 3.7 V");
     return n;
 }
 
@@ -15158,11 +14182,11 @@ static int place_batt_charging(Circuit *circuit, float x, float y) {
        never full. */
     int n = 0;
     n += place_batt_charge_column(circuit, x, y, 4.20, "LiPo 1S", BATT_LIION, 4.7,
-                                  "Li-ion / LiPo: 4.20 V per cell");
+                                  "Li-ion: 4.20 V per cell");
     n += place_batt_charge_column(circuit, x + 360, y, 3.65, "LiFePO4 1S", BATT_LIFEPO4, 4.7,
                                   "LiFePO4: 3.65 V per cell");
     n += place_batt_charge_column(circuit, x + 720, y, 14.40, "SLA 12V 7Ah", BATT_LEAD_ACID, 4.7,
-                                  "Lead-acid: 2.40 V per cell absorption");
+                                  "lead-acid: 2.40 V per cell");
     return n;
 }
 
@@ -15191,9 +14215,9 @@ static int place_batt_crate(Circuit *circuit, float x, float y) {
        that decides whether the thing they are powering works. */
     int n = 0;
     n += place_batt_column(circuit, x, y, "LiPo 3S 11.1V", 0.3);
-    add_label(circuit, x - 10, y - 30, "25C: 55 A rating, 30 mohm");
+    add_label(circuit, x - 10, y - 30, "25C: 55 A");
     n += place_batt_column(circuit, x + 360, y, "LiPo 3S 100C", 0.3);
-    add_label(circuit, x + 350, y - 30, "100C: 220 A rating, 7.5 mohm");
+    add_label(circuit, x + 350, y - 30, "100C: 220 A");
     return n;
 }
 
@@ -15243,7 +14267,6 @@ static int place_mcu_blink(Circuit *circuit, float x, float y) {
     g2->node_ids[0] = TN(x + 140, y + 360);
     TW(mcu->node_ids[MCU_GND_PIN], g2->node_ids[0]);
 
-    add_label(circuit, x + 60, y - 40, "PASTE YOUR OWN SKETCH: select the block and paste code into it");
     return 6;
 }
 
@@ -15316,14 +14339,16 @@ static int place_bmi_rail(Circuit *circuit, float x, float y) {
     TW(r4b, gr4->node_ids[0]);
 
     /* the comparator, and the 1.25 V it is comparing against */
-    Component *u1 = add_comp(circuit, COMP_OPAMP, x + 340, y + 420, 0);    // -(300,400) +(300,440) out(380,420)
+    Component *u1 = add_comp(circuit, COMP_OPAMP_FLIPPED, x + 340, y + 420, 0);    // +(300,400) -(300,440) out(380,420)
     u1->props.opamp.gain = 1e5;
     u1->props.opamp.vmax = 5.0; u1->props.opamp.vmin = 0.0;
-    int um = TN(x + 300, y + 400), up = TN(x + 300, y + 440), uo = TN(x + 380, y + 420);
-    u1->node_ids[0] = um; u1->node_ids[1] = up; u1->node_ids[2] = uo;
+    int um = TN(x + 300, y + 440), up = TN(x + 300, y + 400), uo = TN(x + 380, y + 420);
+    u1->node_ids[0] = up; u1->node_ids[1] = um; u1->node_ids[2] = uo;
     TW(fb, TN(x + 760, y + 150));
-    TW(TN(x + 760, y + 150), TN(x + 760, y + 400));
-    TW(TN(x + 760, y + 400), um);
+    TW(TN(x + 760, y + 150), TN(x + 760, y + 500));
+    TW(TN(x + 760, y + 500), TN(x + 280, y + 500));
+    TW(TN(x + 280, y + 500), TN(x + 280, y + 440));
+    TW(TN(x + 280, y + 440), um);
 
     Component *vref = add_comp(circuit, COMP_DC_VOLTAGE, x + 180, y + 420, 0);
     vref->props.dc_voltage.voltage = 1.25;
@@ -15332,22 +14357,15 @@ static int place_bmi_rail(Circuit *circuit, float x, float y) {
     gvr->node_ids[0] = TN(x + 180, y + 500);
     TW(vref->node_ids[1], gvr->node_ids[0]);
     TW(vref->node_ids[0], TN(x + 240, y + 380));
-    TW(TN(x + 240, y + 380), TN(x + 240, y + 440));
-    TW(TN(x + 240, y + 440), up);
+    TW(TN(x + 240, y + 380), TN(x + 240, y + 400));
+    TW(TN(x + 240, y + 400), up);
 
-    /* and back up to the switch, round the outside of everything */
+    /* and back up to the switch, over the comparator and under the power stage */
     TW(uo, TN(x + 420, y + 420));
-    TW(TN(x + 420, y + 420), TN(x + 420, y + 620));
-    TW(TN(x + 420, y + 620), TN(x + 100, y + 620));
-    TW(TN(x + 100, y + 620), TN(x + 100, y + 60));
-    TW(TN(x + 100, y + 60), TN(x + 160, y + 60));
-    TW(TN(x + 160, y + 60), swc);
+    TW(TN(x + 420, y + 420), TN(x + 420, y + 280));
+    TW(TN(x + 420, y + 280), TN(x + 160, y + 280));
+    TW(TN(x + 160, y + 280), swc);
 
-    add_label(circuit, x - 40, y - 100, "THE SWITCHING RAIL: nothing here sets a duty cycle. A comparator holds the divider at");
-    add_label(circuit, x - 40, y - 70, "1.25 V by closing the switch whenever the rail sags, and the duty follows from that.");
-    add_label(circuit, x + 820, y + 60, "1.25 x (1 + 2025.6/1200) = 3.36 V");
-    add_label(circuit, x + 820, y + 90, "CHANGE THE LOAD: the duty moves, the rail does not.");
-    add_label(circuit, x + 820, y + 120, "CHANGE R5: the rail moves.");
     return 20;
 }
 
@@ -15358,9 +14376,9 @@ static int place_tline_real(Circuit *circuit, float x, float y) {
        for a full 5 ns and then steps, instead of ramping the moment the driver moves. */
     static const double rl[3] = { 50.0, 0.0, 1e6 };     /* matched, short, open */
     static const char *tag[3] = {
-        "MATCHED (50 ohm at the far end): the launched half arrives once, 5 ns later, and stays. Nothing reflects",
-        "SHORTED: the far end cannot move, so it reflects with -1 and drives the source end back to zero at 10 ns",
-        "OPEN: the far end reflects with +1 and doubles to the full 2 V; the source end sees it arrive at 10 ns"
+        "matched, 50 ohm: arrives once",
+        "shorted: comes back inverted",
+        "open: doubles"
     };
     for (int k = 0; k < 3; k++) {
         float py = y + k * 260;
@@ -15394,12 +14412,6 @@ static int place_tline_real(Circuit *circuit, float x, float y) {
         gt->node_ids[0] = TN(x + 420, py + 160); TW(rtb, TN(x + 420, py + 160));
         add_label(circuit, x + 500, py + 60, tag[k]);
     }
-    add_label(circuit, x - 40, y - 60, "TRANSMISSION LINE WITH A REAL DELAY: one 50 ohm, 5 ns cable, ended three ways");
-    add_label(circuit, x - 40, y + 780, "The Delay Line part is not a ladder of Ls and Cs: it carries what each end launched and hands it to the other");
-    add_label(circuit, x - 40, y + 810, "end one delay later (Bergeron's method), so the delay is a property of the cable rather than of the time step.");
-    add_label(circuit, x - 40, y + 840, "Watch the far end: it sits at exactly zero for 5 ns and then steps. A lumped approximation cannot do that -");
-    add_label(circuit, x - 40, y + 870, "it starts moving the instant the driver does, and it needs the solver to take steps far shorter than the delay.");
-    add_label(circuit, x - 40, y + 900, "ALSO SEE: Signal Reflections and Termination, which use the ladder, and Scope Input: 1 M vs 50 ohm.");
     return 21;
 }
 
@@ -15407,8 +14419,8 @@ static int place_iv_inrush(Circuit *circuit, float x, float y) {
     /* the same bulk capacitor hot-plugged onto the same supply, with and without a limiter */
     static const double rlim[2] = { 0.0, 4.7 };
     static const char *tag[2] = {
-        "STRAIGHT IN: 50 mohm of connector plus the supply's own 10 mohm. 12 / 0.06 = 200 A for the",
-        "THROUGH 4.7 ohm: 2.5 A peak, and the cap is charged in 20 ms. That is what an inrush limiter is -"
+        "straight in: 200 A peak",
+        "through 4.7 ohm: 2.5 A peak"
     };
     for (int k = 0; k < 2; k++) {
         float py = y + k * 300;
@@ -15458,16 +14470,6 @@ static int place_iv_inrush(Circuit *circuit, float x, float y) {
         gl->node_ids[0] = TN(x + 420, py + 180); TW(rlb, TN(x + 420, py + 180));
         add_label(circuit, x + 520, py + 100, tag[k]);
     }
-    add_label(circuit, x - 40, y - 60, "HOT-PLUG INRUSH: 1000 uF of bulk capacitance meeting a 12 V supply, twice");
-    add_label(circuit, x + 520, y + 130, "first 50 us, which is what welds a connector pin and browns out everything");
-    add_label(circuit, x + 520, y + 160, "else on the rail. The capacitor is charged in 250 us, which nobody asked for.");
-    add_label(circuit, x + 520, y + 430, "usually an NTC thermistor, so it is 4.7 ohm cold and a few tenths once current");
-    add_label(circuit, x + 520, y + 460, "has warmed it, or a MOSFET whose gate is ramped by an RC (a hot-swap controller).");
-    add_label(circuit, x - 40, y + 640, "An empty capacitor is a short circuit, and the only thing between 12 V and that short is whatever series");
-    add_label(circuit, x - 40, y + 670, "resistance happens to exist. The energy is not the problem - it is 1/2 C V^2 = 72 mJ either way - the");
-    add_label(circuit, x - 40, y + 700, "problem is the peak current and how briefly it flows: 240 A through a connector rated for 5 A pits the");
-    add_label(circuit, x - 40, y + 730, "contacts a little every time, and the rail sag takes everything else on the board down with it.");
-    add_label(circuit, x - 40, y + 760, "ALSO SEE: Power Delivery Network, and The Two-Capacitor Problem for where the other half of the energy goes.");
     return 15;
 }
 
@@ -15483,7 +14485,6 @@ static int place_sevenseg_test(Circuit *circuit, float x, float y) {
     if (!disp) return 0;
     disp->props.seven_seg.common_cathode = true;
 
-    add_label(circuit, x - 150, y - 320, "7-SEGMENT SEGMENT TEST - every segment on its own switch");
 
     /* terminal index on the package, and which side of it that pin comes out on */
     static const struct { int term; int side; const char *name; } seg[8] = {
@@ -15553,23 +14554,21 @@ static int place_sevenseg_test(Circuit *circuit, float x, float y) {
     TW(TN(x - 540, y + 140), gnd_node);
     v5->node_ids[1] = gnd_node;
 
-    add_label(circuit, x - 150, y + 210, "Open any switch and that segment goes out. All eight closed lights the 8 and the point.");
-    add_label(circuit, x - 150, y + 240, "Each segment is a diode to the common cathode: 150 ohm sets 19 mA, and the glow follows the current.");
     return 12;
 }
 
 // Match both ends of each bus by pin number. On the two hour digits the bit
 // needed for the 24-hour reset takes the outer row, with a real junction.
-static Component *digit_block(Circuit *circuit, Component *cnt, int *reset_tap) {
+static Component *digit_block(Circuit *circuit, Component *cnt, float pitch, int *reset_tap) {
     float x = cnt->x, y = cnt->y;
-    Component *dec = add_comp(circuit, COMP_BCD_DECODER, x + 160, y, 0);
+    Component *dec = add_comp(circuit, COMP_BCD_DECODER, x + pitch, y, 0);
     if (!dec) return NULL;
     dec->props.bcd_decoder.active_low = false;
     dec->props.bcd_decoder.top_bit = cnt->props.counter.top_bit;
 
     // Adding a component creates a node at every pin. Select the package
     // first so that the unused DIP pin locations never become junction dots.
-    Component *disp = component_create(COMP_7SEG_DISPLAY, x + 320, y);
+    Component *disp = component_create(COMP_7SEG_DISPLAY, x + 2 * pitch, y);
     if (!disp) return NULL;
     disp->props.seven_seg.common_cathode = true;
     disp->props.seven_seg.inline_inputs = true;
@@ -15580,7 +14579,7 @@ static Component *digit_block(Circuit *circuit, Component *cnt, int *reset_tap) 
 
     for (int b = 0; b < 4; b++) {
         if (reset_tap && b == cnt->props.counter.top_bit) {
-            *reset_tap = TN(x + 80, y - 60);
+            *reset_tap = TN(x + pitch / 2, y - 60);
             TW(create_node_at(circuit, cnt, 2 + b), *reset_tap);
             TW(*reset_tap, create_node_at(circuit, dec, b));
         } else {
@@ -15608,7 +14607,7 @@ static int place_bcd_counter(Circuit *circuit, float x, float y) {
     TW(gnd->node_ids[0], low);
     TW(create_node_at(circuit, cnt, 1), low);
 
-    Component *disp = digit_block(circuit, cnt, NULL);
+    Component *disp = digit_block(circuit, cnt, 160, NULL);
     if (!disp) return 0;
     int ret = TN(x + 460, y + 200);
     TW(low, ret);
@@ -15619,10 +14618,56 @@ static int place_bcd_counter(Circuit *circuit, float x, float y) {
     connect_terminals(circuit, rdp, 0, cnt, 6);
     connect_terminals(circuit, rdp, 1, disp, 8);
 
-    add_label(circuit, x - 200, y - 160, "BCD COUNTER DRIVING A 7-SEGMENT DISPLAY");
-    add_label(circuit, x - 200, y + 260, "The counter steps from 0 to 9 on rising clock edges. Watch the seven decoder outputs");
-    add_label(circuit, x - 200, y + 290, "spell each digit. The decimal point lights when the counter rolls over to zero.");
     return 9;
+}
+
+/* === THE SAME COUNT ON THREE KINDS OF DIGIT === */
+static int place_hex_counter(Circuit *circuit, float x, float y) {
+    static const char *const after_nine[2] = { "A to F after 9", "dark after 9" };
+    Component *clk = add_comp(circuit, COMP_CLOCK, x - 200, y, 0);          // +(-200,-40) -(-200,40)
+    Component *gnd = add_comp(circuit, COMP_GROUND, x - 200, y + 80, 0);
+    if (!clk || !gnd) return 0;
+    clk->props.clock.frequency = 2.0;
+    clk->props.clock.v_high = 5.0;
+    connect_terminals(circuit, clk, 1, gnd, 0);
+    int above = TN(x - 100, y - 40);
+    TW(create_node_at(circuit, clk, 0), above);
+    for (int k = 0; k < 3; k++) {
+        float py = y + 200 * k;
+        Component *cnt = add_comp(circuit, COMP_COUNTER, x, py, 0);
+        Component *low = add_comp(circuit, COMP_GROUND, x - 60, py + 80, 0);
+        if (!cnt || !low) return 0;
+        cnt->props.counter.modulus = 16;
+        int tap = TN(x - 100, py - 40), corner = TN(x - 60, py + 40);
+        if (k) TW(above, tap);
+        above = tap;
+        TW(tap, create_node_at(circuit, cnt, 0));
+        TW(create_node_at(circuit, cnt, 1), corner);
+        TW(corner, create_node_at(circuit, low, 0));
+        if (k == 2) {
+            Component *disp = digit_block(circuit, cnt, 160, NULL), *com = add_comp(circuit, COMP_GROUND, x + 420, py + 20, 0);
+            Component *limit = hres(circuit, x + 180, py + 100, 150.0);
+            if (!disp || !com || !limit) return 0;
+            connect_terminals(circuit, disp, 4, com, 0);
+            connect_terminals(circuit, limit, 0, cnt, 6);
+            int under = TN(x + 380, py + 100), beside = TN(x + 380, py + 20);
+            TW(create_node_at(circuit, limit, 1), under);
+            TW(under, beside);
+            TW(beside, create_node_at(circuit, disp, 8));
+            break;
+        }
+        Component *digit = add_comp(circuit, k ? COMP_BCD_DISPLAY : COMP_HEX_DISPLAY, x + 160, py, 0);
+        if (!digit) return 0;
+        for (int b = 0; b < 4; b++) connect_terminals(circuit, cnt, 2 + b, digit, b);
+        /* The carry, which is high for one count when it starts over, lights the point */
+        int out = TN(x, py + 90), under = TN(x + 220, py + 90), beside = TN(x + 220, py + 60);
+        TW(create_node_at(circuit, cnt, 6), out);
+        TW(out, under);
+        TW(under, beside);
+        TW(beside, create_node_at(circuit, digit, 4));
+        add_label(circuit, x + 230, py, after_nine[k]);
+    }
+    return 13;
 }
 
 /* === DIGITAL CLOCK, HH:MM:SS ===
@@ -15634,73 +14679,76 @@ static int place_bcd_counter(Circuit *circuit, float x, float y) {
 static int place_digital_clock(Circuit *circuit, float x, float y) {
     static const int modulus[6] = { 3, 10, 6, 10, 6, 10 };
     static const char *const digit_name[6] = { "H10", "H1", "M10", "M1", "S10", "S1" };
-    const float pitch = 560.0f;
+    /* Hours, minutes and seconds each on a row of their own, as wide as the canvas is */
+    static const float row[3] = { 0, 260, 500 };
+    const float pitch = 460.0f, part = 120.0f;
     int start = circuit->num_components;
     Component *cnt[6];
     int tap[2];
     for (int i = 0; i < 6; i++) {
-        float cx = x + pitch * i;
-        cnt[i] = add_comp(circuit, COMP_COUNTER, cx, y, 0);
+        float cx = x + pitch * (i % 2), cy = y + row[i / 2];
+        cnt[i] = add_comp(circuit, COMP_COUNTER, cx, cy, 0);
         if (!cnt[i]) return 0;
         cnt[i]->props.counter.modulus = modulus[i];
         cnt[i]->props.counter.cascade_pins = true;
         cnt[i]->props.counter.top_bit = i < 2 ? i + 1 : 0;
-        Component *disp = digit_block(circuit, cnt[i], i < 2 ? &tap[i] : NULL);
+        Component *disp = digit_block(circuit, cnt[i], part, i < 2 ? &tap[i] : NULL);
         if (!disp) return 0;
 
         // Ground COM and DP locally, leaving a clear path below for carry.
-        Component *gnd = add_comp(circuit, COMP_GROUND, cx + 400, y + 80, 0);
+        float tx = cx + 2 * part + 80;
+        Component *gnd = add_comp(circuit, COMP_GROUND, tx, cy + 80, 0);
         if (!gnd) return 0;
-        int tie = TN(cx + 400, y + 20);
+        int tie = TN(tx, cy + 20);
         wire_ortho(circuit, create_node_at(circuit, disp, 4), tie);
         TW(create_node_at(circuit, disp, 8), tie);
         TW(tie, create_node_at(circuit, gnd, 0));
-        add_label(circuit, cx + 280, y - 140, digit_name[i]);
+        add_label(circuit, cx + 2 * part - 12, cy - 88, digit_name[i]);
 
         if (i >= 2) {
-            Component *low = add_comp(circuit, COMP_GROUND, cx - 60, y + 100, 0);
+            Component *low = add_comp(circuit, COMP_GROUND, cx - 60, cy + 100, 0);
             if (!low) return 0;
             connect_terminals(circuit, cnt[i], 1, low, 0);
         }
         if (i > 0) {
-            // CY leaves on the left and feeds the previous digit from below.
-            int turn = TN(cx - 100, y + 160);
+            // CY leaves on the left and feeds the previous digit from below, on its own row or the one above.
+            float link = i % 2 ? cy + 120 : y + row[i / 2 - 1] + (i == 2 ? 160 : 140);
+            int turn = TN(cx - 100, link);
             wire_ortho(circuit, create_node_at(circuit, cnt[i], 6), turn);
             wire_ortho(circuit, turn, create_node_at(circuit, cnt[i - 1], 0));
         }
     }
 
-    float tick_x = x + 5 * pitch + 400;
-    Component *src = add_comp(circuit, COMP_CLOCK, tick_x, y + 200, 0);
-    Component *ret = add_comp(circuit, COMP_GROUND, tick_x, y + 280, 0);
+    float tick_x = x + pitch + 140, tick_y = y + row[2] + 150;
+    Component *src = add_comp(circuit, COMP_CLOCK, tick_x, tick_y, 0);
+    Component *ret = add_comp(circuit, COMP_GROUND, tick_x, tick_y + 60, 0);
     if (!src || !ret) return 0;
     src->props.clock.frequency = 1.0;
     src->props.clock.v_high = 5.0;
-    connect_terminals(circuit, src, 0, cnt[5], 0);
+    wire_ortho(circuit, create_node_at(circuit, src, 0), create_node_at(circuit, cnt[5], 0));
     connect_terminals(circuit, src, 1, ret, 0);
 
     // Q1 of the tens and Q2 of the units first coincide at 24. Return the
     // reset outside the two digits and split it below their carry link.
-    Component *rst = add_comp(circuit, COMP_AND_GATE, x + pitch + 200, y - 240, 0);
+    Component *rst = add_comp(circuit, COMP_AND_GATE, x + pitch + 140, y - 120, 0);
     if (!rst) return 0;
     wire_ortho(circuit, create_node_at(circuit, rst, 0), tap[0]);
     wire_ortho(circuit, create_node_at(circuit, rst, 1), tap[1]);
-    int above = TN(x + pitch + 240, y - 320);
-    int split = TN(x - 220, y + 40);
+    int above = TN(x + pitch + 180, y - 160);
+    int split = TN(x - 160, y + 40);
     TW(create_node_at(circuit, rst, 2), above);
     wire_ortho(circuit, above, split);
     TW(split, create_node_at(circuit, cnt[0], 1));
-    int below = TN(x - 220, y + 240);
+    int below = TN(x - 160, y + 140);
     TW(split, below);
-    TW(below, TN(x + pitch - 60, y + 240));
-    wire_ortho(circuit, create_node_at(circuit, cnt[1], 1), TN(x + pitch - 60, y + 240));
+    TW(below, TN(x + pitch - 60, y + 140));
+    wire_ortho(circuit, create_node_at(circuit, cnt[1], 1), TN(x + pitch - 60, y + 140));
 
-    Component *day = add_comp(circuit, COMP_PIN, x - 160, y - 40, 0);
+    Component *day = add_comp(circuit, COMP_PIN, x - 110, y - 40, 0);
     if (!day) return 0;
     strncpy(day->props.pin.pin_name, "DAY", sizeof(day->props.pin.pin_name) - 1);
     connect_terminals(circuit, cnt[0], 6, day, 0);
-    add_label(circuit, x - 220, y - 400, "DIGITAL CLOCK - HH : MM : SS");
-    add_label(circuit, tick_x - 180, y + 220, "1 Hz in");
+    add_label(circuit, tick_x + 40, tick_y + 15, "1 Hz in");
     return circuit->num_components - start;
 }
 
@@ -15756,10 +14804,6 @@ static int place_wireless_link(Circuit *circuit, float x, float y) {
     TW(TN(x + 400, y + 120), TN(x + 180, y + 120));
     rl->node_ids[1] = gnd_node;
 
-    add_label(circuit, x - 200, y - 120, "WIRELESS LINK - TX publishes on a channel, RX reproduces it");
-    add_label(circuit, x - 200, y + 200, "TX reads the voltage across itself and puts it on channel 0. RX on the same channel becomes");
-    add_label(circuit, x - 200, y + 230, "a source of it. Both are 50 ohm, so the matched load sees half the amplitude: 2 V in, 1 V out.");
-    add_label(circuit, x - 200, y + 260, "Change either channel number and the link goes quiet - that is all the channel is, a name they share.");
     return 12;
 }
 
@@ -15978,6 +15022,7 @@ static const TemplateProbeSpec template_output[CIRCUIT_TYPE_COUNT] = {
     [CIRCUIT_WIRELESS_LINK]    = { COMP_RESISTOR, 0, 0 },     /* across the matched load */
     [CIRCUIT_BCD_COUNTER]      = { COMP_7SEG_DISPLAY, 0, 0 }, /* segment a: on for 0,2,3,5,6,7,8,9 */
     [CIRCUIT_DIGITAL_CLOCK]    = { COMP_7SEG_DISPLAY, 5, 0 }, /* the seconds digit, segment a */
+    [CIRCUIT_HEX_COUNTER]      = { COMP_HEX_DISPLAY, 0, 0 },  /* the lowest bit of the count */
     [CIRCUIT_TESLA_COIL]       = { COMP_TOROID, 0, 0 },
     [CIRCUIT_TESLA_COIL_BIG]   = { COMP_TOROID, 0, 0 },
     [CIRCUIT_TESLA_COIL_DETUNED] = { COMP_TOROID, 0, 0 },
@@ -16060,6 +15105,7 @@ static const TemplateProbeSpec template_extra_probes[CIRCUIT_TYPE_COUNT][3] = {
        the count advance next to the segment it lights */
     [CIRCUIT_BCD_COUNTER]      = { { COMP_CLOCK, 0, 0, "CLK" } },
     [CIRCUIT_DIGITAL_CLOCK]    = { { COMP_CLOCK, 0, 0, "CLK" } },                                // SCLK at load
+    [CIRCUIT_HEX_COUNTER]      = { { COMP_CLOCK, 0, 0, "CLK" } },
     [CIRCUIT_TX_LADDER]        = { { COMP_RESISTOR, 1, 0, "138KV" }, { COMP_RESISTOR, 2, 0, "69KV" }, { COMP_RESISTOR, 3, 0, "12KV" } },   // 138 / 69 / 12.47 kV buses
     [CIRCUIT_TX_WIND]          = { { COMP_TLINE, 1, 0, "345KV" }, { COMP_TLINE, 1, 1, "POI" } },               // 345 kV sending end, POI
     [CIRCUIT_TX_PLANT]         = { { COMP_RESISTOR, 1, 0, "4160V" } },                                 // 4.16 kV motor bus
@@ -16170,7 +15216,7 @@ static const double template_time_div[CIRCUIT_TYPE_COUNT] = {
     [CIRCUIT_IV_GROUND_BOUNCE] = 5e-9, [CIRCUIT_IV_CROSSTALK] = 5e-9, [CIRCUIT_IV_ESD_CLAMP] = 1e-3,
     [CIRCUIT_IV_CAP_ENERGY] = 5e-3, [CIRCUIT_IV_MILLER] = 200e-9,
     [CIRCUIT_IV_SWITCH_CHOICE] = 1e-3, [CIRCUIT_IV_INRUSH] = 5e-3, [CIRCUIT_TLINE_REAL] = 20e-9,
-    [CIRCUIT_SEVENSEG_TEST] = 1e-3, [CIRCUIT_WIRELESS_LINK] = 200e-6, [CIRCUIT_BCD_COUNTER] = 0.1, [CIRCUIT_DIGITAL_CLOCK] = 1.0,
+    [CIRCUIT_SEVENSEG_TEST] = 1e-3, [CIRCUIT_WIRELESS_LINK] = 200e-6, [CIRCUIT_BCD_COUNTER] = 0.1, [CIRCUIT_DIGITAL_CLOCK] = 1.0, [CIRCUIT_HEX_COUNTER] = 0.2,
 };
 
 // Scope volts/div preset (0 = leave as is)
@@ -16231,7 +15277,7 @@ static const double template_volt_div[CIRCUIT_TYPE_COUNT] = {
     [CIRCUIT_IV_GROUND_BOUNCE] = 0.5, [CIRCUIT_IV_CROSSTALK] = 0.5, [CIRCUIT_IV_ESD_CLAMP] = 1.0,
     [CIRCUIT_IV_CAP_ENERGY] = 2.0, [CIRCUIT_IV_MILLER] = 0.5,
     [CIRCUIT_IV_SWITCH_CHOICE] = 2.0, [CIRCUIT_IV_INRUSH] = 5, [CIRCUIT_TLINE_REAL] = 0.5,
-    [CIRCUIT_SEVENSEG_TEST] = 1.0, [CIRCUIT_WIRELESS_LINK] = 0.5, [CIRCUIT_BCD_COUNTER] = 2.0, [CIRCUIT_DIGITAL_CLOCK] = 2.0,
+    [CIRCUIT_SEVENSEG_TEST] = 1.0, [CIRCUIT_WIRELESS_LINK] = 0.5, [CIRCUIT_BCD_COUNTER] = 2.0, [CIRCUIT_DIGITAL_CLOCK] = 2.0, [CIRCUIT_HEX_COUNTER] = 2.0,
 };
 
 // Demonstration contract per template (see DemoKind in circuits.h)
@@ -16448,6 +15494,7 @@ static const TemplateDemo template_demo[CIRCUIT_TYPE_COUNT] = {
     [CIRCUIT_WIRELESS_LINK]    = { DEMO_WAVEFORM, 1000 },
     [CIRCUIT_BCD_COUNTER]      = { DEMO_WAVEFORM, 2 },
     [CIRCUIT_DIGITAL_CLOCK]    = { DEMO_WAVEFORM, 1 },
+    [CIRCUIT_HEX_COUNTER]      = { DEMO_WAVEFORM, 2 },
 };
 
 const TemplateDemo *circuit_template_demo(CircuitTemplateType type) {
@@ -16541,7 +15588,7 @@ static const int template_scope_flags[CIRCUIT_TYPE_COUNT] = {
        Each channel gets its own band so the small one is readable next to the large ones. */
     [CIRCUIT_3PH_UNBALANCED] = SCOPE_FLAG_STACK | SCOPE_FLAG_FIT,
     [CIRCUIT_SEVENSEG_TEST] = SCOPE_FLAG_FIT, [CIRCUIT_WIRELESS_LINK] = SCOPE_FLAG_FIT,
-    [CIRCUIT_BCD_COUNTER] = SCOPE_FLAG_FIT, [CIRCUIT_DIGITAL_CLOCK] = SCOPE_FLAG_FIT,
+    [CIRCUIT_BCD_COUNTER] = SCOPE_FLAG_FIT, [CIRCUIT_DIGITAL_CLOCK] = SCOPE_FLAG_FIT, [CIRCUIT_HEX_COUNTER] = SCOPE_FLAG_FIT,
     /* LC oscillators swing about a 12 V rail: AC-couple them so the tank waveform is centred */
     [CIRCUIT_COLPITTS] = SCOPE_FLAG_AC, [CIRCUIT_HARTLEY] = SCOPE_FLAG_AC, [CIRCUIT_CLAPP] = SCOPE_FLAG_AC,
     /* The switching rail's whole subject is a 7 mV ripple sitting on 3.36 V. At any volts/div
@@ -16660,35 +15707,326 @@ static void probe_component_terminal(Circuit *circuit, Component *c, int term) {
     probe_named(circuit, c, term, NULL);
 }
 
+#define NOTE_GAP 8.0f
+#define NOTE_TITLE_COLOR 0xFFFFFFFFu
+#define NOTE_LAW_COLOR   0xFFD166FFu
+#define NOTE_TEXT_COLOR  0xD0D7E2FFu
+
+/* One paragraph of a note from *y down, a text for each of its rows: a text holds 127 characters
+   and a paragraph is longer than that. Returns how many it placed. */
+static int place_note_rows(Circuit *circuit, float x, float *y, const char *s, int cols, uint32_t color) {
+    int st[CANVAS_TEXT_MAX_LINES], ln[CANVAS_TEXT_MAX_LINES], placed = 0;
+    int rows = label_wrap(s, cols, st, ln, CANVAS_TEXT_MAX_LINES);
+    for (int r = 0; r < rows; r++) {
+        Component *t = add_comp(circuit, COMP_TEXT, x, *y, 0);
+        if (!t) break;
+        snprintf(t->props.text.text, sizeof t->props.text.text, "%.*s", ln[r], s + st[r]);
+        t->props.text.font_size = 1;
+        t->props.text.color = color;
+        *y += CANVAS_TEXT_ROW;
+        placed++;
+    }
+    return placed;
+}
+
+static int note_rows(const TemplateNote *n, int cols) {
+    int st[CANVAS_TEXT_MAX_LINES], ln[CANVAS_TEXT_MAX_LINES];
+    return label_wrap(n->title, cols, st, ln, CANVAS_TEXT_MAX_LINES) + label_wrap(n->law, cols, st, ln, CANVAS_TEXT_MAX_LINES)
+         + label_wrap(n->why, cols, st, ln, CANVAS_TEXT_MAX_LINES) + label_wrap(n->last, cols, st, ln, CANVAS_TEXT_MAX_LINES);
+}
+
+/* --- Setting out a drawing that is too large for the canvas ---
+
+   One thing that is drawn, and a node of the net it hangs on: 0 for a caption, which hangs on none. */
+typedef struct {
+    float box[4];
+    int node;
+    const Component *caption;
+    bool wire, says;            /* a wire, or something written */
+} DrawnThing;
+
+/* What a circuit placed just now consists of: everything from these numbers on */
+typedef struct { Circuit *c; int part, node, probe; } Placed;
+
+enum { DRAWN_MOST = 6000 };
+
+static int drawn_things(const Placed *p, DrawnThing *out) {
+    static CanvasTextBox text[2048];
+    Circuit *c = p->c;
+    int n = 0;
+#define ADD(x0, y0, x1, y1, at, cap, isw, isn) do { \
+        if (n < DRAWN_MOST) out[n++] = (DrawnThing){ { (x0), (y0), (x1), (y1) }, (at), (cap), (isw), (isn) }; } while (0)
+    for (int i = p->part; i < c->num_components; i++) {
+        Component *q = c->components[i];
+        if (q->type == COMP_TEXT) continue;             /* among the texts below */
+        float x0 = q->x, y0 = q->y, x1 = q->x, y1 = q->y, a0, b0, a1, b1;
+        if (component_drawn_box(q, &a0, &b0, &a1, &b1)) { x0 = fminf(x0, a0); y0 = fminf(y0, b0); x1 = fmaxf(x1, a1); y1 = fmaxf(y1, b1); }
+        for (int k = 0; k < q->num_terminals; k++) {
+            component_get_terminal_pos(q, k, &a0, &b0);
+            x0 = fminf(x0, a0); y0 = fminf(y0, b0); x1 = fmaxf(x1, a0); y1 = fmaxf(y1, b0);
+        }
+        ADD(x0, y0, x1, y1, q->num_terminals ? q->node_ids[0] : 0, NULL, false, false);
+    }
+    for (int i = 0; i < c->num_nodes; i++) {
+        const Node *q = &c->nodes[i];
+        if (q->id >= p->node) ADD(q->x - 10, q->y - 10, q->x + 10, q->y + 10, q->id, NULL, false, false);
+    }
+    for (int i = 0; i < c->num_wires; i++) {
+        const Node *u = circuit_get_node(c, c->wires[i].start_node_id), *v = circuit_get_node(c, c->wires[i].end_node_id);
+        if (u && v && u->id >= p->node && v->id >= p->node)
+            ADD(fminf(u->x, v->x), fminf(u->y, v->y), fmaxf(u->x, v->x), fmaxf(u->y, v->y), u->id, NULL, true, false);
+    }
+    int all = canvas_text_boxes(c, text, 2048, 1), still = all - 2 * c->num_probes;      /* the probes come last, two texts each */
+    for (int i = 0; i < all; i++) {
+        const Component *q = text[i].owner;
+        int node = 0, k = p->part;
+        if (i < still) {
+            while (k < c->num_components && c->components[k] != q) k++;
+            if (k == c->num_components) continue;
+            if (q->type != COMP_TEXT && q->num_terminals) node = q->node_ids[0];
+        } else {                                        /* what a probe says: its reading, then its name */
+            k = (i - still) / 2;
+            if (k < p->probe || k >= c->num_probes) continue;
+            node = c->probes[k].node_id;
+        }
+        ADD(text[i].x0, text[i].y0, text[i].x1, text[i].y1, node, i < still && q->type == COMP_TEXT ? q : NULL, false, true);
+    }
+    for (int i = p->probe; i < c->num_probes; i++) {
+        const Probe *q = &c->probes[i];
+        ADD(q->x - PROBE_BODY_X, q->y - PROBE_BODY_Y, q->x + PROBE_BODY_X, q->y + PROBE_BODY_Y, q->node_id, NULL, false, true);
+    }
+#undef ADD
+    return n;
+}
+
+static void box_join(float to[4], const float b[4]) {
+    to[0] = fminf(to[0], b[0]); to[1] = fminf(to[1], b[1]);
+    to[2] = fmaxf(to[2], b[2]); to[3] = fmaxf(to[3], b[3]);
+}
+
+typedef struct { float from, to; } Strip;
+
+static int strip_order(const void *a, const void *b) {
+    float d = ((const Strip *)a)->from - ((const Strip *)b)->from;
+    return d < 0 ? -1 : d > 0;
+}
+
+/* Close the empty strips of a drawing, those that nothing but straight wires crosses, down to
+   STRIP_LEFT. Every part, node and probe beyond a strip moves by the same whole number of grid
+   steps, so what is joined and what turns where stays as it was. Across the drawing, or down it. */
+#define STRIP_LEFT 20.0f
+static void close_strips(const Placed *p, bool down) {
+    static DrawnThing thing[DRAWN_MOST];
+    static Strip used[DRAWN_MOST], cut[DRAWN_MOST];     /* a cut: from here on, move by this much */
+    Circuit *c = p->c;
+    int things = drawn_things(p, thing), n = 0, cuts = 0;
+    for (int i = 0; i < things; i++)
+        if (!thing[i].wire) used[n++] = (Strip){ thing[i].box[down], thing[i].box[down + 2] };
+    if (n < 2) return;
+    qsort(used, (size_t)n, sizeof used[0], strip_order);
+    float end = used[0].to, moved = 0;
+    for (int i = 1; i < n; i++) {
+        float spare = floorf((used[i].from - end - STRIP_LEFT) / 20) * 20;
+        if (spare > 0) cut[cuts++] = (Strip){ used[i].from - 0.5f, moved += spare };
+        end = fmaxf(end, used[i].to);
+    }
+    if (!cuts) return;
+#define MOVE(v) do { float by = 0; for (int q = 0; q < cuts && (v) >= cut[q].from; q++) by = cut[q].to; (v) -= by; } while (0)
+    for (int i = p->part; i < c->num_components; i++) { if (down) MOVE(c->components[i]->y); else MOVE(c->components[i]->x); }
+    for (int i = 0; i < c->num_nodes; i++)
+        if (c->nodes[i].id >= p->node) { if (down) MOVE(c->nodes[i].y); else MOVE(c->nodes[i].x); }
+    for (int i = p->probe; i < c->num_probes; i++) { if (down) MOVE(c->probes[i].y); else MOVE(c->probes[i].x); }
+#undef MOVE
+}
+
+typedef struct { float x, y, zoom; int cols; } NotePlace;
+
+/* Where the note stands: under the drawing, beside one that is tall already, or in a corner that is
+   empty anyway. Whichever opens the largest on the canvas of a small window, and under it if that
+   makes no difference. */
+static NotePlace note_place(const Placed *p, const TemplateNote *note) {
+    static DrawnThing thing[DRAWN_MOST];
+    static const int widths[] = { 0, 46, 54, 64, 74, 34, 40 };
+    const float w0 = CANVAS_WIDTH, h0 = CANVAS_HEIGHT, gap = 44, clear = 30;
+    NotePlace best = { 0 };
+    int n = drawn_things(p, thing);
+    if (!n) return best;
+    float box[4] = { thing[0].box[0], thing[0].box[1], thing[0].box[2], thing[0].box[3] };
+    for (int i = 1; i < n; i++) box_join(box, thing[i].box);
+    enum { UNDER, BESIDE, CORNER, WAYS };
+    for (int way = UNDER; way < WAYS; way++) {
+        /* a corner is only looked for when the drawing would open small otherwise */
+        if (way == CORNER && best.zoom >= 1) break;
+        for (int k = 0; k < (int)(sizeof widths / sizeof widths[0]); k++) {
+            int cols = widths[k];
+            if (!cols) cols = (int)fminf(64, fmaxf(46, (box[2] - box[0]) / CANVAS_TEXT_STEP));
+            if (way == UNDER && cols < 46) continue;
+            float w = (float)(cols * CANVAS_TEXT_STEP), h = (float)(note_rows(note, cols) * CANVAS_TEXT_ROW) + 3 * NOTE_GAP;
+            float to_x = way == CORNER ? box[2] : box[0], to_y = way == CORNER ? box[3] : box[1];
+            for (float dy = box[1]; dy <= to_y; dy += 20)
+                for (float dx = box[0]; dx <= to_x; dx += 20) {
+                    float x = way == BESIDE ? box[2] + gap : dx, y = way == UNDER ? box[3] + gap : dy;
+                    float all[4] = { box[0], box[1], box[2], box[3] }, own[4] = { x, y, x + w, y + h };
+                    box_join(all, own);
+                    float zoom = circuit_fit_zoom(all, w0, h0);
+                    if (zoom <= best.zoom * (way == CORNER ? 1.05f : 1.02f)) continue;
+                    bool free_of = true;
+                    for (int i = 0; free_of && way == CORNER && i < n; i++) {
+                        const float *b = thing[i].box;
+                        free_of = b[0] > own[2] + clear || b[2] < x - clear || b[1] > own[3] + clear || b[3] < y - clear;
+                    }
+                    if (free_of) best = (NotePlace){ x, y, zoom, cols };
+                }
+        }
+    }
+    return best;
+}
+
+/* Pieces of a drawing that no wire joins can stand anywhere: circuits shown for comparison, mostly.
+   Set them out in as many columns as open the largest, with their parts in line. */
+enum { PIECES_MOST = 12 };
+
+static int net_of(int *up, int i) {
+    while (up[i] != i) i = up[i] = up[up[i]];
+    return i;
+}
+
+static void pack_pieces(const Placed *p, const TemplateNote *note) {
+    static DrawnThing thing[DRAWN_MOST];
+    static int up[MAX_NODES], piece_of_net[MAX_NODES];
+    typedef struct { float all[4], parts[4], x, y; } Piece;
+    Piece piece[PIECES_MOST];
+    Circuit *c = p->c;
+    int pieces = 0;
+    if (c->next_node_id > MAX_NODES) return;
+#define JOIN(i, j) (up[net_of(up, i)] = net_of(up, j))
+    for (int i = 0; i < c->next_node_id; i++) { up[i] = i; piece_of_net[i] = -1; }
+    for (int i = p->part; i < c->num_components; i++)
+        for (int k = 1; k < c->components[i]->num_terminals; k++)
+            if (c->components[i]->node_ids[0] > 0 && c->components[i]->node_ids[k] > 0) JOIN(c->components[i]->node_ids[0], c->components[i]->node_ids[k]);
+    for (int i = 0; i < c->num_wires; i++) JOIN(c->wires[i].start_node_id, c->wires[i].end_node_id);
+    /* What stands on the same spot or overlaps stays together */
+    int n = drawn_things(p, thing);
+    for (int i = 0; i < n; i++)
+        for (int k = 0; k < i; k++) {
+            const float *a = thing[i].box, *b = thing[k].box;
+            if (!thing[i].says && !thing[k].says && a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3] && thing[i].node && thing[k].node)
+                JOIN(thing[i].node, thing[k].node);
+        }
+#undef JOIN
+    for (int i = 0; i < n; i++) {
+        if (!thing[i].node) continue;
+        int net = net_of(up, thing[i].node);
+        if (piece_of_net[net] < 0) {
+            if (pieces == PIECES_MOST) return;
+            piece_of_net[net] = pieces;
+            memcpy(piece[pieces].all, thing[i].box, sizeof thing[i].box);
+            memcpy(piece[pieces++].parts, thing[i].box, sizeof thing[i].box);
+        }
+        box_join(piece[piece_of_net[net]].parts, thing[i].box);
+        box_join(piece[piece_of_net[net]].all, thing[i].box);
+    }
+    if (pieces < 2) return;
+    /* A caption goes with the piece it stands closest to */
+    static int piece_of_part[MAX_COMPONENTS];
+    for (int i = p->part; i < c->num_components; i++) {
+        const Component *q = c->components[i];
+        piece_of_part[i] = q->num_terminals && q->node_ids[0] > 0 ? piece_of_net[net_of(up, q->node_ids[0])] : -1;
+        if (q->type != COMP_TEXT) continue;
+        float nearest = 1e30f, own[4] = { 1e30f, 1e30f, -1e30f, -1e30f };
+        for (int k = 0; k < n; k++) if (thing[k].caption == q) box_join(own, thing[k].box);
+        for (int k = 0; k < pieces; k++) {
+            const float *b = piece[k].parts;
+            float dx = fmaxf(0, fmaxf(b[0] - own[2], own[0] - b[2])), dy = fmaxf(0, fmaxf(b[1] - own[3], own[1] - b[3]));
+            if (dx * dx + dy * dy < nearest) { nearest = dx * dx + dy * dy; piece_of_part[i] = k; }
+        }
+        if (piece_of_part[i] >= 0) box_join(piece[piece_of_part[i]].all, own);
+    }
+    /* As they are read: row by row where they stand clear of each other, else from left to right */
+    int order[PIECES_MOST];
+    for (int i = 0; i < pieces; i++) {
+        int k = i;
+        for (; k > 0; k--) {
+            const float *a = piece[i].parts, *b = piece[order[k - 1]].parts;
+            if (!(a[3] <= b[1] || (a[1] < b[3] && a[0] < b[0]))) break;
+            order[k] = order[k - 1];
+        }
+        order[k] = i;
+        piece[i].x = piece[i].y = 0;
+    }
+#define SHIFT(sign) do { \
+        for (int i = p->part; i < c->num_components; i++) if (piece_of_part[i] >= 0) { \
+            c->components[i]->x += sign piece[piece_of_part[i]].x; c->components[i]->y += sign piece[piece_of_part[i]].y; } \
+        for (int i = 0; i < c->num_nodes; i++) if (c->nodes[i].id >= p->node) { \
+            const Piece *q = &piece[piece_of_net[net_of(up, c->nodes[i].id)]]; c->nodes[i].x += sign q->x; c->nodes[i].y += sign q->y; } \
+        for (int i = p->probe; i < c->num_probes; i++) { \
+            const Piece *q = &piece[piece_of_net[net_of(up, c->probes[i].node_id)]]; c->probes[i].x += sign q->x; c->probes[i].y += sign q->y; } \
+    } while (0)
+    int best = 0;
+    float largest = note_place(p, note).zoom;
+    for (int turn = 1; turn <= pieces + 1; turn++) {
+        int cols = turn <= pieces ? turn : best;        /* after trying them all, the best one */
+        if (!cols) break;
+        float at_y = piece[order[0]].all[1], before[PIECES_MOST] = {0}, after[PIECES_MOST] = {0};
+        for (int i = 0; i < pieces; i++) {
+            const Piece *q = &piece[order[i]];
+            before[i % cols] = fmaxf(before[i % cols], q->parts[0] - q->all[0]);
+            after[i % cols] = fmaxf(after[i % cols], q->all[2] - q->parts[0]);
+        }
+        for (int row = 0; row * cols < pieces; row++) {
+            float above = 0, below = 0, at_x = piece[order[0]].all[0];
+            for (int i = row * cols; i < pieces && i < (row + 1) * cols; i++) {
+                const Piece *q = &piece[order[i]];
+                above = fmaxf(above, q->parts[1] - q->all[1]);
+                below = fmaxf(below, q->all[3] - q->parts[1]);
+            }
+            for (int i = row * cols; i < pieces && i < (row + 1) * cols; i++) {
+                Piece *q = &piece[order[i]];
+                q->x = ceilf((at_x + before[i % cols] - q->parts[0]) / 20) * 20;
+                q->y = ceilf((at_y + above - q->parts[1]) / 20) * 20;
+                at_x += before[i % cols] + after[i % cols] + 40;
+            }
+            at_y += above + below + 40;
+        }
+        SHIFT(+);
+        if (turn > pieces) break;
+        float zoom = note_place(p, note).zoom;
+        if (zoom > largest * 1.05f) { largest = zoom; best = cols; }
+        SHIFT(-);
+    }
+#undef SHIFT
+}
+
+static int place_note(const Placed *p, const TemplateNote *note) {
+    NotePlace at = note_place(p, note);
+    if (at.zoom < 1) {
+        close_strips(p, false);
+        close_strips(p, true);
+        pack_pieces(p, note);
+        at = note_place(p, note);
+    }
+    if (!at.cols) return 0;
+    float y = at.y;
+    int count = place_note_rows(p->c, at.x, &y, note->title, at.cols, NOTE_TITLE_COLOR);
+    y += NOTE_GAP;
+    count += place_note_rows(p->c, at.x, &y, note->law, at.cols, NOTE_LAW_COLOR);
+    y += NOTE_GAP;
+    count += place_note_rows(p->c, at.x, &y, note->why, at.cols, NOTE_TEXT_COLOR);
+    y += NOTE_GAP;
+    return count + place_note_rows(p->c, at.x, &y, note->last, at.cols, NOTE_TEXT_COLOR);
+}
+
 int circuit_place_template(Circuit *circuit, CircuitTemplateType type, float x, float y) {
     if (!circuit) return 0;
-    int first = circuit->num_components;
+    const Placed placed = { circuit, circuit->num_components, circuit->next_node_id, circuit->num_probes };
+    int first = placed.part;
     int count = place_template_body(circuit, type, x, y);
     /* Lay any wires that ended up on top of each other out as the bus they were meant to be.
        The star-to-one-node idiom is all over the builders and is invisible until something
        counts it: --geom-test found 114 overlaps across 39 templates. */
     circuit_tidy_collinear_wires(circuit);
     if (count <= 0 || type <= CIRCUIT_NONE || type >= CIRCUIT_TYPE_COUNT) return count;
-    if (!template_notes[type][0]) return count;
-
-    // Bounding box of what was just placed (include node positions for wire corners)
-    float min_x = 1e9f, max_y = -1e9f;
-    for (int i = first; i < circuit->num_components; i++) {
-        Component *c = circuit->components[i];
-        const ComponentTypeInfo *info = component_symbol_info(c);
-        float hw = info ? info->width / 2.0f : 40.0f, hh = info ? info->height / 2.0f : 40.0f;
-        if (c->x - hw < min_x) min_x = c->x - hw;
-        if (c->y + hh > max_y) max_y = c->y + hh;
-        for (int t = 0; t < c->num_terminals; t++) {
-            Node *n = circuit_get_node(circuit, c->node_ids[t]);
-            if (n && n->y > max_y) max_y = n->y;
-        }
-    }
-    for (int i = 0; i < circuit->num_nodes; i++) {
-        Node *n = &circuit->nodes[i];
-        if (n->y > max_y && n->y < max_y + 200 && n->x > min_x - 200) max_y = n->y;
-    }
-    if (min_x > 1e8f) { min_x = x - 100; max_y = y + 200; }
+    if (!template_notes[type].title) return count;
 
     // Power-system / high-voltage templates: loads, line, fault and even CT-burden resistors
     // dissipate 100s of W to MW. Make them all high-power loads (box symbol, no thermal warning);
@@ -16751,20 +16089,7 @@ int circuit_place_template(Circuit *circuit, CircuitTemplateType type, float x, 
         }
     }
 
-    /* Each note is drawn wrapped, so the next one starts below however many lines this one
-       took. A fixed 16 px step printed them on top of each other the moment they wrapped. */
-    float ty = max_y + 60.0f;
-    for (int l = 0; l < TEMPLATE_NOTE_LINES && template_notes[type][l]; l++) {
-        Component *txt = add_comp(circuit, COMP_TEXT, min_x, ty, 0);
-        if (!txt) break;
-        strncpy(txt->props.text.text, template_notes[type][l], sizeof(txt->props.text.text) - 1);
-        txt->props.text.font_size = 1;
-        int st[CANVAS_TEXT_MAX_LINES], ln[CANVAS_TEXT_MAX_LINES];
-        int nl = label_wrap(template_notes[type][l], CANVAS_TEXT_WRAP, st, ln, CANVAS_TEXT_MAX_LINES);
-        ty += (float)(nl > 0 ? nl : 1) * (CANVAS_TEXT_PX + 2) + 4.0f;
-        count++;
-    }
-    return count;
+    return count + place_note(&placed, &template_notes[type]);
 }
 
 const char *circuit_template_group_name(TemplateGroup g) {

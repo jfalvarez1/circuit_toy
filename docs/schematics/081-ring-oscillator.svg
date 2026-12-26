@@ -1,32 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-544 -247 984 563" width="1968" height="1126">
-<rect x="-544" y="-247" width="984" height="563" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-494 -204 928 464" width="1856" height="928">
+<rect x="-494" y="-204" width="928" height="464" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M360.000 -120.000 L380.000 -120.000" stroke="#00d9ff" opacity="1"/>
 <path d="M380.000 -120.000 L380.000 -180.000" stroke="#00d9ff" opacity="1"/>
 <path d="M380.000 -180.000 L-460.000 -180.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-460.000 -180.000 L-460.000 -120.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-460.000 -120.000 L-440.000 -120.000" stroke="#00d9ff" opacity="1"/>
-<circle cx="-440.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-360.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-280.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-280.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-280.000" cy="40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-200.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-120.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-120.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-40.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="40.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="40.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="120.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="200.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="200.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="280.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="360.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="360.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="380.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="380.000" cy="-180.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-460.000" cy="-180.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-460.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-280.000" cy="-120.000" r="3.500" fill="#00d9ff" opacity="1"/>
+<circle cx="-120.000" cy="-120.000" r="3.500" fill="#00d9ff" opacity="1"/>
+<circle cx="40.000" cy="-120.000" r="3.500" fill="#00d9ff" opacity="1"/>
+<circle cx="200.000" cy="-120.000" r="3.500" fill="#00d9ff" opacity="1"/>
+<circle cx="360.000" cy="-120.000" r="3.500" fill="#00d9ff" opacity="1"/>
 <path d="M-420.000 -135.000 L-420.000 -105.000" stroke="#ffffff" opacity="1"/>
 <path d="M-420.000 -135.000 L-390.000 -120.000" stroke="#ffffff" opacity="1"/>
 <path d="M-420.000 -105.000 L-390.000 -120.000" stroke="#ffffff" opacity="1"/>
@@ -44,14 +28,14 @@
 <path d="M-292.000 -120.000 L-280.000 -120.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-360.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-280.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-356" y="-96.77" fill="#a0b4c8" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">1k</text>
+<text x="-356" y="-96.77" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">1k</text>
 <path d="M-280.000 -120.000 L-280.000 -86.000" stroke="#ffffff" opacity="1"/>
 <path d="M-266.000 -86.000 L-294.000 -86.000" stroke="#ffffff" opacity="1"/>
 <path d="M-266.000 -74.000 L-294.000 -74.000" stroke="#ffffff" opacity="1"/>
 <path d="M-280.000 -74.000 L-280.000 -40.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-280.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-280.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-261" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">1nF</text>
+<text x="-261" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">1nF</text>
 <circle cx="-280.000" cy="0.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-280.000 -18.000 L-280.000 -40.000" stroke="#ffffff" opacity="1"/>
 <path d="M-280.000 18.000 L-280.000 40.000" stroke="#ffffff" opacity="1"/>
@@ -62,6 +46,7 @@
 <path d="M-275.000 5.000 L-270.000 5.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-280.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-280.000" cy="40.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-322" y="5.23" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">3V</text>
 <path d="M-280.000 40.000 L-280.000 60.000" stroke="#ffffff" opacity="1"/>
 <path d="M-295.000 60.000 L-265.000 60.000" stroke="#ffffff" opacity="1"/>
 <path d="M-290.000 66.000 L-270.000 66.000" stroke="#ffffff" opacity="1"/>
@@ -84,14 +69,14 @@
 <path d="M-132.000 -120.000 L-120.000 -120.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-200.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-120.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-196" y="-96.77" fill="#a0b4c8" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">1k</text>
+<text x="-196" y="-96.77" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">1k</text>
 <path d="M-120.000 -120.000 L-120.000 -86.000" stroke="#ffffff" opacity="1"/>
 <path d="M-106.000 -86.000 L-134.000 -86.000" stroke="#ffffff" opacity="1"/>
 <path d="M-106.000 -74.000 L-134.000 -74.000" stroke="#ffffff" opacity="1"/>
 <path d="M-120.000 -74.000 L-120.000 -40.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-120.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-120.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-101" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">1nF</text>
+<text x="-101" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">1nF</text>
 <path d="M-120.000 -40.000 L-120.000 -20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-135.000 -20.000 L-105.000 -20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-130.000 -14.000 L-110.000 -14.000" stroke="#ffffff" opacity="1"/>
@@ -114,14 +99,14 @@
 <path d="M28.000 -120.000 L40.000 -120.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-40.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="40.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-36" y="-96.77" fill="#a0b4c8" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">1k</text>
+<text x="-36" y="-96.77" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">1k</text>
 <path d="M40.000 -120.000 L40.000 -86.000" stroke="#ffffff" opacity="1"/>
 <path d="M54.000 -86.000 L26.000 -86.000" stroke="#ffffff" opacity="1"/>
 <path d="M54.000 -74.000 L26.000 -74.000" stroke="#ffffff" opacity="1"/>
 <path d="M40.000 -74.000 L40.000 -40.000" stroke="#ffffff" opacity="1"/>
 <circle cx="40.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="40.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="59" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">1nF</text>
+<text x="59" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">1nF</text>
 <path d="M40.000 -40.000 L40.000 -20.000" stroke="#ffffff" opacity="1"/>
 <path d="M25.000 -20.000 L55.000 -20.000" stroke="#ffffff" opacity="1"/>
 <path d="M30.000 -14.000 L50.000 -14.000" stroke="#ffffff" opacity="1"/>
@@ -144,14 +129,14 @@
 <path d="M188.000 -120.000 L200.000 -120.000" stroke="#ffffff" opacity="1"/>
 <circle cx="120.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="200.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="124" y="-96.77" fill="#a0b4c8" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">1k</text>
+<text x="124" y="-96.77" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">1k</text>
 <path d="M200.000 -120.000 L200.000 -86.000" stroke="#ffffff" opacity="1"/>
 <path d="M214.000 -86.000 L186.000 -86.000" stroke="#ffffff" opacity="1"/>
 <path d="M214.000 -74.000 L186.000 -74.000" stroke="#ffffff" opacity="1"/>
 <path d="M200.000 -74.000 L200.000 -40.000" stroke="#ffffff" opacity="1"/>
 <circle cx="200.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="200.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="219" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">1nF</text>
+<text x="219" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">1nF</text>
 <path d="M200.000 -40.000 L200.000 -20.000" stroke="#ffffff" opacity="1"/>
 <path d="M185.000 -20.000 L215.000 -20.000" stroke="#ffffff" opacity="1"/>
 <path d="M190.000 -14.000 L210.000 -14.000" stroke="#ffffff" opacity="1"/>
@@ -174,33 +159,28 @@
 <path d="M348.000 -120.000 L360.000 -120.000" stroke="#ffffff" opacity="1"/>
 <circle cx="280.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="360.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="284" y="-96.77" fill="#a0b4c8" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">1k</text>
+<text x="284" y="-96.77" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">1k</text>
 <path d="M360.000 -120.000 L360.000 -86.000" stroke="#ffffff" opacity="1"/>
 <path d="M374.000 -86.000 L346.000 -86.000" stroke="#ffffff" opacity="1"/>
 <path d="M374.000 -74.000 L346.000 -74.000" stroke="#ffffff" opacity="1"/>
 <path d="M360.000 -74.000 L360.000 -40.000" stroke="#ffffff" opacity="1"/>
 <circle cx="360.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="360.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="379" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">1nF</text>
+<text x="379" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">1nF</text>
 <path d="M360.000 -40.000 L360.000 -20.000" stroke="#ffffff" opacity="1"/>
 <path d="M345.000 -20.000 L375.000 -20.000" stroke="#ffffff" opacity="1"/>
 <path d="M350.000 -14.000 L370.000 -14.000" stroke="#ffffff" opacity="1"/>
 <path d="M355.000 -8.000 L365.000 -8.000" stroke="#ffffff" opacity="1"/>
 <circle cx="360.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-480" y="-209.77" fill="#ffffff" font-size="15.18" textLength="594" lengthAdjust="spacingAndGlyphs" font-weight="500">Ring oscillator: odd number of inverters; each RC adds</text>
-<text x="-480" y="-196.77" fill="#ffffff" font-size="15.18" textLength="583" lengthAdjust="spacingAndGlyphs" font-weight="500">~0.69 RC = 0.7 us -&gt; f ~ 1/(2 x 5 x 0.7 us) ~ 145 kHz</text>
-<text x="-520" y="150.23" fill="#ffffff" font-size="15.18" textLength="693" lengthAdjust="spacingAndGlyphs" font-weight="500">RING OSCILLATOR: an odd number of inverters in a loop can never</text>
-<text x="-520" y="167.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">settle - each stage inverts, so the signal returns inverted and the</text>
-<text x="-520" y="184.23" fill="#ffffff" font-size="15.18" textLength="715" lengthAdjust="spacingAndGlyphs" font-weight="500">ring keeps flipping. Period = 2 N t_pd. Real gates delay by their</text>
-<text x="-520" y="201.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">own capacitance; here each stage has R 1k / C 1n, and a gate flips</text>
-<text x="-520" y="218.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">when its RC reaches the 2.5 V threshold: t ~ 0.69 RC = 0.7 us -&gt; f ~</text>
-<text x="-520" y="235.23" fill="#ffffff" font-size="15.18" textLength="715" lengthAdjust="spacingAndGlyphs" font-weight="500">1/(2 x 5 x 0.7 us) ~ 145 kHz. Edit any C to retune. Probe several</text>
-<text x="-520" y="252.23" fill="#ffffff" font-size="15.18" textLength="715" lengthAdjust="spacingAndGlyphs" font-weight="500">stages: five squares, each shifted by one fifth of a half period.</text>
-<text x="-520" y="269.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">PROBE: last stage (auto). 2 us/div. The 2 us kick pulse on the first</text>
-<text x="-520" y="286.23" fill="#ffffff" font-size="15.18" textLength="253" lengthAdjust="spacingAndGlyphs" font-weight="500">RC breaks the symmetry.</text>
+<text x="-470" y="131.23" fill="#ffffff" font-size="15.18" textLength="135.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Ring oscillator</text>
+<text x="-470" y="154.23" fill="#ffd166" font-size="15.18" textLength="342.0" lengthAdjust="spacingAndGlyphs" font-weight="500">f = 1 / (2 N td), with N = 5 inverters</text>
+<text x="-470" y="177.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">With an odd number of inverters in a loop no state is</text>
+<text x="-470" y="192.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">stable, so a change keeps running around. One trip</text>
+<text x="-470" y="207.23" fill="#d0d7e2" font-size="15.18" textLength="441.0" lengthAdjust="spacingAndGlyphs" font-weight="500">takes N delays, and a full cycle takes two trips.</text>
+<text x="-470" y="230.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: change any C. That stage gets slower, and f drops.</text>
 <circle cx="280.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M280.000 -120.000 L255.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="255.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="237" y="-163.77" fill="#ffff00" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<text x="237" y="-163.77" fill="#ffff00" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
 </g>
 </svg>

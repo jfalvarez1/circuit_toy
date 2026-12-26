@@ -15,14 +15,14 @@
 - **Undo** covers every edit, including deleting a selection, changing a value, clearing the canvas and loading another circuit. One press takes back one action. A restored part reconnects to the nets it was on.
 - **Names on probes.** Click a probe and type a name such as `Vout`. The scope uses it everywhere in place of CH2. Clear it to go back to the channel number.
 - **Switches** show their state on the drawing: `CLOSED` or `OPEN`, `POS n`, and `ON` or `OFF`. `MAN` means manual control.
-- **Search by letters and digits.** `SPI 8` finds the eight-bit shift register. Its properties show the stored byte and the output state. The output resistance defaults to 10 Ω.
-- **Temperature and light.** The **Tmp** slider runs from −40 to +125 °C and **Lux** from 0 to 100%. They affect thermistors, photoresistors, photodiodes and other temperature-sensitive parts.
+- **Search by letters and digits.** `SPI 8` finds the eight-bit shift register, and `2N3904` that transistor.
+- **Temperature and light.** The **Tmp** slider runs from −40 to +125 °C and **Lux** from 0 to 100%. Tmp reaches thermistors, semiconductors and every other part that depends on temperature. Lux reaches photoresistors and photodiodes.
 
 ## Keyboard and mouse
 
 | Key | Action |
 |---|---|
-| Ctrl+K, Ctrl+Space | Search for a part or circuit |
+| Ctrl+K, Ctrl+Space | Find a part by type or part number and place it |
 | / | Jump to the filter box in the left panel |
 | Esc | Cancel, clear the selection and return to the select tool. Also cancels an update that is counting down |
 | W, P, S | Wire, probe and select tools |
@@ -72,7 +72,7 @@
 | **Fit** | In stacked view, scales each band to its own signal |
 | **Trigger** | Auto, Normal or Single, on a rising, falling or either edge of any channel |
 | **CUR** | Cycles Off, Waveform and Screen cursors |
-| **X-Y** | Plots one channel against another |
+| **Y-T**, **X-Y** | Switches between voltage over time and one channel against another |
 | **FFT** | Spectrum with THD, SNR and the fundamental's frequency. Those three are read from the samples themselves, by a fit of the tone and its harmonics up to the tenth, so they depend neither on the window nor on where between two bins the tone falls, and hold with as few as two periods on screen |
 
 - **Reading a point.** Move over the screen for the time, pointer voltage and signal voltage. With cursors off, click a trace to select its channel. Missing samples show as unavailable.

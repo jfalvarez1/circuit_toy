@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-841 -427 806 606" width="1612" height="1212">
-<rect x="-841" y="-427" width="806" height="606" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-835 -401 653 569" width="1306" height="1138">
+<rect x="-835" y="-401" width="653" height="569" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-760.000 -240.000 L-760.000 -220.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-760.000 -320.000 L-560.000 -320.000" stroke="#00d9ff" opacity="1"/>
@@ -18,29 +18,9 @@
 <path d="M-260.000 -320.000 L-300.000 -320.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-280.000 -160.000 L-260.000 -160.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-260.000 -160.000 L-260.000 -200.000" stroke="#00d9ff" opacity="1"/>
-<circle cx="-760.000" cy="-320.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-760.000" cy="-240.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-760.000" cy="-220.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-560.000" cy="-320.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-300.000" cy="-320.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-560.000" cy="-280.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-560.000" cy="-200.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-520.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-480.000" cy="-160.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-480.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-560.000" cy="-160.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-560.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-480.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-320.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-280.000" cy="-160.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-280.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-520.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-320.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-280.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="-280.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="-200.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="-320.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="-160.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-560.000" cy="-320.000" r="3.500" fill="#00d9ff" opacity="1"/>
+<circle cx="-520.000" cy="-140.000" r="3.500" fill="#00d9ff" opacity="1"/>
+<circle cx="-560.000" cy="-160.000" r="3.500" fill="#00d9ff" opacity="1"/>
 <circle cx="-760.000" cy="-280.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-760.000 -298.000 L-760.000 -320.000" stroke="#ffffff" opacity="1"/>
 <path d="M-760.000 -262.000 L-760.000 -240.000" stroke="#ffffff" opacity="1"/>
@@ -49,7 +29,7 @@
 <path d="M-765.000 -272.000 L-755.000 -272.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-760.000" cy="-320.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-760.000" cy="-240.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-817" y="-274.77" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">12V</text>
+<text x="-811" y="-274.77" fill="#a0b4c8" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">12V</text>
 <path d="M-760.000 -220.000 L-760.000 -200.000" stroke="#ffffff" opacity="1"/>
 <path d="M-775.000 -200.000 L-745.000 -200.000" stroke="#ffffff" opacity="1"/>
 <path d="M-770.000 -194.000 L-750.000 -194.000" stroke="#ffffff" opacity="1"/>
@@ -64,7 +44,7 @@
 <path d="M-560.000 -212.000 L-560.000 -200.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-560.000" cy="-280.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-560.000" cy="-200.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-546" y="-234.77" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">10k</text>
+<text x="-546" y="-234.77" fill="#a0b4c8" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">10k</text>
 <path d="M-520.000 -140.000 L-508.000 -140.000" stroke="#ffffff" opacity="1"/>
 <path d="M-508.000 -150.000 L-508.000 -130.000" stroke="#ffffff" opacity="1"/>
 <path d="M-503.000 -152.000 L-503.000 -144.000" stroke="#ffffff" opacity="1"/>
@@ -77,13 +57,13 @@
 <path d="M-488.000 -132.000 L-488.000 -120.000" stroke="#ffffff" opacity="1"/>
 <path d="M-488.000 -120.000 L-480.000 -120.000" stroke="#ffffff" opacity="1"/>
 <path d="M-503.000 -140.000 L-488.000 -140.000" stroke="#ffffff" opacity="1"/>
-<path d="M-488.000 -140.000 L-488.000 -132.000" stroke="#ffffff" opacity="1"/>
 <path d="M-494.000 -140.000 L-491.000 -143.000" stroke="#ffffff" opacity="1"/>
 <path d="M-494.000 -140.000 L-491.000 -137.000" stroke="#ffffff" opacity="1"/>
-<text x="-515" y="-157.77" fill="#00ffff" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">NMOS</text>
+<path d="M-488.000 -140.000 L-488.000 -132.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-520.000" cy="-140.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-480.000" cy="-160.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-480.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-476" y="-157.77" fill="#00ffff" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">NMOS</text>
 <path d="M-480.000 -100.000 L-480.000 -80.000" stroke="#ffffff" opacity="1"/>
 <path d="M-495.000 -80.000 L-465.000 -80.000" stroke="#ffffff" opacity="1"/>
 <path d="M-490.000 -74.000 L-470.000 -74.000" stroke="#ffffff" opacity="1"/>
@@ -101,13 +81,13 @@
 <path d="M-288.000 -132.000 L-288.000 -120.000" stroke="#ffffff" opacity="1"/>
 <path d="M-288.000 -120.000 L-280.000 -120.000" stroke="#ffffff" opacity="1"/>
 <path d="M-303.000 -140.000 L-288.000 -140.000" stroke="#ffffff" opacity="1"/>
-<path d="M-288.000 -140.000 L-288.000 -132.000" stroke="#ffffff" opacity="1"/>
 <path d="M-294.000 -140.000 L-291.000 -143.000" stroke="#ffffff" opacity="1"/>
 <path d="M-294.000 -140.000 L-291.000 -137.000" stroke="#ffffff" opacity="1"/>
-<text x="-315" y="-157.77" fill="#00ffff" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">NMOS</text>
+<path d="M-288.000 -140.000 L-288.000 -132.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-320.000" cy="-140.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-280.000" cy="-160.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-280.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-326" y="-157.77" fill="#00ffff" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">NMOS</text>
 <path d="M-280.000 -100.000 L-280.000 -80.000" stroke="#ffffff" opacity="1"/>
 <path d="M-295.000 -80.000 L-265.000 -80.000" stroke="#ffffff" opacity="1"/>
 <path d="M-290.000 -74.000 L-270.000 -74.000" stroke="#ffffff" opacity="1"/>
@@ -122,24 +102,21 @@
 <path d="M-260.000 -212.000 L-260.000 -200.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-260.000" cy="-280.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-260.000" cy="-200.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-246" y="-234.77" fill="#a0b4c8" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">4.7k</text>
-<text x="-760" y="-389.77" fill="#ffffff" font-size="15.18" textLength="627" lengthAdjust="spacingAndGlyphs" font-weight="500">MOSFET CURRENT MIRROR: M1 is diode-connected so Rref sets</text>
-<text x="-760" y="-376.77" fill="#ffffff" font-size="15.18" textLength="660" lengthAdjust="spacingAndGlyphs" font-weight="500">its current; M2 shares the gate-source voltage and copies it</text>
-<text x="-800" y="30.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">MOSFET CURRENT MIRROR: M1 has its gate tied to its drain, so it is</text>
-<text x="-800" y="47.23" fill="#ffffff" font-size="15.18" textLength="693" lengthAdjust="spacingAndGlyphs" font-weight="500">forced into saturation and the 10 k reference resistor sets its</text>
-<text x="-800" y="64.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">current. M2 shares the same gate-source voltage, so it carries the</text>
-<text x="-800" y="81.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">same current into whatever load it is given - within the compliance</text>
-<text x="-800" y="98.23" fill="#ffffff" font-size="15.18" textLength="715" lengthAdjust="spacingAndGlyphs" font-weight="500">limit set by keeping M2 in saturation (V_DS &gt; V_GS - Vth). PROBE:</text>
-<text x="-800" y="115.23" fill="#ffffff" font-size="15.18" textLength="693" lengthAdjust="spacingAndGlyphs" font-weight="500">the reference node and the mirrored drain. TRY: change the load</text>
-<text x="-800" y="132.23" fill="#ffffff" font-size="15.18" textLength="660" lengthAdjust="spacingAndGlyphs" font-weight="500">resistor - the mirrored current barely moves until M2 leaves</text>
-<text x="-800" y="149.23" fill="#ffffff" font-size="15.18" textLength="121" lengthAdjust="spacingAndGlyphs" font-weight="500">saturation.</text>
+<text x="-246" y="-234.77" fill="#a0b4c8" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">4.7k</text>
+<text x="-811" y="24.23" fill="#ffffff" font-size="15.18" textLength="189.0" lengthAdjust="spacingAndGlyphs" font-weight="500">MOSFET current mirror</text>
+<text x="-811" y="47.23" fill="#ffd166" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Iout = Iref = (Vdd - Vgs) / Rref</text>
+<text x="-811" y="70.23" fill="#d0d7e2" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">M1 turns the reference current into a gate voltage.</text>
+<text x="-811" y="85.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">M2 gets the same gate voltage, so it carries the same</text>
+<text x="-811" y="100.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">current, as long as its drain voltage is high enough.</text>
+<text x="-811" y="123.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: change the load resistor. The current</text>
+<text x="-811" y="138.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">hardly moves until M2 runs out of voltage.</text>
 <circle cx="-760.000" cy="-320.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-760.000 -320.000 L-785.000 -355.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-785.000" cy="-355.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-803" y="-363.77" fill="#ffff00" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<text x="-803" y="-363.77" fill="#ffff00" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
 <circle cx="-260.000" cy="-200.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-260.000 -200.000 L-285.000 -235.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-285.000" cy="-235.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-303" y="-243.77" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<text x="-303" y="-243.77" fill="#00ffff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
 </g>
 </svg>

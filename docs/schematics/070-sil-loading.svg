@@ -1,20 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-658 -247 903 563" width="1806" height="1126">
-<rect x="-658" y="-247" width="903" height="563" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-638 -201 601 461" width="1202" height="922">
+<rect x="-638" y="-201" width="601" height="461" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-410.000 -120.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-330.000 -120.000 L-220.000 -120.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-220.000 -120.000 L-120.000 -120.000" stroke="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-410.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-330.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-220.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-220.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-120.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-120.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-120.000" cy="40.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-220.000" cy="-120.000" r="3.500" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-80.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -98.000 L-500.000 -120.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -62.000 L-500.000 -40.000" stroke="#ffffff" opacity="1"/>
@@ -40,7 +31,7 @@
 <path d="M-491.000 -82.472 L-490.000 -80.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-500.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-634" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="110" lengthAdjust="spacingAndGlyphs" font-weight="500">282kV 60Hz</text>
+<text x="-614" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="90.0" lengthAdjust="spacingAndGlyphs" font-weight="500">282kV 60Hz</text>
 <path d="M-500.000 -20.000 L-500.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-515.000 0.000 L-485.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-510.000 6.000 L-490.000 6.000" stroke="#ffffff" opacity="1"/>
@@ -73,7 +64,7 @@
 <path d="M-350.000 -87.000 L-338.000 -87.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-410.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-330.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-406" y="-148.77" fill="#a0b4c8" font-size="15.18" textLength="143" lengthAdjust="spacingAndGlyphs" font-weight="500">200mi 12+j120</text>
+<text x="-406" y="-148.77" fill="#a0b4c8" font-size="15.18" textLength="117.0" lengthAdjust="spacingAndGlyphs" font-weight="500">200mi 12+j120</text>
 <path d="M-220.000 -120.000 L-220.000 -108.000" stroke="#ffffff" opacity="1"/>
 <path d="M-220.000 -52.000 L-220.000 -40.000" stroke="#ffffff" opacity="1"/>
 <path d="M-211.000 -108.000 L-211.000 -52.000" stroke="#ffffff" opacity="1"/>
@@ -87,7 +78,7 @@
 <path d="M-228.000 -68.000 L-212.000 -60.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-220.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-220.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-206" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">283</text>
+<text x="-261" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">283</text>
 <path d="M-220.000 -40.000 L-220.000 -20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-235.000 -20.000 L-205.000 -20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-230.000 -14.000 L-210.000 -14.000" stroke="#ffffff" opacity="1"/>
@@ -100,7 +91,7 @@
 <path d="M-120.000 -95.000 L-108.000 -68.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-120.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-120.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-101" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">OPEN</text>
+<text x="-101" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OPEN</text>
 <path d="M-120.000 -40.000 L-120.000 -28.000" stroke="#ffffff" opacity="1"/>
 <path d="M-120.000 28.000 L-120.000 40.000" stroke="#ffffff" opacity="1"/>
 <path d="M-111.000 -28.000 L-111.000 28.000" stroke="#ffffff" opacity="1"/>
@@ -114,30 +105,25 @@
 <path d="M-128.000 12.000 L-112.000 20.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-120.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-120.000" cy="40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-106" y="5.23" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">283</text>
+<text x="-106" y="5.23" fill="#a0b4c8" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">283</text>
 <path d="M-120.000 40.000 L-120.000 60.000" stroke="#ffffff" opacity="1"/>
 <path d="M-135.000 60.000 L-105.000 60.000" stroke="#ffffff" opacity="1"/>
 <path d="M-130.000 66.000 L-110.000 66.000" stroke="#ffffff" opacity="1"/>
 <path d="M-125.000 72.000 L-115.000 72.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-120.000" cy="40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-480" y="-209.77" fill="#ffffff" font-size="15.18" textLength="451" lengthAdjust="spacingAndGlyphs" font-weight="500">SIL loading: 200 mi 345 kV line into Zc =</text>
-<text x="-480" y="-196.77" fill="#ffffff" font-size="15.18" textLength="429" lengthAdjust="spacingAndGlyphs" font-weight="500">283 ohm (420 MW) - close SW for 2 x SIL</text>
-<text x="-520" y="150.23" fill="#ffffff" font-size="15.18" textLength="682" lengthAdjust="spacingAndGlyphs" font-weight="500">SURGE IMPEDANCE LOADING: a line loaded with its characteristic</text>
-<text x="-520" y="167.23" fill="#ffffff" font-size="15.18" textLength="682" lengthAdjust="spacingAndGlyphs" font-weight="500">impedance Zc = sqrt(L/C) = 283 ohm absorbs exactly the VARs it</text>
-<text x="-520" y="184.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">generates: the voltage profile is flat (Vr/Vs = 0.996 here) and the</text>
-<text x="-520" y="201.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">angle is small. P_SIL = V^2/Zc = 345^2/283 = 420 MW. Close SW (2 x</text>
-<text x="-520" y="218.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">SIL, 141 ohm): the line now needs VARs it cannot supply and the far</text>
-<text x="-520" y="235.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">end sags to 0.80. St. Clair: ~2 SIL is OK at 100 mi, ~1 SIL at 300</text>
-<text x="-520" y="252.23" fill="#ffffff" font-size="15.18" textLength="660" lengthAdjust="spacingAndGlyphs" font-weight="500">mi - long lines are limited by voltage and stability, not by</text>
-<text x="-520" y="269.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">conductor heating. PROBE: auto-placed on both ends: nearly equal at</text>
-<text x="-520" y="286.23" fill="#ffffff" font-size="15.18" textLength="363" lengthAdjust="spacingAndGlyphs" font-weight="500">SIL, 20 % apart after closing SW.</text>
+<text x="-614" y="131.23" fill="#ffffff" font-size="15.18" textLength="207.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Surge impedance loading</text>
+<text x="-614" y="154.23" fill="#ffd166" font-size="15.18" textLength="414.0" lengthAdjust="spacingAndGlyphs" font-weight="500">SIL = V^2 / Zc = 420 MW, with Zc = sqrt(L / C)</text>
+<text x="-614" y="177.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">At this load the line's capacitance makes exactly the</text>
+<text x="-614" y="192.23" fill="#d0d7e2" font-size="15.18" textLength="504.0" lengthAdjust="spacingAndGlyphs" font-weight="500">reactive power its inductance uses, so the voltage stays</text>
+<text x="-614" y="207.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">level from end to end. With more load the far end sags.</text>
+<text x="-614" y="230.23" fill="#d0d7e2" font-size="15.18" textLength="531.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: close SW for twice the load. The far end drops to 80%.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
 <circle cx="-220.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-220.000 -120.000 L-245.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-245.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-263" y="-163.77" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<text x="-263" y="-163.77" fill="#00ffff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
 </g>
 </svg>

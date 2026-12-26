@@ -40,7 +40,7 @@ The message after opening names whatever was left out. Not supported:
 - A separate body connection on a MOSFET that has no model card. With a card, the body moves the threshold and has its own diodes
 - `.step`, and analyses other than `.tran`. `.meas`, `.ac` and `.dc` lines are ignored without a message, since they do not change the circuit
 
-**Formulas.** `B1 out 0 V=V(a)*sin(6283*time)` sets a voltage and `B1 0 out I=1m*V(a,b)^2` a current. A formula can read `V(net)`, `V(a,b)`, `I(V1)`, `time` and `temp`, and use the usual functions along with `if`, `limit`, `min`, `max` and `table`. `^` is a power and `log` is the natural logarithm. Where a file defines neither, `VT` is the thermal voltage kT/q and `GMIN` is 1 pS. In a formula `temp` and `VT` follow the circuit's temperature. In a value that has to be a number, such as a gain or a `.model` parameter, they are taken once at the nominal temperature, which is 27 °C unless `tnom` says otherwise. A `table` is read in the order of its points, so one that is no higher than an earlier one only sets where the next line starts. Select the source and edit **Formula** in **Properties** to change it.
+**Formulas.** `B1 out 0 V=V(a)*sin(6283*time)` sets a voltage and `B1 0 out I=1m*V(a,b)^2` a current. A formula can read `V(net)`, `V(a,b)`, `I(V1)`, `time` and `temp`, and use the usual functions along with `if`, `limit`, `min`, `max` and `table`. `^` is a power and `log` is the natural logarithm. Where a file defines neither, `VT` is the thermal voltage kT/q and `GMIN` is 1 pS. In a formula `temp` and `VT` follow the circuit's temperature. In a value that has to be a number, such as a gain or a `.model` parameter, they are taken once at the nominal temperature, which is 27 °C unless `tnom` says otherwise. A `table` is read in the order of its points. A point whose `x` is no larger than an earlier one ends no segment and only sets where the next segment starts. Select the source and edit **Formula** in **Properties** to change it.
 
 **Transfer functions.** `E1 out 0 LAPLACE {V(in)} = {1/(1+s*1u)}` can be any ratio of polynomials in `s`, up to the 12th power, times delays such as `exp(-s*2u)`. It becomes capacitors, sources and delay lines with the exact same response, so its output follows the error control like any other net. One more power of `s` above the line than below gives a derivative. `ddt(x)` and `sdt(x)` in the formula of an imported file work the same way.
 
@@ -73,7 +73,7 @@ Three things differ from a simulator with an unknown logic state. A flip-flop th
 
 **AC sources in a transient.** A source with only an AC magnitude plays a 60 Hz preview tone. With `--no-ac-preview`, a line such as `VIN in 0 DC 2 AC 1m` holds at 2 V and the 1 mV applies only to the AC sweep. `SIN` and `PULSE` waveforms play either way.
 
-**What could not be read.** A line that cannot be read is left out, and the message names the first one and why. A resistor or source whose value is no number is left out too: `R1 a b lots` does not become 1 kΩ. A transistor or diode whose model name is not known is placed as the generic part of its kind, and the message names it.
+**What could not be read.** A line that cannot be read is left out, and the message names the first one and why. A resistor or source whose value is no number is left out too: `R1 a b lots` does not become 1 kΩ. So is a part with a setting it does not have, one that is there twice, or a value it cannot take, such as `VOS=5` on an `LM741`. A transistor, MOSFET or diode whose model name is not known is placed as the generic part of its kind, and the message names it. A JFET with no model is left out.
 
 ## Part syntax
 
@@ -97,7 +97,7 @@ Three things differ from a simulator with an unknown logic state. A flip-flop th
 
 ### MOSFETs
 
-Give the gate capacitance as a geometry or as lumped values, not both. The body connects to the source, except in the last two forms.
+Give the gate capacitance as a geometry or as lumped values, not both. The body connects to the source, except in the last two forms. `M1 d g s b NMOS` is read too, and the message says so if `b` is another net than `s`.
 
 | Form | Meaning |
 |---|---|
@@ -137,7 +137,7 @@ Three-pin op-amps have internal supplies, so a supply drawn elsewhere on the she
 
 ### Other parts
 
-- `K1 L1 L2 -0.98` couples two windings with opposite dots. In the flyback lesson, secondary current is strongest while the switch is off, and the 500 µs startup still shows a large switch spike.
+- `K1 L1 L2 -0.98` couples two windings with opposite dots, as in a flyback transformer.
 - `X1 in out CRYSTAL 40 12.665147955m 20f 5p` sets the motional resistance, inductance and capacitance, then the holder capacitance.
 - `X1 a g k SCR VGT=0.7 IGT=10m IH=10m VF=1.2` lists the anode, gate and cathode. A TRIAC is `X1 mt2 g mt1 TRIAC` with the same options, and a DIAC is `X1 a b DIAC VBO=30 VF=2`. Every option can be left out. Without `VF` the part is ideal once it conducts. [Thyristors](DEVICE_MODELS.md#thyristors) describes the model.
 - `X1 b2 e b1 UJT ETA=0.655 RBB=7k` is a [unijunction transistor](DEVICE_MODELS.md#unijunction-transistor) with its ratio and the resistance between its bases.
@@ -146,7 +146,7 @@ Three-pin op-amps have internal supplies, so a supply drawn elsewhere on the she
 - The UJT, OTA and PLL lines above show the values you get without any settings.
 - `X1 a b ctl ANALOG_SWITCH VON=0.6 VOFF=0.4 RON=1 ROFF=1T` closes above 0.6 V on `ctl` and opens below 0.4 V. Every option can be left out. Without `VOFF` it opens at the level it closed at. `ATZERO=1` has it wait for its current to reach zero before it opens, as a breaker does.
 - `X1 in out NOT_GATE TPD=10n` answers 10 ns after its input. Without `TPD` it answers at once. `X1 in out SCHMITT_INVERTER` takes the same option.
-- `U1 vcc gnd a b y NAND TR 27n TF 19n` is a logic cell: one output that follows up to eight inputs after a rise and a fall delay. The supply and ground come first, then the inputs, the output and the kind, which is `BUF`, `INV`, `AND`, `NAND`, `OR`, `NOR`, `XOR` or `XNOR`. `DFF` and `JKFF` take preset, clear, clock and data, `LATCH` and `SR` a gate in place of the clock, and an `N` after any of the four gives the complementary output. Preset and clear act when low, with their own delays `TSR` and `TSF`. A pulse shorter than the delay does not pass. Among cells a net carries 0 V or 1 V. `VIN 3` puts the first two inputs on nets of volts, where they read 0 below `LOW` and 1 above `HIGH` (0.8 V and 2 V), and `VOUT 1` does the same for the output, which is then a resistance to ground and one to the supply for each state: `R0L`, `R0H`, `R1L` and `R1H`.
+- `U1 vcc gnd a b y NAND TR 27n TF 19n` is a logic cell: one output that follows up to eight inputs after a rise and a fall delay. The supply and ground come first, then the inputs, the output and the kind, which is `BUF`, `INV`, `AND`, `NAND`, `OR`, `NOR`, `XOR` or `XNOR`. `DFF` and `JKFF` take preset, clear, clock and data, `LATCH` and `SR` a gate in place of the clock, and an `N` after any of the four gives the complementary output. Preset and clear act when low, with their own delays `TSR` and `TSF`. A pulse shorter than the delay does not pass. Among cells a net carries 0 V or 1 V. `VIN` names the inputs that sit on nets of volts, as a sum of 1 for the first, 2 for the second, 4 for the third and so on: `VIN 3` is the first two. They read 0 below `LOW` and 1 above `HIGH` (0.8 V and 2 V). `VOUT 1` does the same for the output, which is then a resistance to ground and one to the supply for each state: `R0L`, `R0H`, `R1L` and `R1H`.
 - `X1 d clk q qn D_FLIPFLOP VDD=5` is a clocked part. The digital parts list every pin in the order below. `VDD` sets the high output level, and the input threshold to half of it.
 
   | Part | Pins |
@@ -160,10 +160,11 @@ Three-pin op-amps have internal supplies, so a supply drawn elsewhere on the she
   | `DEMUX` | `in select y0 y1` |
   | `HALF_ADDER` | `a b sum carry` |
   | `FULL_ADDER` | `a b cin sum cout` |
-  | `BCD_DECODER` | `a b c d` then segments `a` to `g` |
+  | `BCD_DECODER` (`HIGH=0`, `HEX=0`) | `a b c d` then segments `a` to `g` |
   | `TRISTATE` | `in out enable` |
   | `ADC`, `DAC` (no `VDD`) | `in ref d0 d1`, `d0 d1 out ref` |
 
+- An output of `BCD_DECODER` goes low to light its segment, and high with `HIGH=1`. `HEX=1` gives 10 to 15 the letters A to F.
 - `X1 vcc gnd trig thresh out TIMER_555` is the timer block. [Switching levels](DEVICE_MODELS.md#switching-levels) gives the Schmitt levels.
 - `X1 mosi miso clk cs vcc 0 SHIFT_REGISTER` is an eight-bit register. It shifts on rising clock edges while `cs` is low, holds its data otherwise, and always drives its output.
 - Use an underscore for a space in a preset name, as in `C1 rail 0 X5R_soft`. [Capacitor and inductor options](DEVICE_MODELS.md#capacitors-and-inductors) lists the loss and saturation terms.
@@ -229,9 +230,9 @@ Add `--temp 50` to any trace to start at 50 °C, or `--no-ac-preview` after the 
 - Capacitors, inductors, transmission lines and the charge stored inside semiconductors all use the trapezoidal rule. It adds no damping of its own, so a high-Q tank rings as long as it should, and halving the step cuts the error to a quarter. Because they share one rule, a node that only charge can reach keeps its charge.
 - A run starts from the operating point, where every current balances. If Newton's method does not reach it from zero, the solver lets the circuit settle through time with a capacitor on each net. If that fails too, it ties every net to ground through a conductance and lets go in stages, going back half a stage whenever one is lost.
 - A net that nothing holds at DC, such as the far plate of a capacitor, is kept near 0 V by a 1 pS leak and reported as floating. Nets that the circuit does hold are solved without that leak, so two 1 GΩ resistors divide a voltage exactly in half. The same goes for a net between two reverse-biased junctions: their leakage currents set its voltage.
-- After a jump, that rule can make a current swing either side of the right value. The solver works out when that would happen and takes one short, damped step instead. With `.option fixed_step`, only the parts that would swing are damped.
+- After a jump, the trapezoidal rule can make a current swing either side of the right value. The solver works out when that would happen and takes one short, damped step instead. With `.option fixed_step`, only the parts that would swing are damped.
 - Logic gates, driven switches and the 555 change state at the moment their input crosses its level, to within 1/100,000 of a sample. Steps also end where a pulse, square, triangle, sawtooth or PWL source turns a corner. Two PWL points at the same time are a jump: one step ends just before it and the next just after, however long the samples are, so a fast clock keeps every pulse. In one sample this stops after 512 switchings, or after 16 that follow straight on from each other. It does not happen with `.option fixed_step`. Parts then switch at the end of a step.
-- RLC and bipolar oscillators started with `.option zero_inductors` turn on `.option trapezoidal`. Real op-amps use that rule for their dominant pole when the step resolves the response and the output is within its slew and rail limits.
+- RLC and bipolar oscillators started with `.option zero_inductors` turn on `.option trapezoidal`. Real op-amps use that rule for their dominant pole while the output is within its slew and rail limits. Where a step is long next to the response, it leans towards its own end just enough that a follower does not swing.
 
 ## Vendor subcircuits
 

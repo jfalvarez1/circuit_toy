@@ -1,14 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -221 903 403" width="1806" height="806">
-<rect x="-647" y="-221" width="903" height="403" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -221 430 411" width="860" height="822">
+<rect x="-647" y="-221" width="430" height="411" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -140.000 L-440.000 -140.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-360.000 -140.000 L-320.000 -140.000" stroke="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-60.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-440.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-360.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-320.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-320.000" cy="-60.000" r="4.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-100.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -118.000 L-500.000 -140.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -82.000 L-500.000 -60.000" stroke="#ffffff" opacity="1"/>
@@ -34,7 +28,7 @@
 <path d="M-491.000 -102.472 L-490.000 -100.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-500.000" cy="-140.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-60.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-623" y="-94.77" fill="#a0b4c8" font-size="15.18" textLength="99" lengthAdjust="spacingAndGlyphs" font-weight="500">1V 1000Hz</text>
+<text x="-587" y="-94.77" fill="#a0b4c8" font-size="15.18" textLength="63.0" lengthAdjust="spacingAndGlyphs" font-weight="500">1V 1kHz</text>
 <path d="M-500.000 -60.000 L-500.000 -40.000" stroke="#ffffff" opacity="1"/>
 <path d="M-515.000 -40.000 L-485.000 -40.000" stroke="#ffffff" opacity="1"/>
 <path d="M-510.000 -34.000 L-490.000 -34.000" stroke="#ffffff" opacity="1"/>
@@ -49,33 +43,34 @@
 <path d="M-372.000 -140.000 L-360.000 -140.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-440.000" cy="-140.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-360.000" cy="-140.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-436" y="-116.77" fill="#a0b4c8" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">1k</text>
+<text x="-436" y="-116.77" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">1k</text>
 <path d="M-320.000 -140.000 L-320.000 -106.000" stroke="#ffffff" opacity="1"/>
 <path d="M-306.000 -106.000 L-334.000 -106.000" stroke="#ffffff" opacity="1"/>
 <path d="M-306.000 -94.000 L-334.000 -94.000" stroke="#ffffff" opacity="1"/>
 <path d="M-320.000 -94.000 L-320.000 -60.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-320.000" cy="-140.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-320.000" cy="-60.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-301" y="-94.77" fill="#a0b4c8" font-size="15.18" textLength="55" lengthAdjust="spacingAndGlyphs" font-weight="500">100nF</text>
+<text x="-301" y="-94.77" fill="#a0b4c8" font-size="15.18" textLength="45.0" lengthAdjust="spacingAndGlyphs" font-weight="500">100nF</text>
 <path d="M-320.000 -60.000 L-320.000 -40.000" stroke="#ffffff" opacity="1"/>
 <path d="M-335.000 -40.000 L-305.000 -40.000" stroke="#ffffff" opacity="1"/>
 <path d="M-330.000 -34.000 L-310.000 -34.000" stroke="#ffffff" opacity="1"/>
 <path d="M-325.000 -28.000 L-315.000 -28.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-320.000" cy="-60.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-520" y="50.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">RC LOW-PASS FILTER: R in series, C to ground. The cap cannot change</text>
-<text x="-520" y="67.23" fill="#ffffff" font-size="15.18" textLength="715" lengthAdjust="spacingAndGlyphs" font-weight="500">voltage instantly, so fast wiggles are shorted away and slow ones</text>
-<text x="-520" y="84.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">pass. Corner fc = 1/(2*pi*R*C) = 1.59 kHz here; at fc the output is</text>
-<text x="-520" y="101.23" fill="#ffffff" font-size="15.18" textLength="693" lengthAdjust="spacingAndGlyphs" font-weight="500">0.707x and lags 45 deg. Try: raise the source frequency 10x and</text>
-<text x="-520" y="118.23" fill="#ffffff" font-size="15.18" textLength="682" lengthAdjust="spacingAndGlyphs" font-weight="500">watch Vout shrink. PROBE: auto-placed on input and output. The</text>
-<text x="-520" y="135.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">source sweeps 100 Hz-20 kHz: Vout is full below 1.59 kHz and shrinks</text>
-<text x="-520" y="152.23" fill="#ffffff" font-size="15.18" textLength="550" lengthAdjust="spacingAndGlyphs" font-weight="500">above it. Read f under the source; use 200 us/div.</text>
+<text x="-623" y="31.23" fill="#ffffff" font-size="15.18" textLength="162.0" lengthAdjust="spacingAndGlyphs" font-weight="500">RC low-pass filter</text>
+<text x="-623" y="54.23" fill="#ffd166" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">fc = 1 / (2 pi R C) = 1.6 kHz</text>
+<text x="-623" y="77.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The capacitor needs time to charge. A slow</text>
+<text x="-623" y="92.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">signal gives it that time, so the output</text>
+<text x="-623" y="107.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">follows the input. A fast one reverses too</text>
+<text x="-623" y="122.23" fill="#d0d7e2" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">soon, so little of it gets through.</text>
+<text x="-623" y="145.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the source sweeps upward, and</text>
+<text x="-623" y="160.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the output fades once f passes fc.</text>
 <circle cx="-500.000" cy="-140.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -140.000 L-525.000 -175.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-175.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-543" y="-183.77" fill="#ffff00" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<text x="-543" y="-183.77" fill="#ffff00" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
 <circle cx="-320.000" cy="-140.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-320.000 -140.000 L-345.000 -175.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-345.000" cy="-175.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-363" y="-183.77" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<text x="-363" y="-183.77" fill="#00ffff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
 </g>
 </svg>

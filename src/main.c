@@ -9,6 +9,7 @@
 #include <SDL.h>
 #include <SDL_main.h>
 #include "app.h"
+#include "logic.h"
 #include "va_part.h"
 #include "file_io.h"
 #include "simulation.h"
@@ -643,7 +644,7 @@ static int value_sweep_test(void) {
    each value in turn, until one of them changes a voltage somewhere, or the damage done to a part past its rating.
    The benches drive one terminal after the other with sines and pulses, and hold the rest at 0 or 5 V through a
    kilohm, or at 0 V through an ohm with a switch closed. */
-enum { EFFECT_STEPS = 80, EFFECT_DRIVES = 5, EFFECT_HOLDS = 4, EFFECT_NODES = 24 };
+enum { EFFECT_STEPS = 80, EFFECT_DRIVES = 6, EFFECT_HOLDS = 4, EFFECT_NODES = 24 };
 
 typedef struct { int n; bool ok; double v[EFFECT_STEPS * EFFECT_NODES]; } EffectRun;
 
@@ -704,10 +705,11 @@ static Circuit *effect_bench(ComponentType ct, CircuitTemplateType home, int ben
         src->props.pulse_source.pulse_width = 30 * quick, src->props.pulse_source.period = 65 * quick;
         *dt = quick;
     } else {
-        /* a slow sine about 2 V, one of 30 V behind 5 ohm, and one of 10 kV behind 10 kohm */
+        /* A slow sine about 2 V, one of 30 V behind 5 ohm, one of 10 kV behind 10 kohm, and a slow one of 300 V. The
+           last pulls a relay in and lets it go: before it, only a burnt out resistor on this bench ever did. */
         src->props.ac_voltage.offset = drive == 0 ? 2 : 0;
-        src->props.ac_voltage.amplitude = drive == 0 ? 2 : drive == 1 ? 30 : 1e4;
-        src->props.ac_voltage.frequency = drive == 0 ? 10 : 1000;
+        src->props.ac_voltage.amplitude = drive == 0 ? 2 : drive == 3 ? 1e4 : drive == 5 ? 300 : 30;
+        src->props.ac_voltage.frequency = drive == 0 || drive == 5 ? 10 : 1000;
         *dt = 1.0 / src->props.ac_voltage.frequency / 40;
     }
     circuit_add_wire(c, src->node_ids[1], g->node_ids[0]);
@@ -757,7 +759,7 @@ static bool effect_moved(const EffectRun *a, const EffectRun *b) {
 }
 
 /* What is changed on the bench: a slider, the part's model, or one row given one value. */
-typedef enum { EFFECT_NOTHING, EFFECT_LIGHT, EFFECT_HEAT, EFFECT_MODEL, EFFECT_ROW } EffectKind;
+typedef enum { EFFECT_NOTHING, EFFECT_LIGHT, EFFECT_HEAT, EFFECT_MODEL, EFFECT_ROW, EFFECT_SWITCH } EffectKind;
 
 /* Rows that are only for the eye, and what they do there. */
 static const struct { ComponentType type; int row; const char *why; } effect_shown[] = {
@@ -770,7 +772,7 @@ static const struct { ComponentType type; int row; const char *why; } effect_sho
 static const ComponentType effect_lit[] = {COMP_PHOTORESISTOR, COMP_PHOTODIODE};
 static const ComponentType effect_warmed[] = {
     COMP_RESISTOR, COMP_CAPACITOR, COMP_CAPACITOR_ELEC, COMP_THERMISTOR, COMP_LAMP, COMP_DIODE, COMP_ZENER, COMP_SCHOTTKY,
-    COMP_PHOTODIODE, COMP_LED, COMP_LED_ARRAY, COMP_LED_MATRIX, COMP_7SEG_DISPLAY, COMP_OPTOCOUPLER, COMP_NPN_BJT, COMP_PNP_BJT,
+    COMP_PHOTODIODE, COMP_LED, COMP_LED_ARRAY, COMP_LED_MATRIX, COMP_7SEG_DISPLAY, COMP_14SEG_DISPLAY, COMP_OPTOCOUPLER, COMP_NPN_BJT, COMP_PNP_BJT,
     COMP_NMOS, COMP_PMOS, COMP_MOS_BSIM3, COMP_SCR, COMP_LOAD_HP, COMP_NPN_DARLINGTON, COMP_PNP_DARLINGTON, COMP_UJT, COMP_OTA,
 };
 
@@ -814,6 +816,7 @@ static bool effect_seen(ComponentType ct, CircuitTemplateType home, EffectRun *p
             if (flipped) effect_flip(part, toggle);
             bool change = k >= 0;
             if (change && kind == EFFECT_MODEL) change = effect_flip(part, toggle);
+            if (change && kind == EFFECT_SWITCH) change = app_toggle_digit(part, row) != NULL;
             if (change && kind == EFFECT_ROW) {
                 memset(in, 0, sizeof *in);
                 in->selected_component = part;
@@ -884,6 +887,13 @@ static int effect_test(const char *only) {
             for (int r = 0; r < count; r++) {
                 int pr = ui->properties[r].prop_type, k = 0;
                 if (pr == PROP_IDEAL || pr == PROP_BJT_IDEAL || pr == PROP_MOS_IDEAL || pr == PROP_OPAMP_IDEAL) toggle = pr;
+                if (pr == PROP_DISPLAY_COMMON || pr == PROP_DECODER_CODES || pr == PROP_DECODER_OUTPUTS) {
+                    toggles++;
+                    if (!effect_seen((ComponentType)ct, home[ct], plain, EFFECT_SWITCH, 0, false, in, pr, &taken)) {
+                        printf("[FAIL] effect %-20s its switch %d changes nothing\n", info->name, pr);
+                        dead++;
+                    }
+                }
                 if (pr == PROP_PROBE_NAME || property_is_toggle(pr)) continue;
                 while (k < n && seen_rows[k] != pr) k++;
                 if (k == n) seen_rows[n++] = pr;
@@ -1829,6 +1839,65 @@ static int autoset_test(void) {
    Nothing that looked at voltages could have found this, so this looks at the drawing: one of
    every type is rendered into an off-screen surface, and render_component's default case -
    the one that means "no symbol for this" - is counted. */
+/* A lit segment is red. Is there any within two units of (dx, dy) of a part drawn at twice its size in the middle? */
+static bool digit_red(const SDL_Surface *surf, float dx, float dy, int turn) {
+    float x = turn == 90 ? -dy : turn == 180 ? -dx : turn == 270 ? dy : dx;
+    float y = turn == 90 ? dx : turn == 180 ? -dy : turn == 270 ? -dx : dy;
+    for (int j = -4; j <= 4; j++)
+        for (int i = -4; i <= 4; i++) {
+            int px = 200 + (int)lroundf(2 * x) + i, py = 200 + (int)lroundf(2 * y) + j;
+            if (px < 0 || py < 0 || px >= surf->w || py >= surf->h) continue;
+            const Uint8 *p = (const Uint8 *)surf->pixels + py * surf->pitch + 4 * px;
+            if (p[0] > 0xa0 && p[1] < 0x60 && p[2] < 0x60) return true;
+        }
+    return false;
+}
+
+/* Each digit as someone reads it, drawn in three rows of three; and where the 14 segments and their point are, as a data
+   sheet names them, across and down the digit. The light has to be there, and nowhere else, whichever way the part is turned. */
+static int digit_drawing_test(RenderContext *ctx, const SDL_Surface *surf) {
+    static const char *const art[16] = {
+        " _ | ||_|", "     |  |", " _  _||_ ", " _  _| _|", "   |_|  |", " _ |_  _|", " _ |_ |_|", " _   |  |",
+        " _ |_||_|", " _ |_| _|", " _ |_|| |", "   |_ |_|", " _ |  |_ ", "    _||_|", " _ |_ |_ ", " _ |_ |  " };
+    static const struct { int at; float x, y; } seven[7] = {
+        {1, .5f, 0}, {5, 1, .25f}, {8, 1, .75f}, {7, .5f, 1}, {6, 0, .75f}, {3, 0, .25f}, {4, .5f, .5f} };
+    static const struct { const char *name; float x, y; } starburst[15] = {
+        {"a", .5f, 0}, {"b", 1, .25f}, {"c", 1, .75f}, {"d", .5f, 1}, {"e", 0, .75f}, {"f", 0, .25f}, {"g", .28f, .26f}, {"h", .5f, .25f},
+        {"j", .72f, .26f}, {"k", .75f, .5f}, {"l", .72f, .74f}, {"m", .5f, .75f}, {"n", .28f, .74f}, {"p", .25f, .5f}, {"DP", 1.17f, 1} };
+    static const ComponentType shows[] = { COMP_7SEG_DISPLAY, COMP_HEX_DISPLAY, COMP_BCD_DISPLAY, COMP_14SEG_DISPLAY };
+    int wrong = 0, seen = 0;
+    ctx->zoom = 2;
+    for (size_t t = 0; t < sizeof shows / sizeof shows[0]; t++)
+        for (int turn = 0; turn < 360; turn += 90) {
+            Component *p = component_create(shows[t], 0, 0);
+            const bool star = shows[t] == COMP_14SEG_DISPLAY, inside = shows[t] == COMP_HEX_DISPLAY || shows[t] == COMP_BCD_DISPLAY;
+            const float left = inside ? -12.0f : -15.0f, top = star ? -30.0f : inside ? -38.0f : -35.0f;
+            SegmentLeds s = {0};
+            if (!inside) component_segments(p, &s);
+            p->rotation = turn;
+            for (int code = 0; code < (star ? 15 : 16); code++) {
+                if (inside) p->props.digit_display.segments = (uint8_t)(logic_digit(code, DIGIT_HEX) | (code & 1) << 7);
+                else for (int k = 0; k < s.leds; k++)
+                    s.amps[k] = (star ? k == code : k == 7 ? code & 1 : logic_digit(code, DIGIT_HEX) >> k & 1) ? .02 : 0;
+                SDL_SetRenderDrawColor(ctx->renderer, 0, 0, 0, 255);
+                SDL_RenderClear(ctx->renderer);
+                render_component(ctx, p);
+                SDL_RenderPresent(ctx->renderer);
+                for (int k = 0; k < (star ? 15 : 8); k++, seen++) {
+                    float x = star ? starburst[k].x : k < 7 ? seven[k].x : 1.17f, y = star ? starburst[k].y : k < 7 ? seven[k].y : 1;
+                    bool want = star ? k == code : k < 7 ? art[code][seven[k].at] != ' ' : code & 1;
+                    if (digit_red(surf, left + 30 * x, top + 60 * y, turn) == want) continue;
+                    if (wrong++ < 6)
+                        printf("[FAIL] symbol  %s turned %d, code %d: segment %s is %s\n", component_get_info(shows[t])->name, turn, code,
+                               starburst[star ? k : k < 7 ? k : 14].name, want ? "dark" : "lit");
+                }
+            }
+            component_free(p);
+        }
+    printf("symbol-test: %d segments of 4 displays looked at, %d wrong\n", seen, wrong);
+    return wrong;
+}
+
 static int symbol_test(void) {
     if (SDL_Init(SDL_INIT_VIDEO) != 0) {
         printf("[FAIL] symbol  SDL_Init: %s\n", SDL_GetError());
@@ -1867,6 +1936,7 @@ static int symbol_test(void) {
         checked++;
         component_free(c);
     }
+    missing += digit_drawing_test(&ctx, surf);
     destroy_test_renderer(ren);
     SDL_FreeSurface(surf);
     SDL_Quit();
@@ -2507,8 +2577,516 @@ static int density_test(void) {
     return fails;
 }
 
+/* What the scope writes for a value, and for the rounding noise that stands where a zero should. */
+/* Every size a readout can meet, just under and just over each round number. It has to read back as the
+   value that went in, and nobody wants to read 1e+03us. */
+static int readout_sweep(const char *name, void (*write)(char *, size_t, double), double least, double most, double coarse) {
+    static const double lead[] = { 1, 2.345, 9.994, 9.996, 99.94, 99.96, 999.4, 999.6 };
+    int fails = 0;
+    for (int e = -15; e <= 12; e += 3)
+        for (int k = 0; k < 16; k++) {
+            double v = lead[k / 2] * pow(10, e) * (k % 2 ? -1 : 1), scale = 1;
+            if (fabs(v) < least || fabs(v) > most) continue;
+            char s[40], *end;
+            write(s, sizeof s, v);
+            double read = strtod(s, &end);
+            while (*end == ' ') end++;
+            const char *prefix = "pnum kMGT", *at = *end ? strchr(prefix, *end) : NULL;
+            if (at && end[1]) scale = pow(10, 3 * (at - prefix) - 12);
+            if (strstr(s, "e+") || strstr(s, "e-") || fabs(read * scale - v) > fmax(.0051 * fabs(v), coarse)) {
+                if (!fails) printf("[FAIL] readout: %s writes %.6g as %s\n", name, v, s);
+                fails++;
+            }
+        }
+    if (fails) printf("[FAIL] readout: %s, %d values\n", name, fails);
+    return fails;
+}
+
+static void write_part_value(char *s, size_t n, double v) { format_engineering(v, "V", s, n); }
+
+static int readout_test(void) {
+    static const struct { double value; const char *volts, *time; } rows[] = {
+        { 0, "0V", "0s" }, { -0.0, "0V", "0s" }, { -2.08e-17, "0V", "0s" }, { 3e-16, "0V", "0s" },
+        { 2.5e-9, "2.5nV", "2.5ns" }, { -4e-10, "-0.4nV", "-400ps" }, { 1.5e-6, "1.5uV", "1.5us" },
+        { -.012, "-12mV", "-12ms" }, { 3.3, "3.3V", "3.3s" }, { -1200, "-1.2kV", NULL },
+    };
+    int fails = 0;
+    for (unsigned i = 0; i < sizeof rows / sizeof rows[0]; i++) {
+        char v[32], t[32];
+        fmt_volt_eng(v, sizeof v, rows[i].value);
+        fmt_time_eng(t, sizeof t, rows[i].value);
+        if (strcmp(v, rows[i].volts)) {
+            printf("[FAIL] readout: %g V is written as %s, not %s\n", rows[i].value, v, rows[i].volts);
+            fails++;
+        }
+        if (rows[i].time && strcmp(t, rows[i].time)) {
+            printf("[FAIL] readout: %g s is written as %s, not %s\n", rows[i].value, t, rows[i].time);
+            fails++;
+        }
+    }
+    return fails + readout_sweep("the cursor's voltage", fmt_volt_eng, 1e-9, 1e12, 0) +
+           readout_sweep("time", fmt_time_eng, 1e-12, 1e6, 0) + readout_sweep("frequency", fmt_freq_eng, 1, 1e12, 0) +
+           readout_sweep("the scope's voltage", ui_volt_readout, 1e-9, 1e12, 0) +
+           readout_sweep("a probe's voltage", render_volt_str, 0, 1e12, .0051) +
+           readout_sweep("a part's value", write_part_value, 1e-12, 1e15, 0);
+}
+
+static Uint32 pixel_at(const SDL_Surface *s, int x, int y) {
+    Uint32 p;
+    memcpy(&p, (const Uint8 *)s->pixels + y * s->pitch + x * 4, 4);
+    return p & 0xffffff;
+}
+
+/* The search finds a part by the name it goes by, and what it finds is what gets placed.
+   "battery" used to put a DC source first, because that part's keywords mention one, and no
+   named part - LM741, 2N3904 - could be found at all. */
+static int search_test(void) {
+    int fails = 0, asked = 0;
+    UIState *ui = calloc(1, sizeof *ui);
+    InputState *in = calloc(1, sizeof *in);
+    SDL_Surface *surface = SDL_CreateRGBSurfaceWithFormat(0, 1280, 800, 32, SDL_PIXELFORMAT_ARGB8888);
+    SDL_Renderer *ren = surface ? SDL_CreateSoftwareRenderer(surface) : NULL;
+    RenderContext *view = ren ? render_create(ren) : NULL;
+    if (!ui || !in || !view) { printf("[FAIL] search: no renderer\n"); return 1; }
+    ui_init(ui);
+    input_init(in);
+    ui->window_width = 1280; ui->window_height = 800;
+    ui_update_layout(ui);
+    for (int i = 1; i < COMP_TYPE_COUNT; i++) {
+        const ComponentTypeInfo *info = component_get_info((ComponentType)i);
+        if (!info || !info->name || !info->name[0]) continue;
+        asked++;
+        ui_spotlight_open(ui);
+        ui_spotlight_text_input(ui, info->name);
+        const ComponentTypeInfo *first = ui->spotlight_num_results ? component_get_info(ui->spotlight_results[0]) : NULL;
+        if (!first || strcmp(first->name, info->name)) {
+            printf("[FAIL] search '%s' puts '%s' first\n", info->name, first ? first->name : "nothing");
+            fails++;
+        }
+        ui_spotlight_close(ui);
+    }
+    for (int i = 0; i < component_part_count(); i++) {
+        const PartModel *m = component_part_at(i);
+        Circuit *c = circuit_create();
+        SDL_Event ev;
+        asked++;
+        ui_spotlight_open(ui);
+        ui_spotlight_text_input(ui, m->part);
+        memset(&ev, 0, sizeof ev);
+        ev.type = SDL_KEYDOWN; ev.key.keysym.sym = SDLK_RETURN;
+        input_handle_event(in, &ev, c, view, ui);
+        memset(&ev, 0, sizeof ev);
+        ev.type = SDL_MOUSEBUTTONDOWN; ev.button.button = SDL_BUTTON_LEFT; ev.button.x = 520; ev.button.y = 400;
+        input_handle_event(in, &ev, c, view, ui);
+        if (c->num_components != 1 || c->components[0]->type != m->type || strcmp(c->components[0]->part, m->part)) {
+            printf("[FAIL] search '%s' places %s '%s'\n", m->part,
+                   c->num_components ? component_get_info(c->components[0]->type)->name : "nothing",
+                   c->num_components ? c->components[0]->part : "");
+            fails++;
+        }
+        ui_spotlight_close(ui);
+        input_forget_circuit(in);
+        circuit_free(c);
+    }
+    printf("search: %d names typed, %d failures\n", asked, fails);
+    render_free(view);
+    destroy_test_renderer(ren);
+    SDL_FreeSurface(surface);
+    free(in); free(ui);
+    return fails;
+}
+
+/* What is drawn around the canvas, read back as pixels: a button that is on looks on, a slider
+   shows where it stands, a list ends where its contents end, and the frame hides nothing. */
+static int chrome_test(void) {
+    static const int widths[] = {960, 1024, 1280, 1600};
+    const int H = 800, saved_style = g_draw_style;
+    int fails = 0;
+#define CHROME_CHECK(ok, ...) do { if (!(ok)) { \
+        printf("[FAIL] chrome %d px: ", w); printf(__VA_ARGS__); printf("\n"); fails++; } } while (0)
+    for (int k = 0; k < (int)(sizeof widths / sizeof widths[0]); k++) {
+        const int w = widths[k];
+        UIState *ui = calloc(1, sizeof *ui);
+        SDL_Surface *s = SDL_CreateRGBSurfaceWithFormat(0, w, H, 32, SDL_PIXELFORMAT_ARGB8888);
+        SDL_Renderer *ren = s ? SDL_CreateSoftwareRenderer(s) : NULL;
+        if (!ui || !ren) { printf("[FAIL] chrome: no renderer\n"); return fails + 1; }
+        ui_init(ui);
+        ui->window_width = w; ui->window_height = H;
+        ui_update_layout(ui);
+
+        ui->speed_value = 1;
+        Uint32 off = 0;
+        for (int on = 0; on < 2; on++) {
+            g_draw_style = on ? STYLE_SCHEMATIC : STYLE_SYNTHWAVE;
+            ui_render_toolbar(ui, ren);
+            SDL_RenderPresent(ren);
+            Uint32 fill = pixel_at(s, ui->btn_style.bounds.x + 3, ui->btn_style.bounds.y + 3);
+            if (!on) off = fill;
+            else CHROME_CHECK(fill != off, "a button looks the same on and off");
+        }
+        g_draw_style = saved_style;
+        int lit = 0, sx = ui->speed_slider.x + ui->speed_label_w;
+        Uint32 empty = pixel_at(s, sx + ui->speed_slider.w / 2, ui->speed_slider.y + 5);
+        for (int x = sx + 1; x < sx + ui->speed_slider.w - 1; x++)
+            lit += pixel_at(s, x, ui->speed_slider.y + 5) != empty;
+        CHROME_CHECK(lit > 1, "the speed slider shows nothing at 1x");
+
+        ui_render_statusbar(ui, ren);
+        CHROME_CHECK(ui->env_light_slider.w >= 40 && ui->env_temp_slider.w >= 40 &&
+                     ui->env_light_slider.x > 200 &&
+                     ui->env_temp_slider.x + ui->env_temp_slider.w + 36 <= w - 350,
+                     "no room for the light and temperature sliders");
+
+        for (int tab = 0; tab < LTAB_COUNT; tab++)
+            for (int filtered = 0; filtered < 2; filtered++) {
+                ui->left_tab = tab;
+                strcpy(ui->palette_filter, filtered ? "led" : "");
+                ui->palette_scroll_offset = 100000;
+                ui_render_palette(ui, ren);
+                SDL_RenderPresent(ren);
+                int end = MAX(0, ui->palette_content_height - ui->palette_visible_height);
+                CHROME_CHECK(ui->palette_scroll_offset <= end, "list %d%s is scrolled to %d and ends at %d",
+                             tab, filtered ? " filtered" : "", ui->palette_scroll_offset, end);
+            }
+        ui->palette_scroll_offset = 0;
+        for (int tab = 0; tab < LTAB_COUNT; tab++) {
+            static const char *const typed[LTAB_COUNT] = { "hexadecimal", "digital clock" };
+            const int want = tab == LTAB_PARTS ? UI_ACTION_SELECT_COMP + COMP_HEX_DISPLAY : UI_ACTION_SELECT_CIRCUIT + CIRCUIT_DIGITAL_CLOCK;
+            ui->left_tab = tab;
+            strcpy(ui->palette_filter, typed[tab]);
+            ui_render_palette(ui, ren);
+            const int rows = ui->palette_content_height;
+            bool there = false;
+            for (int y = TOOLBAR_HEIGHT + PALETTE_TOP_H; y < TOOLBAR_HEIGHT + PALETTE_TOP_H + 120 && !there; y += 4)
+                there = ui_handle_click(ui, 20, y, true) == want;
+            CHROME_CHECK(there, "'%s' in the filter box of list %d finds nothing to click", typed[tab], tab);
+            CHROME_CHECK(rows < 120, "'%s' in the filter box leaves list %d %d high", typed[tab], tab, rows);
+        }
+        ui->left_tab = LTAB_PARTS;
+        ui->palette_filter[0] = 0;
+        ui_render_palette(ui, ren);
+        for (int i = 0; i < ui->num_palette_items; i++) ui->palette_items[i].selected = false;
+        Component *part = component_create(COMP_NMOS, 0, 0);
+        ui_render_properties(ui, ren, part, NULL);
+        SDL_RenderPresent(ren);
+        int left = 0, right = 0, bar = TOOLBAR_HEIGHT + 3;
+        for (int y = bar; y < bar + ui->properties_visible_height - 4; y++) {
+            bool same = true, clear = true;
+            for (int x = 1; x < WINDOW_TRIM; x++) {
+                same = same && pixel_at(s, x, y) == pixel_at(s, 0, y);
+                clear = clear && pixel_at(s, w - 1 - x, y) == pixel_at(s, w - 1, y);
+            }
+            left += !same;
+            right += !clear;
+        }
+        CHROME_CHECK(!left && !right, "the frame covers %d lines of the left panel and %d of the right", left, right);
+        component_free(part);
+
+        part = component_create(COMP_OPAMP, 0, 0);
+        part->props.opamp.ideal = true;
+        ui_render_properties(ui, ren, part, NULL);
+        int below = 0, last = 0;
+        for (int i = 0; i < ui->num_properties; i++) {
+            if (ui->properties[i].prop_type == PROP_OPAMP_VMIN) below = ui->properties[i].bounds.y;
+            if (ui->properties[i].prop_type == PROP_OPAMP_R2R) last = ui->properties[i].bounds.y;
+        }
+        CHROME_CHECK(below && last - below <= 18, "an ideal op-amp has a %d px gap in its settings", last - below);
+        component_free(part);
+
+        ui_labels_cut = 0;
+        for (int i = 1; i < COMP_TYPE_COUNT; i++) {
+            int before = ui_labels_cut;
+            const ComponentTypeInfo *info = component_get_info((ComponentType)i);
+            part = info && info->name ? component_create((ComponentType)i, 0, 0) : NULL;
+            if (!part) continue;
+            ui_render_properties(ui, ren, part, NULL);
+            CHROME_CHECK(ui_labels_cut == before, "%s has %d settings labels cut off by their fields", info->name, ui_labels_cut - before);
+            component_free(part);
+        }
+
+        /* A 1080-line screen draws everything 1.2 times larger. */
+        SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
+        SDL_RenderClear(ren);
+        SDL_RenderSetScale(ren, 1.2f, 1.2f);
+        ui->window_width = (int)(w / 1.2f); ui->window_height = (int)(H / 1.2f);
+        ui_render_neon_trim(ui, ren);
+        SDL_RenderPresent(ren);
+        int holes = 0;
+        for (int x = 0; x < (int)(ui->window_width * 1.2f) - 1; x++)
+            for (int y = 0; y < 5; y++) holes += !pixel_at(s, x, y);
+        for (int y = 0; y < (int)(ui->window_height * 1.2f) - 1; y++)
+            for (int x = 0; x < 5; x++) holes += !pixel_at(s, x, y);
+        CHROME_CHECK(!holes, "the frame has %d holes at 1.2 times the size", holes);
+
+        destroy_test_renderer(ren);
+        SDL_FreeSurface(s);
+        free(ui);
+    }
+#undef CHROME_CHECK
+    printf("chrome: %d widths, %d failures\n", (int)(sizeof widths / sizeof widths[0]), fails);
+    return fails;
+}
+
+/* On paper a round dot on a wire means a junction, so current may not be drawn as one there.
+   Whatever it is drawn as has to leave the symbols alone and be there on the wires. */
+static int paper_flow_test(void) {
+    int fails = 0;
+    const int saved_style = g_draw_style, saved_in = g_style_in_canvas;
+    SDL_Surface *s = SDL_CreateRGBSurfaceWithFormat(0, 400, 200, 32, SDL_PIXELFORMAT_ARGB8888);
+    SDL_Renderer *ren = s ? SDL_CreateSoftwareRenderer(s) : NULL;
+    RenderContext *view = ren ? render_create(ren) : NULL;
+    Circuit *c = circuit_create();
+    if (!view || !c) { printf("[FAIL] paper flow: no renderer\n"); return 1; }
+    Component *r = component_create(COMP_RESISTOR, 0, 0);
+    circuit_add_component(c, r);
+    int far_node = circuit_create_node(c, 160, 0);
+    circuit_add_wire(c, r->node_ids[1], far_node);
+    r->terminal_current[0] = c->wires[0].current = 0.01;
+    float x0, y0, x1, y1;
+    component_get_terminal_pos(r, 0, &x0, &y0);
+    component_get_terminal_pos(r, 1, &x1, &y1);
+    static Uint32 still[200][400];
+    int part = 0, wire = 0;
+    view->zoom = 1; view->offset_x = 100; view->offset_y = 100;
+    view->sim_running = true;
+    g_draw_style = STYLE_SCHEMATIC; g_style_in_canvas = 1;
+    for (int on = 0; on < 2; on++) {
+        view->show_current = on;
+        SDL_FillRect(s, NULL, 0xffffffff);
+        render_circuit(view, c);
+        SDL_RenderPresent(ren);
+        int a, b, d, e;
+        render_world_to_screen(view, x0, y0, &a, &d);
+        render_world_to_screen(view, x1, y1, &b, &e);
+        for (int y = 0; y < 200; y++)
+            for (int x = 0; x < 400; x++) {
+                if (!on) still[y][x] = pixel_at(s, x, y);
+                else if (still[y][x] != pixel_at(s, x, y)) {
+                    if (x > a + 6 && x < b - 6) part++;     /* an arrowhead is about 6 long */
+                    else if (x > b) wire++;
+                }
+            }
+    }
+    if (part || !wire) {
+        printf("[FAIL] paper flow: the current changes %d pixels of the resistor and %d of the wire\n", part, wire);
+        fails++;
+    }
+    g_draw_style = saved_style; g_style_in_canvas = saved_in;
+    circuit_free(c);
+    render_free(view);
+    destroy_test_renderer(ren);
+    SDL_FreeSurface(s);
+    return fails;
+}
+
+static bool line_through(float ax, float ay, float bx, float by, float x0, float y0, float x1, float y1) {
+    float in = 0, out = 1, d[2] = { bx - ax, by - ay }, at[2] = { ax, ay }, low[2] = { x0, y0 }, high[2] = { x1, y1 };
+    for (int k = 0; k < 2; k++) {
+        if (fabsf(d[k]) < 1e-6f) { if (at[k] <= low[k] || at[k] >= high[k]) return false; continue; }
+        float a = (low[k] - at[k]) / d[k], b = (high[k] - at[k]) / d[k];
+        in = fmaxf(in, fminf(a, b));
+        out = fminf(out, fmaxf(a, b));
+    }
+    return in < out;
+}
+
+/* What the record of one frame holds that no eye can take apart: text on text, and text on a line */
+static int drawn_clashes(const DrawnRecord *r, const char *name, bool with_lines) {
+    int found = 0;
+    for (int i = 0; i < r->texts; i++) {
+        float x0 = r->text[i].x0 + 1.5f, y0 = r->text[i].y0 + 2, x1 = r->text[i].x1 - 1.5f, y1 = r->text[i].y1 - 2;
+        for (int k = 0; k < i; k++)
+            if (r->text[k].x0 + 1.5f < x1 && x0 < r->text[k].x1 - 1.5f && r->text[k].y0 + 2 < y1 && y0 < r->text[k].y1 - 2) {
+                printf("[FAIL] drawn  %-34s '%s' over '%s' at (%.0f,%.0f)\n", name, r->text[i].s, r->text[k].s, r->text[i].x0, r->text[i].y0);
+                found++;
+            }
+        for (int k = 0; with_lines && k < r->lines; k++)
+            if (line_through(r->line[k].ax, r->line[k].ay, r->line[k].bx, r->line[k].by, x0, y0, x1, y1)) {
+                printf("[FAIL] drawn  %-34s a line from (%.0f,%.0f) to (%.0f,%.0f) runs through '%s' at (%.0f,%.0f)\n", name, r->line[k].ax,
+                       r->line[k].ay, r->line[k].bx, r->line[k].by, r->text[i].s, r->text[i].x0, r->text[i].y0);
+                found++;
+                break;
+            }
+    }
+    return found;
+}
+
+/* Letters are drawn by the canvas, by its probes and by the symbols themselves. This one asks the
+   renderer what it really drew, so a symbol cannot put a letter where no other check looks. */
+static int drawn_test(const char *only) {
+    static DrawnRecord record;
+    int fails = 0, parts = 0, circuits = 0;
+    SDL_Surface *s = SDL_CreateRGBSurfaceWithFormat(0, 64, 64, 32, SDL_PIXELFORMAT_ARGB8888);
+    SDL_Renderer *ren = s ? SDL_CreateSoftwareRenderer(s) : NULL;
+    RenderContext *view = ren ? render_create(ren) : NULL;
+    if (!view) { printf("[FAIL] drawn: no renderer\n"); return 1; }
+    view->zoom = 4;
+    view->offset_x = view->offset_y = 0;
+    view->show_values = true;
+    view->record = &record;
+    for (int t = COMP_NONE + 1; t < COMP_TYPE_COUNT; t++) {
+        const ComponentTypeInfo *info = component_get_info((ComponentType)t);
+        if (!info || !info->name || (only && !strstr(info->name, only))) continue;
+        for (int turn = 0; turn < 360; turn += 90) {
+            Circuit *c = circuit_create();
+            Component *part = component_create((ComponentType)t, 0, 0);
+            if (c && part && circuit_add_component(c, part) >= 0) {
+                char what[64];
+                part->rotation = turn;
+                snprintf(what, sizeof what, "%s%s", info->name, turn == 0 ? "" : turn == 90 ? ", turned 90" : turn == 180 ? ", turned 180" : ", turned 270");
+                record.texts = record.lines = 0;
+                render_circuit(view, c);
+                fails += drawn_clashes(&record, what, true);
+                parts += !turn;
+            }
+            circuit_free(c);
+        }
+    }
+    for (int t = CIRCUIT_NONE + 1; t < CIRCUIT_TYPE_COUNT; t++) {
+        const CircuitTemplateInfo *info = circuit_template_get_info((CircuitTemplateType)t);
+        if (!info || (only && !strstr(info->name, only))) continue;
+        Circuit *c = circuit_create();
+        if (c && circuit_place_template(c, (CircuitTemplateType)t, 0, 0) > 0) {
+            for (int i = 0; i < c->num_probes; i++) c->probes[i].voltage = -12.34;     /* as long as it gets */
+            record.texts = record.lines = 0;
+            render_circuit(view, c);
+            fails += drawn_clashes(&record, info->name, true);
+            circuits++;
+        }
+        circuit_free(c);
+    }
+    printf("drawn-test: %d parts and %d circuits, %d places where text is covered\n", parts, circuits, fails);
+    render_free(view);
+    destroy_test_renderer(ren);
+    SDL_FreeSurface(s);
+    return fails;
+}
+
+/* A circuit as it opens in windows of many sizes, asked of the renderer: each letter has to land on the canvas. The
+   zoom that fits is hardly ever one at which a letter is a whole number of pixels wide. The view is set when the
+   circuit is placed, and looked at once it has run, because that is when its values fill in. */
+static int opening_test(const char *only) {
+    static const int window[][2] = {
+        {1024, 600}, {1100, 720}, {1280, 720}, {1280, 1024}, {1366, 768}, {1400, 900}, {1440, 900}, {1536, 864},
+        {1600, 900}, {1680, 1050}, {1920, 1080}, {2560, 1440}
+    };
+    enum { WINDOWS = sizeof window / sizeof window[0] };
+    static DrawnRecord record;
+    int fails = 0, circuits = 0;
+    SDL_Surface *s = SDL_CreateRGBSurfaceWithFormat(0, 64, 64, 32, SDL_PIXELFORMAT_ARGB8888);
+    SDL_Renderer *ren = s ? SDL_CreateSoftwareRenderer(s) : NULL;
+    RenderContext *view = ren ? render_create(ren) : NULL;
+    if (!view) { printf("[FAIL] opening: no renderer\n"); return 1; }
+    view->show_values = true;
+    view->record = &record;
+    for (int t = CIRCUIT_NONE + 1; t < CIRCUIT_TYPE_COUNT; t++) {
+        const CircuitTemplateInfo *info = circuit_template_get_info((CircuitTemplateType)t);
+        if (!info || (only && !strstr(info->name, only))) continue;
+        Circuit *c = circuit_create();
+        float box[4];
+        if (c && circuit_place_template(c, (CircuitTemplateType)t, 0, 0) > 0 && circuit_drawn_extent(c, 0, box)) {
+            circuits++;
+            Simulation *sim = simulation_create(c);
+            if (sim && simulation_dc_analysis(sim)) {
+                simulation_auto_time_step(sim);
+                simulation_start(sim);
+                for (int i = 0; i < 100 && simulation_step(sim); i++) {}
+            }
+            simulation_free(sim);
+            for (int i = 0; i < c->num_probes; i++) c->probes[i].voltage = -12.34;
+            for (int k = 0; k < WINDOWS; k++) {
+                float scale = fminf(render_ui_scale(window[k][1]), fminf(window[k][0] / 640.0f, window[k][1] / 400.0f));
+                Rect *r = &view->canvas_rect;
+                r->x = r->y = 0;
+                r->w = (int)lroundf(window[k][0] / scale) - PALETTE_WIDTH - PROPERTIES_WIDTH;
+                r->h = (int)lroundf(window[k][1] / scale) - TOOLBAR_HEIGHT - STATUSBAR_HEIGHT;
+                float z = view->zoom = circuit_fit_zoom(box, (float)r->w, (float)r->h);
+                view->offset_x = r->w * .5f - (box[0] + box[2]) * .5f * z;
+                view->offset_y = r->h * .5f - (box[1] + box[3]) * .5f * z;
+                record.texts = record.lines = 0;
+                render_circuit(view, c);
+                int out = 0, worst = 0;
+                float most = 0;
+                for (int i = 0; i < record.texts; i++) {
+                    float x0 = record.text[i].x0 * z + view->offset_x, x1 = record.text[i].x1 * z + view->offset_x;
+                    float y0 = record.text[i].y0 * z + view->offset_y, y1 = record.text[i].y1 * z + view->offset_y;
+                    float past = fmaxf(fmaxf(-x0, x1 - r->w), fmaxf(-y0, y1 - r->h));
+                    if (past <= 0) continue;
+                    out++;
+                    if (past > most) { most = past; worst = i; }
+                }
+                if (!out) continue;
+                printf("[FAIL] opening %-32s %dx%d: %d texts leave the canvas, '%.40s' by %.0f px\n", info->name, window[k][0],
+                       window[k][1], out, record.text[worst].s, most);
+                fails++;
+            }
+        }
+        circuit_free(c);
+    }
+    printf("opening-test: %d circuits in %d windows, %d times a text leaves the canvas\n", circuits, WINDOWS, fails);
+    render_free(view);
+    destroy_test_renderer(ren);
+    SDL_FreeSurface(s);
+    return fails;
+}
+
+/* Every built-in circuit has to be legible the moment it opens, in the window it opens in. The
+   letters are the measure: a capital is CANVAS_TEXT_PX high at zoom 1, and the display's own
+   scale comes on top. The two things it catches are a drawing too large for the canvas and text
+   that ends up outside it once the values have grown to their running length. */
+static int legible_test(const char *only) {
+    static const struct { int w, h; float least; } window[] = {
+        { 1280, 720, 7.0f }, { 1366, 768, 7.5f }, { 1920, 1080, 9.5f }, { 2560, 1440, 12.5f }
+    };
+    enum { WINDOWS = sizeof window / sizeof window[0] };
+    static CanvasTextBox text[4096];
+    float smallest[WINDOWS], sum[WINDOWS] = {0};
+    int fails = 0, total = 0;
+    for (int k = 0; k < WINDOWS; k++) smallest[k] = 1e9f;
+    for (int t = CIRCUIT_NONE + 1; t < CIRCUIT_TYPE_COUNT; t++) {
+        const CircuitTemplateInfo *info = circuit_template_get_info((CircuitTemplateType)t);
+        Circuit *c = circuit_create();
+        float box[4];
+        if (!c || !info) return 1;
+        if ((only && !strstr(info->name, only)) || circuit_place_template(c, (CircuitTemplateType)t, 0, 0) <= 0 || !circuit_drawn_extent(c, 0, box)) {
+            circuit_free(c);
+            continue;
+        }
+        total++;
+        /* running: a load shows its watts, and a probe a negative voltage with two decimals */
+        for (int i = 0; i < c->num_components; i++)
+            if (c->components[i]->type == COMP_RESISTOR) c->components[i]->props.resistor.power_dissipated = 123.4e3;
+        for (int i = 0; i < c->num_probes; i++) c->probes[i].voltage = -12.34;
+        int texts = canvas_text_boxes(c, text, 4096, 1);
+        for (int k = 0; k < WINDOWS; k++) {
+            float s = fminf(render_ui_scale(window[k].h), fminf(window[k].w / 640.0f, window[k].h / 400.0f));
+            float w = window[k].w / s - PALETTE_WIDTH - PROPERTIES_WIDTH, h = window[k].h / s - TOOLBAR_HEIGHT - STATUSBAR_HEIGHT;
+            float zoom = circuit_fit_zoom(box, w, h), letters = CANVAS_TEXT_PX * zoom * s;
+            sum[k] += letters;
+            smallest[k] = fminf(smallest[k], letters);
+            if (letters < window[k].least) {
+                printf("[FAIL] view  %-34s %dx%d: letters %.1f px high, less than %.1f. The drawing is %.0f x %.0f\n",
+                       info->name, window[k].w, window[k].h, letters, window[k].least, box[2] - box[0], box[3] - box[1]);
+                fails++;
+            }
+            float cx = (box[0] + box[2]) / 2, cy = (box[1] + box[3]) / 2, rx = w / 2 / zoom, ry = h / 2 / zoom;
+            for (int i = 0; i < texts; i++)
+                if (text[i].x0 < cx - rx || text[i].x1 > cx + rx || text[i].y0 < cy - ry || text[i].y1 > cy + ry) {
+                    printf("[FAIL] view  %-34s %dx%d: \"%s\" runs out of the canvas\n", info->name, window[k].w, window[k].h, text[i].s);
+                    fails++;
+                }
+        }
+        circuit_free(c);
+    }
+    for (int k = 0; k < WINDOWS && total; k++)
+        printf("legible-test: %d circuits at %dx%d, letters at least %.1f px, %.1f on average\n",
+               total, window[k].w, window[k].h, smallest[k], sum[k] / total);
+    return fails + drawn_test(only) + opening_test(only) > 0;
+}
+
 static int layout_test(void) {
-    int fails = scope_pointer_test() + density_test();
+    int fails = scope_pointer_test() + density_test() + readout_test() + search_test() + chrome_test() +
+                paper_flow_test();
     UIState *ui = calloc(1, sizeof *ui);
     ui_init(ui);
     /* The UI sizes that can actually occur. A display taller than 900 is scaled rather than
@@ -2551,6 +3129,12 @@ static int layout_test(void) {
             for (int i = 0; i < SCOPE_BTN_N; i++) {
                 if (b[i]->bounds.w <= 0) continue;
                 visible++;
+                int need = (int)strlen(b[i]->label) * 8 + 6;
+                if (b[i]->bounds.w < need) {
+                    printf("[FAIL] layout %dx%d tab %d: scope button '%s' is %d px wide, its label needs %d\n",
+                           sizes[k][0], sizes[k][1], tab, b[i]->label, b[i]->bounds.w, need);
+                    fails++;
+                }
                 if (b[i]->bounds.x < ui->scope_rect.x || b[i]->bounds.x + b[i]->bounds.w > ui->scope_rect.x + ui->scope_rect.w + 2) {
                     printf("[FAIL] layout %dx%d tab %d: scope button '%s' outside the scope width\n", sizes[k][0], sizes[k][1], tab, b[i]->label); fails++;
                 }
@@ -2586,6 +3170,11 @@ static int layout_test(void) {
             int sn = (int)(sizeof strip / sizeof strip[0]);
             for (int i = 0; i < sn; i++) {
                 Rect *r = &strip[i]->bounds;
+                if (r->y < WINDOW_TRIM || r->y + r->h > TOOLBAR_HEIGHT) {
+                    printf("[FAIL] layout %dx%d: toolbar button '%s' at y %d..%d is under the frame or off the toolbar\n",
+                           sizes[k][0], sizes[k][1], strip[i]->label, r->y, r->y + r->h);
+                    fails++;
+                }
                 if (r->x < 0 || r->x + r->w > ui->window_width) {
                     printf("[FAIL] layout %dx%d: toolbar button '%s' at x %d..%d is outside a %d px window\n",
                            sizes[k][0], sizes[k][1], strip[i]->label, r->x, r->x + r->w, ui->window_width);
@@ -2932,6 +3521,7 @@ static void usage(void) {
            "  --update-check       query the latest GitHub release and exit; --update-now also installs it\n"
            "  --dump-layout        print every toolbar button and palette item, in device pixels\n"
            "  --layout-test        headless UI layout self-check (no window)\n"
+           "  --legible-test [NAME]  letter size of every built-in circuit as it opens\n"
            "  --crashlog           print the start-up / crash log and exit\n");
 }
 
@@ -3130,6 +3720,7 @@ int main(int argc, char *argv[]) {
             g_render_supersample = (v < 1) ? 1 : (v > 4) ? 4 : v;
         }
         else if (!strcmp(argv[i], "--layout-test")) return layout_test();
+        else if (!strcmp(argv[i], "--legible-test")) return legible_test(i + 1 < argc ? argv[i + 1] : NULL);
         else if (!strcmp(argv[i], "--symbol-test")) return symbol_test();
         else if (!strcmp(argv[i], "--style-test")) return style_test();
         else if (!strcmp(argv[i], "--flowdir-test")) return flowdir_test();

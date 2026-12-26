@@ -107,9 +107,11 @@ The map needs Windows and a Visual Studio prompt, and takes about as long as the
 |---|---|
 | `template_smoke --meas-test`, `--fft-test` | Measurements and spectra against known signals |
 | `template_smoke --scope-test`, `--span-test`, `--view-test` | Time base, visible traces and clickable switches |
-| `template_smoke --geom-test`, `--wire-test`, `--label-test` | Wiring, crossings and probe names |
+| `template_smoke --geom-test`, `--wire-test`, `--label-test` | Wiring, crossings, wires through a symbol, stray junction dots and probe names |
 | `template_smoke --undo-test`, `--parts-file-test` | Undo on every template, and every part type through both file formats |
-| `circuit-playground --layout-test` | No overlapping controls |
+| `circuit-playground --layout-test` | No overlapping controls, and the filter box finds what is typed |
+| `circuit-playground --legible-test` | Every circuit opens readable, stays whole in twelve window sizes once it has run, and nothing is drawn over a text |
+| `circuit-playground --symbol-test` | Every part has a symbol, and each display lights the right strokes, turned any way |
 | `circuit-playground --flowdir-test` | Current arrows with slow reversals, fast AC, DC bias and ripple |
 | `circuit-playground --autoset-test`, `--trig-test`, `--bounce-test` | Autoset, triggering and a steady trace |
 | `circuit-playground --place-test`, `--prop-test`, `--value-sweep` | Placing circuits and editing every property |

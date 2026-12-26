@@ -261,6 +261,7 @@ void simulation_update_flow_display(Simulation *sim);
 // Keep package limits separate from measurements on unrated devices.
 #define BJT_WARNING_SIZE 256
 double simulation_bjt_limit(const Component *c);
+double simulation_heat_rating(const Component *c);          // Watts a part stands for good, 1e12 without a limit
 // Signed electrical power, including energy moving into or out of storage.
 double simulation_terminal_power(Circuit *circuit, const Component *c);
 bool simulation_bjt_overload(Circuit *circuit, char *msg, size_t size);

@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-567 -307 853 723" width="1706" height="1446">
-<rect x="-567" y="-307" width="853" height="723" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-567 -247 845 626" width="1690" height="1252">
+<rect x="-567" y="-247" width="845" height="626" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-240.000 -100.000 L-200.000 -100.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-200.000 -100.000 L-200.000 -60.000" stroke="#00d9ff" opacity="1"/>
@@ -20,38 +20,9 @@
 <path d="M140.000 -70.000 L200.000 -70.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-60.000 -80.000 L-20.000 -80.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-20.000 -80.000 L20.000 -80.000" stroke="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-420.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-420.000" cy="-80.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-340.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-320.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-240.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-240.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-140.000" cy="-60.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-200.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-200.000" cy="-60.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-140.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-60.000" cy="-80.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="0.000" cy="-220.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="0.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-160.000" cy="-220.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-160.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-20.000" cy="-80.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-20.000" cy="0.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="60.000" cy="-90.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="60.000" cy="-50.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="140.000" cy="-70.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="200.000" cy="-70.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="200.000" cy="10.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-440.000" cy="40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-440.000" cy="-80.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="20.000" cy="-80.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="20.000" cy="-90.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="40.000" cy="40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="40.000" cy="-50.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-240.000" cy="-100.000" r="3.500" fill="#00d9ff" opacity="1"/>
+<circle cx="-20.000" cy="-80.000" r="3.500" fill="#00d9ff" opacity="1"/>
+<circle cx="-440.000" cy="40.000" r="3.500" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-80.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -98.000 L-500.000 -120.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -62.000 L-500.000 -40.000" stroke="#ffffff" opacity="1"/>
@@ -62,6 +33,7 @@
 <path d="M-495.000 -75.000 L-490.000 -75.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-500.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-542" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">5V</text>
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-515.000 -20.000 L-485.000 -20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-510.000 -14.000 L-490.000 -14.000" stroke="#ffffff" opacity="1"/>
@@ -77,6 +49,7 @@
 <path d="M-495.000 85.000 L-490.000 85.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-500.000" cy="40.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="120.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-542" y="85.23" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">5V</text>
 <path d="M-500.000 120.000 L-500.000 140.000" stroke="#ffffff" opacity="1"/>
 <path d="M-515.000 140.000 L-485.000 140.000" stroke="#ffffff" opacity="1"/>
 <path d="M-510.000 146.000 L-490.000 146.000" stroke="#ffffff" opacity="1"/>
@@ -122,14 +95,14 @@
 <path d="M-268.000 -92.000 L-260.000 -108.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-320.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-240.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-316" y="-76.77" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">10k</text>
+<text x="-316" y="-113.77" fill="#a0b4c8" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">10k</text>
 <path d="M-240.000 -100.000 L-240.000 -66.000" stroke="#ffffff" opacity="1"/>
 <path d="M-226.000 -66.000 L-254.000 -66.000" stroke="#ffffff" opacity="1"/>
 <path d="M-226.000 -54.000 L-254.000 -54.000" stroke="#ffffff" opacity="1"/>
 <path d="M-240.000 -54.000 L-240.000 -20.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-240.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-240.000" cy="-20.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-221" y="-54.77" fill="#a0b4c8" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">15uF</text>
+<text x="-295" y="-54.77" fill="#a0b4c8" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">15uF</text>
 <path d="M-240.000 -20.000 L-240.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-255.000 0.000 L-225.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-250.000 6.000 L-230.000 6.000" stroke="#ffffff" opacity="1"/>
@@ -144,7 +117,7 @@
 <path d="M-120.000 -100.000 L-112.000 -100.000" stroke="#ffffff" opacity="1"/>
 <path d="M-120.000 -60.000 L-112.000 -60.000" stroke="#ffffff" opacity="1"/>
 <path d="M-116.000 -64.000 L-116.000 -56.000" stroke="#ffffff" opacity="1"/>
-<text x="-122" y="-77.42" fill="#b4c5dd" font-size="8.28" textLength="30" lengthAdjust="spacingAndGlyphs" font-weight="500">IDEAL</text>
+<text x="-119" y="-77.42" fill="#b4c5dd" font-size="8.28" textLength="24.5" lengthAdjust="spacingAndGlyphs" font-weight="500">IDEAL</text>
 <circle cx="-140.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-140.000" cy="-60.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-60.000" cy="-80.000" r="3.000" fill="#00d9ff" opacity="1"/>
@@ -156,7 +129,7 @@
 <path d="M-5.000 -172.000 L5.000 -172.000" stroke="#ffffff" opacity="1"/>
 <circle cx="0.000" cy="-220.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="0.000" cy="-140.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-79" y="-174.77" fill="#a0b4c8" font-size="15.18" textLength="55" lengthAdjust="spacingAndGlyphs" font-weight="500">3.16V</text>
+<text x="-69" y="-174.77" fill="#a0b4c8" font-size="15.18" textLength="45.0" lengthAdjust="spacingAndGlyphs" font-weight="500">3.16V</text>
 <path d="M0.000 -140.000 L0.000 -120.000" stroke="#ffffff" opacity="1"/>
 <path d="M-15.000 -120.000 L15.000 -120.000" stroke="#ffffff" opacity="1"/>
 <path d="M-10.000 -114.000 L10.000 -114.000" stroke="#ffffff" opacity="1"/>
@@ -175,7 +148,7 @@
 <path d="M-28.000 -28.000 L-12.000 -20.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-20.000" cy="-80.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-20.000" cy="0.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-6" y="-34.77" fill="#a0b4c8" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">100k</text>
+<text x="-70" y="-34.77" fill="#a0b4c8" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">100k</text>
 <path d="M-20.000 0.000 L-20.000 20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-35.000 20.000 L-5.000 20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-30.000 26.000 L-10.000 26.000" stroke="#ffffff" opacity="1"/>
@@ -221,33 +194,28 @@
 <path d="M192.000 -18.000 L208.000 -10.000" stroke="#ffffff" opacity="1"/>
 <circle cx="200.000" cy="-70.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="200.000" cy="10.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="214" y="-24.77" fill="#a0b4c8" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">100k</text>
+<text x="214" y="-24.77" fill="#a0b4c8" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">100k</text>
 <path d="M200.000 10.000 L200.000 30.000" stroke="#ffffff" opacity="1"/>
 <path d="M185.000 30.000 L215.000 30.000" stroke="#ffffff" opacity="1"/>
 <path d="M190.000 36.000 L210.000 36.000" stroke="#ffffff" opacity="1"/>
 <path d="M195.000 42.000 L205.000 42.000" stroke="#ffffff" opacity="1"/>
 <circle cx="200.000" cy="10.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-480" y="-269.77" fill="#ffffff" font-size="15.18" textLength="462" lengthAdjust="spacingAndGlyphs" font-weight="500">50BF: TRIP at 50 ms, breaker current still</text>
-<text x="-480" y="-256.77" fill="#ffffff" font-size="15.18" textLength="473" lengthAdjust="spacingAndGlyphs" font-weight="500">present -&gt; BFT 150 ms later (stuck breaker)</text>
-<text x="220" y="-69.77" fill="#ffffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">BFT</text>
-<text x="-480" y="180.23" fill="#ffffff" font-size="15.18" textLength="638" lengthAdjust="spacingAndGlyphs" font-weight="500">TRIP (top pulse) and 50BF current detector (bottom pulse);</text>
-<text x="-480" y="193.23" fill="#ffffff" font-size="15.18" textLength="583" lengthAdjust="spacingAndGlyphs" font-weight="500">shorten the 50BF pulse to 83 ms for a healthy breaker</text>
-<text x="-520" y="250.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">50BF BREAKER FAILURE: when a relay trips a breaker (TRIP pulse at 50</text>
-<text x="-520" y="267.23" fill="#ffffff" font-size="15.18" textLength="682" lengthAdjust="spacingAndGlyphs" font-weight="500">ms) the current must vanish within ~5 cycles. START = TRIP AND</text>
-<text x="-520" y="284.23" fill="#ffffff" font-size="15.18" textLength="704" lengthAdjust="spacingAndGlyphs" font-weight="500">current-still-present charges C through R (tau = 150 ms); if the</text>
-<text x="-520" y="301.23" fill="#ffffff" font-size="15.18" textLength="682" lengthAdjust="spacingAndGlyphs" font-weight="500">current is still there when the timer expires, BFT = timer AND</text>
-<text x="-520" y="318.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">current trips the adjacent breakers. Here the current pulse stays on</text>
-<text x="-520" y="335.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">(stuck breaker): BFT fires at ~200 ms. Set the 50BF pulse width to</text>
-<text x="-520" y="352.23" fill="#ffffff" font-size="15.18" textLength="715" lengthAdjust="spacingAndGlyphs" font-weight="500">83 ms (healthy breaker): C only reaches 5 V of the 7.6 V (0.632 x</text>
-<text x="-520" y="369.23" fill="#ffffff" font-size="15.18" textLength="715" lengthAdjust="spacingAndGlyphs" font-weight="500">12) threshold. PROBE: BFT auto-probed; probe the capacitor to see</text>
-<text x="-520" y="386.23" fill="#ffffff" font-size="15.18" textLength="418" lengthAdjust="spacingAndGlyphs" font-weight="500">the timer ramp reset when START drops.</text>
+<text x="220" y="-69.77" fill="#ffffff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">BFT</text>
+<text x="-480" y="180.23" fill="#ffffff" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">TRIP pulse above, breaker current below</text>
+<text x="-543" y="235.23" fill="#ffffff" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Breaker failure relay (50BF)</text>
+<text x="-543" y="258.23" fill="#ffd166" font-size="15.18" textLength="441.0" lengthAdjust="spacingAndGlyphs" font-weight="500">BFT = TRIP and current still flowing after 150 ms</text>
+<text x="-543" y="281.23" fill="#d0d7e2" font-size="15.18" textLength="513.0" lengthAdjust="spacingAndGlyphs" font-weight="500">After a trip the current should stop within a few cycles.</text>
+<text x="-543" y="296.23" fill="#d0d7e2" font-size="15.18" textLength="513.0" lengthAdjust="spacingAndGlyphs" font-weight="500">If it does not, the breaker is stuck. The timer capacitor</text>
+<text x="-543" y="311.23" fill="#d0d7e2" font-size="15.18" textLength="468.0" lengthAdjust="spacingAndGlyphs" font-weight="500">runs out and the relay trips the breakers around it.</text>
+<text x="-543" y="334.23" fill="#d0d7e2" font-size="15.18" textLength="333.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: shorten the 50BF pulse to 83 ms,</text>
+<text x="-543" y="349.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">a healthy breaker. BFT stays low.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
 <circle cx="140.000" cy="-70.000" r="2.500" fill="#ffffff" opacity="1"/>
-<path d="M140.000 -70.000 L115.000 -105.000" stroke="#ffffff" opacity="1"/>
-<circle cx="115.000" cy="-105.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="97" y="-113.77" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<path d="M140.000 -70.000 L165.000 -105.000" stroke="#ffffff" opacity="1"/>
+<circle cx="165.000" cy="-105.000" r="4.000" stroke="#ffffff" opacity="1"/>
+<text x="156" y="-113.77" fill="#00ffff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
 </g>
 </svg>

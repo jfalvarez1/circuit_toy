@@ -13,6 +13,7 @@
 #endif
 #include "circuit.h"
 #include "matrix.h"
+#include "logic.h"
 #include "component.h"  // For COMP_GROUND type
 #include "file_io.h"       // a whole-canvas undo record is a file check
 
@@ -797,6 +798,33 @@ void circuit_update_voltages(Circuit *circuit, Vector *solution) {
                     comp->props.led_array.currents[seg] = 0;
                 }
             }
+        }
+        /* The segments of a display carry what the voltages just solved drive through them. Over 0.1 mA is lit. */
+        else if (comp->type == COMP_7SEG_DISPLAY || comp->type == COMP_14SEG_DISPLAY) {
+            SegmentLeds s;
+            double Is, nVt, top;
+            component_segments(comp, &s);
+            component_led_junction(LED_DISPLAY_VOLTS, 2, LED_COLOR_RED, &Is, &nVt, &top);
+            const Node *shared = circuit_get_node(circuit, comp->node_ids[s.com]);
+            unsigned lit = 0;
+            for (int k = 0; k < s.leds; k++) {
+                const Node *own = circuit_get_node(circuit, comp->node_ids[s.pin[k]]);
+                double Vd = (own ? own->voltage : 0) - (shared ? shared->voltage : 0);
+                if (s.common_anode) Vd = -Vd;
+                s.amps[k] = Vd > 0 ? Is * expm1(fmin(Vd, top) / nVt) : 0;
+                if (s.amps[k] > 1e-4) lit |= 1u << k;
+            }
+            if (comp->type == COMP_7SEG_DISPLAY) comp->props.seven_seg.segments = (uint8_t)lit;
+        }
+        /* One with its decoder inside reads its pins. */
+        else if (comp->type == COMP_HEX_DISPLAY || comp->type == COMP_BCD_DISPLAY) {
+            unsigned in = 0;
+            for (int k = 0; k < 5; k++) {
+                const Node *pin = circuit_get_node(circuit, comp->node_ids[k]);
+                if (pin && pin->voltage >= comp->props.digit_display.v_threshold) in |= 1u << k;
+            }
+            comp->props.digit_display.segments =
+                (uint8_t)(logic_digit(in, comp->type == COMP_HEX_DISPLAY ? DIGIT_HEX : DIGIT_DECIMAL) | (in >> 4) << 7);
         }
         /* An LED matrix shows which of its 64 are lit: those over 0.1 mA at the voltages just solved */
         else if (comp->type == COMP_LED_MATRIX && comp->num_terminals >= 16) {

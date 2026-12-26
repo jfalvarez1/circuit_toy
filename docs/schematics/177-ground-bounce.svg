@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-604 -227 1401 973" width="2802" height="1946">
-<rect x="-604" y="-227" width="1401" height="973" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-424 -201 943 656" width="1886" height="1312">
+<rect x="-424" y="-201" width="943" height="656" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-340.000 -120.000 L-260.000 -120.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-180.000 -120.000 L-100.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -12,28 +12,9 @@
 <path d="M-100.000 180.000 L-100.000 220.000" stroke="#00d9ff" opacity="1"/>
 <path d="M120.000 20.000 L120.000 60.000" stroke="#00d9ff" opacity="1"/>
 <path d="M120.000 60.000 L-100.000 60.000" stroke="#00d9ff" opacity="1"/>
-<path d="M120.000 -60.000 L260.000 -60.000" stroke="#00d9ff" opacity="1"/>
-<path d="M260.000 20.000 L260.000 60.000" stroke="#00d9ff" opacity="1"/>
-<circle cx="-340.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-340.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-180.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-100.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-100.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-100.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-20.000" cy="20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-20.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-100.000" cy="60.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-340.000" cy="60.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-100.000" cy="100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-100.000" cy="180.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-100.000" cy="220.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="120.000" cy="-60.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="120.000" cy="20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="120.000" cy="60.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="260.000" cy="-60.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="260.000" cy="20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="260.000" cy="60.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<path d="M120.000 -60.000 L240.000 -60.000" stroke="#00d9ff" opacity="1"/>
+<path d="M240.000 20.000 L240.000 60.000" stroke="#00d9ff" opacity="1"/>
+<circle cx="-100.000" cy="60.000" r="3.500" fill="#00d9ff" opacity="1"/>
 <circle cx="-340.000" cy="-80.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-340.000 -98.000 L-340.000 -120.000" stroke="#ffffff" opacity="1"/>
 <path d="M-340.000 -62.000 L-340.000 -40.000" stroke="#ffffff" opacity="1"/>
@@ -44,6 +25,7 @@
 <path d="M-335.000 -75.000 L-330.000 -75.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-340.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-340.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-400" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">3.3V</text>
 <path d="M-260.000 -120.000 L-248.000 -120.000" stroke="#ffffff" opacity="1"/>
 <path d="M-248.000 -120.000 L-241.000 -128.000" stroke="#ffffff" opacity="1"/>
 <path d="M-241.000 -128.000 L-227.000 -112.000" stroke="#ffffff" opacity="1"/>
@@ -53,14 +35,14 @@
 <path d="M-192.000 -120.000 L-180.000 -120.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-260.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-180.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-256" y="-96.77" fill="#a0b4c8" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">10</text>
+<text x="-256" y="-96.77" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">10</text>
 <path d="M-100.000 -100.000 L-100.000 -66.000" stroke="#ffffff" opacity="1"/>
 <path d="M-86.000 -66.000 L-114.000 -66.000" stroke="#ffffff" opacity="1"/>
 <path d="M-86.000 -54.000 L-114.000 -54.000" stroke="#ffffff" opacity="1"/>
 <path d="M-100.000 -54.000 L-100.000 -20.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-100.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-100.000" cy="-20.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-81" y="-54.77" fill="#a0b4c8" font-size="15.18" textLength="55" lengthAdjust="spacingAndGlyphs" font-weight="500">100pF</text>
+<text x="-81" y="-54.77" fill="#a0b4c8" font-size="15.18" textLength="45.0" lengthAdjust="spacingAndGlyphs" font-weight="500">100pF</text>
 <path d="M-20.000 20.000 L-20.000 40.000" stroke="#ffffff" opacity="1"/>
 <path d="M-35.000 40.000 L-5.000 40.000" stroke="#ffffff" opacity="1"/>
 <path d="M-30.000 46.000 L-10.000 46.000" stroke="#ffffff" opacity="1"/>
@@ -122,7 +104,7 @@
 <path d="M-100.000 168.000 L-100.000 180.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-100.000" cy="100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-100.000" cy="180.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-86" y="145.23" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">5nH</text>
+<text x="-86" y="145.23" fill="#a0b4c8" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">5nH</text>
 <path d="M-100.000 220.000 L-100.000 240.000" stroke="#ffffff" opacity="1"/>
 <path d="M-115.000 240.000 L-85.000 240.000" stroke="#ffffff" opacity="1"/>
 <path d="M-110.000 246.000 L-90.000 246.000" stroke="#ffffff" opacity="1"/>
@@ -137,60 +119,39 @@
 <path d="M120.000 8.000 L120.000 20.000" stroke="#ffffff" opacity="1"/>
 <circle cx="120.000" cy="-60.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="120.000" cy="20.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="134" y="-14.77" fill="#a0b4c8" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">50</text>
-<path d="M260.000 -60.000 L260.000 -26.000" stroke="#ffffff" opacity="1"/>
-<path d="M274.000 -26.000 L246.000 -26.000" stroke="#ffffff" opacity="1"/>
-<path d="M274.000 -14.000 L246.000 -14.000" stroke="#ffffff" opacity="1"/>
-<path d="M260.000 -14.000 L260.000 20.000" stroke="#ffffff" opacity="1"/>
-<circle cx="260.000" cy="-60.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<circle cx="260.000" cy="20.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="279" y="-14.77" fill="#a0b4c8" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">10pF</text>
-<path d="M260.000 60.000 L260.000 80.000" stroke="#ffffff" opacity="1"/>
-<path d="M245.000 80.000 L275.000 80.000" stroke="#ffffff" opacity="1"/>
-<path d="M250.000 86.000 L270.000 86.000" stroke="#ffffff" opacity="1"/>
-<path d="M255.000 92.000 L265.000 92.000" stroke="#ffffff" opacity="1"/>
-<circle cx="260.000" cy="60.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-540" y="-189.77" fill="#ffffff" font-size="15.18" textLength="517" lengthAdjust="spacingAndGlyphs" font-weight="500">GROUND BOUNCE: one driver switching 100 pF in a</text>
-<text x="-540" y="-176.77" fill="#ffffff" font-size="15.18" textLength="528" lengthAdjust="spacingAndGlyphs" font-weight="500">nanosecond, and one quiet pin sharing its return</text>
-<text x="340" y="-29.77" fill="#ffffff" font-size="15.18" textLength="352" lengthAdjust="spacingAndGlyphs" font-weight="500">The quiet pin is 'low'. Measured</text>
-<text x="340" y="-16.77" fill="#ffffff" font-size="15.18" textLength="407" lengthAdjust="spacingAndGlyphs" font-weight="500">against the board's ground it is not:</text>
-<text x="340" y="0.23" fill="#ffffff" font-size="15.18" textLength="429" lengthAdjust="spacingAndGlyphs" font-weight="500">it moves with the local ground, because</text>
-<text x="340" y="13.23" fill="#ffffff" font-size="15.18" textLength="341" lengthAdjust="spacingAndGlyphs" font-weight="500">that is what it is referred to.</text>
-<text x="-20" y="150.23" fill="#ffffff" font-size="15.18" textLength="693" lengthAdjust="spacingAndGlyphs" font-weight="500">5 nH of bond wire and via: the local ground swings 2.2 V pk-pk.</text>
-<text x="-540" y="330.23" fill="#ffffff" font-size="15.18" textLength="572" lengthAdjust="spacingAndGlyphs" font-weight="500">Nothing here is broken. The driver charges 100 pF to</text>
-<text x="-540" y="343.23" fill="#ffffff" font-size="15.18" textLength="539" lengthAdjust="spacingAndGlyphs" font-weight="500">3.3 V through 10 ohm, so 330 mA flows for about a</text>
-<text x="-540" y="360.23" fill="#ffffff" font-size="15.18" textLength="594" lengthAdjust="spacingAndGlyphs" font-weight="500">nanosecond, and all of it goes home through the shared</text>
-<text x="-540" y="373.23" fill="#ffffff" font-size="15.18" textLength="550" lengthAdjust="spacingAndGlyphs" font-weight="500">5 nH: L di/dt swings the local ground 2.2 V pk-pk.</text>
-<text x="-540" y="390.23" fill="#ffffff" font-size="15.18" textLength="539" lengthAdjust="spacingAndGlyphs" font-weight="500">Every other signal on that die is referred to the</text>
-<text x="-540" y="403.23" fill="#ffffff" font-size="15.18" textLength="594" lengthAdjust="spacingAndGlyphs" font-weight="500">lifted ground, so a pin that is holding low appears to</text>
-<text x="-540" y="420.23" fill="#ffffff" font-size="15.18" textLength="627" lengthAdjust="spacingAndGlyphs" font-weight="500">pulse - and a receiver with a 0.8 V threshold may believe</text>
-<text x="-540" y="433.23" fill="#ffffff" font-size="15.18" textLength="550" lengthAdjust="spacingAndGlyphs" font-weight="500">it. The fixes are all the same fix: fewer ways for</text>
-<text x="-540" y="450.23" fill="#ffffff" font-size="15.18" textLength="561" lengthAdjust="spacingAndGlyphs" font-weight="500">the current to be shared. More ground pins, shorter</text>
-<text x="-540" y="463.23" fill="#ffffff" font-size="15.18" textLength="550" lengthAdjust="spacingAndGlyphs" font-weight="500">returns, a plane instead of a trace, slower edges.</text>
-<text x="-540" y="480.23" fill="#ffffff" font-size="15.18" textLength="561" lengthAdjust="spacingAndGlyphs" font-weight="500">ALSO SEE: Power Delivery Network for the same story</text>
-<text x="-540" y="493.23" fill="#ffffff" font-size="15.18" textLength="561" lengthAdjust="spacingAndGlyphs" font-weight="500">on the supply side, and Ground Lead Ringing for the</text>
-<text x="-540" y="510.23" fill="#ffffff" font-size="15.18" textLength="528" lengthAdjust="spacingAndGlyphs" font-weight="500">measurement version of it - where the inductance</text>
-<text x="-540" y="523.23" fill="#ffffff" font-size="15.18" textLength="418" lengthAdjust="spacingAndGlyphs" font-weight="500">you are fighting is in your own probe.</text>
-<text x="-580" y="580.23" fill="#ffffff" font-size="15.18" textLength="693" lengthAdjust="spacingAndGlyphs" font-weight="500">GROUND BOUNCE: a driver charging 100 pF to 3.3 V through 10 ohm</text>
-<text x="-580" y="597.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">pulls 330 mA for about a nanosecond, and all of it goes home through</text>
-<text x="-580" y="614.23" fill="#ffffff" font-size="15.18" textLength="715" lengthAdjust="spacingAndGlyphs" font-weight="500">the 5 nH of bond wire and via that every pin on the die shares. L</text>
-<text x="-580" y="631.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">di/dt swings that local ground 2.2 V pk-pk. Nothing is broken - but</text>
-<text x="-580" y="648.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">every other signal on the die is referred to the lifted ground, so a</text>
-<text x="-580" y="665.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">pin that is holding LOW appears to pulse, and a receiver with a 0.8</text>
-<text x="-580" y="682.23" fill="#ffffff" font-size="15.18" textLength="715" lengthAdjust="spacingAndGlyphs" font-weight="500">V threshold may believe it. The fixes are all the same fix: fewer</text>
-<text x="-580" y="699.23" fill="#ffffff" font-size="15.18" textLength="671" lengthAdjust="spacingAndGlyphs" font-weight="500">ways for the current to be shared - more ground pins, shorter</text>
-<text x="-580" y="716.23" fill="#ffffff" font-size="15.18" textLength="550" lengthAdjust="spacingAndGlyphs" font-weight="500">returns, a plane instead of a trace, slower edges.</text>
+<text x="134" y="-14.77" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">50</text>
+<path d="M240.000 -60.000 L240.000 -26.000" stroke="#ffffff" opacity="1"/>
+<path d="M254.000 -26.000 L226.000 -26.000" stroke="#ffffff" opacity="1"/>
+<path d="M254.000 -14.000 L226.000 -14.000" stroke="#ffffff" opacity="1"/>
+<path d="M240.000 -14.000 L240.000 20.000" stroke="#ffffff" opacity="1"/>
+<circle cx="240.000" cy="-60.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="240.000" cy="20.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="259" y="-14.77" fill="#a0b4c8" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">10pF</text>
+<path d="M240.000 60.000 L240.000 80.000" stroke="#ffffff" opacity="1"/>
+<path d="M225.000 80.000 L255.000 80.000" stroke="#ffffff" opacity="1"/>
+<path d="M230.000 86.000 L250.000 86.000" stroke="#ffffff" opacity="1"/>
+<path d="M235.000 92.000 L245.000 92.000" stroke="#ffffff" opacity="1"/>
+<circle cx="240.000" cy="60.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="320" y="-29.77" fill="#ffffff" font-size="15.18" textLength="171.0" lengthAdjust="spacingAndGlyphs" font-weight="500">quiet pin: held low</text>
+<text x="-20" y="150.23" fill="#ffffff" font-size="15.18" textLength="216.0" lengthAdjust="spacingAndGlyphs" font-weight="500">shared ground lead, 5 nH</text>
+<text x="-400" y="311.23" fill="#ffffff" font-size="15.18" textLength="117.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Ground bounce</text>
+<text x="-400" y="334.23" fill="#ffd166" font-size="15.18" textLength="117.0" lengthAdjust="spacingAndGlyphs" font-weight="500">V = L x dI/dt</text>
+<text x="-400" y="357.23" fill="#d0d7e2" font-size="15.18" textLength="468.0" lengthAdjust="spacingAndGlyphs" font-weight="500">All pins of a chip share one short ground wire. When</text>
+<text x="-400" y="372.23" fill="#d0d7e2" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">one output switches fast, its current pulse makes a</text>
+<text x="-400" y="387.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">voltage across that wire's inductance. The chip's whole</text>
+<text x="-400" y="402.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">ground moves, and a pin that is low appears to pulse.</text>
+<text x="-400" y="425.23" fill="#d0d7e2" font-size="15.18" textLength="549.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: halve the inductance, as if there were more ground pins.</text>
 <circle cx="-340.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-340.000 -120.000 L-365.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-365.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-383" y="-163.77" fill="#ffff00" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<text x="-383" y="-163.77" fill="#ffff00" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
 <circle cx="-100.000" cy="100.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-100.000 100.000 L-125.000 65.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-125.000" cy="65.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-143" y="56.23" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<text x="-143" y="56.23" fill="#00ffff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
 <circle cx="120.000" cy="-60.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M120.000 -60.000 L95.000 -95.000" stroke="#ffffff" opacity="1"/>
 <circle cx="95.000" cy="-95.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="77" y="-103.77" fill="#ff00ff" font-size="15.18" textLength="55" lengthAdjust="spacingAndGlyphs" font-weight="500">QUIET</text>
+<text x="77" y="-103.77" fill="#ff00ff" font-size="15.18" textLength="45.0" lengthAdjust="spacingAndGlyphs" font-weight="500">QUIET</text>
 </g>
 </svg>

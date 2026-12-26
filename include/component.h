@@ -150,6 +150,7 @@ typedef union {
 
         double light;           // Photodiode: what full light drives out of its anode (A)
         double tunnel[5];       // Tunnel diode: TUNNEL_IP to TUNNEL_VF
+        double watts;           // What it can turn into heat at 25 C (W), zero: half a watt, a small glass diode
     } diode;
 
     // Zener Diode
@@ -745,6 +746,18 @@ typedef union {
         bool inline_inputs;     // a..g on one edge for direct decoder connection
     } seven_seg;
 
+    // 14-segment display
+    struct {
+        bool common_anode;
+        double currents[15];    // Per-segment current (A), in the order of the pins without COM
+    } display14;
+
+    // Hex or BCD display with its decoder inside
+    struct {
+        double v_threshold;     // Input threshold (V)
+        uint8_t segments;       // What it shows: a to g from the lowest bit, then the point
+    } digit_display;
+
     // Binary / BCD counter with a settable modulus and a carry out
     struct {
         int modulus;            // counts 0 .. modulus-1, then wraps (10 for a BCD digit)
@@ -760,16 +773,17 @@ typedef union {
         uint8_t top_bit;        // Route this bit on the top row of the four-bit bus
     } counter;
 
-    // BCD to 7-Segment Decoder (like 7447/74LS47)
+    // BCD to 7-Segment Decoder (like 74LS247 and 74LS248)
     struct {
         double v_low;           // Low output voltage (V)
         double v_high;          // High output voltage (V)
         double v_threshold;     // Input threshold (V)
-        bool active_low;        // true=active low outputs (like 7447)
+        bool active_low;        // true=a low output lights its segment (74LS247), false=a high one (74LS248)
         bool blanking;          // Blanking input state
         bool lamp_test;         // Lamp test input state
         bool ideal;             // Ideal mode
         uint8_t top_bit;        // Matches the driving counter's bus order
+        bool bcd;               // 10 to 15 give the shapes of a 74LS247; false: the letters A to F
     } bcd_decoder;
 
     // PWL (Piecewise Linear) Source - up to 32 time-value pairs
@@ -1222,6 +1236,15 @@ typedef struct {
 // Get info for component type
 const ComponentTypeInfo *component_get_info(ComponentType type);
 const ComponentTypeInfo *component_symbol_info(const Component *comp);
+/* The LEDs of a 7 or 14-segment display: how many, the pin of each, where its current is kept, and the pin they share.
+   Not for any other part. */
+typedef struct {
+    int leds, com;
+    const signed char *pin;
+    bool common_anode;
+    double *amps;
+} SegmentLeds;
+bool component_segments(Component *comp, SegmentLeds *leds);
 // Exchange the selected bit with bit zero. The same mapping converts row to bit.
 static inline int component_bcd_row(int bit, int top_bit) {
     if (top_bit < 1 || top_bit > 3) return bit;
@@ -1264,6 +1287,7 @@ void component_rotate(Component *comp);
 void component_get_terminal_pos(Component *comp, int terminal_idx, float *x, float *y);
 
 // High-voltage helpers
+double component_diode_watts(const Component *comp);     // Watts a diode is rated for at 25 C
 double toroid_capacitance(const Component *comp);      // Farads, from props.toroid dimensions
 #define SUBCIRCUIT_MAX_DEPTH 8   /* blocks inside blocks: deep enough for real hierarchy, and a
                                     stop for a definition that manages to contain itself */
@@ -1542,7 +1566,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
    (the delay line's history). Use this instead of comp->props = p anywhere props come from a
    file, the clipboard or another component. */
 void component_adopt_props(Component *comp, const ComponentProps *p);
-void component_get_value_string(Component *comp, char *buf, size_t buf_size);
+void component_get_value_string(const Component *comp, char *buf, size_t buf_size);
 
 // Update LED parameters based on color (for both LED and LED_ARRAY)
 void component_update_led_color(Component *comp);

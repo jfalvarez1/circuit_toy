@@ -603,7 +603,7 @@ static void rest(Component *comp) {
     memset(comp->terminal_current, 0, sizeof comp->terminal_current);
     comp->flow = (FlowState){0};
     comp->thermal.temperature = comp->thermal.ambient_temperature;
-    comp->thermal.power_dissipated = comp->thermal.damage = 0.0;
+    comp->thermal.power_dissipated = comp->thermal.mean_power = comp->thermal.damage = 0.0;
     comp->thermal.failure_time = -1.0;
     comp->thermal.failed = comp->thermal.smoke_active = false;
     comp->thermal.num_smoke = 0;
@@ -694,6 +694,15 @@ static void rest(Component *comp) {
             comp->props.battery.current_draw = 0.0;
             comp->props.battery.discharged = false;
             break;
+
+        case COMP_7SEG_DISPLAY: case COMP_14SEG_DISPLAY: {
+            SegmentLeds s;
+            component_segments(comp, &s);
+            memset(s.amps, 0, (size_t)s.leds * sizeof *s.amps);
+            if (comp->type == COMP_7SEG_DISPLAY) comp->props.seven_seg.segments = 0;
+            break;
+        }
+        case COMP_HEX_DISPLAY: case COMP_BCD_DISPLAY: comp->props.digit_display.segments = 0; break;
 
         case COMP_LED_ARRAY:
             // Reset LED Array - repair all burned out segments
@@ -2688,6 +2697,29 @@ bool simulation_bjt_unrated(Circuit *circuit, const BjtPowerWindow *window, char
     return bjt_report(circuit, window, false, msg, size);
 }
 
+/* The watts a part stands for good: its own rating wherever it has one, and one by its type where it has none.
+   1e12 is a part without a limit. */
+double simulation_heat_rating(const Component *c) {
+    switch (c->type) {
+        case COMP_RESISTOR:
+            /* An HP load is a power-system model, not a part on a bench: it carries
+               kiloamps by construction and render.c already exempts it from the warning. */
+            return c->props.resistor.high_power ? 1e12 : c->props.resistor.power_rating > 0 ? c->props.resistor.power_rating : 0.25;
+        case COMP_LAMP:
+            if (!c->props.lamp.ideal) return 1e12;          /* its filament's temperature is the limit */
+            return c->props.lamp.power_rating > 0 ? c->props.lamp.power_rating : 0.5;
+        case COMP_NPN_BJT: case COMP_NPN_DARLINGTON:
+        case COMP_PNP_BJT: case COMP_PNP_DARLINGTON:
+            return simulation_bjt_limit(c);
+        case COMP_LED:
+            return 0.1;                                     /* 100 mW, typical */
+        case COMP_DIODE:
+            return component_diode_watts(c);
+        default:
+            return 0.5;
+    }
+}
+
 // Update thermal state for all components - calculates temperature rise and damage
 static void thermal_update_components(Circuit *circuit, double dt, double sim_time) {
     if (!circuit) return;
@@ -2829,6 +2861,13 @@ static void thermal_update_components(Circuit *circuit, double dt, double sim_ti
         // Store power for thermal visualization
         c->thermal.power_dissipated = power;
 
+        /* A rating limits heat, and what a part is made of evens heat out. On top of the 1 A it carries for good,
+           a 1N4001 takes 30 A for a half-cycle. Judged on each peak, a diode with 36 mW in it on average was
+           destroyed for want of half a watt. A tenth of a second fits both that and the 1 A a 1N4148 takes for
+           a second. */
+        const double evens_out = 0.1;
+        c->thermal.mean_power += (c->thermal.mean_power - power) * expm1(-dt / evens_out);
+
         /* Keep measuring power for a generic netlist transistor. Without
            a package there is no basis for a temperature or failure time. */
         bool bjt = component_is_bipolar(c->type);
@@ -2845,11 +2884,11 @@ static void thermal_update_components(Circuit *circuit, double dt, double sim_ti
         bool self_heating = component_mos_self_heating(c);
         if (self_heating) {
             advance_junction(c, dt);
-        } else if (thermal_mass > 0) {
-            double heat_in = power;  // Power dissipation heats up
-            double heat_out = (c->thermal.temperature - ambient) / thermal_resistance;  // Cooling
-            double dT = (heat_in - heat_out) * dt / thermal_mass;
-            c->thermal.temperature += dT;
+        } else if (thermal_mass > 0 && thermal_resistance > 0) {
+            /* Exact for heat that holds still over the step. Taken one slope at a time, a megawatt part with its
+               small thermal resistance overshot further with each step and melted at a fifth of its rating. */
+            const double settles = larger(thermal_mass * thermal_resistance, evens_out);
+            c->thermal.temperature += (c->thermal.temperature - ambient - power * thermal_resistance) * expm1(-dt / settles);
 
             // Clamp to reasonable range
             if (c->thermal.temperature < ambient) {
@@ -2866,31 +2905,7 @@ static void thermal_update_components(Circuit *circuit, double dt, double sim_ti
            warning and accumulated damage anyway, and a part explicitly rated for the job burned
            because the model never looked. A rating is the number the user set; the default is
            what to assume when they have not. */
-        double power_rating = 0.25;  // Default 1/4W for parts with no rating of their own
-        switch (c->type) {
-            case COMP_RESISTOR:
-                power_rating = (c->props.resistor.power_rating > 0)
-                             ? c->props.resistor.power_rating : 0.25;
-                /* An HP load is a power-system model, not a part on a bench: it carries
-                   kiloamps by construction and render.c already exempts it from the warning. */
-                if (c->props.resistor.high_power) power_rating = 1e12;
-                break;
-            case COMP_LAMP:
-                power_rating = (c->props.lamp.power_rating > 0)
-                             ? c->props.lamp.power_rating : 0.5;
-                if (!c->props.lamp.ideal) power_rating = 1e12;      /* its filament's temperature is the limit */
-                break;
-            case COMP_NPN_BJT: case COMP_NPN_DARLINGTON:
-            case COMP_PNP_BJT: case COMP_PNP_DARLINGTON:
-                power_rating = simulation_bjt_limit(c);
-                break;
-            case COMP_LED:
-                power_rating = 0.1;  // 100mW typical LED
-                break;
-            default:
-                power_rating = 0.5;
-                break;
-        }
+        const double power_rating = simulation_heat_rating(c);
 
         // Accumulate damage if over temperature or power limit
         double damage_rate = 0.0;
@@ -2917,8 +2932,8 @@ static void thermal_update_components(Circuit *circuit, double dt, double sim_ti
         }
 
         // Power-based damage (exceeding rated power)
-        if (!self_heating && power_rating > 0 && power > power_rating * c->thermal.damage_threshold) {
-            double over_power = (power - power_rating) / power_rating;
+        if (!self_heating && power_rating > 0 && c->thermal.mean_power > power_rating * c->thermal.damage_threshold) {
+            double over_power = (c->thermal.mean_power - power_rating) / power_rating;
             damage_rate = larger(damage_rate, over_power * 0.5);  // Scale with overpower
         }
 

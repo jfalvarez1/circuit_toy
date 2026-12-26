@@ -124,6 +124,17 @@ LogicMemory logic_next(const Component *c, LogicMemory m, unsigned in) {
     return m;
 }
 
+uint8_t logic_digit(unsigned code, DigitCode after_nine) {
+    static const uint8_t digit[10] = { 0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F };
+    static const uint8_t after[3][6] = {
+        [DIGIT_HEX] = { 0x77, 0x7C, 0x39, 0x5E, 0x79, 0x71 },       // A b C d E F
+        [DIGIT_BCD] = { 0x58, 0x4C, 0x62, 0x69, 0x78, 0x00 },
+        [DIGIT_DECIMAL] = { 0 },
+    };
+    code &= 15;
+    return code < 10 ? digit[code] : after[after_nine][code - 10];
+}
+
 bool logic_out(const Component *c, LogicMemory m, int k) {
     unsigned in = m.in, a = in & 1, b = in >> 1 & 1, carry = in >> 2 & 1;
     switch (c->type) {
@@ -141,13 +152,8 @@ bool logic_out(const Component *c, LogicMemory m, int k) {
         case COMP_FULL_ADDER:   return k ? a + b + carry > 1 : (a + b + carry) & 1;
         case COMP_TRISTATE_BUF: return a;
         case COMP_ADC:          return (a + b + carry) >> k & 1;
-        case COMP_BCD_DECODER: {
-            /* Segments a to g from the lowest bit, for 0 to 9 and then A to F */
-            static const uint8_t segments[16] = {
-                0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F, 0x77, 0x7C, 0x39, 0x5E, 0x79, 0x71
-            };
-            return (segments[in & 15] >> k & 1) != c->props.bcd_decoder.active_low;
-        }
+        case COMP_BCD_DECODER:
+            return (logic_digit(in, c->props.bcd_decoder.bcd ? DIGIT_BCD : DIGIT_HEX) >> k & 1) != c->props.bcd_decoder.active_low;
         default: return (m.bits & 1) != (unsigned)k;        // Q and its complement
     }
 }

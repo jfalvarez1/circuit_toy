@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -227 843 823" width="1686" height="1646">
-<rect x="-647" y="-227" width="843" height="823" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-611 -201 681 517" width="1362" height="1034">
+<rect x="-611" y="-201" width="681" height="517" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-360.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -7,18 +7,6 @@
 <path d="M-500.000 220.000 L-500.000 240.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 140.000 L-360.000 140.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-360.000 220.000 L-360.000 260.000" stroke="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-360.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-360.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-360.000" cy="0.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="140.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="220.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="240.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-360.000" cy="140.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-360.000" cy="220.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-360.000" cy="260.000" r="4.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-80.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -98.000 L-500.000 -120.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -62.000 L-500.000 -40.000" stroke="#ffffff" opacity="1"/>
@@ -44,7 +32,7 @@
 <path d="M-491.000 -82.472 L-490.000 -80.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-500.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-623" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="99" lengthAdjust="spacingAndGlyphs" font-weight="500">5V 1000Hz</text>
+<text x="-587" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="63.0" lengthAdjust="spacingAndGlyphs" font-weight="500">5V 1kHz</text>
 <path d="M-500.000 -20.000 L-500.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-515.000 0.000 L-485.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-510.000 6.000 L-490.000 6.000" stroke="#ffffff" opacity="1"/>
@@ -59,7 +47,7 @@
 <path d="M-360.000 -52.000 L-360.000 -40.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-360.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-360.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-346" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">10k</text>
+<text x="-346" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">10k</text>
 <path d="M-360.000 0.000 L-360.000 20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-375.000 20.000 L-345.000 20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-370.000 26.000 L-350.000 26.000" stroke="#ffffff" opacity="1"/>
@@ -90,7 +78,7 @@
 <path d="M-491.000 177.528 L-490.000 180.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-500.000" cy="140.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="220.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-623" y="185.23" fill="#a0b4c8" font-size="15.18" textLength="99" lengthAdjust="spacingAndGlyphs" font-weight="500">5V 2000Hz</text>
+<text x="-587" y="185.23" fill="#a0b4c8" font-size="15.18" textLength="63.0" lengthAdjust="spacingAndGlyphs" font-weight="500">5V 2kHz</text>
 <path d="M-500.000 240.000 L-500.000 260.000" stroke="#ffffff" opacity="1"/>
 <path d="M-515.000 260.000 L-485.000 260.000" stroke="#ffffff" opacity="1"/>
 <path d="M-510.000 266.000 L-490.000 266.000" stroke="#ffffff" opacity="1"/>
@@ -105,38 +93,34 @@
 <path d="M-360.000 208.000 L-360.000 220.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-360.000" cy="140.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-360.000" cy="220.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-346" y="185.23" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">10k</text>
+<text x="-346" y="185.23" fill="#a0b4c8" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">10k</text>
 <path d="M-360.000 260.000 L-360.000 280.000" stroke="#ffffff" opacity="1"/>
 <path d="M-375.000 280.000 L-345.000 280.000" stroke="#ffffff" opacity="1"/>
 <path d="M-370.000 286.000 L-350.000 286.000" stroke="#ffffff" opacity="1"/>
 <path d="M-365.000 292.000 L-355.000 292.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-360.000" cy="260.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-540" y="-189.77" fill="#ffffff" font-size="15.18" textLength="473" lengthAdjust="spacingAndGlyphs" font-weight="500">LISSAJOUS: CH1 is 1 kHz, CH2 is 2 kHz at 90</text>
-<text x="-540" y="-176.77" fill="#ffffff" font-size="15.18" textLength="462" lengthAdjust="spacingAndGlyphs" font-weight="500">deg. Press the scope's Y-T button for X-Y.</text>
-<text x="-540" y="330.23" fill="#ffffff" font-size="15.18" textLength="550" lengthAdjust="spacingAndGlyphs" font-weight="500">The figure counts the ratio: horizontal tangents /</text>
-<text x="-540" y="343.23" fill="#ffffff" font-size="15.18" textLength="638" lengthAdjust="spacingAndGlyphs" font-weight="500">vertical tangents = f_y / f_x. 1:1 gives a line, circle or</text>
-<text x="-540" y="360.23" fill="#ffffff" font-size="15.18" textLength="638" lengthAdjust="spacingAndGlyphs" font-weight="500">ellipse depending on phase; 1:2 a figure of eight; 2:3 the</text>
-<text x="-540" y="373.23" fill="#ffffff" font-size="15.18" textLength="638" lengthAdjust="spacingAndGlyphs" font-weight="500">classic pretzel. Edit CH2's frequency and phase and watch.</text>
-<text x="-580" y="430.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">LISSAJOUS FIGURES: two independent sine sources, each into its own</text>
-<text x="-580" y="447.23" fill="#ffffff" font-size="15.18" textLength="715" lengthAdjust="spacingAndGlyphs" font-weight="500">10 k load, so CH1 is the x axis and CH2 the y axis once you press</text>
-<text x="-580" y="464.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">the scope's Y-T button to reach X-Y mode. The shape counts the ratio</text>
-<text x="-580" y="481.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">for you: the number of horizontal tangents divided by the number of</text>
-<text x="-580" y="498.23" fill="#ffffff" font-size="15.18" textLength="715" lengthAdjust="spacingAndGlyphs" font-weight="500">vertical ones is f_y / f_x. 1:1 draws a straight line at 0 deg, a</text>
-<text x="-580" y="515.23" fill="#ffffff" font-size="15.18" textLength="682" lengthAdjust="spacingAndGlyphs" font-weight="500">circle at 90 deg and an ellipse in between; 1:2 is a figure of</text>
-<text x="-580" y="532.23" fill="#ffffff" font-size="15.18" textLength="715" lengthAdjust="spacingAndGlyphs" font-weight="500">eight; 2:3 is the classic pretzel. Before frequency counters this</text>
-<text x="-580" y="549.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">was how you measured an unknown frequency against a reference. TRY:</text>
-<text x="-580" y="566.23" fill="#ffffff" font-size="15.18" textLength="297" lengthAdjust="spacingAndGlyphs" font-weight="500">edit CH2's frequency/phase.</text>
+<text x="-255" y="-163.77" fill="#ffffff" font-size="15.18" textLength="153.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Lissajous figures</text>
+<text x="-255" y="-140.77" fill="#ffd166" font-size="15.18" textLength="99.0" lengthAdjust="spacingAndGlyphs" font-weight="500">fy / fx = 2</text>
+<text x="-255" y="-117.77" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">One sine moves the spot sideways,</text>
+<text x="-255" y="-102.77" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the other moves it up and down.</text>
+<text x="-255" y="-87.77" fill="#d0d7e2" font-size="15.18" textLength="243.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The shape shows how the two</text>
+<text x="-255" y="-72.77" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">frequencies compare: a line,</text>
+<text x="-255" y="-57.77" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">ellipse or circle for equal ones,</text>
+<text x="-255" y="-42.77" fill="#d0d7e2" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">a figure of eight for double.</text>
+<text x="-255" y="-19.77" fill="#d0d7e2" font-size="15.18" textLength="216.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: switch the scope to</text>
+<text x="-255" y="-4.77" fill="#d0d7e2" font-size="15.18" textLength="243.0" lengthAdjust="spacingAndGlyphs" font-weight="500">X-Y, then change the second</text>
+<text x="-255" y="10.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">source's frequency or phase.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
 <circle cx="-360.000" cy="140.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-360.000 140.000 L-385.000 105.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-385.000" cy="105.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-403" y="96.23" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<text x="-403" y="96.23" fill="#00ffff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
 <circle cx="-360.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-360.000 -120.000 L-385.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-385.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-403" y="-163.77" fill="#ff00ff" font-size="15.18" textLength="11" lengthAdjust="spacingAndGlyphs" font-weight="500">Y</text>
+<text x="-403" y="-163.77" fill="#ff00ff" font-size="15.18" textLength="9.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Y</text>
 </g>
 </svg>

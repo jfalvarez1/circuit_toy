@@ -47,6 +47,10 @@
    canvas reads better a little larger than that. The geometry audit measures label boxes with
    the same number, so a label's reported footprint matches what is actually drawn. */
 #define CANVAS_TEXT_PX 11
+/* From one letter to the next, and from one row to the next. The letters are narrower than they
+   are tall: set a full height apart they read as single letters and not as words. */
+#define CANVAS_TEXT_STEP 9
+#define CANVAS_TEXT_ROW 15
 
 // Grid settings
 #define GRID_SIZE 10
@@ -185,7 +189,7 @@ typedef enum {
     COMP_MUX_2TO1,          // 2-to-1 multiplexer
     COMP_DEMUX_1TO2,        // 1-to-2 demultiplexer
     COMP_DECODER,           // Binary decoder
-    COMP_BCD_DECODER,       // BCD to 7-segment decoder (7447/74LS47)
+    COMP_BCD_DECODER,       // BCD or hex to 7-segment decoder (74LS247, 74LS248)
     COMP_HALF_ADDER,        // Half adder
     COMP_FULL_ADDER,        // Full adder
 
@@ -258,6 +262,9 @@ typedef enum {
     COMP_MOS_BSIM3,         // MOSFET with a body pin and a BSIM3 model card (see bsim3.h)
     COMP_VA,                // Part whose equations are a Verilog-A module (see va_part.h)
     COMP_LOGIC_CELL,        // One logic output that follows up to eight inputs after a delay (see logic.h)
+    COMP_HEX_DISPLAY,       // Digit with its decoder built in, 0 to F
+    COMP_BCD_DISPLAY,       // The same for 0 to 9, dark above
+    COMP_14SEG_DISPLAY,     // 14-segment LED display, for letters and digits
 
     COMP_TYPE_COUNT
 } ComponentType;
@@ -540,6 +547,7 @@ typedef struct {
     bool smoke_active;            // Smoke particles are active
     SmokeParticle smoke[MAX_SMOKE_PARTICLES];  // Smoke particles
     int num_smoke;                // Active smoke particle count
+    double mean_power;            // Heat over the last tenth of a second or so (W), what a rating limits
 } ThermalState;
 
 // ============================================================================

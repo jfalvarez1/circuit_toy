@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-658 -267 954 766" width="1908" height="1532">
-<rect x="-658" y="-267" width="954" height="766" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-638 -217 520 692" width="1040" height="1384">
+<rect x="-638" y="-217" width="520" height="692" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-440.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -11,24 +11,8 @@
 <path d="M-440.000 20.000 L-440.000 160.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-440.000 160.000 L-410.000 160.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-330.000 160.000 L-220.000 160.000" stroke="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-440.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-410.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-330.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-220.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-220.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-440.000" cy="20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-410.000" cy="20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-330.000" cy="20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-220.000" cy="20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-220.000" cy="100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-440.000" cy="160.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-410.000" cy="160.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-330.000" cy="160.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-220.000" cy="160.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-220.000" cy="240.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-440.000" cy="-120.000" r="3.500" fill="#00d9ff" opacity="1"/>
+<circle cx="-440.000" cy="20.000" r="3.500" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-80.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -98.000 L-500.000 -120.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -62.000 L-500.000 -40.000" stroke="#ffffff" opacity="1"/>
@@ -54,7 +38,7 @@
 <path d="M-491.000 -82.472 L-490.000 -80.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-500.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-634" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="110" lengthAdjust="spacingAndGlyphs" font-weight="500">113kV 60Hz</text>
+<text x="-614" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="90.0" lengthAdjust="spacingAndGlyphs" font-weight="500">113kV 60Hz</text>
 <path d="M-500.000 -20.000 L-500.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-515.000 0.000 L-485.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-510.000 6.000 L-490.000 6.000" stroke="#ffffff" opacity="1"/>
@@ -81,7 +65,7 @@
 <path d="M-364.000 -122.000 L-355.000 -128.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-410.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-330.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-406" y="-148.77" fill="#a0b4c8" font-size="15.18" textLength="121" lengthAdjust="spacingAndGlyphs" font-weight="500">30mi 3.9+j0</text>
+<text x="-406" y="-148.77" fill="#a0b4c8" font-size="15.18" textLength="99.0" lengthAdjust="spacingAndGlyphs" font-weight="500">30mi 3.9+j0</text>
 <path d="M-220.000 -120.000 L-220.000 -108.000" stroke="#ffffff" opacity="1"/>
 <path d="M-220.000 -52.000 L-220.000 -40.000" stroke="#ffffff" opacity="1"/>
 <path d="M-211.000 -108.000 L-211.000 -52.000" stroke="#ffffff" opacity="1"/>
@@ -95,13 +79,13 @@
 <path d="M-228.000 -68.000 L-212.000 -60.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-220.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-220.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-206" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">212</text>
+<text x="-206" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">212</text>
 <path d="M-220.000 -40.000 L-220.000 -20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-235.000 -20.000 L-205.000 -20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-230.000 -14.000 L-210.000 -14.000" stroke="#ffffff" opacity="1"/>
 <path d="M-225.000 -8.000 L-215.000 -8.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-220.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-420" y="-179.77" fill="#ffffff" font-size="15.18" textLength="165" lengthAdjust="spacingAndGlyphs" font-weight="500">model 0: R only</text>
+<text x="-420" y="-179.77" fill="#ffffff" font-size="15.18" textLength="135.0" lengthAdjust="spacingAndGlyphs" font-weight="500">model 0: R only</text>
 <path d="M-410.000 20.000 L-402.000 20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-338.000 20.000 L-330.000 20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-402.000 -2.000 L-338.000 -2.000" stroke="#ffffff" opacity="1"/>
@@ -125,7 +109,7 @@
 <path d="M-348.000 26.000 L-348.000 32.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-410.000" cy="20.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-330.000" cy="20.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-406" y="-8.77" fill="#a0b4c8" font-size="15.18" textLength="154" lengthAdjust="spacingAndGlyphs" font-weight="500">30mi 3.9+j21.6</text>
+<text x="-406" y="-8.77" fill="#a0b4c8" font-size="15.18" textLength="126.0" lengthAdjust="spacingAndGlyphs" font-weight="500">30mi 3.9+j21.6</text>
 <path d="M-220.000 20.000 L-220.000 32.000" stroke="#ffffff" opacity="1"/>
 <path d="M-220.000 88.000 L-220.000 100.000" stroke="#ffffff" opacity="1"/>
 <path d="M-211.000 32.000 L-211.000 88.000" stroke="#ffffff" opacity="1"/>
@@ -139,13 +123,13 @@
 <path d="M-228.000 72.000 L-212.000 80.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-220.000" cy="20.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-220.000" cy="100.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-206" y="65.23" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">212</text>
+<text x="-206" y="65.23" fill="#a0b4c8" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">212</text>
 <path d="M-220.000 100.000 L-220.000 120.000" stroke="#ffffff" opacity="1"/>
 <path d="M-235.000 120.000 L-205.000 120.000" stroke="#ffffff" opacity="1"/>
 <path d="M-230.000 126.000 L-210.000 126.000" stroke="#ffffff" opacity="1"/>
 <path d="M-225.000 132.000 L-215.000 132.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-220.000" cy="100.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-420" y="-39.77" fill="#ffffff" font-size="15.18" textLength="165" lengthAdjust="spacingAndGlyphs" font-weight="500">model 1: R + jX</text>
+<text x="-420" y="-39.77" fill="#ffffff" font-size="15.18" textLength="135.0" lengthAdjust="spacingAndGlyphs" font-weight="500">model 1: R + jX</text>
 <path d="M-410.000 160.000 L-402.000 160.000" stroke="#ffffff" opacity="1"/>
 <path d="M-338.000 160.000 L-330.000 160.000" stroke="#ffffff" opacity="1"/>
 <path d="M-402.000 138.000 L-338.000 138.000" stroke="#ffffff" opacity="1"/>
@@ -173,7 +157,7 @@
 <path d="M-350.000 193.000 L-338.000 193.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-410.000" cy="160.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-330.000" cy="160.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-406" y="131.23" fill="#a0b4c8" font-size="15.18" textLength="154" lengthAdjust="spacingAndGlyphs" font-weight="500">30mi 3.9+j21.6</text>
+<text x="-406" y="131.23" fill="#a0b4c8" font-size="15.18" textLength="126.0" lengthAdjust="spacingAndGlyphs" font-weight="500">30mi 3.9+j21.6</text>
 <path d="M-220.000 160.000 L-220.000 172.000" stroke="#ffffff" opacity="1"/>
 <path d="M-220.000 228.000 L-220.000 240.000" stroke="#ffffff" opacity="1"/>
 <path d="M-211.000 172.000 L-211.000 228.000" stroke="#ffffff" opacity="1"/>
@@ -187,29 +171,27 @@
 <path d="M-228.000 212.000 L-212.000 220.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-220.000" cy="160.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-220.000" cy="240.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-206" y="205.23" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">212</text>
+<text x="-206" y="205.23" fill="#a0b4c8" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">212</text>
 <path d="M-220.000 240.000 L-220.000 260.000" stroke="#ffffff" opacity="1"/>
 <path d="M-235.000 260.000 L-205.000 260.000" stroke="#ffffff" opacity="1"/>
 <path d="M-230.000 266.000 L-210.000 266.000" stroke="#ffffff" opacity="1"/>
 <path d="M-225.000 272.000 L-215.000 272.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-220.000" cy="240.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-420" y="100.23" fill="#ffffff" font-size="15.18" textLength="231" lengthAdjust="spacingAndGlyphs" font-weight="500">model 2: pi (R, X, B)</text>
-<text x="-480" y="-229.77" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">Line model ladder: 138 kV, 30 mi, 90 MW - probe the three load buses</text>
-<text x="-520" y="350.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">LINE MODEL LADDER: one 138 kV source feeds three copies of a 30-mile</text>
-<text x="-520" y="367.23" fill="#ffffff" font-size="15.18" textLength="649" lengthAdjust="spacingAndGlyphs" font-weight="500">line into equal 90 MW loads. Row 1 keeps only the conductor</text>
-<text x="-520" y="384.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">resistance (R = 0.13 ohm/mi x 30 = 3.9 ohm). Row 2 adds the series</text>
-<text x="-520" y="401.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">reactance (X = 0.72 ohm/mi -&gt; 57 mH): the drop grows and lags. Row 3</text>
-<text x="-520" y="418.23" fill="#ffffff" font-size="15.18" textLength="715" lengthAdjust="spacingAndGlyphs" font-weight="500">is the nominal pi: 6 uS/mi of charging susceptance as C/2 at each</text>
-<text x="-520" y="435.23" fill="#ffffff" font-size="15.18" textLength="704" lengthAdjust="spacingAndGlyphs" font-weight="500">end (Ferranti). Click any line: length, R/mi, X/mi, B/mi and the</text>
-<text x="-520" y="452.23" fill="#ffffff" font-size="15.18" textLength="715" lengthAdjust="spacingAndGlyphs" font-weight="500">model number are editable properties. PROBE: the three load buses</text>
-<text x="-520" y="469.23" fill="#ffffff" font-size="15.18" textLength="660" lengthAdjust="spacingAndGlyphs" font-weight="500">(auto probe on row 2). Row 1 ~110.7 kVpk, row 2 ~110.1 kVpk.</text>
+<text x="-420" y="100.23" fill="#ffffff" font-size="15.18" textLength="189.0" lengthAdjust="spacingAndGlyphs" font-weight="500">model 2: pi (R, X, B)</text>
+<text x="-614" y="331.23" fill="#ffffff" font-size="15.18" textLength="216.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Three models of one line</text>
+<text x="-614" y="354.23" fill="#ffd166" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">R only, then R + jX, then a pi with its capacitance</text>
+<text x="-614" y="377.23" fill="#d0d7e2" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The same 30-mile line feeds three equal loads. Each</text>
+<text x="-614" y="392.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">row adds one more effect: the wire's resistance,</text>
+<text x="-614" y="407.23" fill="#d0d7e2" font-size="15.18" textLength="468.0" lengthAdjust="spacingAndGlyphs" font-weight="500">then its inductance, then its capacitance to ground.</text>
+<text x="-614" y="430.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: click a line and change its length. The</text>
+<text x="-614" y="445.23" fill="#d0d7e2" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">longer it is, the more the rows disagree.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
 <circle cx="-220.000" cy="20.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-220.000 20.000 L-245.000 -15.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-245.000" cy="-15.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-263" y="-23.77" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<text x="-263" y="-23.77" fill="#00ffff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
 </g>
 </svg>

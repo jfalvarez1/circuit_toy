@@ -102,6 +102,9 @@ COMP_LM317              | --part-test    | 1.25 (1 + 720/240) = 5.0 V
 COMP_7805               | --part-test    | V_O 5 V (4.8 - 5.2)
 COMP_TL431              | --part-test    | V_ref 2.495 V
 COMP_7SEG_DISPLAY       | --part-test    | at 50 mA, 25 to 85 C, as a red LED
+COMP_14SEG_DISPLAY      | --state-test   | 14-segment display, common anode
+COMP_HEX_DISPLAY        | --state-test   | hex display
+COMP_BCD_DISPLAY        | --state-test   | BCD display
 COMP_LED_ARRAY          | --part-test    | one blue LED of the eight at 20 mA
 COMP_LED_MATRIX         | --part-test    | turned %d, two rows fed and two columns grounded
 COMP_DC_MOTOR           | --dvdt-test    | time to 63 % of final speed against J / (b + kt kv / R)

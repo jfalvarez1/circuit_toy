@@ -38,6 +38,11 @@ LogicMemory logic_next(const Component *c, LogicMemory memory, unsigned in);
 /* Is output k a 1? */
 bool logic_out(const Component *c, LogicMemory memory, int k);
 
+/* Segments a to g, from the lowest bit, that show a code from 0 to 15. After 9 come the letters A to F, the shapes a
+   74LS247 gives, or nothing, as on a CD4511. */
+typedef enum { DIGIT_HEX, DIGIT_BCD, DIGIT_DECIMAL } DigitCode;
+uint8_t logic_digit(unsigned code, DigitCode after_nine);
+
 /* How long a one-shot stays high. */
 double logic_pulse_width(const Component *c);
 

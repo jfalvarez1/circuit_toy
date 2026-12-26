@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-654 -250 870 435" width="1740" height="870">
-<rect x="-654" y="-250" width="870" height="435" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-660 -221 466 431" width="932" height="862">
+<rect x="-660" y="-221" width="466" height="431" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-540.000 -140.000 L-480.000 -140.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-540.000 -60.000 L-540.000 -40.000" stroke="#00d9ff" opacity="1"/>
@@ -8,17 +8,16 @@
 <path d="M-400.000 -140.000 L-360.000 -140.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-360.000 -140.000 L-360.000 -180.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-280.000 -180.000 L-280.000 -120.000" stroke="#00d9ff" opacity="1"/>
-<circle cx="-540.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-540.000" cy="-60.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-540.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-480.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-400.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-360.000" cy="-140.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-360.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-280.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-360.000" cy="-180.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-280.000" cy="-180.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-360.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-540.000" cy="-140.000" r="3.500" fill="#00d9ff" opacity="1"/>
+<circle cx="-540.000" cy="-60.000" r="3.500" fill="#00d9ff" opacity="1"/>
+<circle cx="-540.000" cy="-40.000" r="3.500" fill="#00d9ff" opacity="1"/>
+<circle cx="-480.000" cy="-140.000" r="3.500" fill="#00d9ff" opacity="1"/>
+<circle cx="-400.000" cy="-140.000" r="3.500" fill="#00d9ff" opacity="1"/>
+<circle cx="-360.000" cy="-140.000" r="3.500" fill="#00d9ff" opacity="1"/>
+<circle cx="-360.000" cy="-100.000" r="3.500" fill="#00d9ff" opacity="1"/>
+<circle cx="-280.000" cy="-120.000" r="3.500" fill="#00d9ff" opacity="1"/>
+<circle cx="-360.000" cy="-180.000" r="3.500" fill="#00d9ff" opacity="1"/>
+<circle cx="-280.000" cy="-180.000" r="3.500" fill="#00d9ff" opacity="1"/>
 <circle cx="-540.000" cy="-100.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-540.000 -118.000 L-540.000 -140.000" stroke="#ffffff" opacity="1"/>
 <path d="M-540.000 -82.000 L-540.000 -60.000" stroke="#ffffff" opacity="1"/>
@@ -31,7 +30,7 @@
 <path d="M-530.000 -106.000 L-530.000 -94.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-540.000" cy="-140.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-540.000" cy="-60.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-630" y="-94.77" fill="#a0b4c8" font-size="15.18" textLength="66" lengthAdjust="spacingAndGlyphs" font-weight="500">1.00 V</text>
+<text x="-636" y="-94.77" fill="#a0b4c8" font-size="15.18" textLength="72.0" lengthAdjust="spacingAndGlyphs" font-weight="500">1V 100Hz</text>
 <path d="M-540.000 -40.000 L-540.000 -20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-555.000 -20.000 L-525.000 -20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-550.000 -14.000 L-530.000 -14.000" stroke="#ffffff" opacity="1"/>
@@ -46,7 +45,7 @@
 <path d="M-412.000 -140.000 L-400.000 -140.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-480.000" cy="-140.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-400.000" cy="-140.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-476" y="-116.77" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">10k</text>
+<text x="-476" y="-116.77" fill="#a0b4c8" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">10k</text>
 <path d="M-345.000 -150.000 L-345.000 -90.000" stroke="#ffffff" opacity="1"/>
 <path d="M-345.000 -150.000 L-290.000 -120.000" stroke="#ffffff" opacity="1"/>
 <path d="M-345.000 -90.000 L-290.000 -120.000" stroke="#ffffff" opacity="1"/>
@@ -56,7 +55,7 @@
 <path d="M-340.000 -140.000 L-332.000 -140.000" stroke="#ffffff" opacity="1"/>
 <path d="M-340.000 -100.000 L-332.000 -100.000" stroke="#ffffff" opacity="1"/>
 <path d="M-336.000 -104.000 L-336.000 -96.000" stroke="#ffffff" opacity="1"/>
-<text x="-342" y="-117.42" fill="#b4c5dd" font-size="8.28" textLength="30" lengthAdjust="spacingAndGlyphs" font-weight="500">IDEAL</text>
+<text x="-339" y="-117.42" fill="#b4c5dd" font-size="8.28" textLength="24.5" lengthAdjust="spacingAndGlyphs" font-weight="500">IDEAL</text>
 <circle cx="-360.000" cy="-140.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-360.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-280.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
@@ -66,21 +65,22 @@
 <path d="M-314.000 -180.000 L-280.000 -180.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-360.000" cy="-180.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-280.000" cy="-180.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-356" y="-151.77" fill="#a0b4c8" font-size="15.18" textLength="55" lengthAdjust="spacingAndGlyphs" font-weight="500">100nF</text>
-<text x="-420" y="-199.54" fill="#ffffff" font-size="30.36" textLength="374" lengthAdjust="spacingAndGlyphs" font-weight="500">Op-Amp Integrator</text>
-<text x="-560" y="70.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">OP-AMP INTEGRATOR: input current Vin/R must flow into the capacitor,</text>
-<text x="-560" y="87.23" fill="#ffffff" font-size="15.18" textLength="704" lengthAdjust="spacingAndGlyphs" font-weight="500">so Vout ramps at -Vin/(R*C). A square wave in becomes a triangle</text>
-<text x="-560" y="104.23" fill="#ffffff" font-size="15.18" textLength="704" lengthAdjust="spacingAndGlyphs" font-weight="500">out. Any DC offset also integrates, so a real integrator needs a</text>
-<text x="-560" y="121.23" fill="#ffffff" font-size="15.18" textLength="693" lengthAdjust="spacingAndGlyphs" font-weight="500">bleed resistor across C - watch this one drift toward the rail.</text>
-<text x="-560" y="138.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">PROBE: square input and OUT. Expect a triangle that slowly drifts to</text>
-<text x="-560" y="155.23" fill="#ffffff" font-size="15.18" textLength="77" lengthAdjust="spacingAndGlyphs" font-weight="500">a rail.</text>
+<text x="-356" y="-151.77" fill="#a0b4c8" font-size="15.18" textLength="45.0" lengthAdjust="spacingAndGlyphs" font-weight="500">100nF</text>
+<text x="-636" y="51.23" fill="#ffffff" font-size="15.18" textLength="153.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Op-amp integrator</text>
+<text x="-636" y="74.23" fill="#ffd166" font-size="15.18" textLength="207.0" lengthAdjust="spacingAndGlyphs" font-weight="500">dVout/dt = -Vin / (R C)</text>
+<text x="-636" y="97.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The current through R can only go into the</text>
+<text x="-636" y="112.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">capacitor, so the output ramps at a rate set</text>
+<text x="-636" y="127.23" fill="#d0d7e2" font-size="15.18" textLength="414.0" lengthAdjust="spacingAndGlyphs" font-weight="500">by Vin. A square wave in gives a triangle out.</text>
+<text x="-636" y="150.23" fill="#d0d7e2" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the triangle drifts toward a rail,</text>
+<text x="-636" y="165.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">because any offset is integrated too. A</text>
+<text x="-636" y="180.23" fill="#d0d7e2" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">large resistor across C stops that.</text>
 <circle cx="-540.000" cy="-140.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-540.000 -140.000 L-565.000 -175.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-565.000" cy="-175.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-583" y="-183.77" fill="#ffff00" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<text x="-583" y="-183.77" fill="#ffff00" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
 <circle cx="-280.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
-<path d="M-280.000 -120.000 L-305.000 -155.000" stroke="#ffffff" opacity="1"/>
-<circle cx="-305.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-323" y="-163.77" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<path d="M-280.000 -120.000 L-255.000 -155.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-255.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
+<text x="-264" y="-163.77" fill="#00ffff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
 </g>
 </svg>

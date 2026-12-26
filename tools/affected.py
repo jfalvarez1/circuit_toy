@@ -421,7 +421,7 @@ int second(int a,
     # A time limit is there for a program that hangs. One near the time a run takes fails on a busy computer.
     short = [f"{path.name}:{k}" for path in sorted((ROOT / "tools").glob("*.py")) if path != Path(__file__).resolve()
              for k, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
-             for limit in re.findall(r"\btimeout\s*=\s*(\d+)", line) if int(limit) < 60]
+             for limit in re.findall(r"\b(?:timeout|HANGS)\s*=\s*(\d+)", line) if int(limit) < 60]
     wrong += bool(short)
     print(f"[{'FAIL' if short else ' OK '}] every check gives a program a minute or more" + (": not " + " ".join(short) if short else ""))
     names = units("build")

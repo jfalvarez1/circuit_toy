@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-658 -227 854 1056" width="1708" height="2112">
-<rect x="-658" y="-227" width="854" height="1056" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-611 -201 769 781" width="1538" height="1562">
+<rect x="-611" y="-201" width="769" height="781" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-400.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -16,33 +16,6 @@
 <path d="M-320.000 320.000 L-260.000 320.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-260.000 320.000 L-260.000 340.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-260.000 420.000 L-260.000 440.000" stroke="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-400.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-320.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="0.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="180.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="200.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-400.000" cy="100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-320.000" cy="100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="200.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="220.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="320.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="400.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="420.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-400.000" cy="320.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-320.000" cy="320.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="320.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="340.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="420.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="440.000" r="4.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-80.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -98.000 L-500.000 -120.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -62.000 L-500.000 -40.000" stroke="#ffffff" opacity="1"/>
@@ -68,7 +41,7 @@
 <path d="M-491.000 -82.472 L-490.000 -80.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-500.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-634" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="110" lengthAdjust="spacingAndGlyphs" font-weight="500">2V 1e+06Hz</text>
+<text x="-587" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="63.0" lengthAdjust="spacingAndGlyphs" font-weight="500">2V 1MHz</text>
 <path d="M-500.000 -20.000 L-500.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-515.000 0.000 L-485.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-510.000 6.000 L-490.000 6.000" stroke="#ffffff" opacity="1"/>
@@ -87,7 +60,7 @@
 <path d="M-348.000 -112.000 L-340.000 -128.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-400.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-320.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-396" y="-96.77" fill="#a0b4c8" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">50</text>
+<text x="-396" y="-96.77" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">50</text>
 <path d="M-260.000 -100.000 L-260.000 -88.000" stroke="#ffffff" opacity="1"/>
 <path d="M-260.000 -32.000 L-260.000 -20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-251.000 -88.000 L-251.000 -32.000" stroke="#ffffff" opacity="1"/>
@@ -101,13 +74,13 @@
 <path d="M-268.000 -48.000 L-252.000 -40.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-260.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-260.000" cy="-20.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-246" y="-54.77" fill="#a0b4c8" font-size="15.18" textLength="11" lengthAdjust="spacingAndGlyphs" font-weight="500">5</text>
+<text x="-246" y="-54.77" fill="#a0b4c8" font-size="15.18" textLength="9.0" lengthAdjust="spacingAndGlyphs" font-weight="500">5</text>
 <path d="M-260.000 0.000 L-260.000 20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-275.000 20.000 L-245.000 20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-270.000 26.000 L-250.000 26.000" stroke="#ffffff" opacity="1"/>
 <path d="M-265.000 32.000 L-255.000 32.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-260.000" cy="0.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-200" y="-109.77" fill="#ffffff" font-size="15.18" textLength="231" lengthAdjust="spacingAndGlyphs" font-weight="500">R_L = 5 ohm (too low)</text>
+<text x="-200" y="-109.77" fill="#ffffff" font-size="15.18" textLength="126.0" lengthAdjust="spacingAndGlyphs" font-weight="500">5 ohm: too low</text>
 <circle cx="-500.000" cy="140.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 122.000 L-500.000 100.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 158.000 L-500.000 180.000" stroke="#ffffff" opacity="1"/>
@@ -133,7 +106,7 @@
 <path d="M-491.000 137.528 L-490.000 140.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-500.000" cy="100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="180.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-634" y="145.23" fill="#a0b4c8" font-size="15.18" textLength="110" lengthAdjust="spacingAndGlyphs" font-weight="500">2V 1e+06Hz</text>
+<text x="-587" y="145.23" fill="#a0b4c8" font-size="15.18" textLength="63.0" lengthAdjust="spacingAndGlyphs" font-weight="500">2V 1MHz</text>
 <path d="M-500.000 200.000 L-500.000 220.000" stroke="#ffffff" opacity="1"/>
 <path d="M-515.000 220.000 L-485.000 220.000" stroke="#ffffff" opacity="1"/>
 <path d="M-510.000 226.000 L-490.000 226.000" stroke="#ffffff" opacity="1"/>
@@ -152,7 +125,7 @@
 <path d="M-348.000 108.000 L-340.000 92.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-400.000" cy="100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-320.000" cy="100.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-396" y="123.23" fill="#a0b4c8" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">50</text>
+<text x="-396" y="123.23" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">50</text>
 <path d="M-260.000 120.000 L-260.000 132.000" stroke="#ffffff" opacity="1"/>
 <path d="M-260.000 188.000 L-260.000 200.000" stroke="#ffffff" opacity="1"/>
 <path d="M-251.000 132.000 L-251.000 188.000" stroke="#ffffff" opacity="1"/>
@@ -166,13 +139,13 @@
 <path d="M-268.000 172.000 L-252.000 180.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-260.000" cy="120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-260.000" cy="200.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-246" y="165.23" fill="#a0b4c8" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">50</text>
+<text x="-246" y="165.23" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">50</text>
 <path d="M-260.000 220.000 L-260.000 240.000" stroke="#ffffff" opacity="1"/>
 <path d="M-275.000 240.000 L-245.000 240.000" stroke="#ffffff" opacity="1"/>
 <path d="M-270.000 246.000 L-250.000 246.000" stroke="#ffffff" opacity="1"/>
 <path d="M-265.000 252.000 L-255.000 252.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-260.000" cy="220.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-200" y="110.23" fill="#ffffff" font-size="15.18" textLength="242" lengthAdjust="spacingAndGlyphs" font-weight="500">R_L = 50 ohm (matched)</text>
+<text x="-200" y="110.23" fill="#ffffff" font-size="15.18" textLength="135.0" lengthAdjust="spacingAndGlyphs" font-weight="500">50 ohm: matched</text>
 <circle cx="-500.000" cy="360.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 342.000 L-500.000 320.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 378.000 L-500.000 400.000" stroke="#ffffff" opacity="1"/>
@@ -198,7 +171,7 @@
 <path d="M-491.000 357.528 L-490.000 360.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-500.000" cy="320.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="400.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-634" y="365.23" fill="#a0b4c8" font-size="15.18" textLength="110" lengthAdjust="spacingAndGlyphs" font-weight="500">2V 1e+06Hz</text>
+<text x="-587" y="365.23" fill="#a0b4c8" font-size="15.18" textLength="63.0" lengthAdjust="spacingAndGlyphs" font-weight="500">2V 1MHz</text>
 <path d="M-500.000 420.000 L-500.000 440.000" stroke="#ffffff" opacity="1"/>
 <path d="M-515.000 440.000 L-485.000 440.000" stroke="#ffffff" opacity="1"/>
 <path d="M-510.000 446.000 L-490.000 446.000" stroke="#ffffff" opacity="1"/>
@@ -217,7 +190,7 @@
 <path d="M-348.000 328.000 L-340.000 312.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-400.000" cy="320.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-320.000" cy="320.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-396" y="343.23" fill="#a0b4c8" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">50</text>
+<text x="-396" y="343.23" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">50</text>
 <path d="M-260.000 340.000 L-260.000 352.000" stroke="#ffffff" opacity="1"/>
 <path d="M-260.000 408.000 L-260.000 420.000" stroke="#ffffff" opacity="1"/>
 <path d="M-251.000 352.000 L-251.000 408.000" stroke="#ffffff" opacity="1"/>
@@ -231,44 +204,39 @@
 <path d="M-268.000 392.000 L-252.000 400.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-260.000" cy="340.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-260.000" cy="420.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-246" y="385.23" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">500</text>
+<text x="-301" y="385.23" fill="#a0b4c8" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">500</text>
 <path d="M-260.000 440.000 L-260.000 460.000" stroke="#ffffff" opacity="1"/>
 <path d="M-275.000 460.000 L-245.000 460.000" stroke="#ffffff" opacity="1"/>
 <path d="M-270.000 466.000 L-250.000 466.000" stroke="#ffffff" opacity="1"/>
 <path d="M-265.000 472.000 L-255.000 472.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-260.000" cy="440.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-200" y="330.23" fill="#ffffff" font-size="15.18" textLength="264" lengthAdjust="spacingAndGlyphs" font-weight="500">R_L = 500 ohm (too high)</text>
-<text x="-540" y="-189.77" fill="#ffffff" font-size="15.18" textLength="451" lengthAdjust="spacingAndGlyphs" font-weight="500">IMPEDANCE MATCHING: the same 2 Vpk source</text>
-<text x="-540" y="-176.77" fill="#ffffff" font-size="15.18" textLength="429" lengthAdjust="spacingAndGlyphs" font-weight="500">behind 50 ohm feeding 5, 50 and 500 ohm</text>
-<text x="-540" y="550.23" fill="#ffffff" font-size="15.18" textLength="594" lengthAdjust="spacingAndGlyphs" font-weight="500">Power in the load is V^2/R after the divider: 0.033 W,</text>
-<text x="-540" y="563.23" fill="#ffffff" font-size="15.18" textLength="627" lengthAdjust="spacingAndGlyphs" font-weight="500">0.020 W, 0.0033 W - the MATCHED load takes the most power</text>
-<text x="-540" y="580.23" fill="#ffffff" font-size="15.18" textLength="649" lengthAdjust="spacingAndGlyphs" font-weight="500">even though it does not have the highest voltage across it.</text>
-<text x="-540" y="593.23" fill="#ffffff" font-size="15.18" textLength="616" lengthAdjust="spacingAndGlyphs" font-weight="500">Maximum power transfer is R_L = R_S, not R_L as large as</text>
-<text x="-540" y="610.23" fill="#ffffff" font-size="15.18" textLength="440" lengthAdjust="spacingAndGlyphs" font-weight="500">possible (that maximises voltage) nor as</text>
-<text x="-540" y="623.23" fill="#ffffff" font-size="15.18" textLength="473" lengthAdjust="spacingAndGlyphs" font-weight="500">small as possible (that maximises current).</text>
-<text x="-580" y="680.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">IMPEDANCE MATCHING: one 2 Vpk source behind 50 ohm, feeding 5 ohm,</text>
-<text x="-580" y="697.23" fill="#ffffff" font-size="15.18" textLength="715" lengthAdjust="spacingAndGlyphs" font-weight="500">50 ohm and 500 ohm. The load voltage rises with R_L, but the load</text>
-<text x="-580" y="714.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">POWER does not: V^2/R gives 33 mW, 20 mW and 3.3 mW... wait - work</text>
-<text x="-580" y="731.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">it through and the matched 50 ohm load takes the most, because power</text>
-<text x="-580" y="748.23" fill="#ffffff" font-size="15.18" textLength="671" lengthAdjust="spacingAndGlyphs" font-weight="500">is (V_s R_L / (R_s + R_L))^2 / R_L, which peaks at R_L = R_s.</text>
-<text x="-580" y="765.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">Maximum power transfer is a match, not the biggest or smallest load.</text>
-<text x="-580" y="782.23" fill="#ffffff" font-size="15.18" textLength="704" lengthAdjust="spacingAndGlyphs" font-weight="500">Maximum voltage would want an open circuit and maximum current a</text>
-<text x="-580" y="799.23" fill="#ffffff" font-size="15.18" textLength="594" lengthAdjust="spacingAndGlyphs" font-weight="500">short; neither delivers power. PROBE: all three loads.</text>
+<text x="-200" y="330.23" fill="#ffffff" font-size="15.18" textLength="153.0" lengthAdjust="spacingAndGlyphs" font-weight="500">500 ohm: too high</text>
+<text x="-167" y="376.23" fill="#ffffff" font-size="15.18" textLength="162.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Impedance matching</text>
+<text x="-167" y="399.23" fill="#ffd166" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Pload is highest when RL = Rs</text>
+<text x="-167" y="422.23" fill="#d0d7e2" font-size="15.18" textLength="234.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A small load gets a lot of</text>
+<text x="-167" y="437.23" fill="#d0d7e2" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">current but little voltage. A</text>
+<text x="-167" y="452.23" fill="#d0d7e2" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">large one gets the voltage but</text>
+<text x="-167" y="467.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">little current. Power needs both,</text>
+<text x="-167" y="482.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">and the best balance is where the</text>
+<text x="-167" y="497.23" fill="#d0d7e2" font-size="15.18" textLength="234.0" lengthAdjust="spacingAndGlyphs" font-weight="500">two resistances are equal.</text>
+<text x="-167" y="520.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the 5 ohm and 500 ohm</text>
+<text x="-167" y="535.23" fill="#d0d7e2" font-size="15.18" textLength="225.0" lengthAdjust="spacingAndGlyphs" font-weight="500">loads each get a third of</text>
+<text x="-167" y="550.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the power of the 50 ohm one.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
 <circle cx="-260.000" cy="120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-260.000 120.000 L-285.000 85.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-285.000" cy="85.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-303" y="76.23" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<text x="-303" y="76.23" fill="#00ffff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
 <circle cx="-260.000" cy="-100.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-260.000 -100.000 L-285.000 -135.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-285.000" cy="-135.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-303" y="-143.77" fill="#ff00ff" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">NEAR</text>
+<text x="-303" y="-143.77" fill="#ff00ff" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">NEAR</text>
 <circle cx="-260.000" cy="340.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-260.000 340.000 L-285.000 305.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-285.000" cy="305.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-303" y="296.23" fill="#00ff00" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">FAR</text>
+<text x="-303" y="296.23" fill="#00ff00" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">FAR</text>
 </g>
 </svg>

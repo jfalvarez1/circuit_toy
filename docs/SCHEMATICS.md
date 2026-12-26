@@ -1,6 +1,6 @@
 # Circuit Toy schematics
 
-Open any of the 211 vector drawings below. In the [Windows app](../README.md), choose **Circuits** and look for the same name to run it. A labeled test point marks where the scope connects. The drawing includes the circuit notes and component values. [The recordings](CIRCUITS.md#screenshots) show the live outputs.
+Open any of the 212 vector drawings below. In the [Windows app](../README.md), choose **Circuits** and look for the same name to run it. A labeled test point marks where the scope connects. The drawing includes the circuit notes and component values. [The recordings](CIRCUITS.md#screenshots) show the live outputs.
 
 **Start here** · [RC low pass](schematics/001-rc-low-pass.svg) · [Wien oscillator](schematics/033-wien-oscillator.svg) · [Tesla coil](schematics/061-tesla-coil.svg) · [Three-phase Y](schematics/073-3-phase-y-balanced.svg) · [SPI lines](schematics/105-spi-lines.svg)
 
@@ -126,6 +126,7 @@ Open any of the 211 vector drawings below. In the [Windows app](../README.md), c
 
 - [Half-Wave Rect](schematics/009-half-wave-rect.svg)
 - [Hartley (MOSFET)](schematics/082-hartley-mosfet.svg)
+- [Hex and BCD Displays](schematics/212-hex-and-bcd-displays.svg)
 - [High-side PMOS Switch](schematics/104-high-side-pmos-switch.svg)
 - [Hot-Plug Inrush](schematics/183-hot-plug-inrush.svg)
 - [HW Rect + Cap](schematics/053-hw-rect-cap.svg)
@@ -179,7 +180,6 @@ Open any of the 211 vector drawings below. In the [Windows app](../README.md), c
 
 - [N-1 Contingency](schematics/121-n-1-contingency.svg)
 - [Named Parts: MOSFET Switches](schematics/161-named-parts-mosfet-switches.svg)
-- [Neg Clamper](schematics/046-neg-clamper.svg)
 - [Non-Inv Amp](schematics/007-non-inv-amp.svg)
 - [Notch Filter](schematics/032-notch-filter.svg)
 
@@ -197,6 +197,7 @@ Open any of the 211 vector drawings below. In the [Windows app](../README.md), c
 - [Phase Shift Osc](schematics/047-phase-shift-osc.svg)
 - [Pierce Crystal Oscillator](schematics/164-pierce-crystal-oscillator.svg)
 - [Pole Xfmr 120/240](schematics/057-pole-xfmr-120-240.svg)
+- [Pos Clamper](schematics/046-pos-clamper.svg)
 - [Power Delivery Network](schematics/147-power-delivery-network.svg)
 - [Power Factor Correction](schematics/119-power-factor-correction.svg)
 - [Power Plant (3-phase)](schematics/095-power-plant-3-phase.svg)

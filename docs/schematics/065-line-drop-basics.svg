@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-581 -207 826 439" width="1652" height="878">
-<rect x="-581" y="-207" width="826" height="439" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-575 -201 385 431" width="770" height="862">
+<rect x="-575" y="-201" width="385" height="431" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-440.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -7,16 +7,8 @@
 <path d="M-500.000 -20.000 L-440.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-360.000 -20.000 L-360.000 -40.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-360.000 -40.000 L-300.000 -40.000" stroke="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-440.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-360.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-300.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-300.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-440.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-360.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-360.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-500.000" cy="-20.000" r="3.500" fill="#00d9ff" opacity="1"/>
+<circle cx="-300.000" cy="-40.000" r="3.500" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-80.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -98.000 L-500.000 -120.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -62.000 L-500.000 -40.000" stroke="#ffffff" opacity="1"/>
@@ -25,7 +17,7 @@
 <path d="M-505.000 -72.000 L-495.000 -72.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-500.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-557" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">12V</text>
+<text x="-551" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">12V</text>
 <path d="M-500.000 -20.000 L-500.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-515.000 0.000 L-485.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-510.000 6.000 L-490.000 6.000" stroke="#ffffff" opacity="1"/>
@@ -40,7 +32,7 @@
 <path d="M-372.000 -120.000 L-360.000 -120.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-440.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-360.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-436" y="-96.77" fill="#a0b4c8" font-size="15.18" textLength="11" lengthAdjust="spacingAndGlyphs" font-weight="500">1</text>
+<text x="-436" y="-96.77" fill="#a0b4c8" font-size="15.18" textLength="9.0" lengthAdjust="spacingAndGlyphs" font-weight="500">1</text>
 <path d="M-300.000 -120.000 L-300.000 -108.000" stroke="#ffffff" opacity="1"/>
 <path d="M-300.000 -108.000 L-292.000 -101.000" stroke="#ffffff" opacity="1"/>
 <path d="M-292.000 -101.000 L-308.000 -87.000" stroke="#ffffff" opacity="1"/>
@@ -50,7 +42,7 @@
 <path d="M-300.000 -52.000 L-300.000 -40.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-300.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-300.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-286" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">10</text>
+<text x="-286" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">10</text>
 <path d="M-300.000 -40.000 L-300.000 -20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-315.000 -20.000 L-285.000 -20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-310.000 -14.000 L-290.000 -14.000" stroke="#ffffff" opacity="1"/>
@@ -65,25 +57,22 @@
 <path d="M-372.000 -20.000 L-360.000 -20.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-440.000" cy="-20.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-360.000" cy="-20.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-436" y="3.23" fill="#a0b4c8" font-size="15.18" textLength="11" lengthAdjust="spacingAndGlyphs" font-weight="500">1</text>
-<text x="-480" y="-169.77" fill="#ffffff" font-size="15.18" textLength="385" lengthAdjust="spacingAndGlyphs" font-weight="500">Line drop basics: 12 V, 1 ohm wire,</text>
-<text x="-480" y="-156.77" fill="#ffffff" font-size="15.18" textLength="374" lengthAdjust="spacingAndGlyphs" font-weight="500">10 ohm load -&gt; 10.9 V (I = 1.09 A)</text>
-<text x="-470" y="30.23" fill="#ffffff" font-size="15.18" textLength="440" lengthAdjust="spacingAndGlyphs" font-weight="500">(return conductor shown for the picture;</text>
-<text x="-470" y="43.23" fill="#ffffff" font-size="15.18" textLength="352" lengthAdjust="spacingAndGlyphs" font-weight="500">both ends are the 0 V reference)</text>
-<text x="-520" y="100.23" fill="#ffffff" font-size="15.18" textLength="671" lengthAdjust="spacingAndGlyphs" font-weight="500">LINE DROP BASICS: the wire is a resistor too. I = V/(R_wire +</text>
-<text x="-520" y="117.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">R_load) = 12/11 = 1.09 A, so the load only sees 10.9 V and the wire</text>
-<text x="-520" y="134.23" fill="#ffffff" font-size="15.18" textLength="682" lengthAdjust="spacingAndGlyphs" font-weight="500">burns 1.2 W. Longer wire = more ohms (R = rho L/A): double the</text>
-<text x="-520" y="151.23" fill="#ffffff" font-size="15.18" textLength="704" lengthAdjust="spacingAndGlyphs" font-weight="500">length and the drop doubles. Everything in the power examples is</text>
-<text x="-520" y="168.23" fill="#ffffff" font-size="15.18" textLength="693" lengthAdjust="spacingAndGlyphs" font-weight="500">this idea plus reactance (X) and charging (B) - open Line Model</text>
-<text x="-520" y="185.23" fill="#ffffff" font-size="15.18" textLength="693" lengthAdjust="spacingAndGlyphs" font-weight="500">Ladder to see those added one by one. PROBE: auto-placed on the</text>
-<text x="-520" y="202.23" fill="#ffffff" font-size="15.18" textLength="605" lengthAdjust="spacingAndGlyphs" font-weight="500">load; also probe the battery to compare 12 V vs 10.9 V.</text>
+<text x="-436" y="3.23" fill="#a0b4c8" font-size="15.18" textLength="9.0" lengthAdjust="spacingAndGlyphs" font-weight="500">1</text>
+<text x="-551" y="71.23" fill="#ffffff" font-size="15.18" textLength="198.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Voltage drop in a wire</text>
+<text x="-551" y="94.23" fill="#ffd166" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">I = V / (Rwire + Rload) = 1.09 A</text>
+<text x="-551" y="117.23" fill="#d0d7e2" font-size="15.18" textLength="333.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The wire is a resistor too. It shares</text>
+<text x="-551" y="132.23" fill="#d0d7e2" font-size="15.18" textLength="333.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the battery voltage with the load, so</text>
+<text x="-551" y="147.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the load gets 10.9 V of the 12 V and</text>
+<text x="-551" y="162.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the wire turns the rest into heat.</text>
+<text x="-551" y="185.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: double the wire's resistance,</text>
+<text x="-551" y="200.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">as if it were twice as long.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
 <circle cx="-300.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-300.000 -120.000 L-325.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-325.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-371" y="-139.77" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<text x="-343" y="-163.77" fill="#00ffff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
 </g>
 </svg>

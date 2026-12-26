@@ -1,15 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-658 -207 914 472" width="1828" height="944">
-<rect x="-658" y="-207" width="914" height="472" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-629 -201 457 491" width="914" height="982">
+<rect x="-629" y="-201" width="457" height="491" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-480.000 -120.000" stroke="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-480.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-400.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-400.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-400.000" cy="40.000" r="4.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-80.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -98.000 L-500.000 -120.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -62.000 L-500.000 -40.000" stroke="#ffffff" opacity="1"/>
@@ -35,7 +28,7 @@
 <path d="M-491.000 -82.472 L-490.000 -80.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-500.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-634" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="110" lengthAdjust="spacingAndGlyphs" font-weight="500">10V 1000Hz</text>
+<text x="-596" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="72.0" lengthAdjust="spacingAndGlyphs" font-weight="500">10V 1kHz</text>
 <path d="M-500.000 -20.000 L-500.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-515.000 0.000 L-485.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-510.000 6.000 L-490.000 6.000" stroke="#ffffff" opacity="1"/>
@@ -50,7 +43,7 @@
 <path d="M-412.000 -120.000 L-400.000 -120.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-480.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-400.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-476" y="-96.77" fill="#a0b4c8" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">1k</text>
+<text x="-476" y="-96.77" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">1k</text>
 <path d="M-400.000 -40.000 L-400.000 -70.000" stroke="#ffffff" opacity="1"/>
 <path d="M-412.000 -70.000 L-388.000 -70.000" stroke="#ffffff" opacity="1"/>
 <path d="M-412.000 -70.000 L-400.000 -90.000" stroke="#ffffff" opacity="1"/>
@@ -61,7 +54,7 @@
 <path d="M-400.000 -90.000 L-400.000 -120.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-400.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-400.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-386" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">5.1V</text>
+<text x="-386" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">5.1V</text>
 <path d="M-400.000 -40.000 L-400.000 -10.000" stroke="#ffffff" opacity="1"/>
 <path d="M-388.000 -10.000 L-412.000 -10.000" stroke="#ffffff" opacity="1"/>
 <path d="M-388.000 -10.000 L-400.000 10.000" stroke="#ffffff" opacity="1"/>
@@ -72,26 +65,27 @@
 <path d="M-400.000 10.000 L-400.000 40.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-400.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-400.000" cy="40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-386" y="5.23" fill="#a0b4c8" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">5.1V</text>
+<text x="-386" y="5.23" fill="#a0b4c8" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">5.1V</text>
 <path d="M-400.000 40.000 L-400.000 60.000" stroke="#ffffff" opacity="1"/>
 <path d="M-415.000 60.000 L-385.000 60.000" stroke="#ffffff" opacity="1"/>
 <path d="M-410.000 66.000 L-390.000 66.000" stroke="#ffffff" opacity="1"/>
 <path d="M-405.000 72.000 L-395.000 72.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-400.000" cy="40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-470" y="-169.77" fill="#ffffff" font-size="15.18" textLength="253" lengthAdjust="spacingAndGlyphs" font-weight="500">Zener Clipper (limiter)</text>
-<text x="-520" y="150.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">ZENER CLIPPER: two 5.1 V zeners back to back. Below ~5.8 V neither</text>
-<text x="-520" y="167.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">conducts and the output follows the input; above it one zener breaks</text>
-<text x="-520" y="184.23" fill="#ffffff" font-size="15.18" textLength="682" lengthAdjust="spacingAndGlyphs" font-weight="500">down while the other is forward biased, clamping the output at</text>
-<text x="-520" y="201.23" fill="#ffffff" font-size="15.18" textLength="682" lengthAdjust="spacingAndGlyphs" font-weight="500">+/-(Vz + 0.7). R limits the zener current. PROBE: auto-placed.</text>
-<text x="-520" y="218.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">Amplitude sweeps 1-10 V: the tops flatten once the input passes 5.8</text>
-<text x="-520" y="235.23" fill="#ffffff" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">V.</text>
+<text x="-605" y="131.23" fill="#ffffff" font-size="15.18" textLength="117.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Zener clipper</text>
+<text x="-605" y="154.23" fill="#ffd166" font-size="15.18" textLength="333.0" lengthAdjust="spacingAndGlyphs" font-weight="500">limit = Vz + 0.7 V = 5.8 V, both ways</text>
+<text x="-605" y="177.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Below the limit neither zener conducts and</text>
+<text x="-605" y="192.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the output follows the input. Above it one</text>
+<text x="-605" y="207.23" fill="#d0d7e2" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">breaks down while the other conducts forward,</text>
+<text x="-605" y="222.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">and R takes the rest of the voltage.</text>
+<text x="-605" y="245.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the tops flatten once</text>
+<text x="-605" y="260.23" fill="#d0d7e2" font-size="15.18" textLength="243.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the input passes the limit.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
 <circle cx="-400.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-400.000 -120.000 L-425.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-425.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-471" y="-139.77" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<text x="-443" y="-163.77" fill="#00ffff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
 </g>
 </svg>

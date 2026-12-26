@@ -27,17 +27,43 @@ static void render_draw_circle_rotated(RenderContext *ctx, float cx, float cy,
                                        float dx, float dy, float r, int rotation);
 void render_load_hp(RenderContext *ctx, float x, float y, int rotation);
 void render_battery(RenderContext *ctx, float x, float y, int rotation);
+static void canvas_text(RenderContext *ctx, const char *text, int x, int y, float size, Color color);
+/* Text that has to find its place takes time, so only for parts in view, and only while it can be read. */
+static bool text_in_view(const RenderContext *ctx, const Component *comp) {
+    int sx, sy, rim = (int)(200 * ctx->zoom);
+    if (ctx->svg) return true;
+    render_world_to_screen((RenderContext *)ctx, comp->x, comp->y, &sx, &sy);
+    Rect r = ctx->canvas_rect;
+    return ctx->zoom * CANVAS_TEXT_PX >= 2.5f && sx >= r.x - rim && sx <= r.x + r.w + rim && sy >= r.y - rim && sy <= r.y + r.h + rim;
+}
 static void render_component_value(RenderContext *ctx, Circuit *circuit, Component *comp) {
     char buf[96];
     float lx, ly;
-    int advance = circuit_value_label(circuit, comp, buf, sizeof buf, &lx, &ly);
-    if (!advance) return;
+    int size = text_in_view(ctx, comp) ? circuit_value_label(circuit, comp, buf, sizeof buf, &lx, &ly) : 0;
+    if (!size) return;
     int sx, sy; render_world_to_screen(ctx, lx, ly, &sx, &sy);
     Color ink = {0xa0, 0xb4, 0xc8, 0xff};
-    if (advance == CANVAS_TEXT_PX) render_draw_text_small(ctx, buf, sx, sy, ink);
-    else if (ctx->svg) svg_text(ctx, buf, sx, sy, advance, ink, false, false, false);
-    else if (ctx->zoom * advance >= 3)
-        render_text_at(ctx->renderer, buf, sx, sy, (int)roundf(ctx->zoom * advance), ink);
+    if (size == CANVAS_TEXT_PX) render_draw_text_small(ctx, buf, sx, sy, ink);
+    else if (ctx->zoom * size >= 3) canvas_text(ctx, buf, sx, sy, (float)size, ink);
+}
+/* What a sweeping source is at now, under its value label. */
+static void render_sweep_readout(RenderContext *ctx, Circuit *circuit, Component *comp) {
+    SweepReading now[2];
+    if (ctx->svg || !text_in_view(ctx, comp)) return;
+    int n = circuit_sweep_readings(circuit, comp, ctx->sim_time, now);
+    for (int i = 0; i < n; i++) {
+        int sx, sy;
+        render_world_to_screen(ctx, now[i].x, now[i].y, &sx, &sy);
+        render_draw_text_small(ctx, now[i].s, sx, sy, COLOR_ACCENT);
+    }
+}
+static void render_part_name(RenderContext *ctx, Circuit *circuit, Component *comp) {
+    const char *name;
+    float x, y;
+    int sx, sy;
+    if (!text_in_view(ctx, comp) || !circuit_part_name(circuit, comp, &name, &x, &y)) return;
+    render_world_to_screen(ctx, x, y, &sx, &sy);
+    render_draw_text(ctx, name, sx, sy, (Color){0x00, 0xff, 0xff, 0xff});
 }
 void render_toroid(RenderContext *ctx, Component *comp);
 void render_tline(RenderContext *ctx, Component *comp);
@@ -62,6 +88,7 @@ void render_opamp_real(RenderContext *ctx, float x, float y, int rotation);
 void render_ota(RenderContext *ctx, float x, float y, int rotation);
 void render_ccii(RenderContext *ctx, float x, float y, int rotation, bool is_plus);
 static void render_pin_labels(RenderContext *ctx, Component *comp);
+static void rotate_point(float dx, float dy, int rotation, float *rx, float *ry);
 void render_vcvs(RenderContext *ctx, float x, float y, int rotation);
 void render_vccs(RenderContext *ctx, float x, float y, int rotation);
 void render_ccvs(RenderContext *ctx, float x, float y, int rotation);
@@ -102,8 +129,7 @@ void render_logic_output(RenderContext *ctx, float x, float y, int rotation, boo
 void render_vco(RenderContext *ctx, float x, float y, int rotation);
 void render_optocoupler(RenderContext *ctx, float x, float y, int rotation);
 void render_test_point(RenderContext *ctx, float x, float y, int rotation);
-void render_7seg_display(RenderContext *ctx, float x, float y, int rotation,
-                         const Component *display);
+static void render_segments(RenderContext *ctx, const Component *display);
 void render_led_array(RenderContext *ctx, float x, float y, int rotation,
                       double *currents, bool *failed, double max_current, int color_idx);
 void render_bcd_decoder(RenderContext *ctx, float x, float y, int rotation, int top_bit);
@@ -503,6 +529,12 @@ void render_set_color(RenderContext *ctx, Color color) {
 /* Feather the stroke in render-target pixels at any UI scale. */
 void render_line_dev(RenderContext *ctx, float x1, float y1, float x2, float y2) {
     if (!ctx || !ctx->renderer) return;
+    if (ctx->record && ctx->record->lines < (int)(sizeof ctx->record->line / sizeof ctx->record->line[0])) {
+        float ox = ctx->offset_x + (float)ctx->canvas_rect.x, oy = ctx->offset_y + (float)ctx->canvas_rect.y, z = ctx->zoom;
+        int k = ctx->record->lines++;
+        ctx->record->line[k].ax = (x1 - ox) / z; ctx->record->line[k].ay = (y1 - oy) / z;
+        ctx->record->line[k].bx = (x2 - ox) / z; ctx->record->line[k].by = (y2 - oy) / z;
+    }
     if (ctx->svg) { svg_line(ctx, x1, y1, x2, y2); return; }
     float S = ctx->frame_scale > 0 ? ctx->frame_scale : 1.0f;
 
@@ -756,21 +788,73 @@ void render_draw_text(RenderContext *ctx, const char *text, int x, int y, Color 
     if (!text || !*text) return;  // Safety check for NULL or empty string
     // The 3 px minimum glyph would cover adjacent parts at overview scale.
     if (ctx->zoom * CANVAS_TEXT_PX < 2.5f) return;
-    int px = render_text_px(ctx, 1);
+    canvas_text(ctx, text, x, y, CANVAS_TEXT_PX, color);
+}
+
+/* From one letter to the next in pixels, for letters this high on the drawing. The layout counts on size *
+   CANVAS_TEXT_STEP / CANVAS_TEXT_PX for each. A pixel more, and the end of a long line is off the canvas. */
+static int text_step(const RenderContext *ctx, float size) {
+    int step = (int)(ctx->zoom * size * CANVAS_TEXT_STEP / CANVAS_TEXT_PX + .01f);
+    return step < 1 ? 1 : step;
+}
+
+static void record_text(RenderContext *ctx, const char *text, int x, int y, int px, int step) {
+    DrawnRecord *r = ctx->record;
+    if (!r || r->texts >= (int)(sizeof r->text / sizeof r->text[0])) return;
+    int k = r->texts++;
+    float z = ctx->zoom;
+    snprintf(r->text[k].s, sizeof r->text[k].s, "%s", text);
+    r->text[k].x0 = ((float)(x - ctx->canvas_rect.x) - ctx->offset_x) / z;
+    r->text[k].y0 = ((float)(y - ctx->canvas_rect.y) - ctx->offset_y) / z;
+    r->text[k].x1 = r->text[k].x0 + (float)((int)strlen(text) * step) / z;
+    r->text[k].y1 = r->text[k].y0 + (float)px / z;
+}
+
+static void canvas_text(RenderContext *ctx, const char *text, int x, int y, float size, Color color) {
+    int px = MAX(3, (int)roundf(ctx->zoom * size)), step = text_step(ctx, size);
+    record_text(ctx, text, x, y, px, step);
     if (ctx->svg) { svg_text(ctx, text, x, y, px, color, false, false, false); return; }
-    int cx = x;
-    while (*text) {
-        cx += font_draw_char(ctx, *text, cx, y, px, color);
-        text++;
-    }
+    x -= (px - step) / 2;       /* a letter stands in the middle of its cell, and the text starts at x */
+    for (; *text; text++, x += step) font_draw_char(ctx, *text, x, y, px, color);
+}
+
+/* Half the width of a text of this size. A drawing written to a file is not rounded to pixels. */
+static int text_half(const RenderContext *ctx, const char *text, float size) {
+    float letters = (float)strlen(text);
+    if (ctx->svg) return (int)roundf(letters * ctx->zoom * size * CANVAS_TEXT_STEP / CANVAS_TEXT_PX / 2);
+    return (int)letters * text_step(ctx, size) / 2;
 }
 
 /* How far render_draw_text_small gets with this text, in pixels */
-static int text_wide(RenderContext *ctx, const char *text) { return (int)strlen(text) * render_text_px(ctx, 1); }
+static int text_wide(RenderContext *ctx, const char *text) { return (int)strlen(text) * text_step(ctx, CANVAS_TEXT_PX); }
 
 void render_draw_text_small(RenderContext *ctx, const char *text, int x, int y, Color color) {
     // Use same font for now (could scale down if needed)
     render_draw_text(ctx, text, x, y, color);
+}
+
+/* A symbol's own letters, placed in the symbol's units so that they keep their place at any zoom. They stand on the
+   line that leaves (lx, ly) of the upright part along (dx, dy), 3 clear of that point; with no direction they are
+   centred on it. On a turned part the text still reads across, so it backs off by its width or by its height. */
+static void symbol_text(RenderContext *ctx, float x, float y, int turn, float lx, float ly, int dx, int dy,
+                        const char *text, Color color) {
+    float rx, ry, ox, oy, half_w = .5f * CANVAS_TEXT_STEP * (float)strlen(text), half_h = .5f * CANVAS_TEXT_PX;
+    int sx, sy;
+    rotate_point(lx, ly, turn, &rx, &ry);
+    rotate_point((float)dx, (float)dy, turn, &ox, &oy);
+    render_world_to_screen(ctx, x + rx + ox * (half_w + 3), y + ry + oy * (half_h + 3), &sx, &sy);
+    render_draw_text_small(ctx, text, sx - text_wide(ctx, text) / 2, sy - render_text_px(ctx, 1) / 2, color);
+}
+
+/* The name of a pin in a tall package, inside the edge its lead comes through. `row` is how far down that edge; the
+   names of the first and the last row are moved in, off the package's ends. */
+static void tall_pin_text(RenderContext *ctx, float x, float y, int turn, float half_w, float half_h, int side, float row,
+                          const char *text, Color color) {
+    float along = turn % 180 ? .5f * CANVAS_TEXT_STEP * (float)strlen(text) : .5f * CANVAS_TEXT_PX, most = half_h - 3 - along;
+    symbol_text(ctx, x, y, turn, (float)side * half_w, CLAMP(row, -most, most), -side, 0, text, color);
+}
+static void package_pin_text(RenderContext *ctx, float x, float y, int turn, int side, float row, const char *text, Color color) {
+    tall_pin_text(ctx, x, y, turn, 30, 65, side, row, text, color);
 }
 
 // Styled text rendering with size and formatting
@@ -782,17 +866,19 @@ void render_draw_text_styled(RenderContext *ctx, const char *text, int x, int y,
     int scale = CLAMP(font_size, 1, 3);
     if (ctx->zoom * CANVAS_TEXT_PX * scale < 2.5f) return;
     int char_height = render_text_px(ctx, scale);
+    int step = text_step(ctx, (float)(CANVAS_TEXT_PX * scale));
+    record_text(ctx, text, x, y, char_height, step);
     if (ctx->svg) { svg_text(ctx, text, x, y, char_height, color, bold, italic, underline); return; }
     int weight = MAX(1, (char_height + 7) / 14);
     FontAtlas *atlas = renderer_font(ctx->renderer, char_height, false);
     if (!atlas || !atlas->texture) return;
     SDL_SetTextureColorMod(atlas->texture, color.r, color.g, color.b);
     SDL_SetTextureAlphaMod(atlas->texture, color.a);
-    int cx = x;
+    int in = (char_height - step) / 2, cx = x;
     for (; *text; ++text) {
-        glyph_draw(atlas, *text, cx, y, char_height, false, italic);
-        if (bold) glyph_draw(atlas, *text, cx + weight, y, char_height, false, italic);
-        cx += char_height + (bold ? weight : 0);
+        glyph_draw(atlas, *text, cx - in, y, char_height, false, italic);
+        if (bold) glyph_draw(atlas, *text, cx - in + weight, y, char_height, false, italic);
+        cx += step;
     }
     if (underline) {
         SDL_Rect underline_rect = {x, y + char_height + 1, cx - x, weight};
@@ -1080,9 +1166,20 @@ static void render_branch_flow(RenderContext *ctx, FlowState *fs, double current
     float phase = render_flow_offset(fs, current, ctx->flow_dt);
     int count = (int)CLAMP(pixels / 24, 1, 8);
     float r = (float)CLAMP(2.6 + .25*log10(fabs(current)), 1.3, 2.9) / ctx->zoom;
+    /* On paper a dot is a junction, so there the current is arrowheads, and only on the wires. */
+    bool paper = g_draw_style == STYLE_SCHEMATIC && g_style_in_canvas;
+    if (paper && component) return;
+    if (paper) count = (count + 2) / 3;
     for (int i = 0; i < count; i++) {
         float d = (i + phase) * length / count;
         float px = x + dx*d, py = y + dy*d;
+        if (paper) {
+            float a = (current < 0 ? -1.5f : 1.5f) * r;
+            render_set_color(ctx, COLOR_WIRE);
+            render_draw_line(ctx, px - dx*a - dy*a, py - dy*a + dx*a, px + dx*a, py + dy*a);
+            render_draw_line(ctx, px - dx*a + dy*a, py - dy*a - dx*a, px + dx*a, py + dy*a);
+            continue;
+        }
         render_set_color(ctx, (Color){0, 163, 240, 145});
         render_fill_circle(ctx, px, py, r*1.7f);
         render_set_color(ctx, (Color){202, 255, 255, 255});
@@ -1123,40 +1220,25 @@ void render_grid(RenderContext *ctx) {
     render_draw_line(ctx, 0, -20, 0, 20);
 }
 
-/* A TO-220 package carries its name INSIDE the body, and the body scales with the zoom while
-   the 8x8 font does not. Drawn from a fixed pixel offset, "LM317" is 40 px wide against a box
-   that is 50 px only at zoom 1: zoom out and the name hangs out of both sides of the part it
-   is naming. Centre it on its own width, and leave it out once the box is too small to hold
-   it - an unlabelled box reads as a package, a box with text through its walls reads as a
-   fault. The pin names sit outside the body, so they hug the drawn edge rather than a fixed
-   offset, and they go once there is no room to tell which pin they belong to. */
 #define REG_HALF_W 25.0f          /* render_regulator_box draws -25..+25 by -25..+20 */
 #define REG_HALF_H 20.0f
 
-static void render_package_label(RenderContext *ctx, float wx, float wy, const char *name) {
-    int sx, sy;
-    /* Above the body, not inside it, and centred on the string. A TO-220 is 50 units wide and
-       the name wants 40 pixels of an 8x8 font that does not scale, so inside the box it only
-       ever fits at full zoom - and hiding it below that leaves the part anonymous. Outside it
-       always fits and always reads, which is what the MOSFET and BJT symbols already do.
-
-       The offset is in pixels, not world units, for the same reason the pin names are: text
-       that backs off in world units closes on text that does not, and at half zoom the part
-       number lands on top of "IN". 34 clears the heat tab at full zoom and clears the pin
-       row - which sits at -12 - at every zoom below it. */
-    render_world_to_screen(ctx, wx, wy, &sx, &sy);
-    render_draw_text_small(ctx, name, sx - text_wide(ctx, name) / 2, sy - 34, COLOR_TEXT);
-}
-
-static void render_package_pins(RenderContext *ctx, float wx, float wy,
-                                const char *left, const char *right, const char *bottom) {
-    if (ctx->zoom < 0.35f) return;          /* nothing legible to attach them to */
-    int sx, sy;
-    render_world_to_screen(ctx, wx, wy, &sx, &sy);
-    int hw = (int)(REG_HALF_W * ctx->zoom), hh = (int)(REG_HALF_H * ctx->zoom);
-    render_draw_text_small(ctx, left,  sx - hw - text_wide(ctx, left) - 2, sy - 12, COLOR_ACCENT);
-    render_draw_text_small(ctx, right, sx + hw + 3, sy - 12, COLOR_ACCENT);
-    render_draw_text_small(ctx, bottom, sx - text_wide(ctx, bottom) / 2, sy + hh + 14, COLOR_ACCENT);
+/* Inside the body, beside the pin each one names. Outside they sat on the wires to those pins. */
+static void render_package_pins(RenderContext *ctx, const Component *part, const char *left, const char *right, const char *bottom) {
+    const char *name[3] = { left, right, bottom };
+    int px = (int)roundf(7 * ctx->zoom);
+    if (px < 4) return;
+    for (int i = 0; i < 3; i++) {
+        float half = 3.5f * (float)strlen(name[i]) * CANVAS_TEXT_STEP / CANVAS_TEXT_PX, dx, dy;
+        int sx, sy;
+        bool on_side = part->rotation % 180 != 0;
+        if (i < 2) rotate_point((i ? 1 : -1) * (REG_HALF_W - 3 - (on_side ? 4 : half)), on_side ? 0 : -4.0f, part->rotation, &dx, &dy);
+        else rotate_point(0, REG_HALF_H - 3 - (on_side ? half : 4), part->rotation, &dx, &dy);
+        render_world_to_screen(ctx, part->x + dx, part->y + dy, &sx, &sy);
+        sx -= text_half(ctx, name[i], 7);
+        sy -= px / 2;
+        canvas_text(ctx, name[i], sx, sy, 7, COLOR_ACCENT);
+    }
 }
 
 /* How many components have been drawn with no symbol of their own since the counter was last
@@ -1202,7 +1284,7 @@ float render_ui_scale(int device_h) {
 }
 
 static void render_shift8(RenderContext *ctx, const Component *comp);
-static void render_chip(RenderContext *ctx, const Component *comp, const char *name);
+static void render_chip(RenderContext *ctx, const Component *comp);
 
 /* A logic cell's pins: the supply, ground, its inputs and the output */
 static const char *cell_pin(const Component *part, int k) {
@@ -1215,7 +1297,6 @@ static const char *cell_pin(const Component *part, int k) {
 static void render_module(RenderContext *ctx, const Component *part) {
     bool cell = part->type == COMP_LOGIC_CELL;
     const VaModule *m = cell ? NULL : va_kept(part->props.va.source, part->props.va.module);
-    const char *title = cell ? logic_cell_word(part->props.logic_cell.kind) : part->props.va.module;
     double turn = part->rotation * M_PI / 180.0;
     float co = (float)cos(turn), si = (float)sin(turn), top, low, side;
     va_pin_place(part->num_terminals, 0, &side, &top);
@@ -1244,9 +1325,6 @@ static void render_module(RenderContext *ctx, const Component *part) {
         render_world_to_screen(ctx, part->x + at * co - dy * si, part->y + at * si + dy * co, &sx, &sy);
         render_draw_text_small(ctx, name, sx - wide / 2, sy - half, (Color){200, 200, 220, 255});
     }
-    render_world_to_screen(ctx, part->x + (x1 + x2) / 2, part->y + fmaxf(y1, y2) + 10, &sx, &sy);
-    render_draw_text_small(ctx, title, sx - text_wide(ctx, title) / 2, sy - half,
-                           (Color){200, 200, 220, 255});
 }
 
 void render_component(RenderContext *ctx, Component *comp) {
@@ -1282,32 +1360,6 @@ void render_component(RenderContext *ctx, Component *comp) {
         }
         case COMP_AC_VOLTAGE:
             render_voltage_source(ctx, comp->x, comp->y, comp->rotation, true);
-            // Live readout of a sweeping source: instantaneous frequency / amplitude
-            if (!ctx->svg && (comp->props.ac_voltage.frequency_sweep.enabled || comp->props.ac_voltage.amplitude_sweep.enabled)) {
-                /* Stack under the source's own value label, wherever that ended up. Fixed screen
-                   offsets from the symbol's centre put this on the ground symbol below it, and
-                   only lined up at all at zoom 1. */
-                char lb[96]; float lx = comp->x, ly = comp->y;
-                render_component_value_label(comp, lb, sizeof lb, &lx, &ly);
-                int sx, sy;
-                render_world_to_screen(ctx, lx, ly + CANVAS_TEXT_PX + 2, &sx, &sy);
-                char rd[48];
-                if (comp->props.ac_voltage.frequency_sweep.enabled) {
-                    double f = sweep_get_value(&comp->props.ac_voltage.frequency_sweep,
-                                               comp->props.ac_voltage.frequency, ctx->sim_time);
-                    if (f >= 1e6) snprintf(rd, sizeof rd, "f=%.2fMHz", f / 1e6);
-                    else if (f >= 1e3) snprintf(rd, sizeof rd, "f=%.2fkHz", f / 1e3);
-                    else snprintf(rd, sizeof rd, "f=%.1fHz", f);
-                    render_draw_text_small(ctx, rd, sx, sy, COLOR_ACCENT);
-                }
-                if (comp->props.ac_voltage.amplitude_sweep.enabled) {
-                    double a = sweep_get_value(&comp->props.ac_voltage.amplitude_sweep,
-                                               comp->props.ac_voltage.amplitude, ctx->sim_time);
-                    snprintf(rd, sizeof rd, "A=%.2fV", a);
-                    int ay = sy + (comp->props.ac_voltage.frequency_sweep.enabled ? (int)((CANVAS_TEXT_PX + 2) * ctx->zoom) : 0);
-                    render_draw_text_small(ctx, rd, sx, ay, COLOR_ACCENT);
-                }
-            }
             break;
         case COMP_DC_CURRENT:
         case COMP_PULSE_CURRENT:
@@ -1431,19 +1483,19 @@ void render_component(RenderContext *ctx, Component *comp) {
             break;
         }
         case COMP_NPN_BJT:
-            render_bjt(ctx, comp->x, comp->y, comp->rotation, false, comp->part[0] ? comp->part : "NPN");
+            render_bjt(ctx, comp->x, comp->y, comp->rotation, false);
             break;
         case COMP_PNP_BJT:
-            render_bjt(ctx, comp->x, comp->y, comp->rotation, true, comp->part[0] ? comp->part : "PNP");
+            render_bjt(ctx, comp->x, comp->y, comp->rotation, true);
             break;
         case COMP_NMOS:
-            render_mosfet(ctx, comp->x, comp->y, comp->rotation, false, comp->props.mosfet.source_on_top, comp->part[0] ? comp->part : "NMOS");
+            render_mosfet(ctx, comp->x, comp->y, comp->rotation, false, comp->props.mosfet.source_on_top);
             break;
         case COMP_PMOS:
-            render_mosfet(ctx, comp->x, comp->y, comp->rotation, true, comp->props.mosfet.source_on_top, comp->part[0] ? comp->part : "PMOS");
+            render_mosfet(ctx, comp->x, comp->y, comp->rotation, true, comp->props.mosfet.source_on_top);
             break;
         case COMP_MOS_BSIM3:
-            render_mosfet4(ctx, comp->x, comp->y, comp->rotation, comp->props.bsim3.pmos, comp->part[0] ? comp->part : comp->props.bsim3.gate_only ? "GATE" : "BSIM3");
+            render_mosfet4(ctx, comp->x, comp->y, comp->rotation, comp->props.bsim3.pmos);
             break;
         case COMP_OPAMP:
             render_opamp(ctx, comp->x, comp->y, comp->rotation, comp->props.opamp.ideal);
@@ -1505,13 +1557,12 @@ void render_component(RenderContext *ctx, Component *comp) {
                 int starts[CANVAS_TEXT_MAX_LINES], lens[CANVAS_TEXT_MAX_LINES];
                 int nl = label_wrap(comp->props.text.text, CANVAS_TEXT_WRAP,
                                     starts, lens, CANVAS_TEXT_MAX_LINES);
-                int line_h = render_text_px(ctx, fs) + 2;
                 for (int li = 0; li < nl; li++) {
                     char line[256];
                     int n = lens[li] < (int)sizeof line - 1 ? lens[li] : (int)sizeof line - 1;
                     memcpy(line, comp->props.text.text + starts[li], n);
                     line[n] = 0;
-                    render_draw_text_styled(ctx, line, sx, sy + li * line_h, text_color,
+                    render_draw_text_styled(ctx, line, sx, sy + (int)roundf((float)(li * CANVAS_TEXT_ROW * fs) * ctx->zoom), text_color,
                                             fs, comp->props.text.bold,
                                             comp->props.text.italic,
                                             comp->props.text.underline);
@@ -1683,36 +1734,11 @@ void render_component(RenderContext *ctx, Component *comp) {
         case COMP_DC_MOTOR:
             render_dc_motor(ctx, comp->x, comp->y, comp->rotation);
             break;
-        case COMP_VOLTMETER: {
+        case COMP_VOLTMETER:
             render_voltmeter(ctx, comp->x, comp->y, comp->rotation);
-            // Display reading above the symbol
-            int sx, sy;
-            render_world_to_screen(ctx, comp->x, comp->y, &sx, &sy);
-            char reading_str[32];
-            double v = comp->props.voltmeter.reading;
-            if (fabs(v) >= 1000.0)
-                snprintf(reading_str, sizeof(reading_str), "%.2fkV", v / 1000.0);
-            else if (fabs(v) >= 1.0)
-                render_volt_str(reading_str, sizeof(reading_str), v);
-            else if (fabs(v) >= 0.001)
-                snprintf(reading_str, sizeof(reading_str), "%.2fmV", v * 1000.0);
-            else
-                snprintf(reading_str, sizeof(reading_str), "%.2fuV", v * 1e6);
-            render_draw_text_small(ctx, reading_str, sx - 20, sy - 30, COLOR_ACCENT);
             break;
-        }
         case COMP_AMMETER: {
             render_ammeter(ctx, comp->x, comp->y, comp->rotation);
-            // Display reading above the symbol
-            int sx, sy;
-            render_world_to_screen(ctx, comp->x, comp->y, &sx, &sy);
-            char reading_str[32];
-            char value[24];
-            format_engineering(circuit_ammeter_display(comp), "A", value, sizeof value);
-            snprintf(reading_str, sizeof reading_str, "%s%s", comp->props.ammeter.average_period > 0 ? "avg " : "", value);
-            int px = render_text_px(ctx, 1);
-            render_draw_text_small(ctx, reading_str, sx - (int)strlen(reading_str)*px/2,
-                                   sy - (int)(22*ctx->zoom) - px - 3, COLOR_ACCENT);
             break;
         }
         case COMP_WATTMETER:
@@ -1764,24 +1790,18 @@ void render_component(RenderContext *ctx, Component *comp) {
         case COMP_LOGIC_OUTPUT:
             render_logic_output(ctx, comp->x, comp->y, comp->rotation, comp->props.logic_output.state);
             break;
-        case COMP_D_FLIPFLOP:  render_chip(ctx, comp, "D FF"); break;
-        case COMP_VCO: {
+        case COMP_D_FLIPFLOP:  render_chip(ctx, comp); break;
+        case COMP_VCO:
             render_vco(ctx, comp->x, comp->y, comp->rotation);
-            int sx, sy; render_world_to_screen(ctx, comp->x, comp->y, &sx, &sy);
-            render_draw_text_small(ctx, "VCO", sx - 10, sy - 4, COLOR_TEXT);
             break;
-        }
-        case COMP_OPTOCOUPLER: {
+        case COMP_OPTOCOUPLER:
             render_optocoupler(ctx, comp->x, comp->y, comp->rotation);
-            int sx, sy; render_world_to_screen(ctx, comp->x, comp->y, &sx, &sy);
-            render_draw_text_small(ctx, "OC", sx - 8, sy - 4, COLOR_TEXT);
             break;
-        }
         case COMP_TEST_POINT:
             render_test_point(ctx, comp->x, comp->y, comp->rotation);
             break;
-        case COMP_7SEG_DISPLAY:
-            render_7seg_display(ctx, comp->x, comp->y, comp->rotation, comp);
+        case COMP_7SEG_DISPLAY: case COMP_14SEG_DISPLAY: case COMP_HEX_DISPLAY: case COMP_BCD_DISPLAY:
+            render_segments(ctx, comp);
             break;
         case COMP_LED_ARRAY:
             render_led_array(ctx, comp->x, comp->y, comp->rotation,
@@ -1846,21 +1866,15 @@ void render_component(RenderContext *ctx, Component *comp) {
                 }
             }
 
-            int sx, sy;
-            render_world_to_screen(ctx, comp->x, comp->y, &sx, &sy);
             if (ctx->zoom >= 0.3f) {
-                const char *title = comp->props.mcu.compiled ? "CODE" : "NO CODE";
-                render_draw_text_small(ctx, title, sx - text_wide(ctx, title) / 2, sy - 8, COLOR_TEXT);
+                /* between two rows of names, which reach further in than half the body */
+                symbol_text(ctx, comp->x, comp->y, 0, 0, -20, 0, 0, comp->props.mcu.compiled ? "CODE" : "NO CODE", COLOR_TEXT);
                 for (int k = 0; k < MCU_PINS && ci && k < ci->num_terminals; k++) {
                     const char *nm = ci->terminals[k].name;
+                    float dx = ci->terminals[k].dx, dy = ci->terminals[k].dy;
                     if (!nm || !nm[0]) continue;
-                    int tx, ty;
-                    render_world_to_screen(ctx, comp->x + ci->terminals[k].dx,
-                                           comp->y + ci->terminals[k].dy, &tx, &ty);
-                    if (ci->terminals[k].dx < 0)      tx += 6;
-                    else if (ci->terminals[k].dx > 0) tx -= text_wide(ctx, nm) + 6;
-                    else                              tx -= text_wide(ctx, nm) / 2;
-                    render_draw_text_small(ctx, nm, tx, ty - 4, COLOR_ACCENT);
+                    if (dx == 0) symbol_text(ctx, comp->x, comp->y, 0, 0, hh, 0, -1, nm, COLOR_ACCENT);
+                    else symbol_text(ctx, comp->x, comp->y, 0, dx < 0 ? dx + 16 : dx - 16, dy, dx < 0 ? 1 : -1, 0, nm, COLOR_ACCENT);
                 }
             }
             break;
@@ -1883,43 +1897,40 @@ void render_component(RenderContext *ctx, Component *comp) {
             break;
 
         // Digital ICs
-        case COMP_JK_FLIPFLOP: render_chip(ctx, comp, "JK FF"); break;
-        case COMP_T_FLIPFLOP:  render_chip(ctx, comp, "T FF"); break;
-        case COMP_SR_LATCH:    render_chip(ctx, comp, "SR LATCH"); break;
+        case COMP_JK_FLIPFLOP: render_chip(ctx, comp); break;
+        case COMP_T_FLIPFLOP:  render_chip(ctx, comp); break;
+        case COMP_SR_LATCH:    render_chip(ctx, comp); break;
         case COMP_COUNTER:
             render_counter(ctx, comp->x, comp->y, comp->rotation, comp);
             break;
         case COMP_SHIFT8:
             render_shift8(ctx, comp);
             break;
-        case COMP_SHIFT_REG:   render_chip(ctx, comp, "SHIFT 2"); break;
-        case COMP_MUX_2TO1:    render_chip(ctx, comp, "MUX"); break;
-        case COMP_DEMUX_1TO2:  render_chip(ctx, comp, "DEMUX"); break;
-        case COMP_DECODER:     render_chip(ctx, comp, "DECODER"); break;
-        case COMP_HALF_ADDER:  render_chip(ctx, comp, "HALF ADD"); break;
-        case COMP_FULL_ADDER:  render_chip(ctx, comp, "FULL ADD"); break;
-        case COMP_DAC:         render_chip(ctx, comp, "DAC"); break;
-        case COMP_ADC:         render_chip(ctx, comp, "ADC"); break;
-        case COMP_PLL:         render_chip(ctx, comp, "PLL"); break;
-        case COMP_MONOSTABLE:  render_chip(ctx, comp, "ONE-SHOT"); break;
+        case COMP_SHIFT_REG:   render_chip(ctx, comp); break;
+        case COMP_MUX_2TO1:    render_chip(ctx, comp); break;
+        case COMP_DEMUX_1TO2:  render_chip(ctx, comp); break;
+        case COMP_DECODER:     render_chip(ctx, comp); break;
+        case COMP_HALF_ADDER:  render_chip(ctx, comp); break;
+        case COMP_FULL_ADDER:  render_chip(ctx, comp); break;
+        case COMP_DAC:         render_chip(ctx, comp); break;
+        case COMP_ADC:         render_chip(ctx, comp); break;
+        case COMP_PLL:         render_chip(ctx, comp); break;
+        case COMP_MONOSTABLE:  render_chip(ctx, comp); break;
 
         // Voltage regulators - use TO-220 style box with labels
         case COMP_LM317: {
             render_regulator_box(ctx, comp->x, comp->y, comp->rotation);
-            render_package_label(ctx, comp->x, comp->y, "LM317");
-            render_package_pins(ctx, comp->x, comp->y, "IN", "OUT", "ADJ");
+            render_package_pins(ctx, comp, "IN", "OUT", "ADJ");
             break;
         }
         case COMP_7805: {
             render_regulator_box(ctx, comp->x, comp->y, comp->rotation);
-            render_package_label(ctx, comp->x, comp->y, "7805");
-            render_package_pins(ctx, comp->x, comp->y, "IN", "OUT", "GND");
+            render_package_pins(ctx, comp, "IN", "OUT", "GND");
             break;
         }
         case COMP_TL431: {
             render_regulator_box(ctx, comp->x, comp->y, comp->rotation);
-            render_package_label(ctx, comp->x, comp->y, "TL431");
-            render_package_pins(ctx, comp->x, comp->y, "K", "A", "REF");
+            render_package_pins(ctx, comp, "K", "A", "REF");
             break;
         }
 
@@ -1939,9 +1950,6 @@ void render_component(RenderContext *ctx, Component *comp) {
         case COMP_EXPR_CURRENT: {
             if (comp->type == COMP_EXPR_CURRENT) render_current_source(ctx, comp->x, comp->y, comp->rotation);
             else render_voltage_source(ctx, comp->x, comp->y, comp->rotation, false);
-            int sx, sy; render_world_to_screen(ctx, comp->x, comp->y, &sx, &sy);
-            const char *tag = (comp->type == COMP_PWL_SOURCE) ? "PWL" : "f(t)";
-            render_draw_text_small(ctx, tag, sx - text_wide(ctx, tag) / 2, sy - 34, COLOR_TEXT);
             break;
         }
 
@@ -1981,12 +1989,19 @@ void render_component(RenderContext *ctx, Component *comp) {
                 render_draw_line_rotated(ctx, comp->x, comp->y, 18, (float)dy, 18, (float)dy + 4, comp->rotation);
             }
             {
-                int sx, sy; render_world_to_screen(ctx, comp->x, comp->y, &sx, &sy);
-                render_draw_text_small(ctx, "?", sx - 4, sy - 4, COLOR_TEXT);
+                symbol_text(ctx, comp->x, comp->y, 0, 0, 0, 0, 0, "?", COLOR_TEXT);
             }
             break;
     }
     render_pin_labels(ctx, comp);      // for the parts label.c says show them
+    char title[64];
+    float box[4];
+    if (component_title(comp, title, sizeof title, box)) {
+        bool meter = comp->type == COMP_VOLTMETER || comp->type == COMP_AMMETER;
+        bool block = comp->type == COMP_SUBCIRCUIT || comp->type == COMP_VA || comp->type == COMP_LOGIC_CELL;
+        symbol_text(ctx, (box[0] + box[2]) / 2, (box[1] + box[3]) / 2, 0, 0, 0, 0, 0, title,
+                    meter ? COLOR_ACCENT : block ? (Color){200, 200, 220, 255} : COLOR_TEXT);
+    }
 
     // Draw terminals
     render_set_color(ctx, COLOR_ACCENT);
@@ -2091,7 +2106,7 @@ void render_wire(RenderContext *ctx, Wire *wire, Circuit *circuit) {
                        start->x, start->y, end->x, end->y, false);
 }
 
-void render_node(RenderContext *ctx, Node *node, bool show_voltage, int side) {
+void render_node(RenderContext *ctx, Node *node, bool show_voltage, int side, int ends) {
     if (!node) return;
 
     if (node->is_ground) {
@@ -2100,7 +2115,11 @@ void render_node(RenderContext *ctx, Node *node, bool show_voltage, int side) {
         render_set_color(ctx, COLOR_ACCENT);
     }
 
-    render_fill_circle(ctx, node->x, node->y, 4);
+    /* A dot says that things join here, or that a loose end is waiting. Where a wire only turns or
+       meets one pin there is nothing to say, so it is no more than a mark, and on paper not even that. */
+    bool paper = ctx->svg || (g_draw_style == STYLE_SCHEMATIC && g_style_in_canvas);
+    if (ends != 2) render_fill_circle(ctx, node->x, node->y, 3.5f);
+    else if (!paper) render_fill_circle(ctx, node->x, node->y, 1.75f);
 
     /* A named net says so on the drawing, because in a circuit that came from a table the names
        ARE the wires and a wire you cannot see is indistinguishable from one that is not there.
@@ -2143,16 +2162,14 @@ void render_node(RenderContext *ctx, Node *node, bool show_voltage, int side) {
     }
 }
 
-void render_probe(RenderContext *ctx, Circuit *circuit, Probe *probe, int index) {
-    if (!probe) return;
+void render_probe(RenderContext *ctx, Probe *probe, int index, const ProbePlace *at) {
+    if (!probe || !at) return;
 
     // Probe dimensions (in world coordinates)
     float tip_x = probe->x;
     float tip_y = probe->y;
 
-    // Probe extends diagonally up-left from tip
-    float handle_dx = -25;  // Handle offset X
-    float handle_dy = -35;  // Handle offset Y
+    float handle_dx = at->body_x, handle_dy = at->body_y;
 
     // Draw selection highlight if selected
     if (!ctx->svg && probe->selected) {
@@ -2213,9 +2230,10 @@ void render_probe(RenderContext *ctx, Circuit *circuit, Probe *probe, int index)
 
         // Cable: a short tail leaving the cap and bending away
         render_set_color(ctx, (Color){0x56, 0x56, 0x70, 0xff});
-        render_draw_line(ctx, b1x, b1y, b1x + ux * 7 - px * 7, b1y + uy * 7 - py * 7);
-        render_draw_line(ctx, b1x + ux * 7 - px * 7, b1y + uy * 7 - py * 7,
-                              b1x + ux * 8 - px * 18, b1y + uy * 8 - py * 18);
+        float bend[2], end[2];
+        probe_cable(at, bend, end);
+        render_draw_line(ctx, b1x, b1y, tip_x + bend[0], tip_y + bend[1]);
+        render_draw_line(ctx, tip_x + bend[0], tip_y + bend[1], tip_x + end[0], tip_y + end[1]);
 
         /* Barrel: a grip rather than a hairline. Three strokes 0.75 apart came to about three
            units across, which at the usual zoom is the same weight as a wire - so the probe read
@@ -2275,13 +2293,9 @@ void render_probe(RenderContext *ctx, Circuit *circuit, Probe *probe, int index)
        straight through a component's value label or a template's annotation. label.c decides, so
        the audit that measures this asks the same question rather than keeping its own answer. */
     int sx, sy;
-    float nx[MAX_PROBES], ny[MAX_PROBES], vx[MAX_PROBES], vy[MAX_PROBES];
-    int placed = circuit && index >= 0 && index < circuit->num_probes && index < MAX_PROBES;
-    if (placed) probe_text_positions(circuit, nx, ny, vx, vy);
 
     // Draw channel label near handle
-    if (placed) render_world_to_screen(ctx, nx[index], ny[index], &sx, &sy);
-    else        render_world_to_screen(ctx, tip_x + handle_dx - 10 - 8, tip_y + handle_dy + 5, &sx, &sy);
+    render_world_to_screen(ctx, at->name_x, at->name_y, &sx, &sy);
     if (probe->label[0]) {
         render_draw_text(ctx, probe->label, sx, sy, probe->color);
     } else {
@@ -2297,9 +2311,7 @@ void render_probe(RenderContext *ctx, Circuit *circuit, Probe *probe, int index)
        measures this asks the same question rather than keeping its own copy of the answer. */
     char volt_str[16];
     render_volt_str(volt_str, sizeof(volt_str), probe->voltage);
-    float rx = tip_x + 10, ry = tip_y + 10;
-    if (placed) { rx = vx[index]; ry = vy[index]; }
-    render_world_to_screen(ctx, rx, ry, &sx, &sy);
+    render_world_to_screen(ctx, at->volt_x, at->volt_y, &sx, &sy);
     render_draw_text(ctx, volt_str, sx, sy, probe->color);
 }
 
@@ -2386,7 +2398,19 @@ void render_circuit(RenderContext *ctx, Circuit *circuit) {
     // Draw nodes
     /* Which side of a block a node is on. 2, above, is where the tags of all other nodes go. */
     static unsigned char side[MAX_NODES];
+    static int ends[MAX_NODES];         /* how many pins and wire ends meet at it */
     memset(side, 2, sizeof side);
+    memset(ends, 0, sizeof ends);
+    for (int i = 0; i < circuit->num_wires; i++) {
+        int a = circuit->wires[i].start_node_id, b = circuit->wires[i].end_node_id;
+        if (a > 0 && a < MAX_NODES) ends[a]++;
+        if (b > 0 && b < MAX_NODES) ends[b]++;
+    }
+    for (int i = 0; i < circuit->num_components; i++)
+        for (int t = 0; t < circuit->components[i]->num_terminals; t++) {
+            int id = circuit->components[i]->node_ids[t];
+            if (id > 0 && id < MAX_NODES) ends[id]++;
+        }
     for (int i = 0; i < circuit->num_components; i++) {
         const Component *block = circuit->components[i];
         const SubCircuitDef *def = block->type == COMP_SUBCIRCUIT ? subcircuit_find_def(block->props.subcircuit.def_id) : NULL;
@@ -2407,13 +2431,15 @@ void render_circuit(RenderContext *ctx, Circuit *circuit) {
     }
     for (int i = 0; i < circuit->num_nodes; i++) {
         int id = circuit->nodes[i].id;
-        render_node(ctx, &circuit->nodes[i], ctx->show_voltages, id > 0 && id < MAX_NODES ? side[id] : 2);
+        render_node(ctx, &circuit->nodes[i], ctx->show_voltages, id > 0 && id < MAX_NODES ? side[id] : 2, id > 0 && id < MAX_NODES ? ends[id] : 0);
     }
 
     // Draw components
     for (int i = 0; i < circuit->num_components; i++) {
         render_component(ctx, circuit->components[i]);
+        render_part_name(ctx, circuit, circuit->components[i]);
         if (ctx->show_values) render_component_value(ctx, circuit, circuit->components[i]);
+        render_sweep_readout(ctx, circuit, circuit->components[i]);
     }
 
     // Draw current flow animation through components (after components so particles appear on top)
@@ -2434,8 +2460,10 @@ void render_circuit(RenderContext *ctx, Circuit *circuit) {
     }
 
     // Draw probes
+    ProbePlace at[MAX_PROBES];
+    circuit_probe_places(circuit, at);
     for (int i = 0; i < circuit->num_probes; i++) {
-        render_probe(ctx, circuit, &circuit->probes[i], i);
+        render_probe(ctx, &circuit->probes[i], i, &at[i]);
     }
 }
 
@@ -2682,7 +2710,7 @@ void render_capacitor_elec(RenderContext *ctx, float x, float y, int rotation) {
     render_draw_line_rotated(ctx, x, y, -22, -11, -22, -5, rotation); // vertical
 }
 
-void render_bjt(RenderContext *ctx, float x, float y, int rotation, bool is_pnp, const char *label) {
+void render_bjt(RenderContext *ctx, float x, float y, int rotation, bool is_pnp) {
     // Terminals: B at (-20, 0), C at (20, -20), E at (20, 20)
     render_draw_circle(ctx, x, y, 18);
     render_draw_line_rotated(ctx, x, y, -20, 0, -5, 0, rotation);
@@ -2704,33 +2732,22 @@ void render_bjt(RenderContext *ctx, float x, float y, int rotation, bool is_pnp,
         render_draw_line_rotated(ctx, x, y, 8, 12, 5, 8, rotation);
         render_draw_line_rotated(ctx, x, y, 8, 12, 11, 9, rotation);
     }
-
-    // Draw type label
-    if (label) {
-        int sx, sy;
-        render_world_to_screen(ctx, x, y - 28, &sx, &sy);
-        Color label_color = {0x00, 0xff, 0xff, 0xff};  // Cyan
-        render_draw_text(ctx, label, sx - 10, sy, label_color);
-    }
 }
 
-static void mosfet_body(RenderContext *ctx, float x, float y, int rotation, bool is_pmos, const char *label);
+static void mosfet_body(RenderContext *ctx, float x, float y, int rotation, bool is_pmos);
 
-void render_mosfet(RenderContext *ctx, float x, float y, int rotation, bool is_pmos, bool source_on_top, const char *label) {
-    mosfet_body(ctx, x, y, rotation, is_pmos, label);
+void render_mosfet(RenderContext *ctx, float x, float y, int rotation, bool is_pmos, bool source_on_top) {
+    mosfet_body(ctx, x, y, rotation, is_pmos);
     render_draw_line_rotated(ctx, x, y, 12, 0, 12, source_on_top ? -8 : 8, rotation);
 }
 
 /* The body has a pin of its own. */
-void render_mosfet4(RenderContext *ctx, float x, float y, int rotation, bool is_pmos, const char *label) {
-    mosfet_body(ctx, x, y, rotation, is_pmos, NULL);
+void render_mosfet4(RenderContext *ctx, float x, float y, int rotation, bool is_pmos) {
+    mosfet_body(ctx, x, y, rotation, is_pmos);
     render_draw_line_rotated(ctx, x, y, 12, 0, 20, 0, rotation);
-    int sx, sy;
-    render_world_to_screen(ctx, x - 12, y - 24, &sx, &sy);
-    render_draw_text_small(ctx, label, sx - text_wide(ctx, label), sy, (Color){0x00, 0xff, 0xff, 0xff});
 }
 
-static void mosfet_body(RenderContext *ctx, float x, float y, int rotation, bool is_pmos, const char *label) {
+static void mosfet_body(RenderContext *ctx, float x, float y, int rotation, bool is_pmos) {
     // The leads are symmetric. Only the body tie changes with source orientation.
     render_draw_line_rotated(ctx, x, y, -20, 0, -8, 0, rotation);
     render_draw_line_rotated(ctx, x, y, -8, -10, -8, 10, rotation);
@@ -2756,14 +2773,6 @@ static void mosfet_body(RenderContext *ctx, float x, float y, int rotation, bool
         // NMOS: Arrow pointing inward (toward channel) - on the body line
         render_draw_line_rotated(ctx, x, y, 6, 0, 9, -3, rotation);
         render_draw_line_rotated(ctx, x, y, 6, 0, 9, 3, rotation);
-    }
-
-    // Draw type label
-    if (label) {
-        int sx, sy;
-        render_world_to_screen(ctx, x, y - 28, &sx, &sy);
-        Color label_color = {0x00, 0xff, 0xff, 0xff};  // Cyan
-        render_draw_text(ctx, label, sx - 15, sy, label_color);
     }
 }
 
@@ -2795,11 +2804,10 @@ void render_opamp(RenderContext *ctx, float x, float y, int rotation, bool ideal
     int sx, sy;
     render_world_to_screen(ctx, x + dx, y + dy, &sx, &sy);
     const char *name = ideal ? "IDEAL" : "REAL";
-    sx -= (int)strlen(name) * px / 2;
+    sx -= text_half(ctx, name, 6);
     sy -= px / 2;
     Color ink = {0xb4, 0xc5, 0xdd, 0xff};
-    if (ctx->svg) svg_text(ctx, name, sx, sy, px, ink, false, false, false);
-    else render_text_at(ctx->renderer, name, sx, sy, px, ink);
+    canvas_text(ctx, name, sx, sy, 6, ink);
 }
 
 void render_opamp_flipped(RenderContext *ctx, float x, float y, int rotation) {
@@ -2908,10 +2916,7 @@ void render_pin(RenderContext *ctx, float x, float y, int rotation, int pin_numb
         snprintf(label, sizeof(label), "P%d", pin_number);
     }
 
-    // Convert to screen coords for text
-    int sx, sy;
-    render_world_to_screen(ctx, x, y - 20, &sx, &sy);
-    render_draw_text_small(ctx, label, sx - 10, sy, (Color){0, 255, 255, 255});  // Cyan label
+    symbol_text(ctx, x, y, rotation, 0, -12, 0, -1, label, (Color){0, 255, 255, 255});  // Cyan label
 }
 
 void render_spst_switch(RenderContext *ctx, float x, float y, int rotation, bool closed) {
@@ -3096,6 +3101,7 @@ void render_ghost_component(RenderContext *ctx, Component *comp) {
     SDL_SetRenderDrawBlendMode(ctx->renderer, SDL_BLENDMODE_BLEND);
     render_set_color(ctx, (Color){0xff, 0xff, 0xff, 0x80});
     render_component(ctx, comp);
+    render_part_name(ctx, NULL, comp);
     SDL_SetRenderDrawBlendMode(ctx->renderer, SDL_BLENDMODE_NONE);
 }
 
@@ -3208,7 +3214,7 @@ void render_short_circuit_highlights(RenderContext *ctx, Circuit *circuit,
 
         // === "SHORT!" TEXT ===
         // Draw "SHORT!" text above the component
-        render_draw_text(ctx, "SHORT!", sx - 25, sy - half_size - 30, (Color){0xff, 0x40, 0x40, 0xff});
+        render_draw_text(ctx, "SHORT!", sx - text_wide(ctx, "SHORT!") / 2, sy - half_size - 12 - render_text_px(ctx, 1), (Color){0xff, 0x40, 0x40, 0xff});
     }
 
     SDL_SetRenderDrawBlendMode(ctx->renderer, SDL_BLENDMODE_NONE);
@@ -3280,7 +3286,7 @@ void render_open_circuit_highlights(RenderContext *ctx, Circuit *circuit,
 
         // === "OPEN!" TEXT ===
         // Draw "OPEN!" text above the component
-        render_draw_text(ctx, "OPEN!", sx - 22, sy - half_size - 30, (Color){0xff, 0xcc, 0x00, 0xff});
+        render_draw_text(ctx, "OPEN!", sx - text_wide(ctx, "OPEN!") / 2, sy - half_size - 12 - render_text_px(ctx, 1), (Color){0xff, 0xcc, 0x00, 0xff});
     }
 
     SDL_SetRenderDrawBlendMode(ctx->renderer, SDL_BLENDMODE_NONE);
@@ -3771,12 +3777,11 @@ void render_ujt(RenderContext *ctx, float x, float y, int rotation) {
     // Connections to B1 and B2
     render_draw_line_rotated(ctx, x, y, 0, -15, 20, -20, rotation);
     render_draw_line_rotated(ctx, x, y, 0, 15, 20, 20, rotation);
-    // Emitter with arrow
-    render_draw_line_rotated(ctx, x, y, -20, 0, -5, 0, rotation);
-    render_draw_line_rotated(ctx, x, y, -5, 0, 0, 5, rotation);
-    // Arrow on emitter
-    render_draw_line_rotated(ctx, x, y, -3, 3, 0, 5, rotation);
-    render_draw_line_rotated(ctx, x, y, -5, 0, -3, 3, rotation);
+    // The emitter meets the bar at a slant, with its arrow pointing in (an N-type bar)
+    render_draw_line_rotated(ctx, x, y, -20, 0, -13, 0, rotation);
+    render_draw_line_rotated(ctx, x, y, -13, 0, 0, 8, rotation);
+    render_draw_line_rotated(ctx, x, y, 0, 8, -3, 2.5f, rotation);
+    render_draw_line_rotated(ctx, x, y, 0, 8, -6, 7.8f, rotation);
 }
 
 // N-channel JFET
@@ -3795,11 +3800,6 @@ void render_njfet(RenderContext *ctx, float x, float y, int rotation) {
     // Arrow pointing toward channel
     render_draw_line_rotated(ctx, x, y, -8, -3, -5, 0, rotation);
     render_draw_line_rotated(ctx, x, y, -8, 3, -5, 0, rotation);
-    // Type label
-    int sx, sy;
-    render_world_to_screen(ctx, x, y - 28, &sx, &sy);
-    Color label_color = {0x00, 0xff, 0xff, 0xff};
-    render_draw_text(ctx, "NJFET", sx - 15, sy, label_color);
 }
 
 // P-channel JFET
@@ -3817,11 +3817,6 @@ void render_pjfet(RenderContext *ctx, float x, float y, int rotation) {
     // Arrow pointing away from channel
     render_draw_line_rotated(ctx, x, y, -12, -3, -8, 0, rotation);
     render_draw_line_rotated(ctx, x, y, -12, 3, -8, 0, rotation);
-    // Type label
-    int sx, sy;
-    render_world_to_screen(ctx, x, y - 28, &sx, &sy);
-    Color label_color = {0x00, 0xff, 0xff, 0xff};
-    render_draw_text(ctx, "PJFET", sx - 15, sy, label_color);
 }
 
 // Darlington transistor (NPN)
@@ -3847,11 +3842,6 @@ void render_darlington_npn(RenderContext *ctx, float x, float y, int rotation) {
     // Arrow on final emitter
     render_draw_line_rotated(ctx, x, y, 10, 14, 8, 11, rotation);
     render_draw_line_rotated(ctx, x, y, 10, 14, 13, 12, rotation);
-    // Type label
-    int sx, sy;
-    render_world_to_screen(ctx, x, y - 32, &sx, &sy);
-    Color label_color = {0x00, 0xff, 0xff, 0xff};
-    render_draw_text(ctx, "NPN-D", sx - 15, sy, label_color);
 }
 
 // Darlington transistor (PNP)
@@ -3877,45 +3867,10 @@ void render_darlington_pnp(RenderContext *ctx, float x, float y, int rotation) {
     // Arrow on emitter pointing inward (PNP)
     render_draw_line_rotated(ctx, x, y, 7, 10, 9, 7, rotation);
     render_draw_line_rotated(ctx, x, y, 7, 10, 4, 8, rotation);
-    // Type label
-    int sx, sy;
-    render_world_to_screen(ctx, x, y - 32, &sx, &sy);
-    Color label_color = {0x00, 0xff, 0xff, 0xff};
-    render_draw_text(ctx, "PNP-D", sx - 15, sy, label_color);
 }
 
-// Real op-amp (with finite gain and rail voltages)
 void render_opamp_real(RenderContext *ctx, float x, float y, int rotation) {
-    // Same triangle as ideal op-amp
-    render_draw_line_rotated(ctx, x, y, -25, -30, -25, 30, rotation);
-    render_draw_line_rotated(ctx, x, y, -25, -30, 30, 0, rotation);
-    render_draw_line_rotated(ctx, x, y, -25, 30, 30, 0, rotation);
-    // Inputs
-    render_draw_line_rotated(ctx, x, y, -40, -20, -25, -20, rotation);
-    render_draw_line_rotated(ctx, x, y, -40, 20, -25, 20, rotation);
-    // Output
-    render_draw_line_rotated(ctx, x, y, 30, 0, 40, 0, rotation);
-    // - and + symbols
-    render_draw_line_rotated(ctx, x, y, -20, -20, -12, -20, rotation);
-    render_draw_line_rotated(ctx, x, y, -20, 20, -12, 20, rotation);
-    render_draw_line_rotated(ctx, x, y, -16, 16, -16, 24, rotation);
-
-    // Add "(REAL)" label
-    int sx, sy;
-    render_world_to_screen(ctx, x, y - 68, &sx, &sy);       // above V+
-    Color label_color = {0x80, 0x80, 0x80, 0xff};  // Gray
-    render_draw_text(ctx, "(REAL)", sx - 18, sy, label_color);
-
-    // Add V+ rail indicator at top
-    int vplus_x, vplus_y;
-    render_world_to_screen(ctx, x, y - 50, &vplus_x, &vplus_y);
-    Color rail_color = {0xff, 0x80, 0x00, 0xff};  // Orange
-    render_draw_text(ctx, "V+", vplus_x - 8, vplus_y, rail_color);
-
-    // Add V- rail indicator at bottom
-    int vminus_x, vminus_y;
-    render_world_to_screen(ctx, x, y + 50, &vminus_x, &vminus_y);
-    render_draw_text(ctx, "V-", vminus_x - 8, vminus_y, rail_color);
+    render_opamp(ctx, x, y, rotation, false);
 }
 
 // OTA (Operational Transconductance Amplifier)
@@ -3983,8 +3938,7 @@ static void render_pin_labels(RenderContext *ctx, Component *comp) {
     for (int k = 0; k < comp->num_terminals; k++) {
         const char *nm = NULL;
         float bx0, by0, bx1, by1;
-        /* The box comes from label.c so the audit measures exactly what is drawn here. It is in
-           world units at zoom 1; the text itself is a fixed size, so only its corner is mapped. */
+        /* The box comes from label.c so the audit measures exactly what is drawn here. */
         if (!label_pin_name_box(comp, k, &nm, &bx0, &by0, &bx1, &by1)) continue;
         int lx, ly;
         render_world_to_screen(ctx, bx0, by0, &lx, &ly);
@@ -4672,9 +4626,7 @@ void render_555_timer(RenderContext *ctx, float x, float y, int rotation) {
     render_draw_line_rotated(ctx, x, y, 30, 7, 40, 7, rotation);        // Pin 6 THR
     render_draw_line_rotated(ctx, x, y, 30, 20, 40, 20, rotation);      // Pin 5 CV
     // "555" label inside
-    int sx, sy;
-    render_world_to_screen(ctx, x, y, &sx, &sy);
-    render_draw_text_small(ctx, "555", sx - 10, sy - 4, COLOR_TEXT);
+    symbol_text(ctx, x, y, rotation, 0, 0, 0, 0, "555", COLOR_TEXT);
 }
 
 // Voltage regulator (TO-220 style package - 3-pin)
@@ -4751,16 +4703,16 @@ static void render_shift8(RenderContext *ctx, const Component *comp) {
                      i < 2 ? -30 : i == 3 || i == 5 ? 30 : 0, r, &dx, &dy);
         int sx, sy;
         render_world_to_screen(ctx, x + dx, y + dy, &sx, &sy);
-        render_draw_text_small(ctx, names[i], sx - (int)strlen(names[i])*px/3, sy - px/2, COLOR_TEXT);
+        render_draw_text_small(ctx, names[i], sx - text_wide(ctx, names[i]) / 2, sy - px/2, COLOR_TEXT);
     }
     int sx, sy;
     render_world_to_screen(ctx, x, y, &sx, &sy);
-    render_draw_text_small(ctx, "8", sx-px/3, sy-px/2, COLOR_ACCENT);
+    render_draw_text_small(ctx, "8", sx - text_wide(ctx, "8") / 2, sy-px/2, COLOR_ACCENT);
 }
 
 /* A digital part: a box with a lead to every pin and its name inside. A clock gets a wedge instead of a
    name, and an inverted output a bubble. */
-static void render_chip(RenderContext *ctx, const Component *comp, const char *name) {
+static void render_chip(RenderContext *ctx, const Component *comp) {
     const float hw = 34, hh = 28;
     static const char *const SHORT[][2] = {{"Cin", "Ci"}, {"Cout", "Co"}, {"SEL", "S"}, {"LOCK", "LK"}};
     const ComponentTypeInfo *info = component_get_info(comp->type);
@@ -4788,17 +4740,15 @@ static void render_chip(RenderContext *ctx, const Component *comp, const char *n
         }
         if (ctx->zoom < 0.6f) continue;     /* no room for the names */
         /* Turned, the name still reads across, so it backs off its edge by its own width or height. */
-        float rx, ry, wide = (float)strlen(pin) * px / ctx->zoom, tall = px / ctx->zoom;
+        float rx, ry, wide = (float)text_wide(ctx, pin) / ctx->zoom, tall = px / ctx->zoom;
         rotate_point(side ? side * hw : dx, side ? dy : hh, turn, &rx, &ry);
         if (turn % 180 ? !side : side) rx += rx > 0 ? -wide / 2 - 3 : wide / 2 + 3;
         else ry += ry > 0 ? -tall / 2 - 3 : tall / 2 + 3;
+        if (turn % 180) rx = CLAMP(rx, wide / 2 + 2 - (side ? hh : hw), (side ? hh : hw) - 2 - wide / 2);
         int sx, sy;
         render_world_to_screen(ctx, x + rx, y + ry, &sx, &sy);
-        render_draw_text_small(ctx, pin, sx - (int)strlen(pin) * px / 2, sy - px / 2, COLOR_ACCENT);
+        render_draw_text_small(ctx, pin, sx - text_wide(ctx, pin) / 2, sy - px / 2, COLOR_ACCENT);
     }
-    int sx, sy;
-    render_world_to_screen(ctx, x, y - (turn % 180 ? hw : hh), &sx, &sy);
-    render_draw_text_small(ctx, name, sx - (int)strlen(name) * px / 2, sy - px - 4, COLOR_TEXT);
 }
 
 // VCO (Voltage-Controlled Oscillator)
@@ -4864,86 +4814,84 @@ void render_test_point(RenderContext *ctx, float x, float y, int rotation) {
 
 // 7-segment display
 // Component size: 80x100, terminals: a,b,c,d,COM on left (-40), e,f,g,DP on right (40)
-void render_7seg_display(RenderContext *ctx, float x, float y, int rotation,
-                         const Component *display) {
-    const double *currents = display->props.seven_seg.currents;
-    double max_current = display->props.seven_seg.max_current;
+/* A digit 30 wide and 60 high about (dx, dy) of the part. glow[k] is how bright stroke k is, from 0 to 1, and glow[count]
+   the point's. An unlit stroke is a thin dim line and a lit one a thick bright bar, so a digit reads as what is lit. */
+typedef float Stroke[4];
+static const Stroke STROKES_7[] = {
+    { -15, -30, 15, -30 }, { 15, -30, 15, 0 }, { 15, 0, 15, 30 }, { -15, 30, 15, 30 },              // a b c d
+    { -15, 0, -15, 30 }, { -15, -30, -15, 0 }, { -15, 0, 15, 0 },                                   // e f g
+};
+static const Stroke STROKES_14[] = {
+    { -15, -30, 15, -30 }, { 15, -30, 15, 0 }, { 15, 0, 15, 30 }, { -15, 30, 15, 30 },              // a b c d
+    { -15, 0, -15, 30 }, { -15, -30, -15, 0 },                                                      // e f
+    { -11, -25, -2, -4 }, { 0, -29, 0, -1 }, { 11, -25, 2, -4 }, { 0, 0, 15, 0 },                   // g h j k
+    { 2, 4, 11, 25 }, { 0, 1, 0, 29 }, { -2, 4, -11, 25 }, { -15, 0, 0, 0 },                        // l m n p
+};
+static void render_digit(RenderContext *ctx, const Component *part, float dx, float dy, const Stroke *strokes, int count,
+                         const float *glow) {
+    const float weight = g_render_line_weight;
+    for (int lit = 0; lit < 2; lit++)
+        for (int k = 0; k <= count; k++) {
+            if ((glow[k] > 0) != lit) continue;
+            float g = lit ? glow[k] : 0, ax, ay, bx, by;
+            SDL_SetRenderDrawColor(ctx->renderer, (Uint8)(0x30 + g * (0xff - 0x30)), (Uint8)(0x50 + g * (0x30 - 0x50)),
+                                   (Uint8)(0x58 + g * (0x30 - 0x58)), 0xff);
+            if (k == count) {
+                rotate_point(dx + 20, dy + 30, part->rotation, &ax, &ay);
+                if (lit) render_fill_circle(ctx, part->x + ax, part->y + ay, 4);
+                else render_draw_circle(ctx, part->x + ax, part->y + ay, 3);
+                continue;
+            }
+            const float *s = strokes[k];
+            float length = hypotf(s[2] - s[0], s[3] - s[1]), ux = (s[2] - s[0]) / length, uy = (s[3] - s[1]) / length;
+            float in = lit ? 4.0f : 1.5f;       /* apart where they meet, with half its width added at each end */
+            rotate_point(dx + s[0] + ux * in, dy + s[1] + uy * in, part->rotation, &ax, &ay);
+            rotate_point(dx + s[2] - ux * in, dy + s[3] - uy * in, part->rotation, &bx, &by);
+            if (lit) g_render_line_weight = fmaxf(weight, 5 * ctx->zoom);
+            render_draw_line(ctx, part->x + ax, part->y + ay, part->x + bx, part->y + by);
+            g_render_line_weight = weight;
+        }
+}
+
+static void render_segments(RenderContext *ctx, const Component *display) {
     const ComponentTypeInfo *info = component_symbol_info(display);
-    float edge = info->height / 2 - 5;
-    render_draw_line_rotated(ctx, x, y, -30, -edge, 30, -edge, rotation);
-    render_draw_line_rotated(ctx, x, y, 30, -edge, 30, edge, rotation);
-    render_draw_line_rotated(ctx, x, y, 30, edge, -30, edge, rotation);
-    render_draw_line_rotated(ctx, x, y, -30, edge, -30, -edge, rotation);
-    render_draw_circle(ctx, x, y - edge, 5);
+    const float x = display->x, y = display->y;
+    const int turn = display->rotation;
+    const bool wide = display->type == COMP_14SEG_DISPLAY;
+    const float w = wide ? 50.0f : 30.0f, h = wide ? 88.0f : info->height / 2 - 5;
+    const Color named = {0x00, 0xff, 0xff, 0xff};
+    render_draw_line_rotated(ctx, x, y, -w, -h, w, -h, turn);
+    render_draw_line_rotated(ctx, x, y, w, -h, w, h, turn);
+    render_draw_line_rotated(ctx, x, y, w, h, -w, h, turn);
+    render_draw_line_rotated(ctx, x, y, -w, h, -w, -h, turn);
+    float nx, ny;
+    rotate_point(0, -h, turn, &nx, &ny);
+    render_draw_circle(ctx, x + nx, y + ny, 5);
     for (int pin = 0; pin < info->num_terminals; pin++) {
         float dx = info->terminals[pin].dx, dy = info->terminals[pin].dy;
-        render_draw_line_rotated(ctx, x, y, dx < 0 ? -30 : 30, dy, dx, dy, rotation);
+        render_draw_line_rotated(ctx, x, y, dx < 0 ? -w : w, dy, dx, dy, turn);
+        if (display->type != COMP_7SEG_DISPLAY)
+            tall_pin_text(ctx, x, y, turn, w, h, dx < 0 ? -1 : 1, dy, info->terminals[pin].name, named);
     }
 
-    /* The digit. Each segment is drawn dim when it is off and as a thick bright bar when
-       current is flowing through it, so the display reads as a display and not as a fixed
-       "8" outline. Order matches the stamp: a,b,c,d,e,f,g,dp. */
-    static const float seg_pts[7][4] = {
-        { -15, -35,  15, -35 },   // a  top
-        {  15, -35,  15,  -5 },   // b  top right
-        {  15,  -5,  15,  25 },   // c  bottom right
-        { -15,  25,  15,  25 },   // d  bottom
-        { -15,  -5, -15,  25 },   // e  bottom left
-        { -15, -35, -15,  -5 },   // f  top left
-        { -15,  -5,  15,  -5 },   // g  middle
-    };
-    const Color off_color = {0x30, 0x50, 0x58, 0xff};   // unlit segment: barely there
-    const Color on_color  = {0xff, 0x30, 0x30, 0xff};   // lit: red, like a real LED digit
-
-    for (int s = 0; s < 7; s++) {
-        double i_seg = currents ? currents[s] : 0.0;
-        bool lit = i_seg > 0.0001;                       // 0.1 mA, same threshold as the LED bar
-        float x1 = seg_pts[s][0], y1 = seg_pts[s][1];
-        float x2 = seg_pts[s][2], y2 = seg_pts[s][3];
-
-        if (!lit) {
-            SDL_SetRenderDrawColor(ctx->renderer, off_color.r, off_color.g, off_color.b, 0xff);
-            render_draw_line_rotated(ctx, x, y, x1, y1, x2, y2, rotation);
-            continue;
-        }
-
-        float brightness = (float)(i_seg / (max_current > 0 ? max_current : 0.02));
-        if (brightness > 1.0f) brightness = 1.0f;
-        brightness = powf(brightness, 0.6f);
-        brightness = fminf(brightness * 1.3f, 1.0f);
-        SDL_SetRenderDrawColor(ctx->renderer,
-                               (Uint8)(on_color.r * brightness),
-                               (Uint8)(on_color.g * brightness),
-                               (Uint8)(on_color.b * brightness), 0xff);
-        /* Thicken across the segment's short axis so a lit bar is unmistakable. */
-        bool horiz = (y1 == y2);
-        for (int t = -2; t <= 2; t++) {
-            if (horiz) render_draw_line_rotated(ctx, x, y, x1, y1 + t, x2, y2 + t, rotation);
-            else       render_draw_line_rotated(ctx, x, y, x1 + t, y1, x2 + t, y2, rotation);
-        }
-    }
-
-    // Decimal point (segment DP)
-    double i_dp = currents ? currents[7] : 0.0;
-    if (i_dp > 0.0001) {
-        SDL_SetRenderDrawColor(ctx->renderer, on_color.r, on_color.g, on_color.b, 0xff);
-        render_fill_circle(ctx, x + 20, y + 25, 4);
+    float glow[15];
+    SegmentLeds s;
+    if (component_segments((Component *)display, &s)) {
+        for (int k = 0; k < s.leds; k++)        /* 20 mA is full brightness, and over 0.1 mA is lit */
+            glow[k] = s.amps[k] > 1e-4 ? fminf(1, 1.3f * powf((float)(s.amps[k] / .02), .6f)) : 0;
+        render_digit(ctx, display, 0, wide ? 0 : -5.0f, wide ? STROKES_14 : STROKES_7, s.leds - 1, glow);
     } else {
-        SDL_SetRenderDrawColor(ctx->renderer, off_color.r, off_color.g, off_color.b, 0xff);
-        render_draw_circle(ctx, x + 20, y + 25, 3);
+        for (int k = 0; k < 8; k++) glow[k] = display->props.digit_display.segments >> k & 1 ? 1.0f : 0.0f;
+        render_digit(ctx, display, 3, -8, STROKES_7, 7, glow);
     }
     SDL_SetRenderDrawColor(ctx->renderer, 0x00, 0xff, 0xff, 0xff);
 
-    /* Label below the package. It used to sit dead centre, on top of the digit. */
-    int sx, sy;
-    render_world_to_screen(ctx, x, y + edge + 11, &sx, &sy);
-    Color label_color = {0x00, 0xff, 0xff, 0xff};
-    render_draw_text_small(ctx, "7SEG", sx - 14, sy, label_color);
-    if (display->props.seven_seg.inline_inputs && rotation == 0) {
+    if (display->type == COMP_7SEG_DISPLAY && display->props.seven_seg.inline_inputs && turn == 0) {
+        int sx, sy;
         render_world_to_screen(ctx, x + 44, y - 36, &sx, &sy);
-        render_draw_text_small(ctx, "COM", sx, sy, label_color);
+        render_draw_text_small(ctx, "COM", sx, sy, named);
         render_world_to_screen(ctx, x + 44, y + 4, &sx, &sy);
-        render_draw_text_small(ctx, "DP", sx, sy, label_color);
+        render_draw_text_small(ctx, "DP", sx, sy, named);
     }
 }
 
@@ -5035,13 +4983,9 @@ void render_led_array(RenderContext *ctx, float x, float y, int rotation,
     }
 
     // Label
-    int sx, sy;
-    render_world_to_screen(ctx, x, y + 35, &sx, &sy);
-    Color label_color = {0x00, 0xff, 0xff, 0xff};
-    render_draw_text(ctx, "LED BAR", sx - 22, sy, label_color);
 }
 
-// BCD to 7-segment decoder (7447/74LS47 style)
+// BCD or hex to 7-segment decoder
 // Component size: 80x140, terminals: A,B,C,D inputs on left, a-g outputs on right
 /* Counter: same DIP outline as the decoder it usually feeds. CLK and RST on the left, the four
    count bits and the carry on the right, and the value it is holding printed in the middle so
@@ -5066,35 +5010,25 @@ void render_counter(RenderContext *ctx, float x, float y, int rotation, const Co
     /* Pin names hug their own edge and the middle is left clear for the count, so the two never
        fight for the same pixels. The modulus goes under the package, the way the part number
        does on the other ICs, instead of being crammed inside next to the value. */
-    int sx, sy;
     Color label_color = {0x00, 0xff, 0xff, 0xff};
-    render_world_to_screen(ctx, x - 28, y - 44, &sx, &sy);
-    render_draw_text_small(ctx, cascade ? "CY" : "CLK", sx, sy, label_color);
-    render_world_to_screen(ctx, x - 28, y + 36, &sx, &sy);
-    render_draw_text_small(ctx, "RST", sx, sy, label_color);
+    package_pin_text(ctx, x, y, rotation, -1, -40, cascade ? "CY" : "CLK", label_color);
+    package_pin_text(ctx, x, y, rotation, -1, 40, "RST", label_color);
     for (int row = 0; row < 4; row++) {
-        int bit = component_bcd_row(row, counter->props.counter.top_bit);
-        char label[] = { 'Q', (char)('0' + bit), 0 };
-        render_world_to_screen(ctx, x + 16, y - 63 + 40 * row, &sx, &sy);
-        render_draw_text_small(ctx, label, sx, sy, label_color);
+        char label[] = { 'Q', (char)('0' + component_bcd_row(row, counter->props.counter.top_bit)), 0 };
+        package_pin_text(ctx, x, y, rotation, 1, (float)(40 * row - 60), label, label_color);
     }
-    render_world_to_screen(ctx, x + 6, y + 66, &sx, &sy);
-    render_draw_text_small(ctx, cascade ? "CLK" : "CY", sx, sy, label_color);
+    symbol_text(ctx, x, y, rotation, cascade ? 20.0f : 15.0f, 65, 0, 1, cascade ? "CLK" : "CY", label_color);
 
     /* the value, in a little window in the middle of the package */
-    render_draw_line_rotated(ctx, x, y, -12, -12, 12, -12, rotation);
-    render_draw_line_rotated(ctx, x, y, 12, -12, 12, 12, rotation);
-    render_draw_line_rotated(ctx, x, y, 12, 12, -12, 12, rotation);
-    render_draw_line_rotated(ctx, x, y, -12, 12, -12, -12, rotation);
+    float w = modulus > 100 ? 17.0f : 12.0f;
+    render_draw_line(ctx, x - w, y - 12, x + w, y - 12);
+    render_draw_line(ctx, x + w, y - 12, x + w, y + 12);
+    render_draw_line(ctx, x + w, y + 12, x - w, y + 12);
+    render_draw_line(ctx, x - w, y + 12, x - w, y - 12);
 
     char buf[24];
     snprintf(buf, sizeof buf, "%d", count);
-    render_world_to_screen(ctx, x - 4, y - 8, &sx, &sy);
-    render_draw_text(ctx, buf, sx, sy, label_color);
-
-    snprintf(buf, sizeof buf, "CNT mod%d", modulus > 0 ? modulus : 10);
-    render_world_to_screen(ctx, x + 8, y + 92, &sx, &sy);
-    render_draw_text_small(ctx, buf, sx, sy, label_color);
+    symbol_text(ctx, x, y, 0, 0, 0, 0, 0, buf, label_color);
 }
 
 void render_bcd_decoder(RenderContext *ctx, float x, float y, int rotation, int top_bit) {
@@ -5123,37 +5057,15 @@ void render_bcd_decoder(RenderContext *ctx, float x, float y, int rotation, int 
     render_draw_line_rotated(ctx, x, y, 30, 40, 40, 40, rotation);      // f
     render_draw_line_rotated(ctx, x, y, 30, 60, 40, 60, rotation);      // g
 
-    // Draw input labels on left side
-    int sx, sy;
     Color label_color = {0x00, 0xff, 0xff, 0xff};
-
     for (int row = 0; row < 4; row++) {
-        int bit = component_bcd_row(row, top_bit);
-        char label[] = { (char)('A' + bit), 0 };
-        render_world_to_screen(ctx, x - 25, y - 60 + 40 * row, &sx, &sy);
-        render_draw_text_small(ctx, label, sx, sy - 3, label_color);
+        char label[] = { (char)('A' + component_bcd_row(row, top_bit)), 0 };
+        package_pin_text(ctx, x, y, rotation, -1, (float)(40 * row - 60), label, label_color);
     }
-
-    // Draw output labels on right side
-    render_world_to_screen(ctx, x + 18, y - 60, &sx, &sy);
-    render_draw_text_small(ctx, "a", sx, sy - 3, label_color);
-    render_world_to_screen(ctx, x + 18, y - 40, &sx, &sy);
-    render_draw_text_small(ctx, "b", sx, sy - 3, label_color);
-    render_world_to_screen(ctx, x + 18, y - 20, &sx, &sy);
-    render_draw_text_small(ctx, "c", sx, sy - 3, label_color);
-    render_world_to_screen(ctx, x + 18, y, &sx, &sy);
-    render_draw_text_small(ctx, "d", sx, sy - 3, label_color);
-    render_world_to_screen(ctx, x + 18, y + 20, &sx, &sy);
-    render_draw_text_small(ctx, "e", sx, sy - 3, label_color);
-    render_world_to_screen(ctx, x + 18, y + 40, &sx, &sy);
-    render_draw_text_small(ctx, "f", sx, sy - 3, label_color);
-    render_world_to_screen(ctx, x + 18, y + 60, &sx, &sy);
-    render_draw_text_small(ctx, "g", sx, sy - 3, label_color);
-
-    /* Part number under the package, not across the middle of it: the pin names are only 18 px
-       away on both sides and the three ran into each other. */
-    render_world_to_screen(ctx, x - 26, y + 78, &sx, &sy);
-    render_draw_text_small(ctx, "7447 BCD", sx, sy, label_color);
+    for (int row = 0; row < 7; row++) {
+        char label[] = { (char)('a' + row), 0 };
+        package_pin_text(ctx, x, y, rotation, 1, (float)(20 * row - 60), label, label_color);
+    }
 }
 
 // User-defined sub-circuit / IC block
@@ -5270,40 +5182,22 @@ void render_subcircuit(RenderContext *ctx, float x, float y, int rotation, int d
     } else {
         // Draw default 4-pin configuration when no definition
         render_set_color(ctx, pin_color);
-        int sx, sy;
 
         // Left pins with labels (inside body)
         render_draw_line(ctx, x - half_w - 10, y - 20, x - half_w + 5, y - 20);
-        render_world_to_screen(ctx, x - half_w + 10, y - 20, &sx, &sy);
-        render_draw_text_small(ctx, "1", sx, sy - 4, label_color);
+        symbol_text(ctx, x, y, 0, -half_w + 5, -20, 1, 0, "1", label_color);
 
         render_draw_line(ctx, x - half_w - 10, y + 20, x - half_w + 5, y + 20);
-        render_world_to_screen(ctx, x - half_w + 10, y + 20, &sx, &sy);
-        render_draw_text_small(ctx, "2", sx, sy - 4, label_color);
+        symbol_text(ctx, x, y, 0, -half_w + 5, 20, 1, 0, "2", label_color);
 
         // Right pins with labels (inside body)
         render_draw_line(ctx, x + half_w - 5, y - 20, x + half_w + 10, y - 20);
-        render_world_to_screen(ctx, x + half_w - 10, y - 20, &sx, &sy);
-        render_draw_text_small(ctx, "3", sx - 8, sy - 4, label_color);
+        symbol_text(ctx, x, y, 0, half_w - 5, -20, -1, 0, "3", label_color);
 
         render_draw_line(ctx, x + half_w - 5, y + 20, x + half_w + 10, y + 20);
-        render_world_to_screen(ctx, x + half_w - 10, y + 20, &sx, &sy);
-        render_draw_text_small(ctx, "4", sx - 8, sy - 4, label_color);
+        symbol_text(ctx, x, y, 0, half_w - 5, 20, -1, 0, "4", label_color);
     }
 
-    /* The block's name, centred BELOW the body rather than through the middle of it.
-       A left pin sits on the centre row whenever the pin count is odd, and the name was drawn at
-       the centre with a fixed -15 offset, so the two printed straight through each other: the 555
-       block read "TRIGNE555 DISCH" across its middle. Underneath is where a part's designator
-       goes anyway, and it leaves the whole interior to the pin names. */
-    int sx, sy;
-    const char *title = (def && def->name[0]) ? def->name
-                      : (name && name[0])     ? name
-                                              : "IC";
-    Color title_color = (def && def->name[0]) || (name && name[0])
-                      ? label_color : (Color){150, 150, 170, 255};
-    render_world_to_screen(ctx, x, y + half_h - 5, &sx, &sy);
-    render_draw_text_small(ctx, title, sx - text_wide(ctx, title) / 2, sy + 6, title_color);
 }
 
 // Convert temperature to heatmap color (blue -> cyan -> green -> yellow -> red)
@@ -5411,7 +5305,7 @@ void render_heatmap_overlay(RenderContext *ctx, Component *comp) {
     char temp_str[16];
     snprintf(temp_str, sizeof(temp_str), "%.0f°C", temp);
     Color text_color = {255, 255, 255, 255};
-    render_draw_text_small(ctx, temp_str, sx - 15, sy, text_color);
+    render_draw_text_small(ctx, temp_str, sx - text_wide(ctx, temp_str) / 2, sy, text_color);
 }
 
 /* Tooltip text belongs to the screen. Anchor the box inside the visible canvas,

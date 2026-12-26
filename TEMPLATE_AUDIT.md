@@ -1,14 +1,14 @@
-# Prebuilt Circuit Template Audit (211 templates, 22 palette groups)
+# Prebuilt circuit template audit
 
 ## v3.35.0 schematic and scope checks
 
-- Run `--geom-test`, `--wire-test`, `--conn-test` and `--pin-test` across all 211 templates. Check for zero wire crossings, shared wire segments, false junctions, loose ends and unintended open pins. Blink has 13 spare GPIO inputs.
+- Run `--geom-test`, `--wire-test`, `--conn-test` and `--pin-test` across every template. Check for zero wire crossings, shared wire segments, false junctions, loose ends and unintended open pins. Blink has 13 spare GPIO inputs.
 - Load Buck Converter and open the detached scope. The fitted input should read 1 V/div and the output 10 mV/div. Select OUT and increase the scale by one step. Only OUT should move to 20 mV/div.
 - Check that the catch diode points toward the switch node and the control arrow meets its wire. The simulated output should be about 5.44 V with 38 mV peak-to-peak ripple.
 
 ## v3.34.0 scope checks
 
-Load each of the 211 presets on an empty canvas. The gallery output test checks
+Load each preset on an empty canvas. The gallery output test checks
 the captured probe values and visible samples. DC examples can show a steady trace.
 The three Tesla coil circuits need the first burst in view. Check the paused capture
 before resuming the run, then try Autoset. A single discharge can disappear when

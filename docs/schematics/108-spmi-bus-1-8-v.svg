@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-604 -207 800 696" width="1600" height="1392">
-<rect x="-604" y="-207" width="800" height="696" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-584 -181 601 601" width="1202" height="1202">
+<rect x="-584" y="-181" width="601" height="601" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -20.000 L-500.000 0.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 180.000 L-500.000 200.000" stroke="#00d9ff" opacity="1"/>
@@ -7,20 +7,6 @@
 <path d="M-360.000 -100.000 L-300.000 -100.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 100.000 L-440.000 100.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-360.000 100.000 L-300.000 100.000" stroke="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="0.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-440.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-360.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-300.000" cy="-100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-300.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="180.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="200.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-440.000" cy="100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-360.000" cy="100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-300.000" cy="100.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-300.000" cy="180.000" r="4.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-60.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -78.000 L-500.000 -100.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -42.000 L-500.000 -20.000" stroke="#ffffff" opacity="1"/>
@@ -31,6 +17,7 @@
 <path d="M-495.000 -55.000 L-490.000 -55.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-500.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-20.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-560" y="-54.77" fill="#a0b4c8" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">1.8V</text>
 <path d="M-500.000 0.000 L-500.000 20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-515.000 20.000 L-485.000 20.000" stroke="#ffffff" opacity="1"/>
 <path d="M-510.000 26.000 L-490.000 26.000" stroke="#ffffff" opacity="1"/>
@@ -45,14 +32,14 @@
 <path d="M-372.000 -100.000 L-360.000 -100.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-440.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-360.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-436" y="-76.77" fill="#a0b4c8" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">33</text>
+<text x="-436" y="-76.77" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">33</text>
 <path d="M-300.000 -100.000 L-300.000 -66.000" stroke="#ffffff" opacity="1"/>
 <path d="M-286.000 -66.000 L-314.000 -66.000" stroke="#ffffff" opacity="1"/>
 <path d="M-286.000 -54.000 L-314.000 -54.000" stroke="#ffffff" opacity="1"/>
 <path d="M-300.000 -54.000 L-300.000 -20.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-300.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-300.000" cy="-20.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-281" y="-54.77" fill="#a0b4c8" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">15pF</text>
+<text x="-281" y="-54.77" fill="#a0b4c8" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">15pF</text>
 <path d="M-300.000 -20.000 L-300.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-315.000 0.000 L-285.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-310.000 6.000 L-290.000 6.000" stroke="#ffffff" opacity="1"/>
@@ -68,6 +55,7 @@
 <path d="M-495.000 145.000 L-490.000 145.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-500.000" cy="100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="180.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<text x="-560" y="145.23" fill="#a0b4c8" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">1.8V</text>
 <path d="M-500.000 200.000 L-500.000 220.000" stroke="#ffffff" opacity="1"/>
 <path d="M-515.000 220.000 L-485.000 220.000" stroke="#ffffff" opacity="1"/>
 <path d="M-510.000 226.000 L-490.000 226.000" stroke="#ffffff" opacity="1"/>
@@ -82,42 +70,36 @@
 <path d="M-372.000 100.000 L-360.000 100.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-440.000" cy="100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-360.000" cy="100.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-436" y="123.23" fill="#a0b4c8" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">33</text>
+<text x="-436" y="123.23" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">33</text>
 <path d="M-300.000 100.000 L-300.000 134.000" stroke="#ffffff" opacity="1"/>
 <path d="M-286.000 134.000 L-314.000 134.000" stroke="#ffffff" opacity="1"/>
 <path d="M-286.000 146.000 L-314.000 146.000" stroke="#ffffff" opacity="1"/>
 <path d="M-300.000 146.000 L-300.000 180.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-300.000" cy="100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-300.000" cy="180.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-281" y="145.23" fill="#a0b4c8" font-size="15.18" textLength="44" lengthAdjust="spacingAndGlyphs" font-weight="500">15pF</text>
+<text x="-281" y="145.23" fill="#a0b4c8" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">15pF</text>
 <path d="M-300.000 180.000 L-300.000 200.000" stroke="#ffffff" opacity="1"/>
 <path d="M-315.000 200.000 L-285.000 200.000" stroke="#ffffff" opacity="1"/>
 <path d="M-310.000 206.000 L-290.000 206.000" stroke="#ffffff" opacity="1"/>
 <path d="M-305.000 212.000 L-295.000 212.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-300.000" cy="180.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-540" y="-169.77" fill="#ffffff" font-size="15.18" textLength="638" lengthAdjust="spacingAndGlyphs" font-weight="500">SPMI (MIPI): 1.8 V SCLK 5 MHz and SDATA 2.5 MHz, push-pull</text>
-<text x="-540" y="-156.77" fill="#ffffff" font-size="15.18" textLength="550" lengthAdjust="spacingAndGlyphs" font-weight="500">through 33 ohm into 15 pF (PMIC on the same board)</text>
-<text x="-540" y="270.23" fill="#ffffff" font-size="15.18" textLength="594" lengthAdjust="spacingAndGlyphs" font-weight="500">1.8 V logic: V_IH is only ~1.2 V, so 0.3 V of noise or</text>
-<text x="-540" y="283.23" fill="#ffffff" font-size="15.18" textLength="627" lengthAdjust="spacingAndGlyphs" font-weight="500">ground bounce already matters; keep the return path short</text>
-<text x="-580" y="340.23" fill="#ffffff" font-size="15.18" textLength="715" lengthAdjust="spacingAndGlyphs" font-weight="500">SPMI (MIPI System Power Management Interface): the two-wire 1.8 V</text>
-<text x="-580" y="357.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">bus between an SoC and its PMIC. SCLK (5 MHz here, up to 26 MHz) and</text>
-<text x="-580" y="374.23" fill="#ffffff" font-size="15.18" textLength="660" lengthAdjust="spacingAndGlyphs" font-weight="500">SDATA are push-pull, 33 ohm into 15 pF of on-board load. Bus</text>
-<text x="-580" y="391.23" fill="#ffffff" font-size="15.18" textLength="660" lengthAdjust="spacingAndGlyphs" font-weight="500">arbitration and the SDATA bus-keeper are protocol level (not</text>
-<text x="-580" y="408.23" fill="#ffffff" font-size="15.18" textLength="715" lengthAdjust="spacingAndGlyphs" font-weight="500">modelled); the electrical lesson is the 1.8 V swing: V_IH ~ 1.2 V</text>
-<text x="-580" y="425.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">leaves ~0.6 V of noise margin, so ground bounce and crosstalk that a</text>
-<text x="-580" y="442.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">5 V bus shrugs off will corrupt this one. PROBE: SCLK source, SDATA</text>
-<text x="-580" y="459.23" fill="#ffffff" font-size="15.18" textLength="572" lengthAdjust="spacingAndGlyphs" font-weight="500">at the load and SCLK at the load (extra). 50 ns/div.</text>
+<text x="-560" y="291.23" fill="#ffffff" font-size="15.18" textLength="153.0" lengthAdjust="spacingAndGlyphs" font-weight="500">SPMI bus at 1.8 V</text>
+<text x="-560" y="314.23" fill="#ffd166" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">noise margin = 1.8 V - 1.2 V = 0.6 V</text>
+<text x="-560" y="337.23" fill="#d0d7e2" font-size="15.18" textLength="531.0" lengthAdjust="spacingAndGlyphs" font-weight="500">This bus connects a processor to its power chip on the same</text>
+<text x="-560" y="352.23" fill="#d0d7e2" font-size="15.18" textLength="549.0" lengthAdjust="spacingAndGlyphs" font-weight="500">board. The low voltage saves power, but it leaves little room</text>
+<text x="-560" y="367.23" fill="#d0d7e2" font-size="15.18" textLength="540.0" lengthAdjust="spacingAndGlyphs" font-weight="500">for noise, so the wires and their return path must be short.</text>
+<text x="-560" y="390.23" fill="#d0d7e2" font-size="15.18" textLength="540.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: raise the load capacitance and watch the levels suffer.</text>
 <circle cx="-500.000" cy="-100.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -100.000 L-525.000 -135.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-135.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-543" y="-143.77" fill="#ffff00" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<text x="-543" y="-143.77" fill="#ffff00" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
 <circle cx="-300.000" cy="100.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-300.000 100.000 L-325.000 65.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-325.000" cy="65.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-343" y="56.23" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<text x="-343" y="56.23" fill="#00ffff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
 <circle cx="-300.000" cy="-100.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-300.000 -100.000 L-325.000 -135.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-325.000" cy="-135.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-343" y="-143.77" fill="#ff00ff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">BUS</text>
+<text x="-343" y="-143.77" fill="#ff00ff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">BUS</text>
 </g>
 </svg>

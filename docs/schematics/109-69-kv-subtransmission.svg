@@ -1,17 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-669 -227 865 526" width="1730" height="1052">
-<rect x="-669" y="-227" width="865" height="526" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -201 534 476" width="1068" height="952">
+<rect x="-647" y="-201" width="534" height="476" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-380.000 -120.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-300.000 -120.000 L-200.000 -120.000" stroke="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-20.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-380.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-300.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-200.000" cy="-120.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-200.000" cy="-40.000" r="4.000" fill="#00d9ff" opacity="1"/>
-<circle cx="-200.000" cy="40.000" r="4.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-80.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -98.000 L-500.000 -120.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 -62.000 L-500.000 -40.000" stroke="#ffffff" opacity="1"/>
@@ -37,7 +29,7 @@
 <path d="M-491.000 -82.472 L-490.000 -80.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-500.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-645" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="121" lengthAdjust="spacingAndGlyphs" font-weight="500">56.3kV 60Hz</text>
+<text x="-623" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="99.0" lengthAdjust="spacingAndGlyphs" font-weight="500">56.3kV 60Hz</text>
 <path d="M-500.000 -20.000 L-500.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-515.000 0.000 L-485.000 0.000" stroke="#ffffff" opacity="1"/>
 <path d="M-510.000 6.000 L-490.000 6.000" stroke="#ffffff" opacity="1"/>
@@ -66,7 +58,7 @@
 <path d="M-318.000 -114.000 L-318.000 -108.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-380.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-300.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-376" y="-148.77" fill="#a0b4c8" font-size="15.18" textLength="143" lengthAdjust="spacingAndGlyphs" font-weight="500">20mi 6.12+j15</text>
+<text x="-376" y="-148.77" fill="#a0b4c8" font-size="15.18" textLength="117.0" lengthAdjust="spacingAndGlyphs" font-weight="500">20mi 6.12+j15</text>
 <path d="M-200.000 -120.000 L-200.000 -108.000" stroke="#ffffff" opacity="1"/>
 <path d="M-200.000 -52.000 L-200.000 -40.000" stroke="#ffffff" opacity="1"/>
 <path d="M-191.000 -108.000 L-191.000 -52.000" stroke="#ffffff" opacity="1"/>
@@ -80,7 +72,7 @@
 <path d="M-208.000 -68.000 L-192.000 -60.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-200.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-200.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-186" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">226</text>
+<text x="-186" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">226</text>
 <path d="M-200.000 -40.000 L-200.000 -28.000" stroke="#ffffff" opacity="1"/>
 <path d="M-200.000 -28.000 L-198.188 -27.761" stroke="#ffffff" opacity="1"/>
 <path d="M-198.188 -27.761 L-196.500 -27.062" stroke="#ffffff" opacity="1"/>
@@ -137,29 +129,26 @@
 <path d="M-200.000 28.000 L-200.000 40.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-200.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-200.000" cy="40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-186" y="5.23" fill="#a0b4c8" font-size="15.18" textLength="55" lengthAdjust="spacingAndGlyphs" font-weight="500">197mH</text>
+<text x="-186" y="5.23" fill="#a0b4c8" font-size="15.18" textLength="45.0" lengthAdjust="spacingAndGlyphs" font-weight="500">197mH</text>
 <path d="M-200.000 40.000 L-200.000 60.000" stroke="#ffffff" opacity="1"/>
 <path d="M-215.000 60.000 L-185.000 60.000" stroke="#ffffff" opacity="1"/>
 <path d="M-210.000 66.000 L-190.000 66.000" stroke="#ffffff" opacity="1"/>
 <path d="M-205.000 72.000 L-195.000 72.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-200.000" cy="40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-540" y="-189.77" fill="#ffffff" font-size="15.18" textLength="638" lengthAdjust="spacingAndGlyphs" font-weight="500">AEP Texas 69 kV subtransmission: 20 mi 336 ACSR (6.1 + j15</text>
-<text x="-540" y="-176.77" fill="#ffffff" font-size="15.18" textLength="594" lengthAdjust="spacingAndGlyphs" font-weight="500">ohm), 20 MVA at 0.95 pf -&gt; 0.957 pu (ERCOT limit 0.95)</text>
-<text x="-580" y="150.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">AEP TEXAS 69 kV SUBTRANSMISSION: 20 miles of 336.4 ACSR (Linnet) is</text>
-<text x="-580" y="167.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">6.1 + j15 ohm. The load is 20 MVA three-phase at 0.95 pf lagging -</text>
-<text x="-580" y="184.23" fill="#ffffff" font-size="15.18" textLength="737" lengthAdjust="spacingAndGlyphs" font-weight="500">AEP's design power factor - so per phase 226 ohm in series with 197</text>
-<text x="-580" y="201.23" fill="#ffffff" font-size="15.18" textLength="704" lengthAdjust="spacingAndGlyphs" font-weight="500">mH. The receiving bus lands at 0.957 pu, inside the 0.95-1.05 pu</text>
-<text x="-580" y="218.23" fill="#ffffff" font-size="15.18" textLength="726" lengthAdjust="spacingAndGlyphs" font-weight="500">ERCOT Planning Guide / NERC TPL-001 system-normal band with almost</text>
-<text x="-580" y="235.23" fill="#ffffff" font-size="15.18" textLength="748" lengthAdjust="spacingAndGlyphs" font-weight="500">nothing to spare. PROBE: sending bus (source) and the load bus. Both</text>
-<text x="-580" y="252.23" fill="#ffffff" font-size="15.18" textLength="649" lengthAdjust="spacingAndGlyphs" font-weight="500">are 60 Hz sines; read the peaks. TRY: 25 MVA -&gt; 0.946 pu, a</text>
-<text x="-580" y="269.23" fill="#ffffff" font-size="15.18" textLength="715" lengthAdjust="spacingAndGlyphs" font-weight="500">steady-state violation. Model 1 -&gt; 2 gives the line its charging.</text>
+<text x="-623" y="131.23" fill="#ffffff" font-size="15.18" textLength="180.0" lengthAdjust="spacingAndGlyphs" font-weight="500">69 kV line, 20 miles</text>
+<text x="-623" y="154.23" fill="#ffd166" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Vdrop = (P R + Q X) / V = 4%</text>
+<text x="-623" y="177.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Both the real and the reactive power of the load cost</text>
+<text x="-623" y="192.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">voltage on the way. The far bus has to stay above 95%</text>
+<text x="-623" y="207.23" fill="#d0d7e2" font-size="15.18" textLength="387.0" lengthAdjust="spacingAndGlyphs" font-weight="500">of its rating, and this line just makes it.</text>
+<text x="-623" y="230.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: raise the load by a quarter.</text>
+<text x="-623" y="245.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The far bus falls below the limit.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="22" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
 <circle cx="-200.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-200.000 -120.000 L-225.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-225.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-243" y="-163.77" fill="#00ffff" font-size="15.18" textLength="33" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<text x="-243" y="-163.77" fill="#00ffff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
 </g>
 </svg>

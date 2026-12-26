@@ -53,16 +53,53 @@ typedef struct {
 
 int canvas_text_boxes(const Circuit *c, CanvasTextBox *out, int max, int with_values);
 
-/* Return the character advance at the clear side of the part, or zero
-   when there is no label. Positions and advance are in world units. */
+/* What is drawn of a circuit from its component `first` on: the parts, their wires, every text and
+   what the probes say. Left, top, right, bottom in world units; false when there is nothing. */
+bool circuit_drawn_extent(const Circuit *c, int first, float box[4]);
+
+/* The zoom that shows such a box in a canvas of this size with a little room around it. A circuit opens
+   with it, and Fit returns to it. */
+#define FIT_MARGIN 12.0f
+#define FIT_MOST 1.5f           /* a small circuit is shown larger than life, but no larger than this */
+float circuit_fit_zoom(const float box[4], float w, float h);
+
+/* The value label of a part, on its clear side: returns the size of its letters, or zero when
+   there is none. Position and size are in world units. */
 int circuit_value_label(const Circuit *c, const Component *part, char *buf, size_t cap,
                         float *x, float *y);
 
-/* Where each probe draws its two pieces of text - the channel name by the grip and the voltage by
-   the tip - in world coordinates, after stepping clear of the text already on the canvas. Every
-   probe at once, because each has to avoid the ones placed before it. Any of the four arrays may
-   be NULL. The renderer draws them there and the audit measures them there. */
-void probe_text_positions(const Circuit *c, float *name_x, float *name_y,
-                          float *volt_x, float *volt_y);
+/* What a sweeping source is at, under its value label while it runs: its frequency, its amplitude, or both. The room
+   from room_x on is for the longest the text gets. Returns how many there are. */
+typedef struct { char s[24]; float x, y, room_x, room_w; } SweepReading;
+int circuit_sweep_readings(const Circuit *c, const Component *part, double time, SweepReading out[2]);
+
+/* The name drawn beside a transistor ("NPN", "2N7000") and its place, in world units. False for other parts.
+   Without a circuit it is the place it has when nothing is in the way. */
+bool circuit_part_name(const Circuit *c, const Component *part, const char **name, float *x, float *y);
+
+/* What a symbol writes over, under or beside its body: a chip's name, a meter's reading. The text stands in the middle
+   of the box, which for a reading has room for more letters than it has now. False when there is none. */
+bool component_title(const Component *part, char *text, size_t cap, float box[4]);
+
+/* The drawing itself, without its leads. False for text and labels. */
+/* The straight lead from this pin to the drawing, if the pin has one */
+bool component_lead(const Component *part, int terminal, float *ax, float *ay, float *bx, float *by);
+bool component_drawn_box(const Component *part, float *x0, float *y0, float *x1, float *y1);
+
+/* A probe reaches this far from its tip, to the left or the right and up or down, and is about this wide on either side. */
+#define PROBE_BODY_X 25.0f
+#define PROBE_BODY_Y 35.0f
+#define PROBE_BODY_R 4.0f
+
+/* Where each probe leans and where its two pieces of text go. The voltage has room from room_x to
+   room_x + room_w, for the length it can grow to while the circuit runs. */
+typedef struct { float body_x, body_y, name_x, name_y, volt_x, volt_y, room_x, room_w; } ProbePlace;
+void circuit_probe_places(const Circuit *c, ProbePlace out[MAX_PROBES]);
+/* How deep the body of a placed probe reaches into a box. Its needle is thin and does not count. */
+/* The cable that leaves its cap, from the tip: where it bends and where it ends, clear of the name over the cap */
+void probe_cable(const ProbePlace *at, float bend[2], float end[2]);
+float probe_depth(const Probe *p, const ProbePlace *at, float x0, float y0, float x1, float y1);
+/* The probe drawn over this point, or -1. */
+int circuit_probe_at(const Circuit *c, float wx, float wy);
 
 #endif
