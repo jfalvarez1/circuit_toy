@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-656 -201 678 611" width="1356" height="1222">
-<rect x="-656" y="-201" width="678" height="611" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-656 -201 678 602" width="1356" height="1204">
+<rect x="-656" y="-201" width="678" height="602" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-360.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -68,14 +68,45 @@
 <path d="M-365.000 292.000 L-355.000 292.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-360.000" cy="260.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-312" y="236.23" fill="#ffffff" font-size="15.18" textLength="99.0" lengthAdjust="spacingAndGlyphs" font-weight="500">X-Y plotter</text>
-<text x="-312" y="259.23" fill="#ffd166" font-size="15.18" textLength="180.0" lengthAdjust="spacingAndGlyphs" font-weight="500">x(t) on one channel,</text>
-<text x="-312" y="274.23" fill="#ffd166" font-size="15.18" textLength="153.0" lengthAdjust="spacingAndGlyphs" font-weight="500">y(t) on the other</text>
-<text x="-312" y="297.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Two sources play back a table of</text>
-<text x="-312" y="312.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">coordinates, so in X-Y mode the</text>
-<text x="-312" y="327.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">scope draws any shape you give it.</text>
-<text x="-312" y="350.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: start the app with --xy</text>
-<text x="-312" y="365.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">points.txt, a text file with</text>
-<text x="-312" y="380.23" fill="#d0d7e2" font-size="15.18" textLength="198.0" lengthAdjust="spacingAndGlyphs" font-weight="500">one x y pair per line.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-310.95" y="262.30" font-size="17.50" font-style="italic">x</text>
+<text x="-303.08" y="262.30" font-size="17.50">(</text>
+<text x="-295.73" y="262.30" font-size="17.50" font-style="italic">t</text>
+<text x="-289.29" y="262.30" font-size="17.50">)</text>
+<text x="-277.73" y="262.30" font-size="17.50">o</text>
+<text x="-268.46" y="262.30" font-size="17.50">n</text>
+<text x="-254.46" y="262.30" font-size="17.50">o</text>
+<text x="-245.18" y="262.30" font-size="17.50">n</text>
+<text x="-235.38" y="262.30" font-size="17.50">e</text>
+<text x="-222.61" y="262.30" font-size="17.50">c</text>
+<text x="-214.91" y="262.30" font-size="17.50">h</text>
+<text x="-205.29" y="262.30" font-size="17.50">a</text>
+<text x="-196.71" y="262.30" font-size="17.50">n</text>
+<text x="-186.91" y="262.30" font-size="17.50">n</text>
+<text x="-177.11" y="262.30" font-size="17.50">e</text>
+<text x="-168.53" y="262.30" font-size="17.50">l</text>
+<text x="-163.81" y="262.30" font-size="17.50">,</text>
+<text x="-155.93" y="262.30" font-size="17.50" font-style="italic">y</text>
+<text x="-147.88" y="262.30" font-size="17.50">(</text>
+<text x="-140.53" y="262.30" font-size="17.50" font-style="italic">t</text>
+<text x="-134.09" y="262.30" font-size="17.50">)</text>
+<text x="-122.54" y="262.30" font-size="17.50">o</text>
+<text x="-113.27" y="262.30" font-size="17.50">n</text>
+<text x="-99.27" y="262.30" font-size="17.50">t</text>
+<text x="-93.32" y="262.30" font-size="17.50">h</text>
+<text x="-83.69" y="262.30" font-size="17.50">e</text>
+<text x="-70.92" y="262.30" font-size="17.50">o</text>
+<text x="-61.64" y="262.30" font-size="17.50">t</text>
+<text x="-55.70" y="262.30" font-size="17.50">h</text>
+<text x="-46.07" y="262.30" font-size="17.50">e</text>
+<text x="-37.49" y="262.30" font-size="17.50">r</text>
+</g>
+<text x="-312" y="288.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Two sources play back a table of</text>
+<text x="-312" y="303.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">coordinates, so in X-Y mode the</text>
+<text x="-312" y="318.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">scope draws any shape you give it.</text>
+<text x="-312" y="341.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: start the app with --xy</text>
+<text x="-312" y="356.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">points.txt, a text file with</text>
+<text x="-312" y="371.23" fill="#d0d7e2" font-size="15.18" textLength="198.0" lengthAdjust="spacingAndGlyphs" font-weight="500">one x y pair per line.</text>
 <circle cx="-360.000" cy="140.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-360.000 140.000 L-385.000 105.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-385.000" cy="105.000" r="4.000" stroke="#ffffff" opacity="1"/>

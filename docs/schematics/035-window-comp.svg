@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-626 -368 815 508" width="1630" height="1016">
-<rect x="-626" y="-368" width="815" height="508" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-626 -368 815 515" width="1630" height="1030">
+<rect x="-626" y="-368" width="815" height="515" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-560.000 -280.000 L-560.000 -340.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-560.000 -340.000 L-500.000 -340.000" stroke="#00d9ff" opacity="1"/>
@@ -179,11 +179,37 @@
 <path d="M115.000 -48.000 L125.000 -48.000" stroke="#ffffff" opacity="1"/>
 <circle cx="120.000" cy="-80.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-602" y="11.23" fill="#ffffff" font-size="15.18" textLength="153.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Window comparator</text>
-<text x="-602" y="34.23" fill="#ffd166" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">LED on while 1.67 V &lt; Vin &lt; 3.33 V</text>
-<text x="-602" y="57.23" fill="#d0d7e2" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Three equal resistors set the two limits,</text>
-<text x="-602" y="72.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">and a comparator watches each one. The LED</text>
-<text x="-602" y="87.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">lights only when both say Vin is inside.</text>
-<text x="-602" y="110.23" fill="#d0d7e2" font-size="15.18" textLength="522.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: move Vin above or below the window. The LED goes out.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-601.30" y="37.30" font-size="17.50">L</text>
+<text x="-591.85" y="37.30" font-size="17.50">E</text>
+<text x="-581.70" y="37.30" font-size="17.50">D</text>
+<text x="-565.95" y="37.30" font-size="17.50">o</text>
+<text x="-556.67" y="37.30" font-size="17.50">n</text>
+<text x="-542.67" y="37.30" font-size="17.50">w</text>
+<text x="-529.20" y="37.30" font-size="17.50">h</text>
+<text x="-519.58" y="37.30" font-size="17.50">i</text>
+<text x="-514.67" y="37.30" font-size="17.50">l</text>
+<text x="-509.95" y="37.30" font-size="17.50">e</text>
+<text x="-497.18" y="37.30" font-size="17.50">1</text>
+<text x="-487.55" y="37.30" font-size="17.50">.</text>
+<text x="-483.88" y="37.30" font-size="17.50">6</text>
+<text x="-474.25" y="37.30" font-size="17.50">7</text>
+<text x="-461.65" y="37.30" font-size="17.50">V</text>
+<text x="-446.60" y="37.30" font-size="17.50">&lt;</text>
+<text x="-428.92" y="37.30" font-size="17.50" font-style="italic">V</text>
+<text x="-420.00" y="41.50" font-size="11.90">i</text>
+<text x="-416.67" y="41.50" font-size="11.90">n</text>
+<text x="-404.75" y="37.30" font-size="17.50">&lt;</text>
+<text x="-387.08" y="37.30" font-size="17.50">3</text>
+<text x="-377.45" y="37.30" font-size="17.50">.</text>
+<text x="-373.78" y="37.30" font-size="17.50">3</text>
+<text x="-364.15" y="37.30" font-size="17.50">3</text>
+<text x="-351.55" y="37.30" font-size="17.50">V</text>
+</g>
+<text x="-602" y="64.23" fill="#d0d7e2" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Three equal resistors set the two limits,</text>
+<text x="-602" y="79.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">and a comparator watches each one. The LED</text>
+<text x="-602" y="94.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">lights only when both say Vin is inside.</text>
+<text x="-602" y="117.23" fill="#d0d7e2" font-size="15.18" textLength="522.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: move Vin above or below the window. The LED goes out.</text>
 <circle cx="-220.000" cy="-200.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-220.000 -200.000 L-245.000 -235.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-245.000" cy="-235.000" r="4.000" stroke="#ffffff" opacity="1"/>

@@ -3,9 +3,9 @@
 Runs the app with its automation flags (--template, --shot, --record) so nothing touches the
 user's own window, then converts the BMP frames with Pillow.
 
-    python tools/make_media.py [--exe APP]              # everything
-    python tools/make_media.py [--exe APP] shots [NAME...]   # the title picture and PNG screenshots, or only these
-    python tools/make_media.py [--exe APP] gifs [NAME...]    # GIFs, or only these
+    python tools/make_media.py [--exe APP] [--style synthwave|schematic]              # everything
+    python tools/make_media.py [--exe APP] [--style synthwave|schematic] shots [NAME...]
+    python tools/make_media.py [--exe APP] [--style synthwave|schematic] gifs [NAME...]
 
 A page shows a picture at half its width or less, where a whole window can't be read. So a picture of a circuit is the
 circuit with the scope under it, and all of them have one size, which is what keeps the columns of a table even.
@@ -102,6 +102,11 @@ SHOTS = [
     ("facility_rating", "FacRt", 200, "circuits"),
     ("rx_ratio", "R/X", 200, "circuits"),
     ("temp_derate", "Derate", 200, "circuits"),
+    # white (schematic / print) look for the README showcase
+    ("damping_ladder_schematic", "Damp", 140, "circuits", "schematic"),
+    ("relay_overcurrent_schematic", "50/51", 130, "circuits", "schematic"),
+    ("tesla_coil_schematic", "Tesla", 300, "circuits", "schematic"),
+    ("six_pulse_rectifier_schematic", "6Pulse", 120, "circuits", "schematic"),
 ]
 # name, template, first frame, frames, every
 # Full resolution, full 256-colour palette; low frame rate (5 fps) keeps the files small.
@@ -133,6 +138,12 @@ POPOUT_SHOTS = [
 
 
 failed = []
+STYLE_OVERRIDE = None
+
+
+def style_args(default="synthwave"):
+    style = STYLE_OVERRIDE or default
+    return ["--style", style] if style != "synthwave" else []
 
 
 def run(args, timeout=600, size=SIZE):
@@ -155,14 +166,17 @@ def keep(bmp, png):
 
 def title():
     bmp = os.path.join(SHOT_DIR, "_title.bmp")
-    run(["--tab", "parts", "--template", TITLE[0], "--frame", str(TITLE[1]), "--shot", bmp], size=TITLE[2])
+    run(["--tab", "parts", "--template", TITLE[0], "--frame", str(TITLE[1]), "--shot", bmp] + style_args(), size=TITLE[2])
     keep(bmp, os.path.join(ROOT, "screenshot.png"))
 
 
 def shot(spec):
-    name, tpl, frame, tab = spec
+    name, tpl, frame, tab = spec[:4]
+    style = spec[4] if len(spec) > 4 else "synthwave"
     bmp = os.path.join(SHOT_DIR, name + ".bmp")
-    run(["--tab", tab, "--frame", str(frame), "--shot", bmp] + (["--template", tpl, "--shot-region", "canvas+scope"] if tpl else []))
+    run(["--tab", tab, "--frame", str(frame), "--shot", bmp]
+        + (["--template", tpl, "--shot-region", "canvas+scope"] if tpl else [])
+        + style_args(style))
     keep(bmp, os.path.join(SHOT_DIR, name + ".png"))
 
 
@@ -170,7 +184,7 @@ def popout(spec):
     """The pop-out scope window: its own front panel, captured from the second renderer."""
     name, tpl, frame = spec
     bmp = os.path.join(SHOT_DIR, name + ".bmp")
-    run(["--tab", "circuits", "--template", tpl, "--popout", "--frame", str(frame), "--shot", bmp], size=GIF_SIZE)
+    run(["--tab", "circuits", "--template", tpl, "--popout", "--frame", str(frame), "--shot", bmp] + style_args(), size=GIF_SIZE)
     keep(os.path.join(SHOT_DIR, name + "_scope.bmp"), os.path.join(SHOT_DIR, name + ".png"))
     if os.path.exists(bmp):
         os.remove(bmp)          # the main window is not what this shot is about
@@ -182,7 +196,7 @@ def gif(spec):
     tmp = os.path.join(SHOT_DIR, "_rec_" + name)
     shutil.rmtree(tmp, ignore_errors=True)
     os.makedirs(tmp)
-    args = ["--tab", "circuits" if tpl else "parts", "--frame", str(first), "--record", tmp, str(frames), str(every)]
+    args = ["--tab", "circuits" if tpl else "parts", "--frame", str(first), "--record", tmp, str(frames), str(every)] + style_args()
     if tpl: args += ["--template", tpl, "--shot-region", "canvas+scope"]
     if keys: args += ["--keys", keys[0], str(keys[1]), str(keys[2])]
     run(args, size=GIF_SIZE)
@@ -200,9 +214,15 @@ def gif(spec):
 
 if __name__ == "__main__":
     args = sys.argv[1:]
-    if args[:1] == ["--exe"] and len(args) > 1:
-        EXE = os.path.abspath(args[1])
+    while len(args) >= 2 and args[0] in ("--exe", "--style"):
+        flag, val = args[0], args[1]
         del args[:2]
+        if flag == "--exe":
+            EXE = os.path.abspath(val)
+        elif flag == "--style":
+            if val not in ("synthwave", "schematic"):
+                sys.exit("--style takes synthwave or schematic, not " + val)
+            STYLE_OVERRIDE = val
     what, only = args[0] if args else "all", args[1:]
     if what not in ("all", "shots", "gifs"):
         sys.exit("shots, gifs or nothing for both, not " + what)

@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-584 -204 708 672" width="1416" height="1344">
-<rect x="-584" y="-204" width="708" height="672" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-584 -204 708 691" width="1416" height="1382">
+<rect x="-584" y="-204" width="708" height="691" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 0.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-400.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -137,12 +137,29 @@
 <path d="M15.000 212.000 L25.000 212.000" stroke="#ffffff" opacity="1"/>
 <circle cx="20.000" cy="180.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-560" y="324.23" fill="#ffffff" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Electronic load: constant resistance</text>
-<text x="-560" y="347.23" fill="#ffd166" font-size="15.18" textLength="225.0" lengthAdjust="spacingAndGlyphs" font-weight="500">R = Rsense / 0.1 = 10 ohm</text>
-<text x="-560" y="370.23" fill="#d0d7e2" font-size="15.18" textLength="387.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The reference is now a tenth of the battery</text>
-<text x="-560" y="385.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">voltage. When the battery sags the current drops</text>
-<text x="-560" y="400.23" fill="#d0d7e2" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">in proportion, just as with a plain resistor.</text>
-<text x="-560" y="423.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: change the battery voltage. Voltage</text>
-<text x="-560" y="438.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">divided by current stays 10 ohm.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-559.30" y="358.73" font-size="17.50" font-style="italic">R</text>
+<text x="-544.42" y="358.73" font-size="17.50">=</text>
+<text x="-523.08" y="347.08" font-size="14.00" font-style="italic">R</text>
+<text x="-514.82" y="350.44" font-size="9.52">s</text>
+<text x="-510.72" y="350.44" font-size="9.52">e</text>
+<text x="-506.06" y="350.44" font-size="9.52">n</text>
+<text x="-500.73" y="350.44" font-size="9.52">s</text>
+<text x="-496.63" y="350.44" font-size="9.52">e</text>
+<text x="-516.41" y="366.29" font-size="14.00">0</text>
+<text x="-508.71" y="366.29" font-size="14.00">.</text>
+<text x="-505.77" y="366.29" font-size="14.00">1</text>
+<rect x="-525.35" y="353.16" width="36.22" height="0.98"/>
+<text x="-483.18" y="358.73" font-size="17.50">=</text>
+<text x="-465.51" y="358.73" font-size="17.50">1</text>
+<text x="-455.88" y="358.73" font-size="17.50">0</text>
+<text x="-443.28" y="358.73" font-size="17.50">&#x03A9;</text>
+</g>
+<text x="-560" y="389.23" fill="#d0d7e2" font-size="15.18" textLength="387.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The reference is now a tenth of the battery</text>
+<text x="-560" y="404.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">voltage. When the battery sags the current drops</text>
+<text x="-560" y="419.23" fill="#d0d7e2" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">in proportion, just as with a plain resistor.</text>
+<text x="-560" y="442.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: change the battery voltage. Voltage</text>
+<text x="-560" y="457.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">divided by current stays 10 ohm.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

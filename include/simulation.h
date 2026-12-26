@@ -204,6 +204,7 @@ typedef struct Simulation {
     unsigned char dc_floating[MAX_NODES];
     unsigned char sealed[MAX_NODES];        /* by matrix row: held by the circuit, so its GMIN leak is taken out */
     bool seals;                             /* somewhere that leak would show */
+    double share;                           /* siemens across a junction that blocks, meanwhile */
     int dc_floating_count;
     /* What is solved: the parts on the sheet, with the parts inside it in place of every block. `block` is
        the block a part is in, or NULL, and `face` the part of the sheet that shows it. */

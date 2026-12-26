@@ -15,6 +15,7 @@
 - **Undo** covers every edit, including deleting a selection, changing a value, clearing the canvas and loading another circuit. One press takes back one action. A restored part reconnects to the nets it was on.
 - **Names on probes.** Click a probe and type a name such as `Vout`. The scope uses it everywhere in place of CH2. Clear it to go back to the channel number.
 - **Switches** show their state on the drawing: `CLOSED` or `OPEN`, `POS n`, and `ON` or `OFF`. `MAN` means manual control.
+- **Equations.** Put LaTeX between dollar signs in a **Text** part, such as `$f = \frac{1}{2\pi\sqrt{LC}}$`, and it is drawn as an equation, in exported drawings too. Fractions, roots, powers, indices and Greek letters work.
 - **Search by letters and digits.** `SPI 8` finds the eight-bit shift register, and `2N3904` that transistor.
 - **Temperature and light.** The **Tmp** slider runs from −40 to +125 °C and **Lux** from 0 to 100%. Tmp reaches thermistors, semiconductors and every other part that depends on temperature. Lux reaches photoresistors and photodiodes.
 

@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-978 -488 796 708" width="1592" height="1416">
-<rect x="-978" y="-488" width="796" height="708" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-978 -488 796 716" width="1592" height="1432">
+<rect x="-978" y="-488" width="796" height="716" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-820.000 -380.000 L-820.000 -360.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-840.000 -40.000 L-840.000 -20.000" stroke="#00d9ff" opacity="1"/>
@@ -236,11 +236,43 @@
 <path d="M-265.000 -248.000 L-255.000 -248.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-260.000" cy="-280.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-954" y="91.23" fill="#ffffff" font-size="15.18" textLength="126.0" lengthAdjust="spacingAndGlyphs" font-weight="500">MOSFET cascode</text>
-<text x="-954" y="114.23" fill="#ffd166" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">gain = -gm Rd, without the Miller effect</text>
-<text x="-954" y="137.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The upper transistor holds the lower one's drain almost</text>
-<text x="-954" y="152.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">still. The lower one's gate-drain capacitance then sees</text>
-<text x="-954" y="167.23" fill="#d0d7e2" font-size="15.18" textLength="540.0" lengthAdjust="spacingAndGlyphs" font-weight="500">little voltage change, so it no longer slows the stage down.</text>
-<text x="-954" y="190.23" fill="#d0d7e2" font-size="15.18" textLength="576.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: compare its bandwidth with the plain Common Source circuit.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-952.42" y="117.30" font-size="17.50" font-style="italic">A</text>
+<text x="-942.10" y="121.50" font-size="11.90" font-style="italic">v</text>
+<text x="-931.26" y="117.30" font-size="17.50">=</text>
+<text x="-913.58" y="117.30" font-size="17.50">&#x2212;</text>
+<text x="-900.46" y="117.30" font-size="17.50" font-style="italic">g</text>
+<text x="-891.36" y="122.55" font-size="11.90" font-style="italic">m</text>
+<text x="-881.14" y="117.30" font-size="17.50" font-style="italic">R</text>
+<text x="-870.81" y="121.50" font-size="11.90" font-style="italic">D</text>
+<text x="-862.38" y="117.30" font-size="17.50">,</text>
+<text x="-854.50" y="117.30" font-size="17.50">w</text>
+<text x="-841.03" y="117.30" font-size="17.50">i</text>
+<text x="-836.13" y="117.30" font-size="17.50">t</text>
+<text x="-830.18" y="117.30" font-size="17.50">h</text>
+<text x="-820.55" y="117.30" font-size="17.50">o</text>
+<text x="-811.28" y="117.30" font-size="17.50">u</text>
+<text x="-801.65" y="117.30" font-size="17.50">t</text>
+<text x="-791.50" y="117.30" font-size="17.50">t</text>
+<text x="-785.55" y="117.30" font-size="17.50">h</text>
+<text x="-775.93" y="117.30" font-size="17.50">e</text>
+<text x="-763.15" y="117.30" font-size="17.50">M</text>
+<text x="-748.80" y="117.30" font-size="17.50">i</text>
+<text x="-743.90" y="117.30" font-size="17.50">l</text>
+<text x="-739.18" y="117.30" font-size="17.50">l</text>
+<text x="-734.45" y="117.30" font-size="17.50">e</text>
+<text x="-725.88" y="117.30" font-size="17.50">r</text>
+<text x="-714.50" y="117.30" font-size="17.50">e</text>
+<text x="-705.93" y="117.30" font-size="17.50">f</text>
+<text x="-700.68" y="117.30" font-size="17.50">f</text>
+<text x="-695.43" y="117.30" font-size="17.50">e</text>
+<text x="-686.85" y="117.30" font-size="17.50">c</text>
+<text x="-679.15" y="117.30" font-size="17.50">t</text>
+</g>
+<text x="-954" y="145.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The upper transistor holds the lower one's drain almost</text>
+<text x="-954" y="160.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">still. The lower one's gate-drain capacitance then sees</text>
+<text x="-954" y="175.23" fill="#d0d7e2" font-size="15.18" textLength="540.0" lengthAdjust="spacingAndGlyphs" font-weight="500">little voltage change, so it no longer slows the stage down.</text>
+<text x="-954" y="198.23" fill="#d0d7e2" font-size="15.18" textLength="576.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: compare its bandwidth with the plain Common Source circuit.</text>
 <circle cx="-840.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-840.000 -120.000 L-865.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-865.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

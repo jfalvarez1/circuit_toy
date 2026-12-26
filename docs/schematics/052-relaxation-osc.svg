@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-533 -212 484 527" width="968" height="1054">
-<rect x="-533" y="-212" width="484" height="527" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-533 -212 502 556" width="1004" height="1112">
+<rect x="-533" y="-212" width="502" height="556" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-340.000 -120.000 L-380.000 -120.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-380.000 -120.000 L-440.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -103,12 +103,35 @@
 <path d="M-445.000 112.000 L-435.000 112.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-440.000" cy="80.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-509" y="171.23" fill="#ffffff" font-size="15.18" textLength="189.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Relaxation oscillator</text>
-<text x="-509" y="194.23" fill="#ffd166" font-size="15.18" textLength="414.0" lengthAdjust="spacingAndGlyphs" font-weight="500">f = 1 / (2 R C ln((1 + b) / (1 - b))) = 455 Hz</text>
-<text x="-509" y="217.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The capacitor charges toward the output voltage.</text>
-<text x="-509" y="232.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">When it crosses the threshold the output flips,</text>
-<text x="-509" y="247.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">and it charges the other way. The fraction b is</text>
-<text x="-509" y="262.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the part of the output that R1 and R2 feed back.</text>
-<text x="-509" y="285.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: double C. The frequency halves.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-506.02" y="202.41" font-size="17.50" font-style="italic">f</text>
+<text x="-496.40" y="202.41" font-size="17.50">=</text>
+<text x="-445.73" y="194.22" font-size="14.00">1</text>
+<text x="-475.05" y="216.43" font-size="14.00">2</text>
+<text x="-467.35" y="216.43" font-size="14.00" font-style="italic">R</text>
+<text x="-459.09" y="216.43" font-size="14.00" font-style="italic">C</text>
+<text x="-449.15" y="216.43" font-size="14.00">l</text>
+<text x="-445.37" y="216.43" font-size="14.00">n</text>
+<text x="-432.35" y="207.70" font-size="10.36">1</text>
+<text x="-425.78" y="207.70" font-size="10.36">+</text>
+<text x="-417.14" y="207.70" font-size="10.36" font-style="italic">&#x03B2;</text>
+<text x="-432.35" y="222.11" font-size="10.36">1</text>
+<text x="-425.78" y="222.11" font-size="10.36">&#x2212;</text>
+<text x="-417.14" y="222.11" font-size="10.36" font-style="italic">&#x03B2;</text>
+<rect x="-434.17" y="211.98" width="24.34" height="0.78"/>
+<rect x="-477.33" y="196.85" width="70.89" height="0.98"/>
+<text x="-400.49" y="202.41" font-size="17.50">=</text>
+<text x="-382.81" y="202.41" font-size="17.50">4</text>
+<text x="-373.19" y="202.41" font-size="17.50">5</text>
+<text x="-363.56" y="202.41" font-size="17.50">5</text>
+<text x="-350.96" y="202.41" font-size="17.50">H</text>
+<text x="-338.89" y="202.41" font-size="17.50">z</text>
+</g>
+<text x="-509" y="246.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The capacitor charges toward the output voltage.</text>
+<text x="-509" y="261.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">When it crosses the threshold the output flips,</text>
+<text x="-509" y="276.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">and it charges the other way. The fraction beta is</text>
+<text x="-509" y="291.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the part of the output that R1 and R2 feed back.</text>
+<text x="-509" y="314.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: double C. The frequency halves.</text>
 <circle cx="-260.000" cy="-100.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-260.000 -100.000 L-235.000 -65.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-235.000" cy="-65.000" r="4.000" stroke="#ffffff" opacity="1"/>

@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-575 -201 666 471" width="1332" height="942">
-<rect x="-575" y="-201" width="666" height="471" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-575 -201 666 478" width="1332" height="956">
+<rect x="-575" y="-201" width="666" height="478" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -60.000 L-500.000 -40.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-360.000 -120.000 L-360.000 -80.000" stroke="#00d9ff" opacity="1"/>
@@ -160,13 +160,23 @@
 <path d="M35.000 12.000 L45.000 12.000" stroke="#ffffff" opacity="1"/>
 <circle cx="40.000" cy="-20.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-551" y="111.23" fill="#ffffff" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Buck converter: 12 V down to 6 V</text>
-<text x="-551" y="134.23" fill="#ffd166" font-size="15.18" textLength="126.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Vout = D x Vin</text>
-<text x="-551" y="157.23" fill="#d0d7e2" font-size="15.18" textLength="558.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The switch connects the inductor to the input for a fraction D</text>
-<text x="-551" y="172.23" fill="#d0d7e2" font-size="15.18" textLength="540.0" lengthAdjust="spacingAndGlyphs" font-weight="500">of each cycle. When it opens, the inductor keeps its current</text>
-<text x="-551" y="187.23" fill="#d0d7e2" font-size="15.18" textLength="549.0" lengthAdjust="spacingAndGlyphs" font-weight="500">flowing through the diode. L and C smooth these pulses into a</text>
-<text x="-551" y="202.23" fill="#d0d7e2" font-size="15.18" textLength="558.0" lengthAdjust="spacingAndGlyphs" font-weight="500">steady voltage. The real output is a little lower, because the</text>
-<text x="-551" y="217.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">switch and the diode each drop some voltage.</text>
-<text x="-551" y="240.23" fill="#d0d7e2" font-size="15.18" textLength="468.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: change the duty cycle D. The output follows it.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-550.30" y="137.30" font-size="17.50" font-style="italic">V</text>
+<text x="-541.38" y="141.50" font-size="11.90">o</text>
+<text x="-535.07" y="141.50" font-size="11.90">u</text>
+<text x="-528.52" y="141.50" font-size="11.90">t</text>
+<text x="-519.23" y="137.30" font-size="17.50">=</text>
+<text x="-501.55" y="137.30" font-size="17.50" font-style="italic">D</text>
+<text x="-487.20" y="137.30" font-size="17.50" font-style="italic">V</text>
+<text x="-478.28" y="141.50" font-size="11.90">i</text>
+<text x="-474.95" y="141.50" font-size="11.90">n</text>
+</g>
+<text x="-551" y="164.23" fill="#d0d7e2" font-size="15.18" textLength="558.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The switch connects the inductor to the input for a fraction D</text>
+<text x="-551" y="179.23" fill="#d0d7e2" font-size="15.18" textLength="540.0" lengthAdjust="spacingAndGlyphs" font-weight="500">of each cycle. When it opens, the inductor keeps its current</text>
+<text x="-551" y="194.23" fill="#d0d7e2" font-size="15.18" textLength="549.0" lengthAdjust="spacingAndGlyphs" font-weight="500">flowing through the diode. L and C smooth these pulses into a</text>
+<text x="-551" y="209.23" fill="#d0d7e2" font-size="15.18" textLength="558.0" lengthAdjust="spacingAndGlyphs" font-weight="500">steady voltage. The real output is a little lower, because the</text>
+<text x="-551" y="224.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">switch and the diode each drop some voltage.</text>
+<text x="-551" y="247.23" fill="#d0d7e2" font-size="15.18" textLength="468.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: change the duty cycle D. The output follows it.</text>
 <circle cx="-360.000" cy="-80.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-360.000 -80.000 L-385.000 -115.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-385.000" cy="-115.000" r="4.000" stroke="#ffffff" opacity="1"/>

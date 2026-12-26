@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -201 816 416" width="1632" height="832">
-<rect x="-647" y="-201" width="816" height="416" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -201 816 423" width="1632" height="846">
+<rect x="-647" y="-201" width="816" height="423" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-400.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -157,12 +157,33 @@
 <path d="M95.000 -8.000 L105.000 -8.000" stroke="#ffffff" opacity="1"/>
 <circle cx="100.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-623" y="71.23" fill="#ffffff" font-size="15.18" textLength="144.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A hot power line</text>
-<text x="-623" y="94.23" fill="#ffd166" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">R = R25 x (1 + 0.004 x (T - 25))</text>
-<text x="-623" y="117.23" fill="#d0d7e2" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Aluminum gains about 0.4% resistance per degree. On</text>
-<text x="-623" y="132.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">a hot day the line drops more voltage, just when</text>
-<text x="-623" y="147.23" fill="#d0d7e2" font-size="15.18" textLength="414.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the air conditioners ask for the most current.</text>
-<text x="-623" y="170.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: drag the Tmp slider up, then close</text>
-<text x="-623" y="185.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the switch to add the summer load.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-622.30" y="97.30" font-size="17.50" font-style="italic">R</text>
+<text x="-607.42" y="97.30" font-size="17.50">=</text>
+<text x="-589.75" y="97.30" font-size="17.50" font-style="italic">R</text>
+<text x="-579.42" y="101.50" font-size="11.90">2</text>
+<text x="-572.88" y="101.50" font-size="11.90">5</text>
+<text x="-562.66" y="97.30" font-size="17.50">(</text>
+<text x="-555.31" y="97.30" font-size="17.50">1</text>
+<text x="-542.18" y="97.30" font-size="17.50">+</text>
+<text x="-525.56" y="97.30" font-size="17.50">0</text>
+<text x="-515.93" y="97.30" font-size="17.50">.</text>
+<text x="-512.26" y="97.30" font-size="17.50">0</text>
+<text x="-502.64" y="97.30" font-size="17.50">0</text>
+<text x="-493.01" y="97.30" font-size="17.50">4</text>
+<text x="-480.41" y="97.30" font-size="17.50">(</text>
+<text x="-473.06" y="97.30" font-size="17.50" font-style="italic">T</text>
+<text x="-459.58" y="97.30" font-size="17.50">&#x2212;</text>
+<text x="-442.96" y="97.30" font-size="17.50">2</text>
+<text x="-433.33" y="97.30" font-size="17.50">5</text>
+<text x="-423.71" y="97.30" font-size="17.50">)</text>
+<text x="-416.36" y="97.30" font-size="17.50">)</text>
+</g>
+<text x="-623" y="124.23" fill="#d0d7e2" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Aluminum gains about 0.4% resistance per degree. On</text>
+<text x="-623" y="139.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">a hot day the line drops more voltage, just when</text>
+<text x="-623" y="154.23" fill="#d0d7e2" font-size="15.18" textLength="414.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the air conditioners ask for the most current.</text>
+<text x="-623" y="177.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: drag the Tmp slider up, then close</text>
+<text x="-623" y="192.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the switch to add the summer load.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

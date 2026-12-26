@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-638 -273 951 828" width="1902" height="1656">
-<rect x="-638" y="-273" width="951" height="828" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-638 -273 951 834" width="1902" height="1668">
+<rect x="-638" y="-273" width="951" height="834" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-440.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -229,12 +229,52 @@
 <text x="-276" y="28.23" fill="#a0b4c8" font-size="15.18" textLength="45.0" lengthAdjust="spacingAndGlyphs" font-weight="500">100pF</text>
 <text x="60" y="210.23" fill="#ffffff" font-size="15.18" textLength="225.0" lengthAdjust="spacingAndGlyphs" font-weight="500">100 pF across Rf: settles</text>
 <text x="-614" y="411.23" fill="#ffffff" font-size="15.18" textLength="126.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Loop stability</text>
-<text x="-614" y="434.23" fill="#ffd166" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">phase margin = 180 - phase lag at the crossover</text>
-<text x="-614" y="457.23" fill="#d0d7e2" font-size="15.18" textLength="414.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The capacitive load delays the feedback. If it</text>
-<text x="-614" y="472.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">comes back almost half a cycle late, the amplifier</text>
-<text x="-614" y="487.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">pushes in the wrong direction and rings. A small</text>
-<text x="-614" y="502.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">capacitor across Rf gives some of that phase back.</text>
-<text x="-614" y="525.23" fill="#d0d7e2" font-size="15.18" textLength="549.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: run the Bode tool on both and compare the phase margins.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-613.30" y="437.30" font-size="17.50">p</text>
+<text x="-603.50" y="437.30" font-size="17.50">h</text>
+<text x="-593.88" y="437.30" font-size="17.50">a</text>
+<text x="-585.30" y="437.30" font-size="17.50">s</text>
+<text x="-577.78" y="437.30" font-size="17.50">e</text>
+<text x="-565.00" y="437.30" font-size="17.50">m</text>
+<text x="-550.47" y="437.30" font-size="17.50">a</text>
+<text x="-541.90" y="437.30" font-size="17.50">r</text>
+<text x="-534.72" y="437.30" font-size="17.50">g</text>
+<text x="-526.15" y="437.30" font-size="17.50">i</text>
+<text x="-521.25" y="437.30" font-size="17.50">n</text>
+<text x="-506.90" y="437.30" font-size="17.50">=</text>
+<text x="-489.22" y="437.30" font-size="17.50">1</text>
+<text x="-479.60" y="437.30" font-size="17.50">8</text>
+<text x="-469.97" y="437.30" font-size="17.50">0</text>
+<text x="-460.35" y="437.30" font-size="17.50">&#x00B0;</text>
+<text x="-450.20" y="437.30" font-size="17.50">&#x2212;</text>
+<text x="-433.58" y="437.30" font-size="17.50">p</text>
+<text x="-423.77" y="437.30" font-size="17.50">h</text>
+<text x="-414.15" y="437.30" font-size="17.50">a</text>
+<text x="-405.58" y="437.30" font-size="17.50">s</text>
+<text x="-398.05" y="437.30" font-size="17.50">e</text>
+<text x="-385.27" y="437.30" font-size="17.50">l</text>
+<text x="-380.55" y="437.30" font-size="17.50">a</text>
+<text x="-371.97" y="437.30" font-size="17.50">g</text>
+<text x="-359.20" y="437.30" font-size="17.50">a</text>
+<text x="-350.62" y="437.30" font-size="17.50">t</text>
+<text x="-340.47" y="437.30" font-size="17.50">t</text>
+<text x="-334.52" y="437.30" font-size="17.50">h</text>
+<text x="-324.90" y="437.30" font-size="17.50">e</text>
+<text x="-312.12" y="437.30" font-size="17.50">c</text>
+<text x="-304.42" y="437.30" font-size="17.50">r</text>
+<text x="-297.25" y="437.30" font-size="17.50">o</text>
+<text x="-287.98" y="437.30" font-size="17.50">s</text>
+<text x="-280.45" y="437.30" font-size="17.50">s</text>
+<text x="-272.93" y="437.30" font-size="17.50">o</text>
+<text x="-263.65" y="437.30" font-size="17.50">v</text>
+<text x="-254.90" y="437.30" font-size="17.50">e</text>
+<text x="-246.33" y="437.30" font-size="17.50">r</text>
+</g>
+<text x="-614" y="463.23" fill="#d0d7e2" font-size="15.18" textLength="414.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The capacitive load delays the feedback. If it</text>
+<text x="-614" y="478.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">comes back almost half a cycle late, the amplifier</text>
+<text x="-614" y="493.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">pushes in the wrong direction and rings. A small</text>
+<text x="-614" y="508.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">capacitor across Rf gives some of that phase back.</text>
+<text x="-614" y="531.23" fill="#d0d7e2" font-size="15.18" textLength="549.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: run the Bode tool on both and compare the phase margins.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

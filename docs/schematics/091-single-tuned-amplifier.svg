@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-755 -268 973 468" width="1946" height="936">
-<rect x="-755" y="-268" width="973" height="468" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-755 -268 973 492" width="1946" height="984">
+<rect x="-755" y="-268" width="973" height="492" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-680.000 -160.000 L-680.000 -140.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -240.000 L-400.000 -240.000" stroke="#00d9ff" opacity="1"/>
@@ -242,11 +242,47 @@
 <path d="M135.000 -48.000 L145.000 -48.000" stroke="#ffffff" opacity="1"/>
 <circle cx="140.000" cy="-80.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-731" y="71.23" fill="#ffffff" font-size="15.18" textLength="198.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Single-tuned amplifier</text>
-<text x="-731" y="94.23" fill="#ffd166" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">f0 = 1 / (2 pi sqrt(L C)) = 100 kHz, bandwidth = f0 / Q</text>
-<text x="-731" y="117.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The load is an LC tank. At f0 its impedance is high, so</text>
-<text x="-731" y="132.23" fill="#d0d7e2" font-size="15.18" textLength="504.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the gain is high. Away from f0 the coil or the capacitor</text>
-<text x="-731" y="147.23" fill="#d0d7e2" font-size="15.18" textLength="468.0" lengthAdjust="spacingAndGlyphs" font-weight="500">shorts the signal. Radios pick one station this way.</text>
-<text x="-731" y="170.23" fill="#d0d7e2" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: change C. The peak moves to another frequency.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-728.03" y="106.99" font-size="17.50" font-style="italic">f</text>
+<text x="-722.95" y="112.24" font-size="11.90">0</text>
+<text x="-711.16" y="106.99" font-size="17.50">=</text>
+<text x="-672.30" y="98.80" font-size="14.00">1</text>
+<text x="-689.80" y="117.57" font-size="14.00">2</text>
+<text x="-682.10" y="117.57" font-size="14.00" font-style="italic">&#x03C0;</text>
+<text x="-663.77" y="117.57" font-size="14.00" font-style="italic">L</text>
+<text x="-656.48" y="117.57" font-size="14.00" font-style="italic">C</text>
+<path d="M-672.72 113.55 L-671.16 112.43" fill="none" stroke="#ffd166" stroke-width="0.74" stroke-linecap="round"/>
+<path d="M-671.16 112.43 L-669.12 118.41" fill="none" stroke="#ffd166" stroke-width="1.14" stroke-linecap="round"/>
+<path d="M-669.12 118.41 L-664.89 105.42" fill="none" stroke="#ffd166" stroke-width="0.78" stroke-linecap="round"/>
+<rect x="-665.08" y="105.03" width="17.42" height="0.78"/>
+<rect x="-692.08" y="101.42" width="47.25" height="0.98"/>
+<text x="-638.88" y="106.99" font-size="17.50">=</text>
+<text x="-621.21" y="106.99" font-size="17.50">1</text>
+<text x="-611.58" y="106.99" font-size="17.50">0</text>
+<text x="-601.95" y="106.99" font-size="17.50">0</text>
+<text x="-589.35" y="106.99" font-size="17.50">k</text>
+<text x="-580.26" y="106.99" font-size="17.50">H</text>
+<text x="-568.18" y="106.99" font-size="17.50">z</text>
+<text x="-560.30" y="106.99" font-size="17.50">,</text>
+<text x="-552.43" y="106.99" font-size="17.50">b</text>
+<text x="-542.80" y="106.99" font-size="17.50">a</text>
+<text x="-534.23" y="106.99" font-size="17.50">n</text>
+<text x="-524.43" y="106.99" font-size="17.50">d</text>
+<text x="-514.80" y="106.99" font-size="17.50">w</text>
+<text x="-501.33" y="106.99" font-size="17.50">i</text>
+<text x="-496.43" y="106.99" font-size="17.50">d</text>
+<text x="-486.80" y="106.99" font-size="17.50">t</text>
+<text x="-480.85" y="106.99" font-size="17.50">h</text>
+<text x="-466.68" y="106.99" font-size="17.50">=</text>
+<text x="-445.33" y="94.50" font-size="14.00" font-style="italic">f</text>
+<text x="-441.27" y="98.70" font-size="9.52">0</text>
+<text x="-444.74" y="114.55" font-size="14.00" font-style="italic">Q</text>
+<rect x="-447.61" y="101.42" width="14.41" height="0.98"/>
+</g>
+<text x="-731" y="141.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The load is an LC tank. At f0 its impedance is high, so</text>
+<text x="-731" y="156.23" fill="#d0d7e2" font-size="15.18" textLength="504.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the gain is high. Away from f0 the coil or the capacitor</text>
+<text x="-731" y="171.23" fill="#d0d7e2" font-size="15.18" textLength="468.0" lengthAdjust="spacingAndGlyphs" font-weight="500">shorts the signal. Radios pick one station this way.</text>
+<text x="-731" y="194.23" fill="#d0d7e2" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: change C. The peak moves to another frequency.</text>
 <circle cx="-600.000" cy="-100.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-600.000 -100.000 L-625.000 -135.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-625.000" cy="-135.000" r="4.000" stroke="#ffffff" opacity="1"/>

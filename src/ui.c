@@ -5385,9 +5385,9 @@ void ui_render_oscilloscope(UIState *ui, SDL_Renderer *renderer, Simulation *sim
 
         char vlabel[20];
         fmt_volt_eng(vlabel, sizeof vlabel, voltage);
-        SDL_RenderDrawLine(renderer, r->x, y, r->x + 5, y);
+        SDL_RenderDrawLine(renderer, r->x, y, r->x + 3, y);
         int ty = CLAMP(y - 4, r->y + 2, r->y + r->h - 10);
-        ui_draw_text(renderer, vlabel, r->x + (i == 0 ? 15 : 7), ty);
+        ui_draw_text(renderer, vlabel, r->x + (i == 0 ? 15 : 11), ty);
     }
 
     // Draw traces for all active channels (based on probes)
@@ -5723,7 +5723,7 @@ void ui_render_oscilloscope(UIState *ui, SDL_Renderer *renderer, Simulation *sim
                            "PARA" with the rest past the edge. 8 px a glyph, as everywhere else
                            in this panel. */
                         int tag_w = (int)strlen(tag) * 8;
-                        ui_draw_text(renderer, tag, r->x + r->w - tag_w - 6, band_y + 3);
+                        ui_draw_text(renderer, tag, r->x + r->w - tag_w - 6, band_y + 6);
                     }
                     band_index++;
 
@@ -6129,7 +6129,7 @@ void ui_render_oscilloscope(UIState *ui, SDL_Renderer *renderer, Simulation *sim
 
     // The main UI is in logical pixels. Using the physical renderer height
     // here let rows spill under the status bar on scaled displays.
-    int top = r->y + r->h + 5;
+    int top = r->y + r->h + (ui->scope_panel_active ? SCOPE_BEZEL : 0) + 5;
     int bottom = ui->window_height - STATUSBAR_HEIGHT;
     if (ui->scope_panel_active && ui->scope_popup_window)
         SDL_GetWindowSize(ui->scope_popup_window, NULL, &bottom);
@@ -10406,6 +10406,17 @@ int ui_scope_knob_drag_xy(UIState *ui, int knob, int dx, int dy) {
     }
 }
 
+void ui_layout_popup_scope(UIState *ui, int popup_w, int popup_h) {
+    /* front panel down the right, screen and its button rows on the left */
+    int screen_w = popup_w - SCOPE_PANEL_W - 36;
+    if (screen_w < 260) screen_w = 260;            /* a very narrow window keeps a usable screen */
+    ui_layout_scope_buttons(ui, 18, 0, 18 + screen_w);      /* once, to see how many rows they take */
+    int under = SCOPE_BEZEL + 5 + ui->scope_buttons_bottom + 8 + 2 * 15;    /* and two rows of readings */
+    ui->scope_rect = (Rect){18, 30, screen_w, MAX(120, popup_h - 30 - under)};
+    ui_layout_scope_panel(ui, popup_w, popup_h);
+    ui_layout_scope_buttons(ui, ui->scope_rect.x, ui->scope_rect.y + ui->scope_rect.h + SCOPE_BEZEL + 5, ui->scope_rect.x + ui->scope_rect.w);
+}
+
 ScopeCoordsBackup ui_setup_popup_scope_coords(UIState *ui) {
     ScopeCoordsBackup backup = {0};
     if (!ui || !ui->scope_popped_out || !ui->scope_popup_window) return backup;
@@ -10416,14 +10427,8 @@ ScopeCoordsBackup ui_setup_popup_scope_coords(UIState *ui) {
     for (int i = 0; i < SCOPE_BTN_N; i++) backup.b[i] = list[i]->bounds;
     int popup_w, popup_h;
     SDL_GetWindowSize(ui->scope_popup_window, &popup_w, &popup_h);
-    /* front panel down the right, screen and its button rows on the left */
-    int screen_w = popup_w - SCOPE_PANEL_W - 36;
-    if (screen_w < 260) screen_w = 260;            /* a very narrow window keeps a usable screen */
-    ui->scope_rect = (Rect){18, 30, screen_w, popup_h - 130};
-    if (ui->scope_rect.h < 120) ui->scope_rect.h = 120;
     ui->scope_panel_active = true;
-    ui_layout_scope_panel(ui, popup_w, popup_h);
-    ui_layout_scope_buttons(ui, ui->scope_rect.x, ui->scope_rect.y + ui->scope_rect.h + 5, ui->scope_rect.x + ui->scope_rect.w);
+    ui_layout_popup_scope(ui, popup_w, popup_h);
     return backup;
 }
 

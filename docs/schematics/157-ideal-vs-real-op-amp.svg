@@ -302,15 +302,41 @@
 <circle cx="-120.000" cy="580.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-50" y="470.23" fill="#ffffff" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">real, large signal: a triangle</text>
 <text x="-13" y="-39.77" fill="#ffffff" font-size="15.18" textLength="189.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Ideal and real op-amp</text>
-<text x="-13" y="-16.77" fill="#ffd166" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">bandwidth = GBW / gain = 100 kHz</text>
-<text x="-13" y="6.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A real op-amp runs out of gain as</text>
-<text x="-13" y="21.23" fill="#d0d7e2" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the frequency rises, so at 100</text>
-<text x="-13" y="36.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">kHz its output is 30% too small.</text>
-<text x="-13" y="51.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A large output also needs a steep</text>
-<text x="-13" y="66.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">slope, and past the slew rate the</text>
-<text x="-13" y="81.23" fill="#d0d7e2" font-size="15.18" textLength="243.0" lengthAdjust="spacingAndGlyphs" font-weight="500">sine turns into a triangle.</text>
-<text x="-13" y="104.23" fill="#d0d7e2" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: lower the frequency to 5</text>
-<text x="-13" y="119.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">kHz. All three rows then behave.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-12.30" y="-8.45" font-size="17.50">b</text>
+<text x="-2.68" y="-8.45" font-size="17.50">a</text>
+<text x="5.90" y="-8.45" font-size="17.50">n</text>
+<text x="15.70" y="-8.45" font-size="17.50">d</text>
+<text x="25.33" y="-8.45" font-size="17.50">w</text>
+<text x="38.80" y="-8.45" font-size="17.50">i</text>
+<text x="43.70" y="-8.45" font-size="17.50">d</text>
+<text x="53.32" y="-8.45" font-size="17.50">t</text>
+<text x="59.27" y="-8.45" font-size="17.50">h</text>
+<text x="73.45" y="-8.45" font-size="17.50">=</text>
+<text x="94.80" y="-16.78" font-size="14.00">G</text>
+<text x="103.34" y="-16.78" font-size="14.00">B</text>
+<text x="111.88" y="-16.78" font-size="14.00">W</text>
+<text x="97.04" y="-1.17" font-size="14.00">g</text>
+<text x="103.90" y="-1.17" font-size="14.00">a</text>
+<text x="110.76" y="-1.17" font-size="14.00">i</text>
+<text x="114.68" y="-1.17" font-size="14.00">n</text>
+<rect x="92.53" y="-14.01" width="34.51" height="0.98"/>
+<text x="132.99" y="-8.45" font-size="17.50">=</text>
+<text x="150.66" y="-8.45" font-size="17.50">1</text>
+<text x="160.29" y="-8.45" font-size="17.50">0</text>
+<text x="169.91" y="-8.45" font-size="17.50">0</text>
+<text x="182.51" y="-8.45" font-size="17.50">k</text>
+<text x="191.61" y="-8.45" font-size="17.50">H</text>
+<text x="203.69" y="-8.45" font-size="17.50">z</text>
+</g>
+<text x="-13" y="24.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A real op-amp runs out of gain as</text>
+<text x="-13" y="39.23" fill="#d0d7e2" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the frequency rises, so at 100</text>
+<text x="-13" y="54.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">kHz its output is 30% too small.</text>
+<text x="-13" y="69.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A large output also needs a steep</text>
+<text x="-13" y="84.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">slope, and past the slew rate the</text>
+<text x="-13" y="99.23" fill="#d0d7e2" font-size="15.18" textLength="243.0" lengthAdjust="spacingAndGlyphs" font-weight="500">sine turns into a triangle.</text>
+<text x="-13" y="122.23" fill="#d0d7e2" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: lower the frequency to 5</text>
+<text x="-13" y="137.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">kHz. All three rows then behave.</text>
 <circle cx="-500.000" cy="-80.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -80.000 L-525.000 -115.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-115.000" r="4.000" stroke="#ffffff" opacity="1"/>

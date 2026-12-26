@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -201 430 416" width="860" height="832">
-<rect x="-647" y="-201" width="430" height="416" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -201 430 428" width="860" height="856">
+<rect x="-647" y="-201" width="430" height="428" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-480.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -81,12 +81,31 @@
 <path d="M-305.000 -8.000 L-295.000 -8.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-300.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-623" y="71.23" fill="#ffffff" font-size="15.18" textLength="108.0" lengthAdjust="spacingAndGlyphs" font-weight="500">RC band-pass</text>
-<text x="-623" y="94.23" fill="#ffd166" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">f0 = sqrt(f1 x f2) = 1.6 kHz</text>
-<text x="-623" y="117.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">C1 and R1 remove what is below f1 = 800</text>
-<text x="-623" y="132.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Hz. R2 and C2 remove what is above f2 =</text>
-<text x="-623" y="147.23" fill="#d0d7e2" font-size="15.18" textLength="342.0" lengthAdjust="spacingAndGlyphs" font-weight="500">3.2 kHz. The band between them passes.</text>
-<text x="-623" y="170.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the output rises, peaks near f0 and</text>
-<text x="-623" y="185.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">falls again as the source sweeps upward.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-620.03" y="100.73" font-size="17.50" font-style="italic">f</text>
+<text x="-614.95" y="105.98" font-size="11.90">0</text>
+<text x="-603.16" y="100.73" font-size="17.50">=</text>
+<text x="-572.71" y="100.73" font-size="17.50" font-style="italic">f</text>
+<text x="-567.63" y="105.98" font-size="11.90">1</text>
+<text x="-560.39" y="100.73" font-size="17.50" font-style="italic">f</text>
+<text x="-555.31" y="105.98" font-size="11.90">2</text>
+<path d="M-583.91 99.51 L-581.95 98.11" fill="none" stroke="#ffd166" stroke-width="0.93" stroke-linecap="round"/>
+<path d="M-581.95 98.11 L-579.40 105.98" fill="none" stroke="#ffd166" stroke-width="1.42" stroke-linecap="round"/>
+<path d="M-579.40 105.98 L-574.10 85.19" fill="none" stroke="#ffd166" stroke-width="0.98" stroke-linecap="round"/>
+<rect x="-574.35" y="84.70" width="27.86" height="0.98"/>
+<text x="-541.24" y="100.73" font-size="17.50">=</text>
+<text x="-523.57" y="100.73" font-size="17.50">1</text>
+<text x="-513.94" y="100.73" font-size="17.50">.</text>
+<text x="-510.26" y="100.73" font-size="17.50">6</text>
+<text x="-497.66" y="100.73" font-size="17.50">k</text>
+<text x="-488.57" y="100.73" font-size="17.50">H</text>
+<text x="-476.49" y="100.73" font-size="17.50">z</text>
+</g>
+<text x="-623" y="129.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">C1 and R1 remove what is below f1 = 800</text>
+<text x="-623" y="144.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Hz. R2 and C2 remove what is above f2 =</text>
+<text x="-623" y="159.23" fill="#d0d7e2" font-size="15.18" textLength="342.0" lengthAdjust="spacingAndGlyphs" font-weight="500">3.2 kHz. The band between them passes.</text>
+<text x="-623" y="182.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the output rises, peaks near f0 and</text>
+<text x="-623" y="197.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">falls again as the source sweeps upward.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

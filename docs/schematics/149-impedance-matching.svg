@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-611 -201 769 781" width="1538" height="1562">
-<rect x="-611" y="-201" width="769" height="781" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-611 -201 769 788" width="1538" height="1576">
+<rect x="-611" y="-201" width="769" height="788" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-400.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -212,16 +212,40 @@
 <circle cx="-260.000" cy="440.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-200" y="330.23" fill="#ffffff" font-size="15.18" textLength="153.0" lengthAdjust="spacingAndGlyphs" font-weight="500">500 ohm: too high</text>
 <text x="-167" y="376.23" fill="#ffffff" font-size="15.18" textLength="162.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Impedance matching</text>
-<text x="-167" y="399.23" fill="#ffd166" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Pload is highest when RL = Rs</text>
-<text x="-167" y="422.23" fill="#d0d7e2" font-size="15.18" textLength="234.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A small load gets a lot of</text>
-<text x="-167" y="437.23" fill="#d0d7e2" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">current but little voltage. A</text>
-<text x="-167" y="452.23" fill="#d0d7e2" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">large one gets the voltage but</text>
-<text x="-167" y="467.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">little current. Power needs both,</text>
-<text x="-167" y="482.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">and the best balance is where the</text>
-<text x="-167" y="497.23" fill="#d0d7e2" font-size="15.18" textLength="234.0" lengthAdjust="spacingAndGlyphs" font-weight="500">two resistances are equal.</text>
-<text x="-167" y="520.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the 5 ohm and 500 ohm</text>
-<text x="-167" y="535.23" fill="#d0d7e2" font-size="15.18" textLength="225.0" lengthAdjust="spacingAndGlyphs" font-weight="500">loads each get a third of</text>
-<text x="-167" y="550.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the power of the 50 ohm one.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-166.30" y="402.30" font-size="17.50" font-style="italic">P</text>
+<text x="-157.73" y="406.50" font-size="11.90">l</text>
+<text x="-154.51" y="406.50" font-size="11.90">o</text>
+<text x="-148.21" y="406.50" font-size="11.90">a</text>
+<text x="-142.37" y="406.50" font-size="11.90">d</text>
+<text x="-130.93" y="402.30" font-size="17.50">i</text>
+<text x="-126.03" y="402.30" font-size="17.50">s</text>
+<text x="-114.30" y="402.30" font-size="17.50">h</text>
+<text x="-104.68" y="402.30" font-size="17.50">i</text>
+<text x="-99.78" y="402.30" font-size="17.50">g</text>
+<text x="-91.20" y="402.30" font-size="17.50">h</text>
+<text x="-81.58" y="402.30" font-size="17.50">e</text>
+<text x="-73.00" y="402.30" font-size="17.50">s</text>
+<text x="-65.48" y="402.30" font-size="17.50">t</text>
+<text x="-55.33" y="402.30" font-size="17.50">w</text>
+<text x="-41.85" y="402.30" font-size="17.50">h</text>
+<text x="-32.23" y="402.30" font-size="17.50">e</text>
+<text x="-23.65" y="402.30" font-size="17.50">n</text>
+<text x="-9.65" y="402.30" font-size="17.50" font-style="italic">R</text>
+<text x="0.67" y="406.50" font-size="11.90" font-style="italic">L</text>
+<text x="12.11" y="402.30" font-size="17.50">=</text>
+<text x="29.78" y="402.30" font-size="17.50" font-style="italic">R</text>
+<text x="40.11" y="406.50" font-size="11.90" font-style="italic">s</text>
+</g>
+<text x="-167" y="429.23" fill="#d0d7e2" font-size="15.18" textLength="234.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A small load gets a lot of</text>
+<text x="-167" y="444.23" fill="#d0d7e2" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">current but little voltage. A</text>
+<text x="-167" y="459.23" fill="#d0d7e2" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">large one gets the voltage but</text>
+<text x="-167" y="474.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">little current. Power needs both,</text>
+<text x="-167" y="489.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">and the best balance is where the</text>
+<text x="-167" y="504.23" fill="#d0d7e2" font-size="15.18" textLength="234.0" lengthAdjust="spacingAndGlyphs" font-weight="500">two resistances are equal.</text>
+<text x="-167" y="527.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the 5 ohm and 500 ohm</text>
+<text x="-167" y="542.23" fill="#d0d7e2" font-size="15.18" textLength="225.0" lengthAdjust="spacingAndGlyphs" font-weight="500">loads each get a third of</text>
+<text x="-167" y="557.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the power of the 50 ohm one.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

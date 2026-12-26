@@ -384,16 +384,44 @@
 <circle cx="-180.000" cy="500.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-230" y="320.23" fill="#ffffff" font-size="15.18" textLength="9.0" lengthAdjust="spacingAndGlyphs" font-weight="500">C</text>
 <text x="-76" y="76.23" fill="#ffffff" font-size="15.18" textLength="162.0" lengthAdjust="spacingAndGlyphs" font-weight="500">480Y/277 V service</text>
-<text x="-76" y="99.23" fill="#ffd166" font-size="15.18" textLength="189.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Vll = sqrt(3) x Vln =</text>
-<text x="-76" y="114.23" fill="#ffd166" font-size="15.18" textLength="207.0" lengthAdjust="spacingAndGlyphs" font-weight="500">sqrt(3) x 277 V = 480 V</text>
-<text x="-76" y="137.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Motors connect across all three</text>
-<text x="-76" y="152.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">phases. Lights use one phase</text>
-<text x="-76" y="167.23" fill="#d0d7e2" font-size="15.18" textLength="243.0" lengthAdjust="spacingAndGlyphs" font-weight="500">and neutral at 277 V, which</text>
-<text x="-76" y="182.23" fill="#d0d7e2" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">needs less current than 120 V.</text>
-<text x="-76" y="197.23" fill="#d0d7e2" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Here only phase A has lights.</text>
-<text x="-76" y="220.23" fill="#d0d7e2" font-size="15.18" textLength="171.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: phase A sits</text>
-<text x="-76" y="235.23" fill="#d0d7e2" font-size="15.18" textLength="207.0" lengthAdjust="spacingAndGlyphs" font-weight="500">slightly lower, because</text>
-<text x="-76" y="250.23" fill="#d0d7e2" font-size="15.18" textLength="189.0" lengthAdjust="spacingAndGlyphs" font-weight="500">it carries more load.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-75.30" y="105.38" font-size="17.50" font-style="italic">V</text>
+<text x="-66.38" y="109.58" font-size="11.90" font-style="italic">L</text>
+<text x="-60.19" y="109.58" font-size="11.90" font-style="italic">L</text>
+<text x="-48.75" y="105.38" font-size="17.50">=</text>
+<text x="-18.30" y="105.38" font-size="17.50">3</text>
+<path d="M-29.50 100.36 L-27.54 98.96" fill="none" stroke="#ffd166" stroke-width="0.93" stroke-linecap="round"/>
+<path d="M-27.54 98.96 L-24.99 106.43" fill="none" stroke="#ffd166" stroke-width="1.42" stroke-linecap="round"/>
+<path d="M-24.99 106.43 L-19.70 90.19" fill="none" stroke="#ffd166" stroke-width="0.98" stroke-linecap="round"/>
+<rect x="-19.94" y="89.70" width="12.85" height="0.98"/>
+<text x="-3.42" y="105.38" font-size="17.50" font-style="italic">V</text>
+<text x="5.50" y="109.58" font-size="11.90" font-style="italic">L</text>
+<text x="11.69" y="109.58" font-size="11.90" font-style="italic">N</text>
+<text x="25.27" y="105.38" font-size="17.50">=</text>
+<text x="55.72" y="105.38" font-size="17.50">3</text>
+<path d="M44.52 100.36 L46.48 98.96" fill="none" stroke="#ffd166" stroke-width="0.93" stroke-linecap="round"/>
+<path d="M46.48 98.96 L49.03 106.43" fill="none" stroke="#ffd166" stroke-width="1.42" stroke-linecap="round"/>
+<path d="M49.03 106.43 L54.32 90.19" fill="none" stroke="#ffd166" stroke-width="0.98" stroke-linecap="round"/>
+<rect x="54.07" y="89.70" width="12.85" height="0.98"/>
+<text x="71.12" y="105.38" font-size="17.50">&#x00D7;</text>
+<text x="87.04" y="105.38" font-size="17.50">2</text>
+<text x="96.67" y="105.38" font-size="17.50">7</text>
+<text x="106.29" y="105.38" font-size="17.50">7</text>
+<text x="118.89" y="105.38" font-size="17.50">V</text>
+<text x="133.94" y="105.38" font-size="17.50">=</text>
+<text x="151.62" y="105.38" font-size="17.50">4</text>
+<text x="161.24" y="105.38" font-size="17.50">8</text>
+<text x="170.87" y="105.38" font-size="17.50">0</text>
+<text x="183.47" y="105.38" font-size="17.50">V</text>
+</g>
+<text x="-76" y="132.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Motors connect across all three</text>
+<text x="-76" y="147.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">phases. Lights use one phase</text>
+<text x="-76" y="162.23" fill="#d0d7e2" font-size="15.18" textLength="243.0" lengthAdjust="spacingAndGlyphs" font-weight="500">and neutral at 277 V, which</text>
+<text x="-76" y="177.23" fill="#d0d7e2" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">needs less current than 120 V.</text>
+<text x="-76" y="192.23" fill="#d0d7e2" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Here only phase A has lights.</text>
+<text x="-76" y="215.23" fill="#d0d7e2" font-size="15.18" textLength="171.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: phase A sits</text>
+<text x="-76" y="230.23" fill="#d0d7e2" font-size="15.18" textLength="207.0" lengthAdjust="spacingAndGlyphs" font-weight="500">slightly lower, because</text>
+<text x="-76" y="245.23" fill="#d0d7e2" font-size="15.18" textLength="189.0" lengthAdjust="spacingAndGlyphs" font-weight="500">it carries more load.</text>
 <circle cx="-400.000" cy="-100.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-400.000 -100.000 L-375.000 -65.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-375.000" cy="-65.000" r="4.000" stroke="#ffffff" opacity="1"/>

@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-629 -224 578 454" width="1156" height="908">
-<rect x="-629" y="-224" width="578" height="454" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-629 -224 578 460" width="1156" height="920">
+<rect x="-629" y="-224" width="578" height="460" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-400.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -94,13 +94,23 @@
 <path d="M-125.000 12.000 L-115.000 12.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-120.000" cy="-20.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-605" y="71.23" fill="#ffffff" font-size="15.18" textLength="117.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Peak detector</text>
-<text x="-605" y="94.23" fill="#ffd166" font-size="15.18" textLength="216.0" lengthAdjust="spacingAndGlyphs" font-weight="500">decay time = R C = 47 ms</text>
-<text x="-605" y="117.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The op-amp charges C through the diode whenever</text>
-<text x="-605" y="132.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the input is above the stored voltage. When the</text>
-<text x="-605" y="147.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">input falls the diode blocks, so C keeps the</text>
-<text x="-605" y="162.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">peak. The resistor lets it decay slowly.</text>
-<text x="-605" y="185.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the capacitor voltage follows</text>
-<text x="-605" y="200.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the outline of the 1 kHz signal.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-604.30" y="97.30" font-size="17.50" font-style="italic">&#x03C4;</text>
+<text x="-591.35" y="97.30" font-size="17.50">=</text>
+<text x="-573.67" y="97.30" font-size="17.50" font-style="italic">R</text>
+<text x="-563.35" y="97.30" font-size="17.50" font-style="italic">C</text>
+<text x="-549.35" y="97.30" font-size="17.50">=</text>
+<text x="-531.67" y="97.30" font-size="17.50">4</text>
+<text x="-522.05" y="97.30" font-size="17.50">7</text>
+<text x="-509.45" y="97.30" font-size="17.50">m</text>
+<text x="-494.92" y="97.30" font-size="17.50">s</text>
+</g>
+<text x="-605" y="123.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The op-amp charges C through the diode whenever</text>
+<text x="-605" y="138.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the input is above the stored voltage. When the</text>
+<text x="-605" y="153.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">input falls the diode blocks, so C keeps the</text>
+<text x="-605" y="168.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">peak. The resistor lets it decay slowly.</text>
+<text x="-605" y="191.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the capacitor voltage follows</text>
+<text x="-605" y="206.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the outline of the 1 kHz signal.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

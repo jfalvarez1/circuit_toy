@@ -18,6 +18,7 @@ typedef enum { SPICE_HERE, SPICE_NGSPICE, SPICE_LTSPICE, SPICE_PSPICE } SpiceKin
 
 typedef struct {
     double celsius;         // Temperature the file asks for, 27 if it does not say
+    bool spice_temp;        // the file sets a temperature or holds something worked out at one
     double span;            // Length of its .tran run in seconds, 0 for none
     char *left_out;         // What was not carried over, one thing to a line, or NULL if nothing
     int lefts;              // How many
@@ -29,6 +30,8 @@ typedef struct {
 /* The plain form of `text`, to be freed, or NULL if the text needs no translation. Files it includes are
    looked for in `folder`, which may be NULL. */
 char *spice_deck_read(const char *text, const char *folder, SpiceDeck *deck);
+/* Every file read from now on runs at this temperature, whatever it asks for itself. */
+void spice_deck_run_at(double celsius);
 /* Frees the list in it. */
 void spice_deck_done(SpiceDeck *deck);
 /* Writes what was left out as "a; b; c", or as much of it as fits followed by "and 12 more". */

@@ -134,14 +134,30 @@
 <circle cx="-280.000" cy="480.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-120" y="290.23" fill="#ffffff" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">always on: the capacitor runs empty</text>
 <text x="-131" y="20.23" fill="#ffffff" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Bootstrap for a high-side MOSFET</text>
-<text x="-131" y="43.23" fill="#ffd166" font-size="15.18" textLength="180.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Vboot = Vsw + 11.5 V</text>
-<text x="-131" y="66.23" fill="#d0d7e2" font-size="15.18" textLength="342.0" lengthAdjust="spacingAndGlyphs" font-weight="500">An N-channel MOSFET at the top needs a</text>
-<text x="-131" y="81.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">gate voltage above the supply. A capacitor</text>
-<text x="-131" y="96.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">charges while the switch node is low and</text>
-<text x="-131" y="111.23" fill="#d0d7e2" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">rides up with it when it goes high.</text>
-<text x="-131" y="134.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: in the second copy the switch stays</text>
-<text x="-131" y="149.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">on. Nothing recharges the capacitor, so</text>
-<text x="-131" y="164.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the MOSFET turns off by itself.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-130.30" y="46.30" font-size="17.50" font-style="italic">V</text>
+<text x="-121.38" y="50.50" font-size="11.90">b</text>
+<text x="-114.83" y="50.50" font-size="11.90">o</text>
+<text x="-108.52" y="50.50" font-size="11.90">o</text>
+<text x="-102.22" y="50.50" font-size="11.90">t</text>
+<text x="-92.92" y="46.30" font-size="17.50">=</text>
+<text x="-75.25" y="46.30" font-size="17.50" font-style="italic">V</text>
+<text x="-66.32" y="50.50" font-size="11.90">s</text>
+<text x="-61.20" y="50.50" font-size="11.90">w</text>
+<text x="-47.84" y="46.30" font-size="17.50">+</text>
+<text x="-31.22" y="46.30" font-size="17.50">1</text>
+<text x="-21.59" y="46.30" font-size="17.50">1</text>
+<text x="-11.97" y="46.30" font-size="17.50">.</text>
+<text x="-8.29" y="46.30" font-size="17.50">5</text>
+<text x="4.31" y="46.30" font-size="17.50">V</text>
+</g>
+<text x="-131" y="73.23" fill="#d0d7e2" font-size="15.18" textLength="342.0" lengthAdjust="spacingAndGlyphs" font-weight="500">An N-channel MOSFET at the top needs a</text>
+<text x="-131" y="88.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">gate voltage above the supply. A capacitor</text>
+<text x="-131" y="103.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">charges while the switch node is low and</text>
+<text x="-131" y="118.23" fill="#d0d7e2" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">rides up with it when it goes high.</text>
+<text x="-131" y="141.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: in the second copy the switch stays</text>
+<text x="-131" y="156.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">on. Nothing recharges the capacitor, so</text>
+<text x="-131" y="171.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the MOSFET turns off by itself.</text>
 <circle cx="-280.000" cy="40.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-280.000 40.000 L-305.000 5.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-305.000" cy="5.000" r="4.000" stroke="#ffffff" opacity="1"/>

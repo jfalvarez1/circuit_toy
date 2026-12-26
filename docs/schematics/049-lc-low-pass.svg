@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -201 439 431" width="878" height="862">
-<rect x="-647" y="-201" width="439" height="431" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -201 439 451" width="878" height="902">
+<rect x="-647" y="-201" width="439" height="451" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-480.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -121,13 +121,34 @@
 <path d="M-325.000 -8.000 L-315.000 -8.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-320.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-623" y="71.23" fill="#ffffff" font-size="15.18" textLength="162.0" lengthAdjust="spacingAndGlyphs" font-weight="500">LC low-pass filter</text>
-<text x="-623" y="94.23" fill="#ffd166" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">f0 = 1 / (2 pi sqrt(L C)) = 1.6 kHz</text>
-<text x="-623" y="117.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The inductor blocks fast changes and the</text>
-<text x="-623" y="132.23" fill="#d0d7e2" font-size="15.18" textLength="387.0" lengthAdjust="spacingAndGlyphs" font-weight="500">capacitor shorts what is left, so the slope</text>
-<text x="-623" y="147.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">is twice that of an RC filter. The load</text>
-<text x="-623" y="162.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">sets how much the response peaks at f0.</text>
-<text x="-623" y="185.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: raise the load resistance.</text>
-<text x="-623" y="200.23" fill="#d0d7e2" font-size="15.18" textLength="189.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The peak at f0 grows.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-620.03" y="102.41" font-size="17.50" font-style="italic">f</text>
+<text x="-614.95" y="107.66" font-size="11.90">0</text>
+<text x="-603.16" y="102.41" font-size="17.50">=</text>
+<text x="-564.30" y="94.22" font-size="14.00">1</text>
+<text x="-581.80" y="112.99" font-size="14.00">2</text>
+<text x="-574.10" y="112.99" font-size="14.00" font-style="italic">&#x03C0;</text>
+<text x="-555.77" y="112.99" font-size="14.00" font-style="italic">L</text>
+<text x="-548.48" y="112.99" font-size="14.00" font-style="italic">C</text>
+<path d="M-564.72 108.98 L-563.16 107.86" fill="none" stroke="#ffd166" stroke-width="0.74" stroke-linecap="round"/>
+<path d="M-563.16 107.86 L-561.12 113.83" fill="none" stroke="#ffd166" stroke-width="1.14" stroke-linecap="round"/>
+<path d="M-561.12 113.83 L-556.89 100.84" fill="none" stroke="#ffd166" stroke-width="0.78" stroke-linecap="round"/>
+<rect x="-557.08" y="100.45" width="17.42" height="0.78"/>
+<rect x="-584.08" y="96.85" width="47.25" height="0.98"/>
+<text x="-530.88" y="102.41" font-size="17.50">=</text>
+<text x="-513.21" y="102.41" font-size="17.50">1</text>
+<text x="-503.58" y="102.41" font-size="17.50">.</text>
+<text x="-499.90" y="102.41" font-size="17.50">6</text>
+<text x="-487.30" y="102.41" font-size="17.50">k</text>
+<text x="-478.20" y="102.41" font-size="17.50">H</text>
+<text x="-466.13" y="102.41" font-size="17.50">z</text>
+</g>
+<text x="-623" y="137.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The inductor blocks fast changes and the</text>
+<text x="-623" y="152.23" fill="#d0d7e2" font-size="15.18" textLength="387.0" lengthAdjust="spacingAndGlyphs" font-weight="500">capacitor shorts what is left, so the slope</text>
+<text x="-623" y="167.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">is twice that of an RC filter. The load</text>
+<text x="-623" y="182.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">sets how much the response peaks at f0.</text>
+<text x="-623" y="205.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: raise the load resistance.</text>
+<text x="-623" y="220.23" fill="#d0d7e2" font-size="15.18" textLength="189.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The peak at f0 grows.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

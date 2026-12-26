@@ -80,6 +80,51 @@ void svg_text(RenderContext *ctx, const char *text, int x, int y, int px,
     fputs("</text>\n", w->file);
 }
 
+void svg_math(RenderContext *ctx, const MathLayout *layout, float ox, float oy,
+              Color color, bool bold, bool underline) {
+    struct SvgWriter *w = ctx->svg;
+    if (!w || !layout || layout->width <= 0.0f || layout->height <= 0.0f) return;
+    float z = ctx->zoom > 0.0f ? ctx->zoom : 1.0f;
+    extent(w, ox, oy);
+    extent(w, ox + layout->width * z, oy + layout->height * z);
+    if (!w->file) return;
+    style_map_rgb(&color.r, &color.g, &color.b);
+    fprintf(w->file,
+            "<g fill=\"#%02x%02x%02x\" stroke=\"none\" opacity=\"%.3g\" "
+            "font-family=\"'Cambria Math', 'STIX Two Math', 'Times New Roman', serif\">\n",
+            color.r, color.g, color.b, color.a / 255.0);
+    for (int i = 0; i < layout->count; i++) {
+        const MathItem *it = &layout->items[i];
+        if (it->kind == MATH_ITEM_GLYPH) {
+            fprintf(w->file, "<text x=\"%.2f\" y=\"%.2f\" font-size=\"%.2f\"%s%s>",
+                    ox + it->x * z, oy + it->y * z, it->size * z,
+                    it->style == MATH_STYLE_ITALIC ? " font-style=\"italic\"" : "",
+                    bold ? " font-weight=\"700\"" : "");
+            if (it->codepoint == '&') fputs("&amp;", w->file);
+            else if (it->codepoint == '<') fputs("&lt;", w->file);
+            else if (it->codepoint == '>') fputs("&gt;", w->file);
+            else if (it->codepoint >= 32 && it->codepoint < 127) fputc((int)it->codepoint, w->file);
+            else fprintf(w->file, "&#x%04X;", (unsigned)it->codepoint);
+            fputs("</text>\n", w->file);
+        } else if (it->kind == MATH_ITEM_RULE) {
+            fprintf(w->file, "<rect x=\"%.2f\" y=\"%.2f\" width=\"%.2f\" height=\"%.2f\"/>\n",
+                    ox + it->x * z, oy + it->y * z, it->w * z, it->h * z);
+        } else if (it->kind == MATH_ITEM_STROKE) {
+            fprintf(w->file,
+                    "<path d=\"M%.2f %.2f L%.2f %.2f\" fill=\"none\" stroke=\"#%02x%02x%02x\" "
+                    "stroke-width=\"%.2f\" stroke-linecap=\"round\"/>\n",
+                    ox + it->x * z, oy + it->y * z, ox + it->w * z, oy + it->h * z,
+                    color.r, color.g, color.b, it->size * z);
+        }
+    }
+    if (underline) {
+        float uh = fmaxf(1.0f, 0.85f * z);
+        fprintf(w->file, "<rect x=\"%.2f\" y=\"%.2f\" width=\"%.2f\" height=\"%.2f\"/>\n",
+                ox, oy + layout->height * z, layout->width * z, uh);
+    }
+    fputs("</g>\n", w->file);
+}
+
 bool render_export_svg(Circuit *circuit, const char *filename) {
     if (!circuit || !filename) return false;
     /* Use a private colour state. Nothing touches the window, the viewport,

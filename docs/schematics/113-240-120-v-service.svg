@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -201 827 556" width="1654" height="1112">
-<rect x="-647" y="-201" width="827" height="556" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -201 827 563" width="1654" height="1126">
+<rect x="-647" y="-201" width="827" height="563" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-440.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -382,12 +382,24 @@
 <circle cx="120.000" cy="20.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="134" y="-14.77" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">12</text>
 <text x="-623" y="211.23" fill="#ffffff" font-size="15.18" textLength="207.0" lengthAdjust="spacingAndGlyphs" font-weight="500">240/120 V house service</text>
-<text x="-623" y="234.23" fill="#ffd166" font-size="15.18" textLength="162.0" lengthAdjust="spacingAndGlyphs" font-weight="500">In = I1 - I2 = 5 A</text>
-<text x="-623" y="257.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The transformer's center tap is the neutral, so</text>
-<text x="-623" y="272.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the two legs are 120 V each and 240 V apart. The</text>
-<text x="-623" y="287.23" fill="#d0d7e2" font-size="15.18" textLength="441.0" lengthAdjust="spacingAndGlyphs" font-weight="500">neutral only carries the difference between them.</text>
-<text x="-623" y="310.23" fill="#d0d7e2" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: set the neutral to 5 ohm, a corroded</text>
-<text x="-623" y="325.23" fill="#d0d7e2" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">joint. One leg drops and the other rises.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-622.30" y="237.30" font-size="17.50" font-style="italic">I</text>
+<text x="-616.70" y="241.50" font-size="11.90" font-style="italic">n</text>
+<text x="-605.02" y="237.30" font-size="17.50">=</text>
+<text x="-587.35" y="237.30" font-size="17.50" font-style="italic">I</text>
+<text x="-581.75" y="241.50" font-size="11.90">1</text>
+<text x="-571.00" y="237.30" font-size="17.50">&#x2212;</text>
+<text x="-554.38" y="237.30" font-size="17.50" font-style="italic">I</text>
+<text x="-548.78" y="241.50" font-size="11.90">2</text>
+<text x="-536.98" y="237.30" font-size="17.50">=</text>
+<text x="-519.31" y="237.30" font-size="17.50">5</text>
+<text x="-506.71" y="237.30" font-size="17.50">A</text>
+</g>
+<text x="-623" y="264.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The transformer's center tap is the neutral, so</text>
+<text x="-623" y="279.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the two legs are 120 V each and 240 V apart. The</text>
+<text x="-623" y="294.23" fill="#d0d7e2" font-size="15.18" textLength="441.0" lengthAdjust="spacingAndGlyphs" font-weight="500">neutral only carries the difference between them.</text>
+<text x="-623" y="317.23" fill="#d0d7e2" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: set the neutral to 5 ohm, a corroded</text>
+<text x="-623" y="332.23" fill="#d0d7e2" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">joint. One leg drops and the other rises.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

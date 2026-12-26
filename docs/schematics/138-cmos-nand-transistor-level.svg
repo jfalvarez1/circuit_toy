@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-827 -368 671 692" width="1342" height="1384">
-<rect x="-827" y="-368" width="671" height="692" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-827 -368 671 702" width="1342" height="1404">
+<rect x="-827" y="-368" width="671" height="702" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-760.000 -260.000 L-760.000 -240.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-760.000 -340.000 L-540.000 -340.000" stroke="#00d9ff" opacity="1"/>
@@ -210,12 +210,21 @@
 <path d="M-265.000 -88.000 L-255.000 -88.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-260.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-703" y="180.23" fill="#ffffff" font-size="15.18" textLength="126.0" lengthAdjust="spacingAndGlyphs" font-weight="500">CMOS NAND gate</text>
-<text x="-703" y="203.23" fill="#ffd166" font-size="15.18" textLength="171.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT = NOT (A AND B)</text>
-<text x="-703" y="226.23" fill="#d0d7e2" font-size="15.18" textLength="441.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The two PMOS are in parallel, so either low input</text>
-<text x="-703" y="241.23" fill="#d0d7e2" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">pulls the output up. The two NMOS are in series, so</text>
-<text x="-703" y="256.23" fill="#d0d7e2" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the output goes low only when both inputs are high.</text>
-<text x="-703" y="279.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: A and B run at different speeds,</text>
-<text x="-703" y="294.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">so all four combinations appear.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-702.30" y="209.56" font-size="17.50">O</text>
+<text x="-690.92" y="209.56" font-size="17.50">U</text>
+<text x="-679.55" y="209.56" font-size="17.50">T</text>
+<text x="-664.67" y="209.56" font-size="17.50">=</text>
+<text x="-647.00" y="209.56" font-size="17.50" font-style="italic">A</text>
+<text x="-634.16" y="209.56" font-size="17.50">&#x00B7;</text>
+<text x="-625.76" y="209.56" font-size="17.50" font-style="italic">B</text>
+<rect x="-647.00" y="193.70" width="31.74" height="0.98"/>
+</g>
+<text x="-703" y="236.23" fill="#d0d7e2" font-size="15.18" textLength="441.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The two PMOS are in parallel, so either low input</text>
+<text x="-703" y="251.23" fill="#d0d7e2" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">pulls the output up. The two NMOS are in series, so</text>
+<text x="-703" y="266.23" fill="#d0d7e2" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the output goes low only when both inputs are high.</text>
+<text x="-703" y="289.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: A and B run at different speeds,</text>
+<text x="-703" y="304.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">so all four combinations appear.</text>
 <circle cx="-760.000" cy="-80.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-760.000 -80.000 L-785.000 -115.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-785.000" cy="-115.000" r="4.000" stroke="#ffffff" opacity="1"/>

@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-584 -181 601 601" width="1202" height="1202">
-<rect x="-584" y="-181" width="601" height="601" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-584 -181 601 607" width="1202" height="1214">
+<rect x="-584" y="-181" width="601" height="607" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -20.000 L-500.000 0.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 180.000 L-500.000 200.000" stroke="#00d9ff" opacity="1"/>
@@ -84,11 +84,38 @@
 <path d="M-305.000 212.000 L-295.000 212.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-300.000" cy="180.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-560" y="291.23" fill="#ffffff" font-size="15.18" textLength="153.0" lengthAdjust="spacingAndGlyphs" font-weight="500">SPMI bus at 1.8 V</text>
-<text x="-560" y="314.23" fill="#ffd166" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">noise margin = 1.8 V - 1.2 V = 0.6 V</text>
-<text x="-560" y="337.23" fill="#d0d7e2" font-size="15.18" textLength="531.0" lengthAdjust="spacingAndGlyphs" font-weight="500">This bus connects a processor to its power chip on the same</text>
-<text x="-560" y="352.23" fill="#d0d7e2" font-size="15.18" textLength="549.0" lengthAdjust="spacingAndGlyphs" font-weight="500">board. The low voltage saves power, but it leaves little room</text>
-<text x="-560" y="367.23" fill="#d0d7e2" font-size="15.18" textLength="540.0" lengthAdjust="spacingAndGlyphs" font-weight="500">for noise, so the wires and their return path must be short.</text>
-<text x="-560" y="390.23" fill="#d0d7e2" font-size="15.18" textLength="540.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: raise the load capacitance and watch the levels suffer.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-559.30" y="317.30" font-size="17.50">n</text>
+<text x="-549.50" y="317.30" font-size="17.50">o</text>
+<text x="-540.22" y="317.30" font-size="17.50">i</text>
+<text x="-535.33" y="317.30" font-size="17.50">s</text>
+<text x="-527.80" y="317.30" font-size="17.50">e</text>
+<text x="-515.03" y="317.30" font-size="17.50">m</text>
+<text x="-500.50" y="317.30" font-size="17.50">a</text>
+<text x="-491.92" y="317.30" font-size="17.50">r</text>
+<text x="-484.75" y="317.30" font-size="17.50">g</text>
+<text x="-476.17" y="317.30" font-size="17.50">i</text>
+<text x="-471.27" y="317.30" font-size="17.50">n</text>
+<text x="-456.92" y="317.30" font-size="17.50">=</text>
+<text x="-439.25" y="317.30" font-size="17.50">1</text>
+<text x="-429.62" y="317.30" font-size="17.50">.</text>
+<text x="-425.95" y="317.30" font-size="17.50">8</text>
+<text x="-413.35" y="317.30" font-size="17.50">V</text>
+<text x="-399.35" y="317.30" font-size="17.50">&#x2212;</text>
+<text x="-382.72" y="317.30" font-size="17.50">1</text>
+<text x="-373.10" y="317.30" font-size="17.50">.</text>
+<text x="-369.42" y="317.30" font-size="17.50">2</text>
+<text x="-356.82" y="317.30" font-size="17.50">V</text>
+<text x="-341.77" y="317.30" font-size="17.50">=</text>
+<text x="-324.10" y="317.30" font-size="17.50">0</text>
+<text x="-314.47" y="317.30" font-size="17.50">.</text>
+<text x="-310.80" y="317.30" font-size="17.50">6</text>
+<text x="-298.20" y="317.30" font-size="17.50">V</text>
+</g>
+<text x="-560" y="343.23" fill="#d0d7e2" font-size="15.18" textLength="531.0" lengthAdjust="spacingAndGlyphs" font-weight="500">This bus connects a processor to its power chip on the same</text>
+<text x="-560" y="358.23" fill="#d0d7e2" font-size="15.18" textLength="549.0" lengthAdjust="spacingAndGlyphs" font-weight="500">board. The low voltage saves power, but it leaves little room</text>
+<text x="-560" y="373.23" fill="#d0d7e2" font-size="15.18" textLength="540.0" lengthAdjust="spacingAndGlyphs" font-weight="500">for noise, so the wires and their return path must be short.</text>
+<text x="-560" y="396.23" fill="#d0d7e2" font-size="15.18" textLength="540.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: raise the load capacitance and watch the levels suffer.</text>
 <circle cx="-500.000" cy="-100.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -100.000 L-525.000 -135.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-135.000" r="4.000" stroke="#ffffff" opacity="1"/>

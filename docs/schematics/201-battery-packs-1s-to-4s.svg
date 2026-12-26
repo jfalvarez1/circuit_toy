@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-685 -197 725 717" width="1450" height="1434">
-<rect x="-685" y="-197" width="725" height="717" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-685 -197 725 724" width="1450" height="1448">
+<rect x="-685" y="-197" width="725" height="724" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -120.000 L-380.000 -120.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-380.000 -120.000 L-380.000 -100.000" stroke="#00d9ff" opacity="1"/>
@@ -138,11 +138,20 @@
 <circle cx="-40.000" cy="300.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-170" y="120.23" fill="#ffffff" font-size="15.18" textLength="81.0" lengthAdjust="spacingAndGlyphs" font-weight="500">4S 14.8 V</text>
 <text x="-661" y="391.23" fill="#ffffff" font-size="15.18" textLength="333.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Battery packs: 1 to 4 cells in series</text>
-<text x="-661" y="414.23" fill="#ffd166" font-size="15.18" textLength="117.0" lengthAdjust="spacingAndGlyphs" font-weight="500">V = S x Vcell</text>
-<text x="-661" y="437.23" fill="#d0d7e2" font-size="15.18" textLength="441.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Cells in series add their voltages and also their</text>
-<text x="-661" y="452.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">internal resistances. The capacity stays that of</text>
-<text x="-661" y="467.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">one cell. Cells in parallel do the opposite.</text>
-<text x="-661" y="490.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: select a pack and change its chemistry.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-660.30" y="417.30" font-size="17.50" font-style="italic">V</text>
+<text x="-645.60" y="417.30" font-size="17.50">=</text>
+<text x="-627.92" y="417.30" font-size="17.50" font-style="italic">S</text>
+<text x="-616.55" y="417.30" font-size="17.50" font-style="italic">V</text>
+<text x="-607.62" y="421.50" font-size="11.90">c</text>
+<text x="-602.39" y="421.50" font-size="11.90">e</text>
+<text x="-596.56" y="421.50" font-size="11.90">l</text>
+<text x="-593.34" y="421.50" font-size="11.90">l</text>
+</g>
+<text x="-661" y="444.23" fill="#d0d7e2" font-size="15.18" textLength="441.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Cells in series add their voltages and also their</text>
+<text x="-661" y="459.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">internal resistances. The capacity stays that of</text>
+<text x="-661" y="474.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">one cell. Cells in parallel do the opposite.</text>
+<text x="-661" y="497.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: select a pack and change its chemistry.</text>
 <circle cx="-380.000" cy="-100.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-380.000 -100.000 L-405.000 -135.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-405.000" cy="-135.000" r="4.000" stroke="#ffffff" opacity="1"/>

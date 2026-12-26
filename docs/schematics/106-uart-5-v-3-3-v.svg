@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-584 -207 547 641" width="1094" height="1282">
-<rect x="-584" y="-207" width="547" height="641" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-584 -207 547 657" width="1094" height="1314">
+<rect x="-584" y="-207" width="547" height="657" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -20.000 L-500.000 0.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 180.000 L-500.000 200.000" stroke="#00d9ff" opacity="1"/>
@@ -104,11 +104,31 @@
 <text x="-540" y="-169.77" fill="#ffffff" font-size="15.18" textLength="189.0" lengthAdjust="spacingAndGlyphs" font-weight="500">5 V to 3.3 V: divider</text>
 <text x="-540" y="250.23" fill="#ffffff" font-size="15.18" textLength="180.0" lengthAdjust="spacingAndGlyphs" font-weight="500">3.3 V to 5 V: direct</text>
 <text x="-560" y="305.23" fill="#ffffff" font-size="15.18" textLength="234.0" lengthAdjust="spacingAndGlyphs" font-weight="500">UART between 5 V and 3.3 V</text>
-<text x="-560" y="328.23" fill="#ffd166" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Vrx = 5 V x 2k / (1k + 2k) = 3.3 V</text>
-<text x="-560" y="351.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A 5 V output would damage a 3.3 V input, so a divider</text>
-<text x="-560" y="366.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">lowers it. The other direction needs nothing, because a</text>
-<text x="-560" y="381.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">5 V TTL input already reads anything above 2 V as high.</text>
-<text x="-560" y="404.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the two directions side by side in Stack view.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-559.30" y="336.69" font-size="17.50" font-style="italic">V</text>
+<text x="-550.38" y="340.89" font-size="11.90" font-style="italic">R</text>
+<text x="-543.35" y="340.89" font-size="11.90" font-style="italic">X</text>
+<text x="-530.73" y="336.69" font-size="17.50">=</text>
+<text x="-513.05" y="336.69" font-size="17.50">5</text>
+<text x="-500.45" y="336.69" font-size="17.50">V</text>
+<text x="-466.57" y="328.50" font-size="14.00">2</text>
+<text x="-456.49" y="328.50" font-size="14.00">k</text>
+<text x="-483.30" y="344.53" font-size="14.00">1</text>
+<text x="-473.22" y="344.53" font-size="14.00">k</text>
+<text x="-463.14" y="344.53" font-size="14.00">+</text>
+<text x="-449.84" y="344.53" font-size="14.00">2</text>
+<text x="-439.76" y="344.53" font-size="14.00">k</text>
+<rect x="-485.58" y="331.12" width="55.37" height="0.98"/>
+<text x="-424.26" y="336.69" font-size="17.50">=</text>
+<text x="-406.58" y="336.69" font-size="17.50">3</text>
+<text x="-396.96" y="336.69" font-size="17.50">.</text>
+<text x="-393.28" y="336.69" font-size="17.50">3</text>
+<text x="-380.68" y="336.69" font-size="17.50">V</text>
+</g>
+<text x="-560" y="367.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A 5 V output would damage a 3.3 V input, so a divider</text>
+<text x="-560" y="382.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">lowers it. The other direction needs nothing, because a</text>
+<text x="-560" y="397.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">5 V TTL input already reads anything above 2 V as high.</text>
+<text x="-560" y="420.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the two directions side by side in Stack view.</text>
 <circle cx="-500.000" cy="-100.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -100.000 L-525.000 -135.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-135.000" r="4.000" stroke="#ffffff" opacity="1"/>

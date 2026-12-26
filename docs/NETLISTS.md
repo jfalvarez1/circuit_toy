@@ -27,7 +27,7 @@ A circuit file written for LTspice, PSpice or ngspice opens the same way. Every 
 | Commands | `.param`, `.func`, `.subckt` with parameters and nesting, `.model` including `AKO`, `.include`, `.lib`, `.hdl`, `.global`, `.temp`, `.ic`, `.tran` with `uic`, and `temp`, `tnom` and `reltol` from `.options` |
 | Parts | `R C L K V I E G F H B D Q M J S W T X`, and `U` for the digital parts described below |
 | Sources | `DC`, `AC`, `SIN`, `PULSE`, `PWL` with `REPEAT`, `EXP`, `SFFM`, formulas as `VALUE`, `TABLE`, `POLY` or `V=...` on a `B` line, and transfer functions as `LAPLACE` |
-| Models | `D`, `NPN`, `PNP`, `NJF`, `PJF`, `VDMOS`, `NMOS` and `PMOS` of level 1 to 3, BSIM3 (level 7, 49 or 53, and 8 up to version 3) and BSIM4 (level 14 or 54, and 8 from version 4 or with `TOXE`), `SW`, `CSW`, `VSWITCH`, `ISWITCH` |
+| Models | `D`, `NPN`, `PNP`, `NJF`, `PJF`, `VDMOS`, `NMOS` and `PMOS` of level 1 and 3 (level 2 is worked as level 1, and the message says so), BSIM3 (level 7, 49 or 53, and 8 up to version 3) and BSIM4 (level 14 or 54, and 8 from version 4 or with `TOXE`), `SW`, `CSW`, `VSWITCH`, `ISWITCH` |
 
 The message after opening names whatever was left out. Not supported:
 
@@ -54,7 +54,7 @@ A file may call gate blocks that it does not hold: `AND2` to `AND8`, `NAN2`, `OR
 
 Three things differ from a simulator with an unknown logic state. A flip-flop that nothing has set starts at 0. An output on a shared net changes at once, where the card's switching time would spread the edge over a few nanoseconds, and the fraction of a picofarad it adds is left out. Set-up, hold and pulse-width checks are not made.
 
-**Temperature.** Model cards are for 27 °C unless they give `TNOM` or `T_MEASURED`. Junction capacitances, saturation currents and MOSFET thresholds follow the band gap of silicon from there to the temperature of the circuit.
+**Temperature.** Model cards are for 27 °C unless they give `TNOM` or `T_MEASURED`. Junction capacitances, saturation currents and MOSFET thresholds follow the band gap of silicon from there to the temperature of the circuit. A file opened on an empty canvas sets that temperature when it has `.temp`, `.model` cards, resistors with `TC1` or `TC2`, or formulas that read `temp` or `vt`. If it names no temperature, that is 27 °C. Any other file runs at the temperature on the **Tmp** slider.
 
 ## Capture settings
 

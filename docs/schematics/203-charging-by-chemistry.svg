@@ -143,13 +143,34 @@
 <circle cx="-340.000" cy="540.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-490" y="250.23" fill="#ffffff" font-size="15.18" textLength="234.0" lengthAdjust="spacingAndGlyphs" font-weight="500">lead-acid: 2.40 V per cell</text>
 <text x="-220" y="210.23" fill="#ffffff" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Charge voltage by battery type</text>
-<text x="-220" y="233.23" fill="#ffd166" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">I = (Vcharge - Vbattery) / R</text>
-<text x="-220" y="256.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">All three are charged from a fixed</text>
-<text x="-220" y="271.23" fill="#d0d7e2" font-size="15.18" textLength="333.0" lengthAdjust="spacingAndGlyphs" font-weight="500">voltage through a resistor. Only that</text>
-<text x="-220" y="286.23" fill="#d0d7e2" font-size="15.18" textLength="333.0" lengthAdjust="spacingAndGlyphs" font-weight="500">voltage differs. Too high damages the</text>
-<text x="-220" y="301.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">battery, and too low never fills it.</text>
-<text x="-220" y="324.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the current fades as each</text>
-<text x="-220" y="339.23" fill="#d0d7e2" font-size="15.18" textLength="342.0" lengthAdjust="spacingAndGlyphs" font-weight="500">battery's voltage nears the charger's.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-219.30" y="246.63" font-size="17.50" font-style="italic">I</text>
+<text x="-209.15" y="246.63" font-size="17.50">=</text>
+<text x="-187.80" y="233.08" font-size="14.00" font-style="italic">V</text>
+<text x="-180.66" y="236.44" font-size="9.52">c</text>
+<text x="-176.47" y="236.44" font-size="9.52">h</text>
+<text x="-171.24" y="236.44" font-size="9.52">a</text>
+<text x="-166.57" y="236.44" font-size="9.52">r</text>
+<text x="-162.67" y="236.44" font-size="9.52">g</text>
+<text x="-158.00" y="236.44" font-size="9.52">e</text>
+<text x="-149.98" y="233.08" font-size="14.00">&#x2212;</text>
+<text x="-136.68" y="233.08" font-size="14.00" font-style="italic">V</text>
+<text x="-129.54" y="236.44" font-size="9.52">b</text>
+<text x="-124.30" y="236.44" font-size="9.52">a</text>
+<text x="-119.64" y="236.44" font-size="9.52">t</text>
+<text x="-116.40" y="236.44" font-size="9.52">t</text>
+<text x="-113.16" y="236.44" font-size="9.52">e</text>
+<text x="-108.50" y="236.44" font-size="9.52">r</text>
+<text x="-104.60" y="236.44" font-size="9.52">y</text>
+<text x="-147.67" y="254.05" font-size="14.00" font-style="italic">R</text>
+<rect x="-190.07" y="241.06" width="93.07" height="0.98"/>
+</g>
+<text x="-220" y="276.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">All three are charged from a fixed</text>
+<text x="-220" y="291.23" fill="#d0d7e2" font-size="15.18" textLength="333.0" lengthAdjust="spacingAndGlyphs" font-weight="500">voltage through a resistor. Only that</text>
+<text x="-220" y="306.23" fill="#d0d7e2" font-size="15.18" textLength="333.0" lengthAdjust="spacingAndGlyphs" font-weight="500">voltage differs. Too high damages the</text>
+<text x="-220" y="321.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">battery, and too low never fills it.</text>
+<text x="-220" y="344.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the current fades as each</text>
+<text x="-220" y="359.23" fill="#d0d7e2" font-size="15.18" textLength="342.0" lengthAdjust="spacingAndGlyphs" font-weight="500">battery's voltage nears the charger's.</text>
 <circle cx="-500.000" cy="-100.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -100.000 L-525.000 -135.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-135.000" r="4.000" stroke="#ffffff" opacity="1"/>

@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-629 -201 752 696" width="1504" height="1392">
-<rect x="-629" y="-201" width="752" height="696" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-629 -201 752 703" width="1504" height="1406">
+<rect x="-629" y="-201" width="752" height="703" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-440.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -215,12 +215,37 @@
 <circle cx="-200.000" cy="240.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-130" y="200.23" fill="#ffffff" font-size="15.18" textLength="225.0" lengthAdjust="spacingAndGlyphs" font-weight="500">neutral (1 ohm to ground)</text>
 <text x="-605" y="351.23" fill="#ffffff" font-size="15.18" textLength="216.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Unbalanced three-phase Y</text>
-<text x="-605" y="374.23" fill="#ffd166" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">In = Ia + Ib + Ic, no longer zero</text>
-<text x="-605" y="397.23" fill="#d0d7e2" font-size="15.18" textLength="522.0" lengthAdjust="spacingAndGlyphs" font-weight="500">With different loads the currents stop cancelling, and the</text>
-<text x="-605" y="412.23" fill="#d0d7e2" font-size="15.18" textLength="504.0" lengthAdjust="spacingAndGlyphs" font-weight="500">neutral carries what is left. Its resistance then shifts</text>
-<text x="-605" y="427.23" fill="#d0d7e2" font-size="15.18" textLength="504.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the neutral voltage, and the lightly loaded phases rise.</text>
-<text x="-605" y="450.23" fill="#d0d7e2" font-size="15.18" textLength="342.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: set the neutral to 1 Mohm, a lost</text>
-<text x="-605" y="465.23" fill="#d0d7e2" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">neutral. The phase voltages spread apart.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-604.30" y="377.30" font-size="17.50" font-style="italic">I</text>
+<text x="-598.70" y="381.50" font-size="11.90" font-style="italic">n</text>
+<text x="-587.02" y="377.30" font-size="17.50">=</text>
+<text x="-569.35" y="377.30" font-size="17.50" font-style="italic">I</text>
+<text x="-563.75" y="381.50" font-size="11.90" font-style="italic">a</text>
+<text x="-553.24" y="377.30" font-size="17.50">+</text>
+<text x="-536.62" y="377.30" font-size="17.50" font-style="italic">I</text>
+<text x="-531.02" y="381.50" font-size="11.90" font-style="italic">b</text>
+<text x="-520.63" y="377.30" font-size="17.50">+</text>
+<text x="-504.00" y="377.30" font-size="17.50" font-style="italic">I</text>
+<text x="-498.40" y="381.50" font-size="11.90" font-style="italic">c</text>
+<text x="-492.59" y="377.30" font-size="17.50">,</text>
+<text x="-484.71" y="377.30" font-size="17.50">n</text>
+<text x="-474.91" y="377.30" font-size="17.50">o</text>
+<text x="-461.44" y="377.30" font-size="17.50">l</text>
+<text x="-456.71" y="377.30" font-size="17.50">o</text>
+<text x="-447.44" y="377.30" font-size="17.50">n</text>
+<text x="-437.64" y="377.30" font-size="17.50">g</text>
+<text x="-429.06" y="377.30" font-size="17.50">e</text>
+<text x="-420.49" y="377.30" font-size="17.50">r</text>
+<text x="-409.11" y="377.30" font-size="17.50">z</text>
+<text x="-401.24" y="377.30" font-size="17.50">e</text>
+<text x="-392.66" y="377.30" font-size="17.50">r</text>
+<text x="-385.49" y="377.30" font-size="17.50">o</text>
+</g>
+<text x="-605" y="404.23" fill="#d0d7e2" font-size="15.18" textLength="522.0" lengthAdjust="spacingAndGlyphs" font-weight="500">With different loads the currents stop cancelling, and the</text>
+<text x="-605" y="419.23" fill="#d0d7e2" font-size="15.18" textLength="504.0" lengthAdjust="spacingAndGlyphs" font-weight="500">neutral carries what is left. Its resistance then shifts</text>
+<text x="-605" y="434.23" fill="#d0d7e2" font-size="15.18" textLength="504.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the neutral voltage, and the lightly loaded phases rise.</text>
+<text x="-605" y="457.23" fill="#d0d7e2" font-size="15.18" textLength="342.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: set the neutral to 1 Mohm, a lost</text>
+<text x="-605" y="472.23" fill="#d0d7e2" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">neutral. The phase voltages spread apart.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

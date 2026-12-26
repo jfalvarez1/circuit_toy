@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-638 -201 610 461" width="1220" height="922">
-<rect x="-638" y="-201" width="610" height="461" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-638 -201 610 479" width="1220" height="958">
+<rect x="-638" y="-201" width="610" height="479" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-410.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -158,11 +158,25 @@
 <path d="M-125.000 72.000 L-115.000 72.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-120.000" cy="40.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-614" y="131.23" fill="#ffffff" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">138 kV line with a capacitor bank</text>
-<text x="-614" y="154.23" fill="#ffd166" font-size="15.18" textLength="207.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Vdrop = (P R + Q X) / V</text>
-<text x="-614" y="177.23" fill="#d0d7e2" font-size="15.18" textLength="504.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The load needs reactive power Q, and sending it down the</text>
-<text x="-614" y="192.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">line costs voltage. A capacitor bank next to the load</text>
-<text x="-614" y="207.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">supplies Q on the spot, so the line no longer has to.</text>
-<text x="-614" y="230.23" fill="#d0d7e2" font-size="15.18" textLength="549.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: close SW. The load voltage recovers from 74 kV to 78 kV.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-613.30" y="165.07" font-size="17.50" font-style="italic">V</text>
+<text x="-604.38" y="169.27" font-size="11.90">d</text>
+<text x="-597.83" y="169.27" font-size="11.90">r</text>
+<text x="-592.95" y="169.27" font-size="11.90">o</text>
+<text x="-586.64" y="169.27" font-size="11.90">p</text>
+<text x="-574.73" y="165.07" font-size="17.50">&#x2248;</text>
+<text x="-553.55" y="154.22" font-size="14.00" font-style="italic">P</text>
+<text x="-545.72" y="154.22" font-size="14.00" font-style="italic">R</text>
+<text x="-534.66" y="154.22" font-size="14.00">+</text>
+<text x="-521.35" y="154.22" font-size="14.00" font-style="italic">Q</text>
+<text x="-512.67" y="154.22" font-size="14.00" font-style="italic">X</text>
+<text x="-533.40" y="172.49" font-size="14.00" font-style="italic">V</text>
+<rect x="-555.83" y="159.51" width="52.99" height="0.98"/>
+</g>
+<text x="-614" y="195.23" fill="#d0d7e2" font-size="15.18" textLength="504.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The load needs reactive power Q, and sending it down the</text>
+<text x="-614" y="210.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">line costs voltage. A capacitor bank next to the load</text>
+<text x="-614" y="225.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">supplies Q on the spot, so the line no longer has to.</text>
+<text x="-614" y="248.23" fill="#d0d7e2" font-size="15.18" textLength="549.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: close SW. The load voltage recovers from 74 kV to 78 kV.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

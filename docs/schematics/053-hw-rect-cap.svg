@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-629 -201 421 416" width="842" height="832">
-<rect x="-629" y="-201" width="421" height="416" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-629 -201 421 434" width="842" height="868">
+<rect x="-629" y="-201" width="421" height="434" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-480.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -72,12 +72,25 @@
 <path d="M-325.000 -8.000 L-315.000 -8.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-320.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-605" y="71.23" fill="#ffffff" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Half-wave rectifier with a capacitor</text>
-<text x="-605" y="94.23" fill="#ffd166" font-size="15.18" textLength="162.0" lengthAdjust="spacingAndGlyphs" font-weight="500">ripple = I / (f C)</text>
-<text x="-605" y="117.23" fill="#d0d7e2" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The diode charges C at each peak. Between</text>
-<text x="-605" y="132.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">peaks the load drains it, which leaves a</text>
-<text x="-605" y="147.23" fill="#d0d7e2" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">sawtooth. This is the simplest DC supply.</text>
-<text x="-605" y="170.23" fill="#d0d7e2" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: make C larger or the load</text>
-<text x="-605" y="185.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">lighter. The ripple shrinks.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-604.30" y="102.27" font-size="17.50" font-style="italic">V</text>
+<text x="-595.38" y="106.47" font-size="11.90">r</text>
+<text x="-590.50" y="106.47" font-size="11.90">i</text>
+<text x="-587.16" y="106.47" font-size="11.90">p</text>
+<text x="-580.50" y="106.47" font-size="11.90">p</text>
+<text x="-573.84" y="106.47" font-size="11.90">l</text>
+<text x="-570.62" y="106.47" font-size="11.90">e</text>
+<text x="-559.54" y="102.27" font-size="17.50">=</text>
+<text x="-534.62" y="94.08" font-size="14.00" font-style="italic">I</text>
+<text x="-538.19" y="110.11" font-size="14.00" font-style="italic">f</text>
+<text x="-534.13" y="110.11" font-size="14.00" font-style="italic">C</text>
+<rect x="-540.47" y="96.71" width="16.17" height="0.98"/>
+</g>
+<text x="-605" y="135.23" fill="#d0d7e2" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The diode charges C at each peak. Between</text>
+<text x="-605" y="150.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">peaks the load drains it, which leaves a</text>
+<text x="-605" y="165.23" fill="#d0d7e2" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">sawtooth. This is the simplest DC supply.</text>
+<text x="-605" y="188.23" fill="#d0d7e2" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: make C larger or the load</text>
+<text x="-605" y="203.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">lighter. The ripple shrinks.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

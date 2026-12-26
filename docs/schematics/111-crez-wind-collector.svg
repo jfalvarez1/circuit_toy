@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -201 1066 616" width="2132" height="1232">
-<rect x="-647" y="-201" width="1066" height="616" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -201 1066 634" width="2132" height="1268">
+<rect x="-647" y="-201" width="1066" height="634" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 160.000 L-500.000 180.000" stroke="#00d9ff" opacity="1"/>
@@ -435,12 +435,25 @@
 <path d="M355.000 72.000 L365.000 72.000" stroke="#ffffff" opacity="1"/>
 <circle cx="360.000" cy="40.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-623" y="271.23" fill="#ffffff" font-size="15.18" textLength="171.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Wind farm collector</text>
-<text x="-623" y="294.23" fill="#ffd166" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">P = V1 x V2 x sin(angle) / X</text>
-<text x="-623" y="317.23" fill="#d0d7e2" font-size="15.18" textLength="486.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Two rows of turbines feed one cable, and a transformer</text>
-<text x="-623" y="332.23" fill="#d0d7e2" font-size="15.18" textLength="513.0" lengthAdjust="spacingAndGlyphs" font-weight="500">raises that to 345 kV. Their voltage runs 6 degrees ahead</text>
-<text x="-623" y="347.23" fill="#d0d7e2" font-size="15.18" textLength="513.0" lengthAdjust="spacingAndGlyphs" font-weight="500">of the grid, and that angle is what pushes the power out.</text>
-<text x="-623" y="370.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: open the switch of string B. The export</text>
-<text x="-623" y="385.23" fill="#d0d7e2" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">drops, and so does the collector voltage.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-622.30" y="305.63" font-size="17.50" font-style="italic">P</text>
+<text x="-607.95" y="305.63" font-size="17.50">=</text>
+<text x="-586.60" y="294.08" font-size="14.00" font-style="italic">V</text>
+<text x="-579.46" y="297.44" font-size="9.52">1</text>
+<text x="-573.66" y="294.08" font-size="14.00" font-style="italic">V</text>
+<text x="-566.52" y="297.44" font-size="9.52">2</text>
+<text x="-577.44" y="313.05" font-size="14.00" font-style="italic">X</text>
+<rect x="-588.88" y="300.07" width="30.42" height="0.98"/>
+<text x="-554.25" y="305.63" font-size="17.50">s</text>
+<text x="-546.73" y="305.63" font-size="17.50">i</text>
+<text x="-541.83" y="305.63" font-size="17.50">n</text>
+<text x="-529.23" y="305.63" font-size="17.50" font-style="italic">&#x03B4;</text>
+</g>
+<text x="-623" y="335.23" fill="#d0d7e2" font-size="15.18" textLength="486.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Two rows of turbines feed one cable, and a transformer</text>
+<text x="-623" y="350.23" fill="#d0d7e2" font-size="15.18" textLength="513.0" lengthAdjust="spacingAndGlyphs" font-weight="500">raises that to 345 kV. Their voltage runs 6 degrees ahead</text>
+<text x="-623" y="365.23" fill="#d0d7e2" font-size="15.18" textLength="513.0" lengthAdjust="spacingAndGlyphs" font-weight="500">of the grid, and that angle is what pushes the power out.</text>
+<text x="-623" y="388.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: open the switch of string B. The export</text>
+<text x="-623" y="403.23" fill="#d0d7e2" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">drops, and so does the collector voltage.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

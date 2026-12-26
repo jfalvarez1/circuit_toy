@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-575 -221 1026 825" width="2052" height="1650">
-<rect x="-575" y="-221" width="1026" height="825" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-575 -221 1026 832" width="2052" height="1664">
+<rect x="-575" y="-221" width="1026" height="832" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -60.000 L-500.000 -40.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -140.000 L-340.000 -140.000" stroke="#00d9ff" opacity="1"/>
@@ -168,13 +168,34 @@
 <circle cx="260.000" cy="180.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-180" y="110.23" fill="#ffffff" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">high side: load stays grounded</text>
 <text x="-551" y="445.23" fill="#ffffff" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Current sensing: high or low side</text>
-<text x="-551" y="468.23" fill="#ffd166" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Vshunt = I x Rshunt = 100 mV</text>
-<text x="-551" y="491.23" fill="#d0d7e2" font-size="15.18" textLength="468.0" lengthAdjust="spacingAndGlyphs" font-weight="500">In the ground wire the shunt is easy to read, but it</text>
-<text x="-551" y="506.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">lifts the load off ground and misses a short to ground.</text>
-<text x="-551" y="521.23" fill="#d0d7e2" font-size="15.18" textLength="486.0" lengthAdjust="spacingAndGlyphs" font-weight="500">In the supply wire it avoids both, but the 100 mV then</text>
-<text x="-551" y="536.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">rides on 12 V and needs a difference amplifier.</text>
-<text x="-551" y="559.23" fill="#d0d7e2" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: change the load and check that</text>
-<text x="-551" y="574.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">both outputs follow the current.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-550.30" y="471.30" font-size="17.50" font-style="italic">V</text>
+<text x="-541.38" y="475.50" font-size="11.90">s</text>
+<text x="-536.26" y="475.50" font-size="11.90">h</text>
+<text x="-529.71" y="475.50" font-size="11.90">u</text>
+<text x="-523.17" y="475.50" font-size="11.90">n</text>
+<text x="-516.50" y="475.50" font-size="11.90">t</text>
+<text x="-507.21" y="471.30" font-size="17.50">=</text>
+<text x="-489.53" y="471.30" font-size="17.50" font-style="italic">I</text>
+<text x="-480.96" y="471.30" font-size="17.50" font-style="italic">R</text>
+<text x="-470.63" y="475.50" font-size="11.90">s</text>
+<text x="-465.52" y="475.50" font-size="11.90">h</text>
+<text x="-458.97" y="475.50" font-size="11.90">u</text>
+<text x="-452.43" y="475.50" font-size="11.90">n</text>
+<text x="-445.76" y="475.50" font-size="11.90">t</text>
+<text x="-436.47" y="471.30" font-size="17.50">=</text>
+<text x="-418.79" y="471.30" font-size="17.50">1</text>
+<text x="-409.17" y="471.30" font-size="17.50">0</text>
+<text x="-399.54" y="471.30" font-size="17.50">0</text>
+<text x="-386.94" y="471.30" font-size="17.50">m</text>
+<text x="-372.42" y="471.30" font-size="17.50">V</text>
+</g>
+<text x="-551" y="498.23" fill="#d0d7e2" font-size="15.18" textLength="468.0" lengthAdjust="spacingAndGlyphs" font-weight="500">In the ground wire the shunt is easy to read, but it</text>
+<text x="-551" y="513.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">lifts the load off ground and misses a short to ground.</text>
+<text x="-551" y="528.23" fill="#d0d7e2" font-size="15.18" textLength="486.0" lengthAdjust="spacingAndGlyphs" font-weight="500">In the supply wire it avoids both, but the 100 mV then</text>
+<text x="-551" y="543.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">rides on 12 V and needs a difference amplifier.</text>
+<text x="-551" y="566.23" fill="#d0d7e2" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: change the load and check that</text>
+<text x="-551" y="581.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">both outputs follow the current.</text>
 <circle cx="-500.000" cy="-140.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -140.000 L-525.000 -175.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-175.000" r="4.000" stroke="#ffffff" opacity="1"/>

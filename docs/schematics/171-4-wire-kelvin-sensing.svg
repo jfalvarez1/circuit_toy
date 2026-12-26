@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-567 -161 810 796" width="1620" height="1592">
-<rect x="-567" y="-161" width="810" height="796" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-567 -161 810 803" width="1620" height="1606">
+<rect x="-567" y="-161" width="810" height="803" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 0.000 L-500.000 40.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -80.000 L-400.000 -80.000" stroke="#00d9ff" opacity="1"/>
@@ -176,12 +176,45 @@
 <text x="80" y="90.23" fill="#ffffff" font-size="15.18" textLength="135.0" lengthAdjust="spacingAndGlyphs" font-weight="500">2 wires: 110 mV</text>
 <text x="80" y="230.23" fill="#ffffff" font-size="15.18" textLength="126.0" lengthAdjust="spacingAndGlyphs" font-weight="500">4 wires: 10 mV</text>
 <text x="-543" y="491.23" fill="#ffffff" font-size="15.18" textLength="207.0" lengthAdjust="spacingAndGlyphs" font-weight="500">4-wire (Kelvin) sensing</text>
-<text x="-543" y="514.23" fill="#ffd166" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">2 wires: V = I x (R + 2 Rlead). 4 wires: V = I x R</text>
-<text x="-543" y="537.23" fill="#d0d7e2" font-size="15.18" textLength="558.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The leads have more resistance than the part. A second pair of</text>
-<text x="-543" y="552.23" fill="#d0d7e2" font-size="15.18" textLength="558.0" lengthAdjust="spacingAndGlyphs" font-weight="500">wires, connected right at the part, carries almost no current.</text>
-<text x="-543" y="567.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Nothing is lost in them, so they read the part alone.</text>
-<text x="-543" y="590.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: two wires read 110 mohm,</text>
-<text x="-543" y="605.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">four wires read the true 10 mohm.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-542.30" y="517.30" font-size="17.50">2</text>
+<text x="-528.47" y="517.30" font-size="17.50">w</text>
+<text x="-515.00" y="517.30" font-size="17.50">i</text>
+<text x="-510.10" y="517.30" font-size="17.50">r</text>
+<text x="-502.92" y="517.30" font-size="17.50">e</text>
+<text x="-494.35" y="517.30" font-size="17.50">s</text>
+<text x="-486.83" y="517.30" font-size="17.50">:</text>
+<text x="-478.08" y="517.30" font-size="17.50" font-style="italic">V</text>
+<text x="-463.38" y="517.30" font-size="17.50">=</text>
+<text x="-445.70" y="517.30" font-size="17.50" font-style="italic">I</text>
+<text x="-437.12" y="517.30" font-size="17.50">(</text>
+<text x="-429.77" y="517.30" font-size="17.50" font-style="italic">R</text>
+<text x="-415.95" y="517.30" font-size="17.50">+</text>
+<text x="-399.33" y="517.30" font-size="17.50">2</text>
+<text x="-389.70" y="517.30" font-size="17.50" font-style="italic">R</text>
+<text x="-379.38" y="521.50" font-size="11.90">l</text>
+<text x="-376.16" y="521.50" font-size="11.90">e</text>
+<text x="-370.33" y="521.50" font-size="11.90">a</text>
+<text x="-364.50" y="521.50" font-size="11.90">d</text>
+<text x="-357.26" y="517.30" font-size="17.50">)</text>
+<text x="-349.90" y="517.30" font-size="17.50">.</text>
+<text x="-342.03" y="517.30" font-size="17.50">4</text>
+<text x="-328.20" y="517.30" font-size="17.50">w</text>
+<text x="-314.73" y="517.30" font-size="17.50">i</text>
+<text x="-309.83" y="517.30" font-size="17.50">r</text>
+<text x="-302.65" y="517.30" font-size="17.50">e</text>
+<text x="-294.08" y="517.30" font-size="17.50">s</text>
+<text x="-286.55" y="517.30" font-size="17.50">:</text>
+<text x="-277.80" y="517.30" font-size="17.50" font-style="italic">V</text>
+<text x="-263.10" y="517.30" font-size="17.50">=</text>
+<text x="-245.43" y="517.30" font-size="17.50" font-style="italic">I</text>
+<text x="-239.83" y="517.30" font-size="17.50" font-style="italic">R</text>
+</g>
+<text x="-543" y="544.23" fill="#d0d7e2" font-size="15.18" textLength="558.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The leads have more resistance than the part. A second pair of</text>
+<text x="-543" y="559.23" fill="#d0d7e2" font-size="15.18" textLength="558.0" lengthAdjust="spacingAndGlyphs" font-weight="500">wires, connected right at the part, carries almost no current.</text>
+<text x="-543" y="574.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Nothing is lost in them, so they read the part alone.</text>
+<text x="-543" y="597.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: two wires read 110 mohm,</text>
+<text x="-543" y="612.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">four wires read the true 10 mohm.</text>
 <circle cx="-500.000" cy="-80.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -80.000 L-525.000 -115.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-115.000" r="4.000" stroke="#ffffff" opacity="1"/>

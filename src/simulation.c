@@ -41,8 +41,15 @@ static void advance_capacitor(Component *comp, const Vector *now, const Vector *
     double vn = (n0 > 0 ? vector_get(now, n0 - 1) : 0) - (n1 > 0 ? vector_get(now, n1 - 1) : 0);
     double vp = (n0 > 0 ? vector_get(prev, n0 - 1) : 0) - (n1 > 0 ? vector_get(prev, n1 - 1) : 0);
     CapCompanion cc = component_cap_companion(comp, dt, true, vp, vn);
+    double was = comp->trap_i_prev;
+    comp->history.vc_was[1] = comp->history.vc_was[0];
+    comp->history.vc_was[0] = comp->cap_vc;
     if (cc.Geq > 0) comp->cap_vc = cc.vc;
     comp->trap_i_prev = cc.G * vn - cc.Ieq;
+    if (comp->type == COMP_CAPACITOR && comp->props.capacitor.esl > 0) {
+        comp->history.esl_v = comp->props.capacitor.esl * (comp->trap_i_prev - was) / dt;
+        comp->history.esl_dt = dt;
+    }
     if (comp->type == COMP_CAPACITOR) {
         for (int j = 0; j < 3; ++j)
             comp->history.loss_v[j] = cc.loss_e[j] + cc.loss_r[j] * comp->trap_i_prev;
@@ -614,7 +621,7 @@ static void rest(Component *comp) {
     comp->cap_vc = comp->cap_vc_solve = 0.0;
     comp->history = comp->history_solve = (DeviceHistory){0};
     comp->tline_ic_prev[0] = comp->tline_ic_prev[1] = 0.0;
-    comp->sat_last_rail = comp->sat_flips = comp->sat_left = comp->sat_left_at = comp->slew_latch = 0;
+    comp->sat_last_rail = comp->sat_flips = comp->sat_left = comp->sat_left_at = comp->slew_latch = comp->slew_tried = 0;
     comp->varactor_cap = 0;
     comp->mos_vds_lin = comp->mos_body_lin = comp->bjt_vbe_lin = comp->bjt_vbc_lin = 0.0;
     comp->driver_be_lin = comp->driver_bc_lin = 0;
@@ -1121,14 +1128,46 @@ typedef struct {
     bool neutral;
     int spent, budget;
     double bridge;      /* siemens across every junction, 0 except on that last way */
+    bool falls;         /* letting go of a balance: amplifiers are held by their own voltage and run free */
 } Settling;
 typedef enum { WAY_SETTLE, WAY_TIES, WAY_BRIDGES, WAYS } Way;
+
+/* The rows of an amplifier: its equation, and the voltage inside it that its pole delays. Behind a limited output
+   that has a row of its own. */
+static bool is_amplifier(const Component *p) {
+    return p->type == COMP_OPAMP || p->type == COMP_OPAMP_FLIPPED || p->type == COMP_OPAMP_REAL;
+}
+static int pin_row(const Circuit *c, const Component *p, int pin);
+static int amplifier_drive(const Settling *w, const Component *p) {
+    bool dynamic = !p->props.opamp.ideal && p->props.opamp.gain > 0 && p->props.opamp.gbw > 0;
+    bool limited = dynamic && (p->props.opamp.i_source > 0 || p->props.opamp.i_sink > 0);
+    return limited ? w->nodes + p->voltage_var_idx + 1 : pin_row(w->sim->circuit, p, 2);
+}
+
+/* Hold that voltage to where it was. What comes before the output resistance is the pin and the drop across it. */
+static void hold_amplifiers(const Settling *w, Matrix *A, Vector *b, const Vector *was, double g) {
+    for (int i = 0; i < w->sim->num_parts; i++) {
+        const Component *p = w->sim->parts[i].part;
+        int drive = is_amplifier(p) ? amplifier_drive(w, p) : -1, row = w->nodes + p->voltage_var_idx;
+        if (drive < 0) continue;
+        double pull = g * larger(1, p->props.opamp.gain), behind = matrix_get(A, row, row);
+        matrix_add(A, row, drive, pull);
+        matrix_add(A, row, row, pull * behind);
+        if (b) vector_add(b, row, pull * (vector_get((Vector *)was, drive) + behind * vector_get((Vector *)was, row)));
+    }
+}
 
 /* Hold every unknown to where it was: `g` siemens at a node, `g` ohms in a branch. The nodes inside a transistor,
    behind its resistances, come among the branches. They have conductance to themselves, which no branch has. */
 static void hold_back(const Settling *w, Matrix *A, Vector *b, const Vector *was, double g) {
+    bool *own = w->falls ? calloc(w->size, sizeof *own) : NULL;     /* rows that are held in another way */
+    for (int i = 0; own && i < w->sim->num_parts; i++)
+        if (is_amplifier(w->sim->parts[i].part) && amplifier_drive(w, w->sim->parts[i].part) >= 0)
+            own[w->nodes + w->sim->parts[i].part->voltage_var_idx] = true;
+    if (own) hold_amplifiers(w, A, b, was, g);
     for (int k = 0; k < w->size; k++) {
         double pull = g;
+        if (own && own[k]) continue;
         if (k >= w->nodes && k < w->nodes + w->branches && !(matrix_get(A, k, k) > 0)) {
             double both = 0;                /* which way round this branch counts its current */
             for (int n = 0; n < w->nodes; n++) both += matrix_get(A, n, k) * matrix_get(A, k, n);
@@ -1136,6 +1175,16 @@ static void hold_back(const Settling *w, Matrix *A, Vector *b, const Vector *was
         }
         matrix_add(A, k, k, pull);
         vector_add(b, k, pull * vector_get((Vector *)was, k));
+    }
+    free(own);
+    /* The charge in a unijunction's bar counts in volts for milliamps, and has to follow the nodes around it. Free to
+       leap, it takes the part past its peak in no time, and there is nothing on the way to hold on to. */
+    for (int i = 0; i < w->sim->num_parts; i++) {
+        const Component *p = w->sim->parts[i].part;
+        if (p->type != COMP_UJT) continue;
+        int k = w->nodes + p->voltage_var_idx + 2;
+        matrix_add(A, k, k, 1e4 * g);
+        vector_add(b, k, 1e4 * g * vector_get((Vector *)was, k));
     }
 }
 
@@ -1181,8 +1230,15 @@ static int leaky_pins(const Component *p, int pair[2][2]) {
             pair[0][1] = 1;
             pair[1][1] = 2;
             return 2;
-        case COMP_NMOS: case COMP_PMOS: case COMP_MOS_BSIM3: case COMP_NJFET: case COMP_PJFET:
-            if (p->type == COMP_MOS_BSIM3 && p->props.bsim3.gate_only) return 0;
+        case COMP_NMOS: case COMP_PMOS:
+            if (p->props.mosfet.ideal || !(p->props.mosfet.rd > 0 && p->props.mosfet.body_rs > 0)) return 0;
+            from = 1;       /* not the gate */
+            break;
+        case COMP_MOS_BSIM3:
+            if (p->props.bsim3.gate_only) return 0;
+            from = 1;       /* not the gate */
+            break;
+        case COMP_NJFET: case COMP_PJFET:
             from = 1;       /* not the gate */
             break;
         case COMP_DIODE: case COMP_ZENER: case COMP_SCHOTTKY: case COMP_LED: case COMP_VARACTOR: case COMP_TUNNEL_DIODE:
@@ -1206,7 +1262,8 @@ static int pin_row(const Circuit *c, const Component *p, int pin) {
 enum { SEAL_HELD = 1, SEAL_LEAKAGE = 2, SEAL_MOVED = 4, SEAL_PACED = 8 };
 
 /* Reverse current grows a little with the voltage. Without that, two equal diodes that block in a row could
-   divide the voltage between them in any way at all. */
+   divide the voltage between them in any way at all. It is for finding the place only: a junction can leak less
+   than this, and what it does leak then has to decide. */
 #define SHARE 1e-15
 
 /* Every node leaks to ground through GMIN, so that one nothing else reaches has an answer. At a sealed node the
@@ -1224,11 +1281,11 @@ static void stamp_leak(const Simulation *sim, Matrix *A, Vector *b, const Vector
         int pair[2][2];
         for (int j = leaky_pins(p, pair) - 1; j >= 0; j--) {
             int one = pin_row(sim->circuit, p, pair[j][0]), two = pin_row(sim->circuit, p, pair[j][1]);
-            if (one >= 0) matrix_add(A, one, one, SHARE);
-            if (two >= 0) matrix_add(A, two, two, SHARE);
+            if (one >= 0) matrix_add(A, one, one, sim->share);
+            if (two >= 0) matrix_add(A, two, two, sim->share);
             if (one >= 0 && two >= 0) {
-                matrix_add(A, one, two, -SHARE);
-                matrix_add(A, two, one, -SHARE);
+                matrix_add(A, one, two, -sim->share);
+                matrix_add(A, two, one, -sim->share);
             }
         }
     }
@@ -1242,8 +1299,10 @@ static bool stamp_operating_point(const Settling *w, Matrix *A, Vector *b, Vecto
     if (!A || !b) return false;
     memset(&g_wireless, 0, sizeof g_wireless);
     g_junction_limited = false;
+    component_run_free(w->falls);
     for (int i = 0; i < sim->num_parts; i++)
         component_stamp(sim->parts[i].part, A, b, c->node_map, w->nodes, 0, x, 1e9);
+    component_run_free(false);
     for (int i = 0; w->bridge > 0 && i < sim->num_parts; i++) {
         int pair[2][2];
         for (int j = leaky_pins(sim->parts[i].part, pair) - 1; j >= 0; j--)
@@ -1305,6 +1364,8 @@ static int settle_newton(Settling *w, Vector **x, const Vector *was, double g, b
                 double had = larger(1, vector_get(pace, i)), by = vector_get(moved, i), less = before - d;
                 double most = d * before < 0 ? larger(1, had / 2) : smaller(reach, 4 * had);
                 go = less * by > 0 ? CLAMP(by / less, 1, most) : most;
+                double max_jump = larger(10.0, 0.5 * fabs(from));
+                if (go > 1 && fabs(d) > 0 && fabs(go * d) > max_jump) go = larger(1, max_jump / fabs(d));
                 vector_set(pace, i, go);
             }
             vector_set(push, i, d);
@@ -1331,10 +1392,11 @@ static void bridge(const Settling *w, Matrix *A, const Component *p, int from, i
     }
 }
 
-/* Hold only what takes time to change: the voltage of capacitors, of junctions and between gate and channel, and
-   the current of inductors and out of amplifiers. Returns how many of them there are. */
+/* Hold only what takes time to change: the voltage of capacitors, of junctions, between gate and channel and inside
+   amplifiers, and the current of inductors. Returns how many of them there are. */
 static int hold_stores(const Settling *w, Matrix *A, double g) {
     int stores = 0;
+    hold_amplifiers(w, A, NULL, NULL, g);
     for (int i = 0; i < w->sim->num_parts; i++) {
         const Component *p = w->sim->parts[i].part;
         int pair[2][2], pairs = leaky_pins(p, pair);
@@ -1363,7 +1425,10 @@ static int hold_stores(const Settling *w, Matrix *A, double g) {
                 matrix_add(A, w->nodes + p->voltage_var_idx + 2, w->nodes + p->voltage_var_idx + 2, g);
                 stores++;
                 break;
-            case COMP_INDUCTOR: case COMP_OPAMP: case COMP_OPAMP_FLIPPED: case COMP_OPAMP_REAL:
+            case COMP_OPAMP: case COMP_OPAMP_FLIPPED: case COMP_OPAMP_REAL:
+                stores += amplifier_drive(w, p) >= 0;
+                break;
+            case COMP_INDUCTOR:
                 matrix_add(A, w->nodes + p->voltage_var_idx, w->nodes + p->voltage_var_idx, -g);
                 stores++;
                 break;
@@ -1393,7 +1458,9 @@ static int sign_held(const Settling *w, Vector *x, double g, Hold what) {
    Models made of controlled sources can have loops between them that take no time at all. There a capacitor at
    every net would find instability where there is none, so what the circuit itself stores has to agree, if it
    stores anything. */
-static bool balanced_on_its_tip(const Settling *w, Vector *x) {
+static bool balanced_on_its_tip(const Settling *way_here, Vector *x) {
+    Settling fall = *way_here, *w = &fall;
+    fall.falls = true;
     int now = sign_held(w, x, 0, HOLD_ALL);
     return now * sign_held(w, x, 1e6, HOLD_ALL) < 0 && now * sign_held(w, x, 1e6, HOLD_STORES) <= 0;
 }
@@ -1401,8 +1468,10 @@ static bool balanced_on_its_tip(const Settling *w, Vector *x) {
 /* A latch that starts out even ends up balanced on its tip, and there every way above stays. Held back by some g
    the sign changes: that is how fast the circuit runs away, and what is singular there is the direction it takes.
    A small push that way, and it falls. No step may be so long that it would lead back to the tip, which shows in
-   the sign again. */
-static bool fall_off(Settling *w, Vector **solution, Vector *tip) {
+   the sign again. An amplifier goes the way it would have gone from rest, when nothing else decides. */
+static bool fall_off(Settling *way_here, Vector **solution, Vector *tip) {
+    Settling fall = *way_here, *w = &fall;
+    fall.falls = true;
     int firm = sign_held(w, tip, 1e9, HOLD_ALL);
     double fast = 1e9, slow = 0;
     for (double g = 1e8; g > 1e-15 && !slow; g /= 10) {
@@ -1438,7 +1507,16 @@ static bool fall_off(Settling *w, Vector **solution, Vector *tip) {
         vector_free(way);
         way = next;
     }
-    for (int side = 1; way && x && was && side >= -1 && !found; side -= 2) {
+    double lean = 0, most_lean = 0;
+    for (int i = 0; way && i < w->sim->num_parts; i++) {
+        const Component *p = w->sim->parts[i].part;
+        int drive = is_amplifier(p) ? amplifier_drive(w, p) : -1;
+        double by = drive < 0 ? 0 : vector_get(way, drive) * vector_get(tip, drive);
+        lean += by;
+        most_lean += fabs(by);
+    }
+    int side = lean > 1e-6 * most_lean ? -1 : 1;
+    for (int tries = 0; way && x && was && tries < 2 && !found; tries++, side = -side) {
         for (int i = 0; i < w->size; i++) {
             vector_set(was, i, vector_get(tip, i) + side * .01 * vector_get(way, i));
             vector_set(x, i, vector_get(was, i));
@@ -1473,6 +1551,7 @@ static bool fall_off(Settling *w, Vector **solution, Vector *tip) {
     vector_free(way);
     vector_free(x);
     vector_free(was);
+    way_here->spent = fall.spent;
     return found;
 }
 
@@ -1520,9 +1599,20 @@ static void seal_nodes(Settling *w, Vector **solution) {
         if (!(all ? leakage : held)) continue;
         for (int i = 0; !all && i < w->nodes; i++) sim->sealed[i] &= SEAL_HELD | SEAL_PACED;
         sim->seals = true;
+        sim->share = SHARE;
         Vector *x = vector_clone(*solution);
-        if (x && settle_newton(w, &x, NULL, 0, false, 2 * MAX_ITERATIONS, 1e4)) {
-            for (int i = 0; i < w->nodes; i++)
+        if (x && settle_newton(w, &x, NULL, 0, false, 2 * MAX_ITERATIONS, 1e9)) {
+            Vector *bare = vector_clone(x);
+            sim->share = 0;
+            bool bare_ok = bare && settle_newton(w, &bare, NULL, 0, false, 2 * MAX_ITERATIONS, 1e9);
+            if (bare_ok) {
+                vector_free(x);
+                x = bare;
+            } else {
+                vector_free(bare);
+                sim->share = SHARE;
+            }
+            for (int i = 0; bare_ok && i < w->nodes; i++)
                 if (sim->sealed[i] == SEAL_LEAKAGE && fabs(vector_get(x, i) - vector_get(*solution, i)) > 1e-3)
                     sim->sealed[i] |= SEAL_MOVED;
             vector_free(*solution);
@@ -1882,8 +1972,9 @@ bool simulation_dc_analysis(Simulation *sim) {
             if (neutral_plates) stamp_neutral_plates(sim, A);
             stamp_starts(sim, A, b);
             stamp_leak(sim, A, b, solution, solution, num_nodes, GMIN);
-            for (int r = 0; r < num_nodes; r++) {          /* node rows: these are Kirchhoff */
+            for (int r = 0; r < matrix_size; r++) {        /* node rows: these are Kirchhoff */
                 double acc = 0.0;
+                if (r >= num_nodes && !(matrix_get(A, r, r) > 0)) continue;    /* a branch. A node inside a part counts */
                 for (int cc = 0; cc < matrix_size; cc++) {
                     double a = matrix_get(A, r, cc);
                     if (a != 0.0) acc += a * vector_get(solution, cc);
@@ -2007,11 +2098,12 @@ bool simulation_dc_analysis(Simulation *sim) {
         for (int clocked = 0; clocked < 2; clocked++)
             component_switch_throw(cc_, sim->solution, circuit->node_map, clocked, false, -1);
         component_switch_move(cc_, SWITCH_ACCEPT);
-        if (cc_->type == COMP_CAPACITOR || cc_->type == COMP_CAPACITOR_ELEC || cc_->type == COMP_TOROID) {
-            /* with no current flowing, the capacitor holds the whole terminal voltage - unless
-               it has been given an initial condition, which is what a converter template uses
-               to start its transfer and output capacitors where they will settle instead of
-               ringing its way there over several milliseconds */
+        if (cc_->type == COMP_CAPACITOR || cc_->type == COMP_CAPACITOR_ELEC ||
+            cc_->type == COMP_TOROID || cc_->type == COMP_CRYSTAL) {
+            /* with no current flowing, the capacitor (or a crystal's motional Cs) holds the
+               whole terminal voltage - unless it has been given an initial condition, which is
+               what a converter template uses to start its transfer and output capacitors where
+               they will settle instead of ringing its way there over several milliseconds */
             int a_ = circuit->node_map[cc_->node_ids[0]];
             int b_ = (cc_->type == COMP_TOROID) ? 0 : circuit->node_map[cc_->node_ids[1]];
             double ic_ = (cc_->type == COMP_CAPACITOR)      ? cc_->props.capacitor.voltage :
@@ -2019,6 +2111,7 @@ bool simulation_dc_analysis(Simulation *sim) {
             bool force_zero = cc_->type == COMP_CAPACITOR && cc_->props.capacitor.force_zero;
             cc_->cap_vc = (ic_ != 0.0 || force_zero) ? ic_
                         : ((a_ > 0) ? vector_get(solution, a_ - 1) : 0) - ((b_ > 0) ? vector_get(solution, b_ - 1) : 0);
+            cc_->cap_vc_solve = cc_->cap_vc;
         }
         sim->parts[i].part->trap_i_prev = 0.0;
         sim->parts[i].part->storage = (StorageRule){ .known = 1 };
@@ -2109,7 +2202,7 @@ bool simulation_dc_analysis(Simulation *sim) {
 /* A limit chosen by Newton is local to one trial. A latched slew direction
    must not survive into recovery. */
 static void reset_trial_limits(Component *c) {
-    c->sat_last_rail = c->sat_flips = c->sat_left = c->sat_left_at = c->slew_latch = 0;
+    c->sat_last_rail = c->sat_flips = c->sat_left = c->sat_left_at = c->slew_latch = c->slew_tried = 0;
 }
 
 /* ---- cells among cells -----------------------------------------------------------------------------------
@@ -2405,11 +2498,7 @@ typedef struct {
 /* For a damped step the line shows the error itself. Damped steps can come one after the other where a
    transistor turns on, and all their errors point the same way, so each gets only this much of the scale. */
 #define DAMPED_SHARE .05
-static double step_error(const Simulation *sim, const StepHistory *h, double trial, int k, int minus, double scale) {
-    const Vector *back[3] = {sim->solution, sim->prev_step_solution, h->smooth ? sim->older_solution : NULL};
-    double v[4] = {trial};
-    for (int j = 0; j < 3; j++)
-        if (back[j]) v[j+1] = (k >= 0 ? back[j]->data[k] : 0) - (minus >= 0 ? back[j]->data[minus] : 0);
+static double error_of(const StepHistory *h, const double v[4], double scale) {
     double ratio = h->dt / h->last;
     if (ratio > 1e3) ratio = 0;      /* The last step was an instant, and its slope says nothing */
     double line = fabs((v[0] - v[1]) - ratio * (v[1] - v[2])) * h->dt / (h->dt + h->last) / scale;
@@ -2423,6 +2512,46 @@ static double step_error(const Simulation *sim, const StepHistory *h, double tri
     double sudden = bend * h->dt * (h->dt + h->last) * (h->dt + h->last + h->before) / (SUDDEN * scale);
     if (sudden > 1) return larger(sudden, line);
     return line <= 1 ? line : smaller(line, pow(4. / 3 * bend * h->dt * h->dt * h->dt / (.2 * scale), 2. / 3));
+}
+
+static double step_error(const Simulation *sim, const StepHistory *h, double trial, int k, int minus, double scale) {
+    const Vector *back[3] = {sim->solution, sim->prev_step_solution, h->smooth ? sim->older_solution : NULL};
+    double v[4] = {trial};
+    for (int j = 0; j < 3; j++)
+        if (back[j]) v[j+1] = (k >= 0 ? back[j]->data[k] : 0) - (minus >= 0 ? back[j]->data[minus] : 0);
+    return error_of(h, v, scale);
+}
+
+/* The error of what a part keeps behind its own resistance: the current of a winding, the voltage on a capacitor or
+   on the one inside a crystal. Between nets that sources hold it shows nowhere else. It counts like the net that
+   would be there if the resistance were drawn beside the part. */
+static double hidden_error(const Simulation *sim, const StepHistory *h, const Component *p, const Vector *trial, double tol) {
+    const Circuit *c = sim->circuit;
+    const double *was = p->history.vc_was;
+    int k = c->num_matrix_nodes + p->voltage_var_idx;
+    if (p->type == COMP_INDUCTOR && !p->props.inductor.ideal && p->props.inductor.dcr > 0 && p->voltage_var_idx >= 0) {
+        double r = p->props.inductor.dcr, most = r * larger(fabs(sim->solution->data[k]), fabs(trial->data[k]));
+        return step_error(sim, h, trial->data[k], k, -1, tol * (1e-3 + .005 * most) / r);
+    }
+    if (p->type == COMP_CRYSTAL && p->props.crystal.cs > 0 && p->voltage_var_idx >= 0) {
+        double next = p->cap_vc + h->dt / (2 * p->props.crystal.cs) * (trial->data[k] + sim->solution->data[k]);
+        double v[] = {next, p->cap_vc, was[0], was[1]};
+        return error_of(h, v, tol * (1e-3 + .005 * larger(fabs(next), fabs(p->cap_vc))));
+    }
+    bool behind = p->type == COMP_CAPACITOR ? !p->props.capacitor.ideal && (p->props.capacitor.esr > 0 || p->props.capacitor.esl > 0)
+                : p->type == COMP_CAPACITOR_ELEC && !p->props.capacitor_elec.ideal && p->props.capacitor_elec.esr > 0;
+    if (!behind || p->node_ids[0] < 0 || p->node_ids[1] < 0) return 0;
+    int n[] = {c->node_map[p->node_ids[0]], c->node_map[p->node_ids[1]]};
+    double now = 0, then = 0;
+    for (int j = 0; j < 2; j++) {
+        if (n[j] <= 0) continue;
+        now += (j ? -1 : 1) * trial->data[n[j]-1];
+        then += (j ? -1 : 1) * sim->solution->data[n[j]-1];
+    }
+    CapCompanion cc = component_cap_companion(p, h->dt, true, then, now);
+    if (!(cc.Geq > 0)) return 0;
+    double v[] = {cc.vc, p->cap_vc, was[0], was[1]};
+    return error_of(h, v, tol * (1e-3 + .005 * larger(fabs(cc.vc), fabs(p->cap_vc))));
 }
 
 static double simulation_estimate_error(const Simulation *sim, const Vector *trial, double dt, bool damped) {
@@ -2452,6 +2581,7 @@ static double simulation_estimate_error(const Simulation *sim, const Vector *tri
     const Circuit *circuit = sim->circuit;
     EACH_PART(sim, i, PART_KEEPS) {
         const Component *p = sim->parts[i].part;
+        worst = larger(worst, hidden_error(sim, &h, p, trial, tol));
         /* A grounded output has zero voltage error even during a rapid
            current reversal. Resolve curvature on the class AB current
            scale and prevent a single step from jumping the crossover. */
@@ -4000,6 +4130,8 @@ static bool step_on(Simulation *sim, double deadline) {
             double i_now = vector_get(sim->solution, idx);
             double i_was = vector_get(sim->prev_step_solution, idx);
             double Cs = comp->props.crystal.cs;
+            comp->history.vc_was[1] = comp->history.vc_was[0];
+            comp->history.vc_was[0] = comp->cap_vc;
             if (Cs > 0) comp->cap_vc += (dt / (2.0 * Cs)) * (i_now + i_was);   /* trapezoidal */
             double Cp = comp->props.crystal.cp;
             if (Cp > 0) {
@@ -4084,7 +4216,7 @@ static bool step_on(Simulation *sim, double deadline) {
     // Update thermal state for all components (magic smoke simulation)
     thermal_update_components(circuit, dt, sim->time);
 
-    if (inside) return true;  // History and FFTs stay on the requested sample clock.
+    if (inside || sim->freq_sweep_running) return true;  // History and FFTs stay on the requested sample clock.
 
     // History decimation: keep MAX_HISTORY samples spanning what the scope wants to show
     // (sim->history_target_span), but never fewer than ~20 samples per cycle of the fastest
@@ -4671,6 +4803,94 @@ void simulation_clear_error(Simulation *sim) {
     }
 }
 
+typedef struct {
+    double trap_i_prev, trap_i_solve, cap_vc, cap_vc_solve;
+    DeviceHistory history, history_solve;
+    double state_w_solve, state_i_solve;
+    double tline_ic_prev[2];
+    int sat_last_rail, sat_flips, sat_left, sat_left_at;
+    bool fuse_open_solve;
+    int slew_latch, slew_tried;
+    double bjt_vbe_lin, bjt_vbc_lin, driver_be_lin, driver_bc_lin;
+    StorageRule storage;
+    union {
+        DeviceCharge charge[DEVICE_CHARGES];
+        VaHold held[VA_HOLDS];
+    } ch;
+    VaKept va_start;
+    double va_blur[STORAGE_RATES];
+    int charges;
+    double charge_solve[DEVICE_CHARGES];
+    ThyristorLatch latch, latch_solve;
+    bool switched, switched_solve, switched_start;
+    double switch_due, switch_due_start;
+    LogicMemory logic, logic_solve, logic_start;
+    double latch_gate_lin, latch_main_lin, mos_vds_lin, mos_body_lin;
+    double sweep_phase, varactor_cap;
+    double terminal_current[MAX_TERMINALS];
+    ThermalState thermal;
+} SweepPartState;
+
+static void sweep_part_save(SweepPartState *s, const Component *p) {
+    s->trap_i_prev = p->trap_i_prev; s->trap_i_solve = p->trap_i_solve;
+    s->cap_vc = p->cap_vc; s->cap_vc_solve = p->cap_vc_solve;
+    s->history = p->history; s->history_solve = p->history_solve;
+    s->state_w_solve = p->state_w_solve; s->state_i_solve = p->state_i_solve;
+    s->tline_ic_prev[0] = p->tline_ic_prev[0]; s->tline_ic_prev[1] = p->tline_ic_prev[1];
+    s->sat_last_rail = p->sat_last_rail; s->sat_flips = p->sat_flips;
+    s->sat_left = p->sat_left; s->sat_left_at = p->sat_left_at;
+    s->fuse_open_solve = p->fuse_open_solve;
+    s->slew_latch = p->slew_latch; s->slew_tried = p->slew_tried;
+    s->bjt_vbe_lin = p->bjt_vbe_lin; s->bjt_vbc_lin = p->bjt_vbc_lin;
+    s->driver_be_lin = p->driver_be_lin; s->driver_bc_lin = p->driver_bc_lin;
+    s->storage = p->storage;
+    if (p->type == COMP_VA) memcpy(s->ch.held, p->held, sizeof p->held);
+    else memcpy(s->ch.charge, p->charge, sizeof p->charge);
+    s->va_start = p->va.start;
+    memcpy(s->va_blur, p->va.blur, sizeof p->va.blur);
+    s->charges = p->charges;
+    memcpy(s->charge_solve, p->charge_solve, sizeof p->charge_solve);
+    s->latch = p->latch; s->latch_solve = p->latch_solve;
+    s->switched = p->switched; s->switched_solve = p->switched_solve; s->switched_start = p->switched_start;
+    s->switch_due = p->switch_due; s->switch_due_start = p->switch_due_start;
+    s->logic = p->logic; s->logic_solve = p->logic_solve; s->logic_start = p->logic_start;
+    s->latch_gate_lin = p->latch_gate_lin; s->latch_main_lin = p->latch_main_lin;
+    s->mos_vds_lin = p->mos_vds_lin; s->mos_body_lin = p->mos_body_lin;
+    s->sweep_phase = p->sweep_phase; s->varactor_cap = p->varactor_cap;
+    memcpy(s->terminal_current, p->terminal_current, sizeof p->terminal_current);
+    s->thermal = p->thermal;
+}
+
+static void sweep_part_restore(Component *p, const SweepPartState *s) {
+    p->trap_i_prev = s->trap_i_prev; p->trap_i_solve = s->trap_i_solve;
+    p->cap_vc = s->cap_vc; p->cap_vc_solve = s->cap_vc_solve;
+    p->history = s->history; p->history_solve = s->history_solve;
+    p->state_w_solve = s->state_w_solve; p->state_i_solve = s->state_i_solve;
+    p->tline_ic_prev[0] = s->tline_ic_prev[0]; p->tline_ic_prev[1] = s->tline_ic_prev[1];
+    p->sat_last_rail = s->sat_last_rail; p->sat_flips = s->sat_flips;
+    p->sat_left = s->sat_left; p->sat_left_at = s->sat_left_at;
+    p->fuse_open_solve = s->fuse_open_solve;
+    p->slew_latch = s->slew_latch; p->slew_tried = s->slew_tried;
+    p->bjt_vbe_lin = s->bjt_vbe_lin; p->bjt_vbc_lin = s->bjt_vbc_lin;
+    p->driver_be_lin = s->driver_be_lin; p->driver_bc_lin = s->driver_bc_lin;
+    p->storage = s->storage;
+    if (p->type == COMP_VA) memcpy(p->held, s->ch.held, sizeof p->held);
+    else memcpy(p->charge, s->ch.charge, sizeof p->charge);
+    p->va.start = s->va_start;
+    memcpy(p->va.blur, s->va_blur, sizeof p->va.blur);
+    p->charges = s->charges;
+    memcpy(p->charge_solve, s->charge_solve, sizeof p->charge_solve);
+    p->latch = s->latch; p->latch_solve = s->latch_solve;
+    p->switched = s->switched; p->switched_solve = s->switched_solve; p->switched_start = s->switched_start;
+    p->switch_due = s->switch_due; p->switch_due_start = s->switch_due_start;
+    p->logic = s->logic; p->logic_solve = s->logic_solve; p->logic_start = s->logic_start;
+    p->latch_gate_lin = s->latch_gate_lin; p->latch_main_lin = s->latch_main_lin;
+    p->mos_vds_lin = s->mos_vds_lin; p->mos_body_lin = s->mos_body_lin;
+    p->sweep_phase = s->sweep_phase; p->varactor_cap = s->varactor_cap;
+    memcpy(p->terminal_current, s->terminal_current, sizeof p->terminal_current);
+    p->thermal = s->thermal;
+}
+
 // Frequency response / Bode plot implementation
 bool simulation_freq_sweep(Simulation *sim, double start_freq, double stop_freq,
                            int source_node, int probe_node, int num_points) {
@@ -4698,15 +4918,54 @@ bool simulation_freq_sweep(Simulation *sim, double start_freq, double stop_freq,
         return false;
     }
 
-    /* Everything the sweep is about to move, so the live circuit gets it back. This runs on the
-       user's own Simulation, not a copy, so anything left where the sweep put it is the running
-       circuit quietly disturbed. */
+    /* Everything the sweep is about to move, so the live circuit gets it back AND every
+       frequency point starts cleanly from the same operating-point state without leaking
+       capacitor charge, inductor current, or multi-step history from the previous frequency. */
     double orig_freq = ac_source->props.ac_voltage.frequency;
     bool orig_fsweep = ac_source->props.ac_voltage.frequency_sweep.enabled;
     double orig_time = sim->time;
     double orig_step = sim->time_step;
+    double orig_dt_target = sim->dt_target;
+    double orig_dt_actual = sim->dt_actual;
+    double orig_last_step_dt = sim->last_step_dt;
+    double orig_before_last_dt = sim->before_last_dt;
+    int orig_smooth_steps = sim->smooth_steps;
+    bool orig_restart_storage = sim->restart_storage;
+    bool orig_mid_sample = sim->mid_sample;
+    bool orig_settle_switches = sim->settle_switches;
+    bool orig_settle_corner = sim->settle_corner;
+    double orig_switch_by = sim->switch_by;
+    double orig_jump_by = sim->jump_by;
+    bool orig_jump_taken = sim->jump_taken;
+    double orig_after_jump_dt = sim->after_jump_dt;
+    double orig_events_from = sim->events_from;
+    int orig_events = sim->events;
+    double orig_last_event = sim->last_event;
+    int orig_sample_steps = sim->sample_steps;
+    double orig_sample_end = sim->sample_end;
+    bool orig_stuck = sim->stuck;
+    bool orig_step_has_currents = sim->step_has_currents;
+    double orig_error_estimate = sim->error_estimate;
+    int orig_step_rejections = sim->step_rejections;
+    int orig_total_step_rejections = sim->total_step_rejections;
+    double orig_adaptive_factor = sim->adaptive_factor;
+    unsigned long orig_integration_steps = sim->integration_steps;
+    unsigned long orig_accuracy_limited_steps = sim->accuracy_limited_steps;
+    unsigned long orig_unconverged_steps = sim->unconverged_steps;
+    double orig_min_accepted_dt = sim->min_accepted_dt;
+    int orig_retune_countdown = sim->retune_countdown;
+    int orig_retune_done = sim->retune_done;
+    int orig_retune_looks = sim->retune_looks;
     Vector *keep_solution = sim->solution ? vector_clone(sim->solution) : NULL;
     Vector *keep_prev = sim->prev_solution ? vector_clone(sim->prev_solution) : NULL;
+    Vector *keep_prev_step = sim->prev_step_solution ? vector_clone(sim->prev_step_solution) : NULL;
+    Vector *keep_older = sim->older_solution ? vector_clone(sim->older_solution) : NULL;
+    SweepPartState *keep_parts = sim->num_parts > 0
+        ? calloc((size_t)sim->num_parts, sizeof(SweepPartState)) : NULL;
+    if (keep_parts) {
+        for (int k = 0; k < sim->num_parts; k++)
+            if (sim->parts[k].part) sweep_part_save(&keep_parts[k], sim->parts[k].part);
+    }
 
     /* And the source's OWN frequency sweep goes off for the duration. The stamp reads
        sweep_get_value(&frequency_sweep, freq, time), so while that is enabled the source ignores
@@ -4715,6 +4974,7 @@ bool simulation_freq_sweep(Simulation *sim, double start_freq, double stop_freq,
        Bode plot was measured at the wrong frequency. */
     ac_source->props.ac_voltage.frequency_sweep.enabled = false;
     double amplitude = ac_source->props.ac_voltage.amplitude;
+    double ac_phase = ac_source->props.ac_voltage.phase;
 
     sim->freq_start = start_freq;
     sim->freq_stop = stop_freq;
@@ -4731,15 +4991,14 @@ bool simulation_freq_sweep(Simulation *sim, double start_freq, double stop_freq,
     // Generate logarithmically spaced frequencies
     double log_start = log10(start_freq);
     double log_stop = log10(stop_freq);
-    double log_step = (log_stop - log_start) / (num_points - 1);
+    double log_step = (num_points > 1) ? (log_stop - log_start) / (num_points - 1) : 0.0;
+    bool cancelled = false;
 
     for (int i = 0; i < num_points; i++) {
         // Check for cancellation request
         if (sim->freq_sweep_cancel) {
-            ac_source->props.ac_voltage.frequency = orig_freq;
-            sim->freq_sweep_running = false;
-            sim->freq_sweep_complete = false;
-            return false;
+            cancelled = true;
+            break;
         }
 
         // Update progress
@@ -4750,141 +5009,154 @@ bool simulation_freq_sweep(Simulation *sim, double start_freq, double stop_freq,
         // Set source frequency
         ac_source->props.ac_voltage.frequency = freq;
 
-        // Calculate time step and simulation duration
+        // Calculate time step so each cycle lands cleanly on a period boundary
         double period = 1.0 / freq;
-        double dt = period / 100.0;  // 100 samples per period
-        if (dt < MIN_TIME_STEP) dt = MIN_TIME_STEP;
-        if (dt > MAX_TIME_STEP) dt = MAX_TIME_STEP;
+        int steps_per_cycle = 100;
+        double dt = period / steps_per_cycle;
+        if (dt < MIN_TIME_STEP) {
+            steps_per_cycle = (int)(period / MIN_TIME_STEP + 0.5);
+            if (steps_per_cycle < 4) steps_per_cycle = 4;
+            dt = period / steps_per_cycle;
+            if (dt < MIN_TIME_STEP) dt = MIN_TIME_STEP;
+        } else if (dt > MAX_TIME_STEP) {
+            steps_per_cycle = (int)ceil(period / MAX_TIME_STEP);
+            if (steps_per_cycle < 4) steps_per_cycle = 4;
+            dt = period / steps_per_cycle;
+        }
 
-        // Simulate for several cycles to reach steady state
-        int num_cycles = 10;
-        double total_time = num_cycles * period;
-        int num_steps = (int)(total_time / dt);
-
-        // Track min/max values for last 2 cycles
-        double in_min = 1e30, in_max = -1e30;
-        double out_min = 1e30, out_max = -1e30;
-
-        // Track zero crossings for phase measurement
-        double in_zero_cross_time = 0;
-        double out_zero_cross_time = 0;
-        double prev_in = 0, prev_out = 0;
-        bool found_in_zero = false, found_out_zero = false;
-        /* The crossing has to be of the output's OWN mean, not of zero.
-         *
-         * A probe on an amplifier's collector sits at its bias - 8.2 V on one of the course's
-         * wideband stages - with a few millivolts of signal on top. It never goes negative, so
-         * a detector looking for a rising crossing of zero never fires, found_out_zero stays
-         * false, and the phase is reported as 0.0 degrees at every frequency in the sweep. Not
-         * as an error: as a number, in the same column as the real ones. Probing after a
-         * coupling capacitor happens to work, which is why this survived - every circuit this
-         * was tried on had its output referred to ground.
-         *
-         * The mean is taken over the two cycles BEFORE the measurement window, so it is a
-         * settled figure and the window itself stays a single pass. */
-        double dc_sum = 0;
-        int dc_n = 0;
-        double out_dc = 0;
-
-        /* Back to the OPERATING POINT for each frequency, not to zero volts.
-         *
-         * Zeroing every node is the initial condition of a circuit with the power off. For a
-         * divider it costs nothing - the RC low-pass this sweep was written against settles
-         * within a couple of cycles at every frequency in its range, which is why zeroing
-         * survived. For anything biased it is a different circuit: a transistor at 0 V is cut
-         * off, and ten cycles at 4 MHz is 2.5 us, which is not enough time for the bias to
-         * re-establish through parts of the network that were never meant to carry a step. The
-         * measurement then reports the amplifier's turn-on, correctly, as its gain.
-         *
-         * The operating point is the right initial condition for a small-signal measurement by
-         * definition - it is the point the response is small ABOUT. */
+        /* Back to the OPERATING POINT for each frequency, including all solver step history
+         * and reactive component state, so high-Q energy from one frequency never leaks into
+         * the next. */
         sim->time = 0;
+        sim->time_step = dt;
+        sim->dt_target = dt;
+        sim->dt_actual = dt;
+        sim->last_step_dt = 0;
+        sim->before_last_dt = 0;
+        sim->smooth_steps = 0;
+        sim->restart_storage = false;
+        sim->mid_sample = false;
+        sim->settle_switches = false;
+        sim->settle_corner = false;
+        sim->switch_by = 0;
+        sim->jump_by = 0;
+        sim->jump_taken = false;
+        sim->after_jump_dt = 0;
+        sim->events_from = 0;
+        sim->events = 0;
+        sim->last_event = 0;
+        sim->sample_steps = 0;
+        sim->sample_end = 0;
+        sim->stuck = false;
+        sim->step_has_currents = false;
+        sim->error_estimate = 0;
+        sim->step_rejections = 0;
+        sim->adaptive_factor = 1.0;
+        sim->integration_steps = 0;
+        sim->retune_done = 2;
+        if (sim->prev_step_solution) { vector_free(sim->prev_step_solution); sim->prev_step_solution = NULL; }
+        if (sim->older_solution) { vector_free(sim->older_solution); sim->older_solution = NULL; }
         if (sim->solution && keep_solution)
             for (int j = 0; j < sim->solution_size && j < keep_solution->size; j++)
                 vector_set(sim->solution, j, vector_get(keep_solution, j));
         if (sim->prev_solution && keep_solution)
             for (int j = 0; j < sim->solution_size && j < keep_solution->size; j++)
                 vector_set(sim->prev_solution, j, vector_get(keep_solution, j));
-
-        // Run simulation
-        double measure_start = (num_cycles - 2) * period;
-        bool stepped_ok = true;
-        for (int step = 0; step < num_steps; step++) {
-            sim->time_step = dt;
-            /* simulation_step advances sim->time by dt itself. Adding it again here ran the clock
-               at 2 dt per solve: the companion models integrated one dt while the source's phase
-               and the analytic reference below moved two, so magnitude and phase were both read
-               off a circuit being driven at twice the rate the integrator thought. */
-            /* What this returns is the whole difference between a measurement and a number.
-               A rejected step leaves sim->time where it was, so the loop runs out before
-               reaching measure_start, out_min and out_max keep their sentinels, and their
-               difference is reported as a gain. --netlist-trace has always checked this; the
-               sweep threw it away. */
-            if (!simulation_step(sim)) { stepped_ok = false; break; }
-
-            // Get input (AC source output) and output voltages
-            double t = sim->time;
-            double in_voltage = amplitude * sin(2 * M_PI * freq * t + ac_source->props.ac_voltage.phase);
-            double out_voltage = simulation_get_node_voltage(sim, probe_node);
-
-            /* the two cycles before the window: the output's own DC level, so the crossing
-               detector below has something to cross that is not an accident of where ground is */
-            if (t >= measure_start - 2.0 * period && t < measure_start) {
-                dc_sum += out_voltage;
-                dc_n++;
-                out_dc = dc_n ? dc_sum / dc_n : 0.0;
-            }
-
-            // Only measure during last 2 cycles
-            if (t >= measure_start) {
-                if (in_voltage < in_min) in_min = in_voltage;
-                if (in_voltage > in_max) in_max = in_voltage;
-                if (out_voltage < out_min) out_min = out_voltage;
-                if (out_voltage > out_max) out_max = out_voltage;
-
-                // Detect rising zero crossings for phase measurement
-                if (!found_in_zero && prev_in <= 0 && in_voltage > 0) {
-                    in_zero_cross_time = t - dt * prev_in / (in_voltage - prev_in);
-                    found_in_zero = true;
-                }
-                if (!found_out_zero && prev_out <= out_dc && out_voltage > out_dc) {
-                    double a = prev_out - out_dc, b = out_voltage - out_dc;
-                    out_zero_cross_time = t - dt * a / (b - a);
-                    found_out_zero = true;
+        if (keep_parts) {
+            for (int k = 0; k < sim->num_parts; k++) {
+                Component *p = sim->parts[k].part;
+                if (!p) continue;
+                sweep_part_restore(p, &keep_parts[k]);
+                if (p->type == COMP_DELAY_LINE && keep_solution) {
+                    int a_ = sim->circuit->node_map[p->node_ids[0]];
+                    int b_ = sim->circuit->node_map[p->node_ids[1]];
+                    delay_line_start(p, a_ > 0 ? vector_get(keep_solution, a_ - 1) : 0,
+                                     b_ > 0 ? vector_get(keep_solution, b_ - 1) : 0);
                 }
             }
-            prev_in = in_voltage;
-            prev_out = out_voltage;
         }
 
-        /* Nothing to report for a point that did not run, or that ran and never reached the
-           window it was going to be measured in. Dropped rather than stored with a placeholder:
-           a gap in a Bode plot is read as a gap, where -120 dB is read as a measurement. */
-        if (!stepped_ok || in_max < in_min || out_max < out_min) {
+        /* Step cycle by cycle and demodulate the fundamental phasor (re + j*im) against
+         * sin(2*pi*f*t + phase) and cos(2*pi*f*t + phase). Synchronous demodulation rejects
+         * DC bias and harmonics automatically, and the complex contraction ratio between
+         * consecutive cycles detects both monotonic high-Q build-up and off-resonance ringing
+         * without stopping early on slow decays. */
+        const int min_cycles = 8;
+        const int max_cycles = 600;
+        double re = 0, im = 0, mag = 0;
+        double prev_re = 0, prev_im = 0, prev_dc = 0;
+        double prev_dre = 0, prev_dim = 0, prev_d1 = 0;
+        int settled = 0;
+        bool stepped_ok = true;
+
+        for (int cyc = 0; cyc < max_cycles; cyc++) {
+            if (sim->freq_sweep_cancel) { cancelled = true; break; }
+            double s_sin = 0, s_cos = 0, s_dc = 0;
+            for (int step = 0; step < steps_per_cycle; step++) {
+                sim->time_step = dt;
+                if (!simulation_step(sim)) { stepped_ok = false; break; }
+                double t = sim->time;
+                double phi = 2.0 * M_PI * freq * t + ac_phase;
+                double out_voltage = simulation_get_node_voltage(sim, probe_node);
+                s_sin += out_voltage * sin(phi);
+                s_cos += out_voltage * cos(phi);
+                s_dc  += out_voltage;
+            }
+            if (!stepped_ok) break;
+
+            double scale = 2.0 / steps_per_cycle;
+            re = scale * s_sin;
+            im = scale * s_cos;
+            double dc = s_dc / steps_per_cycle;
+            mag = hypot(re, im);
+
+            double dre = re - prev_re;
+            double dim = im - prev_im;
+            double d1 = hypot(dre, dim);
+
+            if (cyc >= 2) {
+                double rem = d1;
+                bool decaying = true;
+                if (prev_d1 > 1e-15 && d1 > 1e-15) {
+                    double inv = 1.0 / (prev_d1 * prev_d1);
+                    double lre = (dre * prev_dre + dim * prev_dim) * inv;
+                    double lim = (dim * prev_dre - dre * prev_dim) * inv;
+                    double lmag = hypot(lre, lim);
+                    if (lmag >= 0.9995) {
+                        decaying = false;
+                    } else {
+                        double denom = hypot(1.0 - lre, -lim);
+                        if (denom < 1e-3) denom = 1e-3;
+                        rem = d1 * lmag / denom;
+                    }
+                }
+                double tol = 0.005 * mag + 1e-12;
+                double dc_tol = 0.01 * (mag + fabs(dc)) + 1e-9;
+                if (cyc >= min_cycles - 1 && decaying && d1 <= tol && rem <= tol &&
+                    fabs(dc - prev_dc) <= dc_tol) {
+                    settled++;
+                } else {
+                    settled = 0;
+                }
+                if (settled >= 3) break;
+            }
+
+            prev_dre = dre; prev_dim = dim; prev_d1 = d1;
+            prev_re = re; prev_im = im; prev_dc = dc;
+        }
+        if (cancelled) break;
+
+        /* Nothing to report for a point that did not run. Dropped rather than stored with a
+           placeholder: a gap in a Bode plot is read as a gap, where -120 dB is read as a
+           measurement. */
+        if (!stepped_ok) {
             sim->freq_points_failed++;
             continue;
         }
 
-        // Calculate magnitude and phase
-        double in_pp = in_max - in_min;
-        double out_pp = out_max - out_min;
-
-        double magnitude_ratio = (in_pp > 1e-12) ? (out_pp / in_pp) : 0;
+        double magnitude_ratio = (amplitude > 1e-12) ? (mag / amplitude) : 0.0;
         double magnitude_db = (magnitude_ratio > 1e-12) ? 20.0 * log10(magnitude_ratio) : -120.0;
-
-        // Phase in degrees
-        double phase_deg = 0;
-        if (found_in_zero && found_out_zero) {
-            /* Negated. The output of a low-pass LAGS its input, so the output's rising zero
-               crossing happens later and out - in is positive - but a lag is a negative phase.
-               The plot read +85 degrees where an RC at twelve times its corner is -85, and the
-               sign was wrong at every point that had any phase in it at all. */
-            double time_diff = out_zero_cross_time - in_zero_cross_time;
-            phase_deg = -(time_diff / period) * 360.0;
-            // Normalize to -180 to +180
-            while (phase_deg > 180) phase_deg -= 360;
-            while (phase_deg < -180) phase_deg += 360;
-        }
+        double phase_deg = (mag > 1e-12) ? atan2(im, re) * 180.0 / M_PI : 0.0;
 
         // Store result
         sim->freq_response[sim->freq_response_count].frequency = freq;
@@ -4898,6 +5170,37 @@ bool simulation_freq_sweep(Simulation *sim, double start_freq, double stop_freq,
     ac_source->props.ac_voltage.frequency_sweep.enabled = orig_fsweep;
     sim->time = orig_time;
     sim->time_step = orig_step;
+    sim->dt_target = orig_dt_target;
+    sim->dt_actual = orig_dt_actual;
+    sim->last_step_dt = orig_last_step_dt;
+    sim->before_last_dt = orig_before_last_dt;
+    sim->smooth_steps = orig_smooth_steps;
+    sim->restart_storage = orig_restart_storage;
+    sim->mid_sample = orig_mid_sample;
+    sim->settle_switches = orig_settle_switches;
+    sim->settle_corner = orig_settle_corner;
+    sim->switch_by = orig_switch_by;
+    sim->jump_by = orig_jump_by;
+    sim->jump_taken = orig_jump_taken;
+    sim->after_jump_dt = orig_after_jump_dt;
+    sim->events_from = orig_events_from;
+    sim->events = orig_events;
+    sim->last_event = orig_last_event;
+    sim->sample_steps = orig_sample_steps;
+    sim->sample_end = orig_sample_end;
+    sim->stuck = orig_stuck;
+    sim->step_has_currents = orig_step_has_currents;
+    sim->error_estimate = orig_error_estimate;
+    sim->step_rejections = orig_step_rejections;
+    sim->total_step_rejections = orig_total_step_rejections;
+    sim->adaptive_factor = orig_adaptive_factor;
+    sim->integration_steps = orig_integration_steps;
+    sim->accuracy_limited_steps = orig_accuracy_limited_steps;
+    sim->unconverged_steps = orig_unconverged_steps;
+    sim->min_accepted_dt = orig_min_accepted_dt;
+    sim->retune_countdown = orig_retune_countdown;
+    sim->retune_done = orig_retune_done;
+    sim->retune_looks = orig_retune_looks;
     if (keep_solution) {
         if (sim->solution) vector_free(sim->solution);
         sim->solution = keep_solution;
@@ -4906,11 +5209,20 @@ bool simulation_freq_sweep(Simulation *sim, double start_freq, double stop_freq,
         if (sim->prev_solution) vector_free(sim->prev_solution);
         sim->prev_solution = keep_prev;
     }
+    if (sim->prev_step_solution) vector_free(sim->prev_step_solution);
+    sim->prev_step_solution = keep_prev_step;
+    if (sim->older_solution) vector_free(sim->older_solution);
+    sim->older_solution = keep_older;
+    if (keep_parts) {
+        for (int k = 0; k < sim->num_parts; k++)
+            if (sim->parts[k].part) sweep_part_restore(sim->parts[k].part, &keep_parts[k]);
+        free(keep_parts);
+    }
 
     sim->freq_sweep_running = false;
-    sim->freq_sweep_complete = true;
+    sim->freq_sweep_complete = !cancelled;
 
-    return true;
+    return !cancelled;
 }
 
 int simulation_get_freq_response(Simulation *sim, FreqResponsePoint *points, int max_points) {

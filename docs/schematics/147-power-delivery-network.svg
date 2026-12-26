@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-584 -221 915 571" width="1830" height="1142">
-<rect x="-584" y="-221" width="915" height="571" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-584 -221 915 587" width="1830" height="1174">
+<rect x="-584" y="-221" width="915" height="587" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -60.000 L-500.000 -40.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -140.000 L-440.000 -140.000" stroke="#00d9ff" opacity="1"/>
@@ -215,13 +215,26 @@
 <path d="M275.000 32.000 L285.000 32.000" stroke="#ffffff" opacity="1"/>
 <circle cx="280.000" cy="0.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-560" y="191.23" fill="#ffffff" font-size="15.18" textLength="216.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Power delivery to a chip</text>
-<text x="-560" y="214.23" fill="#ffd166" font-size="15.18" textLength="198.0" lengthAdjust="spacingAndGlyphs" font-weight="500">dV = L x dI/dt + I x R</text>
-<text x="-560" y="237.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">When a chip suddenly draws current, the inductance of</text>
-<text x="-560" y="252.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the board keeps the supply from answering at once.</text>
-<text x="-560" y="267.23" fill="#d0d7e2" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The small ceramic capacitor next to the chip covers</text>
-<text x="-560" y="282.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the first moment, the large one the time after it.</text>
-<text x="-560" y="305.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: delete the ceramic capacitor.</text>
-<text x="-560" y="320.23" fill="#d0d7e2" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A sharp spike appears at each step.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-559.30" y="222.83" font-size="17.50">&#x0394;</text>
+<text x="-548.80" y="222.83" font-size="17.50" font-style="italic">V</text>
+<text x="-534.10" y="222.83" font-size="17.50">=</text>
+<text x="-516.42" y="222.83" font-size="17.50" font-style="italic">L</text>
+<text x="-500.46" y="214.50" font-size="14.00" font-style="italic">d</text>
+<text x="-493.18" y="214.50" font-size="14.00" font-style="italic">I</text>
+<text x="-500.68" y="230.67" font-size="14.00" font-style="italic">d</text>
+<text x="-493.40" y="230.67" font-size="14.00" font-style="italic">t</text>
+<rect x="-502.95" y="217.26" width="16.73" height="0.98"/>
+<text x="-481.32" y="222.83" font-size="17.50">+</text>
+<text x="-464.70" y="222.83" font-size="17.50" font-style="italic">I</text>
+<text x="-459.10" y="222.83" font-size="17.50" font-style="italic">R</text>
+</g>
+<text x="-560" y="253.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">When a chip suddenly draws current, the inductance of</text>
+<text x="-560" y="268.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the board keeps the supply from answering at once.</text>
+<text x="-560" y="283.23" fill="#d0d7e2" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The small ceramic capacitor next to the chip covers</text>
+<text x="-560" y="298.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the first moment, the large one the time after it.</text>
+<text x="-560" y="321.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: delete the ceramic capacitor.</text>
+<text x="-560" y="336.23" fill="#d0d7e2" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A sharp spike appears at each step.</text>
 <circle cx="180.000" cy="-100.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M180.000 -100.000 L155.000 -135.000" stroke="#ffffff" opacity="1"/>
 <circle cx="155.000" cy="-135.000" r="4.000" stroke="#ffffff" opacity="1"/>

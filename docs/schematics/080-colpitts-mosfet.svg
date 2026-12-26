@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-496 -288 583 628" width="1166" height="1256">
-<rect x="-496" y="-288" width="583" height="628" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-496 -288 547 654" width="1094" height="1308">
+<rect x="-496" y="-288" width="547" height="654" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-400.000 -260.000 L-440.000 -260.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-400.000 -260.000 L-280.000 -260.000" stroke="#00d9ff" opacity="1"/>
@@ -240,11 +240,46 @@
 <path d="M-445.000 72.000 L-435.000 72.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-440.000" cy="40.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-472" y="211.23" fill="#ffffff" font-size="15.18" textLength="171.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Colpitts oscillator</text>
-<text x="-472" y="234.23" fill="#ffd166" font-size="15.18" textLength="531.0" lengthAdjust="spacingAndGlyphs" font-weight="500">f = 1 / (2 pi sqrt(L Cs)) = 712 kHz, Cs = C1 C2 / (C1 + C2)</text>
-<text x="-472" y="257.23" fill="#d0d7e2" font-size="15.18" textLength="468.0" lengthAdjust="spacingAndGlyphs" font-weight="500">L and the two capacitors form a tank. The capacitors</text>
-<text x="-472" y="272.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">also divide its voltage and feed part of it back to the</text>
-<text x="-472" y="287.23" fill="#d0d7e2" font-size="15.18" textLength="468.0" lengthAdjust="spacingAndGlyphs" font-weight="500">gate, which replaces what the tank loses each cycle.</text>
-<text x="-472" y="310.23" fill="#d0d7e2" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: change C1 to 2 nF for 616 kHz.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-469.02" y="245.77" font-size="17.50" font-style="italic">f</text>
+<text x="-459.40" y="245.77" font-size="17.50">=</text>
+<text x="-418.46" y="237.58" font-size="14.00">1</text>
+<text x="-438.05" y="256.35" font-size="14.00">2</text>
+<text x="-430.35" y="256.35" font-size="14.00" font-style="italic">&#x03C0;</text>
+<text x="-412.01" y="256.35" font-size="14.00" font-style="italic">L</text>
+<text x="-404.73" y="256.35" font-size="14.00" font-style="italic">C</text>
+<text x="-397.17" y="259.71" font-size="9.52" font-style="italic">s</text>
+<path d="M-420.97 254.63 L-419.40 253.51" fill="none" stroke="#ffd166" stroke-width="0.74" stroke-linecap="round"/>
+<path d="M-419.40 253.51 L-417.36 259.81" fill="none" stroke="#ffd166" stroke-width="1.14" stroke-linecap="round"/>
+<path d="M-417.36 259.81 L-413.13 244.20" fill="none" stroke="#ffd166" stroke-width="0.78" stroke-linecap="round"/>
+<rect x="-413.33" y="243.81" width="21.59" height="0.78"/>
+<rect x="-440.33" y="240.21" width="51.43" height="0.98"/>
+<text x="-382.95" y="245.77" font-size="17.50">=</text>
+<text x="-365.27" y="245.77" font-size="17.50">7</text>
+<text x="-355.65" y="245.77" font-size="17.50">1</text>
+<text x="-346.02" y="245.77" font-size="17.50">2</text>
+<text x="-333.42" y="245.77" font-size="17.50">k</text>
+<text x="-324.32" y="245.77" font-size="17.50">H</text>
+<text x="-312.25" y="245.77" font-size="17.50">z</text>
+<text x="-304.37" y="245.77" font-size="17.50">,</text>
+<text x="-296.50" y="245.77" font-size="17.50" font-style="italic">C</text>
+<text x="-287.05" y="249.97" font-size="11.90" font-style="italic">s</text>
+<text x="-277.28" y="245.77" font-size="17.50">=</text>
+<text x="-247.88" y="234.22" font-size="14.00" font-style="italic">C</text>
+<text x="-240.32" y="237.58" font-size="9.52">1</text>
+<text x="-234.52" y="234.22" font-size="14.00" font-style="italic">C</text>
+<text x="-226.96" y="237.58" font-size="9.52">2</text>
+<text x="-255.93" y="253.33" font-size="14.00" font-style="italic">C</text>
+<text x="-248.37" y="256.69" font-size="9.52">1</text>
+<text x="-239.77" y="253.33" font-size="14.00">+</text>
+<text x="-226.47" y="253.33" font-size="14.00" font-style="italic">C</text>
+<text x="-218.91" y="256.69" font-size="9.52">2</text>
+<rect x="-258.20" y="240.21" width="47.36" height="0.98"/>
+</g>
+<text x="-472" y="283.23" fill="#d0d7e2" font-size="15.18" textLength="468.0" lengthAdjust="spacingAndGlyphs" font-weight="500">L and the two capacitors form a tank. The capacitors</text>
+<text x="-472" y="298.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">also divide its voltage and feed part of it back to the</text>
+<text x="-472" y="313.23" fill="#d0d7e2" font-size="15.18" textLength="468.0" lengthAdjust="spacingAndGlyphs" font-weight="500">gate, which replaces what the tank loses each cycle.</text>
+<text x="-472" y="336.23" fill="#d0d7e2" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: change C1 to 2 nF for 616 kHz.</text>
 <circle cx="-280.000" cy="-60.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-280.000 -60.000 L-255.000 -95.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-255.000" cy="-95.000" r="4.000" stroke="#ffffff" opacity="1"/>

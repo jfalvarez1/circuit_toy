@@ -806,6 +806,9 @@ void ui_render_tooltip(UIState *ui, SDL_Renderer *renderer);
 // Setup popup scope coordinates for input handling
 // Returns backup of original coordinates
 ScopeCoordsBackup ui_setup_popup_scope_coords(UIState *ui);
+/* Its geometry alone: the screen, the buttons under it and the knobs, for a window of this size. */
+#define SCOPE_BEZEL 9          /* the frame drawn around the screen */
+void ui_layout_popup_scope(UIState *ui, int popup_w, int popup_h);
 
 // Restore original scope coordinates from backup
 void ui_restore_popup_scope_coords(UIState *ui, const ScopeCoordsBackup *backup);

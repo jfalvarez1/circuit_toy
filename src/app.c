@@ -265,13 +265,21 @@ static void clear_scope_record(App *app) {
     memset(app->analysis.fft_results, 0, sizeof app->analysis.fft_results);
 }
 
+bool app_ignores(const App *app, const SDL_Event *event) {
+    if (!app->cli_exit || (!app->cli_shot_path[0] && !app->cli_record_dir[0])) return false;
+    return (event->type >= SDL_KEYDOWN && event->type < SDL_CLIPBOARDUPDATE) || event->type == SDL_DROPFILE;
+}
+
 void app_handle_events(App *app) {
     SDL_Event event;
     int old_count = app->circuit->num_probes;
     int old_nodes[MAX_PROBES];
     for (int i = 0; i < old_count; i++) old_nodes[i] = app->circuit->probes[i].node_id;
 
+    /* What waits already is what the command line pressed and clicked in the last frame. A person's input comes in below. */
+    int own = SDL_PeepEvents(NULL, 0, SDL_PEEKEVENT, SDL_FIRSTEVENT, SDL_LASTEVENT);
     while (SDL_PollEvent(&event)) {
+        if (own-- <= 0 && app_ignores(app, &event)) continue;
         /* SDL reports the pointer in device pixels; every hit test in this program is written
            in UI pixels. Converting here, once, is the whole of it - the alternative is dividing
            at each of the places that read a coordinate and finding the one that was missed by
@@ -2741,10 +2749,10 @@ bool app_save_shot(App *app, const char *path, int region) {
     }
     if (ok) {
         SDL_FillRect(out, NULL, SDL_MapRGBA(out->format, br, bg, bb, 255));
-        SDL_Rect dst = { pad, pad, src_c.w, src_c.h };
+        SDL_Rect dst = { (w - src_c.w) / 2, pad, src_c.w, src_c.h };
         ok = SDL_BlitSurface(full, &src_c, out, &dst) == 0;
         if (ok && with_scope) {
-            SDL_Rect dsc = { pad, pad + src_c.h + pad, src_s.w, src_s.h };
+            SDL_Rect dsc = { (w - src_s.w) / 2, pad + src_c.h + pad, src_s.w, src_s.h };
             ok = SDL_BlitSurface(full, &src_s, out, &dsc) == 0;
         }
         if (ok) ok = SDL_SaveBMP(out, path) == 0;

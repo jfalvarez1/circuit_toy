@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-611 -201 655 656" width="1310" height="1312">
-<rect x="-611" y="-201" width="655" height="656" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-611 -201 655 669" width="1310" height="1338">
+<rect x="-611" y="-201" width="655" height="669" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-400.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -122,12 +122,51 @@
 <circle cx="-260.000" cy="220.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-200" y="110.23" fill="#ffffff" font-size="15.18" textLength="207.0" lengthAdjust="spacingAndGlyphs" font-weight="500">real diode: 0.48 V peak</text>
 <text x="-587" y="311.23" fill="#ffffff" font-size="15.18" textLength="180.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Ideal and real diode</text>
-<text x="-587" y="334.23" fill="#ffd166" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">I = Is x (e^(V / (n Vt)) - 1)</text>
-<text x="-587" y="357.23" fill="#d0d7e2" font-size="15.18" textLength="486.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The ideal diode is a switch that needs 0.7 V. The real</text>
-<text x="-587" y="372.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">one follows an exponential curve and already conducts a</text>
-<text x="-587" y="387.23" fill="#d0d7e2" font-size="15.18" textLength="504.0" lengthAdjust="spacingAndGlyphs" font-weight="500">little at 0.5 V, so more of a small signal gets through.</text>
-<text x="-587" y="410.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: raise the input to 10 V. The</text>
-<text x="-587" y="425.23" fill="#d0d7e2" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">difference hardly matters any more.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-586.30" y="341.42" font-size="17.50" font-style="italic">I</text>
+<text x="-576.15" y="341.42" font-size="17.50">=</text>
+<text x="-558.47" y="341.42" font-size="17.50" font-style="italic">I</text>
+<text x="-552.88" y="345.62" font-size="11.90" font-style="italic">s</text>
+<text x="-539.74" y="341.42" font-size="17.50" font-style="italic">e</text>
+<text x="-531.69" y="334.07" font-size="11.90" font-style="italic">V</text>
+<text x="-524.79" y="334.07" font-size="11.90">/</text>
+<text x="-518.96" y="334.07" font-size="11.90">(</text>
+<text x="-513.96" y="334.07" font-size="11.90" font-style="italic">n</text>
+<text x="-507.53" y="334.07" font-size="11.90" font-style="italic">V</text>
+<text x="-501.47" y="336.93" font-size="8.75" font-style="italic">T</text>
+<text x="-495.48" y="334.07" font-size="11.90">)</text>
+<text x="-486.28" y="341.42" font-size="17.50">&#x2212;</text>
+<text x="-469.65" y="341.42" font-size="17.50">1</text>
+<path d="M-540.79 325.29 L-542.12 326.74" fill="none" stroke="#ffd166" stroke-width="1.18" stroke-linecap="round"/>
+<path d="M-542.12 326.74 L-543.21 328.40" fill="none" stroke="#ffd166" stroke-width="1.27" stroke-linecap="round"/>
+<path d="M-543.21 328.40 L-544.06 330.24" fill="none" stroke="#ffd166" stroke-width="1.35" stroke-linecap="round"/>
+<path d="M-544.06 330.24 L-544.67 332.20" fill="none" stroke="#ffd166" stroke-width="1.41" stroke-linecap="round"/>
+<path d="M-544.67 332.20 L-545.03 334.25" fill="none" stroke="#ffd166" stroke-width="1.45" stroke-linecap="round"/>
+<path d="M-545.03 334.25 L-545.15 336.35" fill="none" stroke="#ffd166" stroke-width="1.46" stroke-linecap="round"/>
+<path d="M-545.15 336.35 L-545.03 338.44" fill="none" stroke="#ffd166" stroke-width="1.45" stroke-linecap="round"/>
+<path d="M-545.03 338.44 L-544.67 340.49" fill="none" stroke="#ffd166" stroke-width="1.41" stroke-linecap="round"/>
+<path d="M-544.67 340.49 L-544.06 342.46" fill="none" stroke="#ffd166" stroke-width="1.35" stroke-linecap="round"/>
+<path d="M-544.06 342.46 L-543.21 344.29" fill="none" stroke="#ffd166" stroke-width="1.27" stroke-linecap="round"/>
+<path d="M-543.21 344.29 L-542.12 345.96" fill="none" stroke="#ffd166" stroke-width="1.18" stroke-linecap="round"/>
+<path d="M-542.12 345.96 L-540.79 347.40" fill="none" stroke="#ffd166" stroke-width="1.08" stroke-linecap="round"/>
+<path d="M-458.98 325.29 L-457.65 326.74" fill="none" stroke="#ffd166" stroke-width="1.18" stroke-linecap="round"/>
+<path d="M-457.65 326.74 L-456.56 328.40" fill="none" stroke="#ffd166" stroke-width="1.27" stroke-linecap="round"/>
+<path d="M-456.56 328.40 L-455.71 330.24" fill="none" stroke="#ffd166" stroke-width="1.35" stroke-linecap="round"/>
+<path d="M-455.71 330.24 L-455.10 332.20" fill="none" stroke="#ffd166" stroke-width="1.41" stroke-linecap="round"/>
+<path d="M-455.10 332.20 L-454.74 334.25" fill="none" stroke="#ffd166" stroke-width="1.45" stroke-linecap="round"/>
+<path d="M-454.74 334.25 L-454.62 336.35" fill="none" stroke="#ffd166" stroke-width="1.46" stroke-linecap="round"/>
+<path d="M-454.62 336.35 L-454.74 338.44" fill="none" stroke="#ffd166" stroke-width="1.45" stroke-linecap="round"/>
+<path d="M-454.74 338.44 L-455.10 340.49" fill="none" stroke="#ffd166" stroke-width="1.41" stroke-linecap="round"/>
+<path d="M-455.10 340.49 L-455.71 342.46" fill="none" stroke="#ffd166" stroke-width="1.35" stroke-linecap="round"/>
+<path d="M-455.71 342.46 L-456.56 344.29" fill="none" stroke="#ffd166" stroke-width="1.27" stroke-linecap="round"/>
+<path d="M-456.56 344.29 L-457.65 345.96" fill="none" stroke="#ffd166" stroke-width="1.18" stroke-linecap="round"/>
+<path d="M-457.65 345.96 L-458.98 347.40" fill="none" stroke="#ffd166" stroke-width="1.08" stroke-linecap="round"/>
+</g>
+<text x="-587" y="370.23" fill="#d0d7e2" font-size="15.18" textLength="486.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The ideal diode is a switch that needs 0.7 V. The real</text>
+<text x="-587" y="385.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">one follows an exponential curve and already conducts a</text>
+<text x="-587" y="400.23" fill="#d0d7e2" font-size="15.18" textLength="504.0" lengthAdjust="spacingAndGlyphs" font-weight="500">little at 0.5 V, so more of a small signal gets through.</text>
+<text x="-587" y="423.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: raise the input to 10 V. The</text>
+<text x="-587" y="438.23" fill="#d0d7e2" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">difference hardly matters any more.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

@@ -11,16 +11,27 @@ A free circuit simulator for Windows. Draw a schematic, put probes on it and wat
 
 [Browse the circuits](docs/SCHEMATICS.md) · [Documentation](#documentation) · [Release notes](https://github.com/jfalvarez1/circuit_toy/releases)
 
-![The schematic editor with a circuit running and its signals on the oscilloscope](screenshot.png)
+![Circuit Playground running a Wien bridge oscillator with its clipped sine wave on the oscilloscope](screenshot.png)
+
+## Dark screen or white paper
+
+Click **BW** in the toolbar, or run `--style schematic`, to switch the schematic and oscilloscope from the dark default to black on white for printing and reports. Both views save as BMP screenshots or SVG schematics.
+
+<table>
+<tr>
+<td width="50%"><img src="screenshots/auto/damping_ladder.png" alt="Three series RLC damping circuits and scope waveforms in dark view"><br>Dark view (default)</td>
+<td width="50%"><img src="screenshots/auto/damping_ladder_schematic.png" alt="Three series RLC damping circuits and scope waveforms in black-on-white print view"><br>White print view (<code>BW</code> / <code>--style schematic</code>)</td>
+</tr>
+</table>
 
 ## What you can do
 
-- **Start from a working circuit.** Pick one from the **Circuits** tab. It loads already running, with probes in place and a note explaining how it works.
+- **Start from a working circuit.** Pick one from the **Circuits** tab. It loads running, with probes in place and a note (most with a typeset equation) explaining how it works.
 - **Measure it.** The scope has 8 channels, triggering, cursors, FFT and an X-Y mode. It also pops out into its own window.
 - **Use real parts.** Choose a 2N3904, IRF540N, LM741 or LM317 and get its gain, limits and speed. Parts overheat when you overload them.
 - **Analyze it.** Run Bode plots and Monte Carlo tolerance checks, or change the temperature and light level.
 - **Bring in a netlist.** Load a SPICE `.cir` file, or import a vendor's model as a block you can place and save with the circuit. Compact models in Verilog-A work [from their source](docs/NETLISTS.md#verilog-a-models), and **Convert** [rewrites a file](docs/NETLISTS.md#convert-a-file) for ngspice, LTspice or PSpice.
-- **Experiment freely.** Ctrl+Z takes back any edit, including replacing the whole circuit.
+- **Undo anything.** Ctrl+Z takes back any edit, including replacing the whole circuit.
 
 ## Beyond the basics
 
@@ -72,16 +83,16 @@ The [editor and scope guide](docs/EDITOR_AND_SCOPE.md#keyboard-and-mouse) has th
 
 <table>
 <tr>
-<td width="50%"><img src="screenshots/auto/wien_oscillator.png" alt="Wien bridge oscillator"><br>Wien bridge oscillator</td>
-<td width="50%"><img src="screenshots/auto/damping_ladder.png" alt="RLC damping"><br>Under, critical and over-damped</td>
+<td width="50%"><img src="screenshots/auto/power_plant.png" alt="Three-phase power plant stepping 18 kV up to 345 kV with its sine waves on the scope in dark view"><br>Three-phase power plant, 18 kV to 345 kV</td>
+<td width="50%"><img src="screenshots/auto/relay_overcurrent_schematic.png" alt="50/51 overcurrent protection relay tripping on a feeder fault in white print view"><br>Overcurrent protection relay (50/51)</td>
 </tr>
 <tr>
-<td width="50%"><img src="screenshots/auto/tesla_coil.png" alt="Tesla coil"><br>Spark-gap Tesla coil</td>
-<td width="50%"><img src="screenshots/auto/power_plant.png" alt="Power plant"><br>Three-phase power plant</td>
+<td width="50%"><img src="screenshots/auto/tesla_coil_schematic.png" alt="Spark-gap Tesla coil with damped 186 kHz high-voltage ring burst in white print view"><br>Spark-gap Tesla coil</td>
+<td width="50%"><img src="screenshots/auto/buck_converter.png" alt="Buck converter stepping 12 V down to 6 V in dark view with 5 V switch drive and output ripple"><br>Buck converter, 12 V down to 6 V</td>
 </tr>
 <tr>
-<td width="50%"><img src="screenshots/auto/i2c_bus.png" alt="I2C bus"><br>I2C bus with two open-drain drivers</td>
-<td width="50%"><img src="screenshots/auto/buck_converter.png" alt="Buck converter"><br>Buck converter, 12 V down to 6 V</td>
+<td width="50%"><img src="screenshots/auto/colpitts.png" alt="MOSFET Colpitts oscillator running at 712 kHz in dark view"><br>Colpitts oscillator (MOSFET)</td>
+<td width="50%"><img src="screenshots/auto/six_pulse_rectifier_schematic.png" alt="Six-pulse three-phase diode rectifier in white print view showing V+ and V- buses"><br>Six-pulse three-phase rectifier</td>
 </tr>
 </table>
 

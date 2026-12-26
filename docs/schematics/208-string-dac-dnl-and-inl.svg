@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-984 -447 760 786" width="1520" height="1572">
-<rect x="-984" y="-447" width="760" height="786" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-984 -447 760 801" width="1520" height="1602">
+<rect x="-984" y="-447" width="760" height="801" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-600.000 -280.000 L-600.000 -240.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-600.000 -160.000 L-600.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -106,15 +106,39 @@
 <text x="-960" y="-69.77" fill="#ffffff" font-size="15.18" textLength="135.0" lengthAdjust="spacingAndGlyphs" font-weight="500">R3 1.5k, not 1k</text>
 <text x="-500" y="-269.77" fill="#ffffff" font-size="15.18" textLength="108.0" lengthAdjust="spacingAndGlyphs" font-weight="500">unity buffer</text>
 <text x="-540" y="150.23" fill="#ffffff" font-size="15.18" textLength="225.0" lengthAdjust="spacingAndGlyphs" font-weight="500">String DAC and its errors</text>
-<text x="-540" y="173.23" fill="#ffd166" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">ideal step = 2.5 V / 4 = 0.625 V</text>
-<text x="-540" y="196.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A row of equal resistors divides</text>
-<text x="-540" y="211.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the reference into equal steps.</text>
-<text x="-540" y="226.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">One of them is 50% too large</text>
-<text x="-540" y="241.23" fill="#d0d7e2" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">here. That makes its own step</text>
-<text x="-540" y="256.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">too big (DNL) and shifts the</text>
-<text x="-540" y="271.23" fill="#d0d7e2" font-size="15.18" textLength="207.0" lengthAdjust="spacingAndGlyphs" font-weight="500">levels around it (INL).</text>
-<text x="-540" y="294.23" fill="#d0d7e2" font-size="15.18" textLength="162.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: set R3 to 1k.</text>
-<text x="-540" y="309.23" fill="#d0d7e2" font-size="15.18" textLength="198.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Both errors disappear.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-539.30" y="181.83" font-size="17.50">i</text>
+<text x="-534.40" y="181.83" font-size="17.50">d</text>
+<text x="-524.78" y="181.83" font-size="17.50">e</text>
+<text x="-516.20" y="181.83" font-size="17.50">a</text>
+<text x="-507.62" y="181.83" font-size="17.50">l</text>
+<text x="-498.70" y="181.83" font-size="17.50">s</text>
+<text x="-491.17" y="181.83" font-size="17.50">t</text>
+<text x="-485.23" y="181.83" font-size="17.50">e</text>
+<text x="-476.65" y="181.83" font-size="17.50">p</text>
+<text x="-462.30" y="181.83" font-size="17.50">=</text>
+<text x="-440.95" y="173.50" font-size="14.00">2</text>
+<text x="-433.25" y="173.50" font-size="14.00">.</text>
+<text x="-430.31" y="173.50" font-size="14.00">5</text>
+<text x="-420.23" y="173.50" font-size="14.00">V</text>
+<text x="-430.24" y="189.25" font-size="14.00">4</text>
+<rect x="-443.22" y="176.26" width="33.67" height="0.98"/>
+<text x="-403.60" y="181.83" font-size="17.50">=</text>
+<text x="-385.93" y="181.83" font-size="17.50">0</text>
+<text x="-376.30" y="181.83" font-size="17.50">.</text>
+<text x="-372.63" y="181.83" font-size="17.50">6</text>
+<text x="-363.00" y="181.83" font-size="17.50">2</text>
+<text x="-353.38" y="181.83" font-size="17.50">5</text>
+<text x="-340.78" y="181.83" font-size="17.50">V</text>
+</g>
+<text x="-540" y="211.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A row of equal resistors divides</text>
+<text x="-540" y="226.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the reference into equal steps.</text>
+<text x="-540" y="241.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">One of them is 50% too large</text>
+<text x="-540" y="256.23" fill="#d0d7e2" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">here. That makes its own step</text>
+<text x="-540" y="271.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">too big (DNL) and shifts the</text>
+<text x="-540" y="286.23" fill="#d0d7e2" font-size="15.18" textLength="207.0" lengthAdjust="spacingAndGlyphs" font-weight="500">levels around it (INL).</text>
+<text x="-540" y="309.23" fill="#d0d7e2" font-size="15.18" textLength="162.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: set R3 to 1k.</text>
+<text x="-540" y="324.23" fill="#d0d7e2" font-size="15.18" textLength="198.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Both errors disappear.</text>
 <circle cx="-600.000" cy="-280.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-600.000 -280.000 L-625.000 -315.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-625.000" cy="-315.000" r="4.000" stroke="#ffffff" opacity="1"/>

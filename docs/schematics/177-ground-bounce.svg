@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-424 -201 943 656" width="1886" height="1312">
-<rect x="-424" y="-201" width="943" height="656" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-424 -201 943 672" width="1886" height="1344">
+<rect x="-424" y="-201" width="943" height="672" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-340.000 -120.000 L-260.000 -120.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-180.000 -120.000 L-100.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -135,12 +135,21 @@
 <text x="320" y="-29.77" fill="#ffffff" font-size="15.18" textLength="171.0" lengthAdjust="spacingAndGlyphs" font-weight="500">quiet pin: held low</text>
 <text x="-20" y="150.23" fill="#ffffff" font-size="15.18" textLength="216.0" lengthAdjust="spacingAndGlyphs" font-weight="500">shared ground lead, 5 nH</text>
 <text x="-400" y="311.23" fill="#ffffff" font-size="15.18" textLength="117.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Ground bounce</text>
-<text x="-400" y="334.23" fill="#ffd166" font-size="15.18" textLength="117.0" lengthAdjust="spacingAndGlyphs" font-weight="500">V = L x dI/dt</text>
-<text x="-400" y="357.23" fill="#d0d7e2" font-size="15.18" textLength="468.0" lengthAdjust="spacingAndGlyphs" font-weight="500">All pins of a chip share one short ground wire. When</text>
-<text x="-400" y="372.23" fill="#d0d7e2" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">one output switches fast, its current pulse makes a</text>
-<text x="-400" y="387.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">voltage across that wire's inductance. The chip's whole</text>
-<text x="-400" y="402.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">ground moves, and a pin that is low appears to pulse.</text>
-<text x="-400" y="425.23" fill="#d0d7e2" font-size="15.18" textLength="549.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: halve the inductance, as if there were more ground pins.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-399.30" y="342.83" font-size="17.50" font-style="italic">V</text>
+<text x="-384.60" y="342.83" font-size="17.50">=</text>
+<text x="-366.92" y="342.83" font-size="17.50" font-style="italic">L</text>
+<text x="-350.96" y="334.50" font-size="14.00" font-style="italic">d</text>
+<text x="-343.68" y="334.50" font-size="14.00" font-style="italic">I</text>
+<text x="-351.17" y="350.67" font-size="14.00" font-style="italic">d</text>
+<text x="-343.89" y="350.67" font-size="14.00" font-style="italic">t</text>
+<rect x="-353.45" y="337.27" width="16.73" height="0.98"/>
+</g>
+<text x="-400" y="373.23" fill="#d0d7e2" font-size="15.18" textLength="468.0" lengthAdjust="spacingAndGlyphs" font-weight="500">All pins of a chip share one short ground wire. When</text>
+<text x="-400" y="388.23" fill="#d0d7e2" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">one output switches fast, its current pulse makes a</text>
+<text x="-400" y="403.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">voltage across that wire's inductance. The chip's whole</text>
+<text x="-400" y="418.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">ground moves, and a pin that is low appears to pulse.</text>
+<text x="-400" y="441.23" fill="#d0d7e2" font-size="15.18" textLength="549.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: halve the inductance, as if there were more ground pins.</text>
 <circle cx="-340.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-340.000 -120.000 L-365.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-365.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

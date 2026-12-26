@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -201 505 431" width="1010" height="862">
-<rect x="-647" y="-201" width="505" height="431" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -201 505 440" width="1010" height="880">
+<rect x="-647" y="-201" width="505" height="440" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-410.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -79,13 +79,31 @@
 <path d="M-225.000 -8.000 L-215.000 -8.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-220.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-623" y="71.23" fill="#ffffff" font-size="15.18" textLength="216.0" lengthAdjust="spacingAndGlyphs" font-weight="500">12.47 kV feeder, 5 miles</text>
-<text x="-623" y="94.23" fill="#ffd166" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Vdrop = I x Z of the feeder = 3%</text>
-<text x="-623" y="117.23" fill="#d0d7e2" font-size="15.18" textLength="342.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Every customer's current flows through</text>
-<text x="-623" y="132.23" fill="#d0d7e2" font-size="15.18" textLength="333.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the same feeder, so the voltage falls</text>
-<text x="-623" y="147.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">with distance. Utilities keep it within</text>
-<text x="-623" y="162.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">5% using regulators and capacitor banks.</text>
-<text x="-623" y="185.23" fill="#d0d7e2" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: lower the load resistance</text>
-<text x="-623" y="200.23" fill="#d0d7e2" font-size="15.18" textLength="216.0" lengthAdjust="spacingAndGlyphs" font-weight="500">and see the far end sag.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-622.30" y="97.30" font-size="17.50" font-style="italic">V</text>
+<text x="-613.38" y="101.50" font-size="11.90">d</text>
+<text x="-606.83" y="101.50" font-size="11.90">r</text>
+<text x="-601.95" y="101.50" font-size="11.90">o</text>
+<text x="-595.64" y="101.50" font-size="11.90">p</text>
+<text x="-583.73" y="97.30" font-size="17.50">=</text>
+<text x="-566.05" y="97.30" font-size="17.50" font-style="italic">I</text>
+<text x="-560.46" y="97.30" font-size="17.50" font-style="italic">Z</text>
+<text x="-551.53" y="101.50" font-size="11.90">f</text>
+<text x="-547.96" y="101.50" font-size="11.90">e</text>
+<text x="-542.13" y="101.50" font-size="11.90">e</text>
+<text x="-536.30" y="101.50" font-size="11.90">d</text>
+<text x="-529.75" y="101.50" font-size="11.90">e</text>
+<text x="-523.92" y="101.50" font-size="11.90">r</text>
+<text x="-513.79" y="97.30" font-size="17.50">=</text>
+<text x="-496.12" y="97.30" font-size="17.50">3</text>
+<text x="-486.49" y="97.30" font-size="17.50">%</text>
+</g>
+<text x="-623" y="126.23" fill="#d0d7e2" font-size="15.18" textLength="342.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Every customer's current flows through</text>
+<text x="-623" y="141.23" fill="#d0d7e2" font-size="15.18" textLength="333.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the same feeder, so the voltage falls</text>
+<text x="-623" y="156.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">with distance. Utilities keep it within</text>
+<text x="-623" y="171.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">5% using regulators and capacitor banks.</text>
+<text x="-623" y="194.23" fill="#d0d7e2" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: lower the load resistance</text>
+<text x="-623" y="209.23" fill="#d0d7e2" font-size="15.18" textLength="216.0" lengthAdjust="spacingAndGlyphs" font-weight="500">and see the far end sag.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

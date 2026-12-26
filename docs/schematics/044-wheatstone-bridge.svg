@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-595 -201 439 466" width="878" height="932">
-<rect x="-595" y="-201" width="439" height="466" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-595 -201 439 473" width="878" height="946">
+<rect x="-595" y="-201" width="439" height="473" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 0.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-440.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -70,14 +70,69 @@
 <circle cx="-240.000" cy="-20.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-316" y="-33.77" fill="#a0b4c8" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">1.1k</text>
 <text x="-571" y="91.23" fill="#ffffff" font-size="15.18" textLength="153.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Wheatstone bridge</text>
-<text x="-571" y="114.23" fill="#ffd166" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Vdiff = Vs x (R4 / (R3 + R4)</text>
-<text x="-571" y="129.23" fill="#ffd166" font-size="15.18" textLength="234.0" lengthAdjust="spacingAndGlyphs" font-weight="500">- R2 / (R1 + R2)) = 0.24 V</text>
-<text x="-571" y="152.23" fill="#d0d7e2" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Two dividers sit side by side. When their</text>
-<text x="-571" y="167.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">ratios match, both midpoints are at the</text>
-<text x="-571" y="182.23" fill="#d0d7e2" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">same voltage. A small change in one</text>
-<text x="-571" y="197.23" fill="#d0d7e2" font-size="15.18" textLength="387.0" lengthAdjust="spacingAndGlyphs" font-weight="500">resistor shows up directly as a difference.</text>
-<text x="-571" y="220.23" fill="#d0d7e2" font-size="15.18" textLength="342.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: set R4 to 1k. The bridge balances</text>
-<text x="-571" y="235.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">and the difference goes to zero.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-570.30" y="125.69" font-size="17.50" font-style="italic">V</text>
+<text x="-561.38" y="129.89" font-size="11.90">d</text>
+<text x="-554.83" y="129.89" font-size="11.90">i</text>
+<text x="-551.50" y="129.89" font-size="11.90">f</text>
+<text x="-547.93" y="129.89" font-size="11.90">f</text>
+<text x="-539.11" y="125.69" font-size="17.50">=</text>
+<text x="-521.43" y="125.69" font-size="17.50" font-style="italic">V</text>
+<text x="-512.51" y="129.89" font-size="11.90" font-style="italic">s</text>
+<text x="-480.39" y="114.39" font-size="12.95" font-style="italic">R</text>
+<text x="-472.75" y="117.50" font-size="8.81">4</text>
+<text x="-494.33" y="132.40" font-size="12.95" font-style="italic">R</text>
+<text x="-486.69" y="135.51" font-size="8.81">3</text>
+<text x="-478.74" y="132.40" font-size="12.95">+</text>
+<text x="-466.44" y="132.40" font-size="12.95" font-style="italic">R</text>
+<text x="-458.80" y="135.51" font-size="8.81">4</text>
+<rect x="-496.61" y="120.12" width="45.45" height="0.98"/>
+<text x="-446.26" y="125.69" font-size="17.50">&#x2212;</text>
+<text x="-412.02" y="114.39" font-size="12.95" font-style="italic">R</text>
+<text x="-404.38" y="117.50" font-size="8.81">2</text>
+<text x="-425.96" y="132.40" font-size="12.95" font-style="italic">R</text>
+<text x="-418.32" y="135.51" font-size="8.81">1</text>
+<text x="-410.37" y="132.40" font-size="12.95">+</text>
+<text x="-398.07" y="132.40" font-size="12.95" font-style="italic">R</text>
+<text x="-390.43" y="135.51" font-size="8.81">2</text>
+<rect x="-428.24" y="120.12" width="45.45" height="0.98"/>
+<path d="M-499.06 105.29 L-500.70 107.30" fill="none" stroke="#ffd166" stroke-width="1.18" stroke-linecap="round"/>
+<path d="M-500.70 107.30 L-502.05 109.60" fill="none" stroke="#ffd166" stroke-width="1.27" stroke-linecap="round"/>
+<path d="M-502.05 109.60 L-503.10 112.15" fill="none" stroke="#ffd166" stroke-width="1.35" stroke-linecap="round"/>
+<path d="M-503.10 112.15 L-503.84 114.87" fill="none" stroke="#ffd166" stroke-width="1.41" stroke-linecap="round"/>
+<path d="M-503.84 114.87 L-504.29 117.71" fill="none" stroke="#ffd166" stroke-width="1.45" stroke-linecap="round"/>
+<path d="M-504.29 117.71 L-504.44 120.61" fill="none" stroke="#ffd166" stroke-width="1.46" stroke-linecap="round"/>
+<path d="M-504.44 120.61 L-504.29 123.51" fill="none" stroke="#ffd166" stroke-width="1.45" stroke-linecap="round"/>
+<path d="M-504.29 123.51 L-503.84 126.35" fill="none" stroke="#ffd166" stroke-width="1.41" stroke-linecap="round"/>
+<path d="M-503.84 126.35 L-503.10 129.08" fill="none" stroke="#ffd166" stroke-width="1.35" stroke-linecap="round"/>
+<path d="M-503.10 129.08 L-502.05 131.62" fill="none" stroke="#ffd166" stroke-width="1.27" stroke-linecap="round"/>
+<path d="M-502.05 131.62 L-500.70 133.92" fill="none" stroke="#ffd166" stroke-width="1.18" stroke-linecap="round"/>
+<path d="M-500.70 133.92 L-499.06 135.93" fill="none" stroke="#ffd166" stroke-width="1.08" stroke-linecap="round"/>
+<path d="M-380.34 105.29 L-378.70 107.30" fill="none" stroke="#ffd166" stroke-width="1.18" stroke-linecap="round"/>
+<path d="M-378.70 107.30 L-377.35 109.60" fill="none" stroke="#ffd166" stroke-width="1.27" stroke-linecap="round"/>
+<path d="M-377.35 109.60 L-376.31 112.15" fill="none" stroke="#ffd166" stroke-width="1.35" stroke-linecap="round"/>
+<path d="M-376.31 112.15 L-375.56 114.87" fill="none" stroke="#ffd166" stroke-width="1.41" stroke-linecap="round"/>
+<path d="M-375.56 114.87 L-375.11 117.71" fill="none" stroke="#ffd166" stroke-width="1.45" stroke-linecap="round"/>
+<path d="M-375.11 117.71 L-374.96 120.61" fill="none" stroke="#ffd166" stroke-width="1.46" stroke-linecap="round"/>
+<path d="M-374.96 120.61 L-375.11 123.51" fill="none" stroke="#ffd166" stroke-width="1.45" stroke-linecap="round"/>
+<path d="M-375.11 123.51 L-375.56 126.35" fill="none" stroke="#ffd166" stroke-width="1.41" stroke-linecap="round"/>
+<path d="M-375.56 126.35 L-376.31 129.08" fill="none" stroke="#ffd166" stroke-width="1.35" stroke-linecap="round"/>
+<path d="M-376.31 129.08 L-377.35 131.62" fill="none" stroke="#ffd166" stroke-width="1.27" stroke-linecap="round"/>
+<path d="M-377.35 131.62 L-378.70 133.92" fill="none" stroke="#ffd166" stroke-width="1.18" stroke-linecap="round"/>
+<path d="M-378.70 133.92 L-380.34 135.93" fill="none" stroke="#ffd166" stroke-width="1.08" stroke-linecap="round"/>
+<text x="-367.57" y="125.69" font-size="17.50">=</text>
+<text x="-349.89" y="125.69" font-size="17.50">0</text>
+<text x="-340.27" y="125.69" font-size="17.50">.</text>
+<text x="-336.59" y="125.69" font-size="17.50">2</text>
+<text x="-326.97" y="125.69" font-size="17.50">4</text>
+<text x="-314.37" y="125.69" font-size="17.50">V</text>
+</g>
+<text x="-571" y="159.23" fill="#d0d7e2" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Two dividers sit side by side. When their</text>
+<text x="-571" y="174.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">ratios match, both midpoints are at the</text>
+<text x="-571" y="189.23" fill="#d0d7e2" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">same voltage. A small change in one</text>
+<text x="-571" y="204.23" fill="#d0d7e2" font-size="15.18" textLength="387.0" lengthAdjust="spacingAndGlyphs" font-weight="500">resistor shows up directly as a difference.</text>
+<text x="-571" y="227.23" fill="#d0d7e2" font-size="15.18" textLength="342.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: set R4 to 1k. The bridge balances</text>
+<text x="-571" y="242.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">and the difference goes to zero.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

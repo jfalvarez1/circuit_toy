@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-929 -368 733 717" width="1466" height="1434">
-<rect x="-929" y="-368" width="733" height="717" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-929 -368 733 724" width="1466" height="1448">
+<rect x="-929" y="-368" width="733" height="724" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-280.000 -260.000 L-280.000 -240.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-800.000 -40.000 L-800.000 -20.000" stroke="#00d9ff" opacity="1"/>
@@ -178,15 +178,41 @@
 <path d="M-385.000 232.000 L-375.000 232.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-380.000" cy="200.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-905" y="160.23" fill="#ffffff" font-size="15.18" textLength="153.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Transmission gate</text>
-<text x="-905" y="183.23" fill="#ffd166" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">a single NMOS stops at Vdd - Vth</text>
-<text x="-905" y="206.23" fill="#d0d7e2" font-size="15.18" textLength="243.0" lengthAdjust="spacingAndGlyphs" font-weight="500">An NMOS passes low voltages</text>
-<text x="-905" y="221.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">well but stops one threshold</text>
-<text x="-905" y="236.23" fill="#d0d7e2" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">below its gate. A PMOS passes</text>
-<text x="-905" y="251.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the high ones. Together they</text>
-<text x="-905" y="266.23" fill="#d0d7e2" font-size="15.18" textLength="189.0" lengthAdjust="spacingAndGlyphs" font-weight="500">pass the whole range.</text>
-<text x="-905" y="289.23" fill="#d0d7e2" font-size="15.18" textLength="198.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the single NMOS</text>
-<text x="-905" y="304.23" fill="#d0d7e2" font-size="15.18" textLength="207.0" lengthAdjust="spacingAndGlyphs" font-weight="500">cuts off the top of the</text>
-<text x="-905" y="319.23" fill="#d0d7e2" font-size="15.18" textLength="216.0" lengthAdjust="spacingAndGlyphs" font-weight="500">ramp, the pair does not.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-904.30" y="186.30" font-size="17.50">a</text>
+<text x="-891.53" y="186.30" font-size="17.50">s</text>
+<text x="-884.00" y="186.30" font-size="17.50">i</text>
+<text x="-879.10" y="186.30" font-size="17.50">n</text>
+<text x="-869.30" y="186.30" font-size="17.50">g</text>
+<text x="-860.72" y="186.30" font-size="17.50">l</text>
+<text x="-856.00" y="186.30" font-size="17.50">e</text>
+<text x="-843.22" y="186.30" font-size="17.50">N</text>
+<text x="-831.33" y="186.30" font-size="17.50">M</text>
+<text x="-816.97" y="186.30" font-size="17.50">O</text>
+<text x="-805.60" y="186.30" font-size="17.50">S</text>
+<text x="-792.65" y="186.30" font-size="17.50">s</text>
+<text x="-785.12" y="186.30" font-size="17.50">t</text>
+<text x="-779.17" y="186.30" font-size="17.50">o</text>
+<text x="-769.90" y="186.30" font-size="17.50">p</text>
+<text x="-760.10" y="186.30" font-size="17.50">s</text>
+<text x="-748.38" y="186.30" font-size="17.50">a</text>
+<text x="-739.80" y="186.30" font-size="17.50">t</text>
+<text x="-729.65" y="186.30" font-size="17.50" font-style="italic">V</text>
+<text x="-720.73" y="190.50" font-size="11.90" font-style="italic">D</text>
+<text x="-712.99" y="190.50" font-size="11.90" font-style="italic">D</text>
+<text x="-701.06" y="186.30" font-size="17.50">&#x2212;</text>
+<text x="-684.43" y="186.30" font-size="17.50" font-style="italic">V</text>
+<text x="-675.51" y="190.50" font-size="11.90">t</text>
+<text x="-671.46" y="190.50" font-size="11.90">h</text>
+</g>
+<text x="-905" y="213.23" fill="#d0d7e2" font-size="15.18" textLength="243.0" lengthAdjust="spacingAndGlyphs" font-weight="500">An NMOS passes low voltages</text>
+<text x="-905" y="228.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">well but stops one threshold</text>
+<text x="-905" y="243.23" fill="#d0d7e2" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">below its gate. A PMOS passes</text>
+<text x="-905" y="258.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the high ones. Together they</text>
+<text x="-905" y="273.23" fill="#d0d7e2" font-size="15.18" textLength="189.0" lengthAdjust="spacingAndGlyphs" font-weight="500">pass the whole range.</text>
+<text x="-905" y="296.23" fill="#d0d7e2" font-size="15.18" textLength="198.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the single NMOS</text>
+<text x="-905" y="311.23" fill="#d0d7e2" font-size="15.18" textLength="207.0" lengthAdjust="spacingAndGlyphs" font-weight="500">cuts off the top of the</text>
+<text x="-905" y="326.23" fill="#d0d7e2" font-size="15.18" textLength="216.0" lengthAdjust="spacingAndGlyphs" font-weight="500">ramp, the pair does not.</text>
 <circle cx="-800.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-800.000 -120.000 L-825.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-825.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

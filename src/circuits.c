@@ -140,6 +140,7 @@
 #include <string.h>
 #include "circuits.h"
 #include "label.h"   /* label_wrap: the notes are laid out at the width they are drawn */
+#include "mathtext.h"
 #include "component.h"
 #include "blocks.h"
 
@@ -6181,331 +6182,331 @@ typedef struct {
 
 static const TemplateNote template_notes[CIRCUIT_TYPE_COUNT] = {
     [CIRCUIT_RC_LOWPASS] = {
-        "RC low-pass filter", "fc = 1 / (2 pi R C) = 1.6 kHz",
+        "RC low-pass filter", "$f_c = \\frac{1}{2\\pi RC} = 1.6\\,\\text{kHz}$",
         "The capacitor needs time to charge. A slow signal gives it that time, so the output follows the input. A "
         "fast one reverses too soon, so little of it gets through.",
         "Watch: the source sweeps upward, and the output fades once f passes fc."},
     [CIRCUIT_RC_HIGHPASS] = {
-        "RC high-pass filter", "fc = 1 / (2 pi R C) = 1.6 kHz",
+        "RC high-pass filter", "$f_c = \\frac{1}{2\\pi RC} = 1.6\\,\\text{kHz}$",
         "A slow signal gives the capacitor time to charge and cancel it, so DC never gets through. A fast one "
         "passes before the capacitor can react.",
         "Watch: the source sweeps upward, and the output grows until f passes fc."},
     [CIRCUIT_RL_LOWPASS] = {
-        "RL low-pass filter", "fc = R / (2 pi L) = 1.6 kHz",
+        "RL low-pass filter", "$f_c = \\frac{R}{2\\pi L} = 1.6\\,\\text{kHz}$",
         "The inductor resists changes in current. A slow signal gets its current through to the resistor. A fast "
         "one reverses before much current has built up.",
         "Watch: the source sweeps upward, and the output fades once f passes fc."},
     [CIRCUIT_RL_HIGHPASS] = {
-        "RL high-pass filter", "fc = R / (2 pi L) = 1.6 kHz",
+        "RL high-pass filter", "$f_c = \\frac{R}{2\\pi L} = 1.6\\,\\text{kHz}$",
         "At low frequency the inductor acts like a wire and holds the output near zero. At high frequency it acts "
         "like an open circuit, so the output follows the input.",
         "Watch: the source sweeps upward, and the output grows until f passes fc."},
     [CIRCUIT_VOLTAGE_DIVIDER] = {
-        "Voltage divider", "Vout = Vin x R2 / (R1 + R2) = 5 V",
+        "Voltage divider", "$V_\\text{out} = V_\\text{in}\\,\\frac{R_2}{R_1 + R_2} = 5\\,\\text{V}$",
         "The same current flows through both resistors, so each takes a share of the voltage in proportion to its "
         "resistance.",
         "Try: add a load across R2. Vout drops, which is why dividers make references and not power supplies."},
     [CIRCUIT_INVERTING_AMP] = {
-        "Inverting amplifier", "Vout = -(Rf / Rin) x Vin = -10 Vin",
+        "Inverting amplifier", "$V_\\text{out} = -\\frac{R_f}{R_\\text{in}}\\,V_\\text{in} = -10\\,V_\\text{in}$",
         "The op-amp holds its - input at 0 V. The current through Rin can only go on through Rf, so the two "
         "resistors alone set the gain.",
         "Try: set Rf to 100k. The gain becomes 100 and the output hits the supply rails."},
     [CIRCUIT_NONINVERTING_AMP] = {
-        "Non-inverting amplifier", "Vout = (1 + Rf / Rg) x Vin = 11 Vin",
+        "Non-inverting amplifier", "$V_\\text{out} = \\left(1 + \\frac{R_f}{R_g}\\right) V_\\text{in} = 11\\,V_\\text{in}$",
         "Rf and Rg feed a fraction of the output back to the - input. The op-amp raises its output until that "
         "fraction equals Vin.",
         "Try: double Rf and check that the gain follows the equation."},
     [CIRCUIT_VOLTAGE_FOLLOWER] = {
-        "Voltage follower", "Vout = Vin",
+        "Voltage follower", "$V_\\text{out} = V_\\text{in}$",
         "The output is wired straight to the - input, so the op-amp moves it until it equals Vin. The source "
         "supplies almost no current, and the op-amp drives the load.",
         "Watch: the two traces sit on top of each other."},
     [CIRCUIT_HALFWAVE_RECT] = {
-        "Half-wave rectifier", "Vout = Vin - 0.7 V, positive half-cycles only",
+        "Half-wave rectifier", "$V_\\text{out} = V_\\text{in} - 0.7\\,\\text{V}\\text{, positive half-cycles only}$",
         "The diode conducts only while its anode is about 0.7 V above its cathode, so the negative half-cycles "
         "never reach the load.",
         "Try: put a capacitor across the load to smooth the humps into DC."},
     [CIRCUIT_LED_WITH_RESISTOR] = {
-        "LED with a series resistor", "I = (Vs - Vf) / R = 9 mA",
+        "LED with a series resistor", "$I = \\frac{V_s - V_f}{R} = 9\\,\\text{mA}$",
         "The LED holds a nearly fixed voltage, about 1.9 V for red. The resistor takes the rest, and that sets "
         "the current. Without it the LED would burn out.",
         "Try: change the LED's color. Vf changes, and the current with it."},
     [CIRCUIT_COMMON_EMITTER] = {
-        "Common-emitter amplifier", "gain = -Rc / (Re + re) = about -2",
+        "Common-emitter amplifier", "$A_v = -\\frac{R_C}{R_E + r_e} \\approx -2$",
         "R1 and R2 hold the transistor partly on. A small change at the base changes the collector current, and "
         "Rc turns that into a larger, inverted voltage. The capacitors pass the signal and leave the DC bias "
         "alone.",
         "Try: move the IN probe to the base to see the bias voltage."},
     [CIRCUIT_COMMON_SOURCE] = {
-        "Common-source amplifier", "gain = -gm Rd / (1 + gm Rs)",
+        "Common-source amplifier", "$A_v = -\\frac{g_m R_D}{1 + g_m R_S}$",
         "The divider holds the gate above its threshold, so some current always flows. A small change at the gate "
         "changes that current, and Rd turns it into an inverted voltage. Rs steadies the bias and costs some "
         "gain.",
         "Watch: the drain moves opposite to the gate."},
     [CIRCUIT_COMMON_DRAIN] = {
-        "Source follower", "Vout = Vg - Vgs, so the gain is just under 1",
+        "Source follower", "$V_\\text{out} = V_G - V_{GS}\\text{, so the gain is just under 1}$",
         "The output is the source, and it follows the gate one Vgs lower. The gate takes no DC current, and the "
         "source can drive a load.",
         "Watch: the output has the input's shape and sits lower, not inverted."},
     [CIRCUIT_MULTISTAGE_AMP] = {
-        "Two-stage amplifier", "total gain = A1 x A2 = about 13",
+        "Two-stage amplifier", "$A = A_1 A_2 \\approx 13$",
         "Each stage inverts, so after two the output is back in phase. The second stage loads the first, so the "
         "total is less than the two unloaded gains multiplied. C2 passes the signal and keeps the bias of the "
         "stages apart.",
         "Watch: a 10 mV input comes out at about 130 mV, in phase."},
     [CIRCUIT_DIFFERENTIAL_PAIR] = {
-        "Differential pair", "gain per side = gm Rc / 2 = 25",
+        "Differential pair", "$A_v = \\frac{g_m R_C}{2} = 25\\text{ on each side}$",
         "Both transistors share one tail current. A difference between the inputs steers it from one side to the "
         "other, so the outputs move in opposite directions. A change common to both inputs has little effect.",
         "Try: raise the input to 50 mV. The tail current switches over completely and the outputs flatten."},
     [CIRCUIT_CURRENT_MIRROR] = {
-        "Current mirror", "Iout = Iref = (12 V - Vbe) / Rref = 1.1 mA",
+        "Current mirror", "$I_\\text{out} = I_\\text{ref} = \\frac{12\\,\\text{V} - V_{BE}}{R_\\text{ref}} = 1.1\\,\\text{mA}$",
         "Q1 turns the reference current into a base voltage. Q2 gets the same base voltage, so it carries the "
         "same current whatever its load is.",
         "Try: change Rload. Its voltage moves, its current stays."},
     [CIRCUIT_PUSH_PULL] = {
-        "Push-pull output (class B)", "Vout = Vin -/+ 0.7 V",
+        "Push-pull output (class B)", "$V_\\text{out} = V_\\text{in} \\mp 0.7\\,\\text{V}$",
         "The NPN drives the positive half and the PNP the negative half. Neither conducts within about 0.7 V of "
         "zero, which leaves a flat step at each crossing: crossover distortion.",
         "Watch: the step at zero. Two bias diodes between the bases would remove it."},
     [CIRCUIT_CMOS_INVERTER] = {
-        "CMOS inverter", "OUT = NOT IN",
+        "CMOS inverter", "$\\text{OUT} = \\overline{\\text{IN}}$",
         "A low input turns on the PMOS, which pulls the output up. A high input turns on the NMOS, which pulls it "
         "down. Only one is on at a time, so almost no current flows between edges.",
         "Try: raise the load capacitor and watch the edges slow down."},
     [CIRCUIT_INTEGRATOR] = {
-        "Op-amp integrator", "dVout/dt = -Vin / (R C)",
+        "Op-amp integrator", "$\\frac{dV_\\text{out}}{dt} = -\\frac{V_\\text{in}}{RC}$",
         "The current through R can only go into the capacitor, so the output ramps at a rate set by Vin. A square "
         "wave in gives a triangle out.",
         "Watch: the triangle drifts toward a rail, because any offset is integrated too. A large resistor across "
         "C stops that."},
     [CIRCUIT_DIFFERENTIATOR] = {
-        "Op-amp differentiator", "Vout = -R C x dVin/dt",
+        "Op-amp differentiator", "$V_\\text{out} = -RC\\,\\frac{dV_\\text{in}}{dt}$",
         "The capacitor passes a current that depends on how fast the input changes, and R turns it into a "
         "voltage. A steady slope gives a constant output.",
         "Watch: the triangle in becomes a square wave out."},
     [CIRCUIT_SUMMING_AMP] = {
-        "Summing amplifier", "Vout = -(V1 + V2 + V3) = -6 V",
+        "Summing amplifier", "$V_\\text{out} = -(V_1 + V_2 + V_3) = -6\\,\\text{V}$",
         "The op-amp holds its - input at 0 V, so the inputs do not disturb each other. Their currents add up and "
         "all flow through Rf.",
         "Try: change one input. The output moves by the same amount, the other way."},
     [CIRCUIT_COMPARATOR] = {
-        "Comparator", "Vout = +15 V or -15 V, by which input is higher",
+        "Comparator", "$V_\\text{out} = \\pm 15\\,\\text{V}\\text{, by which input is higher}$",
         "Without feedback, even a tiny difference between the inputs drives the output all the way to a rail. The "
         "divider sets the threshold at 5 V.",
         "Try: change a divider resistor. The threshold moves and the pulses get wider or narrower."},
     [CIRCUIT_FULLWAVE_BRIDGE] = {
-        "Bridge rectifier", "ripple = I / (2 f C) = 0.9 V",
+        "Bridge rectifier", "$V_\\text{ripple} = \\frac{I}{2fC} = 0.9\\,\\text{V}$",
         "On each half-cycle a different pair of diodes conducts, so both halves reach the load the same way up. "
         "The capacitor holds the voltage between the peaks.",
         "Try: double C. The ripple halves."},
     [CIRCUIT_CENTERTAP_RECT] = {
-        "Center-tap rectifier", "Vout = Vpeak of one half - 0.7 V = 5.3 V",
+        "Center-tap rectifier", "$V_\\text{out} = V_\\text{peak} - 0.7\\,\\text{V} = 5.3\\,\\text{V}\\text{, with the peak of one half}$",
         "The grounded tap splits the secondary into two halves of opposite phase. Each diode takes its own "
         "half-cycle, so the load gets both through a single diode drop.",
         "Watch: the ripple runs at twice the line frequency."},
     [CIRCUIT_AC_DC_SUPPLY] = {
-        "AC to DC supply", "Vdc = Vpeak x Ns/Np - 2 x 0.7 V = 15.6 V",
+        "AC to DC supply", "$V_\\text{dc} = V_\\text{peak}\\,\\frac{N_s}{N_p} - 2 \\times 0.7\\,\\text{V} = 15.6\\,\\text{V}$",
         "The transformer lowers the voltage, the bridge turns both half-cycles the same way up, and the capacitor "
         "fills the gaps between peaks. A regulator would normally follow.",
         "Try: lower the load resistance. More current means more ripple."},
     [CIRCUIT_AC_DC_AMERICAN] = {
-        "120 V AC to 12 V DC supply", "ripple = I / (2 f C) = 0.6 V",
+        "120 V AC to 12 V DC supply", "$V_\\text{ripple} = \\frac{I}{2fC} = 0.6\\,\\text{V}$",
         "A transformer steps the wall voltage down, a bridge rectifies it, and a large capacitor carries the load "
         "between peaks. The larger the capacitor, the less the voltage sags.",
         "Try: use a smaller capacitor and watch the ripple grow."},
     [CIRCUIT_DIFFERENCE_AMP] = {
-        "Difference amplifier", "Vout = V2 - V1",
+        "Difference amplifier", "$V_\\text{out} = V_2 - V_1$",
         "With four equal resistors, anything common to both inputs cancels. Only the difference reaches the "
         "output.",
         "Try: change one resistor by 10%. The common part starts to leak through."},
     [CIRCUIT_TRANSIMPEDANCE] = {
-        "Transimpedance amplifier", "Vout = I x Rf = 10 V",
+        "Transimpedance amplifier", "$V_\\text{out} = I R_f = 10\\,\\text{V}$",
         "The source draws its current out of the - input. The op-amp holds that input at 0 V, so all of the "
         "current has to come through Rf.",
         "Try: change the source current. The output follows in proportion."},
     [CIRCUIT_INSTR_AMP] = {
-        "Instrumentation amplifier", "gain = 1 + 2R / Rg = 21",
+        "Instrumentation amplifier", "$A = 1 + \\frac{2R}{R_g} = 21$",
         "Two buffers read the inputs without loading them, and Rg between them sets the gain. The last stage "
         "subtracts, so whatever is common to both inputs cancels.",
         "Try: change Rg. That one resistor sets the whole gain."},
     [CIRCUIT_SALLEN_KEY_LP] = {
-        "Sallen-Key low-pass filter", "fc = 1 / (2 pi R C) = 1.6 kHz",
+        "Sallen-Key low-pass filter", "$f_c = \\frac{1}{2\\pi RC} = 1.6\\,\\text{kHz}$",
         "Two RC sections fall twice as steeply as one. The op-amp feeds its output back through the first "
         "capacitor, which sharpens the corner.",
         "Watch: the source sweeps upward, and the output drops quickly past fc."},
     [CIRCUIT_BANDPASS_ACTIVE] = {
-        "Active band-pass filter", "f0 = 1 / (2 pi R C) = 1.6 kHz",
+        "Active band-pass filter", "$f_0 = \\frac{1}{2\\pi RC} = 1.6\\,\\text{kHz}$",
         "The input capacitor blocks low frequencies and the feedback capacitor removes high ones. Only signals "
         "near f0 get through.",
         "Watch: the output peaks as the sweep passes f0."},
     [CIRCUIT_NOTCH_FILTER] = {
-        "Twin-T notch filter", "f0 = 1 / (2 pi R C) = 60 Hz",
+        "Twin-T notch filter", "$f_0 = \\frac{1}{2\\pi RC} = 60\\,\\text{Hz}$",
         "The signal takes two paths. At f0 they arrive equal and opposite, so they cancel. Everything else "
         "passes, which makes this the classic hum filter.",
         "Try: change one resistor. The notch fills in."},
     [CIRCUIT_WIEN_OSCILLATOR] = {
-        "Wien bridge oscillator", "f = 1 / (2 pi R C) = 1.6 kHz, with a gain above 3",
+        "Wien bridge oscillator", "$f = \\frac{1}{2\\pi RC} = 1.6\\,\\text{kHz}\\text{, with a gain above 3}$",
         "Only at f does the RC network return the signal in phase, at a third of its size. The amplifier makes up "
-        "for that with a little over 3, so f grows until the rails limit it.",
+        "for that with a little over 3, so the signal grows until the rails limit it.",
         "Try: lower the gain below 3. The oscillation dies out."},
     [CIRCUIT_CURRENT_SOURCE] = {
-        "Constant-current source", "I = (Vb - Vbe) / Re = 3.1 mA",
+        "Constant-current source", "$I = \\frac{V_B - V_{BE}}{R_E} = 3.1\\,\\text{mA}$",
         "The divider fixes the base voltage, so the voltage across Re is fixed too. That sets the current, and "
         "the collector passes it on whatever the load is.",
         "Try: change Rload. Its voltage changes, its current does not."},
     [CIRCUIT_WINDOW_COMP] = {
-        "Window comparator", "LED on while 1.67 V < Vin < 3.33 V",
+        "Window comparator", "$\\text{LED on while }1.67\\,\\text{V} < V_\\text{in} < 3.33\\,\\text{V}$",
         "Three equal resistors set the two limits, and a comparator watches each one. The LED lights only when "
         "both say Vin is inside.",
         "Try: move Vin above or below the window. The LED goes out."},
     [CIRCUIT_HYSTERESIS_COMP] = {
-        "Schmitt trigger", "thresholds = 6 V +/- 1.4 V, set by R / Rf",
+        "Schmitt trigger", "$V_\\text{th} = 6\\,\\text{V} \\pm 1.4\\,\\text{V}\\text{, set by }\\frac{R}{R_f}$",
         "Feedback to the + input moves the threshold each time the output switches. The input has to cross the "
         "far one to switch back, so noise cannot make the output chatter.",
         "Try: raise Rf. The two thresholds move closer together."},
     [CIRCUIT_ZENER_REF] = {
-        "Zener reference", "I = (Vin - Vz) / Rs",
+        "Zener reference", "$I = \\frac{V_\\text{in} - V_z}{R_s}$",
         "In breakdown the zener holds about 5.1 V. Rs takes the rest, so a change at the input changes the "
         "current and hardly moves the output.",
         "Try: change Vin between 8 V and 20 V."},
     [CIRCUIT_PRECISION_RECT] = {
-        "Precision rectifier", "Vout = -|Vin|",
+        "Precision rectifier", "$V_\\text{out} = -|V_\\text{in}|$",
         "The diodes sit inside the first op-amp's feedback loop, which makes up for their 0.7 V drop. The second "
         "op-amp adds the halves, so even millivolt signals are rectified.",
         "Try: lower the input to a few millivolts. A plain diode would pass nothing."},
     [CIRCUIT_7805_REG] = {
-        "7805 regulator", "Vout = 5 V, while Vin is above about 7 V",
+        "7805 regulator", "$V_\\text{out} = 5\\,\\text{V}\\text{, while }V_\\text{in}\\text{ is above about 7 V}$",
         "The regulator compares its output with a built-in reference and corrects it. It needs about 2 V of "
         "headroom to do that.",
         "Try: lower Vin to 6 V. The output drops with it."},
     [CIRCUIT_LM317_REG] = {
-        "LM317 adjustable regulator", "Vout = 1.25 V x (1 + R2 / R1) = 5 V",
+        "LM317 adjustable regulator", "$V_\\text{out} = 1.25\\,\\text{V}\\left(1 + \\frac{R_2}{R_1}\\right) = 5\\,\\text{V}$",
         "The LM317 always keeps 1.25 V between its OUT and ADJ pins. That sets a fixed current through R1, the "
         "same current flows through R2, and their voltages add up to the output.",
         "Try: change R2 to 1.2k for 7.5 V."},
     [CIRCUIT_TL431_REF] = {
-        "TL431 shunt reference", "Vout = 2.5 V, with REF tied to the cathode",
+        "TL431 shunt reference", "$V_\\text{out} = 2.5\\,\\text{V}\\text{, with REF tied to the cathode}$",
         "The TL431 works like an adjustable zener. It draws just enough current through Rs to hold its REF pin at "
         "2.5 V.",
         "Try: add a divider between the output and REF for a higher voltage."},
     [CIRCUIT_SERIES_RLC] = {
-        "Series RLC", "f0 = 1 / (2 pi sqrt(L C)) = 159 Hz",
+        "Series RLC", "$f_0 = \\frac{1}{2\\pi\\sqrt{LC}} = 159\\,\\text{Hz}$",
         "At resonance the voltages across L and C are equal and opposite, so they cancel and only R limits the "
         "current. That large current makes the capacitor voltage Q times the source.",
         "Watch: the capacitor voltage peaks as the sweep passes f0."},
     [CIRCUIT_PARALLEL_RLC] = {
-        "Parallel RLC (tank)", "f0 = 1 / (2 pi sqrt(L C)) = 159 Hz",
+        "Parallel RLC (tank)", "$f_0 = \\frac{1}{2\\pi\\sqrt{LC}} = 159\\,\\text{Hz}$",
         "At resonance the currents in L and C cancel, so the tank draws almost nothing from the source and nearly "
         "the whole voltage appears across it. Away from f0 it is close to a short.",
         "Watch: the tank voltage only rises near f0. A high Q makes that peak narrow."},
     [CIRCUIT_WHEATSTONE] = {
-        "Wheatstone bridge", "Vdiff = Vs x (R4 / (R3 + R4) - R2 / (R1 + R2)) = 0.24 V",
+        "Wheatstone bridge", "$V_\\text{diff} = V_s\\left(\\frac{R_4}{R_3 + R_4} - \\frac{R_2}{R_1 + R_2}\\right) = 0.24\\,\\text{V}$",
         "Two dividers sit side by side. When their ratios match, both midpoints are at the same voltage. A small "
         "change in one resistor shows up directly as a difference.",
         "Try: set R4 to 1k. The bridge balances and the difference goes to zero."},
     [CIRCUIT_PEAK_DETECTOR] = {
-        "Peak detector", "decay time = R C = 47 ms",
+        "Peak detector", "$\\tau = RC = 47\\,\\text{ms}$",
         "The op-amp charges C through the diode whenever the input is above the stored voltage. When the input "
         "falls the diode blocks, so C keeps the peak. The resistor lets it decay slowly.",
         "Watch: the capacitor voltage follows the outline of the 1 kHz signal."},
     [CIRCUIT_CLAMPER] = {
-        "Positive clamper", "Vout = Vin + (Vpeak - 0.7 V)",
+        "Positive clamper", "$V_\\text{out} = V_\\text{in} + (V_\\text{peak} - 0.7\\,\\text{V})$",
         "On the negative peak the diode charges the capacitor. After that the capacitor acts like a battery in "
         "series with the signal and lifts all of it.",
         "Watch: the bottom of the sine stays at about -0.7 V while its size changes."},
     [CIRCUIT_PHASE_SHIFT_OSC] = {
-        "RC phase-shift oscillator", "f = 1 / (2 pi sqrt(6) R C) = 6.5 kHz",
+        "RC phase-shift oscillator", "$f = \\frac{1}{2\\pi\\sqrt{6}\\,RC} = 6.5\\,\\text{kHz}$",
         "At f the three RC sections turn the signal by 180 degrees together, and the inverting amplifier adds the "
         "other 180. The signal comes back in phase and keeps itself going.",
         "Try: lower Rf. Below a gain of 29 the oscillation dies out."},
     [CIRCUIT_RC_BANDPASS] = {
-        "RC band-pass", "f0 = sqrt(f1 x f2) = 1.6 kHz",
+        "RC band-pass", "$f_0 = \\sqrt{f_1 f_2} = 1.6\\,\\text{kHz}$",
         "C1 and R1 remove what is below f1 = 800 Hz. R2 and C2 remove what is above f2 = 3.2 kHz. The band "
         "between them passes.",
         "Watch: the output rises, peaks near f0 and falls again as the source sweeps upward."},
     [CIRCUIT_LC_LOWPASS] = {
-        "LC low-pass filter", "f0 = 1 / (2 pi sqrt(L C)) = 1.6 kHz",
+        "LC low-pass filter", "$f_0 = \\frac{1}{2\\pi\\sqrt{LC}} = 1.6\\,\\text{kHz}$",
         "The inductor blocks fast changes and the capacitor shorts what is left, so the slope is twice that of an "
         "RC filter. The load sets how much the response peaks at f0.",
         "Try: raise the load resistance. The peak at f0 grows."},
     [CIRCUIT_ZENER_CLIPPER] = {
-        "Zener clipper", "limit = Vz + 0.7 V = 5.8 V, both ways",
+        "Zener clipper", "$V_\\text{limit} = V_z + 0.7\\,\\text{V} = 5.8\\,\\text{V}\\text{, both ways}$",
         "Below the limit neither zener conducts and the output follows the input. Above it one breaks down while "
         "the other conducts forward, and R takes the rest of the voltage.",
         "Watch: the tops flatten once the input passes the limit."},
     [CIRCUIT_VOLTAGE_DOUBLER] = {
-        "Voltage doubler", "Vout = 2 Vpeak - 1.4 V",
+        "Voltage doubler", "$V_\\text{out} = 2V_\\text{peak} - 1.4\\,\\text{V}$",
         "On the negative half-cycle C1 charges to the peak. On the positive one that stored voltage adds to the "
         "source, and D2 passes the sum to C2.",
         "Try: add another diode and capacitor pair for one more Vpeak."},
     [CIRCUIT_RELAXATION_OSC] = {
-        "Relaxation oscillator", "f = 1 / (2 R C ln((1 + b) / (1 - b))) = 455 Hz",
+        "Relaxation oscillator", "$f = \\frac{1}{2RC\\,\\ln\\frac{1 + \\beta}{1 - \\beta}} = 455\\,\\text{Hz}$",
         "The capacitor charges toward the output voltage. When it crosses the threshold the output flips, and it "
-        "charges the other way. The fraction b is the part of the output that R1 and R2 feed back.",
+        "charges the other way. The fraction beta is the part of the output that R1 and R2 feed back.",
         "Try: double C. The frequency halves."},
     [CIRCUIT_HALFWAVE_FILTERED] = {
-        "Half-wave rectifier with a capacitor", "ripple = I / (f C)",
+        "Half-wave rectifier with a capacitor", "$V_\\text{ripple} = \\frac{I}{fC}$",
         "The diode charges C at each peak. Between peaks the load drains it, which leaves a sawtooth. This is the "
         "simplest DC supply.",
         "Try: make C larger or the load lighter. The ripple shrinks."},
     [CIRCUIT_HV_345_LINE] = {
-        "345 kV line, 100 miles, 600 MW", "Vdrop = I x (R + jX)",
+        "345 kV line, 100 miles, 600 MW", "$V_\\text{drop} = I\\,(R + jX)$",
         "A long line has about nine times more reactance than resistance. The drop is therefore mostly I x X, "
         "which delays the voltage at the far end more than it lowers it.",
         "Watch: the load end is 6% lower and lags the source."},
     [CIRCUIT_HV_138_LINE_VAR] = {
-        "138 kV line with a capacitor bank", "Vdrop = (P R + Q X) / V",
+        "138 kV line with a capacitor bank", "$V_\\text{drop} \\approx \\frac{PR + QX}{V}$",
         "The load needs reactive power Q, and sending it down the line costs voltage. A capacitor bank next to "
         "the load supplies Q on the spot, so the line no longer has to.",
         "Try: close SW. The load voltage recovers from 74 kV to 78 kV."},
     [CIRCUIT_MV_FEEDER] = {
-        "12.47 kV feeder, 5 miles", "Vdrop = I x Z of the feeder = 3%",
+        "12.47 kV feeder, 5 miles", "$V_\\text{drop} = I Z_\\text{feeder} = 3\\%$",
         "Every customer's current flows through the same feeder, so the voltage falls with distance. Utilities "
         "keep it within 5% using regulators and capacitor banks.",
         "Try: lower the load resistance and see the far end sag."},
     [CIRCUIT_POLE_XFMR] = {
-        "Pole transformer, 7.2 kV to 240 V", "V1 / V2 = N1 / N2 = 30, and I2 / I1 = 30",
+        "Pole transformer, 7.2 kV to 240 V", "$\\frac{V_1}{V_2} = \\frac{N_1}{N_2} = \\frac{I_2}{I_1} = 30$",
         "The transformer trades voltage for current. The house draws about 21 A at 240 V, but the 7.2 kV side "
         "carries only 0.7 A, so its wires can be thin.",
         "Watch: compare the two currents, one on each side."},
     [CIRCUIT_GEN_GSU] = {
-        "Generator and step-up transformer", "I = P / (sqrt(3) x V)",
+        "Generator and step-up transformer", "$I = \\frac{P}{\\sqrt{3}\\,V}$",
         "Generators make about 18 kV, because higher voltage is hard to insulate inside a machine. The "
         "transformer raises it to 345 kV, which cuts the current by 19 and the line losses by 19 squared.",
         "Watch: the two scope channels differ by a factor of 19."},
     [CIRCUIT_GRID_CHAIN] = {
-        "From the generator to a house", "V x I stays nearly the same at every transformer",
+        "From the generator to a house", "$V \\times I\\text{ stays nearly the same at every transformer}$",
         "The voltage goes up for the long distances, where a small current keeps the losses low, and comes down "
         "in steps until it is safe to use. Each line in between costs a little voltage.",
         "Try: lower the house load's resistance and see which part of the chain drops most."},
     [CIRCUIT_FERRANTI_LINE] = {
-        "Ferranti effect: an open line", "Vfar / Vsource = 1 / (1 - w^2 L C / 2) = 1.10",
+        "Ferranti effect: an open line", "$\\frac{V_\\text{far}}{V_\\text{source}} = \\frac{1}{1 - \\omega^2 LC/2} = 1.10$",
         "A long line with no load is mostly a capacitor. Its charging current flows through the line's own "
         "inductance and raises the voltage, so the open end sits higher than the source.",
         "Try: close SW. The shunt reactor takes the charging current and the rise disappears."},
     [CIRCUIT_LINE_MODEL_LADDER] = {
-        "Three models of one line", "R only, then R + jX, then a pi with its capacitance",
+        "Three models of one line", "$R\\text{ only, then }R + jX\\text{, then a }\\pi\\text{ with its capacitance}$",
         "The same 30-mile line feeds three equal loads. Each row adds one more effect: the wire's resistance, "
         "then its inductance, then its capacitance to ground.",
         "Try: click a line and change its length. The longer it is, the more the rows disagree."},
     [CIRCUIT_DC_LINE_DROP] = {
-        "Voltage drop in a wire", "I = V / (Rwire + Rload) = 1.09 A",
+        "Voltage drop in a wire", "$I = \\frac{V}{R_\\text{wire} + R_\\text{load}} = 1.09\\,\\text{A}$",
         "The wire is a resistor too. It shares the battery voltage with the load, so the load gets 10.9 V of the "
         "12 V and the wire turns the rest into heat.",
         "Try: double the wire's resistance, as if it were twice as long."},
     [CIRCUIT_PC_OVERCURRENT] = {
-        "Overcurrent relay (50/51)", "TRIP when I > 738 A",
+        "Overcurrent relay (50/51)", "$\\text{TRIP when }I > 738\\,\\text{A}$",
         "A current transformer scales the feeder current down to a small voltage. A diode and capacitor hold its "
         "peak, and a comparator trips when that passes the setting.",
         "Watch: the fault doubles the current at 40 ms and TRIP goes high."},
     [CIRCUIT_PC_DIFFERENTIAL] = {
-        "Line differential relay (87L)", "TRIP when |I1 - I2| > pickup",
+        "Line differential relay (87L)", "$\\text{TRIP when }|I_1 - I_2| > I_\\text{pickup}$",
         "What flows into a healthy line also flows out. Two current transformers, wired against each other, "
         "cancel for any load or fault outside the zone. Only a fault between them leaves a difference.",
         "Watch: the inside fault at 100 ms trips. The outside one at 240 ms does not."},
     [CIRCUIT_PC_DISTANCE] = {
-        "Distance relay, zone 1 (21)", "TRIP when |V| / |I| < Zset",
+        "Distance relay, zone 1 (21)", "$\\text{TRIP when }\\frac{|V|}{|I|} < Z_\\text{set}$",
         "Voltage divided by current gives the impedance up to the fault, and so the distance. Zone 1 is set to "
         "80% of the line, so a small error cannot make it trip for a fault beyond the far end.",
         "Watch: the fault at 40% of the line trips. The one at 100% does not."},
@@ -6515,47 +6516,47 @@ static const TemplateNote template_notes[CIRCUIT_TYPE_COUNT] = {
         "timer capacitor runs out and the relay trips the breakers around it.",
         "Try: shorten the 50BF pulse to 83 ms, a healthy breaker. BFT stays low."},
     [CIRCUIT_SIL_LOADING] = {
-        "Surge impedance loading", "SIL = V^2 / Zc = 420 MW, with Zc = sqrt(L / C)",
+        "Surge impedance loading", "$\\text{SIL} = \\frac{V^2}{Z_c} = 420\\,\\text{MW}\\text{, with }Z_c = \\sqrt{L/C}$",
         "At this load the line's capacitance makes exactly the reactive power its inductance uses, so the voltage "
         "stays level from end to end. With more load the far end sags.",
         "Try: close SW for twice the load. The far end drops to 80%."},
     [CIRCUIT_SERIES_COMP] = {
-        "Series compensation", "X = Xline - Xc",
+        "Series compensation", "$X = X_\\text{line} - X_C$",
         "A long line's reactance limits how much power it can carry before the far end sags. A capacitor in "
         "series cancels half of that reactance, as if the line were half as long.",
         "Try: close SW to bypass the capacitor. The load end drops."},
     [CIRCUIT_HV_765_LINE] = {
-        "765 kV line, 300 miles", "SIL = V^2 / Zc = 2340 MW",
+        "765 kV line, 300 miles", "$\\text{SIL} = \\frac{V^2}{Z_c} = 2340\\,\\text{MW}$",
         "Power at the surge impedance load grows with the square of the voltage. One 765 kV line carries as much "
         "as about six at 345 kV, with half the losses per megawatt.",
         "Try: set the load to 125 ohm, twice the SIL, and see the far end sag."},
     [CIRCUIT_3PH_Y_BALANCED] = {
-        "Balanced three-phase Y", "Ia + Ib + Ic = 0, and Vll = sqrt(3) x Vln",
+        "Balanced three-phase Y", "$I_a + I_b + I_c = 0\\text{, and }V_{LL} = \\sqrt{3}\\,V_{LN}$",
         "The three currents are equal and 120 degrees apart, so they add up to zero and the neutral carries "
         "nothing. The total power is constant, which is why large motors are three-phase.",
         "Watch: the neutral stays at 0 V."},
     [CIRCUIT_3PH_UNBALANCED] = {
-        "Unbalanced three-phase Y", "In = Ia + Ib + Ic, no longer zero",
+        "Unbalanced three-phase Y", "$I_n = I_a + I_b + I_c\\text{, no longer zero}$",
         "With different loads the currents stop cancelling, and the neutral carries what is left. Its resistance "
         "then shifts the neutral voltage, and the lightly loaded phases rise.",
         "Try: set the neutral to 1 Mohm, a lost neutral. The phase voltages spread apart."},
     [CIRCUIT_3PH_345_LINE] = {
-        "Three-phase 345 kV line", "P = 3 x Vln x I x pf = 600 MW",
+        "Three-phase 345 kV line", "$P = 3\\,V_{LN}\\,I\\cos\\varphi = 600\\,\\text{MW}$",
         "In a balanced system each phase behaves the same, only shifted by 120 degrees. You can work out one "
         "phase and multiply by three.",
         "Try: change one load. The neutral starts to carry current."},
     [CIRCUIT_3PH_RECTIFIER] = {
-        "Six-pulse rectifier", "Vdc = 1.35 x Vll = 280 V",
+        "Six-pulse rectifier", "$V_\\text{dc} = 1.35\\,V_{LL} = 280\\,\\text{V}$",
         "The plus bus follows whichever phase is highest and the minus bus whichever is lowest. The gaps between "
         "six pulses per cycle are small, so the ripple is only 4% without a capacitor.",
         "Watch: the two buses. Motor drives start with this circuit."},
     [CIRCUIT_SCHMITT_BISTABLE] = {
-        "Bistable (Schmitt trigger)", "thresholds = +/- 15 V x R1 / (R1 + R2) = +/- 7.5 V",
+        "Bistable (Schmitt trigger)", "$V_\\text{th} = \\pm 15\\,\\text{V}\\,\\frac{R_1}{R_1 + R_2} = \\pm 7.5\\,\\text{V}$",
         "Positive feedback makes the op-amp hold its state. The input has to pass the far threshold before the "
         "output flips, so noise near one threshold does nothing.",
         "Try: switch the scope to X-Y. Output against input draws the hysteresis loop."},
     [CIRCUIT_TRI_SQUARE_GEN] = {
-        "Triangle and square generator", "f = R2 / (4 R C R1) = 5 kHz",
+        "Triangle and square generator", "$f = \\frac{R_2}{4RCR_1} = 5\\,\\text{kHz}$",
         "The integrator ramps until it reaches the Schmitt trigger's threshold. The trigger flips, and the ramp "
         "turns around. The supply voltage cancels out of f.",
         "Try: change C. The frequency moves, the size of the triangle does not."},
@@ -6565,102 +6566,102 @@ static const TemplateNote template_notes[CIRCUIT_TYPE_COUNT] = {
         "are enough to bend a triangle into something close to a sine.",
         "Try: turn on the FFT. The third harmonic is more than 30 dB down."},
     [CIRCUIT_COLPITTS] = {
-        "Colpitts oscillator", "f = 1 / (2 pi sqrt(L Cs)) = 712 kHz, Cs = C1 C2 / (C1 + C2)",
+        "Colpitts oscillator", "$f = \\frac{1}{2\\pi\\sqrt{LC_s}} = 712\\,\\text{kHz}\\text{, }C_s = \\frac{C_1 C_2}{C_1 + C_2}$",
         "L and the two capacitors form a tank. The capacitors also divide its voltage and feed part of it back to "
         "the gate, which replaces what the tank loses each cycle.",
         "Try: change C1 to 2 nF for 616 kHz."},
     [CIRCUIT_RING_OSC] = {
-        "Ring oscillator", "f = 1 / (2 N td), with N = 5 inverters",
+        "Ring oscillator", "$f = \\frac{1}{2Nt_d}\\text{, with }N = 5\\text{ inverters}$",
         "With an odd number of inverters in a loop no state is stable, so a change keeps running around. One trip "
         "takes N delays, and a full cycle takes two trips.",
         "Try: change any C. That stage gets slower, and f drops."},
     [CIRCUIT_HARTLEY] = {
-        "Hartley oscillator", "f = 1 / (2 pi sqrt((L1 + L2) C)) = 503 kHz",
+        "Hartley oscillator", "$f = \\frac{1}{2\\pi\\sqrt{(L_1 + L_2)\\,C}} = 503\\,\\text{kHz}$",
         "This is the Colpitts turned around: a tapped inductor divides the tank voltage and feeds part of it back "
         "to the gate. It runs about 6% above the equation, because the tap is not a perfect ground.",
         "Try: change C and compare the frequency with the equation."},
     [CIRCUIT_CLAPP] = {
-        "Clapp oscillator", "f = 1 / (2 pi sqrt(L Ct)) = 1.74 MHz",
+        "Clapp oscillator", "$f = \\frac{1}{2\\pi\\sqrt{LC_t}} = 1.74\\,\\text{MHz}$",
         "It is a Colpitts with a small capacitor C3 in series with L. Ct is the three capacitors in series, so C3 "
         "sets it almost alone and the transistor's own capacitances barely matter. That keeps f stable.",
         "Try: change C3 to 47 pF for 2.4 MHz."},
     [CIRCUIT_THEVENIN] = {
-        "Thevenin equivalent", "VL = Vth x RL / (RL + Rth) = 3 V",
+        "Thevenin equivalent", "$V_L = V_\\text{th}\\,\\frac{R_L}{R_L + R_\\text{th}} = 3\\,\\text{V}$",
         "Any network of sources and resistors behaves like one source Vth behind one resistor Rth. Vth is the "
         "voltage with the load removed. Rth is what you measure with the sources turned off.",
         "Try: remove the load to see Vth = 6 V. RL = Rth gets the most power."},
     [CIRCUIT_SUPERPOSITION] = {
-        "Superposition", "V = 4 V + 2 V + 1.33 V = 7.33 V",
+        "Superposition", "$V = 4\\,\\text{V} + 2\\,\\text{V} + 1.33\\,\\text{V} = 7.33\\,\\text{V}$",
         "In a linear circuit each source adds its own share. Take one at a time, with the other voltage sources "
         "shorted and the current sources open, then add the results.",
         "Try: set the current source to 0. V drops by its share, to 6 V."},
     [CIRCUIT_RC_STEP] = {
-        "RC step response", "Vc = 5 V x (1 - e^(-t / RC)), with RC = 1 ms",
+        "RC step response", "$V_C = 5\\,\\text{V}\\left(1 - e^{-t/RC}\\right)\\text{, with }RC = 1\\,\\text{ms}$",
         "The capacitor charges fast at first, when the voltage across R is large, and slower as it fills. After "
         "one RC it has 63% of the step, and after five it has settled.",
         "Try: double R and measure the new time to 63% with the cursors."},
     [CIRCUIT_RL_STEP] = {
-        "RL step response", "i = (V / R) x (1 - e^(-t R / L)), with L / R = 100 us",
+        "RL step response", "$i = \\frac{V}{R}\\left(1 - e^{-tR/L}\\right)\\text{, with }\\frac{L}{R} = 100\\,\\mu\\text{s}$",
         "The inductor lets the current change only gradually. At first it takes the whole 5 V, and the current "
         "climbs. As the current settles, the voltage moves over to the resistor.",
         "Try: double L. The current takes twice as long to rise."},
     [CIRCUIT_RLC_RING] = {
-        "RLC step response", "f = 1 / (2 pi sqrt(L C)) = 5 kHz",
+        "RLC step response", "$f = \\frac{1}{2\\pi\\sqrt{LC}} = 5\\,\\text{kHz}$",
         "The energy keeps moving between the inductor and the capacitor, so the voltage overshoots and rings. "
         "Only the small resistor removes some of it each cycle.",
         "Try: raise R to 632 ohm. The ringing stops."},
     [CIRCUIT_RLC_DAMPING] = {
-        "Three kinds of damping", "critical R = 2 sqrt(L / C) = 632 ohm",
+        "Three kinds of damping", "$R_\\text{critical} = 2\\sqrt{\\frac{L}{C}} = 632\\,\\Omega$",
         "The same L and C respond in three ways. A small R lets them ring. A large R makes them slow. The "
         "critical value is the fastest one that does not overshoot.",
         "Watch: compare the three capacitor voltages in Stack view."},
     [CIRCUIT_OPAMP_SAT] = {
-        "Op-amp saturation", "Vout = -10 Vin, but never beyond the +/- 15 V supply",
+        "Op-amp saturation", "$V_\\text{out} = -10\\,V_\\text{in}\\text{, but never beyond the }\\pm 15\\,\\text{V supply}$",
         "A 2 V peak at the input would need 20 V at the output. The op-amp stops at its rails, and from there it "
         "can no longer hold the - input at 0 V.",
         "Try: lower the input to 1 V. The clipping is gone."},
     [CIRCUIT_SINGLE_TUNED_AMP] = {
-        "Single-tuned amplifier", "f0 = 1 / (2 pi sqrt(L C)) = 100 kHz, bandwidth = f0 / Q",
+        "Single-tuned amplifier", "$f_0 = \\frac{1}{2\\pi\\sqrt{LC}} = 100\\,\\text{kHz}\\text{, bandwidth} = \\frac{f_0}{Q}$",
         "The load is an LC tank. At f0 its impedance is high, so the gain is high. Away from f0 the coil or the "
         "capacitor shorts the signal. Radios pick one station this way.",
         "Try: change C. The peak moves to another frequency."},
     [CIRCUIT_COMMON_BASE] = {
-        "Common-base amplifier", "gain = gm Rc = 188, Rin = 1 / gm = 25 ohm",
+        "Common-base amplifier", "$A_v = g_m R_C = 188\\text{, }R_\\text{in} = \\frac{1}{g_m} = 25\\,\\Omega$",
         "The base is held still and the signal drives the emitter. The same current comes out of the collector, "
         "where Rc turns it into a large voltage of the same polarity. The input resistance is very low.",
         "Try: add 50 ohm in series with the source. Two thirds of the signal is lost."},
     [CIRCUIT_DARLINGTON] = {
-        "Darlington follower", "Rin = beta1 x beta2 x Re = 1 Mohm",
+        "Darlington follower", "$R_\\text{in} = \\beta_1 \\beta_2 R_E = 1\\,\\text{M}\\Omega$",
         "The first transistor drives the base of the second, so their current gains multiply. The input takes so "
         "little current that even a 100k source is hardly loaded.",
         "Watch: the output follows the input, two Vbe drops lower."},
     [CIRCUIT_SR_LATCH] = {
-        "SR latch from two NOR gates", "S sets Q to 1, R resets it to 0, S = R = 0 keeps it",
+        "SR latch from two NOR gates", "$S\\text{ sets }Q\\text{ to 1, }R\\text{ resets it to 0, }S = R = 0\\text{ keeps it}$",
         "Each gate's output feeds the other gate. Once Q is high it holds the other output low, and that keeps Q "
         "high. The loop remembers one bit.",
         "Watch: Q stays high after the S pulse ends, until R comes."},
     [CIRCUIT_POWER_PLANT] = {
-        "Power plant, three-phase", "P = sqrt(3) x V x I x pf = 600 MW",
+        "Power plant, three-phase", "$P = \\sqrt{3}\\,V I\\cos\\varphi = 600\\,\\text{MW}$",
         "The generator makes 18 kV and the transformers raise it to 345 kV, so the same power leaves with a much "
         "smaller current. A breaker in each phase can disconnect its line.",
         "Try: open one breaker. That phase loses its load and the other two carry on."},
     [CIRCUIT_SUBSTATION] = {
-        "Transmission substation", "V2 = V1 x N2 / N1, from 345 kV to 138 kV",
+        "Transmission substation", "$V_2 = V_1\\,\\frac{N_2}{N_1}\\text{, from 345 kV to 138 kV}$",
         "Lines come in at 345 kV and pass a breaker. Autotransformers step them down for the 138 kV feeders. The "
         "loads also need reactive power, which pulls the far bus down.",
         "Try: close the capacitor switches. The far bus recovers by about 5%."},
     [CIRCUIT_IO_PUSH_PULL] = {
-        "Push-pull output", "OUT = NOT IN, driven both ways",
+        "Push-pull output", "$\\text{OUT} = \\overline{\\text{IN}}\\text{, driven both ways}$",
         "The PMOS connects the pin to the supply and the NMOS connects it to ground. One of them is always on, so "
         "both edges are fast. This is the inside of a normal GPIO pin.",
         "Never join two such outputs: if they disagree, they short the supply."},
     [CIRCUIT_IO_OPEN_DRAIN] = {
-        "Open-drain output", "rise time constant = Rpullup x C = 470 ns",
+        "Open-drain output", "$\\tau_\\text{rise} = R_\\text{pullup}\\,C = 470\\,\\text{ns}$",
         "The transistor can only pull the line low. The resistor brings it back up, and it has to charge the "
         "line's capacitance, so the rising edge is slow. Several such pins can share one wire.",
         "Try: use a smaller pull-up. The line rises faster but costs more current when low."},
     [CIRCUIT_IO_OPEN_COLLECTOR] = {
-        "Open-collector level shift", "OUT = NOT IN, 3.3 V in and 5 V out",
+        "Open-collector level shift", "$\\text{OUT} = \\overline{\\text{IN}}\\text{, 3.3 V in and 5 V out}$",
         "The 3.3 V signal only has to turn the transistor on. The high level comes from the pull-up, and that can "
         "go to any supply you like.",
         "Try: connect the pull-up to 12 V. The output swings to 12 V."},
@@ -6675,12 +6676,12 @@ static const TemplateNote template_notes[CIRCUIT_TYPE_COUNT] = {
         "When one side goes low the MOSFET turns on and pulls the other side down too.",
         "Watch: both sides switch together, one at 3.3 V and one at 5 V."},
     [CIRCUIT_IO_INPUT_DEBOUNCE] = {
-        "Button input with debounce", "time constant = R C = 1 ms",
+        "Button input with debounce", "$\\tau = RC = 1\\,\\text{ms}$",
         "A button's contacts bounce for about a millisecond. The capacitor needs longer than that to change, so "
         "the short bounces never reach the inverter's threshold.",
         "Try: use a 10 nF capacitor and compare the delay."},
     [CIRCUIT_IO_LOW_SIDE] = {
-        "Low-side switch for a coil", "V = L x dI/dt, held to 12.7 V by the diode",
+        "Low-side switch for a coil", "$V = L\\,\\frac{dI}{dt}\\text{, held to 12.7 V by the diode}$",
         "The MOSFET connects the coil to ground. When it turns off, the coil keeps its current flowing and would "
         "push the drain up to a destructive voltage. The diode gives the current a path back to the supply.",
         "Watch: the drain goes just above 12 V at turn-off, not higher."},
@@ -6690,77 +6691,77 @@ static const TemplateNote template_notes[CIRCUIT_TYPE_COUNT] = {
         "off, so an NPN pulls the gate low and a resistor pulls it back up.",
         "Watch: a high input gives the load 12 V, a low one gives 0 V."},
     [CIRCUIT_IO_SPI] = {
-        "SPI lines", "edge time constant = R x Ccable = 6.6 ns",
+        "SPI lines", "$\\tau_\\text{edge} = R\\,C_\\text{cable} = 6.6\\,\\text{ns}$",
         "Push-pull outputs drive the clock and the data. The 33 ohm resistor at the driver absorbs reflections, "
         "but with the cable's capacitance it also rounds the edges.",
         "Try: set the cable to 1 nF. The clock no longer reaches 3.3 V."},
     [CIRCUIT_IO_UART] = {
-        "UART between 5 V and 3.3 V", "Vrx = 5 V x 2k / (1k + 2k) = 3.3 V",
+        "UART between 5 V and 3.3 V", "$V_{RX} = 5\\,\\text{V}\\,\\frac{2\\,\\text{k}}{1\\,\\text{k} + 2\\,\\text{k}} = 3.3\\,\\text{V}$",
         "A 5 V output would damage a 3.3 V input, so a divider lowers it. The other direction needs nothing, "
         "because a 5 V TTL input already reads anything above 2 V as high.",
         "Watch: the two directions side by side in Stack view."},
     [CIRCUIT_IO_RS485] = {
-        "RS-485 differential link", "OUT depends on A - B only",
+        "RS-485 differential link", "$\\text{OUT depends on }A - B\\text{ only}$",
         "The data travels on two wires, one the inverse of the other. Noise hits both of them equally, so it "
         "cancels when the receiver subtracts. That is why long industrial cables use it.",
         "Watch: A and B wobble by 1 V, and the output stays clean."},
     [CIRCUIT_IO_SPMI] = {
-        "SPMI bus at 1.8 V", "noise margin = 1.8 V - 1.2 V = 0.6 V",
+        "SPMI bus at 1.8 V", "$\\text{noise margin} = 1.8\\,\\text{V} - 1.2\\,\\text{V} = 0.6\\,\\text{V}$",
         "This bus connects a processor to its power chip on the same board. The low voltage saves power, but it "
         "leaves little room for noise, so the wires and their return path must be short.",
         "Try: raise the load capacitance and watch the levels suffer."},
     [CIRCUIT_TX_69KV] = {
-        "69 kV line, 20 miles", "Vdrop = (P R + Q X) / V = 4%",
+        "69 kV line, 20 miles", "$V_\\text{drop} \\approx \\frac{PR + QX}{V} = 4\\%$",
         "Both the real and the reactive power of the load cost voltage on the way. The far bus has to stay above "
         "95% of its rating, and this line just makes it.",
         "Try: raise the load by a quarter. The far bus falls below the limit."},
     [CIRCUIT_TX_LADDER] = {
-        "Texas voltage ladder", "I = P / (sqrt(3) x V)",
+        "Texas voltage ladder", "$I = \\frac{P}{\\sqrt{3}\\,V}$",
         "Power crosses Texas at 345 kV and steps down through 138, 69 and 12.47 kV to the 240 V at a house. The "
         "transformer at 12.47 kV has adjustable taps that make up for the losses before it.",
         "Watch: every bus stays within a few percent of its rated voltage."},
     [CIRCUIT_TX_WIND] = {
-        "Wind farm collector", "P = V1 x V2 x sin(angle) / X",
+        "Wind farm collector", "$P = \\frac{V_1 V_2}{X}\\sin\\delta$",
         "Two rows of turbines feed one cable, and a transformer raises that to 345 kV. Their voltage runs 6 "
         "degrees ahead of the grid, and that angle is what pushes the power out.",
         "Try: open the switch of string B. The export drops, and so does the collector voltage."},
     [CIRCUIT_TX_PLANT] = {
-        "Industrial service at 13.8 kV", "I = P / (sqrt(3) x V x pf)",
+        "Industrial service at 13.8 kV", "$I = \\frac{P}{\\sqrt{3}\\,V\\cos\\varphi}$",
         "Large motors run at 4.16 kV, because the current would be too high at 480 V. A second transformer makes "
         "480 V for the shop. Everything hangs on the same source, so heavy motor load pulls down both.",
         "Try: lower the motor resistance and see both buses sag."},
     [CIRCUIT_RES_SERVICE] = {
-        "240/120 V house service", "In = I1 - I2 = 5 A",
+        "240/120 V house service", "$I_n = I_1 - I_2 = 5\\,\\text{A}$",
         "The transformer's center tap is the neutral, so the two legs are 120 V each and 240 V apart. The neutral "
         "only carries the difference between them.",
         "Try: set the neutral to 5 ohm, a corroded joint. One leg drops and the other rises."},
     [CIRCUIT_RES_BRANCH] = {
-        "Voltage drop in house wiring", "Vdrop = I x R, over both conductors",
+        "Voltage drop in house wiring", "$V_\\text{drop} = IR\\text{, over both conductors}$",
         "The same 12 A load sits 100 ft away on thin #14 wire and on thicker #10 wire. The thin wire loses 4.8% "
         "and the thick one 2%. The NEC suggests no more than 3%.",
         "Try: halve the load current. The thin wire is then fine too."},
     [CIRCUIT_RES_ACSTART] = {
-        "Air conditioner starting", "Vdrop = Istart x Zservice = 7%",
+        "Air conditioner starting", "$V_\\text{drop} = I_\\text{start}\\,Z_\\text{service} = 7\\%$",
         "A motor that is not yet turning draws several times its normal current. On a long, thin service line "
         "that pulls the voltage down for everyone in the house, and the lights dim.",
         "Try: lower the service resistance to 0.05 ohm. The dip shrinks."},
     [CIRCUIT_RES_SOLAR] = {
-        "Rooftop solar feeding back", "Vrise = I x R = 7.9 V",
+        "Rooftop solar feeding back", "$V_\\text{rise} = IR = 7.9\\,\\text{V}$",
         "Current flowing out of the house reverses the usual drop, so the voltage at the house rises above the "
         "utility's. Standards allow this up to 126 V per leg.",
         "Try: double the inverter current. The voltage passes the limit."},
     [CIRCUIT_COM_480Y] = {
-        "480Y/277 V service", "Vll = sqrt(3) x Vln = sqrt(3) x 277 V = 480 V",
+        "480Y/277 V service", "$V_{LL} = \\sqrt{3}\\,V_{LN} = \\sqrt{3} \\times 277\\,\\text{V} = 480\\,\\text{V}$",
         "Motors connect across all three phases. Lights use one phase and neutral at 277 V, which needs less "
         "current than 120 V. Here only phase A has lights.",
         "Watch: phase A sits slightly lower, because it carries more load."},
     [CIRCUIT_COM_208Y] = {
-        "208Y/120 V panel", "In = sqrt(a^2 + b^2 + c^2 - ab - bc - ca) = 12 A",
+        "208Y/120 V panel", "$I_n = \\sqrt{a^2 + b^2 + c^2 - ab - bc - ca} = 12\\,\\text{A}$",
         "The three phase currents are 120 degrees apart, so in the neutral they mostly cancel. It carries only "
         "the imbalance, here 12 A and not the 38 A you get by adding them.",
         "Try: set the neutral to 1 ohm. The three voltages spread apart."},
     [CIRCUIT_COM_PFC] = {
-        "Power factor correction", "I = P / (V x pf)",
+        "Power factor correction", "$I = \\frac{P}{V\\cos\\varphi}$",
         "The motor needs reactive current for its magnetic field. A capacitor next to it can supply that, so the "
         "utility only has to deliver the current that does work.",
         "Try: close the switch. The line current falls from 120 A to 95 A for the same power."},
@@ -6770,7 +6771,7 @@ static const TemplateNote template_notes[CIRCUIT_TYPE_COUNT] = {
         "line. The switch therefore opens one before it closes the other.",
         "Watch: the load has no power for 20 ms. Codes allow 10 s for emergency systems."},
     [CIRCUIT_GS_N1] = {
-        "Losing one of two lines (N-1)", "Vload = Vs - I x Z, and Z doubles",
+        "Losing one of two lines (N-1)", "$V_\\text{load} = V_s - IZ\\text{, and }Z\\text{ doubles}$",
         "Two equal lines share the load. The grid must stay within limits even when any one of them fails, so "
         "planners check every such case (NERC TPL-001).",
         "Try: open the breaker. The load voltage falls from 97% to 92.5%, still inside the limit."},
@@ -6780,12 +6781,12 @@ static const TemplateNote template_notes[CIRCUIT_TYPE_COUNT] = {
         "switch off then. The newer rules (NERC PRC-029) require them to stay on and keep feeding current.",
         "Try: open the inverter's breaker to see the old behavior."},
     [CIRCUIT_GS_BOLD] = {
-        "Compact line against a normal one", "SIL = V^2 / Zc, with Zc = sqrt(L / C)",
+        "Compact line against a normal one", "$\\text{SIL} = \\frac{V^2}{Z_c}\\text{, with }Z_c = \\sqrt{L/C}$",
         "Moving the three phases closer together lowers the inductance and raises the capacitance. The line then "
         "carries 62% more at its natural load, on the same strip of land. AEP calls its version BOLD.",
         "Watch: with the same 600 MW, the compact line holds its voltage better."},
     [CIRCUIT_GS_DERATE] = {
-        "A hot power line", "R = R25 x (1 + 0.004 x (T - 25))",
+        "A hot power line", "$R = R_{25}\\,(1 + 0.004\\,(T - 25))$",
         "Aluminum gains about 0.4% resistance per degree. On a hot day the line drops more voltage, just when the "
         "air conditioners ask for the most current.",
         "Try: drag the Tmp slider up, then close the switch to add the summer load."},
@@ -6795,295 +6796,295 @@ static const TemplateNote template_notes[CIRCUIT_TYPE_COUNT] = {
         "The path can carry only what the weakest one allows (NERC FAC-008).",
         "Try: close the switch for 500 A. Only the current transformer goes over its limit."},
     [CIRCUIT_GS_KRON] = {
-        "Kron reduction", "Rab = Ra + Rb + Ra x Rb / Rc = 30 ohm",
+        "Kron reduction", "$R_{ab} = R_a + R_b + \\frac{R_a R_b}{R_c} = 30\\,\\Omega$",
         "A node where nothing connects from outside can be removed without changing what the other nodes see. For "
         "one node this is the Y-to-delta transform. Large grid models shrink this way.",
         "Watch: both halves give exactly the same load voltages."},
     [CIRCUIT_GS_RX] = {
-        "R/X ratio of lines", "Vdrop = (P R + Q X) / V",
+        "R/X ratio of lines", "$V_\\text{drop} \\approx \\frac{PR + QX}{V}$",
         "On a transmission line X is far larger than R, so reactive power sets the voltage and real power only "
         "the angle. On a distribution feeder R and X are similar, so both affect the voltage.",
         "Try: close each reactive load and compare how far the two voltages move."},
     [CIRCUIT_GS_GOVERNOR] = {
-        "Grid frequency and governor", "df = -dP / (1/R + D) = -0.14 Hz",
+        "Grid frequency and governor", "$\\Delta f = -\\frac{\\Delta P}{1/R + D} = -0.14\\,\\text{Hz}$",
         "When load is added the generators slow down, and the frequency falls. The governor sees that and opens "
         "the steam valves. It stops the fall but leaves a small error, the droop. Here 1 V stands for 1 Hz.",
         "Try: double U3's input resistor. The droop doubles, and so does the final error."},
     [CIRCUIT_GS_PIDS] = {
-        "Supervised alarm loop", "Vin = 12 V x Rloop / (R + Rloop)",
+        "Supervised alarm loop", "$V_\\text{in} = 12\\,\\text{V}\\,\\frac{R_\\text{loop}}{R + R_\\text{loop}}$",
         "Resistors at the far end give every state its own voltage: normal 8.5 V, alarm 9.2 V, cut cable 12 V, "
         "short 0 V. Nobody can silence the alarm by cutting or shorting the wire.",
         "Try: open the integrity switch, as if the cable were cut."},
     [CIRCUIT_MOS_IDVGS] = {
-        "MOSFET transfer curves", "Id = (kn / 2) x (Vgs - Vth)^2",
+        "MOSFET transfer curves", "$I_D = \\frac{k_n}{2}\\,(V_{GS} - V_\\text{th})^2$",
         "One gate ramp drives three different MOSFETs. Each starts to conduct at its own threshold and climbs "
         "with its own kn. Every source resistor is 1 ohm, so 1 V on the scope means 1 A.",
         "Try: switch the scope to X-Y to see current against gate voltage."},
     [CIRCUIT_MOS_IDVDS] = {
-        "MOSFET output curves", "Id = (kn / 2) x (Vgs - Vth)^2, once Vds > Vgs - Vth",
+        "MOSFET output curves", "$I_D = \\frac{k_n}{2}\\,(V_{GS} - V_\\text{th})^2\\text{, once }V_{DS} > V_{GS} - V_\\text{th}$",
         "The same MOSFET is held at three gate voltages while the drain voltage sweeps. At first the current "
         "rises with Vds, as in a resistor. Then it levels off, and only the gate decides how high.",
         "Try: switch the scope to X-Y to see the usual family of curves."},
     [CIRCUIT_MOS_TUNED] = {
-        "MOSFET tuned amplifier", "f0 = 1 / (2 pi sqrt(L C)) = 100 kHz, gain = gm x Rtank",
+        "MOSFET tuned amplifier", "$f_0 = \\frac{1}{2\\pi\\sqrt{LC}} = 100\\,\\text{kHz}\\text{, }A_v = g_m R_\\text{tank}$",
         "The load is an LC tank. Its impedance is high only near f0, so only signals near f0 are amplified.",
         "Try: raise the tank's resistor. The peak gets taller and narrower."},
     [CIRCUIT_MOS_CG] = {
-        "Common-gate amplifier", "gain = gm Rd, Rin = 1 / gm",
+        "Common-gate amplifier", "$A_v = g_m R_D\\text{, }R_\\text{in} = \\frac{1}{g_m}$",
         "The gate is held still and the signal drives the source. The same current comes out of the drain, where "
         "Rd turns it into a larger voltage of the same polarity. The input resistance is low.",
         "Try: raise the resistor in series with the source. More of the signal is lost before the transistor."},
     [CIRCUIT_MOS_CASCODE] = {
-        "MOSFET cascode", "gain = -gm Rd, without the Miller effect",
+        "MOSFET cascode", "$A_v = -g_m R_D\\text{, without the Miller effect}$",
         "The upper transistor holds the lower one's drain almost still. The lower one's gate-drain capacitance "
         "then sees little voltage change, so it no longer slows the stage down.",
         "Try: compare its bandwidth with the plain Common Source circuit."},
     [CIRCUIT_MOS_DIFF] = {
-        "MOSFET differential pair", "gain per side = gm Rd / 2",
+        "MOSFET differential pair", "$A_v = \\frac{g_m R_D}{2}\\text{ on each side}$",
         "Both transistors share one tail current. A difference between the gates steers it from one side to the "
         "other, so the drains swing in opposite directions. A change common to both gates mostly cancels.",
         "Try: set both sources to the same phase. The output almost disappears."},
     [CIRCUIT_MOS_MIRROR] = {
-        "MOSFET current mirror", "Iout = Iref = (Vdd - Vgs) / Rref",
+        "MOSFET current mirror", "$I_\\text{out} = I_\\text{ref} = \\frac{V_{DD} - V_{GS}}{R_\\text{ref}}$",
         "M1 turns the reference current into a gate voltage. M2 gets the same gate voltage, so it carries the "
         "same current, as long as its drain voltage is high enough.",
         "Try: change the load resistor. The current hardly moves until M2 runs out of voltage."},
     [CIRCUIT_CMOS_INV] = {
-        "CMOS inverter transfer curve", "OUT = NOT IN, switching near Vdd / 2",
+        "CMOS inverter transfer curve", "$\\text{OUT} = \\overline{\\text{IN}}\\text{, switching near }\\frac{V_{DD}}{2}$",
         "A slow ramp at the input shows the whole curve. Near the middle both transistors conduct at once and the "
         "output falls steeply. Only there does current flow straight through both.",
         "Try: switch the scope to X-Y to see output against input."},
     [CIRCUIT_CMOS_NAND] = {
-        "CMOS NAND gate", "OUT = NOT (A AND B)",
+        "CMOS NAND gate", "$\\text{OUT} = \\overline{A \\cdot B}$",
         "The two PMOS are in parallel, so either low input pulls the output up. The two NMOS are in series, so "
         "the output goes low only when both inputs are high.",
         "Watch: A and B run at different speeds, so all four combinations appear."},
     [CIRCUIT_CMOS_TGATE] = {
-        "Transmission gate", "a single NMOS stops at Vdd - Vth",
+        "Transmission gate", "$\\text{a single NMOS stops at }V_{DD} - V_\\text{th}$",
         "An NMOS passes low voltages well but stops one threshold below its gate. A PMOS passes the high ones. "
         "Together they pass the whole range.",
         "Watch: the single NMOS cuts off the top of the ramp, the pair does not."},
     [CIRCUIT_XY_LISSAJOUS] = {
-        "Lissajous figures", "fy / fx = 2",
+        "Lissajous figures", "$\\frac{f_y}{f_x} = 2$",
         "One sine moves the spot sideways, the other moves it up and down. The shape shows how the two "
         "frequencies compare: a line, ellipse or circle for equal ones, a figure of eight for double.",
         "Try: switch the scope to X-Y, then change the second source's frequency or phase."},
     [CIRCUIT_XY_PLOTTER] = {
-        "X-Y plotter", "x(t) on one channel, y(t) on the other",
+        "X-Y plotter", "$x(t)\\text{ on one channel, }y(t)\\text{ on the other}$",
         "Two sources play back a table of coordinates, so in X-Y mode the scope draws any shape you give it.",
         "Try: start the app with --xy points.txt, a text file with one x y pair per line."},
     [CIRCUIT_HW_BUCK] = {
-        "Buck converter: 12 V down to 6 V", "Vout = D x Vin",
+        "Buck converter: 12 V down to 6 V", "$V_\\text{out} = D\\,V_\\text{in}$",
         "The switch connects the inductor to the input for a fraction D of each cycle. When it opens, the "
         "inductor keeps its current flowing through the diode. L and C smooth these pulses into a steady voltage. "
         "The real output is a little lower, because the switch and the diode each drop some voltage.",
         "Try: change the duty cycle D. The output follows it."},
     [CIRCUIT_HW_BOOST] = {
-        "Boost converter: 5 V up to 10 V", "Vout = Vin / (1 - D)",
+        "Boost converter: 5 V up to 10 V", "$V_\\text{out} = \\frac{V_\\text{in}}{1 - D}$",
         "While the switch is closed, current builds up in the inductor. When it opens, that current has to keep "
         "flowing, so the inductor's voltage adds to the input and pushes charge through the diode.",
         "Try: raise D from 0.5 to 0.75. The ideal output doubles to 20 V."},
     [CIRCUIT_HW_BUCKBOOST] = {
-        "Buck-boost converter", "Vout = -Vin x D / (1 - D)",
+        "Buck-boost converter", "$V_\\text{out} = -V_\\text{in}\\,\\frac{D}{1 - D}$",
         "The inductor first takes energy from the input, then hands it to the output. It is connected the other "
         "way round for the second part, so the output is negative. Its size can be above or below the input.",
         "Try: set D to 0.33 for half the input voltage, or 0.67 for double."},
     [CIRCUIT_HW_CUK] = {
-        "Cuk converter", "Vout = -Vin x D / (1 - D)",
+        "Cuk converter", "$V_\\text{out} = -V_\\text{in}\\,\\frac{D}{1 - D}$",
         "The energy crosses in a capacitor, with an inductor on each side. Both the input and the output current "
         "therefore flow without breaks, which makes this one of the quietest converters.",
         "Try: set C1 to 1 uF and see how much more the voltages ripple."},
     [CIRCUIT_HW_INTERLEAVED] = {
-        "Two-phase buck", "ripple frequency = 2 x fsw",
+        "Two-phase buck", "$f_\\text{ripple} = 2 f_\\text{sw}$",
         "Two buck converters share one output and switch half a cycle apart. One inductor current rises while the "
         "other falls, so their ripples partly cancel. Processor supplies use many such phases.",
         "Try: set phase B's delay to 0. Both switch together and the ripple doubles."},
     [CIRCUIT_HW_PDN] = {
-        "Power delivery to a chip", "dV = L x dI/dt + I x R",
+        "Power delivery to a chip", "$\\Delta V = L\\,\\frac{dI}{dt} + IR$",
         "When a chip suddenly draws current, the inductance of the board keeps the supply from answering at once. "
         "The small ceramic capacitor next to the chip covers the first moment, the large one the time after it.",
         "Try: delete the ceramic capacitor. A sharp spike appears at each step."},
     [CIRCUIT_HW_CAPS] = {
-        "Where to put the capacitor", "dV = L x dI/dt",
+        "Where to put the capacitor", "$\\Delta V = L\\,\\frac{dI}{dt}$",
         "Both supplies see the same load step and have the same capacitor. Before the lead it cannot help, "
         "because the lead's inductance is in the way. Next to the load it can.",
         "Watch: compare the two supply voltages at the load step."},
     [CIRCUIT_HW_MATCH] = {
-        "Impedance matching", "Pload is highest when RL = Rs",
+        "Impedance matching", "$P_\\text{load}\\text{ is highest when }R_L = R_s$",
         "A small load gets a lot of current but little voltage. A large one gets the voltage but little current. "
         "Power needs both, and the best balance is where the two resistances are equal.",
         "Watch: the 5 ohm and 500 ohm loads each get a third of the power of the 50 ohm one."},
     [CIRCUIT_HW_REFLECT] = {
-        "Signal reflections", "reflected part = (RL - Z0) / (RL + Z0)",
+        "Signal reflections", "$\\Gamma = \\frac{R_L - Z_0}{R_L + Z_0}\\text{, the part that reflects}$",
         "An edge travels down the line and arrives 400 ns later. If the end does not match the line's impedance, "
         "part of it bounces back, and the driver end shows a staircase.",
         "Try: close the switch to match the end. The reflection disappears."},
     [CIRCUIT_HW_LOOP] = {
-        "Loop stability", "phase margin = 180 - phase lag at the crossover",
+        "Loop stability", "$\\text{phase margin} = 180\\degree - \\text{phase lag at the crossover}$",
         "The capacitive load delays the feedback. If it comes back almost half a cycle late, the amplifier pushes "
         "in the wrong direction and rings. A small capacitor across Rf gives some of that phase back.",
         "Try: run the Bode tool on both and compare the phase margins."},
     [CIRCUIT_HW_CCM_DCM] = {
-        "Light load on a buck converter", "Vout = D x Vin only while the inductor current never stops",
+        "Light load on a buck converter", "$V_\\text{out} = D\\,V_\\text{in}\\text{ only while the inductor current never stops}$",
         "With a light load the inductor empties before the cycle ends. For the rest of it nothing pulls the "
         "output down, so it settles higher than D x Vin.",
         "Try: lower the 30 ohm load. Below about 9 ohm both outputs agree."},
     [CIRCUIT_ID_SOURCE] = {
-        "Ideal and real voltage source", "V = Vs x RL / (RL + r)",
+        "Ideal and real voltage source", "$V = V_s\\,\\frac{R_L}{R_L + r}$",
         "A real supply behaves like an ideal one behind a small resistor r. The more current the load takes, the "
         "more voltage stays behind in r.",
         "Try: tick Ideal on the second source. Its load gets the full 5 V."},
     [CIRCUIT_ID_DIODE] = {
-        "Ideal and real diode", "I = Is x (e^(V / (n Vt)) - 1)",
+        "Ideal and real diode", "$I = I_s\\left(e^{V/(nV_T)} - 1\\right)$",
         "The ideal diode is a switch that needs 0.7 V. The real one follows an exponential curve and already "
         "conducts a little at 0.5 V, so more of a small signal gets through.",
         "Try: raise the input to 10 V. The difference hardly matters any more."},
     [CIRCUIT_ID_CAP] = {
-        "Ideal and real capacitor", "ripple = I t / C + I x ESR",
+        "Ideal and real capacitor", "$V_\\text{ripple} = \\frac{I t}{C} + I \\times \\text{ESR}$",
         "A real capacitor has some series resistance (ESR). The capacitance turns the current into a triangle, "
         "and the ESR adds a square step on top. A larger C does not remove that step.",
         "Try: lower the ESR and compare that with doubling C."},
     [CIRCUIT_ID_IND] = {
-        "Ideal and real inductor", "damping = (R / 2) x sqrt(C / L)",
+        "Ideal and real inductor", "$\\zeta = \\frac{R}{2}\\sqrt{\\frac{C}{L}}$",
         "A real inductor's winding has resistance (DCR). It turns some energy into heat each cycle, so the "
         "ringing is smaller and ends sooner.",
         "Try: change the DCR and count the rings."},
     [CIRCUIT_ID_OPAMP] = {
-        "Ideal and real op-amp", "bandwidth = GBW / gain = 100 kHz",
+        "Ideal and real op-amp", "$\\text{bandwidth} = \\frac{\\text{GBW}}{\\text{gain}} = 100\\,\\text{kHz}$",
         "A real op-amp runs out of gain as the frequency rises, so at 100 kHz its output is 30% too small. A "
         "large output also needs a steep slope, and past the slew rate the sine turns into a triangle.",
         "Try: lower the frequency to 5 kHz. All three rows then behave."},
     [CIRCUIT_ID_BJT] = {
-        "Ideal and real BJT", "Ic = beta x Ib x (1 + Vce / Vaf)",
+        "Ideal and real BJT", "$I_C = \\beta I_B\\left(1 + \\frac{V_{CE}}{V_{AF}}\\right)$",
         "In the ideal model only the base sets the collector current. In a real transistor it also rises a little "
         "with Vce, the Early effect. The current is higher, so the collector sits lower.",
         "Try: raise Vaf. The real stage moves toward the ideal one."},
     [CIRCUIT_ID_MOSFET] = {
-        "Ideal and real MOSFET", "Id = (K / 2) x (Vgs - Vth)^2 x (1 + lambda Vds)",
+        "Ideal and real MOSFET", "$I_D = \\frac{K}{2}\\,(V_{GS} - V_\\text{th})^2\\,(1 + \\lambda V_{DS})$",
         "In the ideal model the drain voltage does not change the current. In a real MOSFET a higher drain "
         "voltage shortens the channel, and the current rises a little.",
         "Try: set lambda to 0 on the second MOSFET. Both drains then agree."},
     [CIRCUIT_ID_OPAMP_ERR] = {
-        "Op-amp DC errors", "Vout = 100 x (Vos - Ib x (Rs - R1 || Rf))",
+        "Op-amp DC errors", "$V_\\text{out} = 100\\,\\left(V_{OS} - I_B\\,(R_s - R_1 \\parallel R_f)\\right)$",
         "The input is grounded, so the output should be 0 V. The real op-amp has a small offset, and its bias "
         "current makes a voltage across the source resistance. Both are amplified by 100.",
         "Try: close the switch. Both inputs then see the same resistance, and most of the error cancels."},
     [CIRCUIT_PARTS_MOSFET] = {
-        "Three real MOSFETs as switches", "Vds = I x Rds(on)",
+        "Three real MOSFETs as switches", "$V_{DS} = I\\,R_{DS(\\text{on})}$",
         "A MOSFET that is fully on acts like a small resistor. Each of these is set up from its data sheet, and "
         "the bigger the part, the lower that resistance.",
         "Try: close the switch to double the current in the first one. Its drop doubles too."},
     [CIRCUIT_CAP_DCBIAS] = {
-        "Ceramic capacitors under DC", "ripple = I x t / C, with C falling as the DC voltage rises",
+        "Ceramic capacitors under DC", "$V_\\text{ripple} = \\frac{I t}{C}\\text{, with }C\\text{ falling as the DC voltage rises}$",
         "An X5R ceramic loses capacitance when a DC voltage is across it. This 10 uF part keeps only half of it "
         "at 2 V and less than a third at 5 V. C0G parts do not do this.",
         "Watch: the same current gives more ripple on the capacitors with more DC."},
     [CIRCUIT_NE555_ASTABLE] = {
-        "555 timer as an oscillator", "f = 1.44 / ((Ra + 2 Rb) x C) = 4.8 kHz",
+        "555 timer as an oscillator", "$f = \\frac{1.44}{(R_A + 2R_B)\\,C} = 4.8\\,\\text{kHz}$",
         "The capacitor charges through Ra and Rb until it reaches 2/3 of the supply. The 555 then discharges it "
         "through Rb down to 1/3, and starts again.",
         "Try: double-click the block to see the parts inside."},
     [CIRCUIT_PIERCE] = {
-        "Pierce crystal oscillator", "f is just above fs = 1 / (2 pi sqrt(Ls Cs)) = 100 kHz",
+        "Pierce crystal oscillator", "$f\\text{ is just above }f_s = \\frac{1}{2\\pi\\sqrt{L_s C_s}} = 100\\,\\text{kHz}$",
         "The inverting amplifier needs another 180 degrees to keep itself going. The crystal and two capacitors "
         "only provide that in a very narrow band, so the frequency can hardly move.",
         "Watch: it settles at 100.5 kHz. The two capacitors pull it slightly off fs."},
     [CIRCUIT_IV_PROBE_COMP] = {
-        "Scope probe compensation", "Rprobe x Cprobe = Rscope x Cscope",
+        "Scope probe compensation", "$R_\\text{probe}\\,C_\\text{probe} = R_\\text{scope}\\,C_\\text{scope}$",
         "A 10x probe is a divider, and it only divides fast and slow signals alike when both halves have the same "
         "RC. The trimmer sets that. Set wrong, it bends the edges of a perfect square wave.",
         "Watch: the same signal through three trimmer settings."},
     [CIRCUIT_IV_PROBE_LOADING] = {
-        "What a scope probe does to a circuit", "rise time constant = R x (Cnode + Cprobe)",
+        "What a scope probe does to a circuit", "$\\tau_\\text{rise} = R\\,(C_\\text{node} + C_\\text{probe})$",
         "A probe adds its own capacitance to the node. A 1x probe has about 100 pF, far more than the node "
         "itself, so the edge you measure is the probe's. A 10x probe adds only about 12 pF.",
         "Watch: the same edge without a probe, with a 1x and with a 10x."},
     [CIRCUIT_IV_GROUND_LEAD] = {
-        "Ringing from a long ground lead", "f = 1 / (2 pi sqrt(Llead x Cprobe))",
+        "Ringing from a long ground lead", "$f = \\frac{1}{2\\pi\\sqrt{L_\\text{lead}\\,C_\\text{probe}}}$",
         "The signal's return current flows through the probe's ground lead, and that wire has inductance. "
         "Together with the probe's capacitance it rings on every fast edge. The board itself does nothing wrong.",
         "Watch: a 6 inch clip rings at 119 MHz. A half inch tip is too fast for the probe to show."},
     [CIRCUIT_IV_SCOPE_INPUT_Z] = {
-        "Scope input: 1 Mohm or 50 ohm", "V = 2 V x Rscope / (50 ohm + Rscope)",
+        "Scope input: 1 Mohm or 50 ohm", "$V = 2\\,\\text{V}\\,\\frac{R_\\text{scope}}{50\\,\\Omega + R_\\text{scope}}$",
         "A generator set to 1 V is really a 2 V source behind 50 ohm. Into a 50 ohm input you read 1 V. Into 1 "
         "Mohm nothing divides it, so you read 2 V.",
         "If a generator seems to give twice its setting, check this first."},
     [CIRCUIT_IV_AC_COUPLING] = {
-        "Small ripple on a large voltage", "fc = 1 / (2 pi R C) = 1.6 Hz",
+        "Small ripple on a large voltage", "$f_c = \\frac{1}{2\\pi RC} = 1.6\\,\\text{Hz}$",
         "At a scale that shows 12 V, a ripple of 0.2 V is invisible. AC coupling puts a capacitor in series with "
         "the scope input. It blocks the 12 V, so you can zoom in on the rest.",
         "Watch: the same node on both channels. The AC-coupled one has lost the DC level."},
     [CIRCUIT_IV_SHUNT_SENSE] = {
-        "Current sensing: high or low side", "Vshunt = I x Rshunt = 100 mV",
+        "Current sensing: high or low side", "$V_\\text{shunt} = I\\,R_\\text{shunt} = 100\\,\\text{mV}$",
         "In the ground wire the shunt is easy to read, but it lifts the load off ground and misses a short to "
         "ground. In the supply wire it avoids both, but the 100 mV then rides on 12 V and needs a difference "
         "amplifier.",
         "Try: change the load and check that both outputs follow the current."},
     [CIRCUIT_IV_KELVIN] = {
-        "4-wire (Kelvin) sensing", "2 wires: V = I x (R + 2 Rlead). 4 wires: V = I x R",
+        "4-wire (Kelvin) sensing", "$\\text{2 wires: }V = I\\,(R + 2R_\\text{lead})\\text{. 4 wires: }V = IR$",
         "The leads have more resistance than the part. A second pair of wires, connected right at the part, "
         "carries almost no current. Nothing is lost in them, so they read the part alone.",
         "Watch: two wires read 110 mohm, four wires read the true 10 mohm."},
     [CIRCUIT_IV_BUCK_NODES] = {
-        "Buck converter from real parts", "Vout = D x Vin, slope of the coil current = V / L",
+        "Buck converter from real parts", "$V_\\text{out} = D\\,V_\\text{in}\\text{, and the coil current slopes at }\\frac{V}{L}$",
         "The NPN pulls the PMOS gate low and the PMOS connects the coil to 12 V. When it turns off, the coil's "
         "current continues through the Schottky diode. The coil and capacitor average the two states.",
         "Watch: the switch node jumps between 12 V and -0.5 V."},
     [CIRCUIT_IV_LDO_VS_BUCK] = {
-        "Linear regulator or switcher", "linear: efficiency = Vout / Vin = 41%",
+        "Linear regulator or switcher", "$\\eta_\\text{linear} = \\frac{V_\\text{out}}{V_\\text{in}} = 41\\%$",
         "The linear regulator passes the full load current and burns the extra voltage as heat. The switcher "
         "stores energy in a coil instead, so it draws less than half the input current.",
         "Watch: the two input meters. The linear one is simpler and has no switching ripple."},
     [CIRCUIT_IV_BOOTSTRAP] = {
-        "Bootstrap for a high-side MOSFET", "Vboot = Vsw + 11.5 V",
+        "Bootstrap for a high-side MOSFET", "$V_\\text{boot} = V_\\text{sw} + 11.5\\,\\text{V}$",
         "An N-channel MOSFET at the top needs a gate voltage above the supply. A capacitor charges while the "
         "switch node is low and rides up with it when it goes high.",
         "Watch: in the second copy the switch stays on. Nothing recharges the capacitor, so the MOSFET turns off "
         "by itself."},
     [CIRCUIT_IV_TERMINATION] = {
-        "Three ways to end a line", "no reflection when the end matches Z0 = 50 ohm",
+        "Three ways to end a line", "$\\text{no reflection when the end matches }Z_0 = 50\\,\\Omega$",
         "Without termination the edge bounces between the ends. A resistor at the source absorbs what comes back "
         "and uses no DC power. A resistor at the load stops the reflection, but takes current all the time and "
         "lowers the level.",
         "Watch: compare the three receivers. The source resistor suits one receiver at the far end."},
     [CIRCUIT_IV_PULLUP_SIZING] = {
-        "Choosing a pull-up resistor", "rise time = 2.2 R C, current when low = V / R",
+        "Choosing a pull-up resistor", "$t_\\text{rise} = 2.2\\,RC\\text{, current when low} = \\frac{V}{R}$",
         "The resistor alone has to charge the bus capacitance. A small one makes fast edges, but the pin must "
         "sink more current to pull the bus low. Every value is a compromise.",
         "Watch: 1k, 4.7k and 10k on the same 400 pF bus."},
     [CIRCUIT_IV_GROUND_BOUNCE] = {
-        "Ground bounce", "V = L x dI/dt",
+        "Ground bounce", "$V = L\\,\\frac{dI}{dt}$",
         "All pins of a chip share one short ground wire. When one output switches fast, its current pulse makes a "
         "voltage across that wire's inductance. The chip's whole ground moves, and a pin that is low appears to "
         "pulse.",
         "Try: halve the inductance, as if there were more ground pins."},
     [CIRCUIT_IV_CROSSTALK] = {
-        "Crosstalk between two lines", "dV = 3.3 V x Cm / (Cm + Cvictim) = 0.94 V",
+        "Crosstalk between two lines", "$\\Delta V = 3.3\\,\\text{V}\\,\\frac{C_m}{C_m + C_\\text{victim}} = 0.94\\,\\text{V}$",
         "A fast edge pushes a small charge into the line next to it. If only a large resistor holds that line, "
         "the charge stays for a while and looks like a signal. A strong driver removes it at once.",
         "Watch: the same coupling, once on a weakly held line and once on a driven one."},
     [CIRCUIT_IV_ESD_CLAMP] = {
-        "Input protection diodes", "I = (6 V - Vpin) / Rseries",
+        "Input protection diodes", "$I = \\frac{6\\,\\text{V} - V_\\text{pin}}{R_\\text{series}}$",
         "Every chip input has diodes to both supplies. If the input goes above the supply, the upper diode "
         "conducts and holds the pin about half a volt above it. Only the series resistor limits the current.",
         "Try: change the series resistor and watch the diode current."},
     [CIRCUIT_IV_CAP_ENERGY] = {
-        "The two-capacitor problem", "E = C V^2 / 2: 5 mJ before, 2.5 mJ after",
+        "The two-capacitor problem", "$E = \\frac{CV^2}{2}\\text{: 5 mJ before, 2.5 mJ after}$",
         "The charge spreads over both capacitors, so the voltage halves. Half of the energy is gone, whatever the "
         "resistance is: a small resistor only makes the current larger and the transfer shorter.",
         "Watch: 1 ohm and 100 ohm end at the same 5 V."},
     [CIRCUIT_IV_MILLER] = {
-        "The Miller effect", "Cin = C x (1 + gain) = 130 pF",
+        "The Miller effect", "$C_\\text{in} = C\\,(1 + A) = 130\\,\\text{pF}\\text{, for a gain of }A$",
         "The capacitor sits between the input and an output that moves 12 times as far the other way. The source "
         "has to supply charge for both ends, so 10 pF feels like 130 pF and the stage gets slow.",
         "Watch: at 1 MHz the stage with the capacitor has lost most of its signal."},
     [CIRCUIT_IV_SWITCH_CHOICE] = {
-        "BJT or MOSFET as a switch", "BJT: Vce(sat). MOSFET: I x Rds(on)",
+        "BJT or MOSFET as a switch", "$\\text{BJT: }V_{CE(\\text{sat})}\\text{. MOSFET: }I\\,R_{DS(\\text{on})}$",
         "The BJT drops less voltage here but needs base current all the time. The MOSFET's gate takes current "
         "only while it switches, but at 5 V this one is not fully on.",
         "Try: raise the gate voltage to 10 V. The MOSFET's drop falls."},
     [CIRCUIT_IV_INRUSH] = {
-        "Inrush when plugging in", "Ipeak = V / R = 200 A",
+        "Inrush when plugging in", "$I_\\text{peak} = \\frac{V}{R} = 200\\,\\text{A}$",
         "An empty capacitor acts like a short circuit. Only the resistance of the connector and the supply limits "
         "the current, so the first moment can damage contacts and pull the supply down.",
         "Watch: 4.7 ohm in series keeps the peak at 2.5 A, and charging takes 20 ms."},
@@ -7093,12 +7094,12 @@ static const TemplateNote template_notes[CIRCUIT_TYPE_COUNT] = {
         "sends it back inverted, and an open end sends it back unchanged, which doubles the voltage there.",
         "Watch: the far end stays at exactly 0 V until the 5 ns are over."},
     [CIRCUIT_SEVENSEG_TEST] = {
-        "7-segment display", "I = (5 V - Vf) / 150 ohm = 19 mA per segment",
+        "7-segment display", "$I = \\frac{5\\,\\text{V} - V_f}{150\\,\\Omega} = 19\\,\\text{mA}\\text{ per segment}$",
         "Each segment is a separate LED with its own resistor, and all of them share one cathode. A digit is a "
         "choice of which ones to light.",
         "Try: open a switch. That segment goes out and the others stay lit."},
     [CIRCUIT_WIRELESS_LINK] = {
-        "Wireless link", "Vload = Vtx x 50 / (50 + 50) = Vtx / 2",
+        "Wireless link", "$V_\\text{load} = V_{TX}\\,\\frac{50}{50 + 50} = \\frac{V_{TX}}{2}$",
         "The transmitter puts its voltage on a numbered channel and a receiver on the same channel plays it back. "
         "Both have 50 ohm inside, so a 50 ohm load gets half. Distance and losses are not modeled.",
         "Try: change one channel number. The link goes quiet."},
@@ -7118,62 +7119,62 @@ static const TemplateNote template_notes[CIRCUIT_TYPE_COUNT] = {
         "A to F. A BCD display only knows 0 to 9 and stays dark. The decoder draws other shapes. The point lights when the count starts over.",
         "Try: select the decoder and set Codes to Hex. Its digit then shows A to F as well."},
     [CIRCUIT_BMI_ELOAD_CC] = {
-        "Electronic load: constant current", "I = Vref / Rsense = 1 A",
+        "Electronic load: constant current", "$I = \\frac{V_\\text{ref}}{R_\\text{sense}} = 1\\,\\text{A}$",
         "The op-amp turns the MOSFET on until the voltage across the sense resistor equals the reference. The "
         "battery's voltage does not matter, so the current stays the same while it empties.",
         "Try: change the reference. The current follows it."},
     [CIRCUIT_BMI_ELOAD_CR] = {
-        "Electronic load: constant resistance", "R = Rsense / 0.1 = 10 ohm",
+        "Electronic load: constant resistance", "$R = \\frac{R_\\text{sense}}{0.1} = 10\\,\\Omega$",
         "The reference is now a tenth of the battery voltage. When the battery sags the current drops in "
         "proportion, just as with a plain resistor.",
         "Try: change the battery voltage. Voltage divided by current stays 10 ohm."},
     [CIRCUIT_BMI_ELOAD_CV] = {
-        "Electronic load: constant voltage", "I = (Vsource - Vset) / Rsource = 1 A",
+        "Electronic load: constant voltage", "$I = \\frac{V_\\text{source} - V_\\text{set}}{R_\\text{source}} = 1\\,\\text{A}$",
         "The op-amp draws whatever current it takes to pull the terminal down to the set voltage. If the terminal "
         "is too high, it draws more. This mode is used to test chargers.",
         "Try: change the set voltage. The current adjusts by itself."},
     [CIRCUIT_BMI_THERMAL_CUTOUT] = {
-        "Battery over-temperature cutout", "trips when Rntc < 6.7k, at about 34 C",
+        "Battery over-temperature cutout", "$\\text{trips when }R_{NTC} < 6.7\\,\\text{k}\\Omega\\text{, at about 34 }\\degree\\text{C}$",
         "The sensor's resistance falls as it warms, and with it the voltage at the divider. Below 2.4 V the "
         "comparator switches, and that signal stops the charger.",
         "Try: drag the Tmp slider past 35 C."},
     [CIRCUIT_BMI_SUPERCAP] = {
-        "A capacitor in place of a battery", "Vfinal = 5 V x 10 / (2 + 10) = 4.2 V",
+        "A capacitor in place of a battery", "$V_\\text{final} = 5\\,\\text{V}\\,\\frac{10}{2 + 10} = 4.2\\,\\text{V}$",
         "To test a charger you need a battery that fills in a second. A large capacitor does that. The resistor "
         "across it stands for the battery's leakage, so it settles a little below the supply.",
         "Watch: it fills quickly and drains more slowly."},
     [CIRCUIT_BMI_CHARGER_CC] = {
-        "Charger, first stage: constant current", "I = Vref / Rsense = 1.1 A",
+        "Charger, first stage: constant current", "$I = \\frac{V_\\text{ref}}{R_\\text{sense}} = 1.1\\,\\text{A}$",
         "An empty lithium cell is charged with a steady current while its voltage climbs. The sense resistor sits "
         "in the ground wire, so a single op-amp can read it and control the MOSFET.",
         "Try: change the reference to set another charge current."},
     [CIRCUIT_BMI_CHARGER_CV] = {
-        "Charger, second stage: constant voltage", "Vout = 1.25 V x (1 + R2 / R1) = 4.2 V at the load",
+        "Charger, second stage: constant voltage", "$V_\\text{out} = 1.25\\,\\text{V}\\left(1 + \\frac{R_2}{R_1}\\right) = 4.2\\,\\text{V}\\text{ at the load}$",
         "When the cell is nearly full, its voltage is held at 4.2 V and the current fades by itself. Two "
         "regulators in a row share the heat.",
         "Try: change R2 a little. A lithium cell needs this voltage to be exact."},
     [CIRCUIT_BMI_INSTRUMENT] = {
-        "Battery monitor", "load on while 2.8 V < Vcell < 3.2 V",
+        "Battery monitor", "$\\text{load on while }2.8\\,\\text{V} < V_\\text{cell} < 3.2\\,\\text{V}$",
         "Three resistors set the two limits, and a comparator checks each one. The MOSFET connects the load only "
         "if both agree and the controller has enabled it.",
         "Try: set the cell to 2.7 V or 3.3 V. The load switches off."},
     [CIRCUIT_BMI_CC_OUTPUT] = {
-        "LM317 as a current source", "I = 1.25 V / R = 617 uA",
+        "LM317 as a current source", "$I = \\frac{1.25\\,\\text{V}}{R} = 617\\,\\mu\\text{A}$",
         "The LM317 keeps 1.25 V between its OUT and ADJ pins. With only one resistor there, the current through "
         "it is fixed, and the same current goes on to the load.",
         "Try: change the load from 1k to 5k. The voltage grows five times, the current stays."},
     [CIRCUIT_BMI_OCP] = {
-        "Over-current protection", "trips at I = 0.65 V / (0.65 x 1 ohm) = 1 A",
+        "Over-current protection", "$I_\\text{trip} = \\frac{0.65\\,\\text{V}}{0.65 \\times 1\\,\\Omega} = 1\\,\\text{A}$",
         "The load current makes a voltage across 1 ohm. When enough of it reaches the transistor's base, the "
         "transistor pulls in a relay that turns the MOSFET off. The current stops, and it tries again.",
         "Try: lower the load to 2 ohm."},
     [CIRCUIT_BATT_PACKS] = {
-        "Battery packs: 1 to 4 cells in series", "V = S x Vcell",
+        "Battery packs: 1 to 4 cells in series", "$V = S\\,V_\\text{cell}$",
         "Cells in series add their voltages and also their internal resistances. The capacity stays that of one "
         "cell. Cells in parallel do the opposite.",
         "Try: select a pack and change its chemistry."},
     [CIRCUIT_BATT_CRATE] = {
-        "What a battery's C rating means", "Imax = C rating x capacity",
+        "What a battery's C rating means", "$I_\\text{max} = \\text{C rating} \\times \\text{capacity}$",
         "Both packs hold the same charge. The one with the higher C rating has less resistance inside, so its "
         "voltage drops less under a heavy load.",
         "Watch: the gap between the two voltages."},
@@ -7183,61 +7184,61 @@ static const TemplateNote template_notes[CIRCUIT_TYPE_COUNT] = {
         "current fades. Float lowers it, so the battery can stay connected without harm.",
         "Watch: a real charger moves one battery through these three. Here each has its own."},
     [CIRCUIT_EE_STRAIN_BRIDGE] = {
-        "Strain gauge bridge", "Vdiff = 5 V x dR / (4 R) = 12.4 mV",
+        "Strain gauge bridge", "$V_\\text{diff} = 5\\,\\text{V}\\,\\frac{\\Delta R}{4R} = 12.4\\,\\text{mV}$",
         "Stretching the gauge changes its resistance by only 1%. The bridge subtracts the large steady part and "
         "leaves the change, which the amplifier makes 100 times larger.",
         "Try: set R3 back to 350 ohm, no strain. The output goes to zero."},
     [CIRCUIT_EE_EMITTER_FOLLOWER] = {
-        "Emitter follower", "gain = RL / (RL + re) = 0.98",
+        "Emitter follower", "$A_v = \\frac{R_L}{R_L + r_e} = 0.98$",
         "The emitter follows the base, about 0.7 V lower. The base only needs a small current, so the source is "
         "hardly loaded while the transistor drives the load.",
         "Try: use a smaller load resistor. The gain drops a little further below 1."},
     [CIRCUIT_EE_MOS_CASCODE] = {
-        "Cascode current mirror", "error = lambda x difference in Vds",
+        "Cascode current mirror", "$\\text{error} = \\lambda \\times \\text{difference in }V_{DS}$",
         "A mirror copies exactly only when both transistors have the same drain voltage. On the right, an extra "
         "pair of transistors holds the two drains closer together, and the copy gets four times better.",
         "Watch: the two output currents against the 200 uA reference."},
     [CIRCUIT_EE_TC_CJC] = {
-        "Thermocouple and its cold junction", "V = 40 uV x (Thot - Tcold)",
+        "Thermocouple and its cold junction", "$V = 40\\,\\mu\\text{V}\\,(T_\\text{hot} - T_\\text{cold})$",
         "A thermocouple measures only the difference between its two ends. The cold end sits at 25 C here, so the "
         "plain reading is 25 C too low. The second amplifier adds that part back.",
         "Watch: 275 C without the correction and 300 C with it."},
     [CIRCUIT_EE_DAC_R2R] = {
-        "R-2R ladder DAC", "Vout = 5 V x code / 16 = 3.125 V",
+        "R-2R ladder DAC", "$V_\\text{out} = 5\\,\\text{V}\\,\\frac{\\text{code}}{16} = 3.125\\,\\text{V}$",
         "Seen from any node, the ladder has the same resistance. Each bit therefore adds exactly half as much as "
         "the one above it, using only two resistor values.",
         "Try: set b0 to 5 V. The output rises by a sixteenth of 5 V."},
     [CIRCUIT_EE_DAC_STRING] = {
-        "String DAC and its errors", "ideal step = 2.5 V / 4 = 0.625 V",
+        "String DAC and its errors", "$\\text{ideal step} = \\frac{2.5\\,\\text{V}}{4} = 0.625\\,\\text{V}$",
         "A row of equal resistors divides the reference into equal steps. One of them is 50% too large here. That "
         "makes its own step too big (DNL) and shifts the levels around it (INL).",
         "Try: set R3 to 1k. Both errors disappear."},
     [CIRCUIT_BATT_CHEMISTRIES] = {
-        "Battery types compared", "V = Vcell(charge) - I x Rinternal",
+        "Battery types compared", "$V = V_\\text{cell}(\\text{charge}) - I\\,R_\\text{internal}$",
         "Each chemistry has its own voltage and its own way of running down. LiFePO4 stays level almost to the "
         "end, while an alkaline cell falls from the start.",
         "Try: select a cell and change its Chemistry."},
     [CIRCUIT_BATT_CHARGING] = {
-        "Charge voltage by battery type", "I = (Vcharge - Vbattery) / R",
+        "Charge voltage by battery type", "$I = \\frac{V_\\text{charge} - V_\\text{battery}}{R}$",
         "All three are charged from a fixed voltage through a resistor. Only that voltage differs. Too high "
         "damages the battery, and too low never fills it.",
         "Watch: the current fades as each battery's voltage nears the charger's."},
     [CIRCUIT_MCU_BLINK] = {
-        "Blink", "f = 1 / (time on + time off) = 100 Hz",
+        "Blink", "$f = \\frac{1}{t_\\text{on} + t_\\text{off}} = 100\\,\\text{Hz}$",
         "The sketch sets pin D13 high, waits, sets it low and waits again. The resistor limits the LED current.",
         "Try: copy your own sketch, select the block and press Paste."},
     [CIRCUIT_BMI_RAIL] = {
-        "Switching supply with a comparator", "Vout = 1.25 V x (1 + R2 / R1) = 3.36 V",
+        "Switching supply with a comparator", "$V_\\text{out} = 1.25\\,\\text{V}\\left(1 + \\frac{R_2}{R_1}\\right) = 3.36\\,\\text{V}$",
         "Nothing here sets a duty cycle. A comparator closes the switch whenever the output has dropped below its "
         "target, so the switch works exactly as much as the load needs.",
         "Try: change the load. The switching changes, the voltage does not."},
     [CIRCUIT_TESLA_COIL] = {
-        "Tesla coil", "f = 1 / (2 pi sqrt(L1 C1)) = 186 kHz, on both sides",
+        "Tesla coil", "$f = \\frac{1}{2\\pi\\sqrt{L_1 C_1}} = 186\\,\\text{kHz}\\text{, on both sides}$",
         "A transformer charges C1 until the spark gap fires. C1 and L1 then ring at the frequency of the "
         "secondary, so the energy moves across and builds up a very high voltage on the toroid.",
         "Watch: one burst after each spark, at 10 us per division."},
     [CIRCUIT_TESLA_COIL_BIG] = {
-        "Tesla coil with a larger toroid", "f = 1 / (2 pi sqrt(L C)) = 152 kHz",
+        "Tesla coil with a larger toroid", "$f = \\frac{1}{2\\pi\\sqrt{LC}} = 152\\,\\text{kHz}$",
         "The larger toroid has more capacitance, which lowers the secondary's frequency. A larger C1 brings the "
         "primary down to match, and also stores more energy for each spark.",
         "Try: select the toroid, change its size and see its capacitance move."},
@@ -7999,7 +8000,7 @@ static int place_pc_distance(Circuit *circuit, float x, float y) {
     connect_terminals(circuit, url, 1, ugl, 0);
     u->node_ids[0] = minus; u->node_ids[1] = plus; u->node_ids[2] = uout;
     add_label(circuit, x + 740, y - 60, "TRIP");
-    add_label(circuit, x + 330, y - 20, "|I| x Z_set");
+    add_label(circuit, x + 330, y - 20, "$|I| \\cdot Z_\\text{set}$");
     add_label(circuit, x + 90, line_y + 230, "|V| (VT)");
     // wiring
     connect_terminals(circuit, v, 0, ls, 0);
@@ -15713,8 +15714,21 @@ static void probe_component_terminal(Circuit *circuit, Component *c, int term) {
 #define NOTE_TEXT_COLOR  0xD0D7E2FFu
 
 /* One paragraph of a note from *y down, a text for each of its rows: a text holds 127 characters
-   and a paragraph is longer than that. Returns how many it placed. */
+   and a paragraph is longer than that. Math lines are placed whole in one text part with their
+   true typeset height. Returns how many it placed. */
 static int place_note_rows(Circuit *circuit, float x, float *y, const char *s, int cols, uint32_t color) {
+    if (!s || !s[0]) return 0;
+    if (mathtext_has_math(s)) {
+        Component *t = add_comp(circuit, COMP_TEXT, x, *y, 0);
+        if (!t) return 0;
+        snprintf(t->props.text.text, sizeof t->props.text.text, "%s", s);
+        t->props.text.font_size = 1;
+        t->props.text.color = color;
+        float mw = 0.0f, mh = 0.0f;
+        mathtext_measure(s, 1, &mw, &mh);
+        *y += fmaxf(mh + 4.0f, (float)CANVAS_TEXT_ROW);
+        return 1;
+    }
     int st[CANVAS_TEXT_MAX_LINES], ln[CANVAS_TEXT_MAX_LINES], placed = 0;
     int rows = label_wrap(s, cols, st, ln, CANVAS_TEXT_MAX_LINES);
     for (int r = 0; r < rows; r++) {
@@ -15729,10 +15743,29 @@ static int place_note_rows(Circuit *circuit, float x, float *y, const char *s, i
     return placed;
 }
 
-static int note_rows(const TemplateNote *n, int cols) {
+static void note_para_size(const char *s, int cols, float *w, float *h) {
+    if (!s || !s[0]) return;
+    if (mathtext_has_math(s)) {
+        float mw = 0.0f, mh = 0.0f;
+        mathtext_measure(s, 1, &mw, &mh);
+        if (mw > *w) *w = mw;
+        *h += fmaxf(mh + 4.0f, (float)CANVAS_TEXT_ROW);
+        return;
+    }
     int st[CANVAS_TEXT_MAX_LINES], ln[CANVAS_TEXT_MAX_LINES];
-    return label_wrap(n->title, cols, st, ln, CANVAS_TEXT_MAX_LINES) + label_wrap(n->law, cols, st, ln, CANVAS_TEXT_MAX_LINES)
-         + label_wrap(n->why, cols, st, ln, CANVAS_TEXT_MAX_LINES) + label_wrap(n->last, cols, st, ln, CANVAS_TEXT_MAX_LINES);
+    int rows = label_wrap(s, cols, st, ln, CANVAS_TEXT_MAX_LINES);
+    *h += (float)(rows * CANVAS_TEXT_ROW);
+}
+
+static void note_size(const TemplateNote *n, int cols, float *out_w, float *out_h) {
+    float w = (float)(cols * CANVAS_TEXT_STEP);
+    float h = 3.0f * NOTE_GAP;
+    note_para_size(n->title, cols, &w, &h);
+    note_para_size(n->law, cols, &w, &h);
+    note_para_size(n->why, cols, &w, &h);
+    note_para_size(n->last, cols, &w, &h);
+    *out_w = w;
+    *out_h = h;
 }
 
 /* --- Setting out a drawing that is too large for the canvas ---
@@ -15846,7 +15879,7 @@ typedef struct { float x, y, zoom; int cols; } NotePlace;
    makes no difference. */
 static NotePlace note_place(const Placed *p, const TemplateNote *note) {
     static DrawnThing thing[DRAWN_MOST];
-    static const int widths[] = { 0, 46, 54, 64, 74, 34, 40 };
+    static const int widths[] = { 0, 46, 54, 64, CANVAS_TEXT_WRAP, 34, 40 };
     const float w0 = CANVAS_WIDTH, h0 = CANVAS_HEIGHT, gap = 44, clear = 30;
     NotePlace best = { 0 };
     int n = drawn_things(p, thing);
@@ -15861,7 +15894,8 @@ static NotePlace note_place(const Placed *p, const TemplateNote *note) {
             int cols = widths[k];
             if (!cols) cols = (int)fminf(64, fmaxf(46, (box[2] - box[0]) / CANVAS_TEXT_STEP));
             if (way == UNDER && cols < 46) continue;
-            float w = (float)(cols * CANVAS_TEXT_STEP), h = (float)(note_rows(note, cols) * CANVAS_TEXT_ROW) + 3 * NOTE_GAP;
+            float w = 0.0f, h = 0.0f;
+            note_size(note, cols, &w, &h);
             float to_x = way == CORNER ? box[2] : box[0], to_y = way == CORNER ? box[3] : box[1];
             for (float dy = box[1]; dy <= to_y; dy += 20)
                 for (float dx = box[0]; dx <= to_x; dx += 20) {

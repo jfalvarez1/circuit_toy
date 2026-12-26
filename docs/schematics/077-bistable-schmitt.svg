@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-629 -201 527 451" width="1054" height="902">
-<rect x="-629" y="-201" width="527" height="451" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-629 -201 527 473" width="1054" height="946">
+<rect x="-629" y="-201" width="527" height="473" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -120.000 L-340.000 -120.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-260.000 -100.000 L-220.000 -100.000" stroke="#00d9ff" opacity="1"/>
@@ -81,13 +81,36 @@
 <path d="M-185.000 12.000 L-175.000 12.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-180.000" cy="-20.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-605" y="91.23" fill="#ffffff" font-size="15.18" textLength="234.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Bistable (Schmitt trigger)</text>
-<text x="-605" y="114.23" fill="#ffd166" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">thresholds = +/- 15 V x R1 / (R1 + R2) = +/- 7.5 V</text>
-<text x="-605" y="137.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Positive feedback makes the op-amp hold</text>
-<text x="-605" y="152.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">its state. The input has to pass the far</text>
-<text x="-605" y="167.23" fill="#d0d7e2" font-size="15.18" textLength="333.0" lengthAdjust="spacingAndGlyphs" font-weight="500">threshold before the output flips, so</text>
-<text x="-605" y="182.23" fill="#d0d7e2" font-size="15.18" textLength="342.0" lengthAdjust="spacingAndGlyphs" font-weight="500">noise near one threshold does nothing.</text>
-<text x="-605" y="205.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: switch the scope to X-Y. Output</text>
-<text x="-605" y="220.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">against input draws the hysteresis loop.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-604.30" y="125.63" font-size="17.50" font-style="italic">V</text>
+<text x="-595.38" y="129.83" font-size="11.90">t</text>
+<text x="-591.33" y="129.83" font-size="11.90">h</text>
+<text x="-579.53" y="125.63" font-size="17.50">=</text>
+<text x="-561.86" y="125.63" font-size="17.50">&#x00B1;</text>
+<text x="-548.73" y="125.63" font-size="17.50">1</text>
+<text x="-539.11" y="125.63" font-size="17.50">5</text>
+<text x="-526.51" y="125.63" font-size="17.50">V</text>
+<text x="-494.28" y="114.08" font-size="14.00" font-style="italic">R</text>
+<text x="-486.02" y="117.44" font-size="9.52">1</text>
+<text x="-509.36" y="133.05" font-size="14.00" font-style="italic">R</text>
+<text x="-501.10" y="136.41" font-size="9.52">1</text>
+<text x="-492.50" y="133.05" font-size="14.00">+</text>
+<text x="-479.20" y="133.05" font-size="14.00" font-style="italic">R</text>
+<text x="-470.94" y="136.41" font-size="9.52">2</text>
+<rect x="-511.63" y="120.07" width="48.76" height="0.98"/>
+<text x="-456.92" y="125.63" font-size="17.50">=</text>
+<text x="-439.25" y="125.63" font-size="17.50">&#x00B1;</text>
+<text x="-426.12" y="125.63" font-size="17.50">7</text>
+<text x="-416.50" y="125.63" font-size="17.50">.</text>
+<text x="-412.82" y="125.63" font-size="17.50">5</text>
+<text x="-400.22" y="125.63" font-size="17.50">V</text>
+</g>
+<text x="-605" y="159.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Positive feedback makes the op-amp hold</text>
+<text x="-605" y="174.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">its state. The input has to pass the far</text>
+<text x="-605" y="189.23" fill="#d0d7e2" font-size="15.18" textLength="333.0" lengthAdjust="spacingAndGlyphs" font-weight="500">threshold before the output flips, so</text>
+<text x="-605" y="204.23" fill="#d0d7e2" font-size="15.18" textLength="342.0" lengthAdjust="spacingAndGlyphs" font-weight="500">noise near one threshold does nothing.</text>
+<text x="-605" y="227.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: switch the scope to X-Y. Output</text>
+<text x="-605" y="242.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">against input draws the hysteresis loop.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

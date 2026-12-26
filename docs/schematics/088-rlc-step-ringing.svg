@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-638 -201 450 416" width="900" height="832">
-<rect x="-638" y="-201" width="450" height="416" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-638 -201 450 436" width="900" height="872">
+<rect x="-638" y="-201" width="450" height="436" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-480.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -103,12 +103,30 @@
 <path d="M-285.000 -8.000 L-275.000 -8.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-280.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-614" y="71.23" fill="#ffffff" font-size="15.18" textLength="153.0" lengthAdjust="spacingAndGlyphs" font-weight="500">RLC step response</text>
-<text x="-614" y="94.23" fill="#ffd166" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">f = 1 / (2 pi sqrt(L C)) = 5 kHz</text>
-<text x="-614" y="117.23" fill="#d0d7e2" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The energy keeps moving between the</text>
-<text x="-614" y="132.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">inductor and the capacitor, so the voltage</text>
-<text x="-614" y="147.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">overshoots and rings. Only the small</text>
-<text x="-614" y="162.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">resistor removes some of it each cycle.</text>
-<text x="-614" y="185.23" fill="#d0d7e2" font-size="15.18" textLength="387.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: raise R to 632 ohm. The ringing stops.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-611.03" y="102.41" font-size="17.50" font-style="italic">f</text>
+<text x="-601.40" y="102.41" font-size="17.50">=</text>
+<text x="-562.55" y="94.22" font-size="14.00">1</text>
+<text x="-580.05" y="112.99" font-size="14.00">2</text>
+<text x="-572.35" y="112.99" font-size="14.00" font-style="italic">&#x03C0;</text>
+<text x="-554.01" y="112.99" font-size="14.00" font-style="italic">L</text>
+<text x="-546.73" y="112.99" font-size="14.00" font-style="italic">C</text>
+<path d="M-562.97 108.98 L-561.40 107.86" fill="none" stroke="#ffd166" stroke-width="0.74" stroke-linecap="round"/>
+<path d="M-561.40 107.86 L-559.36 113.83" fill="none" stroke="#ffd166" stroke-width="1.14" stroke-linecap="round"/>
+<path d="M-559.36 113.83 L-555.13 100.84" fill="none" stroke="#ffd166" stroke-width="0.78" stroke-linecap="round"/>
+<rect x="-555.33" y="100.45" width="17.42" height="0.78"/>
+<rect x="-582.33" y="96.85" width="47.25" height="0.98"/>
+<text x="-529.12" y="102.41" font-size="17.50">=</text>
+<text x="-511.45" y="102.41" font-size="17.50">5</text>
+<text x="-498.85" y="102.41" font-size="17.50">k</text>
+<text x="-489.75" y="102.41" font-size="17.50">H</text>
+<text x="-477.67" y="102.41" font-size="17.50">z</text>
+</g>
+<text x="-614" y="137.23" fill="#d0d7e2" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The energy keeps moving between the</text>
+<text x="-614" y="152.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">inductor and the capacitor, so the voltage</text>
+<text x="-614" y="167.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">overshoots and rings. Only the small</text>
+<text x="-614" y="182.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">resistor removes some of it each cycle.</text>
+<text x="-614" y="205.23" fill="#d0d7e2" font-size="15.18" textLength="387.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: raise R to 632 ohm. The ringing stops.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

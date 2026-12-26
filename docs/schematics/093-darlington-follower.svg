@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-611 -268 482 538" width="964" height="1076">
-<rect x="-611" y="-268" width="482" height="538" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-611 -268 482 546" width="964" height="1092">
+<rect x="-611" y="-268" width="482" height="546" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -160.000 L-500.000 -140.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -240.000 L-280.000 -240.000" stroke="#00d9ff" opacity="1"/>
@@ -110,13 +110,28 @@
 <path d="M-205.000 52.000 L-195.000 52.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-200.000" cy="20.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-587" y="111.23" fill="#ffffff" font-size="15.18" textLength="171.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Darlington follower</text>
-<text x="-587" y="134.23" fill="#ffd166" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Rin = beta1 x beta2 x Re = 1 Mohm</text>
-<text x="-587" y="157.23" fill="#d0d7e2" font-size="15.18" textLength="387.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The first transistor drives the base of the</text>
-<text x="-587" y="172.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">second, so their current gains multiply.</text>
-<text x="-587" y="187.23" fill="#d0d7e2" font-size="15.18" textLength="387.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The input takes so little current that even</text>
-<text x="-587" y="202.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">a 100k source is hardly loaded.</text>
-<text x="-587" y="225.23" fill="#d0d7e2" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the output follows the</text>
-<text x="-587" y="240.23" fill="#d0d7e2" font-size="15.18" textLength="243.0" lengthAdjust="spacingAndGlyphs" font-weight="500">input, two Vbe drops lower.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-586.30" y="137.30" font-size="17.50" font-style="italic">R</text>
+<text x="-575.97" y="141.50" font-size="11.90">i</text>
+<text x="-572.64" y="141.50" font-size="11.90">n</text>
+<text x="-560.73" y="137.30" font-size="17.50">=</text>
+<text x="-543.05" y="137.30" font-size="17.50" font-style="italic">&#x03B2;</text>
+<text x="-533.78" y="142.55" font-size="11.90">1</text>
+<text x="-526.53" y="137.30" font-size="17.50" font-style="italic">&#x03B2;</text>
+<text x="-517.26" y="142.55" font-size="11.90">2</text>
+<text x="-510.01" y="137.30" font-size="17.50" font-style="italic">R</text>
+<text x="-499.69" y="141.50" font-size="11.90" font-style="italic">E</text>
+<text x="-487.30" y="137.30" font-size="17.50">=</text>
+<text x="-469.62" y="137.30" font-size="17.50">1</text>
+<text x="-457.02" y="137.30" font-size="17.50">M</text>
+<text x="-442.67" y="137.30" font-size="17.50">&#x03A9;</text>
+</g>
+<text x="-587" y="165.23" fill="#d0d7e2" font-size="15.18" textLength="387.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The first transistor drives the base of the</text>
+<text x="-587" y="180.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">second, so their current gains multiply.</text>
+<text x="-587" y="195.23" fill="#d0d7e2" font-size="15.18" textLength="387.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The input takes so little current that even</text>
+<text x="-587" y="210.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">a 100k source is hardly loaded.</text>
+<text x="-587" y="233.23" fill="#d0d7e2" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the output follows the</text>
+<text x="-587" y="248.23" fill="#d0d7e2" font-size="15.18" textLength="243.0" lengthAdjust="spacingAndGlyphs" font-weight="500">input, two Vbe drops lower.</text>
 <circle cx="-500.000" cy="-80.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -80.000 L-525.000 -115.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-115.000" r="4.000" stroke="#ffffff" opacity="1"/>

@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-638 -201 629 681" width="1258" height="1362">
-<rect x="-638" y="-201" width="629" height="681" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-638 -201 629 699" width="1258" height="1398">
+<rect x="-638" y="-201" width="629" height="699" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-480.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -308,11 +308,35 @@
 <circle cx="-280.000" cy="240.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-190" y="200.23" fill="#ffffff" font-size="15.18" textLength="72.0" lengthAdjust="spacingAndGlyphs" font-weight="500">2k: slow</text>
 <text x="-614" y="351.23" fill="#ffffff" font-size="15.18" textLength="198.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Three kinds of damping</text>
-<text x="-614" y="374.23" fill="#ffd166" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">critical R = 2 sqrt(L / C) = 632 ohm</text>
-<text x="-614" y="397.23" fill="#d0d7e2" font-size="15.18" textLength="486.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The same L and C respond in three ways. A small R lets</text>
-<text x="-614" y="412.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">them ring. A large R makes them slow. The critical</text>
-<text x="-614" y="427.23" fill="#d0d7e2" font-size="15.18" textLength="441.0" lengthAdjust="spacingAndGlyphs" font-weight="500">value is the fastest one that does not overshoot.</text>
-<text x="-614" y="450.23" fill="#d0d7e2" font-size="15.18" textLength="522.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: compare the three capacitor voltages in Stack view.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-613.30" y="385.35" font-size="17.50" font-style="italic">R</text>
+<text x="-602.97" y="389.55" font-size="11.90">c</text>
+<text x="-597.74" y="389.55" font-size="11.90">r</text>
+<text x="-592.86" y="389.55" font-size="11.90">i</text>
+<text x="-589.53" y="389.55" font-size="11.90">t</text>
+<text x="-585.48" y="389.55" font-size="11.90">i</text>
+<text x="-582.15" y="389.55" font-size="11.90">c</text>
+<text x="-576.91" y="389.55" font-size="11.90">a</text>
+<text x="-571.08" y="389.55" font-size="11.90">l</text>
+<text x="-562.62" y="385.35" font-size="17.50">=</text>
+<text x="-544.95" y="385.35" font-size="17.50">2</text>
+<text x="-518.74" y="377.16" font-size="12.95" font-style="italic">L</text>
+<text x="-518.87" y="392.19" font-size="12.95" font-style="italic">C</text>
+<rect x="-521.15" y="379.78" width="11.54" height="0.98"/>
+<path d="M-533.74 385.85 L-531.78 384.45" fill="none" stroke="#ffd166" stroke-width="0.93" stroke-linecap="round"/>
+<path d="M-531.78 384.45 L-529.24 392.32" fill="none" stroke="#ffd166" stroke-width="1.42" stroke-linecap="round"/>
+<path d="M-529.24 392.32 L-523.95 365.19" fill="none" stroke="#ffd166" stroke-width="0.98" stroke-linecap="round"/>
+<rect x="-524.19" y="364.70" width="17.56" height="0.98"/>
+<text x="-501.38" y="385.35" font-size="17.50">=</text>
+<text x="-483.70" y="385.35" font-size="17.50">6</text>
+<text x="-474.08" y="385.35" font-size="17.50">3</text>
+<text x="-464.45" y="385.35" font-size="17.50">2</text>
+<text x="-451.85" y="385.35" font-size="17.50">&#x03A9;</text>
+</g>
+<text x="-614" y="415.23" fill="#d0d7e2" font-size="15.18" textLength="486.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The same L and C respond in three ways. A small R lets</text>
+<text x="-614" y="430.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">them ring. A large R makes them slow. The critical</text>
+<text x="-614" y="445.23" fill="#d0d7e2" font-size="15.18" textLength="441.0" lengthAdjust="spacingAndGlyphs" font-weight="500">value is the fastest one that does not overshoot.</text>
+<text x="-614" y="468.23" fill="#d0d7e2" font-size="15.18" textLength="522.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: compare the three capacitor voltages in Stack view.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

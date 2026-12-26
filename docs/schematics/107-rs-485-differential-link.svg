@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-566 -261 795 514" width="1590" height="1028">
-<rect x="-566" y="-261" width="795" height="514" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-566 -261 795 520" width="1590" height="1040">
+<rect x="-566" y="-261" width="795" height="520" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -20.000 L-500.000 0.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -100.000 L-440.000 -100.000" stroke="#00d9ff" opacity="1"/>
@@ -170,11 +170,31 @@
 <path d="M155.000 52.000 L165.000 52.000" stroke="#ffffff" opacity="1"/>
 <circle cx="160.000" cy="20.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-542" y="124.23" fill="#ffffff" font-size="15.18" textLength="216.0" lengthAdjust="spacingAndGlyphs" font-weight="500">RS-485 differential link</text>
-<text x="-542" y="147.23" fill="#ffd166" font-size="15.18" textLength="225.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT depends on A - B only</text>
-<text x="-542" y="170.23" fill="#d0d7e2" font-size="15.18" textLength="540.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The data travels on two wires, one the inverse of the other.</text>
-<text x="-542" y="185.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Noise hits both of them equally, so it cancels when the</text>
-<text x="-542" y="200.23" fill="#d0d7e2" font-size="15.18" textLength="558.0" lengthAdjust="spacingAndGlyphs" font-weight="500">receiver subtracts. That is why long industrial cables use it.</text>
-<text x="-542" y="223.23" fill="#d0d7e2" font-size="15.18" textLength="513.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: A and B wobble by 1 V, and the output stays clean.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-541.30" y="150.30" font-size="17.50">O</text>
+<text x="-529.92" y="150.30" font-size="17.50">U</text>
+<text x="-518.55" y="150.30" font-size="17.50">T</text>
+<text x="-504.02" y="150.30" font-size="17.50">d</text>
+<text x="-494.40" y="150.30" font-size="17.50">e</text>
+<text x="-485.83" y="150.30" font-size="17.50">p</text>
+<text x="-476.02" y="150.30" font-size="17.50">e</text>
+<text x="-467.45" y="150.30" font-size="17.50">n</text>
+<text x="-457.65" y="150.30" font-size="17.50">d</text>
+<text x="-448.02" y="150.30" font-size="17.50">s</text>
+<text x="-436.30" y="150.30" font-size="17.50">o</text>
+<text x="-427.02" y="150.30" font-size="17.50">n</text>
+<text x="-413.02" y="150.30" font-size="17.50" font-style="italic">A</text>
+<text x="-399.20" y="150.30" font-size="17.50">&#x2212;</text>
+<text x="-382.58" y="150.30" font-size="17.50" font-style="italic">B</text>
+<text x="-367.88" y="150.30" font-size="17.50">o</text>
+<text x="-358.60" y="150.30" font-size="17.50">n</text>
+<text x="-348.80" y="150.30" font-size="17.50">l</text>
+<text x="-344.08" y="150.30" font-size="17.50">y</text>
+</g>
+<text x="-542" y="176.23" fill="#d0d7e2" font-size="15.18" textLength="540.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The data travels on two wires, one the inverse of the other.</text>
+<text x="-542" y="191.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Noise hits both of them equally, so it cancels when the</text>
+<text x="-542" y="206.23" fill="#d0d7e2" font-size="15.18" textLength="558.0" lengthAdjust="spacingAndGlyphs" font-weight="500">receiver subtracts. That is why long industrial cables use it.</text>
+<text x="-542" y="229.23" fill="#d0d7e2" font-size="15.18" textLength="513.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: A and B wobble by 1 V, and the output stays clean.</text>
 <circle cx="-180.000" cy="-180.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-180.000 -180.000 L-205.000 -215.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-205.000" cy="-215.000" r="4.000" stroke="#ffffff" opacity="1"/>

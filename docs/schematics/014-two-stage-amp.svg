@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-709 -308 787 543" width="1574" height="1086">
-<rect x="-709" y="-308" width="787" height="543" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-709 -308 787 550" width="1574" height="1100">
+<rect x="-709" y="-308" width="787" height="550" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-580.000 -200.000 L-580.000 -180.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-580.000 -40.000 L-580.000 -20.000" stroke="#00d9ff" opacity="1"/>
@@ -252,12 +252,22 @@
 <path d="M-5.000 32.000 L5.000 32.000" stroke="#ffffff" opacity="1"/>
 <circle cx="0.000" cy="0.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-685" y="91.23" fill="#ffffff" font-size="15.18" textLength="171.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Two-stage amplifier</text>
-<text x="-685" y="114.23" fill="#ffd166" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">total gain = A1 x A2 = about 13</text>
-<text x="-685" y="137.23" fill="#d0d7e2" font-size="15.18" textLength="486.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Each stage inverts, so after two the output is back in</text>
-<text x="-685" y="152.23" fill="#d0d7e2" font-size="15.18" textLength="504.0" lengthAdjust="spacingAndGlyphs" font-weight="500">phase. The second stage loads the first, so the total is</text>
-<text x="-685" y="167.23" fill="#d0d7e2" font-size="15.18" textLength="486.0" lengthAdjust="spacingAndGlyphs" font-weight="500">less than the two unloaded gains multiplied. C2 passes</text>
-<text x="-685" y="182.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the signal and keeps the bias of the stages apart.</text>
-<text x="-685" y="205.23" fill="#d0d7e2" font-size="15.18" textLength="513.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: a 10 mV input comes out at about 130 mV, in phase.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-683.42" y="117.30" font-size="17.50" font-style="italic">A</text>
+<text x="-668.55" y="117.30" font-size="17.50">=</text>
+<text x="-650.88" y="117.30" font-size="17.50" font-style="italic">A</text>
+<text x="-640.55" y="121.50" font-size="11.90">1</text>
+<text x="-633.30" y="117.30" font-size="17.50" font-style="italic">A</text>
+<text x="-622.98" y="121.50" font-size="11.90">2</text>
+<text x="-611.18" y="117.30" font-size="17.50">&#x2248;</text>
+<text x="-593.68" y="117.30" font-size="17.50">1</text>
+<text x="-584.06" y="117.30" font-size="17.50">3</text>
+</g>
+<text x="-685" y="144.23" fill="#d0d7e2" font-size="15.18" textLength="486.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Each stage inverts, so after two the output is back in</text>
+<text x="-685" y="159.23" fill="#d0d7e2" font-size="15.18" textLength="504.0" lengthAdjust="spacingAndGlyphs" font-weight="500">phase. The second stage loads the first, so the total is</text>
+<text x="-685" y="174.23" fill="#d0d7e2" font-size="15.18" textLength="486.0" lengthAdjust="spacingAndGlyphs" font-weight="500">less than the two unloaded gains multiplied. C2 passes</text>
+<text x="-685" y="189.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the signal and keeps the bias of the stages apart.</text>
+<text x="-685" y="212.23" fill="#d0d7e2" font-size="15.18" textLength="513.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: a 10 mV input comes out at about 130 mV, in phase.</text>
 <circle cx="-580.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-580.000 -120.000 L-605.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-605.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

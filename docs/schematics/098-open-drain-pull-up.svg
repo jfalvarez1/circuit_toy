@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-584 -307 596 557" width="1192" height="1114">
-<rect x="-584" y="-307" width="596" height="557" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-584 -307 596 566" width="1192" height="1132">
+<rect x="-584" y="-307" width="596" height="566" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -200.000 L-500.000 -180.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -20.000 L-500.000 0.000" stroke="#00d9ff" opacity="1"/>
@@ -98,13 +98,34 @@
 <path d="M-85.000 -48.000 L-75.000 -48.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-80.000" cy="-80.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-560" y="91.23" fill="#ffffff" font-size="15.18" textLength="153.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Open-drain output</text>
-<text x="-560" y="114.23" fill="#ffd166" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">rise time constant = Rpullup x C = 470 ns</text>
-<text x="-560" y="137.23" fill="#d0d7e2" font-size="15.18" textLength="414.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The transistor can only pull the line low. The</text>
-<text x="-560" y="152.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">resistor brings it back up, and it has to charge</text>
-<text x="-560" y="167.23" fill="#d0d7e2" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the line's capacitance, so the rising edge is</text>
-<text x="-560" y="182.23" fill="#d0d7e2" font-size="15.18" textLength="387.0" lengthAdjust="spacingAndGlyphs" font-weight="500">slow. Several such pins can share one wire.</text>
-<text x="-560" y="205.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: use a smaller pull-up. The line rises</text>
-<text x="-560" y="220.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">faster but costs more current when low.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-559.30" y="117.30" font-size="17.50" font-style="italic">&#x03C4;</text>
+<text x="-550.90" y="121.50" font-size="11.90">r</text>
+<text x="-546.02" y="121.50" font-size="11.90">i</text>
+<text x="-542.69" y="121.50" font-size="11.90">s</text>
+<text x="-537.57" y="121.50" font-size="11.90">e</text>
+<text x="-526.49" y="117.30" font-size="17.50">=</text>
+<text x="-508.82" y="117.30" font-size="17.50" font-style="italic">R</text>
+<text x="-498.49" y="121.50" font-size="11.90">p</text>
+<text x="-491.83" y="121.50" font-size="11.90">u</text>
+<text x="-485.28" y="121.50" font-size="11.90">l</text>
+<text x="-482.07" y="121.50" font-size="11.90">l</text>
+<text x="-478.86" y="121.50" font-size="11.90">u</text>
+<text x="-472.31" y="121.50" font-size="11.90">p</text>
+<text x="-461.97" y="117.30" font-size="17.50" font-style="italic">C</text>
+<text x="-447.97" y="117.30" font-size="17.50">=</text>
+<text x="-430.30" y="117.30" font-size="17.50">4</text>
+<text x="-420.67" y="117.30" font-size="17.50">7</text>
+<text x="-411.05" y="117.30" font-size="17.50">0</text>
+<text x="-398.45" y="117.30" font-size="17.50">n</text>
+<text x="-388.65" y="117.30" font-size="17.50">s</text>
+</g>
+<text x="-560" y="146.23" fill="#d0d7e2" font-size="15.18" textLength="414.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The transistor can only pull the line low. The</text>
+<text x="-560" y="161.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">resistor brings it back up, and it has to charge</text>
+<text x="-560" y="176.23" fill="#d0d7e2" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the line's capacitance, so the rising edge is</text>
+<text x="-560" y="191.23" fill="#d0d7e2" font-size="15.18" textLength="387.0" lengthAdjust="spacingAndGlyphs" font-weight="500">slow. Several such pins can share one wire.</text>
+<text x="-560" y="214.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: use a smaller pull-up. The line rises</text>
+<text x="-560" y="229.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">faster but costs more current when low.</text>
 <circle cx="-500.000" cy="-100.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -100.000 L-525.000 -135.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-135.000" r="4.000" stroke="#ffffff" opacity="1"/>

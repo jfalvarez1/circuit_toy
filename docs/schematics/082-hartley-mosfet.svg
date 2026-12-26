@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-496 -288 574 643" width="1148" height="1286">
-<rect x="-496" y="-288" width="574" height="643" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-496 -288 637 651" width="1274" height="1302">
+<rect x="-496" y="-288" width="637" height="651" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-400.000 -260.000 L-440.000 -260.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-400.000 -260.000 L-280.000 -260.000" stroke="#00d9ff" opacity="1"/>
@@ -236,12 +236,37 @@
 <circle cx="-400.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-381" y="-74.77" fill="#a0b4c8" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">10nF</text>
 <text x="-472" y="211.23" fill="#ffffff" font-size="15.18" textLength="162.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Hartley oscillator</text>
-<text x="-472" y="234.23" fill="#ffd166" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">f = 1 / (2 pi sqrt((L1 + L2) C)) = 503 kHz</text>
-<text x="-472" y="257.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">This is the Colpitts turned around: a tapped</text>
-<text x="-472" y="272.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">inductor divides the tank voltage and feeds part</text>
-<text x="-472" y="287.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">of it back to the gate. It runs about 6% above the</text>
-<text x="-472" y="302.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">equation, because the tap is not a perfect ground.</text>
-<text x="-472" y="325.23" fill="#d0d7e2" font-size="15.18" textLength="522.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: change C and compare the frequency with the equation.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-469.02" y="242.41" font-size="17.50" font-style="italic">f</text>
+<text x="-459.40" y="242.41" font-size="17.50">=</text>
+<text x="-395.99" y="234.22" font-size="14.00">1</text>
+<text x="-438.05" y="253.41" font-size="14.00">2</text>
+<text x="-430.35" y="253.41" font-size="14.00" font-style="italic">&#x03C0;</text>
+<text x="-412.01" y="253.41" font-size="14.00">(</text>
+<text x="-406.13" y="253.41" font-size="14.00" font-style="italic">L</text>
+<text x="-398.85" y="256.77" font-size="9.52">1</text>
+<text x="-390.25" y="253.41" font-size="14.00">+</text>
+<text x="-376.95" y="253.41" font-size="14.00" font-style="italic">L</text>
+<text x="-369.67" y="256.77" font-size="9.52">2</text>
+<text x="-363.88" y="253.41" font-size="14.00">)</text>
+<text x="-355.62" y="253.41" font-size="14.00" font-style="italic">C</text>
+<path d="M-420.97 251.59 L-419.40 250.47" fill="none" stroke="#ffd166" stroke-width="0.74" stroke-linecap="round"/>
+<path d="M-419.40 250.47 L-417.36 256.77" fill="none" stroke="#ffd166" stroke-width="1.14" stroke-linecap="round"/>
+<path d="M-417.36 256.77 L-413.13 240.84" fill="none" stroke="#ffd166" stroke-width="0.78" stroke-linecap="round"/>
+<rect x="-413.33" y="240.45" width="66.53" height="0.78"/>
+<rect x="-440.33" y="236.85" width="96.36" height="0.98"/>
+<text x="-338.01" y="242.41" font-size="17.50">=</text>
+<text x="-320.34" y="242.41" font-size="17.50">5</text>
+<text x="-310.71" y="242.41" font-size="17.50">0</text>
+<text x="-301.09" y="242.41" font-size="17.50">3</text>
+<text x="-288.49" y="242.41" font-size="17.50">k</text>
+<text x="-279.39" y="242.41" font-size="17.50">H</text>
+<text x="-267.31" y="242.41" font-size="17.50">z</text>
+</g>
+<text x="-472" y="280.23" fill="#d0d7e2" font-size="15.18" textLength="585.0" lengthAdjust="spacingAndGlyphs" font-weight="500">This is the Colpitts turned around: a tapped inductor divides the</text>
+<text x="-472" y="295.23" fill="#d0d7e2" font-size="15.18" textLength="585.0" lengthAdjust="spacingAndGlyphs" font-weight="500">tank voltage and feeds part of it back to the gate. It runs about</text>
+<text x="-472" y="310.23" fill="#d0d7e2" font-size="15.18" textLength="567.0" lengthAdjust="spacingAndGlyphs" font-weight="500">6% above the equation, because the tap is not a perfect ground.</text>
+<text x="-472" y="333.23" fill="#d0d7e2" font-size="15.18" textLength="522.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: change C and compare the frequency with the equation.</text>
 <circle cx="-280.000" cy="-60.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-280.000 -60.000 L-255.000 -95.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-255.000" cy="-95.000" r="4.000" stroke="#ffffff" opacity="1"/>

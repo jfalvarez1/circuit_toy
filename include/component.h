@@ -1059,7 +1059,11 @@ typedef struct {
 
 typedef union {
     MagneticHistory core;
-    double loss_v[3];  // Voltage on each dielectric relaxation section
+    struct {
+        double loss_v[3];       // Voltage on each dielectric relaxation section
+        double esl_v, esl_dt;   // Its own inductance: the mean voltage over the last step, and how long that was
+        double vc_was[2];       // The voltage on the capacitor itself, at the two steps before the last. Crystals, too
+    };
     double rise[THERMAL_POLES]; // Contributions to junction temperature rise (K)
     double filament;   // A lamp's filament temperature (K); 0 until an operating point is known
     struct {
@@ -1147,6 +1151,7 @@ typedef struct Component {
     int sat_left, sat_left_at;               // The rail it last let go of, 0 for none, and which change that was
     bool fuse_open_solve;                     // State at the start of the accepted interval
     int slew_latch;                          // Op-amps: -1/+1 while the output is slew-limited this step, 0 free
+    int slew_tried;                          // ... and how far the search for the right one of these has come
     /* BJTs: the junction voltages the last stamp linearised at, so pn_limit can bound how far
        the next one moves. Same role as mos_vds_lin below, and kept separate from op_vbe because
        that one has to report the real terminal voltage to the properties panel. */
@@ -1541,6 +1546,7 @@ int component_get_terminal_at(Component *comp, float px, float py, float thresho
 extern Vector *g_stamp_prev_step;
 /* Around the Newton iterations of one solve. The second returns whether the op-amps now take turns. */
 void component_solve_begin(void);
+void component_run_free(bool on);               // Op-amps go to the rail they are driven to, at once
 bool component_iteration_begin(double moved);   // by how much the last iteration moved an unknown at most
 extern bool g_stamp_zero_junctions;
 /* True while a stamp is being taken apart for its currents rather than to advance time: a

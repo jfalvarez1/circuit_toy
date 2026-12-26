@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-620 -201 789 766" width="1578" height="1532">
-<rect x="-620" y="-201" width="789" height="766" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-620 -201 789 781" width="1578" height="1562">
+<rect x="-620" y="-201" width="789" height="781" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-400.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -140,15 +140,34 @@
 <circle cx="-260.000" cy="440.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-200" y="330.23" fill="#ffffff" font-size="15.18" textLength="207.0" lengthAdjust="spacingAndGlyphs" font-weight="500">ESR 2 ohm: mostly steps</text>
 <text x="-156" y="376.23" fill="#ffffff" font-size="15.18" textLength="216.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Ideal and real capacitor</text>
-<text x="-156" y="399.23" fill="#ffd166" font-size="15.18" textLength="234.0" lengthAdjust="spacingAndGlyphs" font-weight="500">ripple = I t / C + I x ESR</text>
-<text x="-156" y="422.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A real capacitor has some series</text>
-<text x="-156" y="437.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">resistance (ESR). The capacitance</text>
-<text x="-156" y="452.23" fill="#d0d7e2" font-size="15.18" textLength="216.0" lengthAdjust="spacingAndGlyphs" font-weight="500">turns the current into a</text>
-<text x="-156" y="467.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">triangle, and the ESR adds a</text>
-<text x="-156" y="482.23" fill="#d0d7e2" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">square step on top. A larger C</text>
-<text x="-156" y="497.23" fill="#d0d7e2" font-size="15.18" textLength="234.0" lengthAdjust="spacingAndGlyphs" font-weight="500">does not remove that step.</text>
-<text x="-156" y="520.23" fill="#d0d7e2" font-size="15.18" textLength="198.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: lower the ESR and</text>
-<text x="-156" y="535.23" fill="#d0d7e2" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">compare that with doubling C.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-155.30" y="407.41" font-size="17.50" font-style="italic">V</text>
+<text x="-146.38" y="411.61" font-size="11.90">r</text>
+<text x="-141.50" y="411.61" font-size="11.90">i</text>
+<text x="-138.16" y="411.61" font-size="11.90">p</text>
+<text x="-131.50" y="411.61" font-size="11.90">p</text>
+<text x="-124.84" y="411.61" font-size="11.90">l</text>
+<text x="-121.62" y="411.61" font-size="11.90">e</text>
+<text x="-110.54" y="407.41" font-size="17.50">=</text>
+<text x="-89.19" y="399.08" font-size="14.00" font-style="italic">I</text>
+<text x="-84.71" y="399.08" font-size="14.00" font-style="italic">t</text>
+<text x="-88.28" y="414.97" font-size="14.00" font-style="italic">C</text>
+<rect x="-91.47" y="401.85" width="13.93" height="0.98"/>
+<text x="-72.64" y="407.41" font-size="17.50">+</text>
+<text x="-56.01" y="407.41" font-size="17.50" font-style="italic">I</text>
+<text x="-46.91" y="407.41" font-size="17.50">&#x00D7;</text>
+<text x="-30.99" y="407.41" font-size="17.50">E</text>
+<text x="-20.84" y="407.41" font-size="17.50">S</text>
+<text x="-12.09" y="407.41" font-size="17.50">R</text>
+</g>
+<text x="-156" y="437.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A real capacitor has some series</text>
+<text x="-156" y="452.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">resistance (ESR). The capacitance</text>
+<text x="-156" y="467.23" fill="#d0d7e2" font-size="15.18" textLength="216.0" lengthAdjust="spacingAndGlyphs" font-weight="500">turns the current into a</text>
+<text x="-156" y="482.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">triangle, and the ESR adds a</text>
+<text x="-156" y="497.23" fill="#d0d7e2" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">square step on top. A larger C</text>
+<text x="-156" y="512.23" fill="#d0d7e2" font-size="15.18" textLength="234.0" lengthAdjust="spacingAndGlyphs" font-weight="500">does not remove that step.</text>
+<text x="-156" y="535.23" fill="#d0d7e2" font-size="15.18" textLength="198.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: lower the ESR and</text>
+<text x="-156" y="550.23" fill="#d0d7e2" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">compare that with doubling C.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

@@ -648,7 +648,10 @@ static int *keys_in_use(const Matrix *A, const int *also, int others, int *count
    From one solve of a circuit to the next the numbers change, and hardly ever which entries are in use. So the
    order found above is kept with every step it led to, and the next solve repeats those. The pivots may be poor
    ones by then: at first each is at least a tenth of what is left in its column. Once one is less than 1/AGAIN_MOST
-   of it, the order is found afresh. A poor pivot costs as many digits as it is small, and there are 31. */
+   of it, the order is found afresh. A poor pivot costs as many digits as it is small, and there are 31.
+
+   Without a bent part in the circuit not even the numbers change for as long as the step keeps its length, and only
+   the right side is taken through the steps. */
 #define AGAIN_MOST 1e3
 
 typedef struct { int key, slot; } Place;
@@ -657,7 +660,9 @@ static struct {
     int n, keys, slots, *key;                   /* entry e of the matrix is slot e */
     Place *sorted;
     Tape down, up;                              /* the elimination, and the way back through the pivots */
-    Pair *val;
+    Pair *val;                                  /* what the elimination left. Where an entry went, its factor */
+    Pair *now, *was;                            /* the entries it began with, this time and last */
+    bool worked;                                /* `was` and `val` are of a solve that went through */
     /* Where the entry at each position of the last matrix went: its key, and its slot or -1 for none. The next
        matrix is nearly always filled in the same order, and then needs no search. */
     int *seen_key, *seen_slot, seen, seen_room;
@@ -672,9 +677,12 @@ static void plan_drop(void) {
     free(g_plan.key);
     free(g_plan.sorted);
     free(g_plan.val);
+    free(g_plan.now);
+    free(g_plan.was);
     g_plan.key = NULL;
     g_plan.sorted = NULL;
-    g_plan.val = NULL;
+    g_plan.val = g_plan.now = g_plan.was = NULL;
+    g_plan.worked = false;
     g_plan.n = g_plan.keys = 0;
     g_plan.down.count = g_plan.up.count = 0;
     g_plan.seen = 0;
@@ -688,7 +696,9 @@ static void plan_keep(const Sparse *s, int *key, int keys) {
     g_plan.seen = 0;
     g_plan.sorted = malloc((size_t)keys * sizeof *g_plan.sorted);
     g_plan.val = malloc((size_t)s->slots * sizeof *g_plan.val);
-    if (!g_plan.sorted || !g_plan.val) { plan_drop(); return; }
+    g_plan.now = malloc((size_t)keys * sizeof *g_plan.now);
+    g_plan.was = malloc((size_t)keys * sizeof *g_plan.was);
+    if (!g_plan.sorted || !g_plan.val || !g_plan.now || !g_plan.was) { plan_drop(); return; }
     for (int e = 0; e < keys; e++) g_plan.sorted[e] = (Place){ key[e], e };
     qsort(g_plan.sorted, (size_t)keys, sizeof *g_plan.sorted, by_key);
     for (int k = s->n - 1; k >= 0; k--) {
@@ -711,8 +721,9 @@ static void plan_keep(const Sparse *s, int *key, int keys) {
 ALWAYS_INLINE bool solve_in_order(const Matrix *A, const Vector *b, Pair *y, Pair *z, Vector *x, bool fused) {
     int n = A->rows;
     if (g_plan.n != n) return false;
-    Pair *val = g_plan.val;
-    memset(val, 0, (size_t)g_plan.slots * sizeof *val);
+    Pair *val = g_plan.val, *now = g_plan.now;
+    size_t size = (size_t)g_plan.keys * sizeof *now;
+    memset(now, 0, size);
     if (A->uses > g_plan.seen_room) {
         int room = A->uses + A->uses / 2 + 16;
         int *keys = realloc(g_plan.seen_key, (size_t)room * sizeof *keys);
@@ -740,10 +751,18 @@ ALWAYS_INLINE bool solve_in_order(const Matrix *A, const Vector *b, Pair *y, Pai
             if (A->cell[2 * e] == 0 && A->cell[2 * e + 1] == 0) continue;
             return false;
         }
-        val[at] = pair(A->cell[2 * e], A->cell[2 * e + 1]);
+        now[at] = pair(A->cell[2 * e], A->cell[2 * e + 1]);
         next = at + 1;
     }
     if (A->uses > g_plan.seen) g_plan.seen = A->uses;
+    bool same = g_plan.worked && !memcmp(now, g_plan.was, size);
+    if (!same) {
+        memcpy(val, now, size);
+        memset(val + g_plan.keys, 0, (size_t)(g_plan.slots - g_plan.keys) * sizeof *val);
+        g_plan.now = g_plan.was;
+        g_plan.was = now;
+        g_plan.worked = false;                                  /* until this one has gone through */
+    }
     for (int i = 0; i < n; i++) y[i] = pair(b->data[i], b->low[i]);
     const int *t = g_plan.down.at, *end = t + g_plan.down.count;
     while (t < end) {
@@ -752,12 +771,15 @@ ALWAYS_INLINE bool solve_in_order(const Matrix *A, const Vector *b, Pair *y, Pai
         if (!(fabs(top.hi) >= 1e-15)) return false;
         while (rows-- > 0) {
             int r = *t++;
-            Pair factor = val[*t++];
+            Pair *entry = &val[*t++], factor = *entry;
             int count = *t++;
             if (factor.hi == 0) { t += 2 * count; continue; }
-            if (!(fabs(factor.hi) <= AGAIN_MOST * fabs(top.hi))) return false;
-            factor = divide(factor, top, fused);
-            for (; count > 0; count--, t += 2) val[t[0]] = less_product(val[t[0]], factor, val[t[1]], fused);
+            if (same) t += 2 * count;
+            else {
+                if (!(fabs(factor.hi) <= AGAIN_MOST * fabs(top.hi))) return false;
+                factor = *entry = divide(factor, top, fused);
+                for (; count > 0; count--, t += 2) val[t[0]] = less_product(val[t[0]], factor, val[t[1]], fused);
+            }
             y[r] = less_product(y[r], factor, y[p], fused);
         }
     }
@@ -771,6 +793,7 @@ ALWAYS_INLINE bool solve_in_order(const Matrix *A, const Vector *b, Pair *y, Pai
         x->data[c] = z[c].hi;
         if (!(fabs(z[c].hi) < INFINITY)) return false;          /* not finite, without a call to ask */
     }
+    g_plan.worked = true;
     return true;
 }
 

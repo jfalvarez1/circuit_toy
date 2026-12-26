@@ -198,8 +198,8 @@ bool file_load_circuit(Circuit *circuit, const char *filename) {
         if (comp) {
             comp->rotation = rotation;
             strncpy(comp->label, label, MAX_LABEL_LEN);
-            component_adopt_props(comp, &props);
             if (version >= 2) memcpy(comp->part, part, sizeof comp->part);
+            component_adopt_props(comp, &props);
             /* A subcircuit's pin count is not a property of its type - whoever places it sets it
                from the definition, so a loaded one kept the default four and its fifth and sixth
                pins did not exist to be reconnected. The 555 has six. */
@@ -830,6 +830,14 @@ bool file_import_json(Circuit *circuit, const char *filename) {
                             }
                         }
 
+                        char *part_ptr = strstr(ptr, "\"part\": \"");
+                        if (part_ptr && (!end_of_comp || part_ptr < end_of_comp)) {
+                            const char *q = part_ptr + strlen("\"part\": \"");
+                            size_t n = 0;
+                            while (q[n] && q[n] != '"' && n < sizeof comp->part - 1) n++;
+                            memcpy(comp->part, q, n);
+                            comp->part[n] = 0;
+                        }
                         /* The full property block, if the file carries one. It wins over the
                            readable fields above: those are a hand-picked few and everything
                            they omit would otherwise stay at the component's default. */
@@ -846,14 +854,6 @@ bool file_import_json(Circuit *circuit, const char *filename) {
                                 pb[k] = (unsigned char)v;
                             }
                             if (k == sizeof p) component_adopt_props(comp, &p);
-                        }
-                        char *part_ptr = strstr(ptr, "\"part\": \"");
-                        if (part_ptr && (!end_of_comp || part_ptr < end_of_comp)) {
-                            const char *q = part_ptr + strlen("\"part\": \"");
-                            size_t n = 0;
-                            while (q[n] && q[n] != '"' && n < sizeof comp->part - 1) n++;
-                            memcpy(comp->part, q, n);
-                            comp->part[n] = 0;
                         }
 
                         /* same as the binary path: a subcircuit's pin count comes from the

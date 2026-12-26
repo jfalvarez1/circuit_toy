@@ -116,24 +116,53 @@ static Vector *ac_point(Simulation *sim, double hz, int noise_node) {
         }
         /* G is the DC Jacobian. In the second stamp set the coefficient
            1/(theta*dt) to omega. The reactive block is the difference. */
-        double rule = p->storage.theta;
+        Component *orig = p;
+        double rule = orig->storage.theta;
+        Component small;
+        if ((p->type == COMP_CAPACITOR &&
+             (p->props.capacitor.voltage != 0 || p->props.capacitor.force_zero)) ||
+            (p->type == COMP_CAPACITOR_ELEC && p->props.capacitor_elec.voltage != 0)) {
+            /* An initial condition sets the transient start, not a 1 mohm DC
+               short across the capacitor during small-signal AC analysis. */
+            small = *p;
+            if (p->type == COMP_CAPACITOR) {
+                small.props.capacitor.voltage = 0;
+                small.props.capacitor.force_zero = false;
+            } else {
+                small.props.capacitor_elec.voltage = 0;
+            }
+            p = &small;
+        }
         p->storage.theta = 1;
         component_stamp(p, g, scratch, c->node_map, nn, 0, sim->solution, 1e30);
         /* The small-signal pole is linear. A full-scale slew limit does
            not belong in its Jacobian. Stamp a copy to leave state intact. */
-        Component small;
         if (component_is_opamp(p->type) && !p->props.opamp.ideal) {
             small = *p;
             small.props.opamp.slew_rate = 0;
             small.history.hold = 0;
             small.props.opamp.trapezoidal = false;  /* extract tau via 1/dt = omega */
-            small.slew_latch = 0;
+            small.slew_latch = small.slew_tried = 0;
+            /* At its limit no input moves the output, so the row just stamped has nothing from either. It has no
+               pole then: hold it there, with its pins and its output resistance live. */
+            int row = nn + p->voltage_var_idx;
+            bool moves = false;
+            for (int k = 0; k < 2; k++) {
+                int node = c->node_map[p->node_ids[k]];
+                moves |= node > 0 && matrix_get(g, row, node-1) != 0;
+            }
+            if (!moves) {
+                int out = c->node_map[p->node_ids[2]];
+                double at = out > 0 ? vector_get(sim->solution, out-1) : 0;
+                small.history.hold = 1e30;
+                small.history.release_dir = at > .5 * (p->props.opamp.vmax + p->props.opamp.vmin) ? -1 : 1;
+            }
             p = &small;
         }
         g_stamp_prev_step = sim->solution;
         component_stamp(p, dynamic, scratch, c->node_map, nn, 0, sim->solution, 1/omega);
         g_stamp_prev_step = NULL;
-        p->storage.theta = rule;
+        orig->storage.theta = rule;
         if (noise_node >= 0) continue;
         if (p->type == COMP_PULSE_SOURCE && p->props.pulse_source.ac_magnitude > 0) {
             vector_add(drive, nn + p->voltage_var_idx, p->props.pulse_source.ac_magnitude);
@@ -156,11 +185,21 @@ static Vector *ac_point(Simulation *sim, double hz, int noise_node) {
     else if (!driven) goto done;
     /* (G+jB)(x+jy) = u+jv in real arithmetic. */
     for (int i = 0; i < n; i++) {
+        /* A row of tiny numbers, as at a node between two small capacitors far below 1 Hz, is not an empty row, which
+           is what the solver would take it for. It is brought up to 1, and what drives it with it. */
+        double most = 0;
+        for (int j = 0; j < n; j++) {
+            int row = noise_node >= 0 ? j : i, col = noise_node >= 0 ? i : j;
+            most = fmax(most, fmax(fabs(matrix_get(g, row, col)), fabs(matrix_get(dynamic, row, col) - matrix_get(g, row, col))));
+        }
+        const double up = most > 0 && most < 1e-3 ? ldexp(1, -ilogb(most)) : 1;
+        vector_set(drive, i, up * vector_get(drive, i));
+        vector_set(drive, n+i, up * vector_get(drive, n+i));
         for (int j = 0; j < n; j++) {
             /* For output noise use the transposed complex system. One
                solve gives the transfer from every resistor's noise current. */
             int row = noise_node >= 0 ? j : i, col = noise_node >= 0 ? i : j;
-            double a = matrix_get(g, row, col), b = matrix_get(dynamic, row, col) - a;
+            double a = up * matrix_get(g, row, col), b = up * matrix_get(dynamic, row, col) - a;
             matrix_set(block, i, j, a);
             matrix_set(block, n+i, n+j, a);
             matrix_set(block, i, n+j, -b);

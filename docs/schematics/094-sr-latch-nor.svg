@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-555 -281 574 634" width="1148" height="1268">
-<rect x="-555" y="-281" width="574" height="634" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-555 -281 574 640" width="1148" height="1280">
+<rect x="-555" y="-281" width="574" height="640" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-440.000 -200.000 L-360.000 -200.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-360.000 -200.000 L-360.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -125,11 +125,47 @@
 <text x="-250" y="-104.77" fill="#ffffff" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Qbar</text>
 <text x="-250" y="15.23" fill="#ffffff" font-size="15.18" textLength="9.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Q</text>
 <text x="-531" y="224.23" fill="#ffffff" font-size="15.18" textLength="243.0" lengthAdjust="spacingAndGlyphs" font-weight="500">SR latch from two NOR gates</text>
-<text x="-531" y="247.23" fill="#ffd166" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">S sets Q to 1, R resets it to 0, S = R = 0 keeps it</text>
-<text x="-531" y="270.23" fill="#d0d7e2" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Each gate's output feeds the other gate. Once</text>
-<text x="-531" y="285.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Q is high it holds the other output low, and</text>
-<text x="-531" y="300.23" fill="#d0d7e2" font-size="15.18" textLength="414.0" lengthAdjust="spacingAndGlyphs" font-weight="500">that keeps Q high. The loop remembers one bit.</text>
-<text x="-531" y="323.23" fill="#d0d7e2" font-size="15.18" textLength="522.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: Q stays high after the S pulse ends, until R comes.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-530.30" y="250.30" font-size="17.50" font-style="italic">S</text>
+<text x="-517.70" y="250.30" font-size="17.50">s</text>
+<text x="-510.17" y="250.30" font-size="17.50">e</text>
+<text x="-501.60" y="250.30" font-size="17.50">t</text>
+<text x="-495.65" y="250.30" font-size="17.50">s</text>
+<text x="-483.92" y="250.30" font-size="17.50" font-style="italic">Q</text>
+<text x="-468.88" y="250.30" font-size="17.50">t</text>
+<text x="-462.92" y="250.30" font-size="17.50">o</text>
+<text x="-449.45" y="250.30" font-size="17.50">1</text>
+<text x="-439.83" y="250.30" font-size="17.50">,</text>
+<text x="-431.95" y="250.30" font-size="17.50" font-style="italic">R</text>
+<text x="-417.43" y="250.30" font-size="17.50">r</text>
+<text x="-410.25" y="250.30" font-size="17.50">e</text>
+<text x="-401.67" y="250.30" font-size="17.50">s</text>
+<text x="-394.15" y="250.30" font-size="17.50">e</text>
+<text x="-385.58" y="250.30" font-size="17.50">t</text>
+<text x="-379.62" y="250.30" font-size="17.50">s</text>
+<text x="-367.90" y="250.30" font-size="17.50">i</text>
+<text x="-363.00" y="250.30" font-size="17.50">t</text>
+<text x="-352.85" y="250.30" font-size="17.50">t</text>
+<text x="-346.90" y="250.30" font-size="17.50">o</text>
+<text x="-333.42" y="250.30" font-size="17.50">0</text>
+<text x="-323.80" y="250.30" font-size="17.50">,</text>
+<text x="-315.92" y="250.30" font-size="17.50" font-style="italic">S</text>
+<text x="-302.98" y="250.30" font-size="17.50">=</text>
+<text x="-285.30" y="250.30" font-size="17.50" font-style="italic">R</text>
+<text x="-270.42" y="250.30" font-size="17.50">=</text>
+<text x="-252.75" y="250.30" font-size="17.50">0</text>
+<text x="-238.92" y="250.30" font-size="17.50">k</text>
+<text x="-229.83" y="250.30" font-size="17.50">e</text>
+<text x="-221.25" y="250.30" font-size="17.50">e</text>
+<text x="-212.67" y="250.30" font-size="17.50">p</text>
+<text x="-202.88" y="250.30" font-size="17.50">s</text>
+<text x="-191.15" y="250.30" font-size="17.50">i</text>
+<text x="-186.25" y="250.30" font-size="17.50">t</text>
+</g>
+<text x="-531" y="276.23" fill="#d0d7e2" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Each gate's output feeds the other gate. Once</text>
+<text x="-531" y="291.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Q is high it holds the other output low, and</text>
+<text x="-531" y="306.23" fill="#d0d7e2" font-size="15.18" textLength="414.0" lengthAdjust="spacingAndGlyphs" font-weight="500">that keeps Q high. The loop remembers one bit.</text>
+<text x="-531" y="329.23" fill="#d0d7e2" font-size="15.18" textLength="522.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: Q stays high after the S pulse ends, until R comes.</text>
 <circle cx="-440.000" cy="-200.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-440.000 -200.000 L-465.000 -235.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-465.000" cy="-235.000" r="4.000" stroke="#ffffff" opacity="1"/>

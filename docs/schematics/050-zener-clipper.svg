@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-629 -201 457 491" width="914" height="982">
-<rect x="-629" y="-201" width="457" height="491" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-629 -201 457 498" width="914" height="996">
+<rect x="-629" y="-201" width="457" height="498" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-480.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -72,13 +72,42 @@
 <path d="M-405.000 72.000 L-395.000 72.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-400.000" cy="40.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-605" y="131.23" fill="#ffffff" font-size="15.18" textLength="117.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Zener clipper</text>
-<text x="-605" y="154.23" fill="#ffd166" font-size="15.18" textLength="333.0" lengthAdjust="spacingAndGlyphs" font-weight="500">limit = Vz + 0.7 V = 5.8 V, both ways</text>
-<text x="-605" y="177.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Below the limit neither zener conducts and</text>
-<text x="-605" y="192.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the output follows the input. Above it one</text>
-<text x="-605" y="207.23" fill="#d0d7e2" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">breaks down while the other conducts forward,</text>
-<text x="-605" y="222.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">and R takes the rest of the voltage.</text>
-<text x="-605" y="245.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the tops flatten once</text>
-<text x="-605" y="260.23" fill="#d0d7e2" font-size="15.18" textLength="243.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the input passes the limit.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-604.30" y="157.30" font-size="17.50" font-style="italic">V</text>
+<text x="-595.38" y="161.50" font-size="11.90">l</text>
+<text x="-592.16" y="161.50" font-size="11.90">i</text>
+<text x="-588.83" y="161.50" font-size="11.90">m</text>
+<text x="-578.95" y="161.50" font-size="11.90">i</text>
+<text x="-575.62" y="161.50" font-size="11.90">t</text>
+<text x="-566.33" y="157.30" font-size="17.50">=</text>
+<text x="-548.65" y="157.30" font-size="17.50" font-style="italic">V</text>
+<text x="-539.72" y="161.50" font-size="11.90" font-style="italic">z</text>
+<text x="-530.05" y="157.30" font-size="17.50">+</text>
+<text x="-513.43" y="157.30" font-size="17.50">0</text>
+<text x="-503.80" y="157.30" font-size="17.50">.</text>
+<text x="-500.13" y="157.30" font-size="17.50">7</text>
+<text x="-487.53" y="157.30" font-size="17.50">V</text>
+<text x="-472.48" y="157.30" font-size="17.50">=</text>
+<text x="-454.80" y="157.30" font-size="17.50">5</text>
+<text x="-445.18" y="157.30" font-size="17.50">.</text>
+<text x="-441.50" y="157.30" font-size="17.50">8</text>
+<text x="-428.90" y="157.30" font-size="17.50">V</text>
+<text x="-418.40" y="157.30" font-size="17.50">,</text>
+<text x="-410.53" y="157.30" font-size="17.50">b</text>
+<text x="-400.90" y="157.30" font-size="17.50">o</text>
+<text x="-391.63" y="157.30" font-size="17.50">t</text>
+<text x="-385.68" y="157.30" font-size="17.50">h</text>
+<text x="-371.85" y="157.30" font-size="17.50">w</text>
+<text x="-358.38" y="157.30" font-size="17.50">a</text>
+<text x="-349.80" y="157.30" font-size="17.50">y</text>
+<text x="-341.05" y="157.30" font-size="17.50">s</text>
+</g>
+<text x="-605" y="184.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Below the limit neither zener conducts and</text>
+<text x="-605" y="199.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the output follows the input. Above it one</text>
+<text x="-605" y="214.23" fill="#d0d7e2" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">breaks down while the other conducts forward,</text>
+<text x="-605" y="229.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">and R takes the rest of the voltage.</text>
+<text x="-605" y="252.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the tops flatten once</text>
+<text x="-605" y="267.23" fill="#d0d7e2" font-size="15.18" textLength="243.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the input passes the limit.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-494 -204 928 464" width="1856" height="928">
-<rect x="-494" y="-204" width="928" height="464" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-494 -204 928 483" width="1856" height="966">
+<rect x="-494" y="-204" width="928" height="483" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M360.000 -120.000 L380.000 -120.000" stroke="#00d9ff" opacity="1"/>
 <path d="M380.000 -120.000 L380.000 -180.000" stroke="#00d9ff" opacity="1"/>
@@ -173,11 +173,37 @@
 <path d="M355.000 -8.000 L365.000 -8.000" stroke="#ffffff" opacity="1"/>
 <circle cx="360.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-470" y="131.23" fill="#ffffff" font-size="15.18" textLength="135.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Ring oscillator</text>
-<text x="-470" y="154.23" fill="#ffd166" font-size="15.18" textLength="342.0" lengthAdjust="spacingAndGlyphs" font-weight="500">f = 1 / (2 N td), with N = 5 inverters</text>
-<text x="-470" y="177.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">With an odd number of inverters in a loop no state is</text>
-<text x="-470" y="192.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">stable, so a change keeps running around. One trip</text>
-<text x="-470" y="207.23" fill="#d0d7e2" font-size="15.18" textLength="441.0" lengthAdjust="spacingAndGlyphs" font-weight="500">takes N delays, and a full cycle takes two trips.</text>
-<text x="-470" y="230.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: change any C. That stage gets slower, and f drops.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-467.02" y="162.41" font-size="17.50" font-style="italic">f</text>
+<text x="-457.40" y="162.41" font-size="17.50">=</text>
+<text x="-426.11" y="154.22" font-size="14.00">1</text>
+<text x="-436.05" y="169.97" font-size="14.00">2</text>
+<text x="-428.35" y="169.97" font-size="14.00" font-style="italic">N</text>
+<text x="-418.97" y="169.97" font-size="14.00" font-style="italic">t</text>
+<text x="-414.07" y="173.33" font-size="9.52" font-style="italic">d</text>
+<rect x="-438.33" y="156.85" width="32.14" height="0.98"/>
+<text x="-404.79" y="162.41" font-size="17.50">,</text>
+<text x="-396.91" y="162.41" font-size="17.50">w</text>
+<text x="-383.44" y="162.41" font-size="17.50">i</text>
+<text x="-378.54" y="162.41" font-size="17.50">t</text>
+<text x="-372.59" y="162.41" font-size="17.50">h</text>
+<text x="-358.76" y="162.41" font-size="17.50" font-style="italic">N</text>
+<text x="-342.49" y="162.41" font-size="17.50">=</text>
+<text x="-324.81" y="162.41" font-size="17.50">5</text>
+<text x="-310.99" y="162.41" font-size="17.50">i</text>
+<text x="-306.09" y="162.41" font-size="17.50">n</text>
+<text x="-296.29" y="162.41" font-size="17.50">v</text>
+<text x="-287.54" y="162.41" font-size="17.50">e</text>
+<text x="-278.96" y="162.41" font-size="17.50">r</text>
+<text x="-271.79" y="162.41" font-size="17.50">t</text>
+<text x="-265.84" y="162.41" font-size="17.50">e</text>
+<text x="-257.26" y="162.41" font-size="17.50">r</text>
+<text x="-250.09" y="162.41" font-size="17.50">s</text>
+</g>
+<text x="-470" y="196.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">With an odd number of inverters in a loop no state is</text>
+<text x="-470" y="211.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">stable, so a change keeps running around. One trip</text>
+<text x="-470" y="226.23" fill="#d0d7e2" font-size="15.18" textLength="441.0" lengthAdjust="spacingAndGlyphs" font-weight="500">takes N delays, and a full cycle takes two trips.</text>
+<text x="-470" y="249.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: change any C. That stage gets slower, and f drops.</text>
 <circle cx="280.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M280.000 -120.000 L255.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="255.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

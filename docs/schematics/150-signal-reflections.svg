@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-567 -201 667 436" width="1334" height="872">
-<rect x="-567" y="-201" width="667" height="436" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-567 -201 667 458" width="1334" height="916">
+<rect x="-567" y="-201" width="667" height="458" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-440.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -79,12 +79,46 @@
 <path d="M35.000 32.000 L45.000 32.000" stroke="#ffffff" opacity="1"/>
 <circle cx="40.000" cy="0.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-543" y="91.23" fill="#ffffff" font-size="15.18" textLength="162.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Signal reflections</text>
-<text x="-543" y="114.23" fill="#ffd166" font-size="15.18" textLength="342.0" lengthAdjust="spacingAndGlyphs" font-weight="500">reflected part = (RL - Z0) / (RL + Z0)</text>
-<text x="-543" y="137.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">An edge travels down the line and arrives 400 ns later.</text>
-<text x="-543" y="152.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">If the end does not match the line's impedance, part of</text>
-<text x="-543" y="167.23" fill="#d0d7e2" font-size="15.18" textLength="486.0" lengthAdjust="spacingAndGlyphs" font-weight="500">it bounces back, and the driver end shows a staircase.</text>
-<text x="-543" y="190.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: close the switch to match the</text>
-<text x="-543" y="205.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">end. The reflection disappears.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-542.30" y="125.73" font-size="17.50">&#x0393;</text>
+<text x="-528.30" y="125.73" font-size="17.50">=</text>
+<text x="-506.95" y="114.08" font-size="14.00" font-style="italic">R</text>
+<text x="-498.69" y="117.44" font-size="9.52" font-style="italic">L</text>
+<text x="-490.38" y="114.08" font-size="14.00">&#x2212;</text>
+<text x="-477.08" y="114.08" font-size="14.00" font-style="italic">Z</text>
+<text x="-469.94" y="117.44" font-size="9.52">0</text>
+<text x="-506.95" y="133.15" font-size="14.00" font-style="italic">R</text>
+<text x="-498.69" y="136.51" font-size="9.52" font-style="italic">L</text>
+<text x="-490.38" y="133.15" font-size="14.00">+</text>
+<text x="-477.08" y="133.15" font-size="14.00" font-style="italic">Z</text>
+<text x="-469.94" y="136.51" font-size="9.52">0</text>
+<rect x="-509.23" y="120.16" width="47.36" height="0.98"/>
+<text x="-460.47" y="125.73" font-size="17.50">,</text>
+<text x="-452.59" y="125.73" font-size="17.50">t</text>
+<text x="-446.64" y="125.73" font-size="17.50">h</text>
+<text x="-437.02" y="125.73" font-size="17.50">e</text>
+<text x="-424.24" y="125.73" font-size="17.50">p</text>
+<text x="-414.44" y="125.73" font-size="17.50">a</text>
+<text x="-405.87" y="125.73" font-size="17.50">r</text>
+<text x="-398.69" y="125.73" font-size="17.50">t</text>
+<text x="-388.54" y="125.73" font-size="17.50">t</text>
+<text x="-382.59" y="125.73" font-size="17.50">h</text>
+<text x="-372.97" y="125.73" font-size="17.50">a</text>
+<text x="-364.39" y="125.73" font-size="17.50">t</text>
+<text x="-354.24" y="125.73" font-size="17.50">r</text>
+<text x="-347.07" y="125.73" font-size="17.50">e</text>
+<text x="-338.49" y="125.73" font-size="17.50">f</text>
+<text x="-333.24" y="125.73" font-size="17.50">l</text>
+<text x="-328.52" y="125.73" font-size="17.50">e</text>
+<text x="-319.94" y="125.73" font-size="17.50">c</text>
+<text x="-312.24" y="125.73" font-size="17.50">t</text>
+<text x="-306.29" y="125.73" font-size="17.50">s</text>
+</g>
+<text x="-543" y="159.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">An edge travels down the line and arrives 400 ns later.</text>
+<text x="-543" y="174.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">If the end does not match the line's impedance, part of</text>
+<text x="-543" y="189.23" fill="#d0d7e2" font-size="15.18" textLength="486.0" lengthAdjust="spacingAndGlyphs" font-weight="500">it bounces back, and the driver end shows a staircase.</text>
+<text x="-543" y="212.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: close the switch to match the</text>
+<text x="-543" y="227.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">end. The reflection disappears.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

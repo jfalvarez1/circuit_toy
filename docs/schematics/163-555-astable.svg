@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-566 -148 675 648" width="1350" height="1296">
-<rect x="-566" y="-148" width="675" height="648" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-566 -148 675 667" width="1350" height="1334">
+<rect x="-566" y="-148" width="675" height="667" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-400.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -125,11 +125,35 @@
 <path d="M35.000 212.000 L45.000 212.000" stroke="#ffffff" opacity="1"/>
 <circle cx="40.000" cy="180.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-542" y="371.23" fill="#ffffff" font-size="15.18" textLength="234.0" lengthAdjust="spacingAndGlyphs" font-weight="500">555 timer as an oscillator</text>
-<text x="-542" y="394.23" fill="#ffd166" font-size="15.18" textLength="342.0" lengthAdjust="spacingAndGlyphs" font-weight="500">f = 1.44 / ((Ra + 2 Rb) x C) = 4.8 kHz</text>
-<text x="-542" y="417.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The capacitor charges through Ra and Rb until it</text>
-<text x="-542" y="432.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">reaches 2/3 of the supply. The 555 then discharges</text>
-<text x="-542" y="447.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">it through Rb down to 1/3, and starts again.</text>
-<text x="-542" y="470.23" fill="#d0d7e2" font-size="15.18" textLength="468.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: double-click the block to see the parts inside.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-539.03" y="402.41" font-size="17.50" font-style="italic">f</text>
+<text x="-529.40" y="402.41" font-size="17.50">=</text>
+<text x="-483.84" y="394.22" font-size="14.00">1</text>
+<text x="-476.14" y="394.22" font-size="14.00">.</text>
+<text x="-473.20" y="394.22" font-size="14.00">4</text>
+<text x="-465.50" y="394.22" font-size="14.00">4</text>
+<text x="-508.05" y="410.39" font-size="14.00">(</text>
+<text x="-502.17" y="410.39" font-size="14.00" font-style="italic">R</text>
+<text x="-493.91" y="413.75" font-size="9.52" font-style="italic">A</text>
+<text x="-484.93" y="410.39" font-size="14.00">+</text>
+<text x="-471.63" y="410.39" font-size="14.00">2</text>
+<text x="-463.93" y="410.39" font-size="14.00" font-style="italic">R</text>
+<text x="-455.67" y="413.75" font-size="9.52" font-style="italic">B</text>
+<text x="-449.40" y="410.39" font-size="14.00">)</text>
+<text x="-441.14" y="410.39" font-size="14.00" font-style="italic">C</text>
+<rect x="-510.33" y="396.85" width="79.02" height="0.98"/>
+<text x="-425.36" y="402.41" font-size="17.50">=</text>
+<text x="-407.68" y="402.41" font-size="17.50">4</text>
+<text x="-398.06" y="402.41" font-size="17.50">.</text>
+<text x="-394.38" y="402.41" font-size="17.50">8</text>
+<text x="-381.78" y="402.41" font-size="17.50">k</text>
+<text x="-372.68" y="402.41" font-size="17.50">H</text>
+<text x="-360.61" y="402.41" font-size="17.50">z</text>
+</g>
+<text x="-542" y="436.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The capacitor charges through Ra and Rb until it</text>
+<text x="-542" y="451.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">reaches 2/3 of the supply. The 555 then discharges</text>
+<text x="-542" y="466.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">it through Rb down to 1/3, and starts again.</text>
+<text x="-542" y="489.23" fill="#d0d7e2" font-size="15.18" textLength="468.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: double-click the block to see the parts inside.</text>
 <circle cx="40.000" cy="80.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M40.000 80.000 L15.000 45.000" stroke="#ffffff" opacity="1"/>
 <circle cx="15.000" cy="45.000" r="4.000" stroke="#ffffff" opacity="1"/>

@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -221 777 481" width="1554" height="962">
-<rect x="-647" y="-221" width="777" height="481" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -221 777 497" width="1554" height="994">
+<rect x="-647" y="-221" width="777" height="497" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -60.000 L-500.000 -40.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -140.000 L-400.000 -140.000" stroke="#00d9ff" opacity="1"/>
@@ -73,11 +73,33 @@
 <circle cx="-120.000" cy="40.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-60" y="-69.77" fill="#ffffff" font-size="15.18" textLength="162.0" lengthAdjust="spacingAndGlyphs" font-weight="500">stands for leakage</text>
 <text x="-623" y="131.23" fill="#ffffff" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A capacitor in place of a battery</text>
-<text x="-623" y="154.23" fill="#ffd166" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Vfinal = 5 V x 10 / (2 + 10) = 4.2 V</text>
-<text x="-623" y="177.23" fill="#d0d7e2" font-size="15.18" textLength="558.0" lengthAdjust="spacingAndGlyphs" font-weight="500">To test a charger you need a battery that fills in a second. A</text>
-<text x="-623" y="192.23" fill="#d0d7e2" font-size="15.18" textLength="540.0" lengthAdjust="spacingAndGlyphs" font-weight="500">large capacitor does that. The resistor across it stands for</text>
-<text x="-623" y="207.23" fill="#d0d7e2" font-size="15.18" textLength="567.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the battery's leakage, so it settles a little below the supply.</text>
-<text x="-623" y="230.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: it fills quickly and drains more slowly.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-622.30" y="162.55" font-size="17.50" font-style="italic">V</text>
+<text x="-613.38" y="166.75" font-size="11.90">f</text>
+<text x="-609.80" y="166.75" font-size="11.90">i</text>
+<text x="-606.47" y="166.75" font-size="11.90">n</text>
+<text x="-599.81" y="166.75" font-size="11.90">a</text>
+<text x="-593.98" y="166.75" font-size="11.90">l</text>
+<text x="-585.52" y="162.55" font-size="17.50">=</text>
+<text x="-567.84" y="162.55" font-size="17.50">5</text>
+<text x="-555.24" y="162.55" font-size="17.50">V</text>
+<text x="-526.19" y="154.22" font-size="14.00">1</text>
+<text x="-518.49" y="154.22" font-size="14.00">0</text>
+<text x="-538.09" y="170.11" font-size="14.00">2</text>
+<text x="-527.59" y="170.11" font-size="14.00">+</text>
+<text x="-514.29" y="170.11" font-size="14.00">1</text>
+<text x="-506.59" y="170.11" font-size="14.00">0</text>
+<rect x="-540.36" y="156.99" width="43.75" height="0.98"/>
+<text x="-490.67" y="162.55" font-size="17.50">=</text>
+<text x="-472.99" y="162.55" font-size="17.50">4</text>
+<text x="-463.36" y="162.55" font-size="17.50">.</text>
+<text x="-459.69" y="162.55" font-size="17.50">2</text>
+<text x="-447.09" y="162.55" font-size="17.50">V</text>
+</g>
+<text x="-623" y="193.23" fill="#d0d7e2" font-size="15.18" textLength="558.0" lengthAdjust="spacingAndGlyphs" font-weight="500">To test a charger you need a battery that fills in a second. A</text>
+<text x="-623" y="208.23" fill="#d0d7e2" font-size="15.18" textLength="540.0" lengthAdjust="spacingAndGlyphs" font-weight="500">large capacitor does that. The resistor across it stands for</text>
+<text x="-623" y="223.23" fill="#d0d7e2" font-size="15.18" textLength="567.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the battery's leakage, so it settles a little below the supply.</text>
+<text x="-623" y="246.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: it fills quickly and drains more slowly.</text>
 <circle cx="-500.000" cy="-140.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -140.000 L-525.000 -175.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-175.000" r="4.000" stroke="#ffffff" opacity="1"/>

@@ -71,6 +71,7 @@ src_files = files(
   'src/render.c',
   'src/render_svg.c',
   'src/label.c',
+  'src/mathtext.c',
   'src/ui.c',
   'src/input.c',
   'src/file_io.c',

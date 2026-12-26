@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-584 -201 859 721" width="1718" height="1442">
-<rect x="-584" y="-201" width="859" height="721" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-584 -201 859 743" width="1718" height="1486">
+<rect x="-584" y="-201" width="859" height="743" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-100.000 -40.000 L-100.000 0.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -40.000 L-500.000 0.000" stroke="#00d9ff" opacity="1"/>
@@ -125,11 +125,28 @@
 <circle cx="-80.000" cy="300.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="40" y="170.23" fill="#ffffff" font-size="15.18" textLength="207.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Rsense sets the current</text>
 <text x="-560" y="391.23" fill="#ffffff" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Electronic load: constant current</text>
-<text x="-560" y="414.23" fill="#ffd166" font-size="15.18" textLength="207.0" lengthAdjust="spacingAndGlyphs" font-weight="500">I = Vref / Rsense = 1 A</text>
-<text x="-560" y="437.23" fill="#d0d7e2" font-size="15.18" textLength="531.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The op-amp turns the MOSFET on until the voltage across the</text>
-<text x="-560" y="452.23" fill="#d0d7e2" font-size="15.18" textLength="567.0" lengthAdjust="spacingAndGlyphs" font-weight="500">sense resistor equals the reference. The battery's voltage does</text>
-<text x="-560" y="467.23" fill="#d0d7e2" font-size="15.18" textLength="531.0" lengthAdjust="spacingAndGlyphs" font-weight="500">not matter, so the current stays the same while it empties.</text>
-<text x="-560" y="490.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: change the reference. The current follows it.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-559.30" y="425.73" font-size="17.50" font-style="italic">I</text>
+<text x="-549.15" y="425.73" font-size="17.50">=</text>
+<text x="-521.53" y="414.08" font-size="14.00" font-style="italic">V</text>
+<text x="-514.39" y="417.44" font-size="9.52">r</text>
+<text x="-510.48" y="417.44" font-size="9.52">e</text>
+<text x="-505.82" y="417.44" font-size="9.52">f</text>
+<text x="-527.80" y="433.15" font-size="14.00" font-style="italic">R</text>
+<text x="-519.54" y="436.51" font-size="9.52">s</text>
+<text x="-515.45" y="436.51" font-size="9.52">e</text>
+<text x="-510.78" y="436.51" font-size="9.52">n</text>
+<text x="-505.45" y="436.51" font-size="9.52">s</text>
+<text x="-501.36" y="436.51" font-size="9.52">e</text>
+<rect x="-530.08" y="420.16" width="36.22" height="0.98"/>
+<text x="-487.91" y="425.73" font-size="17.50">=</text>
+<text x="-470.23" y="425.73" font-size="17.50">1</text>
+<text x="-457.63" y="425.73" font-size="17.50">A</text>
+</g>
+<text x="-560" y="459.23" fill="#d0d7e2" font-size="15.18" textLength="531.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The op-amp turns the MOSFET on until the voltage across the</text>
+<text x="-560" y="474.23" fill="#d0d7e2" font-size="15.18" textLength="567.0" lengthAdjust="spacingAndGlyphs" font-weight="500">sense resistor equals the reference. The battery's voltage does</text>
+<text x="-560" y="489.23" fill="#d0d7e2" font-size="15.18" textLength="531.0" lengthAdjust="spacingAndGlyphs" font-weight="500">not matter, so the current stays the same while it empties.</text>
+<text x="-560" y="512.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: change the reference. The current follows it.</text>
 <circle cx="-100.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-100.000 -120.000 L-125.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-125.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

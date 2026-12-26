@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-500 -161 719 614" width="1438" height="1228">
-<rect x="-500" y="-161" width="719" height="614" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-500 -161 719 628" width="1438" height="1256">
+<rect x="-500" y="-161" width="719" height="628" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-400.000 -100.000 L-380.000 -100.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-380.000 -100.000 L-380.000 40.000" stroke="#00d9ff" opacity="1"/>
@@ -206,11 +206,40 @@
 <path d="M175.000 92.000 L185.000 92.000" stroke="#ffffff" opacity="1"/>
 <circle cx="180.000" cy="60.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-476" y="324.23" fill="#ffffff" font-size="15.18" textLength="144.0" lengthAdjust="spacingAndGlyphs" font-weight="500">208Y/120 V panel</text>
-<text x="-476" y="347.23" fill="#ffd166" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">In = sqrt(a^2 + b^2 + c^2 - ab - bc - ca) = 12 A</text>
-<text x="-476" y="370.23" fill="#d0d7e2" font-size="15.18" textLength="513.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The three phase currents are 120 degrees apart, so in the</text>
-<text x="-476" y="385.23" fill="#d0d7e2" font-size="15.18" textLength="522.0" lengthAdjust="spacingAndGlyphs" font-weight="500">neutral they mostly cancel. It carries only the imbalance,</text>
-<text x="-476" y="400.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">here 12 A and not the 38 A you get by adding them.</text>
-<text x="-476" y="423.23" fill="#d0d7e2" font-size="15.18" textLength="567.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: set the neutral to 1 ohm. The three voltages spread apart.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-475.30" y="357.62" font-size="17.50" font-style="italic">I</text>
+<text x="-469.70" y="361.82" font-size="11.90" font-style="italic">n</text>
+<text x="-458.02" y="357.62" font-size="17.50">=</text>
+<text x="-427.57" y="357.62" font-size="17.50" font-style="italic">a</text>
+<text x="-418.30" y="350.27" font-size="11.90">2</text>
+<text x="-407.55" y="357.62" font-size="17.50">+</text>
+<text x="-390.93" y="357.62" font-size="17.50" font-style="italic">b</text>
+<text x="-381.83" y="349.57" font-size="11.90">2</text>
+<text x="-371.08" y="357.62" font-size="17.50">+</text>
+<text x="-354.46" y="357.62" font-size="17.50" font-style="italic">c</text>
+<text x="-346.93" y="350.27" font-size="11.90">2</text>
+<text x="-336.19" y="357.62" font-size="17.50">&#x2212;</text>
+<text x="-319.56" y="357.62" font-size="17.50" font-style="italic">a</text>
+<text x="-310.29" y="357.62" font-size="17.50" font-style="italic">b</text>
+<text x="-297.69" y="357.62" font-size="17.50">&#x2212;</text>
+<text x="-281.06" y="357.62" font-size="17.50" font-style="italic">b</text>
+<text x="-271.96" y="357.62" font-size="17.50" font-style="italic">c</text>
+<text x="-260.94" y="357.62" font-size="17.50">&#x2212;</text>
+<text x="-244.31" y="357.62" font-size="17.50" font-style="italic">c</text>
+<text x="-236.79" y="357.62" font-size="17.50" font-style="italic">a</text>
+<path d="M-438.77 352.20 L-436.81 350.80" fill="none" stroke="#ffd166" stroke-width="0.93" stroke-linecap="round"/>
+<path d="M-436.81 350.80 L-434.27 358.67" fill="none" stroke="#ffd166" stroke-width="1.42" stroke-linecap="round"/>
+<path d="M-434.27 358.67 L-428.97 338.19" fill="none" stroke="#ffd166" stroke-width="0.98" stroke-linecap="round"/>
+<rect x="-429.22" y="337.70" width="203.28" height="0.98"/>
+<text x="-220.69" y="357.62" font-size="17.50">=</text>
+<text x="-203.01" y="357.62" font-size="17.50">1</text>
+<text x="-193.39" y="357.62" font-size="17.50">2</text>
+<text x="-180.79" y="357.62" font-size="17.50">A</text>
+</g>
+<text x="-476" y="384.23" fill="#d0d7e2" font-size="15.18" textLength="513.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The three phase currents are 120 degrees apart, so in the</text>
+<text x="-476" y="399.23" fill="#d0d7e2" font-size="15.18" textLength="522.0" lengthAdjust="spacingAndGlyphs" font-weight="500">neutral they mostly cancel. It carries only the imbalance,</text>
+<text x="-476" y="414.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">here 12 A and not the 38 A you get by adding them.</text>
+<text x="-476" y="437.23" fill="#d0d7e2" font-size="15.18" textLength="567.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: set the neutral to 1 ohm. The three voltages spread apart.</text>
 <circle cx="-400.000" cy="-100.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-400.000 -100.000 L-375.000 -65.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-375.000" cy="-65.000" r="4.000" stroke="#ffffff" opacity="1"/>

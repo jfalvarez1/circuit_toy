@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -427 951 866" width="1902" height="1732">
-<rect x="-647" y="-427" width="951" height="866" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -427 951 875" width="1902" height="1750">
+<rect x="-647" y="-427" width="951" height="875" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-210.000 100.000 L-210.000 120.000" stroke="#00d9ff" opacity="1"/>
@@ -536,13 +536,37 @@
 <circle cx="220.000" cy="-180.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="240" y="-255.77" fill="#ffffff" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">TRIP</text>
 <text x="-623" y="280.23" fill="#ffffff" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Line differential relay (87L)</text>
-<text x="-623" y="303.23" fill="#ffd166" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">TRIP when |I1 - I2| &gt; pickup</text>
-<text x="-623" y="326.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">What flows into a healthy line also flows out. Two</text>
-<text x="-623" y="341.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">current transformers, wired against each other,</text>
-<text x="-623" y="356.23" fill="#d0d7e2" font-size="15.18" textLength="414.0" lengthAdjust="spacingAndGlyphs" font-weight="500">cancel for any load or fault outside the zone.</text>
-<text x="-623" y="371.23" fill="#d0d7e2" font-size="15.18" textLength="414.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Only a fault between them leaves a difference.</text>
-<text x="-623" y="394.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the inside fault at 100 ms trips.</text>
-<text x="-623" y="409.23" fill="#d0d7e2" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The outside one at 240 ms does not.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-622.30" y="306.30" font-size="17.50">T</text>
+<text x="-611.97" y="306.30" font-size="17.50">R</text>
+<text x="-601.12" y="306.30" font-size="17.50">I</text>
+<text x="-595.53" y="306.30" font-size="17.50">P</text>
+<text x="-581.35" y="306.30" font-size="17.50">w</text>
+<text x="-567.88" y="306.30" font-size="17.50">h</text>
+<text x="-558.25" y="306.30" font-size="17.50">e</text>
+<text x="-549.67" y="306.30" font-size="17.50">n</text>
+<text x="-535.67" y="306.30" font-size="17.50">|</text>
+<text x="-530.08" y="306.30" font-size="17.50" font-style="italic">I</text>
+<text x="-524.47" y="310.50" font-size="11.90">1</text>
+<text x="-513.73" y="306.30" font-size="17.50">&#x2212;</text>
+<text x="-497.11" y="306.30" font-size="17.50" font-style="italic">I</text>
+<text x="-491.51" y="310.50" font-size="11.90">2</text>
+<text x="-484.26" y="306.30" font-size="17.50">|</text>
+<text x="-474.11" y="306.30" font-size="17.50">&gt;</text>
+<text x="-456.43" y="306.30" font-size="17.50" font-style="italic">I</text>
+<text x="-450.83" y="310.50" font-size="11.90">p</text>
+<text x="-444.17" y="310.50" font-size="11.90">i</text>
+<text x="-440.84" y="310.50" font-size="11.90">c</text>
+<text x="-435.60" y="310.50" font-size="11.90">k</text>
+<text x="-429.41" y="310.50" font-size="11.90">u</text>
+<text x="-422.87" y="310.50" font-size="11.90">p</text>
+</g>
+<text x="-623" y="335.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">What flows into a healthy line also flows out. Two</text>
+<text x="-623" y="350.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">current transformers, wired against each other,</text>
+<text x="-623" y="365.23" fill="#d0d7e2" font-size="15.18" textLength="414.0" lengthAdjust="spacingAndGlyphs" font-weight="500">cancel for any load or fault outside the zone.</text>
+<text x="-623" y="380.23" fill="#d0d7e2" font-size="15.18" textLength="414.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Only a fault between them leaves a difference.</text>
+<text x="-623" y="403.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the inside fault at 100 ms trips.</text>
+<text x="-623" y="418.23" fill="#d0d7e2" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The outside one at 240 ms does not.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

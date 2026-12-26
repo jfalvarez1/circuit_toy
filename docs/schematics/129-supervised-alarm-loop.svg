@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-575 -191 673 511" width="1346" height="1022">
-<rect x="-575" y="-191" width="673" height="511" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-575 -191 673 537" width="1346" height="1074">
+<rect x="-575" y="-191" width="673" height="537" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -60.000 L-500.000 -40.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -140.000 L-440.000 -140.000" stroke="#00d9ff" opacity="1"/>
@@ -133,11 +133,32 @@
 <path d="M15.000 32.000 L25.000 32.000" stroke="#ffffff" opacity="1"/>
 <circle cx="20.000" cy="0.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-551" y="191.23" fill="#ffffff" font-size="15.18" textLength="189.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Supervised alarm loop</text>
-<text x="-551" y="214.23" fill="#ffd166" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Vin = 12 V x Rloop / (R + Rloop)</text>
-<text x="-551" y="237.23" fill="#d0d7e2" font-size="15.18" textLength="522.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Resistors at the far end give every state its own voltage:</text>
-<text x="-551" y="252.23" fill="#d0d7e2" font-size="15.18" textLength="540.0" lengthAdjust="spacingAndGlyphs" font-weight="500">normal 8.5 V, alarm 9.2 V, cut cable 12 V, short 0 V. Nobody</text>
-<text x="-551" y="267.23" fill="#d0d7e2" font-size="15.18" textLength="486.0" lengthAdjust="spacingAndGlyphs" font-weight="500">can silence the alarm by cutting or shorting the wire.</text>
-<text x="-551" y="290.23" fill="#d0d7e2" font-size="15.18" textLength="513.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: open the integrity switch, as if the cable were cut.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-550.30" y="227.63" font-size="17.50" font-style="italic">V</text>
+<text x="-541.38" y="231.83" font-size="11.90">i</text>
+<text x="-538.04" y="231.83" font-size="11.90">n</text>
+<text x="-526.13" y="227.63" font-size="17.50">=</text>
+<text x="-508.45" y="227.63" font-size="17.50">1</text>
+<text x="-498.83" y="227.63" font-size="17.50">2</text>
+<text x="-486.23" y="227.63" font-size="17.50">V</text>
+<text x="-456.90" y="214.08" font-size="14.00" font-style="italic">R</text>
+<text x="-448.64" y="217.44" font-size="9.52">l</text>
+<text x="-446.07" y="217.44" font-size="9.52">o</text>
+<text x="-441.02" y="217.44" font-size="9.52">o</text>
+<text x="-435.98" y="217.44" font-size="9.52">p</text>
+<text x="-469.08" y="235.05" font-size="14.00" font-style="italic">R</text>
+<text x="-458.02" y="235.05" font-size="14.00">+</text>
+<text x="-444.72" y="235.05" font-size="14.00" font-style="italic">R</text>
+<text x="-436.46" y="238.41" font-size="9.52">l</text>
+<text x="-433.89" y="238.41" font-size="9.52">o</text>
+<text x="-428.84" y="238.41" font-size="9.52">o</text>
+<text x="-423.80" y="238.41" font-size="9.52">p</text>
+<rect x="-471.35" y="222.06" width="55.72" height="0.98"/>
+</g>
+<text x="-551" y="263.23" fill="#d0d7e2" font-size="15.18" textLength="522.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Resistors at the far end give every state its own voltage:</text>
+<text x="-551" y="278.23" fill="#d0d7e2" font-size="15.18" textLength="540.0" lengthAdjust="spacingAndGlyphs" font-weight="500">normal 8.5 V, alarm 9.2 V, cut cable 12 V, short 0 V. Nobody</text>
+<text x="-551" y="293.23" fill="#d0d7e2" font-size="15.18" textLength="486.0" lengthAdjust="spacingAndGlyphs" font-weight="500">can silence the alarm by cutting or shorting the wire.</text>
+<text x="-551" y="316.23" fill="#d0d7e2" font-size="15.18" textLength="513.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: open the integrity switch, as if the cable were cut.</text>
 <circle cx="-80.000" cy="20.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-80.000 20.000 L-105.000 -15.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-105.000" cy="-15.000" r="4.000" stroke="#ffffff" opacity="1"/>

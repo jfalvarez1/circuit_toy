@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-638 -207 1045 1022" width="2090" height="2044">
-<rect x="-638" y="-207" width="1045" height="1022" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-638 -207 1045 1041" width="2090" height="2082">
+<rect x="-638" y="-207" width="1045" height="1041" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-400.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -782,12 +782,23 @@
 <circle cx="260.000" cy="580.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="100" y="480.23" fill="#ffffff" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">240 V service (117.7 V per leg)</text>
 <text x="-614" y="671.23" fill="#ffffff" font-size="15.18" textLength="180.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Texas voltage ladder</text>
-<text x="-614" y="694.23" fill="#ffd166" font-size="15.18" textLength="189.0" lengthAdjust="spacingAndGlyphs" font-weight="500">I = P / (sqrt(3) x V)</text>
-<text x="-614" y="717.23" fill="#d0d7e2" font-size="15.18" textLength="540.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Power crosses Texas at 345 kV and steps down through 138, 69</text>
-<text x="-614" y="732.23" fill="#d0d7e2" font-size="15.18" textLength="558.0" lengthAdjust="spacingAndGlyphs" font-weight="500">and 12.47 kV to the 240 V at a house. The transformer at 12.47</text>
-<text x="-614" y="747.23" fill="#d0d7e2" font-size="15.18" textLength="549.0" lengthAdjust="spacingAndGlyphs" font-weight="500">kV has adjustable taps that make up for the losses before it.</text>
-<text x="-614" y="770.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: every bus stays within a</text>
-<text x="-614" y="785.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">few percent of its rated voltage.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-613.30" y="702.27" font-size="17.50" font-style="italic">I</text>
+<text x="-603.15" y="702.27" font-size="17.50">=</text>
+<text x="-570.60" y="694.08" font-size="14.00" font-style="italic">P</text>
+<text x="-571.58" y="712.85" font-size="14.00">3</text>
+<path d="M-580.54 708.84 L-578.97 707.72" fill="none" stroke="#ffd166" stroke-width="0.74" stroke-linecap="round"/>
+<path d="M-578.97 707.72 L-576.93 713.69" fill="none" stroke="#ffd166" stroke-width="1.14" stroke-linecap="round"/>
+<path d="M-576.93 713.69 L-572.70 700.70" fill="none" stroke="#ffd166" stroke-width="0.78" stroke-linecap="round"/>
+<rect x="-572.90" y="700.31" width="10.28" height="0.78"/>
+<text x="-559.68" y="712.85" font-size="14.00" font-style="italic">V</text>
+<rect x="-584.08" y="696.71" width="34.79" height="0.98"/>
+</g>
+<text x="-614" y="736.23" fill="#d0d7e2" font-size="15.18" textLength="540.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Power crosses Texas at 345 kV and steps down through 138, 69</text>
+<text x="-614" y="751.23" fill="#d0d7e2" font-size="15.18" textLength="558.0" lengthAdjust="spacingAndGlyphs" font-weight="500">and 12.47 kV to the 240 V at a house. The transformer at 12.47</text>
+<text x="-614" y="766.23" fill="#d0d7e2" font-size="15.18" textLength="549.0" lengthAdjust="spacingAndGlyphs" font-weight="500">kV has adjustable taps that make up for the losses before it.</text>
+<text x="-614" y="789.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: every bus stays within a</text>
+<text x="-614" y="804.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">few percent of its rated voltage.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

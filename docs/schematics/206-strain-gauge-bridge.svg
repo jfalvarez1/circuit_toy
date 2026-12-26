@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-984 -404 876 677" width="1752" height="1354">
-<rect x="-984" y="-404" width="876" height="677" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-984 -404 876 692" width="1752" height="1384">
+<rect x="-984" y="-404" width="876" height="692" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-700.000 -240.000 L-700.000 -300.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-700.000 -300.000 L-580.000 -300.000" stroke="#00d9ff" opacity="1"/>
@@ -117,11 +117,32 @@
 <text x="-960" y="70.23" fill="#ffffff" font-size="15.18" textLength="162.0" lengthAdjust="spacingAndGlyphs" font-weight="500">R3 353.5: strained</text>
 <text x="-360" y="-249.77" fill="#ffffff" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">x100</text>
 <text x="-960" y="144.23" fill="#ffffff" font-size="15.18" textLength="171.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Strain gauge bridge</text>
-<text x="-960" y="167.23" fill="#ffd166" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Vdiff = 5 V x dR / (4 R) = 12.4 mV</text>
-<text x="-960" y="190.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Stretching the gauge changes its resistance by only 1%.</text>
-<text x="-960" y="205.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The bridge subtracts the large steady part and leaves</text>
-<text x="-960" y="220.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the change, which the amplifier makes 100 times larger.</text>
-<text x="-960" y="243.23" fill="#d0d7e2" font-size="15.18" textLength="576.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: set R3 back to 350 ohm, no strain. The output goes to zero.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-959.30" y="175.41" font-size="17.50" font-style="italic">V</text>
+<text x="-950.38" y="179.61" font-size="11.90">d</text>
+<text x="-943.83" y="179.61" font-size="11.90">i</text>
+<text x="-940.50" y="179.61" font-size="11.90">f</text>
+<text x="-936.93" y="179.61" font-size="11.90">f</text>
+<text x="-928.11" y="175.41" font-size="17.50">=</text>
+<text x="-910.43" y="175.41" font-size="17.50">5</text>
+<text x="-897.83" y="175.41" font-size="17.50">V</text>
+<text x="-880.68" y="167.22" font-size="14.00">&#x0394;</text>
+<text x="-872.28" y="167.22" font-size="14.00" font-style="italic">R</text>
+<text x="-880.33" y="182.83" font-size="14.00">4</text>
+<text x="-872.63" y="182.83" font-size="14.00" font-style="italic">R</text>
+<rect x="-882.96" y="169.85" width="21.21" height="0.98"/>
+<text x="-855.80" y="175.41" font-size="17.50">=</text>
+<text x="-838.12" y="175.41" font-size="17.50">1</text>
+<text x="-828.50" y="175.41" font-size="17.50">2</text>
+<text x="-818.87" y="175.41" font-size="17.50">.</text>
+<text x="-815.20" y="175.41" font-size="17.50">4</text>
+<text x="-802.60" y="175.41" font-size="17.50">m</text>
+<text x="-788.07" y="175.41" font-size="17.50">V</text>
+</g>
+<text x="-960" y="205.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Stretching the gauge changes its resistance by only 1%.</text>
+<text x="-960" y="220.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The bridge subtracts the large steady part and leaves</text>
+<text x="-960" y="235.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the change, which the amplifier makes 100 times larger.</text>
+<text x="-960" y="258.23" fill="#d0d7e2" font-size="15.18" textLength="576.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: set R3 back to 350 ohm, no strain. The output goes to zero.</text>
 <circle cx="-700.000" cy="-160.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-700.000 -160.000 L-675.000 -125.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-675.000" cy="-125.000" r="4.000" stroke="#ffffff" opacity="1"/>

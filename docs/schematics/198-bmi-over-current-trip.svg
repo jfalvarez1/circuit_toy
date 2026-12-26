@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-567 -221 778 706" width="1556" height="1412">
-<rect x="-567" y="-221" width="778" height="706" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-567 -221 778 707" width="1556" height="1414">
+<rect x="-567" y="-221" width="778" height="707" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -60.000 L-500.000 -40.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -140.000 L-360.000 -140.000" stroke="#00d9ff" opacity="1"/>
@@ -171,15 +171,37 @@
 <circle cx="-160.000" cy="-60.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-160.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-123" y="296.23" fill="#ffffff" font-size="15.18" textLength="207.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Over-current protection</text>
-<text x="-123" y="319.23" fill="#ffd166" font-size="15.18" textLength="189.0" lengthAdjust="spacingAndGlyphs" font-weight="500">trips at I = 0.65 V /</text>
-<text x="-123" y="334.23" fill="#ffd166" font-size="15.18" textLength="180.0" lengthAdjust="spacingAndGlyphs" font-weight="500">(0.65 x 1 ohm) = 1 A</text>
-<text x="-123" y="357.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The load current makes a voltage</text>
-<text x="-123" y="372.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">across 1 ohm. When enough of it</text>
-<text x="-123" y="387.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">reaches the transistor's base, the</text>
-<text x="-123" y="402.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">transistor pulls in a relay that</text>
-<text x="-123" y="417.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">turns the MOSFET off. The current</text>
-<text x="-123" y="432.23" fill="#d0d7e2" font-size="15.18" textLength="234.0" lengthAdjust="spacingAndGlyphs" font-weight="500">stops, and it tries again.</text>
-<text x="-123" y="455.23" fill="#d0d7e2" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: lower the load to 2 ohm.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-122.30" y="327.83" font-size="17.50" font-style="italic">I</text>
+<text x="-116.70" y="332.03" font-size="11.90">t</text>
+<text x="-112.65" y="332.03" font-size="11.90">r</text>
+<text x="-107.78" y="332.03" font-size="11.90">i</text>
+<text x="-104.44" y="332.03" font-size="11.90">p</text>
+<text x="-92.53" y="327.83" font-size="17.50">=</text>
+<text x="-59.00" y="319.50" font-size="14.00">0</text>
+<text x="-51.30" y="319.50" font-size="14.00">.</text>
+<text x="-48.36" y="319.50" font-size="14.00">6</text>
+<text x="-40.66" y="319.50" font-size="14.00">5</text>
+<text x="-30.58" y="319.50" font-size="14.00">V</text>
+<text x="-71.18" y="335.67" font-size="14.00">0</text>
+<text x="-63.48" y="335.67" font-size="14.00">.</text>
+<text x="-60.54" y="335.67" font-size="14.00">6</text>
+<text x="-52.84" y="335.67" font-size="14.00">5</text>
+<text x="-42.34" y="335.67" font-size="14.00">&#x00D7;</text>
+<text x="-29.60" y="335.67" font-size="14.00">1</text>
+<text x="-19.52" y="335.67" font-size="14.00">&#x03A9;</text>
+<rect x="-73.45" y="322.27" width="65.73" height="0.98"/>
+<text x="-1.77" y="327.83" font-size="17.50">=</text>
+<text x="15.90" y="327.83" font-size="17.50">1</text>
+<text x="28.50" y="327.83" font-size="17.50">A</text>
+</g>
+<text x="-123" y="358.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The load current makes a voltage</text>
+<text x="-123" y="373.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">across 1 ohm. When enough of it</text>
+<text x="-123" y="388.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">reaches the transistor's base, the</text>
+<text x="-123" y="403.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">transistor pulls in a relay that</text>
+<text x="-123" y="418.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">turns the MOSFET off. The current</text>
+<text x="-123" y="433.23" fill="#d0d7e2" font-size="15.18" textLength="234.0" lengthAdjust="spacingAndGlyphs" font-weight="500">stops, and it tries again.</text>
+<text x="-123" y="456.23" fill="#d0d7e2" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: lower the load to 2 ohm.</text>
 <circle cx="-500.000" cy="-140.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -140.000 L-525.000 -175.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-175.000" r="4.000" stroke="#ffffff" opacity="1"/>

@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1266 -547 1015 916" width="2030" height="1832">
-<rect x="-1266" y="-547" width="1015" height="916" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1266 -547 1015 923" width="2030" height="1846">
+<rect x="-1266" y="-547" width="1015" height="923" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-1200.000 -380.000 L-1200.000 -360.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-1200.000 -460.000 L-1020.000 -460.000" stroke="#00d9ff" opacity="1"/>
@@ -260,12 +260,36 @@
 <text x="-740" y="-509.77" fill="#ffffff" font-size="15.18" textLength="153.0" lengthAdjust="spacingAndGlyphs" font-weight="500">cascode: 199.9 uA</text>
 <text x="-580" y="170.23" fill="#ffffff" font-size="15.18" textLength="81.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Vb 1.80 V</text>
 <text x="-1242" y="225.23" fill="#ffffff" font-size="15.18" textLength="198.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Cascode current mirror</text>
-<text x="-1242" y="248.23" fill="#ffd166" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">error = lambda x difference in Vds</text>
-<text x="-1242" y="271.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A mirror copies exactly only when both transistors</text>
-<text x="-1242" y="286.23" fill="#d0d7e2" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">have the same drain voltage. On the right, an extra</text>
-<text x="-1242" y="301.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">pair of transistors holds the two drains closer</text>
-<text x="-1242" y="316.23" fill="#d0d7e2" font-size="15.18" textLength="414.0" lengthAdjust="spacingAndGlyphs" font-weight="500">together, and the copy gets four times better.</text>
-<text x="-1242" y="339.23" fill="#d0d7e2" font-size="15.18" textLength="540.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the two output currents against the 200 uA reference.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-1241.30" y="251.30" font-size="17.50">e</text>
+<text x="-1232.72" y="251.30" font-size="17.50">r</text>
+<text x="-1225.55" y="251.30" font-size="17.50">r</text>
+<text x="-1218.38" y="251.30" font-size="17.50">o</text>
+<text x="-1209.10" y="251.30" font-size="17.50">r</text>
+<text x="-1197.38" y="251.30" font-size="17.50">=</text>
+<text x="-1179.70" y="251.30" font-size="17.50" font-style="italic">&#x03BB;</text>
+<text x="-1167.97" y="251.30" font-size="17.50">&#x00D7;</text>
+<text x="-1152.05" y="251.30" font-size="17.50">d</text>
+<text x="-1142.43" y="251.30" font-size="17.50">i</text>
+<text x="-1137.53" y="251.30" font-size="17.50">f</text>
+<text x="-1132.28" y="251.30" font-size="17.50">f</text>
+<text x="-1127.03" y="251.30" font-size="17.50">e</text>
+<text x="-1118.45" y="251.30" font-size="17.50">r</text>
+<text x="-1111.28" y="251.30" font-size="17.50">e</text>
+<text x="-1102.70" y="251.30" font-size="17.50">n</text>
+<text x="-1092.90" y="251.30" font-size="17.50">c</text>
+<text x="-1085.20" y="251.30" font-size="17.50">e</text>
+<text x="-1072.43" y="251.30" font-size="17.50">i</text>
+<text x="-1067.53" y="251.30" font-size="17.50">n</text>
+<text x="-1053.53" y="251.30" font-size="17.50" font-style="italic">V</text>
+<text x="-1044.60" y="255.50" font-size="11.90" font-style="italic">D</text>
+<text x="-1036.86" y="255.50" font-size="11.90" font-style="italic">S</text>
+</g>
+<text x="-1242" y="278.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A mirror copies exactly only when both transistors</text>
+<text x="-1242" y="293.23" fill="#d0d7e2" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">have the same drain voltage. On the right, an extra</text>
+<text x="-1242" y="308.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">pair of transistors holds the two drains closer</text>
+<text x="-1242" y="323.23" fill="#d0d7e2" font-size="15.18" textLength="414.0" lengthAdjust="spacingAndGlyphs" font-weight="500">together, and the copy gets four times better.</text>
+<text x="-1242" y="346.23" fill="#d0d7e2" font-size="15.18" textLength="540.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the two output currents against the 200 uA reference.</text>
 <circle cx="-860.000" cy="-180.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-860.000 -180.000 L-835.000 -145.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-835.000" cy="-145.000" r="4.000" stroke="#ffffff" opacity="1"/>

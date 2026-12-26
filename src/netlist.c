@@ -65,6 +65,10 @@ static bool nl_value(const char *s, double *out) {
         while (isdigit((unsigned char)*end)) { frac += (*end - '0') * scale; scale *= 0.1; end++; }
         v += copysign(frac * mult, v);  /* e.g. VOS=-1m5 is -1.5 mV */
     }
+    /* Optional alphabetic unit suffix (V, A, Ohm, Hz, F, H, s), never arithmetic like 1k+1k. */
+    while (isalpha((unsigned char)*end)) end++;
+    while (*end == ' ') end++;
+    if (*end != '\0') return false;
     if (!isfinite(v)) return false;     /* strtod reads inf and nan, and no part has such a value */
     *out = v;
     return true;
@@ -98,12 +102,62 @@ static int nl_split(char *line, char *tok[NL_MAX_TOK]) {
     return n;
 }
 
+typedef struct {
+    char **full;
+    char (*short_name)[NET_NAME_MAX];
+    int count, cap, next_id;
+} NlNetTable;
+
+static void nl_net_free(NlNetTable *t) {
+    if (!t) return;
+    for (int i = 0; i < t->count; i++) free(t->full[i]);
+    free(t->full);
+    free(t->short_name);
+    t->full = NULL;
+    t->short_name = NULL;
+    t->count = t->cap = 0;
+}
+
+static bool nl_circuit_has_net(const Circuit *c, const char *name) {
+    for (int i = 0; c && i < c->num_nodes; i++)
+        if (c->nodes[i].name[0] && !_stricmp(c->nodes[i].name, name)) return true;
+    return false;
+}
+
+static const char *nl_net_fit(Circuit *c, NlNetTable *t, const char *net) {
+    if (nl_is_ground(net)) return "0";
+    if (!t || strlen(net) < NET_NAME_MAX) return net;
+    for (int i = 0; i < t->count; i++)
+        if (!_stricmp(t->full[i], net)) return t->short_name[i];
+    if (t->count >= t->cap) {
+        int ncap = t->cap ? t->cap * 2 : 16;
+        char **nf = realloc(t->full, (size_t)ncap * sizeof *nf);
+        if (!nf) return net;
+        t->full = nf;
+        char (*ns)[NET_NAME_MAX] = realloc(t->short_name, (size_t)ncap * sizeof *ns);
+        if (!ns) return net;
+        t->short_name = ns;
+        t->cap = ncap;
+    }
+    size_t len = strlen(net) + 1;
+    char *copy = malloc(len);
+    if (!copy) return net;
+    memcpy(copy, net, len);
+    char cand[NET_NAME_MAX];
+    do {
+        snprintf(cand, sizeof cand, "~%d", ++t->next_id);
+    } while (nl_circuit_has_net(c, cand));
+    t->full[t->count] = copy;
+    snprintf(t->short_name[t->count], NET_NAME_MAX, "%s", cand);
+    return t->short_name[t->count++];
+}
+
 /* Give one of a part's terminals a net name, and remember whether the net is the reference. */
-static void nl_set_net(Circuit *c, Component *p, int term, const char *net) {
+static void nl_set_net(Circuit *c, Component *p, int term, NlNetTable *nets, const char *net) {
     if (!c || !p || term < 0 || term >= p->num_terminals) return;
     Node *n = circuit_get_node(c, p->node_ids[term]);
     if (!n) return;
-    snprintf(n->name, NET_NAME_MAX, "%s", nl_is_ground(net) ? "0" : net);
+    snprintf(n->name, NET_NAME_MAX, "%s", nl_net_fit(c, nets, net));
 }
 
 #include "netlist_models.h"
@@ -1103,6 +1157,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
     }
     /* Blocks come in all sizes, and stand one below the other to the left of the rest. */
     float block_y = base_y + 60.0f;
+    NlNetTable nets = {0};
 
     const char *cur = text;
     char line[NL_LINE];
@@ -1115,19 +1170,20 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         if (!len || *start == '*' || *start == '#' || *start == ';') continue;
         if (*start == '.') {
             while (len && isspace((unsigned char)start[len - 1])) len--;
-            char net[NET_NAME_MAX], extra;
+            char net[128], extra;
             double at;
             if (!_strnicmp(start, ".ic ", 4) && len < sizeof line) {
                 memcpy(line, start, len);
                 line[len] = 0;
-                Component *p = sscanf(line + 4, "%15s %lf %c", net, &at, &extra) == 2 && isfinite(at) && !nl_is_ground(net)
+                Component *p = sscanf(line + 4, "%127s %lf %c", net, &at, &extra) == 2 && isfinite(at) && !nl_is_ground(net)
                              ? component_create(COMP_LABEL, 160.0f + 220.0f * (float)(placed % 8),
                                                 base_y + 160.0f + 200.0f * (float)(placed / 8)) : NULL;
                 if (p && circuit_add_component(circuit, p) >= 0) {
-                    snprintf(p->props.text.text, sizeof p->props.text.text, "%s", net);
+                    const char *fitted = nl_net_fit(circuit, &nets, net);
+                    snprintf(p->props.text.text, sizeof p->props.text.text, "%s", fitted);
                     p->props.text.starts = true;
                     p->props.text.start = at;
-                    nl_set_net(circuit, p, 0, net);
+                    nl_set_net(circuit, p, 0, &nets, net);
                     placed++;
                 } else {
                     if (p) component_free(p);
@@ -1136,32 +1192,32 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                 }
                 continue;
             }
-            if (len == strlen(".option trapezoidal") &&
-                !_strnicmp(start, ".option trapezoidal", len)) trapezoidal = true;
-            if (len == strlen(".option zero_inductors") &&
-                !_strnicmp(start, ".option zero_inductors", len)) zero_inductors = true;
-            if (len == strlen(".option external_bjt_caps") &&
-                !_strnicmp(start, ".option external_bjt_caps", len)) external_bjt_caps = true;
-            if (len == strlen(".option electrical_only") &&
-                !_strnicmp(start, ".option electrical_only", len)) electrical_only = true;
-            if (len == strlen(".option adaptive") &&
-                !_strnicmp(start, ".option adaptive", len)) adaptive = 1;
-            if (len == strlen(".option fixed_step") &&
-                !_strnicmp(start, ".option fixed_step", len)) adaptive = 0;
-            if (len == strlen(".option cold_start") &&
-                !_strnicmp(start, ".option cold_start", len)) cold_start = true;
-            if (len == strlen(".option zero_junctions") &&
-                !_strnicmp(start, ".option zero_junctions", len)) zero_junctions = true;
-            if (len == strlen(".option neutral_plates") &&
-                !_strnicmp(start, ".option neutral_plates", len)) neutral_plates = true;
-            if (len > strlen(".option reltol=") && len < strlen(".option reltol=") + 40 &&
-                !_strnicmp(start, ".option reltol=", strlen(".option reltol="))) {
-                char number[40];
-                size_t head = strlen(".option reltol="), size = len - head;
-                double v;
-                memcpy(number, start + head, size);
-                number[size] = 0;
-                if (nl_value(number, &v) && v > 0) reltol = v;
+            if (len > 7 && !_strnicmp(start, ".option", 7) && isspace((unsigned char)start[7])) {
+                const char *op = start + 7, *oend = start + len;
+                while (op < oend) {
+                    while (op < oend && isspace((unsigned char)*op)) op++;
+                    if (op >= oend) break;
+                    const char *ofrom = op;
+                    while (op < oend && !isspace((unsigned char)*op)) op++;
+                    size_t olen = (size_t)(op - ofrom);
+                    if (olen == 11 && !_strnicmp(ofrom, "trapezoidal", 11)) trapezoidal = true;
+                    else if (olen == 14 && !_strnicmp(ofrom, "zero_inductors", 14)) zero_inductors = true;
+                    else if (olen == 17 && !_strnicmp(ofrom, "external_bjt_caps", 17)) external_bjt_caps = true;
+                    else if (olen == 15 && !_strnicmp(ofrom, "electrical_only", 15)) electrical_only = true;
+                    else if (olen == 8 && !_strnicmp(ofrom, "adaptive", 8)) adaptive = 1;
+                    else if (olen == 10 && !_strnicmp(ofrom, "fixed_step", 10)) adaptive = 0;
+                    else if (olen == 10 && !_strnicmp(ofrom, "cold_start", 10)) cold_start = true;
+                    else if (olen == 14 && !_strnicmp(ofrom, "zero_junctions", 14)) zero_junctions = true;
+                    else if (olen == 14 && !_strnicmp(ofrom, "neutral_plates", 14)) neutral_plates = true;
+                    else if (olen > 7 && olen < 47 && !_strnicmp(ofrom, "reltol=", 7)) {
+                        char number[40];
+                        size_t size = olen - 7;
+                        double v;
+                        memcpy(number, ofrom + 7, size);
+                        number[size] = 0;
+                        if (nl_value(number, &v) && v > 0) reltol = v;
+                    }
+                }
             }
             continue;
         }
@@ -1191,7 +1247,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
             }
             snprintf(p->label, sizeof p->label, "%s", word[0]);
             for (int t = 0; t < 2; t++) {
-                nl_set_net(circuit, p, t, word[1 + t]);
+                nl_set_net(circuit, p, t, &nets, word[1 + t]);
                 if (nl_is_ground(word[1 + t])) needs_ground = 1;
             }
             placed++;
@@ -1425,10 +1481,12 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         }
         double pulse[7];
         if (kind == 'I' && model && !_stricmp(model, "PULSE")) {
-            bool valid = nt == 11;
-            for (int k = 0; valid && k < 7; k++)
+            bool valid = (nt == 10 || nt == 11);
+            int narg = nt - 4;
+            for (int k = 0; valid && k < narg; k++)
                 valid = nl_value(tok[4 + k], &pulse[k]) && isfinite(pulse[k]) &&
                         (k < 2 || pulse[k] >= 0);
+            if (valid && narg == 6) pulse[6] = 1e6 + pulse[5];
             if (!valid || pulse[6] <= 0) {
                 skipped++;
                 if (!first_bad[0]) snprintf(first_bad, sizeof first_bad, "%s", tok[0]);
@@ -1545,7 +1603,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                      : ty == COMP_SCR ? scr_order[t]
                      : ty == COMP_TRIAC ? triac_order[t]
                      : t;
-            nl_set_net(circuit, p, slot, tok[1 + t]);
+            nl_set_net(circuit, p, slot, &nets, tok[1 + t]);
             if (nl_is_ground(tok[1 + t])) needs_ground = 1;
         }
 
@@ -1630,7 +1688,15 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                 break;
             }
             case 'E': case 'G':
-                if (nt > 5 && nl_value(tok[5], &v)) p->props.controlled_source.gain = v;
+                if (nt <= 5 || !nl_value(tok[5], &v)) {
+                    circuit_delete_component(circuit, p->id);
+                    skipped++;
+                    if (!first_bad[0])
+                        snprintf(first_bad, sizeof first_bad, "%.40s, %.40s is no value", tok[0],
+                                 nt > 5 ? tok[5] : "missing gain");
+                    continue;
+                }
+                p->props.controlled_source.gain = v;
                 break;
             case 'D':
                 /* A netlist's diode breaks down only where its part or its model card says so. */
@@ -1896,9 +1962,11 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                     p = component_create(COMP_PULSE_SOURCE, px, py);
                     if (!p || circuit_add_component(circuit, p) < 0) { if (p) component_free(p); skipped++; continue; }
                     snprintf(p->label, sizeof p->label, "%s", tok[0]);
-                    nl_set_net(circuit, p, 0, tok[1]); nl_set_net(circuit, p, 1, tok[2]);
-                    double a[7] = { 0, 5, 0, 1e-9, 1e-9, 1e-3, 2e-3 };
-                    for (int k = 0; k < 7 && 4 + k < nt; k++) nl_value(tok[4 + k], &a[k]);
+                    nl_set_net(circuit, p, 0, &nets, tok[1]); nl_set_net(circuit, p, 1, &nets, tok[2]);
+                    double a[7] = { 0, 5, 0, 1e-9, 1e-9, 1e6, 2e6 };
+                    int na = 0;
+                    for (int k = 0; k < 7 && 4 + k < nt && nl_value(tok[4 + k], &a[k]); k++) na++;
+                    if (na < 7) a[6] = 1e6 + a[5];
                     p->props.pulse_source.v_low = a[0];
                     p->props.pulse_source.v_high = a[1];
                     p->props.pulse_source.delay = a[2];
@@ -1918,14 +1986,16 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                     p = component_create(COMP_PWL_SOURCE, px, py);
                     if (!p || circuit_add_component(circuit, p) < 0) { if (p) component_free(p); skipped++; continue; }
                     snprintf(p->label, sizeof p->label, "%s", tok[0]);
-                    nl_set_net(circuit, p, 0, tok[1]); nl_set_net(circuit, p, 1, tok[2]);
+                    nl_set_net(circuit, p, 0, &nets, tok[1]); nl_set_net(circuit, p, 1, &nets, tok[2]);
                     int np = 0, end = nt;
                     double from = 0;            /* PWL t0 v0 ... REPEAT t: what comes after t goes round */
                     bool again = nt >= 8 && !_stricmp(tok[nt - 2], "REPEAT") && nl_value(tok[nt - 1], &from);
                     if (again) end = nt - 2;
                     for (int k = 4; k + 1 < end && end <= 4 + 2 * 32 + 1; k += 2) {
                         double tt = 0, vv = 0;
+                        bool rel = tok[k][0] == '+' && np > 0;
                         if (!nl_value(tok[k], &tt) || !nl_value(tok[k + 1], &vv)) break;
+                        if (rel) tt += p->props.pwl_source.times[np - 1];
                         p->props.pwl_source.times[np] = tt;
                         p->props.pwl_source.values[np] = vv;
                         np++;
@@ -2071,6 +2141,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         if (whole && placed && w > 0 && (size_t)w < err_size)
             nl_check_connections(circuit, circuit->num_components - placed, err + w, err_size - (size_t)w);
     }
+    nl_net_free(&nets);
     return placed ? placed : -1;
 }
 
@@ -2101,7 +2172,7 @@ static int nl_build(Circuit *circuit, const char *text, char *err, size_t err_si
     if (!circuit || !text) return -1;
     char *plain = spice_deck_read(text, folder, deck);
     int n = nl_plain(circuit, plain ? plain : text, err, err_size, ac_preview, true);
-    if (plain && n > 0 && fabs(g_environment.temperature - deck->celsius) > .05) {
+    if (plain && n > 0 && deck->spice_temp && fabs(g_environment.temperature - deck->celsius) > .05) {
         char warm[24];
         snprintf(warm, sizeof warm, "%.4g", deck->celsius);
         nl_remark(err, err_size, ", written for %s C", warm);
@@ -2281,7 +2352,7 @@ int netlist_build_preview(Circuit *circuit, const char *path, char *err, size_t 
     SpiceDeck deck;
     bool empty = circuit->num_components == 0;
     char *plain = spice_deck_read(buf, folder, &deck);
-    if (plain && empty) g_environment.temperature = deck.celsius;       /* a whole circuit brings its temperature */
+    if (plain && empty && deck.spice_temp) g_environment.temperature = deck.celsius;       /* a whole circuit brings its temperature */
     free(plain);
     spice_deck_done(&deck);
     int n = nl_build(circuit, buf, err, err_size, ac_preview, folder, &deck);

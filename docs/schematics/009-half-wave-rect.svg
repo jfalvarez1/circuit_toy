@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-611 -221 457 396" width="914" height="792">
-<rect x="-611" y="-221" width="457" height="396" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-611 -221 430 403" width="860" height="806">
+<rect x="-611" y="-221" width="430" height="403" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -140.000 L-440.000 -140.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-360.000 -140.000 L-320.000 -140.000" stroke="#00d9ff" opacity="1"/>
@@ -58,12 +58,50 @@
 <path d="M-325.000 -28.000 L-315.000 -28.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-320.000" cy="-60.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-587" y="31.23" fill="#ffffff" font-size="15.18" textLength="171.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Half-wave rectifier</text>
-<text x="-587" y="54.23" fill="#ffd166" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Vout = Vin - 0.7 V, positive half-cycles only</text>
-<text x="-587" y="77.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The diode conducts only while its anode is</text>
-<text x="-587" y="92.23" fill="#d0d7e2" font-size="15.18" textLength="333.0" lengthAdjust="spacingAndGlyphs" font-weight="500">about 0.7 V above its cathode, so the</text>
-<text x="-587" y="107.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">negative half-cycles never reach the load.</text>
-<text x="-587" y="130.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: put a capacitor across the</text>
-<text x="-587" y="145.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">load to smooth the humps into DC.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-586.30" y="57.30" font-size="17.50" font-style="italic">V</text>
+<text x="-577.38" y="61.50" font-size="11.90">o</text>
+<text x="-571.07" y="61.50" font-size="11.90">u</text>
+<text x="-564.52" y="61.50" font-size="11.90">t</text>
+<text x="-555.23" y="57.30" font-size="17.50">=</text>
+<text x="-537.55" y="57.30" font-size="17.50" font-style="italic">V</text>
+<text x="-528.63" y="61.50" font-size="11.90">i</text>
+<text x="-525.29" y="61.50" font-size="11.90">n</text>
+<text x="-514.43" y="57.30" font-size="17.50">&#x2212;</text>
+<text x="-497.81" y="57.30" font-size="17.50">0</text>
+<text x="-488.18" y="57.30" font-size="17.50">.</text>
+<text x="-484.51" y="57.30" font-size="17.50">7</text>
+<text x="-471.91" y="57.30" font-size="17.50">V</text>
+<text x="-461.41" y="57.30" font-size="17.50">,</text>
+<text x="-453.53" y="57.30" font-size="17.50">p</text>
+<text x="-443.73" y="57.30" font-size="17.50">o</text>
+<text x="-434.46" y="57.30" font-size="17.50">s</text>
+<text x="-426.93" y="57.30" font-size="17.50">i</text>
+<text x="-422.03" y="57.30" font-size="17.50">t</text>
+<text x="-416.08" y="57.30" font-size="17.50">i</text>
+<text x="-411.18" y="57.30" font-size="17.50">v</text>
+<text x="-402.43" y="57.30" font-size="17.50">e</text>
+<text x="-389.66" y="57.30" font-size="17.50">h</text>
+<text x="-380.03" y="57.30" font-size="17.50">a</text>
+<text x="-371.46" y="57.30" font-size="17.50">l</text>
+<text x="-366.73" y="57.30" font-size="17.50">f</text>
+<text x="-361.48" y="57.30" font-size="17.50">-</text>
+<text x="-355.71" y="57.30" font-size="17.50">c</text>
+<text x="-348.01" y="57.30" font-size="17.50">y</text>
+<text x="-339.26" y="57.30" font-size="17.50">c</text>
+<text x="-331.56" y="57.30" font-size="17.50">l</text>
+<text x="-326.83" y="57.30" font-size="17.50">e</text>
+<text x="-318.26" y="57.30" font-size="17.50">s</text>
+<text x="-306.53" y="57.30" font-size="17.50">o</text>
+<text x="-297.26" y="57.30" font-size="17.50">n</text>
+<text x="-287.46" y="57.30" font-size="17.50">l</text>
+<text x="-282.73" y="57.30" font-size="17.50">y</text>
+</g>
+<text x="-587" y="84.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The diode conducts only while its anode is</text>
+<text x="-587" y="99.23" fill="#d0d7e2" font-size="15.18" textLength="333.0" lengthAdjust="spacingAndGlyphs" font-weight="500">about 0.7 V above its cathode, so the</text>
+<text x="-587" y="114.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">negative half-cycles never reach the load.</text>
+<text x="-587" y="137.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: put a capacitor across the</text>
+<text x="-587" y="152.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">load to smooth the humps into DC.</text>
 <circle cx="-500.000" cy="-140.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -140.000 L-525.000 -175.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-175.000" r="4.000" stroke="#ffffff" opacity="1"/>

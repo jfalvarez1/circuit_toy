@@ -121,6 +121,7 @@ typedef struct {
     double reltol;              /* what its .options hold a step to, 0 if they do not say */
     int fixed;                  /* a value that has to be a number is being worked out */
     int warmed;                 /* how often such a value took the temperature, to tell which parameters lean on it */
+    bool has_temp;              /* the file sets a temperature or holds something worked out at one */
     bool uic, failed;
     SpiceKind to;               /* for another simulator */
     Param *sets;                /* what the user wants parameters of the file to be */
@@ -432,7 +433,11 @@ static void rewrite(Deck *d, const Env *e, const char *s, Writer *w, const Func 
                 write_word(w, deck_text(d, "(%s)", digits(d, d->nominal)));
                 d->warmed++;
             }
-            else if (same(name, "time") || same(name, "temp") || same(name, "temper")) write_word(w, name[4] ? "temp" : name);
+            else if (same(name, "time")) write_word(w, name);
+            else if (same(name, "temp") || same(name, "temper")) {
+                write_word(w, "temp");
+                d->has_temp = true;
+            }
             else if ((p = param_in(d, e, name, &home)) != NULL) {
                 if (p->warm && !d->fixed) {     /* in a formula it follows the temperature, so its text goes in */
                     p->state = PARAM_BUSY;      /* in "a = a" the second one is the a of outside */
@@ -451,6 +456,7 @@ static void rewrite(Deck *d, const Env *e, const char *s, Writer *w, const Func 
             else if (same(name, "vt")) {
                 write_word(w, d->fixed ? digits(d, 8.617333262e-5 * (d->nominal + 273.15)) : "(8.617333262e-5*(temp+273.15))");
                 d->warmed += d->fixed != 0;
+                d->has_temp = true;
             }
             else if (same(name, "gmin")) write_word(w, "1e-12");
             else write_word(w, name);
@@ -935,6 +941,7 @@ static void directive(Deck *d, const char *s, const char *folder, Def **at, int 
         }
         m->next = (*at)->models;
         (*at)->models = m;
+        d->has_temp = true;
     } else if ((same(what, ".include") || same(what, ".inc") || same(what, ".lib") || same(what, ".hdl") ||
                 same(what, ".ahdl_include")) && n >= 2) {
         char *name = deck_copy(d, w[1], strlen(w[1]));
@@ -953,6 +960,7 @@ static void directive(Deck *d, const char *s, const char *folder, Def **at, int 
     } else if (same(what, ".temp") && n >= 2) {
         const char *end;
         formula_number(w[1], &d->celsius, &end);
+        d->has_temp = true;
         if (n > 2) leave(d, "every .temp value but the first");
     } else if (same(what, ".option") || same(what, ".options")) {
         static const char *ours[] = {"trapezoidal", "zero_inductors", "external_bjt_caps", "electrical_only", "adaptive",
@@ -963,8 +971,8 @@ static void directive(Deck *d, const char *s, const char *folder, Def **at, int 
             for (size_t j = 0; j < sizeof ours / sizeof *ours; j++) own = own || same(w[k], ours[j]);
             if (own && d->to) leave(d, "the setting %s, which only this program has", w[k]);
             else if (own) deck_put(d, ".option %s\n", w[k]);
-            else if (value && same(w[k], "temp")) formula_number(w[k + 2], &d->celsius, &end);
-            else if (value && same(w[k], "tnom")) formula_number(w[k + 2], &d->nominal, &end);
+            else if (value && same(w[k], "temp")) { formula_number(w[k + 2], &d->celsius, &end); d->has_temp = true; }
+            else if (value && same(w[k], "tnom")) { formula_number(w[k + 2], &d->nominal, &end); d->has_temp = true; }
             else if (value && same(w[k], "reltol")) {
                 double v;
                 if (formula_number(w[k + 2], &v, &end) && v > 0) {
@@ -1013,6 +1021,7 @@ static void break_outs(Deck *d) {
     Def *at = &d->root;
     for (size_t k = 0; k < sizeof card / sizeof *card; k++) directive(d, card[k], NULL, &at, 0);
     for (Model *m = at->models; m; m = m->next) m->kept = true;
+    d->has_temp = false;
 }
 
 /* An = by itself after the name of a part only separates: "R1 = a b 1k" is "R1 a b 1k". */
@@ -1152,6 +1161,7 @@ static double of(Deck *d, const Card *c, const char *name, double otherwise) {
 
 /* Name the parameters nothing here has used. Those for noise and for the part's catalogue do not count. */
 static void tell(Deck *d, const Card *c) {
+    d->has_temp = true;
     static const char *quiet[] = {"kf", "af", "fc", "mfg", "type", "vpk", "iave", "irms", "ipk", "vceo", "icrating", "vds",
                                   "qg", "ron", "level", "gdsnoi", "nlev", "ffe", "pd", "vdsmax", "version"};
     const char *list = "";
@@ -1482,6 +1492,7 @@ static void resistor_line(const Row *r) {
         }
     pair(r, next, "TC1", &tc1);
     pair(r, next, "TC2", &tc2);
+    if (tc1 != 0 || tc2 != 0) r->d->has_temp = true;
     double many = 1, warm = celsius - r->d->nominal;
     pair(r, next, "M", &many);
     if (r->d->to && v != 0 && celsius == r->d->celsius) {
@@ -2111,11 +2122,14 @@ static void controlled_line(const Row *r) {
         Param *list = NULL, *last = NULL;
         read_params(d, first_pair(r->raw), &list, &last, NULL);
         f = formula(d, r->e, r->w[4][0] == '=' && list ? list->text : r->w[4], r->name);
-    } else if (r->n > 6 && same(r->w[3], "TABLE")) {
-        int k = !strcmp(r->w[4], "=") ? 5 : 4;
-        const char *in = formula(d, r->e, r->w[k++], r->name);
+    } else if ((r->n > 6 && same(r->w[3], "TABLE")) ||
+               (volts_in && r->n > 7 && same(r->w[5], "TABLE"))) {
+        bool four_node = volts_in && r->n > 7 && same(r->w[5], "TABLE");
+        int k = four_node ? (!strcmp(r->w[6], "=") ? 7 : 6) : (!strcmp(r->w[4], "=") ? 5 : 4);
+        const char *in = four_node ? deck_text(d, "V(%s,%s)", at_net(r, 3), at_net(r, 4))
+                                   : formula(d, r->e, r->w[k++], r->name);
         if (!in) return;
-        if (k < r->n && !strcmp(r->w[k], "=")) k++;
+        if (!four_node && k < r->n && !strcmp(r->w[k], "=")) k++;
         /* One formula has room for a few dozen points. A longer table becomes several that each add their own
            stretch of the curve, voltages in series and currents side by side. */
         double x, y, x0 = 0, y0 = 0;
@@ -2662,6 +2676,7 @@ static void mosfet_line(const Row *r) {
         refuse(r, deck_text(d, "whose model %s is of a kind not built here (level %g)", c.m->name, level));
         return;
     }
+    if (level == 2 && !power) leave(d, "what is special to LEVEL=2 in model %s: it is worked as LEVEL=1", c.m->name);
     pair(r, at + 1, "M", &many);
     w = of(d, &c, "W", w);
     l = of(d, &c, "L", l);
@@ -2748,7 +2763,7 @@ static void mosfet_line(const Row *r) {
     else if (level == 3 && !power) {
         double top = of(d, &c, "VMAX", 0), eta = of(d, &c, "ETA", 0), speed = of(d, &c, mobility, 600) * 1e-4;
         if (top > 0) deck_put(d, " VSATL %s", dig(r, l * top / speed));
-        if (gamma > 0) deck_put(d, " FBODY %s", dig(r, gamma / (4 * sqrt(phi))));
+        if (gamma > 0) deck_put(d, " FBODY %s", dig(r, gamma / (4 * sqrt(wet))));
         if (eta > 0 && tox > 0) deck_put(d, " SIGMA %s", dig(r, eta * 8.15e-22 / (3.9 * 8.854214871e-12 / tox * l * l * l)));
         if (!(doping > 0)) { of(d, &c, "KAPPA", 0); of(d, &c, "XJ", 0); }     /* no doping, no size of what they change */
     } else if (!power) { of(d, &c, "VMAX", 0); of(d, &c, "ETA", 0); }
@@ -2758,7 +2773,8 @@ static void mosfet_line(const Row *r) {
         cgd0 = of(d, &c, "CGDMAX", 0);
         cgd = of(d, &c, "CGDMIN", 0);
         steep = of(d, &c, "A", 1);
-        deck_put(d, " VTOTC %s", dig(r, of(d, &c, "VTOTC", 0)));
+        double vtotc = of(d, &c, "VTOTC", 0);
+        deck_put(d, " VTOTC %s", dig(r, p ? -vtotc : vtotc));
         if (of(d, &c, "RTHETAJA", 0) > 0) {
             static const char *heat[] = {"C1", "R1", "C2", "R2", "C3", "R3", "C4", "R4", "C5", "R5", "C6", "R6",
                                          "IMULT", "IEXPONENT", "TJMAX"};
@@ -3770,8 +3786,29 @@ static bool wave_beyond(const char *s, size_t n) {
     return values > 3;
 }
 
+static bool plain_option_line(const char *s, size_t n) {
+    static const char *ours[] = {"trapezoidal", "zero_inductors", "external_bjt_caps", "electrical_only", "adaptive",
+                                 "fixed_step", "cold_start", "zero_junctions", "neutral_plates"};
+    if (n <= 7 || _strnicmp(s, ".option", 7) || !isspace((unsigned char)s[7])) return false;
+    const char *p = s + 7, *end = s + n;
+    int seen = 0;
+    while (p < end) {
+        while (p < end && isspace((unsigned char)*p)) p++;
+        if (p >= end) break;
+        const char *from = p;
+        while (p < end && !isspace((unsigned char)*p)) p++;
+        size_t len = (size_t)(p - from);
+        bool ok = len > 7 && !_strnicmp(from, "reltol=", 7);
+        for (size_t j = 0; !ok && j < sizeof ours / sizeof *ours; j++)
+            ok = len == strlen(ours[j]) && !_strnicmp(from, ours[j], len);
+        if (!ok) return false;
+        seen++;
+    }
+    return seen > 0;
+}
+
 static bool translate(const char *text) {
-    static const char *plain[] = {".option", ".scope", ".end", ".title"};
+    static const char *plain[] = {".scope", ".end", ".title"};
     for (const char *s = text; *s; s += strcspn(s, "\n"), s += *s == '\n') {
         while (*s == ' ' || *s == '\t' || *s == '\r') s++;
         size_t n = strcspn(s, "\n;");
@@ -3779,8 +3816,8 @@ static bool translate(const char *text) {
         if (*s == '*' || *s == '#' || !n) continue;
         if (*s == '+' || memchr(s, '{', n)) return true;
         if (*s == '.') {
-            bool ours = false;
-            for (size_t k = 0; k < sizeof plain / sizeof *plain; k++) ours = ours || starts(s, plain[k]);
+            bool ours = plain_option_line(s, n);
+            for (size_t k = 0; !ours && k < sizeof plain / sizeof *plain; k++) ours = starts(s, plain[k]);
             if (!ours) return true;
         }
         int blanks = 0;
@@ -3788,7 +3825,17 @@ static bool translate(const char *text) {
         if (strchr("FHJSWfhjsw", *s) && isdigit((unsigned char)s[1]) && blanks >= 4) return true;
         if ((*s == 'B' || *s == 'b') && blanks >= 2 && memchr(s, '=', n)) return true;
         if ((*s == 'K' || *s == 'k') && blanks > 3) return true;
-        if (strchr("VIvi", *s) && wave_beyond(s, n)) return true;     /* V1 a 0 SIN(0 1 1k 0 0 90) */
+        if (strchr("Rr", *s) && blanks >= 3) {
+            const char *val = s;
+            for (int k = 0; k < 3; k++) { val += strcspn(val, " \t"); val += strspn(val, " \t"); }
+            if (val < s + n && (*val == '-' || memchr(val, '=', (size_t)((s + n) - val)))) return true;
+        }
+        if (strchr("VIvi", *s)) {
+            if (wave_beyond(s, n)) return true;     /* V1 a 0 SIN(0 1 1k 0 0 90) */
+            for (size_t k = 1; k + 5 <= n; k++)
+                if (isspace((unsigned char)s[k - 1]) && (!_strnicmp(s + k, "rser=", 5) || !_strnicmp(s + k, "cpar=", 5)))
+                    return true;
+        }
         if ((*s == 'U' || *s == 'u') && digital_start(s, n)) return true;
         if ((*s == 'X' || *s == 'x') && blanks >= 2) {          /* X1 a b y AND2: a gate block that no file has to hold */
             size_t from = n;
@@ -3809,16 +3856,27 @@ static bool translate(const char *text) {
             if (!_strnicmp(s + k, "break", 5) && isspace((unsigned char)s[k - 2 + (k == 1)]) &&
                 (end >= n || isspace((unsigned char)s[end]))) return true;
         }
-        if (strchr("EGeg", *s) && blanks >= 3) {      /* E1 out 0 POLY(1) a 0 ... */
-            const char *way = s;
-            for (int k = 0; k < 3; k++) { way += strcspn(way, " \t"); way += strspn(way, " \t"); }
+        if (strchr("EGeg", *s) && blanks >= 3) {      /* E1 out 0 POLY(1) a 0 ... or E1 out 0 in 0 LAPLACE=... */
             static const char *form[] = {"poly", "value", "table", "laplace"};
-            for (int k = 0; k < 4; k++)
-                if (!_strnicmp(way, form[k], strlen(form[k])) && !isalnum((unsigned char)way[strlen(form[k])])) return true;
+            const char *way = s;
+            for (int tok_idx = 0; tok_idx <= 5 && way < s + n; tok_idx++) {
+                if (tok_idx == 3 || tok_idx == 5) {
+                    for (int k = 0; k < 4; k++) {
+                        size_t fl = strlen(form[k]);
+                        if ((size_t)((s + n) - way) >= fl && !_strnicmp(way, form[k], fl) &&
+                            (way + fl >= s + n || !isalnum((unsigned char)way[fl]))) return true;
+                    }
+                }
+                way += strcspn(way, " \t");
+                way += strspn(way, " \t");
+            }
         }
     }
     return shared_winding(text);
 }
+
+static double g_run_at = -1000;         /* below absolute zero: the file's own */
+void spice_deck_run_at(double celsius) { g_run_at = celsius; }
 
 static Deck *deck_open(const char *text, const char *folder, SpiceKind to) {
     Deck *d = calloc(1, sizeof *d);
@@ -3828,6 +3886,7 @@ static Deck *deck_open(const char *text, const char *folder, SpiceKind to) {
     Def *at = &d->root;
     break_outs(d);
     read_text(d, text, folder, &at, 0);
+    if (g_run_at > -273.15) { d->celsius = g_run_at; d->has_temp = true; }
     if (at != &d->root) leave(d, "an .ends for %s", at->name);
     return d;
 }
@@ -3910,6 +3969,7 @@ static char *deck_take(Deck *d, SpiceDeck *deck) {
     deck_put(d, "\n");
     memset(deck, 0, sizeof *deck);
     deck->celsius = d->celsius;
+    deck->spice_temp = d->has_temp || d->warmed > 0;
     deck->span = d->span;
     if (d->refused) snprintf(deck->refused, sizeof deck->refused, "%s", d->refused);
     if (d->unread) snprintf(deck->unread, sizeof deck->unread, "%s", d->unread);

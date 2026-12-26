@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-500 -321 565 676" width="1130" height="1352">
-<rect x="-500" y="-321" width="565" height="676" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-500 -321 565 685" width="1130" height="1370">
+<rect x="-500" y="-321" width="565" height="685" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-400.000 -100.000 L-380.000 -100.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-380.000 -100.000 L-380.000 -240.000" stroke="#00d9ff" opacity="1"/>
@@ -632,12 +632,32 @@
 <path d="M-45.000 152.000 L-35.000 152.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-40.000" cy="120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-476" y="211.23" fill="#ffffff" font-size="15.18" textLength="216.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Power plant, three-phase</text>
-<text x="-476" y="234.23" fill="#ffd166" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">P = sqrt(3) x V x I x pf = 600 MW</text>
-<text x="-476" y="257.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The generator makes 18 kV and the transformers raise it</text>
-<text x="-476" y="272.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">to 345 kV, so the same power leaves with a much smaller</text>
-<text x="-476" y="287.23" fill="#d0d7e2" font-size="15.18" textLength="513.0" lengthAdjust="spacingAndGlyphs" font-weight="500">current. A breaker in each phase can disconnect its line.</text>
-<text x="-476" y="310.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: open one breaker. That phase loses</text>
-<text x="-476" y="325.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">its load and the other two carry on.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-475.30" y="240.38" font-size="17.50" font-style="italic">P</text>
+<text x="-460.95" y="240.38" font-size="17.50">=</text>
+<text x="-430.50" y="240.38" font-size="17.50">3</text>
+<path d="M-441.70 235.36 L-439.74 233.96" fill="none" stroke="#ffd166" stroke-width="0.93" stroke-linecap="round"/>
+<path d="M-439.74 233.96 L-437.19 241.43" fill="none" stroke="#ffd166" stroke-width="1.42" stroke-linecap="round"/>
+<path d="M-437.19 241.43 L-431.90 225.19" fill="none" stroke="#ffd166" stroke-width="0.98" stroke-linecap="round"/>
+<rect x="-432.14" y="224.70" width="12.85" height="0.98"/>
+<text x="-415.62" y="240.38" font-size="17.50" font-style="italic">V</text>
+<text x="-405.48" y="240.38" font-size="17.50" font-style="italic">I</text>
+<text x="-397.08" y="240.38" font-size="17.50">c</text>
+<text x="-389.38" y="240.38" font-size="17.50">o</text>
+<text x="-380.10" y="240.38" font-size="17.50">s</text>
+<text x="-369.77" y="240.38" font-size="17.50" font-style="italic">&#x03C6;</text>
+<text x="-353.32" y="240.38" font-size="17.50">=</text>
+<text x="-335.65" y="240.38" font-size="17.50">6</text>
+<text x="-326.02" y="240.38" font-size="17.50">0</text>
+<text x="-316.40" y="240.38" font-size="17.50">0</text>
+<text x="-303.80" y="240.38" font-size="17.50">M</text>
+<text x="-289.45" y="240.38" font-size="17.50">W</text>
+</g>
+<text x="-476" y="266.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The generator makes 18 kV and the transformers raise it</text>
+<text x="-476" y="281.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">to 345 kV, so the same power leaves with a much smaller</text>
+<text x="-476" y="296.23" fill="#d0d7e2" font-size="15.18" textLength="513.0" lengthAdjust="spacingAndGlyphs" font-weight="500">current. A breaker in each phase can disconnect its line.</text>
+<text x="-476" y="319.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: open one breaker. That phase loses</text>
+<text x="-476" y="334.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">its load and the other two carry on.</text>
 <circle cx="-400.000" cy="-100.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-400.000 -100.000 L-375.000 -135.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-375.000" cy="-135.000" r="4.000" stroke="#ffffff" opacity="1"/>

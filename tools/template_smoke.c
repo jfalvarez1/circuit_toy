@@ -45,6 +45,7 @@
 #include "file_io.h"
 #include "va_part.h"
 #include "label.h"   /* render_component_value_label: the audit measures the text that is drawn */
+#include "mathtext.h"
 
 /* Defined by the UI layer in the real app; the engine only reads it. */
 WirelessState g_wireless = {0};
@@ -589,10 +590,10 @@ static int netlist_bode(const char *path, double f0, double f1, int npoints,
 
     printf("netlist-bode: %s: %d parts, probe '%s', drive %.4g Vpk on %s, %d points %.4g - %.4g Hz\n",
            path, placed, node_name, drive, ac->label, npoints, f0, f1);
-    printf("  TIME-DOMAIN sweep, not a linearised .AC: ten cycles per point, peak-to-peak over the\n"
-           "  last two. The answer therefore depends on the drive level - too large and this\n"
-           "  measures a clipped stage, correctly, and answers a different question than the one\n"
-           "  a small-signal gain figure asks.\n");
+    printf("  TIME-DOMAIN sweep, not a linearised .AC: cycles run until the fundamental phasor\n"
+           "  settles at each frequency. The answer therefore depends on the drive level - too\n"
+           "  large and this measures a clipped stage, correctly, and answers a different\n"
+           "  question than the one a small-signal gain figure asks.\n");
 
     if (!simulation_freq_sweep(sim, f0, f1, 0, probe, npoints)) {
         printf("netlist-bode: the sweep did not run: %s\n", simulation_get_error(sim));
@@ -1511,9 +1512,43 @@ static int numbers_in(const char *s) {
     return n;
 }
 
+/* Raw ASCII math markup that should not appear visibly in a note: sqrt(, ^, or _. */
+static const char *raw_math_token(const char *s) {
+    if (strstr(s, "sqrt(")) return "sqrt(";
+    if (strchr(s, '^')) return "^";
+    if (strchr(s, '_')) return "_";
+    return NULL;
+}
+
+static const char *rendered_raw_math_token(const MathLayout *ml) {
+    /* Extract emitted glyph ASCII sequence to verify no visible sqrt(, ^, or _. */
+    char vis[MATH_MAX_ITEMS + 1];
+    int n = 0;
+    for (int i = 0; i < ml->count && n < MATH_MAX_ITEMS; i++) {
+        if (ml->items[i].kind != MATH_ITEM_GLYPH) continue;
+        uint32_t cp = ml->items[i].codepoint;
+        if (cp == '^') return "^";
+        if (cp == '_') return "_";
+        vis[n++] = (cp >= 32 && cp <= 126) ? (char)cp : '?';
+    }
+    vis[n] = '\0';
+    if (strstr(vis, "sqrt(")) return "sqrt(";
+    return NULL;
+}
+
 static int text_test(void) {
-    int total = 0, annotations = 0, stubs = 0, wrapped = 0, insider = 0, wordy = 0;
+    int total = 0, annotations = 0, stubs = 0, wrapped = 0, insider = 0, wordy = 0, math_bad = 0, math_eqs = 0;
     int most_chars = 0, most_numbers = 0;
+
+    /* Self-check that the math parser catches an unknown command. */
+    {
+        MathLayout probe;
+        if (mathtext_layout("$\\notacommand{x}$", MATH_BASE_EM, &probe) || probe.ok) {
+            printf("[FAIL] math  parser accepted unknown command \\notacommand\n");
+            math_bad++;
+        }
+    }
+
     for (int t = 1; t < CIRCUIT_TYPE_COUNT; t++) {
         const CircuitTemplateInfo *ti = circuit_template_get_info((CircuitTemplateType)t);
         Circuit *c = circuit_create();
@@ -1531,8 +1566,48 @@ static int text_test(void) {
             const char *s = p->props.text.text;
             if (!s[0]) continue;
             annotations++;
-            chars += (int)strlen(s);
-            numbers += numbers_in(s);
+            if (mathtext_has_math(s)) {
+                math_eqs++;
+                int fs = p->props.text.font_size;
+                if (fs < 1) fs = 1; if (fs > 3) fs = 3;
+                MathLayout ml;
+                mathtext_layout(s, MATH_BASE_EM * (float)fs, &ml);
+                chars += mathtext_glyph_count(&ml);
+                numbers += numbers_in(s);
+                if (!ml.ok) {
+                    if (math_bad < 20)
+                        printf("[FAIL] math  %s: %s in \"%.70s\"\n", ti ? ti->name : "?", ml.error, s);
+                    math_bad++;
+                }
+                for (int mi = 0; mi < ml.count; mi++) {
+                    const MathItem *it = &ml.items[mi];
+                    if (it->bx0 < -1e-3f || it->by0 < -1e-3f ||
+                        it->bx1 > ml.width + 1e-3f || it->by1 > ml.height + 1e-3f) {
+                        if (math_bad < 20)
+                            printf("[FAIL] math  %s: item %d box [%.2f,%.2f..%.2f,%.2f] leaves row [0,0..%.2f,%.2f]\n",
+                                   ti ? ti->name : "?", mi, it->bx0, it->by0, it->bx1, it->by1, ml.width, ml.height);
+                        math_bad++;
+                        break;
+                    }
+                }
+                const char *bad_tok = rendered_raw_math_token(&ml);
+                if (bad_tok) {
+                    if (math_bad < 20)
+                        printf("[FAIL] math  %s: visible '%s' in typeset math \"%.70s\"\n",
+                               ti ? ti->name : "?", bad_tok, s);
+                    math_bad++;
+                }
+            } else {
+                chars += (int)strlen(s);
+                numbers += numbers_in(s);
+                const char *bad_tok = raw_math_token(s);
+                if (bad_tok) {
+                    if (math_bad < 20)
+                        printf("[FAIL] math  %s: raw '%s' in note \"%.70s\"\n",
+                               ti ? ti->name : "?", bad_tok, s);
+                    math_bad++;
+                }
+            }
             if (developer_word(s)) {
                 printf("[FAIL] text  %s: \"%s\" means nothing to a user: \"%.70s\"\n", ti ? ti->name : "?", developer_word(s), s);
                 insider++;
@@ -1559,15 +1634,15 @@ static int text_test(void) {
         if (numbers > most_numbers) most_numbers = numbers;
         circuit_free(c);
     }
-    printf("text-test: %d templates, %d annotations, %d wrapped, %d ending in a stub; at most %d characters and %d numbers\n",
-           total, annotations, wrapped, stubs, most_chars, most_numbers);
+    printf("text-test: %d templates, %d annotations (%d math), %d wrapped, %d ending in a stub, %d math faults; at most %d characters and %d numbers\n",
+           total, annotations, math_eqs, wrapped, stubs, math_bad, most_chars, most_numbers);
     if (stubs > 0) {
         printf("[FAIL] text-test: %d annotation(s) draw a full line and then a short orphan.\n", stubs);
         printf("       That is what a canvas note looked like on every sheet while the text was\n");
         printf("       authored at ~90 characters and CANVAS_TEXT_WRAP was 68.\n");
         return 1;
     }
-    return insider > 0 || wordy > 0;
+    return insider > 0 || wordy > 0 || math_bad > 0;
 }
 
 /* Templates with no single DC operating point, DECLARED rather than exempted.
@@ -2970,6 +3045,40 @@ static int parts_file_test(void) {
                 /* A present Vj and a deliberately constant C must round trip. */
                 comp->props.diode.vj = 1.25;
                 comp->props.diode.grading = 0;
+            }
+            if (t == COMP_ZENER) {
+                /* Legacy Zener with iz_test = 0 gets default 5 mA; pre-diff 1N4733A saved with
+                   iz_test = 5 mA migrates to 49 mA on both binary and JSON reload. */
+                ComponentProps stored = comp->props;
+                stored.zener.iz_test = 0;
+                component_adopt_props(comp, &stored);
+                if (fabs(comp->props.zener.iz_test - 5e-3) > 1e-9) {
+                    printf("[FAIL] parts-file  legacy zener iz_test=0 got %g A\n", comp->props.zener.iz_test);
+                    migration_failures++;
+                }
+                Circuit *zc = circuit_create();
+                Component *z = component_create(COMP_ZENER, 0, 0);
+                if (zc && z && circuit_add_component(zc, z) >= 0) {
+                    component_apply_part(z, "1N4733A");
+                    z->props.zener.iz_test = 5e-3;
+                    for (int fmt = 0; fmt < 2; fmt++) {
+                        const char *zpath = fmt ? "zener_legacy.json" : "zener_legacy.cpg";
+                        bool saved = fmt ? file_export_json(zc, zpath) : file_save_circuit(zc, zpath);
+                        Circuit *zl = saved ? circuit_create() : NULL;
+                        bool loaded = zl && (fmt ? file_import_json(zl, zpath) : file_load_circuit(zl, zpath));
+                        double got = (loaded && zl->num_components == 1) ? zl->components[0]->props.zener.iz_test : -1;
+                        if (fabs(got - 49e-3) > 1e-9) {
+                            printf("[FAIL] parts-file  legacy 1N4733A %s reload iz_test=%g (expect 0.049)\n",
+                                   fmt ? "json" : "binary", got);
+                            migration_failures++;
+                        }
+                        if (zl) circuit_free(zl);
+                        remove(zpath);
+                    }
+                }
+                if (zc) circuit_free(zc);
+                comp->props = stored;
+                comp->props.zener.iz_test = 5e-3;
             }
         }
         comp->rotation = (placed % 4) * 90;
@@ -7813,6 +7922,9 @@ typedef enum {
     PC_FT,          /* BJT: f_T, from the current gain measured into an AC short */
     PC_VF,          /* diode: force I_F, read the forward drop */
     PC_VZ,          /* zener: force I_ZT, read the reverse voltage */
+    PC_ZZ,          /* zener: how that voltage moves with the current */
+    PC_ZZ_MAX,      /* the same, which must not be above a stated limit */
+    PC_VR_MIN,      /* zener: the stated leakage limit must need at least this voltage */
     PC_OPAMP_VOS,   /* op-amp: a unity buffer with its input grounded outputs its offset */
     PC_OPAMP_SR,    /* op-amp: the largest dV/dt a buffer produces on a 5 V step */
     PC_TEMPLATE     /* regulator: its own template, with the part applied */
@@ -7854,7 +7966,10 @@ static const PartCheck part_checks[] = {
     { "1N4148",  PC_VF,     5e-3, 0.72,  0.12, 0, "V_F 0.72 V at 5 mA" },
     { "1N4148",  PC_VF,    10e-3, 0.80,  0.15, 0, "V_F 1.0 V max at 10 mA" },
     { "1N4001",  PC_VF,      1.0, 1.0,   0.15, 0, "V_F 1.0 V typ at 1 A (1.1 V max)" },
-    { "1N4733A", PC_VZ,    49e-3, 5.1,   0.10, 0, "V_Z 5.1 V at I_ZT = 49 mA" },
+    { "1N4733A", PC_VZ,    49e-3, 5.1,   0.002, 0, "V_Z 5.1 V at I_ZT = 49 mA" },
+    { "1N4733A", PC_ZZ,    49e-3, 7,     0.02, 0, "Z_ZT 7 ohm typ at 49 mA" },
+    { "1N4733A", PC_ZZ_MAX, 1e-3, 550,   0,    0, "Z_ZK 550 ohm max at 1 mA" },
+    { "1N4733A", PC_VR_MIN, 10e-6, 1,    0,    0, "I_R 10 uA max at 1 V" },
     /* --- op-amps: the two figures that decide a design --- */
     { "LM358",   PC_OPAMP_VOS, 0, 5e-3,  -5e-4, 0, "grounded follower at the 5 mV low swing limit" },
     { "LM358",   PC_OPAMP_SR,  0, 0.3e6, 0.05,  0, "SR 0.3 V/us" },
@@ -8275,6 +8390,7 @@ static long tank_run(const char *option, int periods, double *worst, double *tol
 }
 
 #include "netlist_parts_test.h"
+#include "slope_test.h"
 
 static int netlist_test(void) {
     int fails = 0, total = 0;
@@ -12116,6 +12232,66 @@ static int bode_test(void) {
         if (ac2) circuit_free(ac2);
     }
 
+    /* High-Q series RLC resonator (Q = 100, f0 = 159.155 kHz): tests both settling beyond a
+     * fixed 10-cycle window and complete state reset between frequency points. Without both,
+     * f0 undershoots by -11.6 dB and the resonator energy stored at f0 leaks into the next
+     * frequency point by > 20 dB. */
+    checks++;
+    {
+        Circuit *rc_q = circuit_create();
+        char errq[160] = "";
+        int placedq = rc_q ? netlist_build(rc_q,
+            "V1 in 0 AC 1\n"
+            "R1 in n1 10\n"
+            "L1 n1 vc 1m\n"
+            "C1 vc 0 1n\n", errq, sizeof errq) : 0;
+        Simulation *qs = (placedq > 0) ? simulation_create(rc_q) : NULL;
+        int vnode = -1;
+        if (rc_q) for (int i = 0; i < rc_q->num_nodes; i++)
+            if (strcmp(rc_q->nodes[i].name, "vc") == 0) { vnode = rc_q->nodes[i].id; break; }
+        double f0 = 1.0 / (2.0 * M_PI * sqrt(1e-3 * 1e-9));
+        if (!qs || vnode < 0 || !simulation_dc_analysis(qs) ||
+            !simulation_freq_sweep(qs, f0, 2.0 * f0, 0, vnode, 3)) {
+            printf("[FAIL] bode  high-Q RLC would not sweep (%s)\n", errq[0] ? errq : "no reason");
+            fails++;
+        } else {
+            FreqResponsePoint qp[MAX_FREQ_POINTS];
+            int qn = simulation_get_freq_response(qs, qp, MAX_FREQ_POINTS);
+            double worst_q = 0, worst_q_at = 0;
+            for (int i = 0; i < qn; i++) {
+                double u = qp[i].frequency / f0;
+                double re_d = 1.0 - u * u, im_d = u / 100.0;
+                double want_db = -10.0 * log10(re_d * re_d + im_d * im_d);
+                double d = fabs(qp[i].magnitude_db - want_db);
+                if (d > worst_q) { worst_q = d; worst_q_at = qp[i].frequency; }
+            }
+            /* Also confirm point-to-point order independence after sweeping through f0. */
+            double f_mid = 200522.7;
+            double order_diff = 999.0;
+            if (simulation_freq_sweep(qs, f0, f_mid, 0, vnode, 2)) {
+                FreqResponsePoint p1[MAX_FREQ_POINTS], p2[MAX_FREQ_POINTS];
+                int n1 = simulation_get_freq_response(qs, p1, MAX_FREQ_POINTS);
+                if (n1 == 2 && simulation_freq_sweep(qs, f_mid, 205000.0, 0, vnode, 2)) {
+                    int n2 = simulation_get_freq_response(qs, p2, MAX_FREQ_POINTS);
+                    if (n2 == 2) order_diff = fabs(p1[1].magnitude_db - p2[0].magnitude_db);
+                }
+            }
+            if (qn < 3) {
+                printf("[FAIL] bode  high-Q RLC returned %d of 3 points\n", qn);
+                fails++;
+            } else if (worst_q > 0.5 || order_diff > 0.1) {
+                printf("[FAIL] bode  high-Q RLC (Q=100) is %.2f dB out at %.0f Hz (order diff %.2f dB)\n",
+                       worst_q, worst_q_at, order_diff);
+                fails++;
+            } else {
+                printf("[ OK ] bode  high-Q RLC (Q=100) within %.2f dB over %d points (order diff %.3f dB)\n",
+                       worst_q, qn, order_diff);
+            }
+        }
+        if (qs) simulation_free(qs);
+        if (rc_q) circuit_free(rc_q);
+    }
+
     printf("\nbode-test: %d checks against the RC transfer function (fc = %.1f Hz), %d failed\n",
            checks, fc, fails);
     simulation_free(sim);
@@ -12840,6 +13016,84 @@ static int charger_test(void) {
 
 /* The comparison asks for input current. An output-only check cannot tell
    whether the regulator takes that load current from its input or from ground. */
+/* A regulator goes from off to regulating to its current limit. Every load between a short and nothing has to come
+   out between the ground and the set voltage, with no power from nowhere, and so has an input that comes and goes. */
+static int regulator_load_test(void) {
+    static const struct { const char *name; ComponentType type; double set, limit; } kinds[] = {
+        {"7805", COMP_7805, 5, 2.3}, {"3.3 V LDO", COMP_7805, 3.3, 1.6}, {"LM317 at 5 V", COMP_LM317, 5, 2.3}};
+    static const double inputs[] = {12, 6, 4, 1, 0, -5}, loads[] = {.01, 2, 100, 1e5, 1e9};
+    int fails = 0;
+    for (int k = 0; k < 3; k++) {
+        int points = 0, wrong = 0;
+        char first[160] = "";
+        for (int vi = 0; vi <= 6; vi++)             /* the last one is the input that comes and goes */
+            for (int ri = 0; ri < 5; ri++) {
+                bool moving = vi == 6;
+                Circuit *c = circuit_create();
+                Component *reg = component_create(kinds[k].type, 0, 0), *gnd = component_create(COMP_GROUND, 0, 300);
+                Component *in = component_create(moving ? COMP_PWL_SOURCE : COMP_DC_VOLTAGE, -200, 0);
+                Component *load = component_create(COMP_RESISTOR, 200, 0);
+                Component *top = component_create(COMP_RESISTOR, 200, 200), *low = component_create(COMP_RESISTOR, 0, 200);
+                Component *cap = moving ? component_create(COMP_CAPACITOR, 300, 0) : NULL;
+                Component *all[] = {reg, gnd, in, load, top, low, cap};
+                for (int j = 0; j < 7; j++) if (all[j]) circuit_add_component(c, all[j]);
+                bool set_by_two = kinds[k].type == COMP_LM317;
+                if (!set_by_two) reg->props.dc_voltage.voltage = kinds[k].set;
+                load->props.resistor.resistance = loads[ri];
+                top->props.resistor.resistance = 240;
+                low->props.resistor.resistance = 720;
+                int zero = gnd->node_ids[0], out = reg->node_ids[1];
+                circuit_add_wire(c, in->node_ids[0], reg->node_ids[0]);
+                circuit_add_wire(c, in->node_ids[1], zero);
+                circuit_add_wire(c, load->node_ids[0], out);
+                circuit_add_wire(c, load->node_ids[1], zero);
+                circuit_add_wire(c, top->node_ids[0], set_by_two ? out : zero);
+                circuit_add_wire(c, top->node_ids[1], set_by_two ? reg->node_ids[2] : zero);
+                circuit_add_wire(c, low->node_ids[0], set_by_two ? reg->node_ids[2] : zero);
+                circuit_add_wire(c, low->node_ids[1], zero);
+                if (!set_by_two) circuit_add_wire(c, reg->node_ids[2], zero);
+                if (moving) {
+                    static const double at[] = {0, 1e-4, 2e-4, 1e-3, 1.1e-3, 3e-3}, volts[] = {0, 0, 12, 12, 0, 0};
+                    in->props.pwl_source.num_points = 6;
+                    for (int j = 0; j < 6; j++) in->props.pwl_source.times[j] = at[j], in->props.pwl_source.values[j] = volts[j];
+                    cap->props.capacitor.capacitance = 1e-5;
+                    circuit_add_wire(c, cap->node_ids[0], out);
+                    circuit_add_wire(c, cap->node_ids[1], zero);
+                } else in->props.dc_voltage.voltage = inputs[vi];
+                Simulation *sim = simulation_create(c);
+                bool ok = simulation_dc_analysis(sim);
+                double low_v = 0, high_v = 0, last = 0;
+                if (moving && ok) {
+                    simulation_set_time_step(sim, 1.5e-5);
+                    simulation_start(sim);
+                }
+                for (int step = 0; ok && step <= (moving ? 200 : 0); step++) {
+                    if (step) {
+                        do ok = simulation_step_toward(sim, step * 1.5e-5); while (ok && sim->mid_sample);
+                    }
+                    double now = simulation_get_node_voltage(sim, out);
+                    if (step * 1.5e-5 < 1e-3) last = now;       /* before the input goes again */
+                    if (now < low_v) low_v = now;
+                    if (now > high_v) high_v = now;
+                }
+                double amps = ok ? -reg->terminal_current[1] : 0, takes = ok ? reg->terminal_current[0] : 0;
+                double volts_in = moving ? 12 : inputs[vi], due = kinds[k].set;
+                bool fine = ok && low_v > -1e-3 && high_v < due + .05 && amps < kinds[k].limit && takes > -1e-7;
+                if (!moving) fine = fine && last < (volts_in > 0 ? volts_in : 0) + 1e-3;
+                if (volts_in == 12 && loads[ri] >= 100) fine = fine && fabs(last - due) < .03;   /* 0.1 ohm, times 4 with a divider */
+                points++;
+                if (!fine && !wrong++)
+                    snprintf(first, sizeof first, ", first: %s %g V into %g ohm: %s, out %.4g..%.4g V, last %.6g V, %.4g A", moving ? "up to" : "at",
+                             volts_in, loads[ri], ok ? "solved" : "no answer", low_v, high_v, last, amps);
+                simulation_free(sim);
+                circuit_free(c);
+            }
+        printf("[%s] regulator %-14s %d loads and inputs, %d wrong%s\n", wrong ? "FAIL" : " OK ", kinds[k].name, points, wrong, first);
+        fails += wrong > 0;
+    }
+    return fails;
+}
+
 static int regulator_current_test(void) {
     const CircuitTemplateType presets[] = {CIRCUIT_7805_REG, CIRCUIT_LM317_REG, CIRCUIT_IV_LDO_VS_BUCK};
     int fails = 0;
@@ -12887,6 +13141,37 @@ static int regulator_current_test(void) {
             if (!ok) ++fails;
         }
         simulation_free(sim);
+        circuit_free(c);
+    }
+    /* Passive TL431 check: driving REF above 2.495 V with K grounded through 1 kOhm
+       must not pull K negative (the shunt transistor cannot source power below A). */
+    {
+        Circuit *c = circuit_create();
+        Component *ref = component_create(COMP_TL431, 0, 0);
+        Component *rk = component_create(COMP_RESISTOR, 200, 0);
+        Component *vr = component_create(COMP_DC_VOLTAGE, 400, 0);
+        Component *gnd = component_create(COMP_GROUND, 0, 200);
+        if (ref && rk && vr && gnd) {
+            rk->props.resistor.resistance = 1000.0;
+            vr->props.dc_voltage.voltage = 3.5;
+            circuit_add_component(c, ref);
+            circuit_add_component(c, rk);
+            circuit_add_component(c, vr);
+            circuit_add_component(c, gnd);
+            circuit_add_wire(c, ref->node_ids[0], rk->node_ids[0]);
+            circuit_add_wire(c, rk->node_ids[1],  gnd->node_ids[0]);
+            circuit_add_wire(c, ref->node_ids[1], gnd->node_ids[0]);
+            circuit_add_wire(c, ref->node_ids[2], vr->node_ids[0]);
+            circuit_add_wire(c, vr->node_ids[1],  gnd->node_ids[0]);
+            Simulation *sim = simulation_create(c);
+            int ok = sim && simulation_dc_analysis(sim);
+            double vk = ok ? simulation_get_node_voltage(sim, ref->node_ids[0]) : -999.0;
+            int pass = ok && vk >= -1e-6;
+            printf("[%s] regulator TL431 unpowered K  V(K) = %.6g V (must be >= 0)\n",
+                   pass ? " OK " : "FAIL", vk);
+            if (!pass) ++fails;
+            if (sim) simulation_free(sim);
+        }
         circuit_free(c);
     }
     return fails;
@@ -13298,6 +13583,7 @@ static int state_test(void) {
 
     fails += charger_test();
     fails += regulator_current_test();
+    fails += regulator_load_test();
     fails += restart_test();
     fails += digit_test(CIRCUIT_BCD_COUNTER, 0, 1);
     fails += digit_test(CIRCUIT_DIGITAL_CLOCK, 95959, 100000);
@@ -14908,7 +15194,15 @@ static int part_test(void) {
             case PC_FT: got = pc_bjt_ft(pc->part, pc->bias, 20e6, &ok); break;
             case PC_VBE: { double h = 0, vb = 0; pc_bjt(pc->part, pc->bias, &h, &vb, &ok); got = vb; unit = "V"; break; }
             case PC_VF:  got = pc_diode_v(pc->part, pc->bias, false, &ok); unit = "V"; break;
-            case PC_VZ:  got = fabs(pc_diode_v(pc->part, pc->bias, true, &ok)); unit = "V"; break;
+            case PC_VZ: case PC_VR_MIN: got = fabs(pc_diode_v(pc->part, pc->bias, true, &ok)); unit = "V"; break;
+            case PC_ZZ: case PC_ZZ_MAX: {
+                int one = 1, two = 1;
+                got = (fabs(pc_diode_v(pc->part, 1.01 * pc->bias, true, &one)) - fabs(pc_diode_v(pc->part, .99 * pc->bias, true, &two))) /
+                      (.02 * pc->bias);
+                ok = one && two;
+                unit = "ohm";
+                break;
+            }
             case PC_OPAMP_VOS: got = pc_opamp_vos(pc->part, &ok); unit = "V"; break;
             case PC_OPAMP_SR:  got = pc_opamp_sr(pc->part, &ok); unit = "V/s"; break;
             default:           got = pc_template(pc->part, pc->tpl, &ok); unit = "V"; break;
@@ -14917,6 +15211,8 @@ static int part_test(void) {
         int pass;
         if (!ok) pass = 0;
         else if (pc->kind == PC_ID_MIN) pass = (got >= pc->expect && got < pc->expect * 20.0);
+        else if (pc->kind == PC_ZZ_MAX) pass = got > 0 && got <= pc->expect;
+        else if (pc->kind == PC_VR_MIN) pass = got >= pc->expect;
         else {
             double lim = (pc->tol >= 0) ? pc->tol * fabs(pc->expect) : -pc->tol;
             pass = fabs(got - pc->expect) <= lim;
@@ -14926,7 +15222,8 @@ static int part_test(void) {
                pass ? " OK " : "FAIL", pc->part,
                pc->kind == PC_RDSON ? "R_DS(on)" : pc->kind == PC_ID_MIN ? "I_D(on)" :
                pc->kind == PC_HFE ? "h_FE" : pc->kind == PC_VBE ? "V_BE" : pc->kind == PC_FT ? "f_T" :
-               pc->kind == PC_VF ? "V_F" : pc->kind == PC_VZ ? "V_Z" :
+               pc->kind == PC_VF ? "V_F" : pc->kind == PC_VZ ? "V_Z" : pc->kind == PC_VR_MIN ? "V_R" :
+               pc->kind == PC_ZZ || pc->kind == PC_ZZ_MAX ? "Z_Z" :
                pc->kind == PC_OPAMP_VOS ? "V_offset" : pc->kind == PC_OPAMP_SR ? "slew rate" : "V_out",
                got, unit, pc->expect, pc->note, ok ? "" : "  [simulation failed]");
     }
@@ -14983,6 +15280,52 @@ static Component *op_build(Circuit *c, const char *part, double vgs) {
     gs->node_ids[0] = gnd3; circuit_add_wire(c, src, gnd3);
     m->node_ids[0] = gate; m->node_ids[1] = drain; m->node_ids[2] = src;
     return m;
+}
+
+/* An elimination is used again for as long as the matrix stays the same. 400 systems in a row, of which some keep the
+   matrix, some change one entry a lot or in its ninth digit, some need another pivot, some have an entry where there
+   was none, and some have no solution: every answer has to solve its own system. */
+static int solve_again_check(void) {
+    enum { N = 90, ROUNDS = 400 };       /* below 64 unknowns every solve starts afresh */
+    static double entry[N][N];
+    unsigned seed = 12345;
+    int wrong = 0, unsolved = 0;
+#define DRAW() ((seed = seed * 1664525u + 1013904223u) >> 8)
+#define SOME() ((double)(DRAW() % 2000001) / 1e6 - 1)
+    memset(entry, 0, sizeof entry);
+    for (int i = 0; i < N; i++) {
+        entry[i][i] = 4 + SOME();
+        for (int k = 0; k < 4; k++) entry[i][DRAW() % N] += SOME();
+    }
+    for (int round = 0; round < ROUNDS; round++) {
+        int row = (int)(DRAW() % N), kind = round % 8;
+        double kept = entry[row][row];
+        bool none = round % 50 == 49;
+        if (kind == 4) entry[row][row] = kept = kept * 1.5;
+        else if (kind == 5) entry[row][row] = kept = kept * (1 + 1e-9);
+        else if (kind == 6) entry[row][row] = 1e-9;
+        else if (kind == 7) entry[row][DRAW() % N] += SOME();
+        kept = kind == 7 ? entry[row][row] : kept;
+        Matrix *A = matrix_create(N, N);
+        Vector *b = vector_create(N);
+        for (int i = 0; i < N; i++) {
+            vector_set(b, i, SOME());
+            for (int j = 0; j < N; j++)
+                if (entry[i][j] != 0 && !(none && i == row)) matrix_add(A, i, j, entry[i][j]);
+        }
+        Vector *x = linear_solve(A, b);
+        if (none) { if (x) wrong++; else unsolved++; }
+        else if (!x || !matrix_holds(A, b, x, 1e-12)) wrong++;
+        vector_free(x);
+        vector_free(b);
+        matrix_free(A);
+        entry[row][row] = kept;
+    }
+#undef SOME
+#undef DRAW
+    printf("%s op   %d systems in a row with the matrix kept or changed: %d wrong, %d without a solution\n",
+           wrong ? "FAIL" : " OK ", ROUNDS, wrong, unsolved);
+    return wrong != 0;
 }
 
 static int op_test(void) {
@@ -15044,6 +15387,48 @@ static int op_test(void) {
         circuit_free(c);
     }
 
+    /* G44: ideal COMP_OPAMP_REAL with i_source/i_sink > 0 has no dynamic drive row;
+       amplifier_drive() must point at its output pin so a Schmitt trigger leaves its
+       unstable zero balance and settles onto +/-15 V. */
+    {
+        Circuit *c = circuit_create();
+        Component *oa = component_create(COMP_OPAMP_REAL, 0, 0);
+        Component *r1 = component_create(COMP_RESISTOR, 200, 0);
+        Component *r2 = component_create(COMP_RESISTOR, 400, 0);
+        Component *gnd = component_create(COMP_GROUND, 0, 200);
+        total++;
+        int pass = 0;
+        double vout = 0;
+        if (oa && r1 && r2 && gnd) {
+            oa->props.opamp.ideal = true;
+            oa->props.opamp.i_source = 0.025;
+            oa->props.opamp.i_sink = 0.025;
+            r1->props.resistor.resistance = 10000.0;
+            r2->props.resistor.resistance = 10000.0;
+            circuit_add_component(c, oa);
+            circuit_add_component(c, r1);
+            circuit_add_component(c, r2);
+            circuit_add_component(c, gnd);
+            /* COMP_OPAMP_REAL pins: 0=IN-, 1=IN+, 2=OUT */
+            circuit_add_wire(c, oa->node_ids[0], gnd->node_ids[0]);
+            circuit_add_wire(c, oa->node_ids[1], r1->node_ids[0]);
+            circuit_add_wire(c, r1->node_ids[1], gnd->node_ids[0]);
+            circuit_add_wire(c, oa->node_ids[1], r2->node_ids[0]);
+            circuit_add_wire(c, r2->node_ids[1], oa->node_ids[2]);
+            Simulation *sim = simulation_create(c);
+            int ok = sim && simulation_dc_analysis(sim);
+            vout = ok ? simulation_get_node_voltage(sim, oa->node_ids[2]) : 0;
+            pass = ok && fabs(vout) > 14.0;
+            if (sim) simulation_free(sim);
+        }
+        printf("%s op   ideal current-limited Schmitt trigger settles to rail: V(out) = %.4f V\n",
+               pass ? " OK " : "FAIL", vout);
+        if (!pass) fails++;
+        circuit_free(c);
+    }
+
+    total++;
+    fails += solve_again_check();
     printf("\nop-test: %d checks, %d failed\n", total, fails);
     return fails ? 1 : 0;
 }
@@ -16509,6 +16894,7 @@ static bool set_ambient_c(const char *value) {
     double temp = strtod(value, &end);
     if (end == value || *end || !isfinite(temp) || temp < -100 || temp > 200) return false;
     g_environment.temperature = temp;
+    spice_deck_run_at(temp);
     return true;
 }
 
@@ -16549,6 +16935,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--battery-test")) return battery_test();
         else if (!strcmp(argv[i], "--gallery-test")) return gallery_test();
         else if (!strcmp(argv[i], "--restamp-test")) return restamp_test();
+        else if (!strcmp(argv[i], "--slope-test")) return slope_test(name_after(argc, argv, i));
         else if (!strcmp(argv[i], "--class-test"))
             return class_test((i + 1 < argc && atof(argv[i + 1]) > 0) ? atof(argv[i + 1]) : 0.25);
         else if (!strcmp(argv[i], "--conn-test")) return conn_test();

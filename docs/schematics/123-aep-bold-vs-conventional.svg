@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-638 -237 610 626" width="1220" height="1252">
-<rect x="-638" y="-237" width="610" height="626" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-638 -237 610 648" width="1220" height="1296">
+<rect x="-638" y="-237" width="610" height="648" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-440.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -137,15 +137,40 @@
 <text x="-380" y="-199.77" fill="#ffffff" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">normal line: Zc 262 ohm, SIL 454 MW</text>
 <text x="-380" y="40.23" fill="#ffffff" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">compact line: Zc 162 ohm, SIL 735 MW</text>
 <text x="-614" y="200.23" fill="#ffffff" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Compact line against a normal one</text>
-<text x="-614" y="223.23" fill="#ffd166" font-size="15.18" textLength="333.0" lengthAdjust="spacingAndGlyphs" font-weight="500">SIL = V^2 / Zc, with Zc = sqrt(L / C)</text>
-<text x="-614" y="246.23" fill="#d0d7e2" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Moving the three phases closer</text>
-<text x="-614" y="261.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">together lowers the inductance and</text>
-<text x="-614" y="276.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">raises the capacitance. The line</text>
-<text x="-614" y="291.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">then carries 62% more at its</text>
-<text x="-614" y="306.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">natural load, on the same strip of</text>
-<text x="-614" y="321.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">land. AEP calls its version BOLD.</text>
-<text x="-614" y="344.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: with the same 600 MW, the</text>
-<text x="-614" y="359.23" fill="#d0d7e2" font-size="15.18" textLength="342.0" lengthAdjust="spacingAndGlyphs" font-weight="500">compact line holds its voltage better.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-613.30" y="234.52" font-size="17.50">S</text>
+<text x="-604.55" y="234.52" font-size="17.50">I</text>
+<text x="-598.95" y="234.52" font-size="17.50">L</text>
+<text x="-584.95" y="234.52" font-size="17.50">=</text>
+<text x="-563.60" y="226.19" font-size="14.00" font-style="italic">V</text>
+<text x="-554.22" y="220.17" font-size="9.52">2</text>
+<text x="-561.91" y="241.94" font-size="14.00" font-style="italic">Z</text>
+<text x="-554.77" y="245.30" font-size="9.52" font-style="italic">c</text>
+<rect x="-565.88" y="228.96" width="19.73" height="0.98"/>
+<text x="-544.75" y="234.52" font-size="17.50">,</text>
+<text x="-536.87" y="234.52" font-size="17.50">w</text>
+<text x="-523.40" y="234.52" font-size="17.50">i</text>
+<text x="-518.50" y="234.52" font-size="17.50">t</text>
+<text x="-512.55" y="234.52" font-size="17.50">h</text>
+<text x="-498.72" y="234.52" font-size="17.50" font-style="italic">Z</text>
+<text x="-489.80" y="238.72" font-size="11.90" font-style="italic">c</text>
+<text x="-479.43" y="234.52" font-size="17.50">=</text>
+<text x="-448.98" y="234.52" font-size="17.50" font-style="italic">L</text>
+<text x="-439.88" y="234.52" font-size="17.50">/</text>
+<text x="-431.31" y="234.52" font-size="17.50" font-style="italic">C</text>
+<path d="M-460.18 231.72 L-458.22 230.32" fill="none" stroke="#ffd166" stroke-width="0.93" stroke-linecap="round"/>
+<path d="M-458.22 230.32 L-455.67 238.20" fill="none" stroke="#ffd166" stroke-width="1.42" stroke-linecap="round"/>
+<path d="M-455.67 238.20 L-450.38 218.98" fill="none" stroke="#ffd166" stroke-width="0.98" stroke-linecap="round"/>
+<rect x="-450.63" y="218.49" width="30.35" height="0.98"/>
+</g>
+<text x="-614" y="268.23" fill="#d0d7e2" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Moving the three phases closer</text>
+<text x="-614" y="283.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">together lowers the inductance and</text>
+<text x="-614" y="298.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">raises the capacitance. The line</text>
+<text x="-614" y="313.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">then carries 62% more at its</text>
+<text x="-614" y="328.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">natural load, on the same strip of</text>
+<text x="-614" y="343.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">land. AEP calls its version BOLD.</text>
+<text x="-614" y="366.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: with the same 600 MW, the</text>
+<text x="-614" y="381.23" fill="#d0d7e2" font-size="15.18" textLength="342.0" lengthAdjust="spacingAndGlyphs" font-weight="500">compact line holds its voltage better.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

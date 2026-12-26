@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-638 -217 520 692" width="1040" height="1384">
-<rect x="-638" y="-217" width="520" height="692" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-638 -217 520 698" width="1040" height="1396">
+<rect x="-638" y="-217" width="520" height="698" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-440.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -179,12 +179,52 @@
 <circle cx="-220.000" cy="240.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-420" y="100.23" fill="#ffffff" font-size="15.18" textLength="189.0" lengthAdjust="spacingAndGlyphs" font-weight="500">model 2: pi (R, X, B)</text>
 <text x="-614" y="331.23" fill="#ffffff" font-size="15.18" textLength="216.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Three models of one line</text>
-<text x="-614" y="354.23" fill="#ffd166" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">R only, then R + jX, then a pi with its capacitance</text>
-<text x="-614" y="377.23" fill="#d0d7e2" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The same 30-mile line feeds three equal loads. Each</text>
-<text x="-614" y="392.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">row adds one more effect: the wire's resistance,</text>
-<text x="-614" y="407.23" fill="#d0d7e2" font-size="15.18" textLength="468.0" lengthAdjust="spacingAndGlyphs" font-weight="500">then its inductance, then its capacitance to ground.</text>
-<text x="-614" y="430.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: click a line and change its length. The</text>
-<text x="-614" y="445.23" fill="#d0d7e2" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">longer it is, the more the rows disagree.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-613.30" y="357.30" font-size="17.50" font-style="italic">R</text>
+<text x="-598.78" y="357.30" font-size="17.50">o</text>
+<text x="-589.50" y="357.30" font-size="17.50">n</text>
+<text x="-579.70" y="357.30" font-size="17.50">l</text>
+<text x="-574.97" y="357.30" font-size="17.50">y</text>
+<text x="-566.22" y="357.30" font-size="17.50">,</text>
+<text x="-558.35" y="357.30" font-size="17.50">t</text>
+<text x="-552.40" y="357.30" font-size="17.50">h</text>
+<text x="-542.78" y="357.30" font-size="17.50">e</text>
+<text x="-534.20" y="357.30" font-size="17.50">n</text>
+<text x="-520.20" y="357.30" font-size="17.50" font-style="italic">R</text>
+<text x="-506.38" y="357.30" font-size="17.50">+</text>
+<text x="-489.75" y="357.30" font-size="17.50" font-style="italic">j</text>
+<text x="-485.03" y="357.30" font-size="17.50" font-style="italic">X</text>
+<text x="-475.58" y="357.30" font-size="17.50">,</text>
+<text x="-467.70" y="357.30" font-size="17.50">t</text>
+<text x="-461.75" y="357.30" font-size="17.50">h</text>
+<text x="-452.12" y="357.30" font-size="17.50">e</text>
+<text x="-443.55" y="357.30" font-size="17.50">n</text>
+<text x="-429.55" y="357.30" font-size="17.50">a</text>
+<text x="-416.78" y="357.30" font-size="17.50" font-style="italic">&#x03C0;</text>
+<text x="-402.43" y="357.30" font-size="17.50">w</text>
+<text x="-388.95" y="357.30" font-size="17.50">i</text>
+<text x="-384.05" y="357.30" font-size="17.50">t</text>
+<text x="-378.10" y="357.30" font-size="17.50">h</text>
+<text x="-364.28" y="357.30" font-size="17.50">i</text>
+<text x="-359.38" y="357.30" font-size="17.50">t</text>
+<text x="-353.42" y="357.30" font-size="17.50">s</text>
+<text x="-341.70" y="357.30" font-size="17.50">c</text>
+<text x="-334.00" y="357.30" font-size="17.50">a</text>
+<text x="-325.42" y="357.30" font-size="17.50">p</text>
+<text x="-315.62" y="357.30" font-size="17.50">a</text>
+<text x="-307.05" y="357.30" font-size="17.50">c</text>
+<text x="-299.35" y="357.30" font-size="17.50">i</text>
+<text x="-294.45" y="357.30" font-size="17.50">t</text>
+<text x="-288.50" y="357.30" font-size="17.50">a</text>
+<text x="-279.93" y="357.30" font-size="17.50">n</text>
+<text x="-270.12" y="357.30" font-size="17.50">c</text>
+<text x="-262.43" y="357.30" font-size="17.50">e</text>
+</g>
+<text x="-614" y="383.23" fill="#d0d7e2" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The same 30-mile line feeds three equal loads. Each</text>
+<text x="-614" y="398.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">row adds one more effect: the wire's resistance,</text>
+<text x="-614" y="413.23" fill="#d0d7e2" font-size="15.18" textLength="468.0" lengthAdjust="spacingAndGlyphs" font-weight="500">then its inductance, then its capacitance to ground.</text>
+<text x="-614" y="436.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: click a line and change its length. The</text>
+<text x="-614" y="451.23" fill="#d0d7e2" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">longer it is, the more the rows disagree.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

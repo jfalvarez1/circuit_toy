@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-675 -261 584 531" width="1168" height="1062">
-<rect x="-675" y="-261" width="584" height="531" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-675 -261 584 552" width="1168" height="1104">
+<rect x="-675" y="-261" width="584" height="552" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-600.000 -180.000 L-500.000 -180.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -180.000 L-500.000 -150.000" stroke="#00d9ff" opacity="1"/>
@@ -116,11 +116,56 @@
 <path d="M-245.000 82.000 L-235.000 82.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-240.000" cy="50.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-651" y="141.23" fill="#ffffff" font-size="15.18" textLength="234.0" lengthAdjust="spacingAndGlyphs" font-weight="500">LM317 adjustable regulator</text>
-<text x="-651" y="164.23" fill="#ffd166" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Vout = 1.25 V x (1 + R2 / R1) = 5 V</text>
-<text x="-651" y="187.23" fill="#d0d7e2" font-size="15.18" textLength="531.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The LM317 always keeps 1.25 V between its OUT and ADJ pins.</text>
-<text x="-651" y="202.23" fill="#d0d7e2" font-size="15.18" textLength="486.0" lengthAdjust="spacingAndGlyphs" font-weight="500">That sets a fixed current through R1, the same current</text>
-<text x="-651" y="217.23" fill="#d0d7e2" font-size="15.18" textLength="522.0" lengthAdjust="spacingAndGlyphs" font-weight="500">flows through R2, and their voltages add up to the output.</text>
-<text x="-651" y="240.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: change R2 to 1.2k for 7.5 V.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-650.30" y="175.60" font-size="17.50" font-style="italic">V</text>
+<text x="-641.38" y="179.80" font-size="11.90">o</text>
+<text x="-635.07" y="179.80" font-size="11.90">u</text>
+<text x="-628.52" y="179.80" font-size="11.90">t</text>
+<text x="-619.23" y="175.60" font-size="17.50">=</text>
+<text x="-601.55" y="175.60" font-size="17.50">1</text>
+<text x="-591.93" y="175.60" font-size="17.50">.</text>
+<text x="-588.25" y="175.60" font-size="17.50">2</text>
+<text x="-578.63" y="175.60" font-size="17.50">5</text>
+<text x="-566.03" y="175.60" font-size="17.50">V</text>
+<text x="-546.28" y="175.60" font-size="17.50">1</text>
+<text x="-533.15" y="175.60" font-size="17.50">+</text>
+<text x="-512.85" y="164.30" font-size="12.95" font-style="italic">R</text>
+<text x="-505.21" y="167.41" font-size="8.81">2</text>
+<text x="-512.85" y="182.32" font-size="12.95" font-style="italic">R</text>
+<text x="-505.21" y="185.42" font-size="8.81">1</text>
+<rect x="-515.13" y="170.03" width="17.55" height="0.98"/>
+<path d="M-547.33 155.29 L-548.97 157.29" fill="none" stroke="#ffd166" stroke-width="1.18" stroke-linecap="round"/>
+<path d="M-548.97 157.29 L-550.31 159.58" fill="none" stroke="#ffd166" stroke-width="1.27" stroke-linecap="round"/>
+<path d="M-550.31 159.58 L-551.35 162.11" fill="none" stroke="#ffd166" stroke-width="1.35" stroke-linecap="round"/>
+<path d="M-551.35 162.11 L-552.09 164.81" fill="none" stroke="#ffd166" stroke-width="1.41" stroke-linecap="round"/>
+<path d="M-552.09 164.81 L-552.54 167.64" fill="none" stroke="#ffd166" stroke-width="1.45" stroke-linecap="round"/>
+<path d="M-552.54 167.64 L-552.69 170.52" fill="none" stroke="#ffd166" stroke-width="1.46" stroke-linecap="round"/>
+<path d="M-552.69 170.52 L-552.54 173.41" fill="none" stroke="#ffd166" stroke-width="1.45" stroke-linecap="round"/>
+<path d="M-552.54 173.41 L-552.09 176.23" fill="none" stroke="#ffd166" stroke-width="1.41" stroke-linecap="round"/>
+<path d="M-552.09 176.23 L-551.35 178.94" fill="none" stroke="#ffd166" stroke-width="1.35" stroke-linecap="round"/>
+<path d="M-551.35 178.94 L-550.31 181.47" fill="none" stroke="#ffd166" stroke-width="1.27" stroke-linecap="round"/>
+<path d="M-550.31 181.47 L-548.97 183.76" fill="none" stroke="#ffd166" stroke-width="1.18" stroke-linecap="round"/>
+<path d="M-548.97 183.76 L-547.33 185.76" fill="none" stroke="#ffd166" stroke-width="1.08" stroke-linecap="round"/>
+<path d="M-495.13 155.29 L-493.49 157.29" fill="none" stroke="#ffd166" stroke-width="1.18" stroke-linecap="round"/>
+<path d="M-493.49 157.29 L-492.15 159.58" fill="none" stroke="#ffd166" stroke-width="1.27" stroke-linecap="round"/>
+<path d="M-492.15 159.58 L-491.11 162.11" fill="none" stroke="#ffd166" stroke-width="1.35" stroke-linecap="round"/>
+<path d="M-491.11 162.11 L-490.36 164.81" fill="none" stroke="#ffd166" stroke-width="1.41" stroke-linecap="round"/>
+<path d="M-490.36 164.81 L-489.92 167.64" fill="none" stroke="#ffd166" stroke-width="1.45" stroke-linecap="round"/>
+<path d="M-489.92 167.64 L-489.77 170.52" fill="none" stroke="#ffd166" stroke-width="1.46" stroke-linecap="round"/>
+<path d="M-489.77 170.52 L-489.92 173.41" fill="none" stroke="#ffd166" stroke-width="1.45" stroke-linecap="round"/>
+<path d="M-489.92 173.41 L-490.36 176.23" fill="none" stroke="#ffd166" stroke-width="1.41" stroke-linecap="round"/>
+<path d="M-490.36 176.23 L-491.11 178.94" fill="none" stroke="#ffd166" stroke-width="1.35" stroke-linecap="round"/>
+<path d="M-491.11 178.94 L-492.15 181.47" fill="none" stroke="#ffd166" stroke-width="1.27" stroke-linecap="round"/>
+<path d="M-492.15 181.47 L-493.49 183.76" fill="none" stroke="#ffd166" stroke-width="1.18" stroke-linecap="round"/>
+<path d="M-493.49 183.76 L-495.13 185.76" fill="none" stroke="#ffd166" stroke-width="1.08" stroke-linecap="round"/>
+<text x="-482.38" y="175.60" font-size="17.50">=</text>
+<text x="-464.70" y="175.60" font-size="17.50">5</text>
+<text x="-452.10" y="175.60" font-size="17.50">V</text>
+</g>
+<text x="-651" y="208.23" fill="#d0d7e2" font-size="15.18" textLength="531.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The LM317 always keeps 1.25 V between its OUT and ADJ pins.</text>
+<text x="-651" y="223.23" fill="#d0d7e2" font-size="15.18" textLength="486.0" lengthAdjust="spacingAndGlyphs" font-weight="500">That sets a fixed current through R1, the same current</text>
+<text x="-651" y="238.23" fill="#d0d7e2" font-size="15.18" textLength="522.0" lengthAdjust="spacingAndGlyphs" font-weight="500">flows through R2, and their voltages add up to the output.</text>
+<text x="-651" y="261.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: change R2 to 1.2k for 7.5 V.</text>
 <circle cx="-600.000" cy="-180.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-600.000 -180.000 L-625.000 -215.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-625.000" cy="-215.000" r="4.000" stroke="#ffffff" opacity="1"/>

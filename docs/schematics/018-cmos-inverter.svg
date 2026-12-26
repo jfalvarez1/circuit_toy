@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-726 -307 592 587" width="1184" height="1174">
-<rect x="-726" y="-307" width="592" height="587" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-726 -307 592 596" width="1184" height="1192">
+<rect x="-726" y="-307" width="592" height="596" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-660.000 -280.000 L-420.000 -280.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-420.000 -280.000 L-420.000 -240.000" stroke="#00d9ff" opacity="1"/>
@@ -94,11 +94,19 @@
 <circle cx="-260.000" cy="40.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-241" y="5.23" fill="#a0b4c8" font-size="15.18" textLength="45.0" lengthAdjust="spacingAndGlyphs" font-weight="500">100pF</text>
 <text x="-702" y="151.23" fill="#ffffff" font-size="15.18" textLength="117.0" lengthAdjust="spacingAndGlyphs" font-weight="500">CMOS inverter</text>
-<text x="-702" y="174.23" fill="#ffd166" font-size="15.18" textLength="108.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT = NOT IN</text>
-<text x="-702" y="197.23" fill="#d0d7e2" font-size="15.18" textLength="531.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A low input turns on the PMOS, which pulls the output up. A</text>
-<text x="-702" y="212.23" fill="#d0d7e2" font-size="15.18" textLength="531.0" lengthAdjust="spacingAndGlyphs" font-weight="500">high input turns on the NMOS, which pulls it down. Only one</text>
-<text x="-702" y="227.23" fill="#d0d7e2" font-size="15.18" textLength="522.0" lengthAdjust="spacingAndGlyphs" font-weight="500">is on at a time, so almost no current flows between edges.</text>
-<text x="-702" y="250.23" fill="#d0d7e2" font-size="15.18" textLength="540.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: raise the load capacitor and watch the edges slow down.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-701.30" y="180.38" font-size="17.50">O</text>
+<text x="-689.92" y="180.38" font-size="17.50">U</text>
+<text x="-678.55" y="180.38" font-size="17.50">T</text>
+<text x="-663.67" y="180.38" font-size="17.50">=</text>
+<text x="-646.00" y="180.38" font-size="17.50">I</text>
+<text x="-640.40" y="180.38" font-size="17.50">N</text>
+<rect x="-646.00" y="164.70" width="17.50" height="0.98"/>
+</g>
+<text x="-702" y="206.23" fill="#d0d7e2" font-size="15.18" textLength="531.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A low input turns on the PMOS, which pulls the output up. A</text>
+<text x="-702" y="221.23" fill="#d0d7e2" font-size="15.18" textLength="531.0" lengthAdjust="spacingAndGlyphs" font-weight="500">high input turns on the NMOS, which pulls it down. Only one</text>
+<text x="-702" y="236.23" fill="#d0d7e2" font-size="15.18" textLength="522.0" lengthAdjust="spacingAndGlyphs" font-weight="500">is on at a time, so almost no current flows between edges.</text>
+<text x="-702" y="259.23" fill="#d0d7e2" font-size="15.18" textLength="540.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: raise the load capacitor and watch the edges slow down.</text>
 <circle cx="-580.000" cy="-140.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-580.000 -140.000 L-605.000 -175.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-605.000" cy="-175.000" r="4.000" stroke="#ffffff" opacity="1"/>

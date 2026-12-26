@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-620 -428 831 797" width="1662" height="1594">
-<rect x="-620" y="-428" width="831" height="797" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-620 -428 831 816" width="1662" height="1632">
+<rect x="-620" y="-428" width="831" height="816" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -320.000 L-500.000 -300.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
@@ -201,12 +201,30 @@
 <circle cx="140.000" cy="0.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-580" y="170.23" fill="#ffffff" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">1 um NMOS: Vth 0.7 V, kn 1.1 mA/V2</text>
 <text x="-596" y="225.23" fill="#ffffff" font-size="15.18" textLength="198.0" lengthAdjust="spacingAndGlyphs" font-weight="500">MOSFET transfer curves</text>
-<text x="-596" y="248.23" fill="#ffd166" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Id = (kn / 2) x (Vgs - Vth)^2</text>
-<text x="-596" y="271.23" fill="#d0d7e2" font-size="15.18" textLength="540.0" lengthAdjust="spacingAndGlyphs" font-weight="500">One gate ramp drives three different MOSFETs. Each starts to</text>
-<text x="-596" y="286.23" fill="#d0d7e2" font-size="15.18" textLength="558.0" lengthAdjust="spacingAndGlyphs" font-weight="500">conduct at its own threshold and climbs with its own kn. Every</text>
-<text x="-596" y="301.23" fill="#d0d7e2" font-size="15.18" textLength="504.0" lengthAdjust="spacingAndGlyphs" font-weight="500">source resistor is 1 ohm, so 1 V on the scope means 1 A.</text>
-<text x="-596" y="324.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: switch the scope to X-Y to</text>
-<text x="-596" y="339.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">see current against gate voltage.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-595.30" y="260.05" font-size="17.50" font-style="italic">I</text>
+<text x="-589.70" y="264.25" font-size="11.90" font-style="italic">D</text>
+<text x="-576.72" y="260.05" font-size="17.50">=</text>
+<text x="-555.36" y="248.50" font-size="14.00" font-style="italic">k</text>
+<text x="-548.36" y="251.86" font-size="9.52" font-style="italic">n</text>
+<text x="-552.86" y="267.61" font-size="14.00">2</text>
+<rect x="-557.64" y="254.49" width="17.25" height="0.98"/>
+<text x="-536.01" y="260.05" font-size="17.50">(</text>
+<text x="-528.66" y="260.05" font-size="17.50" font-style="italic">V</text>
+<text x="-519.74" y="264.25" font-size="11.90" font-style="italic">G</text>
+<text x="-512.84" y="264.25" font-size="11.90" font-style="italic">S</text>
+<text x="-502.57" y="260.05" font-size="17.50">&#x2212;</text>
+<text x="-485.94" y="260.05" font-size="17.50" font-style="italic">V</text>
+<text x="-477.02" y="264.25" font-size="11.90">t</text>
+<text x="-472.97" y="264.25" font-size="11.90">h</text>
+<text x="-465.73" y="260.05" font-size="17.50">)</text>
+<text x="-458.38" y="251.82" font-size="11.90">2</text>
+</g>
+<text x="-596" y="290.23" fill="#d0d7e2" font-size="15.18" textLength="540.0" lengthAdjust="spacingAndGlyphs" font-weight="500">One gate ramp drives three different MOSFETs. Each starts to</text>
+<text x="-596" y="305.23" fill="#d0d7e2" font-size="15.18" textLength="558.0" lengthAdjust="spacingAndGlyphs" font-weight="500">conduct at its own threshold and climbs with its own kn. Every</text>
+<text x="-596" y="320.23" fill="#d0d7e2" font-size="15.18" textLength="504.0" lengthAdjust="spacingAndGlyphs" font-weight="500">source resistor is 1 ohm, so 1 V on the scope means 1 A.</text>
+<text x="-596" y="343.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: switch the scope to X-Y to</text>
+<text x="-596" y="358.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">see current against gate voltage.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

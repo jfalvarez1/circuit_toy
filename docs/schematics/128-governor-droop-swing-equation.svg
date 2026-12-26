@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-634 -338 1058 601" width="2116" height="1202">
-<rect x="-634" y="-338" width="1058" height="601" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-634 -338 1058 619" width="2116" height="1238">
+<rect x="-634" y="-338" width="1058" height="619" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-500.000 -140.000" stroke="#00d9ff" opacity="1"/>
@@ -230,13 +230,34 @@
 <path d="M275.000 -68.000 L285.000 -68.000" stroke="#ffffff" opacity="1"/>
 <circle cx="280.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-610" y="104.23" fill="#ffffff" font-size="15.18" textLength="243.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Grid frequency and governor</text>
-<text x="-610" y="127.23" fill="#ffd166" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">df = -dP / (1/R + D) = -0.14 Hz</text>
-<text x="-610" y="150.23" fill="#d0d7e2" font-size="15.18" textLength="468.0" lengthAdjust="spacingAndGlyphs" font-weight="500">When load is added the generators slow down, and the</text>
-<text x="-610" y="165.23" fill="#d0d7e2" font-size="15.18" textLength="441.0" lengthAdjust="spacingAndGlyphs" font-weight="500">frequency falls. The governor sees that and opens</text>
-<text x="-610" y="180.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the steam valves. It stops the fall but leaves a</text>
-<text x="-610" y="195.23" fill="#d0d7e2" font-size="15.18" textLength="441.0" lengthAdjust="spacingAndGlyphs" font-weight="500">small error, the droop. Here 1 V stands for 1 Hz.</text>
-<text x="-610" y="218.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: double U3's input resistor. The droop</text>
-<text x="-610" y="233.23" fill="#d0d7e2" font-size="15.18" textLength="333.0" lengthAdjust="spacingAndGlyphs" font-weight="500">doubles, and so does the final error.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-609.30" y="135.41" font-size="17.50">&#x0394;</text>
+<text x="-598.80" y="135.41" font-size="17.50" font-style="italic">f</text>
+<text x="-589.17" y="135.41" font-size="17.50">=</text>
+<text x="-571.50" y="135.41" font-size="17.50">&#x2212;</text>
+<text x="-538.81" y="127.22" font-size="14.00">&#x0394;</text>
+<text x="-530.41" y="127.22" font-size="14.00" font-style="italic">P</text>
+<text x="-554.70" y="143.25" font-size="14.00">1</text>
+<text x="-547.00" y="143.25" font-size="14.00">/</text>
+<text x="-540.14" y="143.25" font-size="14.00" font-style="italic">R</text>
+<text x="-529.08" y="143.25" font-size="14.00">+</text>
+<text x="-515.78" y="143.25" font-size="14.00" font-style="italic">D</text>
+<rect x="-556.97" y="129.85" width="52.57" height="0.98"/>
+<text x="-498.46" y="135.41" font-size="17.50">=</text>
+<text x="-480.78" y="135.41" font-size="17.50">&#x2212;</text>
+<text x="-467.65" y="135.41" font-size="17.50">0</text>
+<text x="-458.03" y="135.41" font-size="17.50">.</text>
+<text x="-454.35" y="135.41" font-size="17.50">1</text>
+<text x="-444.73" y="135.41" font-size="17.50">4</text>
+<text x="-432.13" y="135.41" font-size="17.50">H</text>
+<text x="-420.05" y="135.41" font-size="17.50">z</text>
+</g>
+<text x="-610" y="168.23" fill="#d0d7e2" font-size="15.18" textLength="468.0" lengthAdjust="spacingAndGlyphs" font-weight="500">When load is added the generators slow down, and the</text>
+<text x="-610" y="183.23" fill="#d0d7e2" font-size="15.18" textLength="441.0" lengthAdjust="spacingAndGlyphs" font-weight="500">frequency falls. The governor sees that and opens</text>
+<text x="-610" y="198.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the steam valves. It stops the fall but leaves a</text>
+<text x="-610" y="213.23" fill="#d0d7e2" font-size="15.18" textLength="441.0" lengthAdjust="spacingAndGlyphs" font-weight="500">small error, the droop. Here 1 V stands for 1 Hz.</text>
+<text x="-610" y="236.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: double U3's input resistor. The droop</text>
+<text x="-610" y="251.23" fill="#d0d7e2" font-size="15.18" textLength="333.0" lengthAdjust="spacingAndGlyphs" font-weight="500">doubles, and so does the final error.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

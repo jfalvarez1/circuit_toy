@@ -174,8 +174,32 @@
 <circle cx="-280.000" cy="380.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-140" y="310.23" fill="#ffffff" font-size="15.18" textLength="189.0" lengthAdjust="spacingAndGlyphs" font-weight="500">real: drain at 5.65 V</text>
 <text x="-231" y="376.23" fill="#ffffff" font-size="15.18" textLength="189.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Ideal and real MOSFET</text>
-<text x="-231" y="399.23" fill="#ffd166" font-size="15.18" textLength="189.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Id = (K / 2) x (Vgs -</text>
-<text x="-231" y="414.23" fill="#ffd166" font-size="15.18" textLength="225.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Vth)^2 x (1 + lambda Vds)</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-230.30" y="407.27" font-size="17.50" font-style="italic">I</text>
+<text x="-224.70" y="411.47" font-size="11.90" font-style="italic">D</text>
+<text x="-211.71" y="407.27" font-size="17.50">=</text>
+<text x="-190.37" y="399.08" font-size="14.00" font-style="italic">K</text>
+<text x="-190.01" y="414.83" font-size="14.00">2</text>
+<rect x="-192.64" y="401.70" width="12.95" height="0.98"/>
+<text x="-175.32" y="407.27" font-size="17.50">(</text>
+<text x="-167.96" y="407.27" font-size="17.50" font-style="italic">V</text>
+<text x="-159.04" y="411.47" font-size="11.90" font-style="italic">G</text>
+<text x="-152.14" y="411.47" font-size="11.90" font-style="italic">S</text>
+<text x="-141.87" y="407.27" font-size="17.50">&#x2212;</text>
+<text x="-125.24" y="407.27" font-size="17.50" font-style="italic">V</text>
+<text x="-116.32" y="411.47" font-size="11.90">t</text>
+<text x="-112.27" y="411.47" font-size="11.90">h</text>
+<text x="-105.03" y="407.27" font-size="17.50">)</text>
+<text x="-97.68" y="399.05" font-size="11.90">2</text>
+<text x="-87.46" y="407.27" font-size="17.50">(</text>
+<text x="-80.11" y="407.27" font-size="17.50">1</text>
+<text x="-66.98" y="407.27" font-size="17.50">+</text>
+<text x="-50.36" y="407.27" font-size="17.50" font-style="italic">&#x03BB;</text>
+<text x="-42.13" y="407.27" font-size="17.50" font-style="italic">V</text>
+<text x="-33.21" y="411.47" font-size="11.90" font-style="italic">D</text>
+<text x="-25.47" y="411.47" font-size="11.90" font-style="italic">S</text>
+<text x="-18.70" y="407.27" font-size="17.50">)</text>
+</g>
 <text x="-231" y="437.23" fill="#d0d7e2" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">In the ideal model the drain voltage does</text>
 <text x="-231" y="452.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">not change the current. In a real MOSFET</text>
 <text x="-231" y="467.23" fill="#d0d7e2" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">a higher drain voltage shortens the</text>

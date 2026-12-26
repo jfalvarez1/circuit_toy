@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -261 430 436" width="860" height="872">
-<rect x="-647" y="-261" width="430" height="436" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -261 412 443" width="824" height="886">
+<rect x="-647" y="-261" width="412" height="443" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-580.000 -180.000 L-520.000 -180.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-440.000 -180.000 L-440.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -76,12 +76,46 @@
 <path d="M-325.000 -28.000 L-315.000 -28.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-320.000" cy="-60.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-623" y="31.23" fill="#ffffff" font-size="15.18" textLength="189.0" lengthAdjust="spacingAndGlyphs" font-weight="500">TL431 shunt reference</text>
-<text x="-623" y="54.23" fill="#ffd166" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Vout = 2.5 V, with REF tied to the cathode</text>
-<text x="-623" y="77.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The TL431 works like an adjustable</text>
-<text x="-623" y="92.23" fill="#d0d7e2" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">zener. It draws just enough current</text>
-<text x="-623" y="107.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">through Rs to hold its REF pin at 2.5 V.</text>
-<text x="-623" y="130.23" fill="#d0d7e2" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: add a divider between the</text>
-<text x="-623" y="145.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">output and REF for a higher voltage.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-622.30" y="57.30" font-size="17.50" font-style="italic">V</text>
+<text x="-613.38" y="61.50" font-size="11.90">o</text>
+<text x="-607.07" y="61.50" font-size="11.90">u</text>
+<text x="-600.52" y="61.50" font-size="11.90">t</text>
+<text x="-591.23" y="57.30" font-size="17.50">=</text>
+<text x="-573.55" y="57.30" font-size="17.50">2</text>
+<text x="-563.93" y="57.30" font-size="17.50">.</text>
+<text x="-560.25" y="57.30" font-size="17.50">5</text>
+<text x="-547.65" y="57.30" font-size="17.50">V</text>
+<text x="-537.15" y="57.30" font-size="17.50">,</text>
+<text x="-529.28" y="57.30" font-size="17.50">w</text>
+<text x="-515.80" y="57.30" font-size="17.50">i</text>
+<text x="-510.90" y="57.30" font-size="17.50">t</text>
+<text x="-504.95" y="57.30" font-size="17.50">h</text>
+<text x="-491.13" y="57.30" font-size="17.50">R</text>
+<text x="-480.28" y="57.30" font-size="17.50">E</text>
+<text x="-470.13" y="57.30" font-size="17.50">F</text>
+<text x="-456.48" y="57.30" font-size="17.50">t</text>
+<text x="-450.53" y="57.30" font-size="17.50">i</text>
+<text x="-445.63" y="57.30" font-size="17.50">e</text>
+<text x="-437.05" y="57.30" font-size="17.50">d</text>
+<text x="-423.23" y="57.30" font-size="17.50">t</text>
+<text x="-417.28" y="57.30" font-size="17.50">o</text>
+<text x="-403.80" y="57.30" font-size="17.50">t</text>
+<text x="-397.85" y="57.30" font-size="17.50">h</text>
+<text x="-388.23" y="57.30" font-size="17.50">e</text>
+<text x="-375.45" y="57.30" font-size="17.50">c</text>
+<text x="-367.75" y="57.30" font-size="17.50">a</text>
+<text x="-359.18" y="57.30" font-size="17.50">t</text>
+<text x="-353.23" y="57.30" font-size="17.50">h</text>
+<text x="-343.60" y="57.30" font-size="17.50">o</text>
+<text x="-334.33" y="57.30" font-size="17.50">d</text>
+<text x="-324.70" y="57.30" font-size="17.50">e</text>
+</g>
+<text x="-623" y="84.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The TL431 works like an adjustable</text>
+<text x="-623" y="99.23" fill="#d0d7e2" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">zener. It draws just enough current</text>
+<text x="-623" y="114.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">through Rs to hold its REF pin at 2.5 V.</text>
+<text x="-623" y="137.23" fill="#d0d7e2" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: add a divider between the</text>
+<text x="-623" y="152.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">output and REF for a higher voltage.</text>
 <circle cx="-580.000" cy="-180.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-580.000 -180.000 L-605.000 -215.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-605.000" cy="-215.000" r="4.000" stroke="#ffffff" opacity="1"/>

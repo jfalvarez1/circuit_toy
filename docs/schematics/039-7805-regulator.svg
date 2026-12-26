@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-667 -261 507 411" width="1014" height="822">
-<rect x="-667" y="-261" width="507" height="411" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-667 -261 507 418" width="1014" height="836">
+<rect x="-667" y="-261" width="507" height="418" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-600.000 -180.000 L-500.000 -180.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -180.000 L-500.000 -150.000" stroke="#00d9ff" opacity="1"/>
@@ -88,11 +88,42 @@
 <path d="M-225.000 -38.000 L-215.000 -38.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-220.000" cy="-70.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-643" y="21.23" fill="#ffffff" font-size="15.18" textLength="126.0" lengthAdjust="spacingAndGlyphs" font-weight="500">7805 regulator</text>
-<text x="-643" y="44.23" fill="#ffd166" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Vout = 5 V, while Vin is above about 7 V</text>
-<text x="-643" y="67.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The regulator compares its output with a</text>
-<text x="-643" y="82.23" fill="#d0d7e2" font-size="15.18" textLength="342.0" lengthAdjust="spacingAndGlyphs" font-weight="500">built-in reference and corrects it. It</text>
-<text x="-643" y="97.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">needs about 2 V of headroom to do that.</text>
-<text x="-643" y="120.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: lower Vin to 6 V. The output drops with it.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-642.30" y="47.30" font-size="17.50" font-style="italic">V</text>
+<text x="-633.38" y="51.50" font-size="11.90">o</text>
+<text x="-627.07" y="51.50" font-size="11.90">u</text>
+<text x="-620.52" y="51.50" font-size="11.90">t</text>
+<text x="-611.23" y="47.30" font-size="17.50">=</text>
+<text x="-593.55" y="47.30" font-size="17.50">5</text>
+<text x="-580.95" y="47.30" font-size="17.50">V</text>
+<text x="-570.45" y="47.30" font-size="17.50">,</text>
+<text x="-562.58" y="47.30" font-size="17.50">w</text>
+<text x="-549.10" y="47.30" font-size="17.50">h</text>
+<text x="-539.48" y="47.30" font-size="17.50">i</text>
+<text x="-534.58" y="47.30" font-size="17.50">l</text>
+<text x="-529.85" y="47.30" font-size="17.50">e</text>
+<text x="-517.08" y="47.30" font-size="17.50" font-style="italic">V</text>
+<text x="-508.15" y="51.50" font-size="11.90">i</text>
+<text x="-504.82" y="51.50" font-size="11.90">n</text>
+<text x="-493.26" y="47.30" font-size="17.50">i</text>
+<text x="-488.36" y="47.30" font-size="17.50">s</text>
+<text x="-476.63" y="47.30" font-size="17.50">a</text>
+<text x="-468.06" y="47.30" font-size="17.50">b</text>
+<text x="-458.43" y="47.30" font-size="17.50">o</text>
+<text x="-449.16" y="47.30" font-size="17.50">v</text>
+<text x="-440.41" y="47.30" font-size="17.50">e</text>
+<text x="-427.63" y="47.30" font-size="17.50">a</text>
+<text x="-419.06" y="47.30" font-size="17.50">b</text>
+<text x="-409.43" y="47.30" font-size="17.50">o</text>
+<text x="-400.16" y="47.30" font-size="17.50">u</text>
+<text x="-390.53" y="47.30" font-size="17.50">t</text>
+<text x="-380.38" y="47.30" font-size="17.50">7</text>
+<text x="-366.56" y="47.30" font-size="17.50">V</text>
+</g>
+<text x="-643" y="74.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The regulator compares its output with a</text>
+<text x="-643" y="89.23" fill="#d0d7e2" font-size="15.18" textLength="342.0" lengthAdjust="spacingAndGlyphs" font-weight="500">built-in reference and corrects it. It</text>
+<text x="-643" y="104.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">needs about 2 V of headroom to do that.</text>
+<text x="-643" y="127.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: lower Vin to 6 V. The output drops with it.</text>
 <circle cx="-600.000" cy="-180.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-600.000 -180.000 L-625.000 -215.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-625.000" cy="-215.000" r="4.000" stroke="#ffffff" opacity="1"/>

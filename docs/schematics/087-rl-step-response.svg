@@ -95,8 +95,59 @@
 <path d="M-285.000 -8.000 L-275.000 -8.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-280.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-605" y="71.23" fill="#ffffff" font-size="15.18" textLength="144.0" lengthAdjust="spacingAndGlyphs" font-weight="500">RL step response</text>
-<text x="-605" y="94.23" fill="#ffd166" font-size="15.18" textLength="234.0" lengthAdjust="spacingAndGlyphs" font-weight="500">i = (V / R) x (1 - e^(-t R</text>
-<text x="-605" y="109.23" fill="#ffd166" font-size="15.18" textLength="234.0" lengthAdjust="spacingAndGlyphs" font-weight="500">/ L)), with L / R = 100 us</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-604.30" y="102.41" font-size="17.50" font-style="italic">i</text>
+<text x="-595.03" y="102.41" font-size="17.50">=</text>
+<text x="-573.60" y="94.08" font-size="14.00" font-style="italic">V</text>
+<text x="-573.67" y="109.83" font-size="14.00" font-style="italic">R</text>
+<rect x="-575.95" y="96.85" width="12.81" height="0.98"/>
+<text x="-553.87" y="102.41" font-size="17.50">1</text>
+<text x="-540.74" y="102.41" font-size="17.50">&#x2212;</text>
+<text x="-524.12" y="102.41" font-size="17.50" font-style="italic">e</text>
+<text x="-516.07" y="95.06" font-size="11.90">&#x2212;</text>
+<text x="-507.14" y="95.06" font-size="11.90" font-style="italic">t</text>
+<text x="-502.98" y="95.06" font-size="11.90" font-style="italic">R</text>
+<text x="-495.96" y="95.06" font-size="11.90">/</text>
+<text x="-490.12" y="95.06" font-size="11.90" font-style="italic">L</text>
+<path d="M-554.92 86.40 L-556.24 87.83" fill="none" stroke="#ffd166" stroke-width="1.18" stroke-linecap="round"/>
+<path d="M-556.24 87.83 L-557.32 89.48" fill="none" stroke="#ffd166" stroke-width="1.27" stroke-linecap="round"/>
+<path d="M-557.32 89.48 L-558.16 91.29" fill="none" stroke="#ffd166" stroke-width="1.35" stroke-linecap="round"/>
+<path d="M-558.16 91.29 L-558.77 93.24" fill="none" stroke="#ffd166" stroke-width="1.41" stroke-linecap="round"/>
+<path d="M-558.77 93.24 L-559.13 95.26" fill="none" stroke="#ffd166" stroke-width="1.45" stroke-linecap="round"/>
+<path d="M-559.13 95.26 L-559.25 97.33" fill="none" stroke="#ffd166" stroke-width="1.46" stroke-linecap="round"/>
+<path d="M-559.25 97.33 L-559.13 99.41" fill="none" stroke="#ffd166" stroke-width="1.45" stroke-linecap="round"/>
+<path d="M-559.13 99.41 L-558.77 101.43" fill="none" stroke="#ffd166" stroke-width="1.41" stroke-linecap="round"/>
+<path d="M-558.77 101.43 L-558.16 103.38" fill="none" stroke="#ffd166" stroke-width="1.35" stroke-linecap="round"/>
+<path d="M-558.16 103.38 L-557.32 105.19" fill="none" stroke="#ffd166" stroke-width="1.27" stroke-linecap="round"/>
+<path d="M-557.32 105.19 L-556.24 106.84" fill="none" stroke="#ffd166" stroke-width="1.18" stroke-linecap="round"/>
+<path d="M-556.24 106.84 L-554.92 108.27" fill="none" stroke="#ffd166" stroke-width="1.08" stroke-linecap="round"/>
+<path d="M-482.19 86.40 L-480.86 87.83" fill="none" stroke="#ffd166" stroke-width="1.18" stroke-linecap="round"/>
+<path d="M-480.86 87.83 L-479.78 89.48" fill="none" stroke="#ffd166" stroke-width="1.27" stroke-linecap="round"/>
+<path d="M-479.78 89.48 L-478.94 91.29" fill="none" stroke="#ffd166" stroke-width="1.35" stroke-linecap="round"/>
+<path d="M-478.94 91.29 L-478.34 93.24" fill="none" stroke="#ffd166" stroke-width="1.41" stroke-linecap="round"/>
+<path d="M-478.34 93.24 L-477.98 95.26" fill="none" stroke="#ffd166" stroke-width="1.45" stroke-linecap="round"/>
+<path d="M-477.98 95.26 L-477.86 97.33" fill="none" stroke="#ffd166" stroke-width="1.46" stroke-linecap="round"/>
+<path d="M-477.86 97.33 L-477.98 99.41" fill="none" stroke="#ffd166" stroke-width="1.45" stroke-linecap="round"/>
+<path d="M-477.98 99.41 L-478.34 101.43" fill="none" stroke="#ffd166" stroke-width="1.41" stroke-linecap="round"/>
+<path d="M-478.34 101.43 L-478.94 103.38" fill="none" stroke="#ffd166" stroke-width="1.35" stroke-linecap="round"/>
+<path d="M-478.94 103.38 L-479.78 105.19" fill="none" stroke="#ffd166" stroke-width="1.27" stroke-linecap="round"/>
+<path d="M-479.78 105.19 L-480.86 106.84" fill="none" stroke="#ffd166" stroke-width="1.18" stroke-linecap="round"/>
+<path d="M-480.86 106.84 L-482.19 108.27" fill="none" stroke="#ffd166" stroke-width="1.08" stroke-linecap="round"/>
+<text x="-475.36" y="102.41" font-size="17.50">,</text>
+<text x="-467.49" y="102.41" font-size="17.50">w</text>
+<text x="-454.01" y="102.41" font-size="17.50">i</text>
+<text x="-449.11" y="102.41" font-size="17.50">t</text>
+<text x="-443.16" y="102.41" font-size="17.50">h</text>
+<text x="-425.17" y="94.22" font-size="14.00" font-style="italic">L</text>
+<text x="-425.66" y="109.83" font-size="14.00" font-style="italic">R</text>
+<rect x="-427.94" y="96.85" width="12.81" height="0.98"/>
+<text x="-409.18" y="102.41" font-size="17.50">=</text>
+<text x="-391.50" y="102.41" font-size="17.50">1</text>
+<text x="-381.88" y="102.41" font-size="17.50">0</text>
+<text x="-372.25" y="102.41" font-size="17.50">0</text>
+<text x="-359.65" y="102.41" font-size="17.50" font-style="italic">&#x03BC;</text>
+<text x="-350.20" y="102.41" font-size="17.50">s</text>
+</g>
 <text x="-605" y="132.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The inductor lets the current change</text>
 <text x="-605" y="147.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">only gradually. At first it takes</text>
 <text x="-605" y="162.23" fill="#d0d7e2" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the whole 5 V, and the current</text>

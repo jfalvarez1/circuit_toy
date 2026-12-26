@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-629 -328 943 907" width="1886" height="1814">
-<rect x="-629" y="-328" width="943" height="907" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-629 -328 943 824" width="1886" height="1648">
+<rect x="-629" y="-328" width="943" height="824" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-380.000 -220.000 L-380.000 -200.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -40.000 L-500.000 0.000" stroke="#00d9ff" opacity="1"/>
@@ -290,14 +290,46 @@
 <circle cx="-160.000" cy="180.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-236" y="208.23" fill="#a0b4c8" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">10pF</text>
 <text x="-20" y="290.23" fill="#ffffff" font-size="15.18" textLength="225.0" lengthAdjust="spacingAndGlyphs" font-weight="500">10 pF drain to gate: slow</text>
-<text x="-225" y="420.23" fill="#ffffff" font-size="15.18" textLength="153.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The Miller effect</text>
-<text x="-225" y="443.23" fill="#ffd166" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Cin = C x (1 + gain) = 130 pF</text>
-<text x="-225" y="466.23" fill="#d0d7e2" font-size="15.18" textLength="387.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The capacitor sits between the input and an</text>
-<text x="-225" y="481.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">output that moves 12 times as far the other way.</text>
-<text x="-225" y="496.23" fill="#d0d7e2" font-size="15.18" textLength="441.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The source has to supply charge for both ends, so</text>
-<text x="-225" y="511.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">10 pF feels like 130 pF and the stage gets slow.</text>
-<text x="-225" y="534.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: at 1 MHz the stage with the</text>
-<text x="-225" y="549.23" fill="#d0d7e2" font-size="15.18" textLength="342.0" lengthAdjust="spacingAndGlyphs" font-weight="500">capacitor has lost most of its signal.</text>
+<text x="-25" y="-59.77" fill="#ffffff" font-size="15.18" textLength="153.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The Miller effect</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-24.30" y="-33.70" font-size="17.50" font-style="italic">C</text>
+<text x="-14.85" y="-29.50" font-size="11.90">i</text>
+<text x="-11.52" y="-29.50" font-size="11.90">n</text>
+<text x="0.40" y="-33.70" font-size="17.50">=</text>
+<text x="18.07" y="-33.70" font-size="17.50" font-style="italic">C</text>
+<text x="30.50" y="-33.70" font-size="17.50">(</text>
+<text x="37.85" y="-33.70" font-size="17.50">1</text>
+<text x="50.97" y="-33.70" font-size="17.50">+</text>
+<text x="67.60" y="-33.70" font-size="17.50" font-style="italic">A</text>
+<text x="77.92" y="-33.70" font-size="17.50">)</text>
+<text x="89.82" y="-33.70" font-size="17.50">=</text>
+<text x="107.50" y="-33.70" font-size="17.50">1</text>
+<text x="117.12" y="-33.70" font-size="17.50">3</text>
+<text x="126.75" y="-33.70" font-size="17.50">0</text>
+<text x="139.35" y="-33.70" font-size="17.50">p</text>
+<text x="149.15" y="-33.70" font-size="17.50">F</text>
+<text x="158.60" y="-33.70" font-size="17.50">,</text>
+<text x="166.47" y="-33.70" font-size="17.50">f</text>
+<text x="171.72" y="-33.70" font-size="17.50">o</text>
+<text x="181.00" y="-33.70" font-size="17.50">r</text>
+<text x="192.37" y="-33.70" font-size="17.50">a</text>
+<text x="205.15" y="-33.70" font-size="17.50">g</text>
+<text x="213.72" y="-33.70" font-size="17.50">a</text>
+<text x="222.30" y="-33.70" font-size="17.50">i</text>
+<text x="227.20" y="-33.70" font-size="17.50">n</text>
+<text x="241.20" y="-33.70" font-size="17.50">o</text>
+<text x="250.47" y="-33.70" font-size="17.50">f</text>
+<text x="259.92" y="-33.70" font-size="17.50" font-style="italic">A</text>
+</g>
+<text x="-25" y="-5.77" fill="#d0d7e2" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The capacitor sits between the</text>
+<text x="-25" y="9.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">input and an output that moves 12</text>
+<text x="-25" y="23.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">times as far the other way. The</text>
+<text x="-25" y="38.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">source has to supply charge for</text>
+<text x="-25" y="53.23" fill="#d0d7e2" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">both ends, so 10 pF feels like</text>
+<text x="-25" y="68.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">130 pF and the stage gets slow.</text>
+<text x="-25" y="91.23" fill="#d0d7e2" font-size="15.18" textLength="225.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: at 1 MHz the stage</text>
+<text x="-25" y="106.23" fill="#d0d7e2" font-size="15.18" textLength="198.0" lengthAdjust="spacingAndGlyphs" font-weight="500">with the capacitor has</text>
+<text x="-25" y="121.23" fill="#d0d7e2" font-size="15.18" textLength="216.0" lengthAdjust="spacingAndGlyphs" font-weight="500">lost most of its signal.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

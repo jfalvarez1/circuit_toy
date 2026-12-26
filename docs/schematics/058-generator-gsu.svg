@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -201 547 416" width="1094" height="832">
-<rect x="-647" y="-201" width="547" height="416" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -201 547 435" width="1094" height="870">
+<rect x="-647" y="-201" width="547" height="435" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-480.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -243,12 +243,23 @@
 <path d="M-185.000 -8.000 L-175.000 -8.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-180.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-623" y="71.23" fill="#ffffff" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Generator and step-up transformer</text>
-<text x="-623" y="94.23" fill="#ffd166" font-size="15.18" textLength="189.0" lengthAdjust="spacingAndGlyphs" font-weight="500">I = P / (sqrt(3) x V)</text>
-<text x="-623" y="117.23" fill="#d0d7e2" font-size="15.18" textLength="387.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Generators make about 18 kV, because higher</text>
-<text x="-623" y="132.23" fill="#d0d7e2" font-size="15.18" textLength="441.0" lengthAdjust="spacingAndGlyphs" font-weight="500">voltage is hard to insulate inside a machine. The</text>
-<text x="-623" y="147.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">transformer raises it to 345 kV, which cuts the</text>
-<text x="-623" y="162.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">current by 19 and the line losses by 19 squared.</text>
-<text x="-623" y="185.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the two scope channels differ by a factor of 19.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-622.30" y="102.27" font-size="17.50" font-style="italic">I</text>
+<text x="-612.15" y="102.27" font-size="17.50">=</text>
+<text x="-579.60" y="94.08" font-size="14.00" font-style="italic">P</text>
+<text x="-580.58" y="112.85" font-size="14.00">3</text>
+<path d="M-589.54 108.84 L-587.97 107.72" fill="none" stroke="#ffd166" stroke-width="0.74" stroke-linecap="round"/>
+<path d="M-587.97 107.72 L-585.93 113.69" fill="none" stroke="#ffd166" stroke-width="1.14" stroke-linecap="round"/>
+<path d="M-585.93 113.69 L-581.70 100.70" fill="none" stroke="#ffd166" stroke-width="0.78" stroke-linecap="round"/>
+<rect x="-581.90" y="100.31" width="10.28" height="0.78"/>
+<text x="-568.68" y="112.85" font-size="14.00" font-style="italic">V</text>
+<rect x="-593.08" y="96.71" width="34.79" height="0.98"/>
+</g>
+<text x="-623" y="136.23" fill="#d0d7e2" font-size="15.18" textLength="387.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Generators make about 18 kV, because higher</text>
+<text x="-623" y="151.23" fill="#d0d7e2" font-size="15.18" textLength="441.0" lengthAdjust="spacingAndGlyphs" font-weight="500">voltage is hard to insulate inside a machine. The</text>
+<text x="-623" y="166.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">transformer raises it to 345 kV, which cuts the</text>
+<text x="-623" y="181.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">current by 19 and the line losses by 19 squared.</text>
+<text x="-623" y="204.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the two scope channels differ by a factor of 19.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

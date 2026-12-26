@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -201 785 646" width="1570" height="1292">
-<rect x="-647" y="-201" width="785" height="646" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -201 785 652" width="1570" height="1304">
+<rect x="-647" y="-201" width="785" height="652" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-480.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -661,12 +661,52 @@
 <path d="M-25.000 242.000 L-15.000 242.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-20.000" cy="210.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-623" y="301.23" fill="#ffffff" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">From the generator to a house</text>
-<text x="-623" y="324.23" fill="#ffd166" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">V x I stays nearly the same at every transformer</text>
-<text x="-623" y="347.23" fill="#d0d7e2" font-size="15.18" textLength="513.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The voltage goes up for the long distances, where a small</text>
-<text x="-623" y="362.23" fill="#d0d7e2" font-size="15.18" textLength="558.0" lengthAdjust="spacingAndGlyphs" font-weight="500">current keeps the losses low, and comes down in steps until it</text>
-<text x="-623" y="377.23" fill="#d0d7e2" font-size="15.18" textLength="540.0" lengthAdjust="spacingAndGlyphs" font-weight="500">is safe to use. Each line in between costs a little voltage.</text>
-<text x="-623" y="400.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: lower the house load's resistance and</text>
-<text x="-623" y="415.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">see which part of the chain drops most.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-622.30" y="327.30" font-size="17.50" font-style="italic">V</text>
+<text x="-608.65" y="327.30" font-size="17.50">&#x00D7;</text>
+<text x="-592.72" y="327.30" font-size="17.50" font-style="italic">I</text>
+<text x="-582.92" y="327.30" font-size="17.50">s</text>
+<text x="-575.40" y="327.30" font-size="17.50">t</text>
+<text x="-569.45" y="327.30" font-size="17.50">a</text>
+<text x="-560.88" y="327.30" font-size="17.50">y</text>
+<text x="-552.12" y="327.30" font-size="17.50">s</text>
+<text x="-540.40" y="327.30" font-size="17.50">n</text>
+<text x="-530.60" y="327.30" font-size="17.50">e</text>
+<text x="-522.03" y="327.30" font-size="17.50">a</text>
+<text x="-513.45" y="327.30" font-size="17.50">r</text>
+<text x="-506.28" y="327.30" font-size="17.50">l</text>
+<text x="-501.55" y="327.30" font-size="17.50">y</text>
+<text x="-488.60" y="327.30" font-size="17.50">t</text>
+<text x="-482.65" y="327.30" font-size="17.50">h</text>
+<text x="-473.03" y="327.30" font-size="17.50">e</text>
+<text x="-460.25" y="327.30" font-size="17.50">s</text>
+<text x="-452.73" y="327.30" font-size="17.50">a</text>
+<text x="-444.15" y="327.30" font-size="17.50">m</text>
+<text x="-429.63" y="327.30" font-size="17.50">e</text>
+<text x="-416.85" y="327.30" font-size="17.50">a</text>
+<text x="-408.28" y="327.30" font-size="17.50">t</text>
+<text x="-398.13" y="327.30" font-size="17.50">e</text>
+<text x="-389.55" y="327.30" font-size="17.50">v</text>
+<text x="-380.80" y="327.30" font-size="17.50">e</text>
+<text x="-372.23" y="327.30" font-size="17.50">r</text>
+<text x="-365.05" y="327.30" font-size="17.50">y</text>
+<text x="-352.10" y="327.30" font-size="17.50">t</text>
+<text x="-346.15" y="327.30" font-size="17.50">r</text>
+<text x="-338.98" y="327.30" font-size="17.50">a</text>
+<text x="-330.40" y="327.30" font-size="17.50">n</text>
+<text x="-320.60" y="327.30" font-size="17.50">s</text>
+<text x="-313.08" y="327.30" font-size="17.50">f</text>
+<text x="-307.83" y="327.30" font-size="17.50">o</text>
+<text x="-298.55" y="327.30" font-size="17.50">r</text>
+<text x="-291.38" y="327.30" font-size="17.50">m</text>
+<text x="-276.85" y="327.30" font-size="17.50">e</text>
+<text x="-268.28" y="327.30" font-size="17.50">r</text>
+</g>
+<text x="-623" y="353.23" fill="#d0d7e2" font-size="15.18" textLength="513.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The voltage goes up for the long distances, where a small</text>
+<text x="-623" y="368.23" fill="#d0d7e2" font-size="15.18" textLength="558.0" lengthAdjust="spacingAndGlyphs" font-weight="500">current keeps the losses low, and comes down in steps until it</text>
+<text x="-623" y="383.23" fill="#d0d7e2" font-size="15.18" textLength="540.0" lengthAdjust="spacingAndGlyphs" font-weight="500">is safe to use. Each line in between costs a little voltage.</text>
+<text x="-623" y="406.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: lower the house load's resistance and</text>
+<text x="-623" y="421.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">see which part of the chain drops most.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

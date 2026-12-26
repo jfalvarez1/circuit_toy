@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-595 -301 385 436" width="770" height="872">
-<rect x="-595" y="-301" width="385" height="436" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-595 -301 385 458" width="770" height="916">
+<rect x="-595" y="-301" width="385" height="458" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -220.000 L-500.000 -260.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -260.000 L-420.000 -260.000" stroke="#00d9ff" opacity="1"/>
@@ -61,12 +61,24 @@
 <path d="M-345.000 -68.000 L-335.000 -68.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-340.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-571" y="-8.77" fill="#ffffff" font-size="15.18" textLength="135.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Zener reference</text>
-<text x="-571" y="14.23" fill="#ffd166" font-size="15.18" textLength="171.0" lengthAdjust="spacingAndGlyphs" font-weight="500">I = (Vin - Vz) / Rs</text>
-<text x="-571" y="37.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">In breakdown the zener holds about</text>
-<text x="-571" y="52.23" fill="#d0d7e2" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">5.1 V. Rs takes the rest, so a</text>
-<text x="-571" y="67.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">change at the input changes the</text>
-<text x="-571" y="82.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">current and hardly moves the output.</text>
-<text x="-571" y="105.23" fill="#d0d7e2" font-size="15.18" textLength="333.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: change Vin between 8 V and 20 V.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-570.30" y="25.63" font-size="17.50" font-style="italic">I</text>
+<text x="-560.15" y="25.63" font-size="17.50">=</text>
+<text x="-538.80" y="14.08" font-size="14.00" font-style="italic">V</text>
+<text x="-531.66" y="17.44" font-size="9.52">i</text>
+<text x="-528.99" y="17.44" font-size="9.52">n</text>
+<text x="-520.30" y="14.08" font-size="14.00">&#x2212;</text>
+<text x="-507.00" y="14.08" font-size="14.00" font-style="italic">V</text>
+<text x="-499.86" y="17.44" font-size="9.52" font-style="italic">z</text>
+<text x="-523.08" y="33.05" font-size="14.00" font-style="italic">R</text>
+<text x="-514.82" y="36.41" font-size="9.52" font-style="italic">s</text>
+<rect x="-541.08" y="20.07" width="48.43" height="0.98"/>
+</g>
+<text x="-571" y="59.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">In breakdown the zener holds about</text>
+<text x="-571" y="74.23" fill="#d0d7e2" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">5.1 V. Rs takes the rest, so a</text>
+<text x="-571" y="89.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">change at the input changes the</text>
+<text x="-571" y="104.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">current and hardly moves the output.</text>
+<text x="-571" y="127.23" fill="#d0d7e2" font-size="15.18" textLength="333.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: change Vin between 8 V and 20 V.</text>
 <circle cx="-500.000" cy="-220.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -220.000 L-525.000 -255.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-255.000" r="4.000" stroke="#ffffff" opacity="1"/>

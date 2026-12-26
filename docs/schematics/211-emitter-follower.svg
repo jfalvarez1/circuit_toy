@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1035 -428 835 623" width="1670" height="1246">
-<rect x="-1035" y="-428" width="835" height="623" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1035 -428 835 645" width="1670" height="1290">
+<rect x="-1035" y="-428" width="835" height="645" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-960.000 -320.000 L-960.000 -300.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-960.000 -400.000 L-680.000 -400.000" stroke="#00d9ff" opacity="1"/>
@@ -148,12 +148,29 @@
 <path d="M-265.000 -8.000 L-255.000 -8.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-260.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-1011" y="51.23" fill="#ffffff" font-size="15.18" textLength="144.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Emitter follower</text>
-<text x="-1011" y="74.23" fill="#ffd166" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">gain = RL / (RL + re) = 0.98</text>
-<text x="-1011" y="97.23" fill="#d0d7e2" font-size="15.18" textLength="468.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The emitter follows the base, about 0.7 V lower. The</text>
-<text x="-1011" y="112.23" fill="#d0d7e2" font-size="15.18" textLength="441.0" lengthAdjust="spacingAndGlyphs" font-weight="500">base only needs a small current, so the source is</text>
-<text x="-1011" y="127.23" fill="#d0d7e2" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">hardly loaded while the transistor drives the load.</text>
-<text x="-1011" y="150.23" fill="#d0d7e2" font-size="15.18" textLength="333.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: use a smaller load resistor. The</text>
-<text x="-1011" y="165.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">gain drops a little further below 1.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-1009.42" y="85.63" font-size="17.50" font-style="italic">A</text>
+<text x="-999.10" y="89.83" font-size="11.90" font-style="italic">v</text>
+<text x="-988.26" y="85.63" font-size="17.50">=</text>
+<text x="-953.52" y="74.08" font-size="14.00" font-style="italic">R</text>
+<text x="-945.26" y="77.44" font-size="9.52" font-style="italic">L</text>
+<text x="-966.91" y="93.05" font-size="14.00" font-style="italic">R</text>
+<text x="-958.65" y="96.41" font-size="9.52" font-style="italic">L</text>
+<text x="-950.34" y="93.05" font-size="14.00">+</text>
+<text x="-937.04" y="93.05" font-size="14.00" font-style="italic">r</text>
+<text x="-931.30" y="96.41" font-size="9.52" font-style="italic">e</text>
+<rect x="-969.18" y="80.07" width="45.10" height="0.98"/>
+<text x="-918.13" y="85.63" font-size="17.50">=</text>
+<text x="-900.46" y="85.63" font-size="17.50">0</text>
+<text x="-890.83" y="85.63" font-size="17.50">.</text>
+<text x="-887.16" y="85.63" font-size="17.50">9</text>
+<text x="-877.53" y="85.63" font-size="17.50">8</text>
+</g>
+<text x="-1011" y="119.23" fill="#d0d7e2" font-size="15.18" textLength="468.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The emitter follows the base, about 0.7 V lower. The</text>
+<text x="-1011" y="134.23" fill="#d0d7e2" font-size="15.18" textLength="441.0" lengthAdjust="spacingAndGlyphs" font-weight="500">base only needs a small current, so the source is</text>
+<text x="-1011" y="149.23" fill="#d0d7e2" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">hardly loaded while the transistor drives the load.</text>
+<text x="-1011" y="172.23" fill="#d0d7e2" font-size="15.18" textLength="333.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: use a smaller load resistor. The</text>
+<text x="-1011" y="187.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">gain drops a little further below 1.</text>
 <circle cx="-820.000" cy="-260.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-820.000 -260.000 L-845.000 -295.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-845.000" cy="-295.000" r="4.000" stroke="#ffffff" opacity="1"/>

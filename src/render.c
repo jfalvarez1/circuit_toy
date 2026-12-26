@@ -11,6 +11,7 @@
 #include "logic.h"
 #include "render_svg.h"
 #include "label.h"
+#include "mathtext.h"
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -402,13 +403,301 @@ static FontAtlas *renderer_font(SDL_Renderer *r, int px, bool panel) {
     return atlas;
 }
 
+/* --- Math serif glyph atlas (Cambria Math upright + Cambria italic) ---
+   Separate from the monospace UI/canvas atlas so equations render in proper
+   serif math typography with italic variables and upright digits/units, while
+   keeping a portable bitmap fallback when Windows GDI or the font is absent. */
+#define MATH_FONT_COLS   16
+#define MATH_FONT_CELL_W 128
+#define MATH_FONT_CELL_H 128
+#define MATH_FONT_EM_PX  96
+#define MATH_FONT_ORG_X  20
+#define MATH_FONT_BASE_Y 92
+#define MATH_FONT_LEVELS 5
+
+typedef struct {
+    SDL_Renderer *renderer;
+    SDL_Texture *levels[MATH_FONT_LEVELS];
+    int tex_w, tex_h;
+    bool outline;
+} MathFontAtlas;
+
+static MathFontAtlas math_fonts[4];
+
+/* Portable 8x8 fallback bitmaps (LSB = left column) for Greek & math symbols. */
+static const struct { uint32_t cp; uint8_t rows[8]; } math_extra_8x8[] = {
+    { 0x0393, {0x7E,0x66,0x06,0x06,0x06,0x06,0x0F,0x00} }, /* Gamma */
+    { 0x0394, {0x18,0x18,0x3C,0x24,0x66,0x42,0x7E,0x00} }, /* Delta */
+    { 0x0398, {0x3C,0x66,0x42,0x7E,0x42,0x66,0x3C,0x00} }, /* Theta */
+    { 0x039B, {0x18,0x18,0x3C,0x24,0x66,0x66,0xC3,0x00} }, /* Lambda */
+    { 0x039E, {0x7E,0x00,0x00,0x3C,0x00,0x00,0x7E,0x00} }, /* Xi */
+    { 0x03A0, {0x7E,0x24,0x24,0x24,0x24,0x24,0x66,0x00} }, /* Pi */
+    { 0x03A3, {0x7E,0x44,0x08,0x10,0x08,0x44,0x7E,0x00} }, /* Sigma */
+    { 0x03A5, {0x66,0x66,0x3C,0x18,0x18,0x18,0x3C,0x00} }, /* Upsilon */
+    { 0x03A6, {0x18,0x3C,0x5A,0x5A,0x5A,0x3C,0x18,0x00} }, /* Phi */
+    { 0x03A8, {0x5A,0x5A,0x5A,0x3C,0x18,0x18,0x3C,0x00} }, /* Psi */
+    { 0x03A9, {0x3C,0x66,0x42,0x42,0x24,0x24,0x66,0x00} }, /* Omega */
+    { 0x03B1, {0x00,0x00,0x5C,0x62,0x22,0x32,0x5C,0x00} }, /* alpha */
+    { 0x03B2, {0x3C,0x66,0x3E,0x66,0x66,0x3E,0x06,0x06} }, /* beta */
+    { 0x03B3, {0x00,0x00,0x66,0x66,0x3C,0x18,0x18,0x18} }, /* gamma */
+    { 0x03B4, {0x3C,0x06,0x3C,0x66,0x66,0x66,0x3C,0x00} }, /* delta */
+    { 0x03B5, {0x00,0x00,0x3C,0x06,0x1E,0x06,0x3C,0x00} }, /* epsilon */
+    { 0x03B6, {0x3C,0x18,0x0C,0x06,0x3C,0x60,0x30,0x18} }, /* zeta */
+    { 0x03B7, {0x00,0x00,0x3E,0x66,0x66,0x66,0x60,0x60} }, /* eta */
+    { 0x03B8, {0x3C,0x66,0x66,0x7E,0x66,0x66,0x3C,0x00} }, /* theta */
+    { 0x03B9, {0x00,0x00,0x18,0x18,0x18,0x18,0x30,0x00} }, /* iota */
+    { 0x03BA, {0x00,0x00,0x66,0x36,0x1E,0x36,0x66,0x00} }, /* kappa */
+    { 0x03BB, {0x06,0x0C,0x18,0x18,0x3C,0x66,0x66,0x00} }, /* lambda */
+    { 0x03BC, {0x00,0x00,0x66,0x66,0x66,0x3E,0x06,0x06} }, /* mu */
+    { 0x03BD, {0x00,0x00,0x66,0x66,0x36,0x1E,0x0C,0x00} }, /* nu */
+    { 0x03BE, {0x3C,0x06,0x1E,0x06,0x3C,0x60,0x30,0x18} }, /* xi */
+    { 0x03C0, {0x00,0x00,0x7E,0x24,0x24,0x24,0x64,0x00} }, /* pi */
+    { 0x03C1, {0x00,0x00,0x3C,0x66,0x66,0x3E,0x06,0x06} }, /* rho */
+    { 0x03C3, {0x00,0x00,0x7C,0x26,0x26,0x26,0x1C,0x00} }, /* sigma */
+    { 0x03C4, {0x00,0x00,0x7E,0x18,0x18,0x18,0x30,0x00} }, /* tau */
+    { 0x03C5, {0x00,0x00,0x66,0x66,0x66,0x66,0x3C,0x00} }, /* upsilon */
+    { 0x03C6, {0x00,0x00,0x5A,0x66,0x66,0x3C,0x18,0x18} }, /* phi */
+    { 0x03C7, {0x00,0x00,0x66,0x3C,0x18,0x3C,0x66,0x06} }, /* chi */
+    { 0x03C8, {0x00,0x5A,0x5A,0x5A,0x3C,0x18,0x18,0x18} }, /* psi */
+    { 0x03C9, {0x00,0x00,0x42,0x5A,0x5A,0x66,0x3C,0x00} }, /* omega */
+    { 0x00B0, {0x1C,0x22,0x22,0x1C,0x00,0x00,0x00,0x00} }, /* degree */
+    { 0x00B1, {0x18,0x18,0x7E,0x18,0x18,0x00,0x7E,0x00} }, /* pm */
+    { 0x00B7, {0x00,0x00,0x00,0x18,0x18,0x00,0x00,0x00} }, /* cdot */
+    { 0x00D7, {0x00,0x42,0x24,0x18,0x24,0x42,0x00,0x00} }, /* times */
+    { 0x00F7, {0x00,0x18,0x00,0x7E,0x00,0x18,0x00,0x00} }, /* div */
+    { 0x2212, {0x00,0x00,0x00,0x7E,0x00,0x00,0x00,0x00} }, /* minus */
+    { 0x2213, {0x7E,0x00,0x18,0x18,0x7E,0x18,0x18,0x00} }, /* mp */
+    { 0x2225, {0x24,0x24,0x24,0x24,0x24,0x24,0x24,0x00} }, /* parallel */
+    { 0x2248, {0x00,0x2C,0x52,0x00,0x2C,0x52,0x00,0x00} }, /* approx */
+    { 0x2264, {0x30,0x18,0x0C,0x18,0x30,0x00,0x7E,0x00} }, /* leq */
+    { 0x2265, {0x0C,0x18,0x30,0x18,0x0C,0x00,0x7E,0x00} }, /* geq */
+    { 0x2260, {0x20,0x10,0x7E,0x08,0x7E,0x04,0x02,0x00} }, /* neq */
+    { 0x221E, {0x00,0x00,0x66,0x99,0x99,0x66,0x00,0x00} }, /* infty */
+    { 0x2192, {0x00,0x10,0x20,0x7E,0x20,0x10,0x00,0x00} }, /* rightarrow */
+    { 0x221D, {0x00,0x00,0x6E,0x91,0x91,0x6E,0x00,0x00} }, /* propto */
+    { 0x2261, {0x00,0x7E,0x00,0x7E,0x00,0x7E,0x00,0x00} }, /* equiv */
+    { 0x2220, {0x40,0x20,0x10,0x08,0x04,0x02,0x7E,0x00} }, /* angle */
+    { 0x2202, {0x3C,0x60,0x3C,0x66,0x66,0x66,0x3C,0x00} }, /* partial */
+    { 0x2211, {0x7E,0x04,0x08,0x10,0x08,0x04,0x7E,0x00} }, /* sum */
+    { 0x222B, {0x30,0x18,0x18,0x18,0x18,0x18,0x18,0x0C} }, /* int */
+    { 0x223C, {0x00,0x00,0x2C,0x52,0x00,0x00,0x00,0x00} }, /* sim */
+    { 0x2243, {0x00,0x2C,0x52,0x00,0x7E,0x00,0x00,0x00} }, /* simeq */
+    { 0x2245, {0x2C,0x52,0x00,0x7E,0x00,0x7E,0x00,0x00} }  /* cong */
+};
+
+static const uint8_t *math_fallback_rows(uint32_t cp) {
+    if (cp >= 32 && cp <= 126) return font8x8[cp - 32];
+    for (size_t i = 0; i < sizeof math_extra_8x8 / sizeof math_extra_8x8[0]; i++) {
+        if (math_extra_8x8[i].cp == cp) return math_extra_8x8[i].rows;
+    }
+    return font8x8['?' - 32];
+}
+
+static float math_bm_bit(const uint8_t rows[8], int px, int py) {
+    if (px < 0 || px > 7 || py < 0 || py > 7) return 0.0f;
+    return (rows[py] & (1 << px)) ? 1.0f : 0.0f;
+}
+
+static void math_font_bitmap_slot(Uint8 *rgba, int tex_w, int slot, uint32_t cp, MathGlyphStyle style) {
+    if (cp == 0x20) return;
+    const uint8_t *rows = math_fallback_rows(cp);
+    int x0 = (slot % MATH_FONT_COLS) * MATH_FONT_CELL_W;
+    int y0 = (slot / MATH_FONT_COLS) * MATH_FONT_CELL_H;
+    float gw = 54.0f, gh = 72.0f;
+    float gx0 = (float)MATH_FONT_ORG_X + 2.0f;
+    float gy0 = (float)MATH_FONT_BASE_Y - 64.0f;
+    for (int y = 0; y < MATH_FONT_CELL_H; y++) {
+        float ny = ((float)y - gy0) / gh;
+        if (ny < -0.15f || ny > 1.15f) continue;
+        float shear = (style == MATH_STYLE_ITALIC) ? (0.85f - ny) * 14.0f : 0.0f;
+        for (int x = 0; x < MATH_FONT_CELL_W; x++) {
+            float nx = ((float)x - shear - gx0) / gw;
+            if (nx < -0.15f || nx > 1.15f) continue;
+            float sx = nx * 8.0f - 0.5f;
+            float sy = ny * 8.0f - 0.5f;
+            int ix = (int)floorf(sx), iy = (int)floorf(sy);
+            float fx = sx - ix, fy = sy - iy;
+            float c = math_bm_bit(rows, ix,     iy)     * (1 - fx) * (1 - fy)
+                    + math_bm_bit(rows, ix + 1, iy)     * fx       * (1 - fy)
+                    + math_bm_bit(rows, ix,     iy + 1) * (1 - fx) * fy
+                    + math_bm_bit(rows, ix + 1, iy + 1) * fx       * fy;
+            c = CLAMP((c - 0.25f) / 0.45f, 0.0f, 1.0f);
+            rgba[4 * ((y0 + y) * tex_w + x0 + x) + 3] = (Uint8)(powf(c, 0.85f) * 255.0f + 0.5f);
+        }
+    }
+}
+
+#ifdef _WIN32
+static HFONT math_create_gdi_font(const wchar_t *face, BOOL italic) {
+    return CreateFontW(-MATH_FONT_EM_PX, 0, 0, 0, FW_NORMAL, italic, FALSE, FALSE,
+                       DEFAULT_CHARSET, OUT_TT_ONLY_PRECIS, CLIP_DEFAULT_PRECIS,
+                       ANTIALIASED_QUALITY, VARIABLE_PITCH | FF_ROMAN, face);
+}
+
+static bool math_font_outline(Uint8 *rgba, int tex_w) {
+    HDC dc = CreateCompatibleDC(NULL);
+    if (!dc) return false;
+    HFONT f_up    = math_create_gdi_font(L"Cambria Math", FALSE);
+    HFONT f_it    = math_create_gdi_font(L"Cambria", TRUE);
+    HFONT f_fb_up = math_create_gdi_font(L"Times New Roman", FALSE);
+    HFONT f_fb_it = math_create_gdi_font(L"Times New Roman", TRUE);
+    HFONT f_sym   = math_create_gdi_font(L"Segoe UI Symbol", FALSE);
+    HGDIOBJ orig = NULL;
+    const MAT2 identity = {{0,1}, {0,0}, {0,0}, {0,1}};
+    Uint8 mask[MATH_FONT_CELL_W * MATH_FONT_CELL_H];
+    int count = mathtext_atlas_count();
+    int outline_hits = 0;
+
+    for (int slot = 0; slot < count; slot++) {
+        uint32_t cp = 0;
+        MathGlyphStyle style = MATH_STYLE_UPRIGHT;
+        mathtext_atlas_glyph(slot, &cp, &style);
+        if (cp == 0x20 || cp > 0xFFFF) continue;
+
+        HFONT cands[5];
+        int nc = 0;
+        if (style == MATH_STYLE_ITALIC) {
+            if (f_it)    cands[nc++] = f_it;
+            if (f_fb_it) cands[nc++] = f_fb_it;
+            if (f_up)    cands[nc++] = f_up;
+            if (f_fb_up) cands[nc++] = f_fb_up;
+            if (f_sym)   cands[nc++] = f_sym;
+        } else {
+            if (f_up)    cands[nc++] = f_up;
+            if (f_fb_up) cands[nc++] = f_fb_up;
+            if (f_sym)   cands[nc++] = f_sym;
+        }
+
+        bool drawn = false;
+        for (int ci = 0; ci < nc; ci++) {
+            HGDIOBJ prev = SelectObject(dc, cands[ci]);
+            if (!orig && prev && prev != HGDI_ERROR) orig = prev;
+            WCHAR wch = (WCHAR)cp;
+            WORD gidx = 0xFFFF;
+            if (GetGlyphIndicesW(dc, &wch, 1, &gidx, GGI_MARK_NONEXISTING_GLYPHS) == GDI_ERROR ||
+                gidx == 0xFFFF) continue;
+            GLYPHMETRICS gm;
+            DWORD bytes = GetGlyphOutlineW(dc, cp, GGO_GRAY8_BITMAP,
+                                           &gm, sizeof mask, mask, &identity);
+            if (bytes == GDI_ERROR || !bytes || bytes > sizeof mask) continue;
+            int pitch = ((int)gm.gmBlackBoxX + 3) & ~3;
+            int left = MATH_FONT_ORG_X + gm.gmptGlyphOrigin.x;
+            int top  = MATH_FONT_BASE_Y - gm.gmptGlyphOrigin.y;
+            int x0 = (slot % MATH_FONT_COLS) * MATH_FONT_CELL_W;
+            int y0 = (slot / MATH_FONT_COLS) * MATH_FONT_CELL_H;
+            for (int y = 0; y < (int)gm.gmBlackBoxY; y++) {
+                if (top + y < 0 || top + y >= MATH_FONT_CELL_H) continue;
+                for (int x = 0; x < (int)gm.gmBlackBoxX; x++) {
+                    if (left + x < 0 || left + x >= MATH_FONT_CELL_W) continue;
+                    float a = (float)mask[y * pitch + x] / 64.0f;
+                    int alpha = (int)(powf(CLAMP(a, 0.0f, 1.0f), 0.85f) * 255.0f + 0.5f);
+                    rgba[4 * ((y0 + top + y) * tex_w + x0 + left + x) + 3] = (Uint8)alpha;
+                }
+            }
+            drawn = true;
+            outline_hits++;
+            break;
+        }
+        if (!drawn) math_font_bitmap_slot(rgba, tex_w, slot, cp, style);
+    }
+
+    if (orig) SelectObject(dc, orig);
+    if (f_up)    DeleteObject(f_up);
+    if (f_it)    DeleteObject(f_it);
+    if (f_fb_up) DeleteObject(f_fb_up);
+    if (f_fb_it) DeleteObject(f_fb_it);
+    if (f_sym)   DeleteObject(f_sym);
+    DeleteDC(dc);
+    return outline_hits > 0;
+}
+#endif
+
+static void math_font_atlas_build(MathFontAtlas *atlas) {
+    int count = mathtext_atlas_count();
+    int rows = (count + MATH_FONT_COLS - 1) / MATH_FONT_COLS;
+    int w = MATH_FONT_COLS * MATH_FONT_CELL_W;
+    int h = rows * MATH_FONT_CELL_H;
+    atlas->tex_w = w;
+    atlas->tex_h = h;
+    Uint8 *rgba = malloc((size_t)w * (size_t)h * 4);
+    if (!rgba) return;
+    memset(rgba, 255, (size_t)w * (size_t)h * 4);
+    for (int i = 0; i < w * h; i++) rgba[4 * i + 3] = 0;
+
+#ifdef _WIN32
+    atlas->outline = math_font_outline(rgba, w);
+#endif
+    if (!atlas->outline) {
+        for (int slot = 0; slot < count; slot++) {
+            uint32_t cp = 0;
+            MathGlyphStyle style = MATH_STYLE_UPRIGHT;
+            mathtext_atlas_glyph(slot, &cp, &style);
+            math_font_bitmap_slot(rgba, w, slot, cp, style);
+        }
+    }
+
+    int mw = w, mh = h;
+    for (int level = 0; level < MATH_FONT_LEVELS; level++) {
+        SDL_Texture *tex = SDL_CreateTexture(atlas->renderer, SDL_PIXELFORMAT_RGBA32,
+                                             SDL_TEXTUREACCESS_STATIC, mw, mh);
+        if (tex && SDL_UpdateTexture(tex, NULL, rgba, mw * 4) == 0) {
+            SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+            SDL_SetTextureScaleMode(tex, SDL_ScaleModeLinear);
+            atlas->levels[level] = tex;
+        } else if (tex) {
+            SDL_DestroyTexture(tex);
+        }
+        if (level + 1 == MATH_FONT_LEVELS) break;
+        for (int y = 0; y < mh; y += 2) {
+            for (int x = 0; x < mw; x += 2) {
+                Uint8 *p = &rgba[4 * (y * mw + x) + 3];
+                rgba[4 * ((y / 2) * (mw / 2) + (x / 2)) + 3] =
+                    (Uint8)((p[0] + p[4] + p[4 * mw] + p[4 * mw + 4] + 2) / 4);
+            }
+        }
+        mw /= 2;
+        mh /= 2;
+    }
+    free(rgba);
+}
+
+static MathFontAtlas *renderer_math_font(SDL_Renderer *r) {
+    if (!r) return NULL;
+    MathFontAtlas *atlas = NULL;
+    for (int i = 0; i < 4; i++) {
+        if (math_fonts[i].renderer == r) { atlas = &math_fonts[i]; break; }
+        if (!atlas && !math_fonts[i].renderer) atlas = &math_fonts[i];
+    }
+    if (!atlas) return NULL;
+    if (!atlas->renderer) {
+        atlas->renderer = r;
+        math_font_atlas_build(atlas);
+    }
+    return atlas;
+}
+
+static int math_atlas_pick_level(const MathFontAtlas *atlas, SDL_Renderer *r, float em_scr) {
+    float sx = 1.0f, sy = 1.0f;
+    SDL_RenderGetScale(r, &sx, &sy);
+    float cell_px = em_scr * fmaxf(sx, sy) * ((float)MATH_FONT_CELL_W / (float)MATH_FONT_EM_PX);
+    int best = MATH_FONT_LEVELS - 1;
+    for (int i = 0; i < MATH_FONT_LEVELS; i++) {
+        if (!atlas->levels[i]) continue;
+        best = i;
+        if (cell_px >= (float)(MATH_FONT_CELL_W >> i) * 0.67f) break;
+    }
+    return best;
+}
+
 void render_destroy_renderer(SDL_Renderer *r) {
     if (!r) return;
     SDL_RenderFlush(r);
     /* SDL destroys the textures. Forget their addresses before the next
        scope window can reuse this renderer's address. */
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < 4; ++i) {
         if (fonts[i].renderer == r) memset(&fonts[i], 0, sizeof fonts[i]);
+        if (math_fonts[i].renderer == r) memset(&math_fonts[i], 0, sizeof math_fonts[i]);
+    }
     SDL_DestroyRenderer(r);
 }
 
@@ -857,10 +1146,147 @@ static void package_pin_text(RenderContext *ctx, float x, float y, int turn, int
     tall_pin_text(ctx, x, y, turn, 30, 65, side, row, text, color);
 }
 
+/* Draw a feathered stroke directly without pushing into ctx->record->line,
+   because math rules and radical strokes belong to the equation's own text box. */
+static void math_stroke_dev(RenderContext *ctx, float x1, float y1, float x2, float y2,
+                            float w, SDL_Color ink, bool extend_ends) {
+    float S = ctx->frame_scale > 0.0f ? ctx->frame_scale : 1.0f;
+    float f = 1.0f / S;
+    if (w < 0.75f * f) w = 0.75f * f;
+    float dx = x2 - x1, dy = y2 - y1;
+    float len = sqrtf(dx * dx + dy * dy);
+    if (len < 1e-6f) { dx = 1.0f; dy = 0.0f; len = 1.0f; }
+    float ux = dx / len, uy = dy / len;
+    float px = -uy, py = ux;
+    float half = w * 0.5f;
+    if (extend_ends) {
+        x1 -= ux * half; y1 -= uy * half;
+        x2 += ux * half; y2 += uy * half;
+    }
+    SDL_Color clear = { ink.r, ink.g, ink.b, 0 };
+    float o[4] = { half + f * 0.6f, half, -half, -(half + f * 0.6f) };
+    SDL_Color col[4] = { clear, ink, ink, clear };
+    SDL_Vertex v[8];
+    for (int k = 0; k < 4; k++) {
+        v[k].position.x     = x1 + px * o[k]; v[k].position.y     = y1 + py * o[k];
+        v[k + 4].position.x = x2 + px * o[k]; v[k + 4].position.y = y2 + py * o[k];
+        v[k].color = v[k + 4].color = col[k];
+        v[k].tex_coord.x = v[k].tex_coord.y = 0.0f;
+        v[k + 4].tex_coord.x = v[k + 4].tex_coord.y = 0.0f;
+    }
+    static const int idx[18] = { 0,1,5, 0,5,4,  1,2,6, 1,6,5,  2,3,7, 2,7,6 };
+    SDL_RenderGeometry(ctx->renderer, NULL, v, 8, idx, 18);
+}
+
+static void render_draw_math(RenderContext *ctx, const char *text, float wx, float wy,
+                             Color color, int font_size, bool bold, bool underline) {
+    if (!ctx || !text || !*text) return;
+    int scale = CLAMP(font_size, 1, 3);
+    if (ctx->zoom * CANVAS_TEXT_PX * scale < 2.5f) return;
+
+    MathLayout layout;
+    mathtext_layout(text, MATH_BASE_EM * (float)scale, &layout);
+    if (layout.width <= 0.0f || layout.height <= 0.0f) return;
+
+    /* Record one text box for the whole equation (matches note_box in label.c). */
+    DrawnRecord *r = ctx->record;
+    if (r && r->texts < (int)(sizeof r->text / sizeof r->text[0])) {
+        int k = r->texts++;
+        snprintf(r->text[k].s, sizeof r->text[k].s, "%s", text);
+        r->text[k].x0 = wx;
+        r->text[k].y0 = wy;
+        r->text[k].x1 = wx + layout.width;
+        r->text[k].y1 = wy + layout.height;
+    }
+
+    float ox = 0.0f, oy = 0.0f;
+    render_world_to_screen_f(ctx, wx, wy, &ox, &oy);
+    if (ctx->svg) {
+        svg_math(ctx, &layout, ox, oy, color, bold, underline);
+        return;
+    }
+
+    MathFontAtlas *atlas = renderer_math_font(ctx->renderer);
+    if (!atlas) return;
+
+    /* Map colour once through style.h so Synthwave and Schematic print mode both work. */
+    SDL_SetRenderDrawColor(ctx->renderer, color.r, color.g, color.b, color.a);
+    Uint8 cr, cg, cb, ca;
+    SDL_GetRenderDrawColor(ctx->renderer, &cr, &cg, &cb, &ca);
+    g_style_readback = 0;
+    SDL_Color ink = { cr, cg, cb, ca };
+    SDL_SetRenderDrawBlendMode(ctx->renderer, SDL_BLENDMODE_BLEND);
+
+    float z = ctx->zoom;
+    const float cell_over_em = (float)MATH_FONT_CELL_W / (float)MATH_FONT_EM_PX;
+    const float orgx_over_em = (float)MATH_FONT_ORG_X  / (float)MATH_FONT_EM_PX;
+    const float basey_over_em = (float)MATH_FONT_BASE_Y / (float)MATH_FONT_EM_PX;
+    static const int qidx[6] = { 0, 1, 2, 2, 1, 3 };
+
+    for (int i = 0; i < layout.count; i++) {
+        const MathItem *it = &layout.items[i];
+        if (it->kind == MATH_ITEM_GLYPH) {
+            float em_scr = it->size * z;
+            int lv = math_atlas_pick_level(atlas, ctx->renderer, em_scr);
+            SDL_Texture *tex = atlas->levels[lv];
+            if (!tex) continue;
+            int slot = mathtext_atlas_slot(it->codepoint, it->style);
+            int cw = MATH_FONT_CELL_W >> lv;
+            int ch = MATH_FONT_CELL_H >> lv;
+            float tw = (float)(atlas->tex_w >> lv);
+            float th = (float)(atlas->tex_h >> lv);
+            int col = slot % MATH_FONT_COLS;
+            int row = slot / MATH_FONT_COLS;
+            float u0 = ((float)(col * cw) + 0.5f) / tw;
+            float v0 = ((float)(row * ch) + 0.5f) / th;
+            float u1 = ((float)((col + 1) * cw) - 0.5f) / tw;
+            float v1 = ((float)((row + 1) * ch) - 0.5f) / th;
+
+            float cell_scr = em_scr * cell_over_em;
+            float dx0 = ox + it->x * z - em_scr * orgx_over_em;
+            float dy0 = oy + it->y * z - em_scr * basey_over_em;
+            float dx1 = dx0 + cell_scr;
+            float dy1 = dy0 + cell_scr;
+
+            int passes = bold ? 2 : 1;
+            float shift = bold ? fmaxf(0.6f, em_scr * 0.055f) : 0.0f;
+            for (int pass = 0; pass < passes; pass++) {
+                float sx = pass ? shift : 0.0f;
+                SDL_Vertex quad[4] = {
+                    {{ dx0 + sx, dy0 }, ink, { u0, v0 }},
+                    {{ dx1 + sx, dy0 }, ink, { u1, v0 }},
+                    {{ dx0 + sx, dy1 }, ink, { u0, v1 }},
+                    {{ dx1 + sx, dy1 }, ink, { u1, v1 }}
+                };
+                SDL_RenderGeometry(ctx->renderer, tex, quad, 4, qidx, 6);
+            }
+        } else if (it->kind == MATH_ITEM_RULE) {
+            float ry = oy + (it->y + it->h * 0.5f) * z;
+            float rh = fmaxf(it->h * z, 0.85f);
+            math_stroke_dev(ctx, ox + it->x * z, ry, ox + (it->x + it->w) * z, ry, rh, ink, false);
+        } else if (it->kind == MATH_ITEM_STROKE) {
+            float sw = fmaxf(it->size * z, 0.85f);
+            math_stroke_dev(ctx, ox + it->x * z, oy + it->y * z,
+                            ox + it->w * z, oy + it->h * z, sw, ink, true);
+        }
+    }
+
+    if (underline) {
+        float uy = oy + layout.height * z + 1.0f;
+        math_stroke_dev(ctx, ox, uy, ox + layout.width * z, uy, fmaxf(0.9f, 0.85f * z), ink, false);
+    }
+}
+
 // Styled text rendering with size and formatting
 void render_draw_text_styled(RenderContext *ctx, const char *text, int x, int y, Color color,
                              int font_size, bool bold, bool italic, bool underline) {
     if (!text || !*text) return;
+    if (mathtext_has_math(text)) {
+        float wx = ((float)(x - ctx->canvas_rect.x) - ctx->offset_x) / ctx->zoom;
+        float wy = ((float)(y - ctx->canvas_rect.y) - ctx->offset_y) / ctx->zoom;
+        render_draw_math(ctx, text, wx, wy, color, font_size, bold, underline);
+        return;
+    }
     SDL_SetRenderDrawColor(ctx->renderer, color.r, color.g, color.b, color.a);
 
     int scale = CLAMP(font_size, 1, 3);
@@ -1554,18 +1980,23 @@ void render_component(RenderContext *ctx, Component *comp) {
             {
                 int fs = comp->props.text.font_size;
                 if (fs < 1) fs = 1; if (fs > 3) fs = 3;
-                int starts[CANVAS_TEXT_MAX_LINES], lens[CANVAS_TEXT_MAX_LINES];
-                int nl = label_wrap(comp->props.text.text, CANVAS_TEXT_WRAP,
-                                    starts, lens, CANVAS_TEXT_MAX_LINES);
-                for (int li = 0; li < nl; li++) {
-                    char line[256];
-                    int n = lens[li] < (int)sizeof line - 1 ? lens[li] : (int)sizeof line - 1;
-                    memcpy(line, comp->props.text.text + starts[li], n);
-                    line[n] = 0;
-                    render_draw_text_styled(ctx, line, sx, sy + (int)roundf((float)(li * CANVAS_TEXT_ROW * fs) * ctx->zoom), text_color,
-                                            fs, comp->props.text.bold,
-                                            comp->props.text.italic,
-                                            comp->props.text.underline);
+                if (mathtext_has_math(comp->props.text.text)) {
+                    render_draw_math(ctx, comp->props.text.text, comp->x, comp->y, text_color,
+                                     fs, comp->props.text.bold, comp->props.text.underline);
+                } else {
+                    int starts[CANVAS_TEXT_MAX_LINES], lens[CANVAS_TEXT_MAX_LINES];
+                    int nl = label_wrap(comp->props.text.text, CANVAS_TEXT_WRAP,
+                                        starts, lens, CANVAS_TEXT_MAX_LINES);
+                    for (int li = 0; li < nl; li++) {
+                        char line[256];
+                        int n = lens[li] < (int)sizeof line - 1 ? lens[li] : (int)sizeof line - 1;
+                        memcpy(line, comp->props.text.text + starts[li], n);
+                        line[n] = 0;
+                        render_draw_text_styled(ctx, line, sx, sy + (int)roundf((float)(li * CANVAS_TEXT_ROW * fs) * ctx->zoom), text_color,
+                                                fs, comp->props.text.bold,
+                                                comp->props.text.italic,
+                                                comp->props.text.underline);
+                    }
                 }
             }
             break;
@@ -4997,7 +5428,9 @@ void render_counter(RenderContext *ctx, float x, float y, int rotation, const Co
     render_draw_line_rotated(ctx, x, y, 30, -65, 30, 65, rotation);
     render_draw_line_rotated(ctx, x, y, 30, 65, -30, 65, rotation);
     render_draw_line_rotated(ctx, x, y, -30, 65, -30, -65, rotation);
-    render_draw_circle(ctx, x, y - 65, 5);
+    float nx, ny;
+    rotate_point(0, -65, rotation, &nx, &ny);
+    render_draw_circle(ctx, x + nx, y + ny, 5);         /* the notch turns with the package */
 
     render_draw_line_rotated(ctx, x, y, -30, -40, -40, -40, rotation);   // CLK or CY
     render_draw_line_rotated(ctx, x, y, -30, 40, -40, 40, rotation);     // RST
@@ -5040,7 +5473,9 @@ void render_bcd_decoder(RenderContext *ctx, float x, float y, int rotation, int 
     render_draw_line_rotated(ctx, x, y, -30, 65, -30, -65, rotation);  // Left
 
     // Notch at top (DIP-style)
-    render_draw_circle(ctx, x, y - 65, 5);
+    float nx, ny;
+    rotate_point(0, -65, rotation, &nx, &ny);
+    render_draw_circle(ctx, x + nx, y + ny, 5);         /* the notch turns with the package */
 
     // Left side lead lines to terminals (inputs: A, B, C, D)
     render_draw_line_rotated(ctx, x, y, -30, -60, -40, -60, rotation);  // A

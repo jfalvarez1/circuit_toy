@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-829 -347 552 577" width="1104" height="1154">
-<rect x="-829" y="-347" width="552" height="577" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-829 -347 552 595" width="1104" height="1190">
+<rect x="-829" y="-347" width="552" height="595" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-700.000 -240.000 L-700.000 -220.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-700.000 -320.000 L-480.000 -320.000" stroke="#00d9ff" opacity="1"/>
@@ -103,13 +103,40 @@
 <path d="M-365.000 12.000 L-355.000 12.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-360.000" cy="-20.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-805" y="71.23" fill="#ffffff" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">CMOS inverter transfer curve</text>
-<text x="-805" y="94.23" fill="#ffd166" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT = NOT IN, switching near Vdd / 2</text>
-<text x="-805" y="117.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A slow ramp at the input shows the whole curve.</text>
-<text x="-805" y="132.23" fill="#d0d7e2" font-size="15.18" textLength="387.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Near the middle both transistors conduct at</text>
-<text x="-805" y="147.23" fill="#d0d7e2" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">once and the output falls steeply. Only there</text>
-<text x="-805" y="162.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">does current flow straight through both.</text>
-<text x="-805" y="185.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: switch the scope to X-Y</text>
-<text x="-805" y="200.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">to see output against input.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-804.30" y="105.63" font-size="17.50">O</text>
+<text x="-792.92" y="105.63" font-size="17.50">U</text>
+<text x="-781.55" y="105.63" font-size="17.50">T</text>
+<text x="-766.67" y="105.63" font-size="17.50">=</text>
+<text x="-749.00" y="105.63" font-size="17.50">I</text>
+<text x="-743.40" y="105.63" font-size="17.50">N</text>
+<rect x="-749.00" y="89.95" width="17.50" height="0.98"/>
+<text x="-731.50" y="105.63" font-size="17.50">,</text>
+<text x="-723.62" y="105.63" font-size="17.50">s</text>
+<text x="-716.10" y="105.63" font-size="17.50">w</text>
+<text x="-702.62" y="105.63" font-size="17.50">i</text>
+<text x="-697.72" y="105.63" font-size="17.50">t</text>
+<text x="-691.78" y="105.63" font-size="17.50">c</text>
+<text x="-684.08" y="105.63" font-size="17.50">h</text>
+<text x="-674.45" y="105.63" font-size="17.50">i</text>
+<text x="-669.55" y="105.63" font-size="17.50">n</text>
+<text x="-659.75" y="105.63" font-size="17.50">g</text>
+<text x="-646.97" y="105.63" font-size="17.50">n</text>
+<text x="-637.17" y="105.63" font-size="17.50">e</text>
+<text x="-628.60" y="105.63" font-size="17.50">a</text>
+<text x="-620.03" y="105.63" font-size="17.50">r</text>
+<text x="-604.97" y="94.08" font-size="14.00" font-style="italic">V</text>
+<text x="-597.84" y="97.44" font-size="9.52" font-style="italic">D</text>
+<text x="-591.65" y="97.44" font-size="9.52" font-style="italic">D</text>
+<text x="-598.79" y="113.19" font-size="14.00">2</text>
+<rect x="-607.25" y="100.07" width="24.63" height="0.98"/>
+</g>
+<text x="-805" y="135.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A slow ramp at the input shows the whole curve.</text>
+<text x="-805" y="150.23" fill="#d0d7e2" font-size="15.18" textLength="387.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Near the middle both transistors conduct at</text>
+<text x="-805" y="165.23" fill="#d0d7e2" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">once and the output falls steeply. Only there</text>
+<text x="-805" y="180.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">does current flow straight through both.</text>
+<text x="-805" y="203.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: switch the scope to X-Y</text>
+<text x="-805" y="218.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">to see output against input.</text>
 <circle cx="-700.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-700.000 -120.000 L-725.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-725.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

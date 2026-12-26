@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-584 -307 682 587" width="1364" height="1174">
-<rect x="-584" y="-307" width="682" height="587" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-584 -307 682 593" width="1364" height="1186">
+<rect x="-584" y="-307" width="682" height="593" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -200.000 L-500.000 -180.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-340.000 40.000 L-340.000 60.000" stroke="#00d9ff" opacity="1"/>
@@ -116,11 +116,20 @@
 <path d="M15.000 -48.000 L25.000 -48.000" stroke="#ffffff" opacity="1"/>
 <circle cx="20.000" cy="-80.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-560" y="151.23" fill="#ffffff" font-size="15.18" textLength="234.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Button input with debounce</text>
-<text x="-560" y="174.23" fill="#ffd166" font-size="15.18" textLength="234.0" lengthAdjust="spacingAndGlyphs" font-weight="500">time constant = R C = 1 ms</text>
-<text x="-560" y="197.23" fill="#d0d7e2" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A button's contacts bounce for about a millisecond.</text>
-<text x="-560" y="212.23" fill="#d0d7e2" font-size="15.18" textLength="486.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The capacitor needs longer than that to change, so the</text>
-<text x="-560" y="227.23" fill="#d0d7e2" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">short bounces never reach the inverter's threshold.</text>
-<text x="-560" y="250.23" fill="#d0d7e2" font-size="15.18" textLength="441.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: use a 10 nF capacitor and compare the delay.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-559.30" y="177.30" font-size="17.50" font-style="italic">&#x03C4;</text>
+<text x="-546.35" y="177.30" font-size="17.50">=</text>
+<text x="-528.67" y="177.30" font-size="17.50" font-style="italic">R</text>
+<text x="-518.35" y="177.30" font-size="17.50" font-style="italic">C</text>
+<text x="-504.35" y="177.30" font-size="17.50">=</text>
+<text x="-486.67" y="177.30" font-size="17.50">1</text>
+<text x="-474.08" y="177.30" font-size="17.50">m</text>
+<text x="-459.55" y="177.30" font-size="17.50">s</text>
+</g>
+<text x="-560" y="203.23" fill="#d0d7e2" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A button's contacts bounce for about a millisecond.</text>
+<text x="-560" y="218.23" fill="#d0d7e2" font-size="15.18" textLength="486.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The capacitor needs longer than that to change, so the</text>
+<text x="-560" y="233.23" fill="#d0d7e2" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">short bounces never reach the inverter's threshold.</text>
+<text x="-560" y="256.23" fill="#d0d7e2" font-size="15.18" textLength="441.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: use a 10 nF capacitor and compare the delay.</text>
 <circle cx="-340.000" cy="-40.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-340.000 -40.000 L-365.000 -75.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-365.000" cy="-75.000" r="4.000" stroke="#ffffff" opacity="1"/>

@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-584 -201 1058 731" width="2116" height="1462">
-<rect x="-584" y="-201" width="1058" height="731" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-584 -201 1058 753" width="2116" height="1506">
+<rect x="-584" y="-201" width="1058" height="753" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 0.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-440.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -176,13 +176,40 @@
 <circle cx="60.000" cy="280.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="140" y="210.23" fill="#ffffff" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">held by a 10 ohm driver: no glitch</text>
 <text x="-560" y="371.23" fill="#ffffff" font-size="15.18" textLength="243.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Crosstalk between two lines</text>
-<text x="-560" y="394.23" fill="#ffd166" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">dV = 3.3 V x Cm / (Cm + Cvictim) = 0.94 V</text>
-<text x="-560" y="417.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A fast edge pushes a small charge into the line</text>
-<text x="-560" y="432.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">next to it. If only a large resistor holds that</text>
-<text x="-560" y="447.23" fill="#d0d7e2" font-size="15.18" textLength="441.0" lengthAdjust="spacingAndGlyphs" font-weight="500">line, the charge stays for a while and looks like</text>
-<text x="-560" y="462.23" fill="#d0d7e2" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">a signal. A strong driver removes it at once.</text>
-<text x="-560" y="485.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the same coupling, once on a weakly</text>
-<text x="-560" y="500.23" fill="#d0d7e2" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">held line and once on a driven one.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-559.30" y="405.77" font-size="17.50">&#x0394;</text>
+<text x="-548.80" y="405.77" font-size="17.50" font-style="italic">V</text>
+<text x="-534.10" y="405.77" font-size="17.50">=</text>
+<text x="-516.42" y="405.77" font-size="17.50">3</text>
+<text x="-506.80" y="405.77" font-size="17.50">.</text>
+<text x="-503.12" y="405.77" font-size="17.50">3</text>
+<text x="-490.53" y="405.77" font-size="17.50">V</text>
+<text x="-448.56" y="394.22" font-size="14.00" font-style="italic">C</text>
+<text x="-441.00" y="397.58" font-size="9.52" font-style="italic">m</text>
+<text x="-473.38" y="413.33" font-size="14.00" font-style="italic">C</text>
+<text x="-465.82" y="416.69" font-size="9.52" font-style="italic">m</text>
+<text x="-454.84" y="413.33" font-size="14.00">+</text>
+<text x="-441.54" y="413.33" font-size="14.00" font-style="italic">C</text>
+<text x="-433.98" y="416.69" font-size="9.52">v</text>
+<text x="-429.22" y="416.69" font-size="9.52">i</text>
+<text x="-426.55" y="416.69" font-size="9.52">c</text>
+<text x="-422.36" y="416.69" font-size="9.52">t</text>
+<text x="-419.13" y="416.69" font-size="9.52">i</text>
+<text x="-416.46" y="416.69" font-size="9.52">m</text>
+<rect x="-475.65" y="400.21" width="69.92" height="0.98"/>
+<text x="-399.78" y="405.77" font-size="17.50">=</text>
+<text x="-382.10" y="405.77" font-size="17.50">0</text>
+<text x="-372.48" y="405.77" font-size="17.50">.</text>
+<text x="-368.80" y="405.77" font-size="17.50">9</text>
+<text x="-359.18" y="405.77" font-size="17.50">4</text>
+<text x="-346.58" y="405.77" font-size="17.50">V</text>
+</g>
+<text x="-560" y="439.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A fast edge pushes a small charge into the line</text>
+<text x="-560" y="454.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">next to it. If only a large resistor holds that</text>
+<text x="-560" y="469.23" fill="#d0d7e2" font-size="15.18" textLength="441.0" lengthAdjust="spacingAndGlyphs" font-weight="500">line, the charge stays for a while and looks like</text>
+<text x="-560" y="484.23" fill="#d0d7e2" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">a signal. A strong driver removes it at once.</text>
+<text x="-560" y="507.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the same coupling, once on a weakly</text>
+<text x="-560" y="522.23" fill="#d0d7e2" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">held line and once on a driven one.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

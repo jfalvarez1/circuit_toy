@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-575 -201 439 451" width="878" height="902">
-<rect x="-575" y="-201" width="439" height="451" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-575 -201 439 457" width="878" height="914">
+<rect x="-575" y="-201" width="439" height="457" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -120.000 L-460.000 -120.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-380.000 -120.000 L-340.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -88,13 +88,33 @@
 <path d="M-385.000 32.000 L-375.000 32.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-380.000" cy="0.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-551" y="91.23" fill="#ffffff" font-size="15.18" textLength="117.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Superposition</text>
-<text x="-551" y="114.23" fill="#ffd166" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">V = 4 V + 2 V + 1.33 V = 7.33 V</text>
-<text x="-551" y="137.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">In a linear circuit each source adds its</text>
-<text x="-551" y="152.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">own share. Take one at a time, with the</text>
-<text x="-551" y="167.23" fill="#d0d7e2" font-size="15.18" textLength="333.0" lengthAdjust="spacingAndGlyphs" font-weight="500">other voltage sources shorted and the</text>
-<text x="-551" y="182.23" fill="#d0d7e2" font-size="15.18" textLength="387.0" lengthAdjust="spacingAndGlyphs" font-weight="500">current sources open, then add the results.</text>
-<text x="-551" y="205.23" fill="#d0d7e2" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: set the current source to</text>
-<text x="-551" y="220.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">0. V drops by its share, to 6 V.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-550.30" y="117.30" font-size="17.50" font-style="italic">V</text>
+<text x="-535.60" y="117.30" font-size="17.50">=</text>
+<text x="-517.92" y="117.30" font-size="17.50">4</text>
+<text x="-505.33" y="117.30" font-size="17.50">V</text>
+<text x="-491.33" y="117.30" font-size="17.50">+</text>
+<text x="-474.70" y="117.30" font-size="17.50">2</text>
+<text x="-462.10" y="117.30" font-size="17.50">V</text>
+<text x="-448.10" y="117.30" font-size="17.50">+</text>
+<text x="-431.48" y="117.30" font-size="17.50">1</text>
+<text x="-421.85" y="117.30" font-size="17.50">.</text>
+<text x="-418.17" y="117.30" font-size="17.50">3</text>
+<text x="-408.55" y="117.30" font-size="17.50">3</text>
+<text x="-395.95" y="117.30" font-size="17.50">V</text>
+<text x="-380.90" y="117.30" font-size="17.50">=</text>
+<text x="-363.22" y="117.30" font-size="17.50">7</text>
+<text x="-353.60" y="117.30" font-size="17.50">.</text>
+<text x="-349.92" y="117.30" font-size="17.50">3</text>
+<text x="-340.30" y="117.30" font-size="17.50">3</text>
+<text x="-327.70" y="117.30" font-size="17.50">V</text>
+</g>
+<text x="-551" y="143.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">In a linear circuit each source adds its</text>
+<text x="-551" y="158.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">own share. Take one at a time, with the</text>
+<text x="-551" y="173.23" fill="#d0d7e2" font-size="15.18" textLength="333.0" lengthAdjust="spacingAndGlyphs" font-weight="500">other voltage sources shorted and the</text>
+<text x="-551" y="188.23" fill="#d0d7e2" font-size="15.18" textLength="387.0" lengthAdjust="spacingAndGlyphs" font-weight="500">current sources open, then add the results.</text>
+<text x="-551" y="211.23" fill="#d0d7e2" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: set the current source to</text>
+<text x="-551" y="226.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">0. V drops by its share, to 6 V.</text>
 <circle cx="-380.000" cy="-80.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-380.000 -80.000 L-355.000 -115.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-355.000" cy="-115.000" r="4.000" stroke="#ffffff" opacity="1"/>

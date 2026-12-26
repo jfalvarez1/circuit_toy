@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-529 -168 797 482" width="1594" height="964">
-<rect x="-529" y="-168" width="797" height="482" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-529 -168 797 489" width="1594" height="978">
+<rect x="-529" y="-168" width="797" height="489" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-400.000 -120.000 L-400.000 -140.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-400.000 -40.000 L-400.000 -20.000" stroke="#00d9ff" opacity="1"/>
@@ -188,11 +188,28 @@
 <text x="114" y="-4.77" fill="#a0b4c8" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">100</text>
 <text x="114" y="20.23" fill="#ffffff" font-size="15.18" textLength="126.0" lengthAdjust="spacingAndGlyphs" font-weight="500">load, V+ to V-</text>
 <text x="-505" y="185.23" fill="#ffffff" font-size="15.18" textLength="171.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Six-pulse rectifier</text>
-<text x="-505" y="208.23" fill="#ffd166" font-size="15.18" textLength="216.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Vdc = 1.35 x Vll = 280 V</text>
-<text x="-505" y="231.23" fill="#d0d7e2" font-size="15.18" textLength="549.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The plus bus follows whichever phase is highest and the minus</text>
-<text x="-505" y="246.23" fill="#d0d7e2" font-size="15.18" textLength="558.0" lengthAdjust="spacingAndGlyphs" font-weight="500">bus whichever is lowest. The gaps between six pulses per cycle</text>
-<text x="-505" y="261.23" fill="#d0d7e2" font-size="15.18" textLength="504.0" lengthAdjust="spacingAndGlyphs" font-weight="500">are small, so the ripple is only 4% without a capacitor.</text>
-<text x="-505" y="284.23" fill="#d0d7e2" font-size="15.18" textLength="531.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the two buses. Motor drives start with this circuit.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-504.30" y="211.30" font-size="17.50" font-style="italic">V</text>
+<text x="-495.38" y="215.50" font-size="11.90">d</text>
+<text x="-488.83" y="215.50" font-size="11.90">c</text>
+<text x="-478.34" y="211.30" font-size="17.50">=</text>
+<text x="-460.67" y="211.30" font-size="17.50">1</text>
+<text x="-451.04" y="211.30" font-size="17.50">.</text>
+<text x="-447.37" y="211.30" font-size="17.50">3</text>
+<text x="-437.74" y="211.30" font-size="17.50">5</text>
+<text x="-425.14" y="211.30" font-size="17.50" font-style="italic">V</text>
+<text x="-416.22" y="215.50" font-size="11.90" font-style="italic">L</text>
+<text x="-410.03" y="215.50" font-size="11.90" font-style="italic">L</text>
+<text x="-398.59" y="211.30" font-size="17.50">=</text>
+<text x="-380.92" y="211.30" font-size="17.50">2</text>
+<text x="-371.29" y="211.30" font-size="17.50">8</text>
+<text x="-361.67" y="211.30" font-size="17.50">0</text>
+<text x="-349.07" y="211.30" font-size="17.50">V</text>
+</g>
+<text x="-505" y="238.23" fill="#d0d7e2" font-size="15.18" textLength="549.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The plus bus follows whichever phase is highest and the minus</text>
+<text x="-505" y="253.23" fill="#d0d7e2" font-size="15.18" textLength="558.0" lengthAdjust="spacingAndGlyphs" font-weight="500">bus whichever is lowest. The gaps between six pulses per cycle</text>
+<text x="-505" y="268.23" fill="#d0d7e2" font-size="15.18" textLength="504.0" lengthAdjust="spacingAndGlyphs" font-weight="500">are small, so the ripple is only 4% without a capacitor.</text>
+<text x="-505" y="291.23" fill="#d0d7e2" font-size="15.18" textLength="531.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the two buses. Motor drives start with this circuit.</text>
 <circle cx="-400.000" cy="-20.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-400.000 -20.000 L-425.000 -55.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-425.000" cy="-55.000" r="4.000" stroke="#ffffff" opacity="1"/>

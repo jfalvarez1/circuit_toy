@@ -1701,10 +1701,10 @@ def analysis_tests(exe, path):
         level = [math.asin((.5 - 5e-5)/1.5)/(2e3*math.pi), .5e-3 + math.asin(.5/1.5)/(2e3*math.pi)]
     check("a comparator flips at its threshold", y is not None and len(flips) == 2 and
           all(abs(a - b) < 1e-9 for a, b in zip(flips, level)))
-    # The same with ripple on the input and fine samples. A flip straight after much longer steps must not
-    # pass for a slow change.
+    # The same with ripple on the input and fine samples, from the upper rail. A flip straight after much longer
+    # steps must not pass for a slow change.
     y = sweep("V1 in 0 SIN(2.5 1.5 1k)\nV2 n 0 SIN(0 100m 50k)\nE1 x in n 0 1\nX1 p x out OPAMP_5V\n"
-              "R1 out p 40k\nR2 p r 10k\nV2B r 0 DC 2.5\n", 6e-4, 96, "trace-steps")
+              "R1 out p 40k\nR2 p r 10k\nV2B r 0 DC 2.5\n.ic V(p)=3\n", 6e-4, 96, "trace-steps")
     found = []
     if y is not None:
         found = [(a, b) for a, b, c, d in zip(y["time"], y["time"][1:], y["out"], y["out"][1:]) if (c - 2.5)*(d - 2.5) < 0]
@@ -2136,6 +2136,15 @@ def analysis_tests(exe, path):
                          "E3 q g VALUE {V(h,g)/(V(t,g)+V(h,g))}\n.end\n")
     check("a ratio of zero to zero at the start", "met its step tolerance" in log and 0 < tries < 100 and
           abs(volts(log, "q") - volts(log, "g") - 1/11) < 2e-6)
+    # A junction that is asked for volts too much comes down in one step to where it could be, not by kT/q a round.
+    for name, deck, net, least, most, limit in (
+            ("the body diode of a MOSFET", "VG g 0 -5\nV1 s 0 -5\nR1 s d 1\nM1 d g 0 IRF540N", "d", -1.2, -.6, 25),
+            ("a fired SCR", "VCC vcc 0 12\nRL vcc a 100\nVG vg 0 5\nRG vg g 220\nX1 a g 0 SCR VGT=0.7 IGT=10m IH=10m VF=1.2",
+             "a", .9, 1.3, 35),
+            ("an OTA that follows", "VP vp 0 15\nVIN in 0 1\nRB vp bias 27k\nX1 in out out bias OTA VCC=15 VEE=-15\nRL out 0 10k",
+             "out", .9, 1.1, 60)):
+        log, tries = attempt(f"* j\n{deck}\n.end\n")
+        check(f"{name}, {tries} rounds", "met its step tolerance" in log and 0 < tries <= limit and least < volts(log, net) < most)
     # A formula that throws digits away moves in steps of 1.5e-8, and Newton goes to and fro across the edge of one.
     log, tries = attempt("* r\nV1 in 0 5\nR1 in x 100\nB1 x 0 I=(1e8+V(x)*V(x))-1e8\n.end\n")
     check("an answer that rattles in its last digits is one", "met its step tolerance" in log and 0 < tries < 40 and
@@ -2187,7 +2196,7 @@ def analysis_tests(exe, path):
     pair = ("* f\nV1 a 0 10\nD1 0 b DA\nD2 b a DB\n.model DA D(IS=8e-14)\n.model DB D(IS=1e-12)\n.end\n")
     out = run(pair, "solve")
     check("the leakier of two diodes in a row blocks almost nothing",
-          near(out, "b", 10 + .0258649*math.log(1 - .08 - .01), 1e-6) and "FLOATING" not in out)
+          near(out, "b", 10 + .0258649*math.log(1 - .08), 1e-6) and "FLOATING" not in out)
     check("two equal ones share it", near(run(pair.replace("b a DB", "b a DA"), "solve"), "b", 5))
     out = run(pair.replace("a 0 10", "a 0 600").replace("D2 b", "D3 c a DB\nD2 b").replace("D2 b a DB", "D2 b c DA"), "solve")
     check("the two better ones of three share 600 V", near(out, "c", 600, 1e-4) and near(out, "b", 300, 1e-4))
@@ -2390,6 +2399,169 @@ module sum(a, b); inout a, b; electrical a, b; analog I(a, b) <+ 1m*idt(V(a, b),
               abs(v - (8 - 5e3*3e-4*(300.15/400.15)**1.5*(2.5 - vto)**2)) < 1e-5)
     own, usual, none = (bias(f".model DD D(IS=1e-14{x})", "D1 out 0 DD", 75) for x in (" T_MEASURED=75", " TNOM=75", ""))
     check("T_MEASURED is TNOM", abs(own - usual) < 1e-9 and abs(own - none) > .05)
+
+    # The speed that carriers top out at stays, and it takes less field to get there with a cold, mobile channel.
+    for celsius in (-40, 125):
+        warmth = ((celsius + 273.15)/300.15)**-1.5
+        vto, _ = silicon(.7, 0, .6, celsius)
+        for vg, vd in ((3, 5), (3, .5)):
+            got = abs(amps(run(f"* v\n.temp {celsius}\nVD d 0 {vd}\nVG g 0 {vg}\nM1 d g 0 0 MM W=10u L=1u\n"
+                               ".model MM NMOS(LEVEL=3 VTO=.7 KP=100u UO=600 VMAX=1e5 THETA=.1 GAMMA=0 PHI=.6)\n.end\n", "solve"), "VD"))
+            want = level_three(vd, vg - vto, 1e-3*warmth, .1, 0, .6, 1e5, 600*warmth, 1e-6)
+            check(f"a LEVEL=3 channel at {celsius} C and {vd} V", abs(got/want - 1) < 1e-4)
+    # The short form of a LEVEL=3 card and the whole of it are one transistor, whichever its channel, gamma and temperature.
+    for kind, sign in (("NMOS", 1), ("PMOS", -1)):
+        for gamma in (0, 0.4):
+            for celsius in (-40, 125):
+                short, full = (volts(run(f"* s\n.temp {celsius}\nVD p 0 {5*sign}\nVG g 0 {2*sign}\nR1 p out 1k\nM1 out g 0 0 MM W=10u L=1u\n"
+                                         f".model MM {kind}(LEVEL=3 VTO={.7*sign} KP=100u UO=600 TOX=20n THETA=.1 GAMMA={gamma} PHI=.6 {more})\n.end\n",
+                                         "solve"), "out") for more in ("", "NSUB=1e15 KAPPA=1e-12 DELTA=0 XJ=0"))
+                check(f"a LEVEL=3 {kind} card in short and in full at {celsius} C (gamma={gamma})", abs(short - full) < 1e-4)
+    # A silicon junction drops less as it warms, about 2 mV for each kelvin.
+    def junction(line, amps, celsius, i_s, n, ohms=0):
+        t, k = celsius + 273.15, 8.617333262e-5
+        r = t/298.15
+        i_s *= math.exp((3*math.log(r) + (r - 1)*1.11/(k*t))/n)
+        got = volts(run(f"* j\n.temp {celsius}\nI1 0 out DC {amps}\nD1 out 0 {line}\n.end\n", "solve"), "out")
+        return got, n*k*t*math.log(amps/i_s + 1) + ohms*amps
+    for line, driven, i_s, n in (("1N4148", .01, 2.52e-9, 1.752), ("DIODE", .01, 1e-14, 1), ("DIODE IS=1e-18 N=1", 4, 1e-18, 1)):
+        for celsius in (-40, 25, 125):
+            got, want = junction(line, driven, celsius, i_s, n)
+            check(f"{line} at {celsius} C drops {want:.4f} V, not {got:.4f}", abs(got - want) < 1e-3)
+    cold, warm_ = (junction("VARACTOR", .001, celsius, 1e-14, 1)[0] for celsius in (0, 50))
+    check("a varactor drops less as it warms", 1e-3 < (cold - warm_)/50 < 3e-3)
+    # G2: varactor C(V, T) follows CJO/sqrt(1 + VR/VJ) at 25 C and rises with VJ(T)/CJO(T) at 125 C.
+    for temp, want_pf in ((25, 100.0 / math.sqrt(1.0 + 2.0 / 0.75)), (125, 53.67)):
+        h = ac(run(f"* vc\n.temp {temp}\nV1 in 0 DC 2 AC 1\nR1 in out 1k\nD1 0 out VARACTOR CJO=100p VJ=0.75 M=0.5\n.end\n", "ac", "1e6"))
+        c_pf = ((1.0 / h - 1.0) / (1e3 * 2 * math.pi * 1e6)).imag * 1e12
+        check(f"varactor C(2V, {temp}C) = {c_pf:.3f} pF (expect {want_pf:.3f} pF)", abs(c_pf - want_pf) < 0.1)
+    # The temperature a command gives goes before the file's.
+    text = "* t\nI1 0 out DC 10m\nD1 out 0 DD\n.model DD D(IS=1e-14)\n{}.end\n"
+    want = {t: volts(run(text.format(f".temp {t}\n"), "solve"), "out") for t in (-40, 125)}
+    for t, other in ((-40, ""), (125, ""), (125, ".temp 50\n")):
+        check(f"--netlist-temp {t}" + (" and a .temp" if other else ""),
+              abs(volts(run(text.format(other), "temp", str(t)), "out") - want[t]) < 1e-6 and abs(want[t] - want[85 - t]) > .1)
+    # There is no LEVEL=2 channel here, and a card for one says so.
+    y = run("* l\nVD p 0 3\nVG g 0 3\nR1 p out 100\nM1 out g 0 0 MM W=10u L=1u\n.model MM NMOS(LEVEL=2 VTO=.7 KP=100u VMAX=1e5)\n.end\n", "solve")
+    check("a LEVEL=2 card is said to be LEVEL=1", re.search(r"LEVEL=2.*LEVEL=1", y) is not None)
+
+    # A PNP is an NPN with every sign turned, and so is its gain. RB falls as the current crowds.
+    gains = []
+    for kind, sign in (("NPN", 1), ("PNP", -1)):
+        for base in ("RBM=10 IRB=50u", "RBM=10 IKF=5m"):
+            deck = (f"* g\nVC p 0 {5*sign}\nVB in 0 DC {{}} AC 1\nR1 p out 500\nQ1 out in 0 QQ\n"
+                    f".model QQ {kind}(IS=1e-14 BF=100 VAF=100 RB=300 {base})\n.end\n")
+            gain = ac(run(deck.format(.74*sign), "ac", "1")).real
+            up, down = (volts(run(deck.format(.74*sign + x), "solve"), "out") for x in (1e-3, -1e-3))
+            gains.append(gain)
+            check(f"the gain of a {kind} with {base}", abs(gain/((up - down)/2e-3) - 1) < 3e-3)
+    check("a PNP has the gain of its NPN", abs(gains[0] - gains[2]) < 1e-6*abs(gains[0]) and abs(gains[1] - gains[3]) < 1e-6*abs(gains[1]))
+    # An output that sits on its rail passes no signal.
+    for kind in ("OPAMP", "REAL_OPAMP", "LM741"):
+        for v in (3, -3):
+            y = ac(run(f"V1 in 0 DC {v} AC 1\nX1 in fb out {kind}\nR1 out fb 9k\nR2 fb 0 1k\n", "ac", "10"))
+            check(f"a clipped {kind} at {v} V in has no gain", abs(y) < 1e-3)
+    # A switch that turns a diode off takes hundreds of amperes out of it for a moment. When they stop, nothing is left
+    # to lift the net above the supply that the switch connects it to.
+    buck = ("* b\nV1 in 0 12\nVp ctl 0 PULSE(0 5 0 10n 10n 4.99u 10u)\nX1 in sw ctl ANALOG_SWITCH VON=2.5 VOFF=2.5 RON=.05 ROFF=1G\n"
+            "D1 0 sw 1N4148\nL1 sw out 100u\nC1 out 0 100u IC=5.5\nR1 out 0 6\n.end\n")
+    for steps in (50, 200, 1000):
+        y = sweep(buck, 1e-4, steps, "trace-steps")
+        check(f"a net between a supply and a diode, {steps} steps: {max(y['sw']) if y else 0:.6g} V",
+              y is not None and 11.9 < max(y["sw"]) < 12.25)
+    # A capacitor rings with its own inductance for as long as its resistance lets it.
+    ring = "* r\nV1 in 0 PULSE(0 1 10u 1n 1n 1 2)\nR1 in mid 0.1\nC1 mid 0 1u ESR=0 ESL=1m{}\n.end\n"
+    for extra, steps in (("", 50), ("", 200), (" VHALF=1MEG", 50)):
+        y = sweep(ring.format(extra), 4e-3, steps, "trace-dense")
+        away, pace = 50, math.sqrt(1e9 - 2500)
+        worst = max(abs(1 - v - .1*math.exp(-away*(t - 10e-6))*math.sin(pace*(t - 10e-6))/(pace*1e-3))
+                    for t, v in zip(y["time"], y["mid"]) if t > 12e-6) if y else 9
+        check(f"a capacitor that rings with its own inductance, {steps} steps{extra}: {worst:.2g} V", worst < .1*3.2e-3)
+    # What happens behind a part's own resistance shows at no net when a source holds both. The steps follow it all the same.
+    for part, sign in (("L1 in 0 100u DCR=10", 1), ("C1 in 0 1u ESR=10", 0), ("C1 in 0 1u ESR=10 VHALF=1MEG", 0)):
+        for steps in (50, 200):
+            y = sweep(f"* h\nV1 in 0 PULSE(0 10 100u 0 0 5m 10m)\n{part}\n.end\n", .1, steps, "trace-steps")
+            worst = max(abs(-i - abs(sign - math.exp(-(t - 1e-4)/1e-5))) for t, i in zip(y["time"], y["i(V1)"])
+                        if 1.001e-4 < t < 4e-4) if y else 9
+            check(f"{part} between sources, {steps} steps: {worst:.2g} A", worst < 5e-3)
+    for steps in (5, 20):
+        y = sweep("* x\nV1 in 0 PULSE(0 1 1u 1n 1n 100u 200u)\nX1 in 0 CRYSTAL 40 12.665147955m 20f 5p\n.end\n", 2e-5, steps, "trace-steps")
+        ups = [t0 - a*(t1 - t0)/(b - a) for t0, t1, a, b in zip(y["time"], y["time"][1:], y["i(V1)"], y["i(V1)"][1:])
+               if a < 0 <= b and t0 > 2e-6] if y else []
+        hertz = (len(ups) - 1)/(ups[-1] - ups[0]) if len(ups) > 9 else 0
+        check(f"a 10 MHz crystal on a source, {steps} steps: {hertz:.6g} Hz", abs(hertz - 1e7) < 1e5)
+    # Of two diodes that block in a row the one that leaks less decides, however little that is. Equal ones share.
+    for supply, one, two in (
+        (10, 8e-14, 1e-12), (10, 1e-14, 1e-13), (10, 1e-16, 1e-15), (10, 1e-17, 1e-16),
+        (10, 1e-14, 1e-14), (10, 1e-17, 1e-17),
+        (50, 1e-17, 1e-16), (10, 1e-18, 1e-17),
+    ):
+        y = run(f"* d\nV1 in 0 {supply}\nD1 0 mid DA\nD2 mid in DB\n.model DA D(IS={one})\n.model DB D(IS={two})\n.end\n", "solve")
+        mid = volts(y, "mid")
+        want = supply / 2 if one == two else supply + .025852*math.log1p(-one/two)
+        iv = amps(y, "V1")
+        check(f"diodes of {one} and {two} A at {supply} V: {mid} for {want:.5f} (I={iv:.3e})",
+              abs(mid - want) < 1e-3 and (one == two or abs(iv + one) < max(1e-18, 0.05 * one)))
+    # An op-amp that feeds itself does not start out balanced on its tip but on a rail: the one it would run to from
+    # rest. With more feedback the other way round it does stay in between, and so does what only a capacitor delays.
+    schmitt = "* s\nV1 in 0 DC {}\nR1 vp 0 {}\nR2 vp out {}\nX1 vp in out {}\n.end\n"
+    for part, rail in (("REAL_OPAMP", 13.449564), ("LM741", 13.95446), ("TL072", 13.71429), ("OPAMP", 15)):
+        for bias, side in ((1, -1), (-1, 1), (.01, -1)):
+            for r in ("10k", "1MEG"):
+                out = volts(run(schmitt.format(bias, r, r, part), "solve"), "out")
+                check(f"{part} balanced at {bias} V over {r}: {out}", out*side > 11.9 and (not rail or r != "10k" or abs(out - side*rail) < .01))
+    for r in ("10", "10k"):
+        out = volts(run(schmitt.format(0, r, r, "REAL_OPAMP"), "solve"), "out")
+        check(f"a Schmitt trigger between even inputs over {r}: {out}", abs(abs(out) - (2.842105 if r == "10" else 13.449564)) < 1e-4)
+    y = run("* l\nR1 a m1 10k\nR2 m1 b 22k\nX1 0 m1 b REAL_OPAMP\nR3 b m2 10k\nR4 m2 a 22k\nX2 0 m2 a REAL_OPAMP\n.end\n", "solve")
+    check(f"two op-amps that hold each other: {volts(y, 'a')}, {volts(y, 'b')}",
+          volts(y, "a")*volts(y, "b") < -150)
+    negative = "* n\nV1 src 0 DC 5\nRS src vp {}\nR1 vm 0 10k\nR2 out vm 10k\nR3 out vp 10k\nX1 vp vm out REAL_OPAMP\n.end\n"
+    check("a negative resistance held by a lower one", abs(volts(run(negative.format("1k"), "solve"), "out") - 11.1113) < 1e-3)
+    check("a negative resistance not held", volts(run(negative.format("20k"), "solve"), "out") > 13)
+    y = run("* o\nR1 vp 0 10k\nR2 vp out 10k\nRF out vm 10k\nC1 vm 0 10n\nX1 vp vm out REAL_OPAMP\n.end\n", "solve")
+    check("an oscillator starts from its balance", abs(volts(y, "out")) < .01)
+    # A Schmitt trigger switches where its divider says, however long the steps, and an oscillator made of one runs.
+    for part, swing in (("LM741", 13.95), ("REAL_OPAMP", 13.45), ("TL072", 13.71)):
+        for steps in (50, 170, 500, 1250, 1600):
+            y = run(f"* s\nVin in 0 SIN(0 10 100)\nX1 vp in out {part}\nR1 out vp 10k\nR2 vp 0 10k\n.end\n", "trace-dense", "0.02", str(steps))
+            rows, last, wrong = y.split("time (s)")[1].split("\n\n")[0].splitlines() if "time (s)" in y else [""], 0, 0
+            at = [rows[0].split().index(s) + 1 if s in rows[0].split() else 0 for s in ("in", "out")]
+            for row in rows[1:]:
+                drive, out = (float(row.split()[k]) for k in at)
+                if abs(drive) > 7.6: last = math.copysign(1, drive)     # it has switched by here
+                if last and drive*last > -6: wrong += abs(out + last*swing) > .1 and abs(drive) > 7.6 or out*last > 0
+            check(f"a Schmitt trigger of an {part}, {steps} steps", len(rows) > 1000 and not wrong)
+        periods = []
+        for steps in (100, 400, 1600):
+            y = run(f"* o\nX1 vp vm out {part}\nR1 out vp 10k\nR2 vp 0 10k\nR3 out vm 10k\nC1 vm 0 100n IC=1\n.end\n", "trace-dense", "0.02", str(steps))
+            rows = y.split("time (s)")[1].split("\n\n")[0].splitlines() if "time (s)" in y else [""]
+            at = rows[0].split().index("out") + 1 if "out" in rows[0].split() else 0
+            rows = [[float(x) for x in r.split()] for r in rows[1:]]
+            ups = [b[0] for a, b in zip(rows, rows[1:]) if a[at] < 0 <= b[at]]
+            periods.append((ups[-1] - ups[0])/(len(ups) - 1) if len(ups) > 4 else 0)
+        check(f"an oscillator of an {part}: {periods}", all(2.19e-3 < p < 2.36e-3 for p in periods) and max(periods) < 1.01*min(periods))
+    # A unijunction above its peak has fired, below it has not, and in between it is where it was: never lost.
+    for drive, ohms, least, most in ((10, "1k", 1.6, 1.9), (10, "300", 1.6, 2.6), (12, "3k", 1.6, 1.9), (6, "1k", 5.99, 6.01), (3, "1k", 2.99, 3.01)):
+        y = run(f"VBB b2 0 12\nVE src 0 {drive}\nRE src e {ohms}\nX1 b2 e 0 UJT ETA=0.655 RBB=7k\n", "solve")
+        check(f"a unijunction driven with {drive} V through {ohms}", "ran out" not in y and least < volts(y, "e") < most)
+    # What a 555 gives at its output it takes from its supply, and what flows into it leaves by its ground pin.
+    for name, pins, load, pin in (("high", "0 0", "0", "V1"), ("low", "vcc vcc", "vcc", "V2")):
+        y = run(f"V1 vcc 0 9\nV2 foot 0 0\nX1 vcc foot {pins} out TIMER_555\nR1 out {load} 1k\n", "solve")
+        out = volts(y, "out")
+        flows = abs(out)/1e3 if name == "high" else (9 - out)/1e3
+        check(f"a 555 that is {name} is fed by its supply", flows > 5e-3 and abs(abs(amps(y, pin)) - flows) < 1e-5)
+    y = run("V1 a 0 9\nV2 b 0 4\nX1 a b b b out TIMER_555\nR1 out b 1k\n", "solve")
+    check("a 555 on a raised ground pin", abs(volts(y, "out") - 4 - 4.7*1e3/1.1e3) < 1e-3 and abs(abs(amps(y, "V1")) - 4.7/1.1e3) < 1e-5)
+    y = run("V1 in 0 5\nR1 in a 1meg\nX1 a 0 CRYSTAL 40 12m 20f 5p\n", "solve")
+    check("a crystal passes nothing at rest", abs(volts(y, "a") - 5) < 1e-3)
+    # Two equal capacitors share a volt at any frequency.
+    for hertz in ("1", "0.01", "1e-3", "1e-6"):
+        y = ac(run("V1 in 0 AC 1\nC1 in out 1n\nC2 out 0 1n\n", "ac", hertz))
+        check(f"a capacitor divider at {hertz} Hz", abs(y - .5) < 1e-6)
+    for farads, hertz in (("10f", "0.005"), ("10f", "1e-6"), ("1a", "1e-3")):
+        y = ac(run(f"V1 in 0 AC 1\nC1 in out {farads}\nC2 out 0 {farads}\n", "ac", hertz))
+        check(f"a divider of two times {farads}F at {hertz} Hz", abs(y - .5) < 1e-6)
 
     # A formula can ask for the current of any part, and nothing else changes.
     y = run("* i\nV1 in 0 6\nR1 in a 1k\nR2 a 0 1k\nD1 0 b DD\nR3 b c 1k\nV2 c 0 -3\n.model DD D(IS=1e-14)\n"
@@ -2605,6 +2777,126 @@ R3 b 0 2k
     code, new, said = convert(swept % ".op", "--to", "ltspice")
     check("LTspice counts the cycles of a sine itself", code == 0 and "V1 in 0 DC 5 SINE(0 1 1000 0 0 0 5)" in new)
     check("nothing to convert", convert("* nothing\n.end\n")[0] == 1 and convert("* n\n.end\n", "--to", "nospice")[0] == 1)
+
+    # A follower whose input overshoots in an early round of the solver has to come back from its limit in that same
+    # step. It may not leave a spike of its own on the output.
+    follower = (".option %s\nV1 in 0 PULSE(0 -2 1m 0 0 5m 10m)\nR1 in m1 1k\nR2 m1 o1 1MEG\nX1 0 m1 o1 OPAMP\n"
+                "R3 o1 p2 90k\nR4 p2 0 10k\nX2 p2 o2 o2 TL072\nR5 o2 0 10k\n")
+    for mode in ("fixed_step", "adaptive"):
+        y = trace(follower % mode, "2e-3", "200", "o2")
+        check(f"follower has no spike above its input, {mode} ({max(y):.4f} V)", 1.49 < y[-1] < 1.52 and max(y) < 1.6)
+    # A file that reads the temperature is a SPICE file, and those run at 27 C unless they say otherwise.
+    for what, text, want in (("temp in a formula", "B1 o 0 V=temp\nR1 o 0 1k\n", 27),
+                             ("VT in a formula", "B1 o 0 V=1000*vt\nR1 o 0 1k\n", 8.617333262e-2 * 300.15),
+                             ("temp beside a warm resistor", "I1 0 x 1m\nR1 x 0 1k TC1=0.01\nB1 o 0 V=temp\nR2 o 0 1k\n", 27)):
+        for ending in ("", ".tran 1m\n"):
+            ran = run(text + ending, "solve")
+            check(f"{what} is at 27 C{' with .tran' if ending else ''}", abs(volts(ran, "o") - want) < 1e-4 * want)
+    # G3: plain decks without .tran must agree with SPICE translation across options, modifiers, waveforms and errors.
+    vd_opt = volts(run(".option temp=100\nV1 in 0 5\nR1 in d 1k\nD1 d 0 1N4148\n", "solve"), "d")
+    vd_opts = volts(run(".options temp=100\nV1 in 0 5\nR1 in d 1k\nD1 d 0 1N4148\n", "solve"), "d")
+    check(f".option temp=100 matches .options ({vd_opt} vs {vd_opts})", abs(vd_opt - vd_opts) < 1e-5 and vd_opt < 0.55)
+    tr_opt = run(".option fixed_step reltol=1e-5\nV1 in 0 PULSE(0 5 100u 1u 1u 400u 1m)\nR1 in out 1k\nC1 out 0 100n\n", "trace", "1e-3", "5")
+    check("multi-option .option fixed_step reltol honors fixed_step", "Adaptive:" not in tr_opt and "out" in tr_opt)
+    check("negative resistor without .tran", abs(volts(run("V1 in 0 10\nR1 in y 2k\nR2 y 0 -1k\n", "solve"), "y") + 10.0) < 1e-4)
+    check("resistor M=2 without .tran", abs(volts(run("V1 in 0 10\nR1 in out 1k M=2\nR2 out 0 1k\n", "solve"), "out") - 20.0 / 3.0) < 1e-4)
+    check("voltage source RSER without .tran", abs(volts(run("V1 in 0 10 RSER=1k\nR1 in 0 1k\n", "solve"), "in") - 5.0) < 1e-4)
+    r_tc_cold = volts(run("V1 in 0 10\nR1 in out 1k TC1=1e-3\nR2 out 0 1k\n", "temp", "-40"), "out")
+    r_tc_hot = volts(run("V1 in 0 10\nR1 in out 1k TC1=1e-3\nR2 out 0 1k\n", "temp", "125"), "out")
+    check(f"resistor TC1 moves with temperature ({r_tc_cold} vs {r_tc_hot})", r_tc_cold - r_tc_hot > 0.35)
+    pwl_y = sweep("V1 in 0 PWL(0 0 200u 0 +100u 5 1m 5)\nR1 in 0 1k\n", 1e-3, 100, "trace-dense")
+    pwl_mid = min(((abs(t - 250e-6), v) for t, v in zip(pwl_y["time"], pwl_y["in"])), default=(1, 9))[1] if pwl_y else 9
+    check(f"PWL relative +time ramps smoothly ({pwl_mid:.3f} V at 250 us)", abs(pwl_mid - 2.5) < 0.25)
+    p6_y = sweep("V1 in 0 PULSE(0 5 100u 1u 1u 200u)\nR1 in 0 1k\n", 5e-3, 200, "trace-dense")
+    p6_late = max((v for t, v in zip(p6_y["time"], p6_y["in"]) if t > 1e-3), default=9) if p6_y else 9
+    check(f"6-arg PULSE stays single-shot ({p6_late:.3f} V after 1 ms)", abs(p6_late) < 1e-3)
+    lap_v = ac(run("V1 in 0 AC 1\nE1 out 0 in 0 LAPLACE=1/(1+s*1m)\nR1 out 0 1k\n", "ac", "1591.55"))
+    check(f"4-node E LAPLACE without braces ({lap_v})", abs(lap_v - 1 / (1 + 1j * 2 * math.pi * 1.59155)) < 1e-3)
+    tab_v = volts(run("V1 in 0 1.5\nE1 y 0 in 0 TABLE=(0,0 1,2 2,10)\nR1 y 0 1k\n", "solve"), "y")
+    check(f"4-node E TABLE without .tran ({tab_v})", abs(tab_v - 6.0) < 1e-4)
+    bad_e = run("V1 in 0 5\nE1 out 0 in 0 lots\nR1 out 0 1k\n", "solve")
+    bad_r = run("V1 in 0 10\nR1 in out 1k+1k\nR2 out 0 1k\n", "solve")
+    check("invalid E gain is refused", "skipped 1 line" in bad_e or "Left out" in bad_e)
+    check("unbraced R arithmetic is refused or evaluated", "skipped 1 line" in bad_r or abs(volts(bad_r, "out") - 10.0 / 3.0) < 1e-4)
+    vd_no = volts(run("V1 in 0 5\nR1 in d 1k\nD1 d 0 1N4148\n", "solve"), "d")
+    vd_tr = volts(run("V1 in 0 5\nR1 in d 1k\nD1 d 0 1N4148\n.tran 1m\n", "solve"), "d")
+    check(f"adding .tran does not shift plain diode temp ({vd_no} vs {vd_tr})", abs(vd_no - vd_tr) < 1e-6)
+
+    # G4: capacitor IC= and sdt() integrators must not stamp a 1000 S DC hold into small-signal AC.
+    for ic in ("0", "5"):
+        h = ac(run(f"V1 in 0 AC 1\nR1 in out 1k\nC1 out 0 1u IC={ic}\n", "ac", "159.155"))
+        check(f"AC of RC with C IC={ic} ({h})", abs(h - (0.5 - 0.5j)) < 1e-3)
+    hs = ac(run("* s\nV1 in 0 AC 1\nB1 out 0 V=sdt(V(in))*1k\nR1 out 0 1k\n.end\n", "ac", "159.155"))
+    check(f"AC of sdt() integrator ({hs})", abs(hs - (0.0 - 1.0j)) < 1e-3)
+
+    # G6: series regulators are unilateral (cannot pump power from OUT to IN) and current-limited.
+    bf = volts(run("V_in src 0 2\nR_s src in 1\nX1 in out 0 LDO_REGULATOR\nV_out out 0 5\n", "solve"), "in")
+    check(f"back-fed LDO stays passive (V(in)={bf:.4f} V)", bf <= 5.0 and abs(bf - 2.0) < 1e-3)
+    bf_open = volts(run("R_b in 0 10k\nX1 in out 0 LDO_REGULATOR\nV_out out 0 5\n", "solve"), "in")
+    check(f"back-fed LDO with 10k on IN does not boost (V(in)={bf_open:.4f} V)", -1e-3 <= bf_open <= 5.0)
+    sc_v = volts(run("V_a in 0 5\nX1 in out 0 LDO_REGULATOR\nR_a out 0 0.01\n", "solve"), "out")
+    sc_i = sc_v / 0.01
+    check(f"LDO short-circuit current is limited ({sc_i:.3f} A)", 0.5 < sc_i < 3.0)
+
+    # G7: an unpowered (VCC=0) or reverse-powered (VCC=-5) TIMER_555 must not invent a 5 V supply.
+    for tag, deck in (
+        ("VCC=0", "X1 0 0 cap cap out TIMER_555\nR1 out cap 10k\nC1 cap 0 10n\nRL out 0 1k\n"),
+        ("VCC=-5", "VCC vcc 0 -5\nX1 vcc 0 cap cap out TIMER_555\nR1 out cap 10k\nC1 cap 0 10n\nRL out 0 1k\n"),
+    ):
+        peaks = []
+        for nsteps in ("50", "200", "1000"):
+            y = run(deck, "trace-dense", "1e-3", nsteps)
+            rows = y.split("time (s)")[1].split("\n\n")[0].splitlines() if "time (s)" in y else [""]
+            at = rows[0].split().index("out") + 1 if "out" in rows[0].split() else 0
+            vals = [abs(float(r.split()[at])) for r in rows[1:] if r.strip()]
+            peaks.append(max(vals) if vals else 999.0)
+        check(f"unpowered TIMER_555 ({tag}) stays off across 3 step sizes ({peaks})", max(peaks) < 1e-3)
+
+    # G9: P-channel VDMOS VTOTC must shift |Vto| with the same temperature polarity as N-channel.
+    for temp, expect_i in ((27, 1.0), (127, 2.0 * (300.15 / 400.15) ** 1.5 * 2.0)):
+        in_i = abs(amps(run(f"* n\n.temp {temp}\nVD d 0 10\nVG g 0 3\nM1 d g 0 MN\n"
+                            ".model MN VDMOS(Vto=2 Kp=2 Vtotc=-0.01 Tnom=27)\n.end\n", "solve"), "VD"))
+        ip_i = abs(amps(run(f"* p\n.temp {temp}\nVS s 0 10\nVG g 0 7\nVD d 0 0\nM1 d g s MP\n"
+                            ".model MP VDMOS(pchan Vto=-2 Kp=2 Vtotc=0.01 Tnom=27)\n.end\n", "solve"), "VD"))
+        check(f"NMOS VDMOS at {temp}C ({in_i:.6f} A)", abs(in_i - expect_i) < 1e-4)
+        check(f"PMOS VDMOS at {temp}C ({ip_i:.6f} A)", abs(ip_i - expect_i) < 1e-4)
+
+    # G11: net names >= 16 characters sharing a 15-char prefix must not collide in plain netlists.
+    y_div = run("V1 input_node_main 0 10\nR1 input_node_main amplifier_stage_1 1k\n"
+                "R2 amplifier_stage_1 0 1k\nR3 amplifier_stage_2 0 1k\n", "solve")
+    check("long net names stay distinct in divider",
+          abs(amps(y_div, "R1") - 5e-3) < 1e-6 and abs(amps(y_div, "R3")) < 1e-6)
+    y_rails = run("V1 power_supply_rail_1 0 10\nR1 power_supply_rail_1 0 1k\n"
+                  "V2 power_supply_rail_2 0 5\nR2 power_supply_rail_2 0 1k\n", "solve")
+    check("long net names stay distinct on separate voltage rails",
+          "NO OPERATING POINT" not in y_rails and
+          abs(amps(y_rails, "R1") - 10e-3) < 1e-6 and abs(amps(y_rails, "R2") - 5e-3) < 1e-6)
+
+    # G31: a CMOS bus with all transistors cut off (Gds = 0, no body diode) must be reported FLOATING.
+    y_bus = run("* bus\nV1 vdd 0 5\nM1 bus vdd vdd PMOS\nM2 bus 0 0 NMOS\n.end\n", "solve")
+    check("all-OFF CMOS bus is reported FLOATING", "FLOATING" in y_bus and "bus" in y_bus)
+
+    # G32: DIODE IS=0 must not produce log(+INF) -> 0*INF = NaN.
+    y_is0 = run("V1 in 0 25\nR1 in out 1k\nD1 out 0 DIODE IS=0\n", "solve")
+    check("DIODE IS=0 solves cleanly to 25 V without NaN",
+          "NOT A SOLUTION" not in y_is0 and abs(volts(y_is0, "out") - 25.0) < 1e-6)
+
+    # G33: damped-step sign reversal in a 100 V buck switch must not let sw overshoot > 100.05 V.
+    buck100 = ("* b\nV1 in 0 100\nVp ctl 0 PULSE(0 5 0 10n 10n 4.99u 10u)\n"
+               "X1 in sw ctl ANALOG_SWITCH VON=2.5 VOFF=2.5 RON=0.05 ROFF=1G\n"
+               "D1 0 sw 1N4148\nL1 sw out 100u\nC1 out 0 100u IC=45\nR1 out 0 6\n.end\n")
+    sw_peaks = [max(sweep(buck100, 1e-4, n, "trace-steps")["sw"]) for n in (50, 200, 1000)]
+    check(f"100 V buck switch node stays <= 100.05 V across 3 step sizes ({sw_peaks})", max(sw_peaks) <= 100.05)
+
+    # G34: crystal motional Cs must be seeded from its DC operating point so pure DC does not ring.
+    xtal_dc = "* xdc\nV1 in 0 5\nR1 in a 1k\nX1 a 0 CRYSTAL 40 12.665147955m 20f 5p\n.end\n"
+    xtal_out = run(xtal_dc, "trace-steps", "2e-5", "20")
+    xtal_tr = sweep(xtal_dc, 2e-5, 20, "trace-steps")
+    m_steps = re.search(r"Adaptive:\s+(\d+)\s+accepted steps", xtal_out)
+    n_acc = int(m_steps.group(1)) if m_steps else 999999
+    xtal_err = max(abs(v - 5.0) for v in xtal_tr["a"]) if xtal_tr else 999.0
+    check(f"DC-biased crystal holds 5.0 V quietly (err={xtal_err:.2e} V, {n_acc} steps)",
+          xtal_err < 1e-6 and n_acc < 3000)
     return checks, failures
 
 

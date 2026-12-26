@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-984 -627 583 867" width="1166" height="1734">
-<rect x="-984" y="-627" width="583" height="867" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-984 -627 583 874" width="1166" height="1748">
+<rect x="-984" y="-627" width="583" height="874" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-840.000 -380.000 L-840.000 -340.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-840.000 -460.000 L-840.000 -560.000" stroke="#00d9ff" opacity="1"/>
@@ -130,11 +130,30 @@
 <text x="-520" y="-509.77" fill="#ffffff" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">x100</text>
 <text x="-520" y="-149.77" fill="#ffffff" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">x100</text>
 <text x="-960" y="111.23" fill="#ffffff" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Thermocouple and its cold junction</text>
-<text x="-960" y="134.23" fill="#ffd166" font-size="15.18" textLength="234.0" lengthAdjust="spacingAndGlyphs" font-weight="500">V = 40 uV x (Thot - Tcold)</text>
-<text x="-960" y="157.23" fill="#d0d7e2" font-size="15.18" textLength="531.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A thermocouple measures only the difference between its two</text>
-<text x="-960" y="172.23" fill="#d0d7e2" font-size="15.18" textLength="522.0" lengthAdjust="spacingAndGlyphs" font-weight="500">ends. The cold end sits at 25 C here, so the plain reading</text>
-<text x="-960" y="187.23" fill="#d0d7e2" font-size="15.18" textLength="522.0" lengthAdjust="spacingAndGlyphs" font-weight="500">is 25 C too low. The second amplifier adds that part back.</text>
-<text x="-960" y="210.23" fill="#d0d7e2" font-size="15.18" textLength="486.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: 275 C without the correction and 300 C with it.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-959.30" y="137.30" font-size="17.50" font-style="italic">V</text>
+<text x="-944.60" y="137.30" font-size="17.50">=</text>
+<text x="-926.92" y="137.30" font-size="17.50">4</text>
+<text x="-917.30" y="137.30" font-size="17.50">0</text>
+<text x="-904.70" y="137.30" font-size="17.50" font-style="italic">&#x03BC;</text>
+<text x="-895.25" y="137.30" font-size="17.50">V</text>
+<text x="-881.78" y="137.30" font-size="17.50">(</text>
+<text x="-874.42" y="137.30" font-size="17.50" font-style="italic">T</text>
+<text x="-865.67" y="141.50" font-size="11.90">h</text>
+<text x="-859.13" y="141.50" font-size="11.90">o</text>
+<text x="-852.82" y="141.50" font-size="11.90">t</text>
+<text x="-844.58" y="137.30" font-size="17.50">&#x2212;</text>
+<text x="-827.95" y="137.30" font-size="17.50" font-style="italic">T</text>
+<text x="-819.20" y="141.50" font-size="11.90">c</text>
+<text x="-813.97" y="141.50" font-size="11.90">o</text>
+<text x="-807.66" y="141.50" font-size="11.90">l</text>
+<text x="-804.45" y="141.50" font-size="11.90">d</text>
+<text x="-797.20" y="137.30" font-size="17.50">)</text>
+</g>
+<text x="-960" y="164.23" fill="#d0d7e2" font-size="15.18" textLength="531.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A thermocouple measures only the difference between its two</text>
+<text x="-960" y="179.23" fill="#d0d7e2" font-size="15.18" textLength="522.0" lengthAdjust="spacingAndGlyphs" font-weight="500">ends. The cold end sits at 25 C here, so the plain reading</text>
+<text x="-960" y="194.23" fill="#d0d7e2" font-size="15.18" textLength="522.0" lengthAdjust="spacingAndGlyphs" font-weight="500">is 25 C too low. The second amplifier adds that part back.</text>
+<text x="-960" y="217.23" fill="#d0d7e2" font-size="15.18" textLength="486.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: 275 C without the correction and 300 C with it.</text>
 <circle cx="-480.000" cy="-440.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-480.000 -440.000 L-505.000 -475.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-505.000" cy="-475.000" r="4.000" stroke="#ffffff" opacity="1"/>

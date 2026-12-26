@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -267 951 702" width="1902" height="1404">
-<rect x="-647" y="-267" width="951" height="702" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -267 951 708" width="1902" height="1416">
+<rect x="-647" y="-267" width="951" height="708" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-160.000 100.000 L-160.000 120.000" stroke="#00d9ff" opacity="1"/>
@@ -344,12 +344,27 @@
 <circle cx="220.000" cy="-20.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="240" y="-99.77" fill="#ffffff" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">TRIP</text>
 <text x="-623" y="291.23" fill="#ffffff" font-size="15.18" textLength="225.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Overcurrent relay (50/51)</text>
-<text x="-623" y="314.23" fill="#ffd166" font-size="15.18" textLength="171.0" lengthAdjust="spacingAndGlyphs" font-weight="500">TRIP when I &gt; 738 A</text>
-<text x="-623" y="337.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A current transformer scales the feeder current down to</text>
-<text x="-623" y="352.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">a small voltage. A diode and capacitor hold its peak,</text>
-<text x="-623" y="367.23" fill="#d0d7e2" font-size="15.18" textLength="468.0" lengthAdjust="spacingAndGlyphs" font-weight="500">and a comparator trips when that passes the setting.</text>
-<text x="-623" y="390.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the fault doubles the current</text>
-<text x="-623" y="405.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">at 40 ms and TRIP goes high.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-622.30" y="317.30" font-size="17.50">T</text>
+<text x="-611.97" y="317.30" font-size="17.50">R</text>
+<text x="-601.12" y="317.30" font-size="17.50">I</text>
+<text x="-595.53" y="317.30" font-size="17.50">P</text>
+<text x="-581.35" y="317.30" font-size="17.50">w</text>
+<text x="-567.88" y="317.30" font-size="17.50">h</text>
+<text x="-558.25" y="317.30" font-size="17.50">e</text>
+<text x="-549.67" y="317.30" font-size="17.50">n</text>
+<text x="-535.67" y="317.30" font-size="17.50" font-style="italic">I</text>
+<text x="-525.53" y="317.30" font-size="17.50">&gt;</text>
+<text x="-507.85" y="317.30" font-size="17.50">7</text>
+<text x="-498.23" y="317.30" font-size="17.50">3</text>
+<text x="-488.60" y="317.30" font-size="17.50">8</text>
+<text x="-476.00" y="317.30" font-size="17.50">A</text>
+</g>
+<text x="-623" y="343.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A current transformer scales the feeder current down to</text>
+<text x="-623" y="358.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">a small voltage. A diode and capacitor hold its peak,</text>
+<text x="-623" y="373.23" fill="#d0d7e2" font-size="15.18" textLength="468.0" lengthAdjust="spacingAndGlyphs" font-weight="500">and a comparator trips when that passes the setting.</text>
+<text x="-623" y="396.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the fault doubles the current</text>
+<text x="-623" y="411.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">at 40 ms and TRIP goes high.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-567 -201 746 697" width="1492" height="1394">
-<rect x="-567" y="-201" width="746" height="697" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-567 -201 746 743" width="1492" height="1486">
+<rect x="-567" y="-201" width="746" height="743" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-360.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -103,13 +103,25 @@
 <path d="M-365.000 472.000 L-355.000 472.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-360.000" cy="440.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-300" y="330.23" fill="#ffffff" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">r = 200 ohm, 100 ohm load: 1.67 V</text>
-<text x="-263" y="-63.77" fill="#ffffff" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Ideal and real voltage source</text>
-<text x="-263" y="-40.77" fill="#ffd166" font-size="15.18" textLength="198.0" lengthAdjust="spacingAndGlyphs" font-weight="500">V = Vs x RL / (RL + r)</text>
-<text x="-263" y="-17.77" fill="#d0d7e2" font-size="15.18" textLength="414.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A real supply behaves like an ideal one behind</text>
-<text x="-263" y="-2.77" fill="#d0d7e2" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">a small resistor r. The more current the load</text>
-<text x="-263" y="12.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">takes, the more voltage stays behind in r.</text>
-<text x="-263" y="35.23" fill="#d0d7e2" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: tick Ideal on the second</text>
-<text x="-263" y="50.23" fill="#d0d7e2" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">source. Its load gets the full 5 V.</text>
+<text x="-263" y="376.23" fill="#ffffff" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Ideal and real voltage source</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-262.30" y="410.63" font-size="17.50" font-style="italic">V</text>
+<text x="-247.60" y="410.63" font-size="17.50">=</text>
+<text x="-229.93" y="410.63" font-size="17.50" font-style="italic">V</text>
+<text x="-221.00" y="414.83" font-size="11.90" font-style="italic">s</text>
+<text x="-198.21" y="399.08" font-size="14.00" font-style="italic">R</text>
+<text x="-189.95" y="402.44" font-size="9.52" font-style="italic">L</text>
+<text x="-209.13" y="418.05" font-size="14.00" font-style="italic">R</text>
+<text x="-200.87" y="421.41" font-size="9.52" font-style="italic">L</text>
+<text x="-192.56" y="418.05" font-size="14.00">+</text>
+<text x="-179.26" y="418.05" font-size="14.00" font-style="italic">r</text>
+<rect x="-211.40" y="405.07" width="40.16" height="0.98"/>
+</g>
+<text x="-263" y="444.23" fill="#d0d7e2" font-size="15.18" textLength="414.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A real supply behaves like an ideal one behind</text>
+<text x="-263" y="459.23" fill="#d0d7e2" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">a small resistor r. The more current the load</text>
+<text x="-263" y="474.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">takes, the more voltage stays behind in r.</text>
+<text x="-263" y="497.23" fill="#d0d7e2" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: tick Ideal on the second</text>
+<text x="-263" y="512.23" fill="#d0d7e2" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">source. Its load gets the full 5 V.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-629 -201 529 596" width="1058" height="1192">
-<rect x="-629" y="-201" width="529" height="596" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-629 -201 529 605" width="1058" height="1210">
+<rect x="-629" y="-201" width="529" height="605" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-400.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -97,12 +97,40 @@
 <path d="M-265.000 192.000 L-255.000 192.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-260.000" cy="160.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-605" y="251.23" fill="#ffffff" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Voltage drop in house wiring</text>
-<text x="-605" y="274.23" fill="#ffd166" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Vdrop = I x R, over both conductors</text>
-<text x="-605" y="297.23" fill="#d0d7e2" font-size="15.18" textLength="468.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The same 12 A load sits 100 ft away on thin #14 wire</text>
-<text x="-605" y="312.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">and on thicker #10 wire. The thin wire loses 4.8% and</text>
-<text x="-605" y="327.23" fill="#d0d7e2" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the thick one 2%. The NEC suggests no more than 3%.</text>
-<text x="-605" y="350.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: halve the load current.</text>
-<text x="-605" y="365.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The thin wire is then fine too.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-604.30" y="277.30" font-size="17.50" font-style="italic">V</text>
+<text x="-595.38" y="281.50" font-size="11.90">d</text>
+<text x="-588.83" y="281.50" font-size="11.90">r</text>
+<text x="-583.95" y="281.50" font-size="11.90">o</text>
+<text x="-577.64" y="281.50" font-size="11.90">p</text>
+<text x="-565.73" y="277.30" font-size="17.50">=</text>
+<text x="-548.05" y="277.30" font-size="17.50" font-style="italic">I</text>
+<text x="-542.46" y="277.30" font-size="17.50" font-style="italic">R</text>
+<text x="-532.13" y="277.30" font-size="17.50">,</text>
+<text x="-524.26" y="277.30" font-size="17.50">o</text>
+<text x="-514.98" y="277.30" font-size="17.50">v</text>
+<text x="-506.23" y="277.30" font-size="17.50">e</text>
+<text x="-497.65" y="277.30" font-size="17.50">r</text>
+<text x="-486.28" y="277.30" font-size="17.50">b</text>
+<text x="-476.65" y="277.30" font-size="17.50">o</text>
+<text x="-467.38" y="277.30" font-size="17.50">t</text>
+<text x="-461.43" y="277.30" font-size="17.50">h</text>
+<text x="-447.61" y="277.30" font-size="17.50">c</text>
+<text x="-439.91" y="277.30" font-size="17.50">o</text>
+<text x="-430.63" y="277.30" font-size="17.50">n</text>
+<text x="-420.83" y="277.30" font-size="17.50">d</text>
+<text x="-411.21" y="277.30" font-size="17.50">u</text>
+<text x="-401.58" y="277.30" font-size="17.50">c</text>
+<text x="-393.88" y="277.30" font-size="17.50">t</text>
+<text x="-387.93" y="277.30" font-size="17.50">o</text>
+<text x="-378.66" y="277.30" font-size="17.50">r</text>
+<text x="-371.48" y="277.30" font-size="17.50">s</text>
+</g>
+<text x="-605" y="306.23" fill="#d0d7e2" font-size="15.18" textLength="468.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The same 12 A load sits 100 ft away on thin #14 wire</text>
+<text x="-605" y="321.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">and on thicker #10 wire. The thin wire loses 4.8% and</text>
+<text x="-605" y="336.23" fill="#d0d7e2" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the thick one 2%. The NEC suggests no more than 3%.</text>
+<text x="-605" y="359.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: halve the load current.</text>
+<text x="-605" y="374.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The thin wire is then fine too.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

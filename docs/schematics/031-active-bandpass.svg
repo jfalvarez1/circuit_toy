@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -324 656 489" width="1312" height="978">
-<rect x="-647" y="-324" width="656" height="489" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -324 656 504" width="1312" height="1008">
+<rect x="-647" y="-324" width="656" height="504" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -280.000 L-500.000 -300.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -300.000 L-440.000 -300.000" stroke="#00d9ff" opacity="1"/>
@@ -146,10 +146,27 @@
 <path d="M-65.000 -8.000 L-55.000 -8.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-60.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-623" y="51.23" fill="#ffffff" font-size="15.18" textLength="207.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Active band-pass filter</text>
-<text x="-623" y="74.23" fill="#ffd166" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">f0 = 1 / (2 pi R C) = 1.6 kHz</text>
-<text x="-623" y="97.23" fill="#d0d7e2" font-size="15.18" textLength="531.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The input capacitor blocks low frequencies and the feedback</text>
-<text x="-623" y="112.23" fill="#d0d7e2" font-size="15.18" textLength="558.0" lengthAdjust="spacingAndGlyphs" font-weight="500">capacitor removes high ones. Only signals near f0 get through.</text>
-<text x="-623" y="135.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the output peaks as the sweep passes f0.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-620.03" y="82.41" font-size="17.50" font-style="italic">f</text>
+<text x="-614.95" y="87.66" font-size="11.90">0</text>
+<text x="-603.16" y="82.41" font-size="17.50">=</text>
+<text x="-569.84" y="74.22" font-size="14.00">1</text>
+<text x="-581.80" y="89.97" font-size="14.00">2</text>
+<text x="-574.10" y="89.97" font-size="14.00" font-style="italic">&#x03C0;</text>
+<text x="-565.98" y="89.97" font-size="14.00" font-style="italic">R</text>
+<text x="-557.72" y="89.97" font-size="14.00" font-style="italic">C</text>
+<rect x="-584.08" y="76.85" width="36.19" height="0.98"/>
+<text x="-541.94" y="82.41" font-size="17.50">=</text>
+<text x="-524.27" y="82.41" font-size="17.50">1</text>
+<text x="-514.64" y="82.41" font-size="17.50">.</text>
+<text x="-510.96" y="82.41" font-size="17.50">6</text>
+<text x="-498.36" y="82.41" font-size="17.50">k</text>
+<text x="-489.26" y="82.41" font-size="17.50">H</text>
+<text x="-477.19" y="82.41" font-size="17.50">z</text>
+</g>
+<text x="-623" y="112.23" fill="#d0d7e2" font-size="15.18" textLength="531.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The input capacitor blocks low frequencies and the feedback</text>
+<text x="-623" y="127.23" fill="#d0d7e2" font-size="15.18" textLength="558.0" lengthAdjust="spacingAndGlyphs" font-weight="500">capacitor removes high ones. Only signals near f0 get through.</text>
+<text x="-623" y="150.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the output peaks as the sweep passes f0.</text>
 <circle cx="-500.000" cy="-140.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -140.000 L-525.000 -175.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-175.000" r="4.000" stroke="#ffffff" opacity="1"/>

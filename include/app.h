@@ -136,6 +136,7 @@ void app_render(App *app);
 
 // Handle events
 void app_handle_events(App *app);
+bool app_ignores(const App *app, const SDL_Event *event);   /* a person's input while the command line takes a picture */
 
 // File operations
 void app_new_circuit(App *app);

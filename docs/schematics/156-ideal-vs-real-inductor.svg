@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-567 -201 769 641" width="1538" height="1282">
-<rect x="-567" y="-201" width="769" height="641" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-567 -201 769 659" width="1538" height="1318">
+<rect x="-567" y="-201" width="769" height="659" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-400.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -206,11 +206,24 @@
 <circle cx="-120.000" cy="220.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-60" y="110.23" fill="#ffffff" font-size="15.18" textLength="198.0" lengthAdjust="spacingAndGlyphs" font-weight="500">DCR 50 ohm: 6.9 V peak</text>
 <text x="-543" y="311.23" fill="#ffffff" font-size="15.18" textLength="207.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Ideal and real inductor</text>
-<text x="-543" y="334.23" fill="#ffd166" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">damping = (R / 2) x sqrt(C / L)</text>
-<text x="-543" y="357.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A real inductor's winding has resistance (DCR).</text>
-<text x="-543" y="372.23" fill="#d0d7e2" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">It turns some energy into heat each cycle, so</text>
-<text x="-543" y="387.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the ringing is smaller and ends sooner.</text>
-<text x="-543" y="410.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: change the DCR and count the rings.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-542.30" y="345.61" font-size="17.50" font-style="italic">&#x03B6;</text>
+<text x="-530.40" y="345.61" font-size="17.50">=</text>
+<text x="-509.05" y="337.42" font-size="14.00" font-style="italic">R</text>
+<text x="-508.77" y="353.17" font-size="14.00">2</text>
+<rect x="-511.33" y="340.04" width="12.81" height="0.98"/>
+<text x="-480.67" y="337.29" font-size="12.95" font-style="italic">C</text>
+<text x="-480.54" y="352.32" font-size="12.95" font-style="italic">L</text>
+<rect x="-482.94" y="340.04" width="11.54" height="0.98"/>
+<path d="M-495.54 345.85 L-493.58 344.45" fill="none" stroke="#ffd166" stroke-width="0.93" stroke-linecap="round"/>
+<path d="M-493.58 344.45 L-491.03 352.32" fill="none" stroke="#ffd166" stroke-width="1.42" stroke-linecap="round"/>
+<path d="M-491.03 352.32 L-485.74 325.19" fill="none" stroke="#ffd166" stroke-width="0.98" stroke-linecap="round"/>
+<rect x="-485.98" y="324.70" width="17.56" height="0.98"/>
+</g>
+<text x="-543" y="375.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A real inductor's winding has resistance (DCR).</text>
+<text x="-543" y="390.23" fill="#d0d7e2" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">It turns some energy into heat each cycle, so</text>
+<text x="-543" y="405.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the ringing is smaller and ends sooner.</text>
+<text x="-543" y="428.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: change the DCR and count the rings.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

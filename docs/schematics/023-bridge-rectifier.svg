@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-620 -211 590 444" width="1180" height="888">
-<rect x="-620" y="-211" width="590" height="444" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-620 -211 590 462" width="1180" height="924">
+<rect x="-620" y="-211" width="590" height="462" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -130.000 L-500.000 -150.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -150.000 L-420.000 -150.000" stroke="#00d9ff" opacity="1"/>
@@ -132,11 +132,30 @@
 <path d="M-245.000 12.000 L-235.000 12.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-240.000" cy="-20.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-596" y="104.23" fill="#ffffff" font-size="15.18" textLength="144.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Bridge rectifier</text>
-<text x="-596" y="127.23" fill="#ffd166" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">ripple = I / (2 f C) = 0.9 V</text>
-<text x="-596" y="150.23" fill="#d0d7e2" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">On each half-cycle a different pair of diodes</text>
-<text x="-596" y="165.23" fill="#d0d7e2" font-size="15.18" textLength="468.0" lengthAdjust="spacingAndGlyphs" font-weight="500">conducts, so both halves reach the load the same way</text>
-<text x="-596" y="180.23" fill="#d0d7e2" font-size="15.18" textLength="486.0" lengthAdjust="spacingAndGlyphs" font-weight="500">up. The capacitor holds the voltage between the peaks.</text>
-<text x="-596" y="203.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: double C. The ripple halves.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-595.30" y="135.27" font-size="17.50" font-style="italic">V</text>
+<text x="-586.38" y="139.47" font-size="11.90">r</text>
+<text x="-581.50" y="139.47" font-size="11.90">i</text>
+<text x="-578.16" y="139.47" font-size="11.90">p</text>
+<text x="-571.50" y="139.47" font-size="11.90">p</text>
+<text x="-564.84" y="139.47" font-size="11.90">l</text>
+<text x="-561.62" y="139.47" font-size="11.90">e</text>
+<text x="-550.54" y="135.27" font-size="17.50">=</text>
+<text x="-521.77" y="127.08" font-size="14.00" font-style="italic">I</text>
+<text x="-529.19" y="143.11" font-size="14.00">2</text>
+<text x="-521.49" y="143.11" font-size="14.00" font-style="italic">f</text>
+<text x="-517.43" y="143.11" font-size="14.00" font-style="italic">C</text>
+<rect x="-531.47" y="129.71" width="23.87" height="0.98"/>
+<text x="-501.65" y="135.27" font-size="17.50">=</text>
+<text x="-483.97" y="135.27" font-size="17.50">0</text>
+<text x="-474.35" y="135.27" font-size="17.50">.</text>
+<text x="-470.67" y="135.27" font-size="17.50">9</text>
+<text x="-458.07" y="135.27" font-size="17.50">V</text>
+</g>
+<text x="-596" y="168.23" fill="#d0d7e2" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">On each half-cycle a different pair of diodes</text>
+<text x="-596" y="183.23" fill="#d0d7e2" font-size="15.18" textLength="468.0" lengthAdjust="spacingAndGlyphs" font-weight="500">conducts, so both halves reach the load the same way</text>
+<text x="-596" y="198.23" fill="#d0d7e2" font-size="15.18" textLength="486.0" lengthAdjust="spacingAndGlyphs" font-weight="500">up. The capacitor holds the voltage between the peaks.</text>
+<text x="-596" y="221.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: double C. The ripple halves.</text>
 <circle cx="-420.000" cy="-90.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-420.000 -90.000 L-445.000 -125.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-445.000" cy="-125.000" r="4.000" stroke="#ffffff" opacity="1"/>

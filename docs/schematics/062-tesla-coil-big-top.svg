@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-629 -178 893 593" width="1786" height="1186">
-<rect x="-629" y="-178" width="893" height="593" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-629 -178 893 613" width="1786" height="1226">
+<rect x="-629" y="-178" width="893" height="613" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-480.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -662,12 +662,32 @@
 <circle cx="-210.000" cy="180.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-340" y="205.23" fill="#ffffff" font-size="15.18" textLength="108.0" lengthAdjust="spacingAndGlyphs" font-weight="500">grounded rod</text>
 <text x="-605" y="271.23" fill="#ffffff" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Tesla coil with a larger toroid</text>
-<text x="-605" y="294.23" fill="#ffd166" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">f = 1 / (2 pi sqrt(L C)) = 152 kHz</text>
-<text x="-605" y="317.23" fill="#d0d7e2" font-size="15.18" textLength="504.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The larger toroid has more capacitance, which lowers the</text>
-<text x="-605" y="332.23" fill="#d0d7e2" font-size="15.18" textLength="522.0" lengthAdjust="spacingAndGlyphs" font-weight="500">secondary's frequency. A larger C1 brings the primary down</text>
-<text x="-605" y="347.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">to match, and also stores more energy for each spark.</text>
-<text x="-605" y="370.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: select the toroid, change its</text>
-<text x="-605" y="385.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">size and see its capacitance move.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-602.03" y="302.41" font-size="17.50" font-style="italic">f</text>
+<text x="-592.40" y="302.41" font-size="17.50">=</text>
+<text x="-553.55" y="294.22" font-size="14.00">1</text>
+<text x="-571.05" y="312.99" font-size="14.00">2</text>
+<text x="-563.35" y="312.99" font-size="14.00" font-style="italic">&#x03C0;</text>
+<text x="-545.01" y="312.99" font-size="14.00" font-style="italic">L</text>
+<text x="-537.73" y="312.99" font-size="14.00" font-style="italic">C</text>
+<path d="M-553.97 308.98 L-552.40 307.86" fill="none" stroke="#ffd166" stroke-width="0.74" stroke-linecap="round"/>
+<path d="M-552.40 307.86 L-550.36 313.83" fill="none" stroke="#ffd166" stroke-width="1.14" stroke-linecap="round"/>
+<path d="M-550.36 313.83 L-546.13 300.84" fill="none" stroke="#ffd166" stroke-width="0.78" stroke-linecap="round"/>
+<rect x="-546.33" y="300.45" width="17.42" height="0.78"/>
+<rect x="-573.33" y="296.85" width="47.25" height="0.98"/>
+<text x="-520.12" y="302.41" font-size="17.50">=</text>
+<text x="-502.45" y="302.41" font-size="17.50">1</text>
+<text x="-492.83" y="302.41" font-size="17.50">5</text>
+<text x="-483.20" y="302.41" font-size="17.50">2</text>
+<text x="-470.60" y="302.41" font-size="17.50">k</text>
+<text x="-461.50" y="302.41" font-size="17.50">H</text>
+<text x="-449.42" y="302.41" font-size="17.50">z</text>
+</g>
+<text x="-605" y="337.23" fill="#d0d7e2" font-size="15.18" textLength="504.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The larger toroid has more capacitance, which lowers the</text>
+<text x="-605" y="352.23" fill="#d0d7e2" font-size="15.18" textLength="522.0" lengthAdjust="spacingAndGlyphs" font-weight="500">secondary's frequency. A larger C1 brings the primary down</text>
+<text x="-605" y="367.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">to match, and also stores more energy for each spark.</text>
+<text x="-605" y="390.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: select the toroid, change its</text>
+<text x="-605" y="405.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">size and see its capacitance move.</text>
 <circle cx="-90.000" cy="100.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-90.000 100.000 L-65.000 135.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-65.000" cy="135.000" r="4.000" stroke="#ffffff" opacity="1"/>

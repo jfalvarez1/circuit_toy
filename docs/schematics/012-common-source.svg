@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-738 -288 696 543" width="1392" height="1086">
-<rect x="-738" y="-288" width="696" height="543" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-738 -288 696 566" width="1392" height="1132">
+<rect x="-738" y="-288" width="696" height="566" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-600.000 -180.000 L-600.000 -160.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-600.000 -20.000 L-600.000 0.000" stroke="#00d9ff" opacity="1"/>
@@ -171,12 +171,28 @@
 <path d="M-125.000 52.000 L-115.000 52.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-120.000" cy="20.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-714" y="111.23" fill="#ffffff" font-size="15.18" textLength="207.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Common-source amplifier</text>
-<text x="-714" y="134.23" fill="#ffd166" font-size="15.18" textLength="243.0" lengthAdjust="spacingAndGlyphs" font-weight="500">gain = -gm Rd / (1 + gm Rs)</text>
-<text x="-714" y="157.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The divider holds the gate above its threshold, so</text>
-<text x="-714" y="172.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">some current always flows. A small change at the gate</text>
-<text x="-714" y="187.23" fill="#d0d7e2" font-size="15.18" textLength="486.0" lengthAdjust="spacingAndGlyphs" font-weight="500">changes that current, and Rd turns it into an inverted</text>
-<text x="-714" y="202.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">voltage. Rs steadies the bias and costs some gain.</text>
-<text x="-714" y="225.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the drain moves opposite to the gate.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-712.42" y="146.47" font-size="17.50" font-style="italic">A</text>
+<text x="-702.10" y="150.67" font-size="11.90" font-style="italic">v</text>
+<text x="-691.26" y="146.47" font-size="17.50">=</text>
+<text x="-673.58" y="146.47" font-size="17.50">&#x2212;</text>
+<text x="-645.55" y="134.08" font-size="14.00" font-style="italic">g</text>
+<text x="-638.27" y="138.28" font-size="9.52" font-style="italic">m</text>
+<text x="-630.09" y="134.08" font-size="14.00" font-style="italic">R</text>
+<text x="-621.83" y="137.44" font-size="9.52" font-style="italic">D</text>
+<text x="-656.78" y="154.03" font-size="14.00">1</text>
+<text x="-646.28" y="154.03" font-size="14.00">+</text>
+<text x="-632.98" y="154.03" font-size="14.00" font-style="italic">g</text>
+<text x="-625.70" y="158.23" font-size="9.52" font-style="italic">m</text>
+<text x="-617.53" y="154.03" font-size="14.00" font-style="italic">R</text>
+<text x="-609.27" y="157.39" font-size="9.52" font-style="italic">S</text>
+<rect x="-659.06" y="140.90" width="57.48" height="0.98"/>
+</g>
+<text x="-714" y="180.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The divider holds the gate above its threshold, so</text>
+<text x="-714" y="195.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">some current always flows. A small change at the gate</text>
+<text x="-714" y="210.23" fill="#d0d7e2" font-size="15.18" textLength="486.0" lengthAdjust="spacingAndGlyphs" font-weight="500">changes that current, and Rd turns it into an inverted</text>
+<text x="-714" y="225.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">voltage. Rs steadies the bias and costs some gain.</text>
+<text x="-714" y="248.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the drain moves opposite to the gate.</text>
 <circle cx="-600.000" cy="-100.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-600.000 -100.000 L-625.000 -135.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-625.000" cy="-135.000" r="4.000" stroke="#ffffff" opacity="1"/>

@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-519 -181 558 469" width="1116" height="938">
-<rect x="-519" y="-181" width="558" height="469" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-519 -181 558 491" width="1116" height="982">
+<rect x="-519" y="-181" width="558" height="491" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-360.000 -120.000 L-340.000 -120.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-440.000 -120.000 L-480.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -107,12 +107,28 @@
 <path d="M-165.000 52.000 L-155.000 52.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-160.000" cy="20.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-493" y="144.23" fill="#ffffff" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Triangle and square generator</text>
-<text x="-493" y="167.23" fill="#ffd166" font-size="15.18" textLength="243.0" lengthAdjust="spacingAndGlyphs" font-weight="500">f = R2 / (4 R C R1) = 5 kHz</text>
-<text x="-493" y="190.23" fill="#d0d7e2" font-size="15.18" textLength="441.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The integrator ramps until it reaches the Schmitt</text>
-<text x="-493" y="205.23" fill="#d0d7e2" font-size="15.18" textLength="468.0" lengthAdjust="spacingAndGlyphs" font-weight="500">trigger's threshold. The trigger flips, and the ramp</text>
-<text x="-493" y="220.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">turns around. The supply voltage cancels out of f.</text>
-<text x="-493" y="243.23" fill="#d0d7e2" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: change C. The frequency moves,</text>
-<text x="-493" y="258.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the size of the triangle does not.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-490.02" y="178.63" font-size="17.50" font-style="italic">f</text>
+<text x="-480.40" y="178.63" font-size="17.50">=</text>
+<text x="-447.29" y="167.08" font-size="14.00" font-style="italic">R</text>
+<text x="-439.03" y="170.44" font-size="9.52">2</text>
+<text x="-459.05" y="186.19" font-size="14.00">4</text>
+<text x="-451.35" y="186.19" font-size="14.00" font-style="italic">R</text>
+<text x="-443.09" y="186.19" font-size="14.00" font-style="italic">C</text>
+<text x="-435.53" y="186.19" font-size="14.00" font-style="italic">R</text>
+<text x="-427.27" y="189.55" font-size="9.52">1</text>
+<rect x="-461.33" y="173.07" width="42.13" height="0.98"/>
+<text x="-413.25" y="178.63" font-size="17.50">=</text>
+<text x="-395.57" y="178.63" font-size="17.50">5</text>
+<text x="-382.97" y="178.63" font-size="17.50">k</text>
+<text x="-373.87" y="178.63" font-size="17.50">H</text>
+<text x="-361.80" y="178.63" font-size="17.50">z</text>
+</g>
+<text x="-493" y="212.23" fill="#d0d7e2" font-size="15.18" textLength="441.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The integrator ramps until it reaches the Schmitt</text>
+<text x="-493" y="227.23" fill="#d0d7e2" font-size="15.18" textLength="468.0" lengthAdjust="spacingAndGlyphs" font-weight="500">trigger's threshold. The trigger flips, and the ramp</text>
+<text x="-493" y="242.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">turns around. The supply voltage cancels out of f.</text>
+<text x="-493" y="265.23" fill="#d0d7e2" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: change C. The frequency moves,</text>
+<text x="-493" y="280.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the size of the triangle does not.</text>
 <circle cx="-60.000" cy="0.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-60.000 0.000 L-35.000 -35.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-35.000" cy="-35.000" r="4.000" stroke="#ffffff" opacity="1"/>

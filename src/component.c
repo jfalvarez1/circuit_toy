@@ -2345,6 +2345,7 @@ static void part_1n4001(Component *c) {
 static void part_1n4733a(Component *c) {
     c->props.zener.vz = 5.1;          /* 5.1 V, 1 W, I_ZT = 49 mA */
     c->props.zener.rz = 7.0;          /* Z_ZT 7 ohm */
+    c->props.zener.iz_test = 49e-3;
     c->props.zener.ideal = false;
 }
 static void part_x5r_10u(Component *c) {
@@ -3565,6 +3566,13 @@ void component_adopt_props(Component *comp, const ComponentProps *p) {
             comp->props.diode.cjo = defaults->diode.cjo;
         comp->varactor_cap = 0;
     }
+    if (comp->type == COMP_ZENER) {
+        if (!(comp->props.zener.iz_test > 0))
+            comp->props.zener.iz_test = component_get_info(COMP_ZENER)->default_props.zener.iz_test;
+        if (!strcmp(comp->part, "1N4733A") && fabs(comp->props.zener.iz_test - 5e-3) < 1e-9 &&
+            fabs(comp->props.zener.vz - 5.1) < 1e-6 && fabs(comp->props.zener.rz - 7.0) < 1e-6)
+            comp->props.zener.iz_test = 49e-3;
+    }
     /* Older photodiodes had no light current and older tunnel diodes no peak. They become the ones of today, with the
        mode, the breakdown and the capacitance that were set on them. */
     if (comp->type == COMP_PHOTODIODE && !(comp->props.diode.tnom > 0)) {
@@ -4135,6 +4143,41 @@ static double lm741_output_tangent(double amps, double knee, double limit, doubl
     return drop - amps * slope;
 }
 
+static bool g_run_free;
+void component_run_free(bool on) { g_run_free = on; }
+
+/* Which way an op-amp's output goes in this step: free, or as far up or down as its slew rate and its supply let it.
+
+   With positive feedback and a step longer than that feedback takes to act, all three can solve the same step. What
+   really happens is told by the start: the output leaves in the direction it is pushed, and nothing stops it before a
+   limit. The free answer is then on the wrong side of where the output was, beside a balance it runs away from. So a
+   limit is kept only while the output, there, is still pushed beyond it. If it is not, the output is free again: an
+   early round of Newton can overshoot by far, before the stage ahead reaches its own limit or a diode in the feedback
+   conducts. A free answer beyond a limit that did not hold means the other one. And a free answer that goes against
+   the push at the start of the step has to give way to the limit it was pushed to, should that one hold.
+
+   `push` is what drives the output, where Newton is now. The output moves by push / k in a step. */
+enum { FAILED_UP = 1, FAILED_DOWN = 2, TRIED_AGAINST = 4, ONE_FAILED = 8, FAILED_ENOUGH = 6 * ONE_FAILED };
+static void opamp_choose_way(Component *comp, double out, double prev, double lo, double hi, double k, double push,
+                             double push_before, double span, double unsure) {
+    int way = comp->slew_latch, tried = comp->slew_tried;
+    if (!way) {
+        way = out > hi ? 1 : out < lo ? -1 : 0;
+        int failed = tried & (FAILED_UP | FAILED_DOWN);
+        if (way && failed == (way > 0 ? FAILED_UP : FAILED_DOWN)) way = -way;
+        if (!way && !(tried & TRIED_AGAINST) && push_before * (out - prev) < 0 && fabs(out - prev) > 1e-6 * span) {
+            way = push_before > 0 ? 1 : -1;
+            tried |= TRIED_AGAINST;
+        }
+    } else if (tried < FAILED_ENOUGH && !(way * (push - k * ((way > 0 ? hi : lo) - prev)) >= -unsure)) {
+        tried = (tried | (way > 0 ? FAILED_UP : FAILED_DOWN)) + ONE_FAILED;
+        way = 0;
+    }
+    if (way != comp->slew_latch || tried != comp->slew_tried) g_junction_limited = true;    /* not the last round */
+    comp->slew_latch = way;
+    comp->slew_tried = tried;
+}
+
 static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *prev_solution,
                                 int plus_idx, int minus_idx, int out_idx, int volt_idx, double dt) {
     if (!comp) return false;
@@ -4296,8 +4339,8 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
         double vm = minus_idx > 0 ? vector_get(prev_solution, minus_idx-1) : 0;
         double vo = vector_get(prev_solution, out_idx-1) - rout * vector_get(prev_solution, volt_idx);
         double command = gain * (vp - vm + offset) + 0.5 * acm * (vp + vm);
-        bool high = command > upper && (held ? hist->release_dir < 0 : vo >= upper - 1e-8);
-        bool low = command < lower && (held ? hist->release_dir > 0 : vo <= lower + 1e-8);
+        bool high = command > upper && (held ? hist->release_dir < 0 : g_run_free || vo >= upper - 1e-8);
+        bool low = command < lower && (held ? hist->release_dir > 0 : g_run_free || vo <= lower + 1e-8);
         if (high || low) {
             bool loaded = high ? drop < 0 : drop > 0;
             matrix_add(A, volt_idx, volt_idx, -rout - (loaded ? load.r : 0));
@@ -4312,10 +4355,15 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
         vector_add(b, volt_idx, prev);
         return true;
     }
-    if (trans && !g_stamp_read_only && !comp->slew_latch && prev_solution && out_idx > 0) {
-        double vo_it = vector_get(prev_solution, out_idx-1) - rout * vector_get(prev_solution, volt_idx);
-        if (vo_it > hi) comp->slew_latch = 1;
-        else if (vo_it < lo) comp->slew_latch = -1;
+    if (trans && !g_stamp_read_only && prev_solution && out_idx > 0) {
+        double push[2], out = 0;
+        for (int j = 0; j < 2; j++) {               /* when the step began, and now */
+            Vector *x = j ? prev_solution : g_stamp_prev_step;
+            double vp = plus_idx > 0 ? vector_get(x, plus_idx-1) : 0, vm = minus_idx > 0 ? vector_get(x, minus_idx-1) : 0;
+            out = j ? vector_get(x, out_idx-1) - rout * vector_get(x, volt_idx) : prev;
+            push[j] = gain * (vp - vm + offset) + acm * (vp + vm) / 2 - out;
+        }
+        opamp_choose_way(comp, out, prev, lo, hi, k, push[1], push[0], vmax > vmin ? vmax - vmin : 30, 4e-6 * gain);
     }
     if (trans && comp->slew_latch) {
         bool high = comp->slew_latch > 0;
@@ -4363,6 +4411,10 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
 #define RAIL_CHANGES_TOGETHER 4
 #define RAIL_CHANGES 24
 static struct { int changes; bool turns, wanted, taken; } g_rails;
+
+/* The rules below, for which rail an op-amp takes, keep Newton from running back and forth between them. They also
+   lead it to the balance of an op-amp that feeds itself. Where the search for the operating point lets go of such a
+   balance, it holds every output to where it was and takes small steps. There the inputs alone decide. */
 
 void component_solve_begin(void) {
     memset(&g_rails, 0, sizeof g_rails);
@@ -4419,7 +4471,7 @@ static bool opamp_stamp_output(Component *comp, Matrix *A, Vector *b, Vector *pr
         double vm = (minus_idx > 0) ? vector_get(prev_solution, minus_idx-1) : 0.0;
         double predicted = gain * (vp - vm);
         int choice = predicted >= vmax ? 1 : predicted <= vmin ? -1 : 0;
-        if (!g_stamp_read_only) choice = opamp_choose_rail(comp, choice);
+        if (!g_stamp_read_only && !g_run_free) choice = opamp_choose_rail(comp, choice);
         saturated = choice != 0;
         rail = choice > 0 ? vmax : vmin;
         /* Taking turns has not settled it either. Fall back to a linear stamp that Newton can at least
@@ -4603,6 +4655,15 @@ void component_led_junction(double volts, double n, int color, double *is, doubl
     if (top) *top = *nvt * larger(40, log(10 / *is));
 }
 
+/* What a junction lets through at v: is (exp(v / vt) - 1) up to 10 kA, and the tangent from there on. If only the
+   current were to stop there and not its slope, Newton would come down from volts too many by vt a round. */
+static double junction_current(double is, double vt, double v, double *slope) {
+    if (!(is > 0)) { *slope = 0; return 0; }
+    double at = smaller(v, vt * larger(1, log(1e4 / is)));
+    *slope = is / vt * exp(at / vt);
+    return is * expm1(at / vt) + *slope * (v - at);
+}
+
 static double pn_limit(double vnew, double vold, double vt, double is) {
     if (!(vt > 0) || !(is > 0) || g_junctions_free) return vnew;
     if (!(fabs(vnew - vold) > 2.0 * vt)) return vnew;       /* most of the time, and no logarithm is needed */
@@ -4680,7 +4741,8 @@ static RatedJunction rated_junction(double volts, double amps) {
 }
 
 static double rated_current(RatedJunction j, double v) {
-    return j.is * expm1(smaller(v / j.knee, 200));
+    double slope;
+    return junction_current(j.is, j.knee, v, &slope);
 }
 
 /* Current through the main terminals in one direction, at a voltage across it in that direction. */
@@ -4698,8 +4760,7 @@ static void stamp_rated_junction(Matrix *A, Vector *b, int p, int m, double raw,
         if (v != fabs(raw)) g_junction_limited = true;
         *last = sign * v;
     }
-    double x = exp(smaller(v / j.knee, 200));
-    double g = j.is / j.knee * x, ieq = sign * (rated_current(j, v) - g * v);
+    double g, i = junction_current(j.is, j.knee, v, &g), ieq = sign * (i - g * v);
     STAMP_CONDUCTANCE(p, m, g);
     if (p > 0) vector_add(b, p-1, -ieq);
     if (m > 0) vector_add(b, m-1, ieq);
@@ -4821,9 +4882,10 @@ static double switch_level(const Component *c, const double *v) {
         case COMP_SPDT_DRIVEN: return v[3] - c->props.dpdt_driven.v_on;
         case COMP_DPDT_DRIVEN: return v[6] - c->props.dpdt_driven.v_on;
         case COMP_555_TIMER: {
-            /* Set below a third of the supply, reset above two thirds. Reset wins. */
+            /* Set below a third of the supply, reset above two thirds. Reset wins.
+               Unpowered (VCC - GND < 0.5 V): comparators cannot assert, latch stays off. */
             double vcc = v[0] - v[1];
-            if (vcc < 0.5) vcc = c->props.timer_555.vcc;
+            if (vcc < 0.5) return -1.0;
             double reset = 2 * vcc / 3 - (v[3] - v[1]);
             return switch_aim(c) ? reset : smaller(vcc / 3 - (v[2] - v[1]), reset);
         }
@@ -5733,14 +5795,27 @@ static double ceramic_delta_q(const Component *comp, double v, double prev) {
    not in ideal mode. Derivation (i = terminal 0 -> 1, K = (1-theta)/theta):
 
      v_C  = v_C,prev + (i + K i_prev) / Geq          theta method on the capacitor, see below
-     v_L  = R_L (i - i_prev),  R_L = ESL/dt          backward Euler on the parasitic inductance
+     v_L  = R_L (i - i_prev) - B                     on the parasitic inductance, see esl_companion
      v_br = v_C + i ESR + v_L
-   =>  i = (v_br - E) / R_tot,   R_tot = 1/Geq + ESR + R_L,   E = v_C,prev + K i_prev/Geq - R_L i_prev
+   =>  i = (v_br - E) / R_tot,   R_tot = 1/Geq + ESR + R_L,   E = v_C,prev + K i_prev/Geq - R_L i_prev - B
 
    At the operating point there is no history, so K = 0 and v_C,prev is the terminal voltage:
    the expression collapses to the plain companion. */
 static double storage_theta(const Component *comp) {
     return comp->storage.theta >= .5 ? comp->storage.theta : 1;
+}
+
+/* The voltage on a parasitic inductance, R_L (i - i_prev) - B, from the slope at the end of a parabola through the
+   last three currents (the second-order backward difference). Backward Euler takes a hundred times the energy out of
+   such a ring that its resistance does. The trapezoidal rule takes none, and none out of its own swings either, which
+   nothing here would show. After a step of another size, or at the start, a line through two currents has to do. */
+static double esl_companion(const DeviceHistory *st, double esl, double dt, double *given) {
+    double last = st->esl_dt;
+    *given = 0;
+    if (!(last > 0) || dt > 2.4 * last) return esl / dt;
+    double bend = dt / (dt + last);
+    *given = bend * st->esl_v;
+    return esl * (1 + bend) / dt;
 }
 
 CapCompanion component_cap_companion(const Component *comp, double dt, bool trans, double v_prev, double v_trial) {
@@ -5777,7 +5852,8 @@ CapCompanion component_cap_companion(const Component *comp, double dt, bool tran
         cc.Geq = cc.G; cc.K = 0; cc.G_leak = 0;
         return cc;
     }
-    double R_L = trans ? esl / dt : 0.0;      /* a parasitic inductance has no operating-point drop */
+    double given = 0;                         /* a parasitic inductance has no operating-point drop */
+    double R_L = trans && esl > 0 ? esl_companion(g_stamp_read_only ? &comp->history_solve : &comp->history, esl, dt, &given) : 0;
     /* the state this step's solve used - see trap_i_solve in component.h */
     double st_i  = g_stamp_read_only ? comp->trap_i_solve : comp->trap_i_prev;
     double st_vc = g_stamp_read_only ? comp->cap_vc_solve : comp->cap_vc;
@@ -5807,7 +5883,7 @@ CapCompanion component_cap_companion(const Component *comp, double dt, bool tran
            dVc + R dQ/(theta dt) = drive without changing accepted history.
            Its root lies between zero and drive, even on polarity reversal. */
         double r = esr + R_L, step = THETA * dt;
-        double drive = (v_trial - vc_prev) - loss + (R_L + r * cc.K) * i_prev;
+        double drive = (v_trial - vc_prev) - loss + (R_L + r * cc.K) * i_prev + given;
         double lo = smaller(0, drive), hi = larger(0, drive);
         double d = drive / (1 + r * component_incremental_capacitance(comp, vc_prev) / step);
         for (int iter = 0; r > 0 && iter < 48; ++iter) {
@@ -5823,14 +5899,14 @@ CapCompanion component_cap_companion(const Component *comp, double dt, bool tran
         cc.G = cc.Geq / (1 + r * cc.Geq);
         /* Use the better conditioned side of the series equation. */
         double current = r * cc.Geq > 1
-            ? ((v_trial - vc_prev) - loss - d + R_L * i_prev) / r
+            ? ((v_trial - vc_prev) - loss - d + R_L * i_prev + given) / r
             : ceramic_delta_q(comp, cc.vc, vc_prev) / step - cc.K * i_prev;
         cc.Ieq = cc.G * v_trial - current;
         return cc;
     }
 
     double Rtot = 1.0 / cc.Geq + esr + R_L;
-    double E = vc_prev + loss + cc.K * i_prev / cc.Geq - R_L * i_prev;
+    double E = vc_prev + loss + cc.K * i_prev / cc.Geq - R_L * i_prev - given;
     cc.G = 1.0 / Rtot;
     cc.Ieq = cc.G * E;
     cc.vc = vc_prev + (cc.G * v_trial - cc.Ieq + cc.K * i_prev) / cc.Geq;
@@ -6037,6 +6113,9 @@ int component_storage_jumped(Component *comp, const Vector *now, const Vector *p
            largest: a tenth of that is the least any of them is measured against. */
         if (comp->charges || comp->type == COMP_VA)
             for (int j = 0; j < n; j++) peak = larger(peak, .1 * larger(fabs(rate[j]), s->most[j]));
+        /* Right after a damped or broken step a rate that turns round is one that swings, large or not. */
+        if ((s->mean || known <= 2) && rate[i] * r[0] < 0)
+            peak = larger(larger(fabs(rate[i]), fabs(r[0])), 1e-4 * s->most[i]);
         /* Each point the guess is made from is known only as closely as Newton left it, and a guess that reaches
            further than the points are apart multiplies that: by 7 for a parabola over equal steps, by 29 when
            each step is twice the one before. `reach` is the sum of the weights the points carry. */
@@ -6240,7 +6319,7 @@ static double gate_drain_charge(double v, double cmin, double c0, double a, doub
    especially on the collector junction with its long reverse transit time. */
 static void stamp_diffusion(Component *comp, Matrix *A, Vector *b, int k, const int *n, double transit,
                             double dt, double sign, double v, double nvt, double is) {
-    if (transit <= 0 || dt <= 0 || !g_stamp_prev_step) return;
+    if (transit <= 0 || dt <= 0 || !(is > 0) || !g_stamp_prev_step) return;
     double prev = g_stamp_zero_junctions ? 0 : sign * volts_across(g_stamp_prev_step, n);
     double lim = 40 + larger(0, log(1e-14 / is));
     double q = transit * is * exp(smaller(v / nvt, lim));
@@ -6278,16 +6357,15 @@ static double mos_body_stamp(Component *c, Matrix *A, Vector *b, Vector *trial,
         if (raw != v) g_junction_limited = true;
         c->mos_body_lin = v;
     }
-    double fwd = is * exp(smaller(v/vt, 40 + larger(0, log(1e-14/is))));
-    double g = fwd / vt;
-    double rhs = sign * (g*v - (fwd - is));
+    double g, amps = junction_current(is, vt, v, &g);
+    double rhs = sign * (g*v - amps);
     STAMP_CONDUCTANCE(contact, drain, 1 / c->props.mosfet.body_rs);
     STAMP_CONDUCTANCE(src, contact, g);
     if (src > 0) vector_add(b, src-1, rhs);
     vector_add(b, contact-1, -rhs);
     int junction[] = {src, contact};
     stamp_diffusion(c, A, b, 3, junction, c->props.mosfet.body_tt, dt, sign, v, vt, is);
-    return fwd - is;
+    return amps;
 }
 
 /* Forward Early modulation and gain roll-off change both collector
@@ -6601,20 +6679,33 @@ static double stamp_depletion(Component *comp, Matrix *A, Vector *b, int k, cons
 
 /* A series regulator takes the delivered current from IN. Its OUT row
    is G * (Vout - Vtarget), and the IN row gets the opposite current.
-   Keep Vtarget = Vtrack + offset linear in both rows, including dropout. */
+   Keep Vtarget = Vtrack + offset linear in both rows, including dropout.
+   The pass transistor is unilateral (cannot pump power back from OUT to IN)
+   and enters a constant-current limit above i_lim. */
 static void stamp_series_regulator(Matrix *A, Vector *b, int in, int out, int track,
-                                   double offset, double target, double g) {
+                                   double offset, double target, double g,
+                                   double v_in, double v_out, double i_lim, bool has_prev) {
+    double v_err = target - v_out;
+    if (has_prev && (v_in <= v_out || v_err < 0.0)) return;
+    double g_use = g;
+    double shift = 0.0;
+    if (has_prev && i_lim > 0.0 && g * v_err > i_lim) {
+        const double g_lim = 1e-3;
+        double i0 = i_lim * (1.0 - g_lim / g);
+        g_use = g_lim;
+        shift = i0 / g_lim;
+    }
     bool follows = track > 0 && track != out;
-    double constant = follows || track == 0 ? offset : target;
+    double constant = (follows || track == 0 ? offset : target) + shift;
     if (out > 0) {
-        matrix_add(A, out-1, out-1, g);
-        if (follows) matrix_add(A, out-1, track-1, -g);
-        vector_add(b, out-1, g * constant);
+        matrix_add(A, out-1, out-1, g_use);
+        if (follows) matrix_add(A, out-1, track-1, -g_use);
+        vector_add(b, out-1, g_use * constant);
     }
     if (in > 0) {
-        if (out > 0) matrix_add(A, in-1, out-1, -g);
-        if (follows) matrix_add(A, in-1, track-1, g);
-        vector_add(b, in-1, -g * constant);
+        if (out > 0) matrix_add(A, in-1, out-1, -g_use);
+        if (follows) matrix_add(A, in-1, track-1, g_use);
+        vector_add(b, in-1, -g_use * constant);
     }
 }
 
@@ -7014,7 +7105,7 @@ static void stamp_bipolar(Component *comp, Matrix *A, Vector *b, int *n, Vector 
         if (prev_solution && (by_be != 0 || by_bc != 0)) {
             /* The current through it also moves as the resistance does. */
             double drop = (pin_b > 0 ? vector_get(prev_solution, pin_b-1) : 0) - vector_get(prev_solution, n[0]-1);
-            double hbe = -drop / (rb * rb) * by_be, hbc = -drop / (rb * rb) * by_bc;
+            double hbe = -sign * drop / (rb * rb) * by_be, hbc = -sign * drop / (rb * rb) * by_bc;
             double rest = -sign * (hbe * be + hbc * bc);
             int row[2] = { pin_b, n[0] };
             for (int j = 0; j < 2; j++) {
@@ -7170,7 +7261,8 @@ static void stamp_unijunction(Component *comp, Matrix *A, Vector *b, const int *
         if (v != raw) g_junction_limited = true;
         comp->bjt_vbe_lin = v;
     }
-    double grown = is * exp(smaller(v / nvt, 80)), g = grown / nvt + 1e-12, rest = grown - is - (g - 1e-12) * v;
+    double g, amps = junction_current(is, nvt, v, &g), rest = amps - g * v;
+    g += 1e-12;
     STAMP_CONDUCTANCE(e, j, g);
     vector_add(b, e-1, -rest);
     vector_add(b, j-1, rest);
@@ -7232,7 +7324,7 @@ static void stamp_ota(Component *comp, Matrix *A, Vector *b, const int *n, Vecto
         comp->bjt_vbe_lin = v;
     }
     at[3] = v + low;
-    double grown = is * exp(smaller(v / (2 * vt), 80)), into = grown - is, g = grown / (2 * vt);
+    double g, into = junction_current(is, 2 * vt, v, &g);
     double given = larger(0, into), by_bias = into > 0 ? g : 0;
     const int only_bias[] = {bias};
     const double leaky = g + 1e-12;
@@ -7618,6 +7710,8 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             double Vt = 8.617333262e-5 * (g_environment.temperature + 273.15);
             double nn = comp->props.diode.n;
             double nVt = nn * Vt;
+            Is *= junction_warm(nn, 3, 1.11);
+            const double most = nVt * (40 + (Is > 0 ? larger(0, log(1e-14 / Is)) : 0));    /* a small Is reaches its current later */
 
             double Vd = 0.6;
             double v1_raw = 0, v2_raw = 0;
@@ -7630,12 +7724,12 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 v2_raw = (n[1] > 0) ? vector_get(prev_solution, n[1]-1) : 0;
                 double Vd_raw = v1_raw - v2_raw;
                 // Use wider clamp range for reverse bias to allow proper blocking
-                // Forward: limit to 40*nVt (~1V) to prevent overflow
+                // Forward: limit it to prevent overflow
                 // Reverse: allow up to -100V for proper blocking behavior
-                Vd = CLAMP(Vd_raw, deepest, 40*nVt);
+                Vd = Is > 0 ? CLAMP(Vd_raw, deepest, most) : larger(Vd_raw, deepest);
             }
 
-            double expTerm = exp(Vd / nVt);
+            double expTerm = Is > 0 ? exp(Vd / nVt) : 1.0;
             double Id = Is * (expTerm - 1);
             // Gd is conductance - add minimum conductance to prevent singularities
             double Gd = (Is / nVt) * expTerm;
@@ -7709,17 +7803,18 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             // Smooth model: forward Shockley diode plus an exponential reverse-breakdown
             // branch centred on -Vz. Both branches are continuous, so Newton-Raphson
             // converges instead of chattering between "off" and a 1 S short.
-            //   I(Vd) = Is*(exp(Vd/nVt) - 1) - Iz0*exp(-(Vd + Vz)/Vs)
-            // Iz0 = 1 mA is the knee current at Vd = -Vz; Vs sets the knee sharpness so the
-            // dynamic resistance near a few mA is about Rz (ideal mode: very sharp knee).
-            const double Iz0 = 1e-3;
-            double Rz = comp->props.zener.rz;
-            double Vs = comp->props.zener.ideal ? 0.002 : CLAMP(Rz * 5e-3, 0.005, 0.5);
+            //   I(Vd) = Is*(exp(Vd/nVt) - 1) - Iz0*(exp(-(Vd + Vz)/Vs) - exp(-Vz/Vs))
+            // Iz0 is the test current, at which the voltage is Vz and moves by Rz = Vs/Iz0 for
+            // each ampere (ideal mode: a very sharp knee). A knee softer than a tenth of Vz
+            // would leak as no Zener does.
+            bool sharp = comp->props.zener.ideal;
+            double Iz0 = sharp || !(comp->props.zener.iz_test > 0) ? 1e-3 : comp->props.zener.iz_test;
+            double Vs = sharp ? 0.002 : larger(0.005, smaller(comp->props.zener.rz * Iz0, 0.1 * Vz));
 
             Vd = CLAMP(Vd, -(Vz + 20.0 * Vs), 40.0 * nVt);   // e^20*Iz0 ~ 0.5 A keeps Gd sane
             double expF = exp(Vd / nVt);
             double expB = exp(-(Vd + Vz) / Vs);
-            double Id = Is * (expF - 1.0) - Iz0 * expB;
+            double Id = Is * (expF - 1.0) - Iz0 * (expB - exp(-Vz / Vs));    // none at 0 V
             double Gd = (Is / nVt) * expF + (Iz0 / Vs) * expB + 1e-12;
             double Ieq = Id - Gd * Vd;
             STAMP_CONDUCTANCE(n[0], n[1], Gd);
@@ -7737,7 +7832,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 double nn = comp->props.schottky.n;
                 nVt = nn * (8.617e-5 * (g_environment.temperature + 273.15));
                 Is = comp->props.schottky.is * junction_warm(nn, 2, 0.69);
-                top = nVt * larger(40, log(10 / Is));    /* a high forward voltage typed in still conducts */
+                top = nVt * (Is > 0 ? larger(40, log(10 / Is)) : 40);    /* a high forward voltage typed in still conducts */
             } else
                 component_led_junction(comp->props.led.vf, comp->props.led.n, comp->props.led.color, &Is, &nVt, &top);
 
@@ -7751,7 +7846,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 Vd = CLAMP(v1 - v2, -100.0, top);
             }
 
-            double expTerm = exp(Vd / nVt);
+            double expTerm = Is > 0 ? exp(Vd / nVt) : 1.0;
             double Id = Is * (expTerm - 1);
             double Gd = (Is / nVt) * expTerm + 1e-12;
             double Ieq = Id - Gd * Vd;
@@ -7805,6 +7900,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
 
             // Temperature effects (non-ideal mode)
             // Reference temperature is 25°C (298.15K)
+            double slower = 1;              // The mobility at the reference over the one now
             if (!ideal) {
                 double T = larger(1, mos_temperature(comp) + 273.15);
                 double T0 = comp->props.mosfet.tnom > 0 ? comp->props.mosfet.tnom : 298.15;  // Reference temp (25°C) in Kelvin
@@ -7814,7 +7910,8 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 Vth = Vth + (comp->props.mosfet.vth_tc - 0.002) * dT_C;
 
                 // Mobility decreases with temperature: Kp(T) = Kp(T0) * (T0/T)^1.5
-                Kp = Kp * pow(T0 / T, 1.5);
+                slower = pow(T / T0, 1.5);
+                Kp /= slower;
             }
 
             // External charge curves and the body path use the package
@@ -7864,7 +7961,9 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             /* Three terminals, with the body tied to the drawn source. */
             double Vth_adj = Vth;
 
-            double Gds = 1e-12;  // Minimum conductance
+            /* No least conductance from drain to source. Every net has one to ground, and a bus on which all
+               transistors are off has to be seen to float. */
+            double Gds = 0;
             double Gm = 0;
             double Id = 0;
             double Ieq = 0;
@@ -7892,13 +7991,13 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             double tired = ideal || Vov <= 0 ? 0 : comp->props.mosfet.theta / (1 + comp->props.mosfet.theta * Vov);
             K *= 1 - tired * Vov;           /* 1 / (1 + theta Vov) */
 
-            double vsat = ideal ? 0 : comp->props.mosfet.v_sat;
+            double vsat = ideal ? 0 : comp->props.mosfet.v_sat * slower;    /* VMAX L / mobility */
             double fall = ideal ? 1 : 1 + comp->props.mosfet.body_factor;
             bool level3 = vsat > 0 || fall > 1;
 
             if (Vov <= 0) {
                 // Cutoff region
-                Gds = 1e-12;
+                Gds = 0;
                 Gm = 0;
                 Id = 0;
             } else if (level3) {
@@ -7940,14 +8039,13 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
 
                 // Derivatives
                 Gm = K * Vov * lambda_term * open;  // dId/dVgs
-                Gds = ideal ? 1e-12 : (0.5 * K * Vov * Vov * lambda);  // dId/dVds (channel length modulation)
+                Gds = ideal ? 0 : (0.5 * K * Vov * Vov * lambda);  // dId/dVds (channel length modulation)
             }
 
             Gm -= Id * tired * open;
             Gds += pull * Gm;
 
-            // Ensure minimum conductance
-            Gds = MAX(Gds, 1e-12);
+            Gds = MAX(Gds, 0);
             Gm = MAX(Gm, 0);
 
             // Cache the operating point for the properties panel (Vov <= 0 cutoff, Vds < Vov triode)
@@ -8461,7 +8559,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             double Cp = comp->props.crystal.cp;
             if (Ls <= 0 || Cs <= 0) break;
             int idx = num_nodes + comp->voltage_var_idx;
-            Vector *mem = g_stamp_prev_step ? g_stamp_prev_step : prev_solution;
+            Vector *mem = g_stamp_prev_step;        /* there is none at rest, however long the step is said to be */
             bool trans = (mem != NULL) && dt > 0 && idx < (int)mem->size;
 
             if (n[0] > 0) { matrix_add(A, idx, n[0]-1, 1.0);  matrix_add(A, n[0]-1, idx, 1.0); }
@@ -8975,10 +9073,11 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
 
         case COMP_VARACTOR: {
             // Simplified diode model
-            double Is = comp->props.diode.is;
-            double Vt = comp->props.diode.vt;
             double nn = comp->props.diode.n;
-            double nVt = nn * Vt;
+            double Is = comp->props.diode.is * junction_warm(nn, 3, 1.11);
+            double nVt = nn * 8.617333262e-5 * (g_environment.temperature + 273.15);
+            double cj = comp->props.diode.cjo, vj = comp->props.diode.vj;
+            warm_junction(g_environment.temperature + 273.15, 298.15, comp->props.diode.grading, &cj, &vj);
 
             double Vd = 0.6, bias = 0;
             if (prev_solution) {
@@ -8996,8 +9095,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             STAMP_CONDUCTANCE(n[0], n[1], Gd);
             if (n[0] > 0) vector_add(b, n[0]-1, -Ieq);
             if (n[1] > 0) vector_add(b, n[1]-1, Ieq);
-            double cap = stamp_depletion(comp, A, b, 0, n, dt, 1, bias, comp->props.diode.cjo,
-                                         comp->props.diode.vj, comp->props.diode.grading);
+            double cap = stamp_depletion(comp, A, b, 0, n, dt, 1, bias, cj, vj, comp->props.diode.grading);
             if (!g_stamp_read_only) comp->varactor_cap = cap;
             break;
         }
@@ -9477,30 +9575,22 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
 
             // Calculate supply voltage relative to GND
             double vcc = v_vcc - v_gnd;
-            if (vcc < 0.5) vcc = comp->props.timer_555.vcc;  // Fallback
+            bool fed = vcc >= 0.5;
 
-            comp->props.timer_555.output = switch_on(comp, prev_solution, n);
+            comp->props.timer_555.output = fed && switch_on(comp, prev_solution, n);
 
-            // Output voltage based on flip-flop state
-            double v_out = comp->props.timer_555.output ? (vcc - 0.3 + v_gnd) : (0.1 + v_gnd);
+            /* The output stage lies between the supply pins: 0.3 V below the upper one or 0.1 V above the lower, and
+               what the output gives or takes flows through that pin. When unpowered, OUT stays passively tied to GND. */
+            int from = comp->props.timer_555.output ? n[0] : n[1];
+            double above = !fed ? 0.0 : comp->props.timer_555.output ? -0.3 : 0.1;
+            STAMP_CONDUCTANCE(n[4], from, G_out);
+            if (n[4] > 0) vector_add(b, n[4]-1, G_out * above);
+            if (from > 0) vector_add(b, from-1, -G_out * above);
 
-            // VCC input - small conductance to ground for stability
-            if (n[0] > 0) matrix_add(A, n[0]-1, n[0]-1, G_in);
-
-            // GND input - small conductance
-            if (n[1] > 0) matrix_add(A, n[1]-1, n[1]-1, G_in);
-
-            // TRIGGER input - high impedance to GND
-            if (n[2] > 0) matrix_add(A, n[2]-1, n[2]-1, G_in);
-
-            // THRESHOLD input - high impedance to GND
-            if (n[3] > 0) matrix_add(A, n[3]-1, n[3]-1, G_in);
-
-            // Output - voltage source behavior (low impedance output)
-            if (n[4] > 0) {
-                matrix_add(A, n[4]-1, n[4]-1, G_out);
-                vector_add(b, n[4]-1, G_out * v_out);
-            }
+            // The supply and the two inputs, against the ground pin
+            STAMP_CONDUCTANCE(n[0], n[1], G_in);
+            STAMP_CONDUCTANCE(n[2], n[1], G_in);
+            STAMP_CONDUCTANCE(n[3], n[1], G_in);
             break;
         }
 
@@ -9559,9 +9649,10 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             double G_in = 1e-9;      // Input draws very little current at no load
 
             // Get voltages from solution vector
-            double v_in = 0, v_adj = 0;
+            double v_in = 0, v_out = 0, v_adj = 0;
             if (prev_solution) {
                 if (n[0] > 0) v_in = vector_get(prev_solution, n[0] - 1);
+                if (n[1] > 0) v_out = vector_get(prev_solution, n[1] - 1);
                 if (n[2] > 0) v_adj = vector_get(prev_solution, n[2] - 1);
             }
 
@@ -9582,8 +9673,9 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             // Input connection - small conductance for bias current
             if (n[0] > 0) matrix_add(A, n[0]-1, n[0]-1, G_in);
 
-            // ADJ pin - very high impedance (draws ~50uA typically)
+            // ADJ pin - very high impedance (draws ~50uA typically), plus passive bleed OUT->ADJ
             if (n[2] > 0) matrix_add(A, n[2]-1, n[2]-1, 1e-12);
+            STAMP_CONDUCTANCE(n[1], n[2], 1e-9);
 
             /* Output: a source of V_out behind r_out. The tracked term MUST be stamped into A and
                not folded into b. Putting the whole of V_out in b freezes the ADJ dependence at the
@@ -9594,7 +9686,8 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                The error grows with the set voltage: 0.7 ppm at 5 V, 1.4% at 15 V, 8% at 25 V, and
                the template's own help text invites raising R2. V_out is linear in v(track), so one
                matrix entry makes this the exact Newton step and it converges in ~3 iterations. */
-            stamp_series_regulator(A, b, n[0], n[1], track, offset, V_out, G_out);
+            stamp_series_regulator(A, b, n[0], n[1], track, offset, V_out, G_out,
+                                   v_in, v_out, 2.2, prev_solution != NULL);
             break;
         }
 
@@ -9606,14 +9699,16 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             // setpoint and dropout. Existing 7805s retain their default.
             double v_reg = comp->props.dc_voltage.voltage == 3.3 ? 3.3 : 5.0;
             double v_dropout = v_reg == 3.3 ? 0.2 : 2.0;
+            double i_lim = v_reg == 3.3 ? 1.5 : 2.2;
             double r_out = 0.1;       // Low output impedance
             double G_out = 1.0 / r_out;
             double G_in = 1e-9;       // Input draws very little current at no load
 
             // Get voltages from solution vector
-            double v_in = 0, v_gnd = 0;
+            double v_in = 0, v_out = 0, v_gnd = 0;
             if (prev_solution) {
                 if (n[0] > 0) v_in = vector_get(prev_solution, n[0] - 1);
+                if (n[1] > 0) v_out = vector_get(prev_solution, n[1] - 1);
                 if (n[2] > 0) v_gnd = vector_get(prev_solution, n[2] - 1);
             }
 
@@ -9628,60 +9723,83 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             double V_out;
             int track;                  /* node whose voltage the output follows, -1 for none */
             double offset;              /* V_out = v(track) + offset */
+            bool has_headroom = true;
             if (v_in_rel >= v_reg + v_dropout) {
                 // Normal regulation - output 5V above GND
                 V_out = v_gnd + v_reg;
                 track = n[2]; offset = v_reg;
-            } else if (v_in_rel > 0) {
+            } else if (v_in_rel > v_dropout) {
                 // Dropout - output follows input minus dropout
                 V_out = v_in - v_dropout;
                 track = n[0]; offset = -v_dropout;
-                if (V_out < v_gnd) { V_out = v_gnd; track = n[2]; offset = 0.0; }  // Can't go below GND
             } else {
-                // No input voltage
+                // Below dropout or reversed input: pass transistor is off
                 V_out = v_gnd;
                 track = n[2]; offset = 0.0;
+                has_headroom = false;
             }
 
             // Input connection - small conductance for bias current
             if (n[0] > 0) matrix_add(A, n[0]-1, n[0]-1, G_in);
 
-            // GND pin - connection point
+            // GND pin - connection point, plus passive bleed OUT->GND
             if (n[2] > 0) matrix_add(A, n[2]-1, n[2]-1, 1e-12);
+            STAMP_CONDUCTANCE(n[1], n[2], 1e-9);
 
-            stamp_series_regulator(A, b, n[0], n[1], track, offset, V_out, G_out);
+            if (!prev_solution || has_headroom) {
+                stamp_series_regulator(A, b, n[0], n[1], track, offset, V_out, G_out,
+                                       v_in, v_out, i_lim, prev_solution != NULL);
+            }
             break;
         }
 
         case COMP_TL431: {
             // TL431: programmable shunt regulator. Terminals: n[0]=K (cathode), n[1]=A (anode),
             // n[2]=REF. The cathode current is a steep, smooth function of (V_REF - V_A) around
-            // the 2.495 V internal reference, which behaves like a VCCS from K to A:
-            //   I_ka = I0 * exp((V_ref - V_A - VREF) / VS)
-            // with VS = 10 mV (~1/VS = 100 S transconductance near the knee). Ideal mode uses
-            // a sharper knee; non-ideal adds the datasheet ~1 uA/2 uA REF bias current.
+            // the 2.495 V internal reference, gated by cathode saturation tanh(V_KA / VSAT) so
+            // the shunt transistor stays strictly passive (I_KA = 0 when V_K <= V_A).
             const double VREF = 2.495;
             const double I0 = 1e-3;
+            const double VSAT = 0.05;
             double VS = comp->props.zener.ideal ? 0.005 : 0.010;
 
-            double Vr = VREF;  // Assume at the knee if no previous solution (good initial guess)
+            double Vr = VREF, Vka = VREF;  // Assume at the knee if no previous solution
             if (prev_solution) {
+                double vK = (n[0] > 0) ? vector_get(prev_solution, n[0]-1) : 0;
                 double vA = (n[1] > 0) ? vector_get(prev_solution, n[1]-1) : 0;
                 double vR = (n[2] > 0) ? vector_get(prev_solution, n[2]-1) : 0;
                 Vr = vR - vA;
+                Vka = vK - vA;
             }
-            double xexp = (Vr - VREF) / VS;
+            double xexp_raw = (Vr - VREF) / VS;
+            double xexp = xexp_raw;
             if (xexp > 20.0) xexp = 20.0;    // ~0.5 A cap: keeps exp() sane
             if (xexp < -40.0) xexp = -40.0;
-            double Ika = I0 * exp(xexp);
-            double Gr = Ika / VS;             // dI_ka / dV_ref
-            double Ieq = Ika - Gr * Vr;
+            double Iref = I0 * exp(xexp);
+            double Gr_ref = (xexp_raw > -40.0 && xexp_raw < 20.0) ? Iref / VS : 0.0;
 
-            // K->A current controlled by (V_REF - V_A): KCL rows K (+I) and A (-I)
+            double sat = 0.0, dsat = 0.0;
+            if (Vka > 0.0) {
+                double u = Vka / VSAT;
+                if (u > 20.0) {
+                    sat = 1.0;
+                } else {
+                    double t = tanh(u);
+                    sat = t;
+                    dsat = (1.0 - t * t) / VSAT;
+                }
+            }
+            double Ika = Iref * sat;
+            double Gr = Gr_ref * sat;         // dI_ka / dV_ref
+            double Gka = Iref * dsat;         // dI_ka / dV_ka
+            double Ieq = Ika - Gr * Vr - Gka * Vka;
+
+            // K->A current controlled by (V_REF - V_A) and (V_K - V_A): KCL rows K (+I) and A (-I)
             if (n[0] > 0 && n[2] > 0) matrix_add(A, n[0]-1, n[2]-1, Gr);
             if (n[0] > 0 && n[1] > 0) matrix_add(A, n[0]-1, n[1]-1, -Gr);
             if (n[1] > 0 && n[2] > 0) matrix_add(A, n[1]-1, n[2]-1, -Gr);
             if (n[1] > 0)             matrix_add(A, n[1]-1, n[1]-1, Gr);
+            STAMP_CONDUCTANCE(n[0], n[1], Gka);
             if (n[0] > 0) vector_add(b, n[0]-1, -Ieq);
             if (n[1] > 0) vector_add(b, n[1]-1, Ieq);
 

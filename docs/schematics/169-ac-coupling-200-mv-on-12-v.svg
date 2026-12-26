@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-715 -201 875 540" width="1750" height="1080">
-<rect x="-715" y="-201" width="875" height="540" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-715 -201 875 555" width="1750" height="1110">
+<rect x="-715" y="-201" width="875" height="555" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-640.000 -40.000 L-640.000 0.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-640.000 -120.000 L-460.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -112,12 +112,28 @@
 <text x="-240" y="110.23" fill="#ffffff" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">DC-coupled: 12 V, ripple too small to see</text>
 <text x="-240" y="140.23" fill="#ffffff" font-size="15.18" textLength="243.0" lengthAdjust="spacingAndGlyphs" font-weight="500">AC-coupled: only the ripple</text>
 <text x="-691" y="195.23" fill="#ffffff" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Small ripple on a large voltage</text>
-<text x="-691" y="218.23" fill="#ffd166" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">fc = 1 / (2 pi R C) = 1.6 Hz</text>
-<text x="-691" y="241.23" fill="#d0d7e2" font-size="15.18" textLength="531.0" lengthAdjust="spacingAndGlyphs" font-weight="500">At a scale that shows 12 V, a ripple of 0.2 V is invisible.</text>
-<text x="-691" y="256.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">AC coupling puts a capacitor in series with the scope</text>
-<text x="-691" y="271.23" fill="#d0d7e2" font-size="15.18" textLength="522.0" lengthAdjust="spacingAndGlyphs" font-weight="500">input. It blocks the 12 V, so you can zoom in on the rest.</text>
-<text x="-691" y="294.23" fill="#d0d7e2" font-size="15.18" textLength="342.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the same node on both channels.</text>
-<text x="-691" y="309.23" fill="#d0d7e2" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The AC-coupled one has lost the DC level.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-688.03" y="226.41" font-size="17.50" font-style="italic">f</text>
+<text x="-682.95" y="231.66" font-size="11.90" font-style="italic">c</text>
+<text x="-672.58" y="226.41" font-size="17.50">=</text>
+<text x="-639.26" y="218.22" font-size="14.00">1</text>
+<text x="-651.23" y="233.97" font-size="14.00">2</text>
+<text x="-643.53" y="233.97" font-size="14.00" font-style="italic">&#x03C0;</text>
+<text x="-635.41" y="233.97" font-size="14.00" font-style="italic">R</text>
+<text x="-627.15" y="233.97" font-size="14.00" font-style="italic">C</text>
+<rect x="-653.51" y="220.85" width="36.19" height="0.98"/>
+<text x="-611.37" y="226.41" font-size="17.50">=</text>
+<text x="-593.69" y="226.41" font-size="17.50">1</text>
+<text x="-584.07" y="226.41" font-size="17.50">.</text>
+<text x="-580.39" y="226.41" font-size="17.50">6</text>
+<text x="-567.79" y="226.41" font-size="17.50">H</text>
+<text x="-555.72" y="226.41" font-size="17.50">z</text>
+</g>
+<text x="-691" y="256.23" fill="#d0d7e2" font-size="15.18" textLength="531.0" lengthAdjust="spacingAndGlyphs" font-weight="500">At a scale that shows 12 V, a ripple of 0.2 V is invisible.</text>
+<text x="-691" y="271.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">AC coupling puts a capacitor in series with the scope</text>
+<text x="-691" y="286.23" fill="#d0d7e2" font-size="15.18" textLength="522.0" lengthAdjust="spacingAndGlyphs" font-weight="500">input. It blocks the 12 V, so you can zoom in on the rest.</text>
+<text x="-691" y="309.23" fill="#d0d7e2" font-size="15.18" textLength="342.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the same node on both channels.</text>
+<text x="-691" y="324.23" fill="#d0d7e2" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The AC-coupled one has lost the DC level.</text>
 <circle cx="-460.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-460.000 -120.000 L-485.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-485.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

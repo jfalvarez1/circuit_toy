@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -221 421 411" width="842" height="822">
-<rect x="-647" y="-221" width="421" height="411" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -221 421 426" width="842" height="852">
+<rect x="-647" y="-221" width="421" height="426" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -140.000 L-440.000 -140.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-360.000 -140.000 L-320.000 -140.000" stroke="#00d9ff" opacity="1"/>
@@ -107,13 +107,29 @@
 <path d="M-325.000 -28.000 L-315.000 -28.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-320.000" cy="-60.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-623" y="31.23" fill="#ffffff" font-size="15.18" textLength="171.0" lengthAdjust="spacingAndGlyphs" font-weight="500">RL high-pass filter</text>
-<text x="-623" y="54.23" fill="#ffd166" font-size="15.18" textLength="243.0" lengthAdjust="spacingAndGlyphs" font-weight="500">fc = R / (2 pi L) = 1.6 kHz</text>
-<text x="-623" y="77.23" fill="#d0d7e2" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">At low frequency the inductor acts like a</text>
-<text x="-623" y="92.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">wire and holds the output near zero. At</text>
-<text x="-623" y="107.23" fill="#d0d7e2" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">high frequency it acts like an open</text>
-<text x="-623" y="122.23" fill="#d0d7e2" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">circuit, so the output follows the input.</text>
-<text x="-623" y="145.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the source sweeps upward, and</text>
-<text x="-623" y="160.23" fill="#d0d7e2" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the output grows until f passes fc.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-620.03" y="62.27" font-size="17.50" font-style="italic">f</text>
+<text x="-614.95" y="67.52" font-size="11.90" font-style="italic">c</text>
+<text x="-604.58" y="62.27" font-size="17.50">=</text>
+<text x="-575.81" y="54.08" font-size="14.00" font-style="italic">R</text>
+<text x="-583.23" y="69.83" font-size="14.00">2</text>
+<text x="-575.53" y="69.83" font-size="14.00" font-style="italic">&#x03C0;</text>
+<text x="-567.41" y="69.83" font-size="14.00" font-style="italic">L</text>
+<rect x="-585.51" y="56.71" width="27.65" height="0.98"/>
+<text x="-551.91" y="62.27" font-size="17.50">=</text>
+<text x="-534.23" y="62.27" font-size="17.50">1</text>
+<text x="-524.61" y="62.27" font-size="17.50">.</text>
+<text x="-520.93" y="62.27" font-size="17.50">6</text>
+<text x="-508.33" y="62.27" font-size="17.50">k</text>
+<text x="-499.23" y="62.27" font-size="17.50">H</text>
+<text x="-487.16" y="62.27" font-size="17.50">z</text>
+</g>
+<text x="-623" y="92.23" fill="#d0d7e2" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">At low frequency the inductor acts like a</text>
+<text x="-623" y="107.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">wire and holds the output near zero. At</text>
+<text x="-623" y="122.23" fill="#d0d7e2" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">high frequency it acts like an open</text>
+<text x="-623" y="137.23" fill="#d0d7e2" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">circuit, so the output follows the input.</text>
+<text x="-623" y="160.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the source sweeps upward, and</text>
+<text x="-623" y="175.23" fill="#d0d7e2" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the output grows until f passes fc.</text>
 <circle cx="-500.000" cy="-140.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -140.000 L-525.000 -175.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-175.000" r="4.000" stroke="#ffffff" opacity="1"/>

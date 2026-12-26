@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-575 -368 502 523" width="1004" height="1046">
-<rect x="-575" y="-368" width="502" height="523" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-575 -368 502 545" width="1004" height="1090">
+<rect x="-575" y="-368" width="502" height="545" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -220.000 L-500.000 -340.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -340.000 L-460.000 -340.000" stroke="#00d9ff" opacity="1"/>
@@ -102,12 +102,30 @@
 <circle cx="-280.000" cy="-200.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-266" y="-234.77" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">1k</text>
 <text x="-551" y="11.23" fill="#ffffff" font-size="15.18" textLength="207.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Constant-current source</text>
-<text x="-551" y="34.23" fill="#ffd166" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">I = (Vb - Vbe) / Re = 3.1 mA</text>
-<text x="-551" y="57.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The divider fixes the base voltage, so the voltage</text>
-<text x="-551" y="72.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">across Re is fixed too. That sets the current, and</text>
-<text x="-551" y="87.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the collector passes it on whatever the load is.</text>
-<text x="-551" y="110.23" fill="#d0d7e2" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: change Rload. Its voltage</text>
-<text x="-551" y="125.23" fill="#d0d7e2" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">changes, its current does not.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-550.30" y="45.63" font-size="17.50" font-style="italic">I</text>
+<text x="-540.15" y="45.63" font-size="17.50">=</text>
+<text x="-518.80" y="34.08" font-size="14.00" font-style="italic">V</text>
+<text x="-511.66" y="37.44" font-size="9.52" font-style="italic">B</text>
+<text x="-502.59" y="34.08" font-size="14.00">&#x2212;</text>
+<text x="-489.29" y="34.08" font-size="14.00" font-style="italic">V</text>
+<text x="-482.15" y="37.44" font-size="9.52" font-style="italic">B</text>
+<text x="-476.44" y="37.44" font-size="9.52" font-style="italic">E</text>
+<text x="-501.75" y="53.05" font-size="14.00" font-style="italic">R</text>
+<text x="-493.49" y="56.41" font-size="9.52" font-style="italic">E</text>
+<rect x="-521.08" y="40.07" width="53.19" height="0.98"/>
+<text x="-461.94" y="45.63" font-size="17.50">=</text>
+<text x="-444.26" y="45.63" font-size="17.50">3</text>
+<text x="-434.64" y="45.63" font-size="17.50">.</text>
+<text x="-430.96" y="45.63" font-size="17.50">1</text>
+<text x="-418.36" y="45.63" font-size="17.50">m</text>
+<text x="-403.84" y="45.63" font-size="17.50">A</text>
+</g>
+<text x="-551" y="79.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The divider fixes the base voltage, so the voltage</text>
+<text x="-551" y="94.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">across Re is fixed too. That sets the current, and</text>
+<text x="-551" y="109.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the collector passes it on whatever the load is.</text>
+<text x="-551" y="132.23" fill="#d0d7e2" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: change Rload. Its voltage</text>
+<text x="-551" y="147.23" fill="#d0d7e2" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">changes, its current does not.</text>
 <circle cx="-500.000" cy="-220.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -220.000 L-525.000 -255.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-255.000" r="4.000" stroke="#ffffff" opacity="1"/>

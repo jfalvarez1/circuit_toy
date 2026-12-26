@@ -19,7 +19,7 @@ template_smoke = executable(
     ['template_smoke.c',
      '../src/matrix.c', '../src/component.c', '../src/circuit.c', '../src/circuits.c',
      '../src/simulation.c', '../src/logic.c', '../src/formula.c', '../src/transfer.c', '../src/spice_deck.c', '../src/spice_out.c', '../src/analysis.c', '../src/threadpool.c',
-     '../src/file_io.c', '../src/spice.c', '../src/blocks.c', '../src/bsim3.c', '../src/veriloga.c', '../src/va_part.c', '../src/bsim4.c', '../src/bsim4_va.c', '../src/label.c', '../src/netlist.c',
+     '../src/file_io.c', '../src/spice.c', '../src/blocks.c', '../src/bsim3.c', '../src/veriloga.c', '../src/va_part.c', '../src/bsim4.c', '../src/bsim4_va.c', '../src/label.c', '../src/mathtext.c', '../src/netlist.c',
      '../src/sketch.c'],
     include_directories: include_directories('..', '../include'),
     dependencies: smoke_deps,

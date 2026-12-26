@@ -74,14 +74,18 @@ extern int g_style_readback;
 static inline void style_map_rgb(uint8_t *r, uint8_t *g, uint8_t *b) {
     if (g_draw_style != STYLE_SCHEMATIC || !g_style_in_canvas) return;
     /* Rec. 709 luma: the eye's own weighting, so cyan reads as bright (it is) and deep blue as
-       dark (it is). Using a plain average would make the violet background and the cyan wires
-       nearly the same shade and the schematic would come out flat. */
+       dark (it is). Saturated signal colours (like probe CH3 magenta #FF00FF, luma 72) have zero
+       green yet a full-scale channel: on paper they are ink, never ruling grey. Pure greys have
+       peak == luma, so the monotone luma ramp is untouched. */
     int luma = (2126 * (int)*r + 7152 * (int)*g + 722 * (int)*b) / 10000;
+    int peak = *r > *g ? *r : *g;
+    if (*b > peak) peak = *b;
+    int level = (peak >= 180 && peak > luma) ? peak : luma;
     int v;
-    if (luma <= 34)       v = 255;                                  /* paper */
-    else if (luma <= 72)  v = 236 - (luma - 34) * 28 / 38;          /* ruling: 236..208 */
-    else if (luma >= 108) v = 0;                                    /* ink */
-    else                  v = 170 - (luma - 72) * 130 / 36;         /* the short ramp between */
+    if (level <= 34)       v = 255;                                  /* paper */
+    else if (level <= 72)  v = 236 - (level - 34) * 28 / 38;         /* ruling: 236..208 */
+    else if (level >= 108) v = 0;                                    /* ink */
+    else                   v = 170 - (level - 72) * 130 / 36;        /* the short ramp between */
     g_style_mapped_rgb[0] = g_style_mapped_rgb[1] = g_style_mapped_rgb[2] = (uint8_t)v;
     *r = *g = *b = (uint8_t)v;
 }
@@ -131,8 +135,9 @@ static inline int style_get_draw_color(SDL_Renderer *ren, uint8_t *r, uint8_t *g
 static inline int style_set_trace_color(SDL_Renderer *ren, int channel,
                                         uint8_t r, uint8_t g, uint8_t b) {
     if (g_draw_style == STYLE_SCHEMATIC && g_style_in_canvas) {
-        /* Evenly spaced 32 apart, ordered so the first four are the four furthest apart. */
-        static const uint8_t ink[8] = { 0, 128, 64, 192, 32, 160, 96, 224 };
+        /* Spaced 30 apart, ordered so the first two stay 120 apart and the first four stay
+           well darker than the 210 graticule ruling (0..150). */
+        static const uint8_t ink[8] = { 0, 120, 60, 150, 30, 180, 90, 210 };
         uint8_t v = ink[channel & 7];
         /* Recorded as the map's output, so a band tag that reads this colour back and sets it
            again keeps the channel's ink instead of being flattened to black. */

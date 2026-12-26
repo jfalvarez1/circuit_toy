@@ -341,7 +341,7 @@ The solver uses modified nodal analysis. Each part adds its terms to one matrix,
 |---|---|
 | **Diode** | Shockley: $I = I_s \left( e^{V / nV_t} - 1 \right)$, with [reverse breakdown](#reverse-breakdown) |
 | **LED** | Diode fitted to its forward voltage at 20 mA and 25 °C, which falls as the room warms. See [LEDs, Schottky and Zener diodes](#leds-schottky-and-zener-diodes) |
-| **Zener** | Reverse breakdown with a knee resistance $R_z$ |
+| **Zener** | Reverse breakdown that grows exponentially. The voltage is $V_z$ at the test current and moves by $R_z$ for each ampere there: 5 mA as placed, 49 mA for the 1N4733A. $R_z$ counts up to $V_z / 10$ at the test current |
 | **BJT** | Gummel-Poon transport with Early effect, high-current roll-off, leakage, junction charge and series base and collector resistance |
 | **MOSFET** | Square law with cutoff, triode and saturation regions |
 | **MOSFET (BSIM3)** | BSIM3 version 3 with its charge model. See [BSIM3 transistors](#bsim3-transistors) |
@@ -509,7 +509,7 @@ Four pins each: `C+`/`C-` for a voltage input, `I+`/`I-` for a current input and
 
 ### Digital
 
-- 555 Timer IC (astable/monostable modes)
+- 555 Timer IC (astable/monostable modes). Without a supply its output stays off
 - 7 and 14-segment displays - every segment lights from its own current, decimal point included
 - Hex and BCD displays with the decoder built in
 - BCD or hex to 7-segment decoder (74LS247, 74LS248), [as described above](#segment-displays)
@@ -539,6 +539,8 @@ Four pins each: `C+`/`C-` for a voltage input, `I+`/`I-` for a current input and
 - 7805 (5V fixed regulator with IN/OUT/GND terminal labels)
 - LM317 (adjustable regulator with IN/OUT/ADJ terminal labels)
 - TL431 (programmable shunt reference with K/A/REF terminal labels)
+
+The 7805 and the LM317 pass current from IN to OUT only. Above 2.2 A, or 1.5 A for a 7805 set to 3.3 V, they hold the current and the output voltage falls. The TL431 only sinks current, from K to A.
 
 ### Subcircuits
 

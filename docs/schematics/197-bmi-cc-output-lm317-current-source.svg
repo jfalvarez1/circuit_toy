@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-575 -221 595 636" width="1190" height="1272">
-<rect x="-575" y="-221" width="595" height="636" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-575 -221 595 651" width="1190" height="1302">
+<rect x="-575" y="-221" width="595" height="651" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -60.000 L-500.000 -40.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -140.000 L-440.000 -140.000" stroke="#00d9ff" opacity="1"/>
@@ -148,13 +148,29 @@
 <path d="M-45.000 312.000 L-35.000 312.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-40.000" cy="280.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-551" y="256.23" fill="#ffffff" font-size="15.18" textLength="225.0" lengthAdjust="spacingAndGlyphs" font-weight="500">LM317 as a current source</text>
-<text x="-551" y="279.23" fill="#ffd166" font-size="15.18" textLength="207.0" lengthAdjust="spacingAndGlyphs" font-weight="500">I = 1.25 V / R = 617 uA</text>
-<text x="-551" y="302.23" fill="#d0d7e2" font-size="15.18" textLength="342.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The LM317 keeps 1.25 V between its OUT</text>
-<text x="-551" y="317.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">and ADJ pins. With only one resistor</text>
-<text x="-551" y="332.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">there, the current through it is fixed,</text>
-<text x="-551" y="347.23" fill="#d0d7e2" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">and the same current goes on to the load.</text>
-<text x="-551" y="370.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: change the load from 1k to 5k. The</text>
-<text x="-551" y="385.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">voltage grows five times, the current stays.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-550.30" y="287.83" font-size="17.50" font-style="italic">I</text>
+<text x="-540.15" y="287.83" font-size="17.50">=</text>
+<text x="-518.80" y="279.50" font-size="14.00">1</text>
+<text x="-511.10" y="279.50" font-size="14.00">.</text>
+<text x="-508.16" y="279.50" font-size="14.00">2</text>
+<text x="-500.46" y="279.50" font-size="14.00">5</text>
+<text x="-490.38" y="279.50" font-size="14.00">V</text>
+<text x="-504.52" y="295.25" font-size="14.00" font-style="italic">R</text>
+<rect x="-521.08" y="282.27" width="41.37" height="0.98"/>
+<text x="-473.76" y="287.83" font-size="17.50">=</text>
+<text x="-456.08" y="287.83" font-size="17.50">6</text>
+<text x="-446.45" y="287.83" font-size="17.50">1</text>
+<text x="-436.83" y="287.83" font-size="17.50">7</text>
+<text x="-424.23" y="287.83" font-size="17.50" font-style="italic">&#x03BC;</text>
+<text x="-414.78" y="287.83" font-size="17.50">A</text>
+</g>
+<text x="-551" y="317.23" fill="#d0d7e2" font-size="15.18" textLength="342.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The LM317 keeps 1.25 V between its OUT</text>
+<text x="-551" y="332.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">and ADJ pins. With only one resistor</text>
+<text x="-551" y="347.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">there, the current through it is fixed,</text>
+<text x="-551" y="362.23" fill="#d0d7e2" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">and the same current goes on to the load.</text>
+<text x="-551" y="385.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: change the load from 1k to 5k. The</text>
+<text x="-551" y="400.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">voltage grows five times, the current stays.</text>
 <circle cx="-500.000" cy="-140.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -140.000 L-525.000 -175.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-175.000" r="4.000" stroke="#ffffff" opacity="1"/>

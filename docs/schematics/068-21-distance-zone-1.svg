@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-694 -261 998 929" width="1996" height="1858">
-<rect x="-694" y="-261" width="998" height="929" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-694 -261 998 951" width="1996" height="1902">
+<rect x="-694" y="-261" width="998" height="951" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-160.000 -120.000 L-140.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -637,15 +637,45 @@
 <path d="M215.000 -68.000 L225.000 -68.000" stroke="#ffffff" opacity="1"/>
 <circle cx="220.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="240" y="-189.77" fill="#ffffff" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">TRIP</text>
-<text x="-170" y="-149.77" fill="#ffffff" font-size="15.18" textLength="99.0" lengthAdjust="spacingAndGlyphs" font-weight="500">|I| x Z_set</text>
+<g fill="#ffffff" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-169.30" y="-146.70" font-size="17.50">|</text>
+<text x="-163.70" y="-146.70" font-size="17.50" font-style="italic">I</text>
+<text x="-158.10" y="-146.70" font-size="17.50">|</text>
+<text x="-149.98" y="-146.70" font-size="17.50">&#x00B7;</text>
+<text x="-141.58" y="-146.70" font-size="17.50" font-style="italic">Z</text>
+<text x="-132.65" y="-142.50" font-size="11.90">s</text>
+<text x="-127.54" y="-142.50" font-size="11.90">e</text>
+<text x="-121.71" y="-142.50" font-size="11.90">t</text>
+</g>
 <text x="-410" y="300.23" fill="#ffffff" font-size="15.18" textLength="72.0" lengthAdjust="spacingAndGlyphs" font-weight="500">|V| (VT)</text>
 <text x="-670" y="524.23" fill="#ffffff" font-size="15.18" textLength="243.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Distance relay, zone 1 (21)</text>
-<text x="-670" y="547.23" fill="#ffd166" font-size="15.18" textLength="234.0" lengthAdjust="spacingAndGlyphs" font-weight="500">TRIP when |V| / |I| &lt; Zset</text>
-<text x="-670" y="570.23" fill="#d0d7e2" font-size="15.18" textLength="567.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Voltage divided by current gives the impedance up to the fault,</text>
-<text x="-670" y="585.23" fill="#d0d7e2" font-size="15.18" textLength="531.0" lengthAdjust="spacingAndGlyphs" font-weight="500">and so the distance. Zone 1 is set to 80% of the line, so a</text>
-<text x="-670" y="600.23" fill="#d0d7e2" font-size="15.18" textLength="567.0" lengthAdjust="spacingAndGlyphs" font-weight="500">small error cannot make it trip for a fault beyond the far end.</text>
-<text x="-670" y="623.23" fill="#d0d7e2" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the fault at 40% of the line</text>
-<text x="-670" y="638.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">trips. The one at 100% does not.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-669.30" y="558.63" font-size="17.50">T</text>
+<text x="-658.97" y="558.63" font-size="17.50">R</text>
+<text x="-648.12" y="558.63" font-size="17.50">I</text>
+<text x="-642.53" y="558.63" font-size="17.50">P</text>
+<text x="-628.35" y="558.63" font-size="17.50">w</text>
+<text x="-614.88" y="558.63" font-size="17.50">h</text>
+<text x="-605.25" y="558.63" font-size="17.50">e</text>
+<text x="-596.67" y="558.63" font-size="17.50">n</text>
+<text x="-579.00" y="547.50" font-size="14.00">|</text>
+<text x="-574.52" y="547.50" font-size="14.00" font-style="italic">V</text>
+<text x="-566.40" y="547.50" font-size="14.00">|</text>
+<text x="-577.18" y="566.47" font-size="14.00">|</text>
+<text x="-572.70" y="566.47" font-size="14.00" font-style="italic">I</text>
+<text x="-568.22" y="566.47" font-size="14.00">|</text>
+<rect x="-581.28" y="553.07" width="21.63" height="0.98"/>
+<text x="-553.70" y="558.63" font-size="17.50">&lt;</text>
+<text x="-536.02" y="558.63" font-size="17.50" font-style="italic">Z</text>
+<text x="-527.09" y="562.83" font-size="11.90">s</text>
+<text x="-521.98" y="562.83" font-size="11.90">e</text>
+<text x="-516.15" y="562.83" font-size="11.90">t</text>
+</g>
+<text x="-670" y="592.23" fill="#d0d7e2" font-size="15.18" textLength="567.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Voltage divided by current gives the impedance up to the fault,</text>
+<text x="-670" y="607.23" fill="#d0d7e2" font-size="15.18" textLength="531.0" lengthAdjust="spacingAndGlyphs" font-weight="500">and so the distance. Zone 1 is set to 80% of the line, so a</text>
+<text x="-670" y="622.23" fill="#d0d7e2" font-size="15.18" textLength="567.0" lengthAdjust="spacingAndGlyphs" font-weight="500">small error cannot make it trip for a fault beyond the far end.</text>
+<text x="-670" y="645.23" fill="#d0d7e2" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the fault at 40% of the line</text>
+<text x="-670" y="660.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">trips. The one at 100% does not.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

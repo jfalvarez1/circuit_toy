@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-738 -288 696 543" width="1392" height="1086">
-<rect x="-738" y="-288" width="696" height="543" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-738 -288 696 565" width="1392" height="1130">
+<rect x="-738" y="-288" width="696" height="565" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-600.000 -180.000 L-600.000 -160.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-600.000 -20.000 L-600.000 0.000" stroke="#00d9ff" opacity="1"/>
@@ -165,12 +165,28 @@
 <path d="M-125.000 52.000 L-115.000 52.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-120.000" cy="20.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-714" y="111.23" fill="#ffffff" font-size="15.18" textLength="216.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Common-emitter amplifier</text>
-<text x="-714" y="134.23" fill="#ffd166" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">gain = -Rc / (Re + re) = about -2</text>
-<text x="-714" y="157.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">R1 and R2 hold the transistor partly on. A small change</text>
-<text x="-714" y="172.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">at the base changes the collector current, and Rc turns</text>
-<text x="-714" y="187.23" fill="#d0d7e2" font-size="15.18" textLength="468.0" lengthAdjust="spacingAndGlyphs" font-weight="500">that into a larger, inverted voltage. The capacitors</text>
-<text x="-714" y="202.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">pass the signal and leave the DC bias alone.</text>
-<text x="-714" y="225.23" fill="#d0d7e2" font-size="15.18" textLength="531.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: move the IN probe to the base to see the bias voltage.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-712.42" y="145.73" font-size="17.50" font-style="italic">A</text>
+<text x="-702.10" y="149.93" font-size="11.90" font-style="italic">v</text>
+<text x="-691.26" y="145.73" font-size="17.50">=</text>
+<text x="-673.58" y="145.73" font-size="17.50">&#x2212;</text>
+<text x="-643.30" y="134.08" font-size="14.00" font-style="italic">R</text>
+<text x="-635.04" y="137.44" font-size="9.52" font-style="italic">C</text>
+<text x="-656.78" y="153.15" font-size="14.00" font-style="italic">R</text>
+<text x="-648.52" y="156.51" font-size="9.52" font-style="italic">E</text>
+<text x="-639.45" y="153.15" font-size="14.00">+</text>
+<text x="-626.15" y="153.15" font-size="14.00" font-style="italic">r</text>
+<text x="-620.41" y="156.51" font-size="9.52" font-style="italic">e</text>
+<rect x="-659.06" y="140.16" width="45.86" height="0.98"/>
+<text x="-607.25" y="145.73" font-size="17.50">&#x2248;</text>
+<text x="-589.75" y="145.73" font-size="17.50">&#x2212;</text>
+<text x="-576.62" y="145.73" font-size="17.50">2</text>
+</g>
+<text x="-714" y="179.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">R1 and R2 hold the transistor partly on. A small change</text>
+<text x="-714" y="194.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">at the base changes the collector current, and Rc turns</text>
+<text x="-714" y="209.23" fill="#d0d7e2" font-size="15.18" textLength="468.0" lengthAdjust="spacingAndGlyphs" font-weight="500">that into a larger, inverted voltage. The capacitors</text>
+<text x="-714" y="224.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">pass the signal and leave the DC bias alone.</text>
+<text x="-714" y="247.23" fill="#d0d7e2" font-size="15.18" textLength="531.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: move the IN probe to the base to see the bias voltage.</text>
 <circle cx="-600.000" cy="-100.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-600.000 -100.000 L-625.000 -135.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-625.000" cy="-135.000" r="4.000" stroke="#ffffff" opacity="1"/>

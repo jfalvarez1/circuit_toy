@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -201 1043 957" width="2086" height="1914">
-<rect x="-647" y="-201" width="1043" height="957" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -201 930 957" width="1860" height="1914">
+<rect x="-647" y="-201" width="930" height="957" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-400.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -169,17 +169,59 @@
 <path d="M-265.000 732.000 L-255.000 732.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-260.000" cy="700.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-180" y="490.23" fill="#ffffff" font-size="15.18" textLength="126.0" lengthAdjust="spacingAndGlyphs" font-weight="500">5 V DC: 219 mV</text>
-<text x="62" y="-163.77" fill="#ffffff" font-size="15.18" textLength="243.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Ceramic capacitors under DC</text>
-<text x="62" y="-140.77" fill="#ffd166" font-size="15.18" textLength="234.0" lengthAdjust="spacingAndGlyphs" font-weight="500">ripple = I x t / C, with C</text>
-<text x="62" y="-125.77" fill="#ffd166" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">falling as the DC voltage rises</text>
-<text x="62" y="-102.77" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">An X5R ceramic loses capacitance</text>
-<text x="62" y="-87.77" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">when a DC voltage is across it.</text>
-<text x="62" y="-72.77" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">This 10 uF part keeps only half of</text>
-<text x="62" y="-57.77" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">it at 2 V and less than a third at</text>
-<text x="62" y="-42.77" fill="#d0d7e2" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">5 V. C0G parts do not do this.</text>
-<text x="62" y="-19.77" fill="#d0d7e2" font-size="15.18" textLength="207.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the same current</text>
-<text x="62" y="-4.77" fill="#d0d7e2" font-size="15.18" textLength="216.0" lengthAdjust="spacingAndGlyphs" font-weight="500">gives more ripple on the</text>
-<text x="62" y="10.23" fill="#d0d7e2" font-size="15.18" textLength="216.0" lengthAdjust="spacingAndGlyphs" font-weight="500">capacitors with more DC.</text>
+<text x="-123" y="-63.77" fill="#ffffff" font-size="15.18" textLength="243.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Ceramic capacitors under DC</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-122.30" y="-32.59" font-size="17.50" font-style="italic">V</text>
+<text x="-113.38" y="-28.39" font-size="11.90">r</text>
+<text x="-108.50" y="-28.39" font-size="11.90">i</text>
+<text x="-105.16" y="-28.39" font-size="11.90">p</text>
+<text x="-98.50" y="-28.39" font-size="11.90">p</text>
+<text x="-91.84" y="-28.39" font-size="11.90">l</text>
+<text x="-88.62" y="-28.39" font-size="11.90">e</text>
+<text x="-77.54" y="-32.59" font-size="17.50">=</text>
+<text x="-56.19" y="-40.92" font-size="14.00" font-style="italic">I</text>
+<text x="-51.71" y="-40.92" font-size="14.00" font-style="italic">t</text>
+<text x="-55.28" y="-25.03" font-size="14.00" font-style="italic">C</text>
+<rect x="-58.47" y="-38.15" width="13.93" height="0.98"/>
+<text x="-43.14" y="-32.59" font-size="17.50">,</text>
+<text x="-35.26" y="-32.59" font-size="17.50">w</text>
+<text x="-21.79" y="-32.59" font-size="17.50">i</text>
+<text x="-16.89" y="-32.59" font-size="17.50">t</text>
+<text x="-10.94" y="-32.59" font-size="17.50">h</text>
+<text x="2.89" y="-32.59" font-size="17.50" font-style="italic">C</text>
+<text x="16.54" y="-32.59" font-size="17.50">f</text>
+<text x="21.79" y="-32.59" font-size="17.50">a</text>
+<text x="30.36" y="-32.59" font-size="17.50">l</text>
+<text x="35.09" y="-32.59" font-size="17.50">l</text>
+<text x="39.81" y="-32.59" font-size="17.50">i</text>
+<text x="44.71" y="-32.59" font-size="17.50">n</text>
+<text x="54.51" y="-32.59" font-size="17.50">g</text>
+<text x="67.29" y="-32.59" font-size="17.50">a</text>
+<text x="75.86" y="-32.59" font-size="17.50">s</text>
+<text x="87.59" y="-32.59" font-size="17.50">t</text>
+<text x="93.54" y="-32.59" font-size="17.50">h</text>
+<text x="103.16" y="-32.59" font-size="17.50">e</text>
+<text x="115.94" y="-32.59" font-size="17.50">D</text>
+<text x="127.49" y="-32.59" font-size="17.50">C</text>
+<text x="141.49" y="-32.59" font-size="17.50">v</text>
+<text x="150.24" y="-32.59" font-size="17.50">o</text>
+<text x="159.51" y="-32.59" font-size="17.50">l</text>
+<text x="164.24" y="-32.59" font-size="17.50">t</text>
+<text x="170.19" y="-32.59" font-size="17.50">a</text>
+<text x="178.76" y="-32.59" font-size="17.50">g</text>
+<text x="187.34" y="-32.59" font-size="17.50">e</text>
+<text x="200.11" y="-32.59" font-size="17.50">r</text>
+<text x="207.29" y="-32.59" font-size="17.50">i</text>
+<text x="212.19" y="-32.59" font-size="17.50">s</text>
+<text x="219.71" y="-32.59" font-size="17.50">e</text>
+<text x="228.29" y="-32.59" font-size="17.50">s</text>
+</g>
+<text x="-123" y="-1.77" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">An X5R ceramic loses capacitance when a DC</text>
+<text x="-123" y="12.23" fill="#d0d7e2" font-size="15.18" textLength="333.0" lengthAdjust="spacingAndGlyphs" font-weight="500">voltage is across it. This 10 uF part</text>
+<text x="-123" y="27.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">keeps only half of it at 2 V and less than</text>
+<text x="-123" y="42.23" fill="#d0d7e2" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">a third at 5 V. C0G parts do not do this.</text>
+<text x="-123" y="65.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the same current gives more</text>
+<text x="-123" y="80.23" fill="#d0d7e2" font-size="15.18" textLength="342.0" lengthAdjust="spacingAndGlyphs" font-weight="500">ripple on the capacitors with more DC.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

@@ -34,7 +34,7 @@ if [ "$JOBS" -le 0 ]; then
     JOBS=$((JOBS > 2 ? JOBS - 1 : 2))
 fi
 
-SMOKE_MODES="--probe-test --probe-audit --label-test --span-test --osc-test --dvdt-test --state-test --meas-test --fft-test --dcm-test --iv-test --conv-test --mc-test --bode-test --sign-test --load-test --scope-test --restamp-test
+SMOKE_MODES="--probe-test --probe-audit --label-test --span-test --osc-test --dvdt-test --state-test --meas-test --fft-test --dcm-test --iv-test --conv-test --mc-test --bode-test --sign-test --load-test --scope-test --restamp-test --slope-test
 --flow-test --pair-test --ic-test --sketch-test --mcu-test --direction-test --thermal-test --battery-test --gallery-test --switch-test --part-test --stock-test --sheet-test --op-test --sub-test --spice-test --va-test --va-part-test --bsim4-test --part-step-test --xtal-test --view-test
 --conn-test --file-test --parts-file-test --undo-test --session-test --ee-test --dpdt-test --residual-test --pin-test --text-test --wire-test --bias-test --netlist-test --line-test --std-test --burn-test --geom-test --param-test --sweep-check
 --tesla-test --noise-test"
@@ -58,7 +58,7 @@ for src in tools/template_smoke.c src/main.c; do
     # --sweep-check and --value-sweep were never guarded at all: the check that exists to stop a
     # suite going unrun had three of them outside it. A suite is anything whose flag ends in
     # -test, -audit, -check or -sweep.
-    for flag in $(grep -oE 'strcmp\(argv\[i\], "--[a-z-]+-(test|audit|check|sweep)"' "$src" | grep -oE '\-\-[a-z-]+-(test|audit|check|sweep)' | sort -u); do
+    for flag in $(grep -oE 'strcmp\(argv\[i\], "--[a-z-]+-(test|audit|check|sweep)"' "$src" | grep -oE -e '--[a-z-]+-(test|audit|check|sweep)' | sort -u); do
         bare="${flag#--}"
         # ...except the two that are options rather than suites: the updater is asked whether to
         # look for a new release, which is a switch and not a check of anything.

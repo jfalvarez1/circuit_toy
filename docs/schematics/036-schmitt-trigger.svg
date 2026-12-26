@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-619 -328 588 508" width="1176" height="1016">
-<rect x="-619" y="-328" width="588" height="508" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-619 -328 588 528" width="1176" height="1056">
+<rect x="-619" y="-328" width="588" height="528" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -280.000 L-500.000 -300.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -300.000 L-440.000 -300.000" stroke="#00d9ff" opacity="1"/>
@@ -150,11 +150,33 @@
 <path d="M-105.000 -8.000 L-95.000 -8.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-100.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-593" y="51.23" fill="#ffffff" font-size="15.18" textLength="135.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Schmitt trigger</text>
-<text x="-593" y="74.23" fill="#ffd166" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">thresholds = 6 V +/- 1.4 V, set by R / Rf</text>
-<text x="-593" y="97.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Feedback to the + input moves the threshold each time</text>
-<text x="-593" y="112.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the output switches. The input has to cross the far one</text>
-<text x="-593" y="127.23" fill="#d0d7e2" font-size="15.18" textLength="504.0" lengthAdjust="spacingAndGlyphs" font-weight="500">to switch back, so noise cannot make the output chatter.</text>
-<text x="-593" y="150.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: raise Rf. The two thresholds move closer together.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-592.30" y="82.27" font-size="17.50" font-style="italic">V</text>
+<text x="-583.38" y="86.47" font-size="11.90">t</text>
+<text x="-579.33" y="86.47" font-size="11.90">h</text>
+<text x="-567.53" y="82.27" font-size="17.50">=</text>
+<text x="-549.86" y="82.27" font-size="17.50">6</text>
+<text x="-537.26" y="82.27" font-size="17.50">V</text>
+<text x="-523.26" y="82.27" font-size="17.50">&#x00B1;</text>
+<text x="-506.63" y="82.27" font-size="17.50">1</text>
+<text x="-497.01" y="82.27" font-size="17.50">.</text>
+<text x="-493.33" y="82.27" font-size="17.50">4</text>
+<text x="-480.73" y="82.27" font-size="17.50">V</text>
+<text x="-470.23" y="82.27" font-size="17.50">,</text>
+<text x="-462.36" y="82.27" font-size="17.50">s</text>
+<text x="-454.83" y="82.27" font-size="17.50">e</text>
+<text x="-446.26" y="82.27" font-size="17.50">t</text>
+<text x="-436.11" y="82.27" font-size="17.50">b</text>
+<text x="-426.48" y="82.27" font-size="17.50">y</text>
+<text x="-407.39" y="74.08" font-size="14.00" font-style="italic">R</text>
+<text x="-409.86" y="89.69" font-size="14.00" font-style="italic">R</text>
+<text x="-401.60" y="93.05" font-size="9.52" font-style="italic">f</text>
+<rect x="-412.13" y="76.71" width="17.75" height="0.98"/>
+</g>
+<text x="-593" y="117.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Feedback to the + input moves the threshold each time</text>
+<text x="-593" y="132.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the output switches. The input has to cross the far one</text>
+<text x="-593" y="147.23" fill="#d0d7e2" font-size="15.18" textLength="504.0" lengthAdjust="spacingAndGlyphs" font-weight="500">to switch back, so noise cannot make the output chatter.</text>
+<text x="-593" y="170.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: raise Rf. The two thresholds move closer together.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

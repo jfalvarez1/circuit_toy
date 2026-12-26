@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-701 -197 761 717" width="1522" height="1434">
-<rect x="-701" y="-197" width="761" height="717" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-701 -197 761 724" width="1522" height="1448">
+<rect x="-701" y="-197" width="761" height="724" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -120.000 L-380.000 -120.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-380.000 -120.000 L-380.000 -100.000" stroke="#00d9ff" opacity="1"/>
@@ -138,11 +138,38 @@
 <circle cx="-20.000" cy="300.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-150" y="120.23" fill="#ffffff" font-size="15.18" textLength="108.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Li-ion 3.7 V</text>
 <text x="-677" y="391.23" fill="#ffffff" font-size="15.18" textLength="198.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Battery types compared</text>
-<text x="-677" y="414.23" fill="#ffd166" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">V = Vcell(charge) - I x Rinternal</text>
-<text x="-677" y="437.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Each chemistry has its own voltage and its own way</text>
-<text x="-677" y="452.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">of running down. LiFePO4 stays level almost to the</text>
-<text x="-677" y="467.23" fill="#d0d7e2" font-size="15.18" textLength="441.0" lengthAdjust="spacingAndGlyphs" font-weight="500">end, while an alkaline cell falls from the start.</text>
-<text x="-677" y="490.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: select a cell and change its Chemistry.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-676.30" y="417.30" font-size="17.50" font-style="italic">V</text>
+<text x="-661.60" y="417.30" font-size="17.50">=</text>
+<text x="-643.92" y="417.30" font-size="17.50" font-style="italic">V</text>
+<text x="-635.00" y="421.50" font-size="11.90">c</text>
+<text x="-629.76" y="421.50" font-size="11.90">e</text>
+<text x="-623.93" y="421.50" font-size="11.90">l</text>
+<text x="-620.72" y="421.50" font-size="11.90">l</text>
+<text x="-616.81" y="417.30" font-size="17.50">(</text>
+<text x="-609.46" y="417.30" font-size="17.50">c</text>
+<text x="-601.76" y="417.30" font-size="17.50">h</text>
+<text x="-592.13" y="417.30" font-size="17.50">a</text>
+<text x="-583.56" y="417.30" font-size="17.50">r</text>
+<text x="-576.38" y="417.30" font-size="17.50">g</text>
+<text x="-567.81" y="417.30" font-size="17.50">e</text>
+<text x="-559.23" y="417.30" font-size="17.50">)</text>
+<text x="-548.38" y="417.30" font-size="17.50">&#x2212;</text>
+<text x="-531.76" y="417.30" font-size="17.50" font-style="italic">I</text>
+<text x="-523.18" y="417.30" font-size="17.50" font-style="italic">R</text>
+<text x="-512.86" y="421.50" font-size="11.90">i</text>
+<text x="-509.52" y="421.50" font-size="11.90">n</text>
+<text x="-502.86" y="421.50" font-size="11.90">t</text>
+<text x="-498.82" y="421.50" font-size="11.90">e</text>
+<text x="-492.98" y="421.50" font-size="11.90">r</text>
+<text x="-488.10" y="421.50" font-size="11.90">n</text>
+<text x="-481.44" y="421.50" font-size="11.90">a</text>
+<text x="-475.61" y="421.50" font-size="11.90">l</text>
+</g>
+<text x="-677" y="444.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Each chemistry has its own voltage and its own way</text>
+<text x="-677" y="459.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">of running down. LiFePO4 stays level almost to the</text>
+<text x="-677" y="474.23" fill="#d0d7e2" font-size="15.18" textLength="441.0" lengthAdjust="spacingAndGlyphs" font-weight="500">end, while an alkaline cell falls from the start.</text>
+<text x="-677" y="497.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: select a cell and change its Chemistry.</text>
 <circle cx="-380.000" cy="-100.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-380.000 -100.000 L-405.000 -135.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-405.000" cy="-135.000" r="4.000" stroke="#ffffff" opacity="1"/>

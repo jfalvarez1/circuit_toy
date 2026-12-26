@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-496 -288 520 643" width="1040" height="1286">
-<rect x="-496" y="-288" width="520" height="643" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-496 -288 646 650" width="1292" height="1300">
+<rect x="-496" y="-288" width="646" height="650" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-400.000 -260.000 L-440.000 -260.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-400.000 -260.000 L-280.000 -260.000" stroke="#00d9ff" opacity="1"/>
@@ -240,12 +240,33 @@
 <path d="M-445.000 72.000 L-435.000 72.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-440.000" cy="40.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-472" y="211.23" fill="#ffffff" font-size="15.18" textLength="144.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Clapp oscillator</text>
-<text x="-472" y="234.23" fill="#ffd166" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">f = 1 / (2 pi sqrt(L Ct)) = 1.74 MHz</text>
-<text x="-472" y="257.23" fill="#d0d7e2" font-size="15.18" textLength="468.0" lengthAdjust="spacingAndGlyphs" font-weight="500">It is a Colpitts with a small capacitor C3 in series</text>
-<text x="-472" y="272.23" fill="#d0d7e2" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">with L. Ct is the three capacitors in series, so C3</text>
-<text x="-472" y="287.23" fill="#d0d7e2" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">sets it almost alone and the transistor's own</text>
-<text x="-472" y="302.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">capacitances barely matter. That keeps f stable.</text>
-<text x="-472" y="325.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: change C3 to 47 pF for 2.4 MHz.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-469.02" y="242.41" font-size="17.50" font-style="italic">f</text>
+<text x="-459.40" y="242.41" font-size="17.50">=</text>
+<text x="-418.46" y="234.22" font-size="14.00">1</text>
+<text x="-438.05" y="252.99" font-size="14.00">2</text>
+<text x="-430.35" y="252.99" font-size="14.00" font-style="italic">&#x03C0;</text>
+<text x="-412.01" y="252.99" font-size="14.00" font-style="italic">L</text>
+<text x="-404.73" y="252.99" font-size="14.00" font-style="italic">C</text>
+<text x="-397.17" y="256.35" font-size="9.52" font-style="italic">t</text>
+<path d="M-420.97 251.27 L-419.40 250.15" fill="none" stroke="#ffd166" stroke-width="0.74" stroke-linecap="round"/>
+<path d="M-419.40 250.15 L-417.36 256.45" fill="none" stroke="#ffd166" stroke-width="1.14" stroke-linecap="round"/>
+<path d="M-417.36 256.45 L-413.13 240.84" fill="none" stroke="#ffd166" stroke-width="0.78" stroke-linecap="round"/>
+<rect x="-413.33" y="240.45" width="21.59" height="0.78"/>
+<rect x="-440.33" y="236.85" width="51.43" height="0.98"/>
+<text x="-382.95" y="242.41" font-size="17.50">=</text>
+<text x="-365.27" y="242.41" font-size="17.50">1</text>
+<text x="-355.65" y="242.41" font-size="17.50">.</text>
+<text x="-351.97" y="242.41" font-size="17.50">7</text>
+<text x="-342.35" y="242.41" font-size="17.50">4</text>
+<text x="-329.75" y="242.41" font-size="17.50">M</text>
+<text x="-315.40" y="242.41" font-size="17.50">H</text>
+<text x="-303.32" y="242.41" font-size="17.50">z</text>
+</g>
+<text x="-472" y="279.23" fill="#d0d7e2" font-size="15.18" textLength="594.0" lengthAdjust="spacingAndGlyphs" font-weight="500">It is a Colpitts with a small capacitor C3 in series with L. Ct is</text>
+<text x="-472" y="294.23" fill="#d0d7e2" font-size="15.18" textLength="594.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the three capacitors in series, so C3 sets it almost alone and the</text>
+<text x="-472" y="309.23" fill="#d0d7e2" font-size="15.18" textLength="585.0" lengthAdjust="spacingAndGlyphs" font-weight="500">transistor's own capacitances barely matter. That keeps f stable.</text>
+<text x="-472" y="332.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: change C3 to 47 pF for 2.4 MHz.</text>
 <circle cx="-280.000" cy="-60.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-280.000 -60.000 L-255.000 -95.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-255.000" cy="-95.000" r="4.000" stroke="#ffffff" opacity="1"/>

@@ -444,11 +444,9 @@ static Num overlap(const Bsim3Card *c, Num v, double fixed, double light) {
     return add(q, times(sub(sub(v, t2), times(plus(t4, -1), .5 * c->CKAPPA)), light));
 }
 
-bool bsim3_point(const Bsim3Card *c, bool pmos, double w, double l, double kelvin,
-                 double vgs, double vds, double vbs, Bsim3Point *out) {
-    Fixed f;
+static void point_at(const Bsim3Card *c, const Fixed *of, double vgs, double vds, double vbs, Bsim3Point *out) {
+    const Fixed f = *of;
     memset(out, 0, sizeof *out);
-    if (!prepare(c, pmos, w, l, kelvin, &f)) return false;
     /* Below zero the drain is the source of the channel. */
     bool swapped = vds < 0;
     Num g = {vgs, {1, 0, 0}}, d = {vds, {0, 1, 0}}, b = {vbs, {0, 0, 1}};
@@ -470,5 +468,51 @@ bool bsim3_point(const Bsim3Card *c, bool pmos, double w, double l, double kelvi
     out->vdsat = ch.vdsat;
     out->vov = ch.vov;
     out->reversed = swapped;
+}
+
+/* Newton asks for the same transistor some five times a step, and only the voltages change. Each keeps what does not
+   depend on them, and its last two points: where the step began is asked for again in every round. A place in the
+   table goes by the address of the card. Everything a result depends on is compared, so one that is found is the one
+   that would be worked out. */
+#define KEPT 1024
+typedef struct {
+    Bsim3Card card;
+    double w, l, kelvin;
+    bool pmos, used, possible;
+    Fixed fixed;
+    int latest;
+    bool held[2];
+    double at[2][3];
+    Bsim3Point point[2];
+} Kept;
+
+bool bsim3_point(const Bsim3Card *c, bool pmos, double w, double l, double kelvin,
+                 double vgs, double vds, double vbs, Bsim3Point *out) {
+    static Kept table[KEPT];
+    Kept *k = &table[((uintptr_t)c >> 4) * 2654435761u % KEPT];
+    if (!k->used || k->pmos != pmos || k->w != w || k->l != l || k->kelvin != kelvin || memcmp(&k->card, c, sizeof *c)) {
+        k->card = *c;
+        k->w = w;
+        k->l = l;
+        k->kelvin = kelvin;
+        k->pmos = pmos;
+        k->used = true;
+        k->held[0] = k->held[1] = false;
+        k->possible = prepare(c, pmos, w, l, kelvin, &k->fixed);
+    }
+    memset(out, 0, sizeof *out);
+    if (!k->possible) return false;
+    const double at[3] = {vgs, vds, vbs};
+    int j = k->latest;
+    if (!k->held[j] || memcmp(k->at[j], at, sizeof at)) {
+        j = !j;
+        if (!k->held[j] || memcmp(k->at[j], at, sizeof at)) {
+            point_at(c, &k->fixed, vgs, vds, vbs, &k->point[j]);
+            memcpy(k->at[j], at, sizeof at);
+            k->held[j] = true;
+        }
+        k->latest = j;
+    }
+    *out = k->point[j];
     return isfinite(out->id) && isfinite(out->q[0]) && isfinite(out->q[1]) && isfinite(out->q[2]);
 }

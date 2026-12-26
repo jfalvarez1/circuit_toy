@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-895 -348 593 647" width="1186" height="1294">
-<rect x="-895" y="-348" width="593" height="647" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-895 -348 593 664" width="1186" height="1328">
+<rect x="-895" y="-348" width="593" height="664" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-820.000 -240.000 L-820.000 -220.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-680.000 -320.000 L-680.000 -280.000" stroke="#00d9ff" opacity="1"/>
@@ -182,17 +182,34 @@
 <path d="M-385.000 -88.000 L-375.000 -88.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-380.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-871" y="80.23" fill="#ffffff" font-size="15.18" textLength="189.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Common-gate amplifier</text>
-<text x="-871" y="103.23" fill="#ffd166" font-size="15.18" textLength="234.0" lengthAdjust="spacingAndGlyphs" font-weight="500">gain = gm Rd, Rin = 1 / gm</text>
-<text x="-871" y="126.23" fill="#d0d7e2" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The gate is held still and the</text>
-<text x="-871" y="141.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">signal drives the source. The same</text>
-<text x="-871" y="156.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">current comes out of the drain,</text>
-<text x="-871" y="171.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">where Rd turns it into a larger</text>
-<text x="-871" y="186.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">voltage of the same polarity. The</text>
-<text x="-871" y="201.23" fill="#d0d7e2" font-size="15.18" textLength="216.0" lengthAdjust="spacingAndGlyphs" font-weight="500">input resistance is low.</text>
-<text x="-871" y="224.23" fill="#d0d7e2" font-size="15.18" textLength="234.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: raise the resistor in</text>
-<text x="-871" y="239.23" fill="#d0d7e2" font-size="15.18" textLength="207.0" lengthAdjust="spacingAndGlyphs" font-weight="500">series with the source.</text>
-<text x="-871" y="254.23" fill="#d0d7e2" font-size="15.18" textLength="234.0" lengthAdjust="spacingAndGlyphs" font-weight="500">More of the signal is lost</text>
-<text x="-871" y="269.23" fill="#d0d7e2" font-size="15.18" textLength="198.0" lengthAdjust="spacingAndGlyphs" font-weight="500">before the transistor.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-869.42" y="111.41" font-size="17.50" font-style="italic">A</text>
+<text x="-859.10" y="115.61" font-size="11.90" font-style="italic">v</text>
+<text x="-848.26" y="111.41" font-size="17.50">=</text>
+<text x="-830.58" y="111.41" font-size="17.50" font-style="italic">g</text>
+<text x="-821.48" y="116.66" font-size="11.90" font-style="italic">m</text>
+<text x="-811.26" y="111.41" font-size="17.50" font-style="italic">R</text>
+<text x="-800.94" y="115.61" font-size="11.90" font-style="italic">D</text>
+<text x="-792.50" y="111.41" font-size="17.50">,</text>
+<text x="-784.63" y="111.41" font-size="17.50" font-style="italic">R</text>
+<text x="-774.30" y="115.61" font-size="11.90">i</text>
+<text x="-770.97" y="115.61" font-size="11.90">n</text>
+<text x="-759.06" y="111.41" font-size="17.50">=</text>
+<text x="-733.83" y="103.22" font-size="14.00">1</text>
+<text x="-737.71" y="116.17" font-size="14.00" font-style="italic">g</text>
+<text x="-730.43" y="120.37" font-size="9.52" font-style="italic">m</text>
+<rect x="-739.98" y="105.85" width="20.01" height="0.98"/>
+</g>
+<text x="-871" y="143.23" fill="#d0d7e2" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The gate is held still and the</text>
+<text x="-871" y="158.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">signal drives the source. The same</text>
+<text x="-871" y="173.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">current comes out of the drain,</text>
+<text x="-871" y="188.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">where Rd turns it into a larger</text>
+<text x="-871" y="203.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">voltage of the same polarity. The</text>
+<text x="-871" y="218.23" fill="#d0d7e2" font-size="15.18" textLength="216.0" lengthAdjust="spacingAndGlyphs" font-weight="500">input resistance is low.</text>
+<text x="-871" y="241.23" fill="#d0d7e2" font-size="15.18" textLength="234.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: raise the resistor in</text>
+<text x="-871" y="256.23" fill="#d0d7e2" font-size="15.18" textLength="207.0" lengthAdjust="spacingAndGlyphs" font-weight="500">series with the source.</text>
+<text x="-871" y="271.23" fill="#d0d7e2" font-size="15.18" textLength="234.0" lengthAdjust="spacingAndGlyphs" font-weight="500">More of the signal is lost</text>
+<text x="-871" y="286.23" fill="#d0d7e2" font-size="15.18" textLength="198.0" lengthAdjust="spacingAndGlyphs" font-weight="500">before the transistor.</text>
 <circle cx="-420.000" cy="40.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-420.000 40.000 L-445.000 5.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-445.000" cy="5.000" r="4.000" stroke="#ffffff" opacity="1"/>

@@ -772,7 +772,7 @@ static const struct { ComponentType type; int row; const char *why; } effect_sho
 static const ComponentType effect_lit[] = {COMP_PHOTORESISTOR, COMP_PHOTODIODE};
 static const ComponentType effect_warmed[] = {
     COMP_RESISTOR, COMP_CAPACITOR, COMP_CAPACITOR_ELEC, COMP_THERMISTOR, COMP_LAMP, COMP_DIODE, COMP_ZENER, COMP_SCHOTTKY,
-    COMP_PHOTODIODE, COMP_LED, COMP_LED_ARRAY, COMP_LED_MATRIX, COMP_7SEG_DISPLAY, COMP_14SEG_DISPLAY, COMP_OPTOCOUPLER, COMP_NPN_BJT, COMP_PNP_BJT,
+    COMP_VARACTOR, COMP_PHOTODIODE, COMP_LED, COMP_LED_ARRAY, COMP_LED_MATRIX, COMP_7SEG_DISPLAY, COMP_14SEG_DISPLAY, COMP_OPTOCOUPLER, COMP_NPN_BJT, COMP_PNP_BJT,
     COMP_NMOS, COMP_PMOS, COMP_MOS_BSIM3, COMP_SCR, COMP_LOAD_HP, COMP_NPN_DARLINGTON, COMP_PNP_DARLINGTON, COMP_UJT, COMP_OTA,
 };
 
@@ -1982,6 +1982,14 @@ static int style_test(void) {
         { "COLOR_DANGER",     COLOR_DANGER,                   INK    },
         { "scope crosshair",  {0x50, 0x80, 0x50, 0xff},       INK    },
         { "scope axis labels",{0x60, 0x80, 0x60, 0xff},       INK    },
+        { "probe CH1",        PROBE_COLORS[0],                INK    },
+        { "probe CH2",        PROBE_COLORS[1],                INK    },
+        { "probe CH3",        PROBE_COLORS[2],                INK    },
+        { "probe CH4",        PROBE_COLORS[3],                INK    },
+        { "probe CH5",        PROBE_COLORS[4],                INK    },
+        { "probe CH6",        PROBE_COLORS[5],                INK    },
+        { "probe CH7",        PROBE_COLORS[6],                INK    },
+        { "probe CH8",        PROBE_COLORS[7],                INK    },
     };
     const int N = (int)(sizeof palette / sizeof palette[0]);
     int fails = 0;
@@ -2253,6 +2261,26 @@ static int shot_test(void) {
         }
     }
     free(ui);
+
+    /* The window of a picture taken from the command line can have the focus while somebody types elsewhere.
+       An L that went to it left an inductor hanging over the circuit. */
+    App *app = calloc(1, sizeof *app);
+    if (app) {
+        static const Uint32 kinds[] = { SDL_KEYDOWN, SDL_KEYUP, SDL_TEXTINPUT, SDL_MOUSEMOTION, SDL_MOUSEBUTTONDOWN,
+                                        SDL_MOUSEBUTTONUP, SDL_MOUSEWHEEL, SDL_DROPFILE, SDL_QUIT, SDL_WINDOWEVENT };
+        for (int run = 0; run < 3; run++) {         /* by hand, a picture with the window left open, a picture and out */
+            snprintf(app->cli_shot_path, sizeof app->cli_shot_path, "%s", run ? "a.bmp" : "");
+            app->cli_exit = run == 2;
+            for (unsigned k = 0; k < sizeof kinds / sizeof kinds[0]; k++) {
+                SDL_Event event = { .type = kinds[k] };
+                bool want = run == 2 && kinds[k] != SDL_QUIT && kinds[k] != SDL_WINDOWEVENT;
+                if (app_ignores(app, &event) == want) continue;
+                printf("[FAIL] shot    event 0x%x is %s in run %d\n", (unsigned)kinds[k], want ? "taken" : "ignored", run);
+                fails++;
+            }
+        }
+        free(app);
+    }
     printf("shot-test: %d regions over %d window sizes, %d failures\n",
            SHOT_REGION_COUNT, (int)(sizeof sizes / sizeof sizes[0]), fails);
     return fails ? 1 : 0;
@@ -2938,6 +2966,19 @@ static int drawn_test(const char *only) {
                 render_circuit(view, c);
                 fails += drawn_clashes(&record, what, true);
                 parts += !turn;
+                /* The box that fits a circuit into the window has to hold what is drawn, its margin less 4 units */
+                float box[4], past = 0;
+                if (circuit_drawn_extent(c, 0, box)) {
+                    for (int i = 0; i < record.lines; i++) {
+                        float ax = record.line[i].ax, ay = record.line[i].ay, bx = record.line[i].bx, by = record.line[i].by;
+                        past = fmaxf(past, fmaxf(box[0] - fminf(ax, bx), fmaxf(ax, bx) - box[2]));
+                        past = fmaxf(past, fmaxf(box[1] - fminf(ay, by), fmaxf(ay, by) - box[3]));
+                    }
+                }
+                if (past > FIT_MARGIN - 4) {
+                    printf("[FAIL] drawn %-40s reaches %.0f units past the box it is fitted by\n", what, past);
+                    fails++;
+                }
             }
             circuit_free(c);
         }
@@ -3014,6 +3055,16 @@ static int opening_test(const char *only) {
                     if (past <= 0) continue;
                     out++;
                     if (past > most) { most = past; worst = i; }
+                }
+                float cut = 0;
+                for (int i = 0; i < record.lines; i++) {
+                    float x0 = fminf(record.line[i].ax, record.line[i].bx) * z + view->offset_x, x1 = fmaxf(record.line[i].ax, record.line[i].bx) * z + view->offset_x;
+                    float y0 = fminf(record.line[i].ay, record.line[i].by) * z + view->offset_y, y1 = fmaxf(record.line[i].ay, record.line[i].by) * z + view->offset_y;
+                    cut = fmaxf(cut, fmaxf(fmaxf(-x0, x1 - r->w), fmaxf(-y0, y1 - r->h)));
+                }
+                if (cut > 0) {
+                    printf("[FAIL] opening %-32s %dx%d: a line is cut off %.0f px past the canvas\n", info->name, window[k][0], window[k][1], cut);
+                    fails++;
                 }
                 if (!out) continue;
                 printf("[FAIL] opening %-32s %dx%d: %d texts leave the canvas, '%.40s' by %.0f px\n", info->name, window[k][0],
@@ -3241,6 +3292,47 @@ static int layout_test(void) {
                    sizes[k][0], sizes[k][1], n, ui->speed_label_w ? "shown" : "dropped");
         }
     }
+    /* ---- the pop-out scope ---------------------------------------------------------------
+       Its screen took a fixed share of the window, and the buttons under it grew a row since: the
+       last row was cut off by the edge and the first one lay under the bezel. */
+    {
+        static const int popup[][2] = { {1120, 700}, {800, 500}, {1920, 1080} };
+        static const int inputs[] = { 1, 4, 8 };
+        int had = ui->scope_num_channels, was_tab = ui->scope_ctl_tab;
+        Rect screen = ui->scope_rect;
+        ScopeChannel kept[MAX_PROBES];
+        memcpy(kept, ui->scope_channels, sizeof kept);
+        for (unsigned k = 0; k < sizeof popup / sizeof popup[0]; k++)
+            for (unsigned c = 0; c < sizeof inputs / sizeof inputs[0]; c++)
+                for (int tab = 0; tab < 3; tab++) {
+                    ui->scope_ctl_tab = tab;
+                    ui->scope_num_channels = inputs[c];
+                    for (int i = 0; i < MAX_PROBES; i++) {
+                        ui->scope_channels[i].enabled = i < inputs[c];
+                        snprintf(ui->scope_channels[i].name, sizeof ui->scope_channels[i].name, "MODEL%d", i);
+                    }
+                    ui_layout_popup_scope(ui, popup[k][0], popup[k][1]);
+                    Button *b[SCOPE_BTN_N];
+                    ui_scope_buttons(ui, b);
+                    int first = popup[k][1], last = 0;
+                    for (int i = 0; i < SCOPE_BTN_N; i++) {
+                        if (b[i]->bounds.w <= 0) continue;
+                        first = MIN(first, b[i]->bounds.y);
+                        last = MAX(last, b[i]->bounds.y + b[i]->bounds.h);
+                    }
+                    int bezel = ui->scope_rect.y + ui->scope_rect.h + SCOPE_BEZEL;
+                    if (first < bezel || last + 8 + 28 > popup[k][1]) {
+                        printf("[FAIL] layout pop-out scope %dx%d, %d inputs, tab %d: buttons from %d to %d, bezel to %d\n",
+                               popup[k][0], popup[k][1], inputs[c], tab, first, last, bezel);
+                        fails++;
+                    }
+                }
+        memcpy(ui->scope_channels, kept, sizeof kept);
+        ui->scope_num_channels = had;
+        ui->scope_ctl_tab = was_tab;
+        ui->scope_rect = screen;
+    }
+
     /* ---- pop-out front panel: every knob is hit-testable and every knob moves something ----
        The panel is laid out in the pop-out window's coordinates, so this drives
        ui_layout_scope_panel directly with a window size and then does what a drag does. */

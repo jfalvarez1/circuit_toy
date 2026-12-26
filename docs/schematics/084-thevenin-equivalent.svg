@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-575 -201 394 506" width="788" height="1012">
-<rect x="-575" y="-201" width="394" height="506" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-575 -201 484 513" width="968" height="1026">
+<rect x="-575" y="-201" width="484" height="513" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -120.000 L-400.000 -120.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-400.000 -40.000 L-380.000 -40.000" stroke="#00d9ff" opacity="1"/>
@@ -71,14 +71,32 @@
 <path d="M-265.000 72.000 L-255.000 72.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-260.000" cy="40.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-551" y="131.23" fill="#ffffff" font-size="15.18" textLength="171.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Thevenin equivalent</text>
-<text x="-551" y="154.23" fill="#ffd166" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">VL = Vth x RL / (RL + Rth) = 3 V</text>
-<text x="-551" y="177.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Any network of sources and resistors</text>
-<text x="-551" y="192.23" fill="#d0d7e2" font-size="15.18" textLength="342.0" lengthAdjust="spacingAndGlyphs" font-weight="500">behaves like one source Vth behind one</text>
-<text x="-551" y="207.23" fill="#d0d7e2" font-size="15.18" textLength="333.0" lengthAdjust="spacingAndGlyphs" font-weight="500">resistor Rth. Vth is the voltage with</text>
-<text x="-551" y="222.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the load removed. Rth is what you</text>
-<text x="-551" y="237.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">measure with the sources turned off.</text>
-<text x="-551" y="260.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: remove the load to see Vth =</text>
-<text x="-551" y="275.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">6 V. RL = Rth gets the most power.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-550.30" y="165.63" font-size="17.50" font-style="italic">V</text>
+<text x="-541.38" y="169.83" font-size="11.90" font-style="italic">L</text>
+<text x="-529.94" y="165.63" font-size="17.50">=</text>
+<text x="-512.26" y="165.63" font-size="17.50" font-style="italic">V</text>
+<text x="-503.34" y="169.83" font-size="11.90">t</text>
+<text x="-499.29" y="169.83" font-size="11.90">h</text>
+<text x="-468.70" y="154.08" font-size="14.00" font-style="italic">R</text>
+<text x="-460.44" y="157.44" font-size="9.52" font-style="italic">L</text>
+<text x="-485.40" y="173.05" font-size="14.00" font-style="italic">R</text>
+<text x="-477.14" y="176.41" font-size="9.52" font-style="italic">L</text>
+<text x="-468.83" y="173.05" font-size="14.00">+</text>
+<text x="-455.53" y="173.05" font-size="14.00" font-style="italic">R</text>
+<text x="-447.27" y="176.41" font-size="9.52">t</text>
+<text x="-444.03" y="176.41" font-size="9.52">h</text>
+<rect x="-487.67" y="160.07" width="51.71" height="0.98"/>
+<text x="-430.01" y="165.63" font-size="17.50">=</text>
+<text x="-412.33" y="165.63" font-size="17.50">3</text>
+<text x="-399.73" y="165.63" font-size="17.50">V</text>
+</g>
+<text x="-551" y="199.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Any network of sources and resistors behaves</text>
+<text x="-551" y="214.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">like one source Vth behind one resistor Rth. Vth</text>
+<text x="-551" y="229.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">is the voltage with the load removed. Rth is</text>
+<text x="-551" y="244.23" fill="#d0d7e2" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">what you measure with the sources turned off.</text>
+<text x="-551" y="267.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: remove the load to see Vth =</text>
+<text x="-551" y="282.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">6 V. RL = Rth gets the most power.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

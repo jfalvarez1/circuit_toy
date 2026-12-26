@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-907 -348 845 568" width="1690" height="1136">
-<rect x="-907" y="-348" width="845" height="568" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-907 -348 845 588" width="1690" height="1176">
+<rect x="-907" y="-348" width="845" height="588" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-820.000 -240.000 L-820.000 -220.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-820.000 -320.000 L-560.000 -320.000" stroke="#00d9ff" opacity="1"/>
@@ -254,11 +254,43 @@
 <path d="M-145.000 -88.000 L-135.000 -88.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-140.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-883" y="91.23" fill="#ffffff" font-size="15.18" textLength="198.0" lengthAdjust="spacingAndGlyphs" font-weight="500">MOSFET tuned amplifier</text>
-<text x="-883" y="114.23" fill="#ffd166" font-size="15.18" textLength="486.0" lengthAdjust="spacingAndGlyphs" font-weight="500">f0 = 1 / (2 pi sqrt(L C)) = 100 kHz, gain = gm x Rtank</text>
-<text x="-883" y="137.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The load is an LC tank. Its impedance is high only</text>
-<text x="-883" y="152.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">near f0, so only signals near f0 are amplified.</text>
-<text x="-883" y="175.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: raise the tank's resistor.</text>
-<text x="-883" y="190.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The peak gets taller and narrower.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-880.03" y="122.41" font-size="17.50" font-style="italic">f</text>
+<text x="-874.95" y="127.66" font-size="11.90">0</text>
+<text x="-863.16" y="122.41" font-size="17.50">=</text>
+<text x="-824.30" y="114.22" font-size="14.00">1</text>
+<text x="-841.80" y="132.99" font-size="14.00">2</text>
+<text x="-834.10" y="132.99" font-size="14.00" font-style="italic">&#x03C0;</text>
+<text x="-815.77" y="132.99" font-size="14.00" font-style="italic">L</text>
+<text x="-808.48" y="132.99" font-size="14.00" font-style="italic">C</text>
+<path d="M-824.72 128.98 L-823.16 127.86" fill="none" stroke="#ffd166" stroke-width="0.74" stroke-linecap="round"/>
+<path d="M-823.16 127.86 L-821.12 133.83" fill="none" stroke="#ffd166" stroke-width="1.14" stroke-linecap="round"/>
+<path d="M-821.12 133.83 L-816.89 120.84" fill="none" stroke="#ffd166" stroke-width="0.78" stroke-linecap="round"/>
+<rect x="-817.08" y="120.45" width="17.42" height="0.78"/>
+<rect x="-844.08" y="116.85" width="47.25" height="0.98"/>
+<text x="-790.88" y="122.41" font-size="17.50">=</text>
+<text x="-773.21" y="122.41" font-size="17.50">1</text>
+<text x="-763.58" y="122.41" font-size="17.50">0</text>
+<text x="-753.95" y="122.41" font-size="17.50">0</text>
+<text x="-741.35" y="122.41" font-size="17.50">k</text>
+<text x="-732.26" y="122.41" font-size="17.50">H</text>
+<text x="-720.18" y="122.41" font-size="17.50">z</text>
+<text x="-712.30" y="122.41" font-size="17.50">,</text>
+<text x="-704.43" y="122.41" font-size="17.50" font-style="italic">A</text>
+<text x="-694.10" y="126.61" font-size="11.90" font-style="italic">v</text>
+<text x="-683.26" y="122.41" font-size="17.50">=</text>
+<text x="-665.59" y="122.41" font-size="17.50" font-style="italic">g</text>
+<text x="-656.49" y="127.66" font-size="11.90" font-style="italic">m</text>
+<text x="-646.27" y="122.41" font-size="17.50" font-style="italic">R</text>
+<text x="-635.94" y="126.61" font-size="11.90">t</text>
+<text x="-631.90" y="126.61" font-size="11.90">a</text>
+<text x="-626.06" y="126.61" font-size="11.90">n</text>
+<text x="-619.40" y="126.61" font-size="11.90">k</text>
+</g>
+<text x="-883" y="157.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The load is an LC tank. Its impedance is high only</text>
+<text x="-883" y="172.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">near f0, so only signals near f0 are amplified.</text>
+<text x="-883" y="195.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: raise the tank's resistor.</text>
+<text x="-883" y="210.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The peak gets taller and narrower.</text>
 <circle cx="-760.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-760.000 -120.000 L-785.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-785.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

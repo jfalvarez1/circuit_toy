@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1107 -424 995 599" width="1990" height="1198">
-<rect x="-1107" y="-424" width="995" height="599" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1107 -424 995 620" width="1990" height="1240">
+<rect x="-1107" y="-424" width="995" height="620" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-600.000 -120.000 L-600.000 -60.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-600.000 -200.000 L-640.000 -200.000" stroke="#00d9ff" opacity="1"/>
@@ -272,12 +272,40 @@
 <circle cx="-1040.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-1082" y="-134.77" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">5V</text>
 <text x="-1083" y="31.23" fill="#ffffff" font-size="15.18" textLength="153.0" lengthAdjust="spacingAndGlyphs" font-weight="500">7-segment display</text>
-<text x="-1083" y="54.23" fill="#ffd166" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">I = (5 V - Vf) / 150 ohm = 19 mA per segment</text>
-<text x="-1083" y="77.23" fill="#d0d7e2" font-size="15.18" textLength="387.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Each segment is a separate LED with its own</text>
-<text x="-1083" y="92.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">resistor, and all of them share one cathode.</text>
-<text x="-1083" y="107.23" fill="#d0d7e2" font-size="15.18" textLength="387.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A digit is a choice of which ones to light.</text>
-<text x="-1083" y="130.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: open a switch. That segment</text>
-<text x="-1083" y="145.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">goes out and the others stay lit.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-1082.30" y="68.05" font-size="17.50" font-style="italic">I</text>
+<text x="-1072.15" y="68.05" font-size="17.50">=</text>
+<text x="-1050.80" y="54.50" font-size="14.00">5</text>
+<text x="-1040.72" y="54.50" font-size="14.00">V</text>
+<text x="-1029.52" y="54.50" font-size="14.00">&#x2212;</text>
+<text x="-1016.22" y="54.50" font-size="14.00" font-style="italic">V</text>
+<text x="-1009.08" y="57.86" font-size="9.52" font-style="italic">f</text>
+<text x="-1044.97" y="75.89" font-size="14.00">1</text>
+<text x="-1037.27" y="75.89" font-size="14.00">5</text>
+<text x="-1029.57" y="75.89" font-size="14.00">0</text>
+<text x="-1019.49" y="75.89" font-size="14.00">&#x03A9;</text>
+<rect x="-1053.07" y="62.48" width="51.21" height="0.98"/>
+<text x="-995.92" y="68.05" font-size="17.50">=</text>
+<text x="-978.24" y="68.05" font-size="17.50">1</text>
+<text x="-968.62" y="68.05" font-size="17.50">9</text>
+<text x="-956.02" y="68.05" font-size="17.50">m</text>
+<text x="-941.49" y="68.05" font-size="17.50">A</text>
+<text x="-926.44" y="68.05" font-size="17.50">p</text>
+<text x="-916.64" y="68.05" font-size="17.50">e</text>
+<text x="-908.07" y="68.05" font-size="17.50">r</text>
+<text x="-896.69" y="68.05" font-size="17.50">s</text>
+<text x="-889.17" y="68.05" font-size="17.50">e</text>
+<text x="-880.59" y="68.05" font-size="17.50">g</text>
+<text x="-872.02" y="68.05" font-size="17.50">m</text>
+<text x="-857.49" y="68.05" font-size="17.50">e</text>
+<text x="-848.92" y="68.05" font-size="17.50">n</text>
+<text x="-839.12" y="68.05" font-size="17.50">t</text>
+</g>
+<text x="-1083" y="98.23" fill="#d0d7e2" font-size="15.18" textLength="387.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Each segment is a separate LED with its own</text>
+<text x="-1083" y="113.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">resistor, and all of them share one cathode.</text>
+<text x="-1083" y="128.23" fill="#d0d7e2" font-size="15.18" textLength="387.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A digit is a choice of which ones to light.</text>
+<text x="-1083" y="151.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: open a switch. That segment</text>
+<text x="-1083" y="166.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">goes out and the others stay lit.</text>
 <circle cx="-1040.000" cy="-180.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-1040.000 -180.000 L-1065.000 -215.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-1065.000" cy="-215.000" r="4.000" stroke="#ffffff" opacity="1"/>

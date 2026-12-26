@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -221 556 501" width="1112" height="1002">
-<rect x="-647" y="-221" width="556" height="501" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -221 556 516" width="1112" height="1032">
+<rect x="-647" y="-221" width="556" height="516" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -140.000 L-440.000 -140.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-440.000 -140.000 L-440.000 -180.000" stroke="#00d9ff" opacity="1"/>
@@ -125,11 +125,26 @@
 <path d="M-165.000 72.000 L-155.000 72.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-160.000" cy="40.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-623" y="151.23" fill="#ffffff" font-size="15.18" textLength="171.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Twin-T notch filter</text>
-<text x="-623" y="174.23" fill="#ffd166" font-size="15.18" textLength="243.0" lengthAdjust="spacingAndGlyphs" font-weight="500">f0 = 1 / (2 pi R C) = 60 Hz</text>
-<text x="-623" y="197.23" fill="#d0d7e2" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The signal takes two paths. At f0 they arrive equal</text>
-<text x="-623" y="212.23" fill="#d0d7e2" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">and opposite, so they cancel. Everything else</text>
-<text x="-623" y="227.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">passes, which makes this the classic hum filter.</text>
-<text x="-623" y="250.23" fill="#d0d7e2" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: change one resistor. The notch fills in.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-620.03" y="182.41" font-size="17.50" font-style="italic">f</text>
+<text x="-614.95" y="187.66" font-size="11.90">0</text>
+<text x="-603.16" y="182.41" font-size="17.50">=</text>
+<text x="-569.84" y="174.22" font-size="14.00">1</text>
+<text x="-581.80" y="189.97" font-size="14.00">2</text>
+<text x="-574.10" y="189.97" font-size="14.00" font-style="italic">&#x03C0;</text>
+<text x="-565.98" y="189.97" font-size="14.00" font-style="italic">R</text>
+<text x="-557.72" y="189.97" font-size="14.00" font-style="italic">C</text>
+<rect x="-584.08" y="176.85" width="36.19" height="0.98"/>
+<text x="-541.94" y="182.41" font-size="17.50">=</text>
+<text x="-524.27" y="182.41" font-size="17.50">6</text>
+<text x="-514.64" y="182.41" font-size="17.50">0</text>
+<text x="-502.04" y="182.41" font-size="17.50">H</text>
+<text x="-489.96" y="182.41" font-size="17.50">z</text>
+</g>
+<text x="-623" y="212.23" fill="#d0d7e2" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The signal takes two paths. At f0 they arrive equal</text>
+<text x="-623" y="227.23" fill="#d0d7e2" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">and opposite, so they cancel. Everything else</text>
+<text x="-623" y="242.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">passes, which makes this the classic hum filter.</text>
+<text x="-623" y="265.23" fill="#d0d7e2" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: change one resistor. The notch fills in.</text>
 <circle cx="-500.000" cy="-140.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -140.000 L-525.000 -175.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-175.000" r="4.000" stroke="#ffffff" opacity="1"/>

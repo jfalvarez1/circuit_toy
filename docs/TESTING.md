@@ -91,6 +91,7 @@ The map needs Windows and a Visual Studio prompt, and takes about as long as the
 | `--dvdt-test` | Stored charge against `C dv/dt` worked out outside the solver |
 | `--flow-test`, `--direction-test` | Current balances at every node, and passive parts never generate power |
 | `--restamp-test` | Reading a current does not change the circuit |
+| `--slope-test` | The slopes each part gives the solver are the slopes of its own currents, in every built-in circuit and at points around |
 | `--param-test` | Spark gap, line and transformer limits, and scope presets |
 | `--thermal-test`, `--battery-test` | Overload damage, battery packs and sag |
 | `--xtal-test`, `--ic-test`, `--line-test` | Crystal impedance, pre-charged capacitors and transmission line delay |
@@ -107,6 +108,9 @@ The map needs Windows and a Visual Studio prompt, and takes about as long as the
 |---|---|
 | `template_smoke --meas-test`, `--fft-test` | Measurements and spectra against known signals |
 | `template_smoke --scope-test`, `--span-test`, `--view-test` | Time base, visible traces and clickable switches |
+| `template_smoke --text-test` | Every note and equation in the built-in circuits is well formed and can be drawn |
+| `template_smoke --state-test` | Parts that hold a state, such as batteries, counters and capacitors, and regulators from a short circuit to almost no load |
+| `template_smoke --bode-test` | Frequency sweeps against the exact response, with nothing carried over from one frequency to the next |
 | `template_smoke --geom-test`, `--wire-test`, `--label-test` | Wiring, crossings, wires through a symbol, stray junction dots and probe names |
 | `template_smoke --undo-test`, `--parts-file-test` | Undo on every template, and every part type through both file formats |
 | `circuit-playground --layout-test` | No overlapping controls, and the filter box finds what is typed |

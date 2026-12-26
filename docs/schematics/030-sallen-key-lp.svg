@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -324 716 579" width="1432" height="1158">
-<rect x="-647" y="-324" width="716" height="579" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -324 716 594" width="1432" height="1188">
+<rect x="-647" y="-324" width="716" height="594" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -280.000 L-500.000 -300.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -300.000 L-440.000 -300.000" stroke="#00d9ff" opacity="1"/>
@@ -149,12 +149,29 @@
 <path d="M-5.000 -8.000 L5.000 -8.000" stroke="#ffffff" opacity="1"/>
 <circle cx="0.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-623" y="111.23" fill="#ffffff" font-size="15.18" textLength="234.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Sallen-Key low-pass filter</text>
-<text x="-623" y="134.23" fill="#ffd166" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">fc = 1 / (2 pi R C) = 1.6 kHz</text>
-<text x="-623" y="157.23" fill="#d0d7e2" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Two RC sections fall twice as steeply as one.</text>
-<text x="-623" y="172.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The op-amp feeds its output back through the</text>
-<text x="-623" y="187.23" fill="#d0d7e2" font-size="15.18" textLength="387.0" lengthAdjust="spacingAndGlyphs" font-weight="500">first capacitor, which sharpens the corner.</text>
-<text x="-623" y="210.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the source sweeps upward, and</text>
-<text x="-623" y="225.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the output drops quickly past fc.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-620.03" y="142.41" font-size="17.50" font-style="italic">f</text>
+<text x="-614.95" y="147.66" font-size="11.90" font-style="italic">c</text>
+<text x="-604.58" y="142.41" font-size="17.50">=</text>
+<text x="-571.26" y="134.22" font-size="14.00">1</text>
+<text x="-583.23" y="149.97" font-size="14.00">2</text>
+<text x="-575.53" y="149.97" font-size="14.00" font-style="italic">&#x03C0;</text>
+<text x="-567.41" y="149.97" font-size="14.00" font-style="italic">R</text>
+<text x="-559.15" y="149.97" font-size="14.00" font-style="italic">C</text>
+<rect x="-585.51" y="136.85" width="36.19" height="0.98"/>
+<text x="-543.37" y="142.41" font-size="17.50">=</text>
+<text x="-525.69" y="142.41" font-size="17.50">1</text>
+<text x="-516.07" y="142.41" font-size="17.50">.</text>
+<text x="-512.39" y="142.41" font-size="17.50">6</text>
+<text x="-499.79" y="142.41" font-size="17.50">k</text>
+<text x="-490.69" y="142.41" font-size="17.50">H</text>
+<text x="-478.62" y="142.41" font-size="17.50">z</text>
+</g>
+<text x="-623" y="172.23" fill="#d0d7e2" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Two RC sections fall twice as steeply as one.</text>
+<text x="-623" y="187.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The op-amp feeds its output back through the</text>
+<text x="-623" y="202.23" fill="#d0d7e2" font-size="15.18" textLength="387.0" lengthAdjust="spacingAndGlyphs" font-weight="500">first capacitor, which sharpens the corner.</text>
+<text x="-623" y="225.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the source sweeps upward, and</text>
+<text x="-623" y="240.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the output drops quickly past fc.</text>
 <circle cx="-500.000" cy="-140.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -140.000 L-525.000 -175.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-175.000" r="4.000" stroke="#ffffff" opacity="1"/>

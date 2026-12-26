@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-635 -281 644 536" width="1288" height="1072">
-<rect x="-635" y="-281" width="644" height="536" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-635 -281 644 543" width="1288" height="1086">
+<rect x="-635" y="-281" width="644" height="543" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-560.000 -240.000 L-500.000 -240.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -240.000 L-500.000 -160.000" stroke="#00d9ff" opacity="1"/>
@@ -105,12 +105,43 @@
 <path d="M-305.000 -88.000 L-295.000 -88.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-300.000" cy="-120.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-611" y="111.23" fill="#ffffff" font-size="15.18" textLength="90.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Comparator</text>
-<text x="-611" y="134.23" fill="#ffd166" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Vout = +15 V or -15 V, by which input is higher</text>
-<text x="-611" y="157.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Without feedback, even a tiny difference between</text>
-<text x="-611" y="172.23" fill="#d0d7e2" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the inputs drives the output all the way to a</text>
-<text x="-611" y="187.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">rail. The divider sets the threshold at 5 V.</text>
-<text x="-611" y="210.23" fill="#d0d7e2" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: change a divider resistor. The threshold</text>
-<text x="-611" y="225.23" fill="#d0d7e2" font-size="15.18" textLength="387.0" lengthAdjust="spacingAndGlyphs" font-weight="500">moves and the pulses get wider or narrower.</text>
+<g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
+<text x="-610.30" y="137.30" font-size="17.50" font-style="italic">V</text>
+<text x="-601.38" y="141.50" font-size="11.90">o</text>
+<text x="-595.07" y="141.50" font-size="11.90">u</text>
+<text x="-588.52" y="141.50" font-size="11.90">t</text>
+<text x="-579.23" y="137.30" font-size="17.50">=</text>
+<text x="-561.55" y="137.30" font-size="17.50">&#x00B1;</text>
+<text x="-548.43" y="137.30" font-size="17.50">1</text>
+<text x="-538.80" y="137.30" font-size="17.50">5</text>
+<text x="-526.20" y="137.30" font-size="17.50">V</text>
+<text x="-515.70" y="137.30" font-size="17.50">,</text>
+<text x="-507.83" y="137.30" font-size="17.50">b</text>
+<text x="-498.20" y="137.30" font-size="17.50">y</text>
+<text x="-485.25" y="137.30" font-size="17.50">w</text>
+<text x="-471.78" y="137.30" font-size="17.50">h</text>
+<text x="-462.15" y="137.30" font-size="17.50">i</text>
+<text x="-457.25" y="137.30" font-size="17.50">c</text>
+<text x="-449.55" y="137.30" font-size="17.50">h</text>
+<text x="-435.73" y="137.30" font-size="17.50">i</text>
+<text x="-430.83" y="137.30" font-size="17.50">n</text>
+<text x="-421.03" y="137.30" font-size="17.50">p</text>
+<text x="-411.23" y="137.30" font-size="17.50">u</text>
+<text x="-401.60" y="137.30" font-size="17.50">t</text>
+<text x="-391.45" y="137.30" font-size="17.50">i</text>
+<text x="-386.55" y="137.30" font-size="17.50">s</text>
+<text x="-374.83" y="137.30" font-size="17.50">h</text>
+<text x="-365.20" y="137.30" font-size="17.50">i</text>
+<text x="-360.30" y="137.30" font-size="17.50">g</text>
+<text x="-351.73" y="137.30" font-size="17.50">h</text>
+<text x="-342.10" y="137.30" font-size="17.50">e</text>
+<text x="-333.53" y="137.30" font-size="17.50">r</text>
+</g>
+<text x="-611" y="164.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Without feedback, even a tiny difference between</text>
+<text x="-611" y="179.23" fill="#d0d7e2" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the inputs drives the output all the way to a</text>
+<text x="-611" y="194.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">rail. The divider sets the threshold at 5 V.</text>
+<text x="-611" y="217.23" fill="#d0d7e2" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: change a divider resistor. The threshold</text>
+<text x="-611" y="232.23" fill="#d0d7e2" font-size="15.18" textLength="387.0" lengthAdjust="spacingAndGlyphs" font-weight="500">moves and the pulses get wider or narrower.</text>
 <circle cx="-300.000" cy="-200.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-300.000 -200.000 L-325.000 -235.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-325.000" cy="-235.000" r="4.000" stroke="#ffffff" opacity="1"/>

@@ -12,6 +12,7 @@
 #include "types.h"
 #include "component.h"
 #include "label.h"
+#include "mathtext.h"
 #include "logic.h"
 #include "va_part.h"
 
@@ -87,6 +88,12 @@ static int label_wrap_greedy(const char *s, int len, int max_chars,
 
 int label_wrap(const char *s, int max_chars, int *starts, int *lens, int max_lines) {
     int len = (int)strlen(s);
+    if (len <= 0 || max_lines <= 0) return 0;
+    /* Never break a math equation across lines: it fits whole in one text part. */
+    if (mathtext_has_math(s)) {
+        if (starts) { starts[0] = 0; lens[0] = len; }
+        return 1;
+    }
     if (max_chars < 8) max_chars = 8;
 
     int n = label_wrap_greedy(s, len, max_chars, starts, lens, max_lines);
@@ -321,6 +328,14 @@ static bool note_box(const Component *t, float *x0, float *y0, float *x1, float 
     if (len <= 0) return false;
     if (fs < 1) fs = 1;
     if (fs > 3) fs = 3;
+    if (mathtext_has_math(str)) {
+        float mw = 0.0f, mh = 0.0f;
+        mathtext_measure(str, fs, &mw, &mh);
+        if (mw <= 0.0f || mh <= 0.0f) return false;
+        *x0 = t->x; *x1 = t->x + mw;
+        *y0 = t->y; *y1 = t->y + mh;
+        return true;
+    }
     int st[CANVAS_TEXT_MAX_LINES], ln[CANVAS_TEXT_MAX_LINES];
     int nl = label_wrap(str, CANVAS_TEXT_WRAP, st, ln, CANVAS_TEXT_MAX_LINES);
     int widest = 0;
@@ -815,6 +830,33 @@ static void reach(float box[4], float x0, float y0, float x1, float y1) {
     box[2] = fmaxf(box[2], x1); box[3] = fmaxf(box[3], y1);
 }
 
+/* Symbols that are drawn past component_drawn_box, and how far they go from their middle as placed: the arrows of an
+   LED, a gate's lead, the body of a block. --legible-test draws every part and holds it to what is fitted. */
+static void reach_symbol(float box[4], const Component *p) {
+    static const struct { ComponentType type; float x0, y0, x1, y1; } far[] = {
+        { COMP_LED, -40, -22, 40, 12 },             { COMP_PHOTODIODE, -40, -22, 40, 12 },
+        { COMP_SCR, -20, -20, 30, 20 },             { COMP_TRIAC, -20, -20, 36, 20 },
+        { COMP_CCII_PLUS, -40, -40, 40, 25 },       { COMP_CCII_MINUS, -40, -40, 40, 25 },
+        { COMP_DPDT_SWITCH, -50, -23, 50, 23 },     { COMP_RELAY, -50, -23, 50, 23 },
+        { COMP_LOGIC_INPUT, -15, -15, 40, 15 },     { COMP_TEST_POINT, -8, -8, 8, 20 },
+        { COMP_COUNTER, -40, -70, 40, 70 },         { COMP_BCD_DECODER, -40, -70, 40, 65 },
+        { COMP_HEX_DISPLAY, -40, -70, 40, 65 },     { COMP_BCD_DISPLAY, -40, -70, 40, 65 },
+        { COMP_14SEG_DISPLAY, -60, -93, 60, 88 },   { COMP_TLINE, -40, -22, 40, 33 },
+        { COMP_MCU, -70, -140, 70, 160 },           { COMP_SUBCIRCUIT, -50, -27, 50, 27 },
+    };
+    for (size_t i = 0; i < sizeof far / sizeof far[0]; i++) {
+        if (far[i].type != p->type) continue;
+        float x0 = far[i].x0, y0 = far[i].y0, x1 = far[i].x1, y1 = far[i].y1;
+        bool upright = p->type == COMP_MCU || p->type == COMP_SUBCIRCUIT;       /* drawn the same way however it is turned */
+        switch (upright ? 0 : (p->rotation % 360 + 360) % 360) {
+            case 90:  reach(box, p->x - y1, p->y + x0, p->x - y0, p->y + x1); break;
+            case 180: reach(box, p->x - x1, p->y - y1, p->x - x0, p->y - y0); break;
+            case 270: reach(box, p->x + y0, p->y - x1, p->x + y1, p->y - x0); break;
+            default:  reach(box, p->x + x0, p->y + y0, p->x + x1, p->y + y1); break;
+        }
+    }
+}
+
 bool circuit_drawn_extent(const Circuit *c, int first, float box[4]) {
     enum { MOST = 4096 };
     static CanvasTextBox text[MOST];
@@ -827,6 +869,7 @@ bool circuit_drawn_extent(const Circuit *c, int first, float box[4]) {
         if (!p || p->type == COMP_TEXT) continue;
         if (component_drawn_box(p, &x0, &y0, &x1, &y1)) reach(box, x0, y0, x1, y1);
         else reach(box, p->x, p->y, p->x, p->y);
+        reach_symbol(box, p);
         for (int k = 0; k < p->num_terminals; k++) {
             component_get_terminal_pos((Component *)p, k, &x0, &y0);
             reach(box, x0, y0, x0, y0);
