@@ -6,7 +6,7 @@ What each part simulates, where its numbers come from and where the model stops 
 
 ## Editable parameters
 
-![Ideal and real MOSFETs compared](../screenshots/auto/id_mosfet.png)
+<img src="../screenshots/auto/id_mosfet.png" alt="Ideal and real MOSFETs compared" width="480">
 
 Select a part to edit its parameters. Most parts also have an **Ideal** switch that turns off the second-order effects.
 
@@ -32,7 +32,7 @@ The solver integrates capacitor charge and inductor flux, so nonlinear parts con
 
 ## Named parts
 
-![Three named MOSFETs in the same switch circuit](../screenshots/auto/named_parts.png)
+<img src="../screenshots/auto/named_parts.png" alt="Three named MOSFETs in the same switch circuit" width="480">
 
 Pick a device from the **Part** row to load its model and label the symbol.
 
@@ -402,7 +402,7 @@ It follows the frequency of **IN**, like a [CD4046B](https://www.ti.com/lit/gpn/
 
 ### The 555
 
-![A 555 astable circuit and its waveforms](../screenshots/auto/ne555.png)
+<img src="../screenshots/auto/ne555.png" alt="A 555 astable circuit and its waveforms" width="480">
 
 The 555 block contains the actual circuit: three 5 kΩ resistors, two comparators, a latch and a discharge transistor. With the default parts it runs at 4818 Hz, against 4800 Hz from 1.44/((R_A + 2 R_B) C).
 

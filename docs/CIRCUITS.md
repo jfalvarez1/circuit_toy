@@ -8,33 +8,69 @@ There are 212 circuits in the **Circuits** tab, grouped by topic. Type in the fi
 
 ## Screenshots
 
-| | |
-|---|---|
-| ![RC low-pass sweep](../screenshots/auto/rc_lowpass_sweep.png) RC low-pass with a 100 Hz-20 kHz sweep and tracking scope | ![Wien oscillator](../screenshots/auto/wien_oscillator.png) Wien bridge oscillator |
-| ![Grid chain](../screenshots/auto/grid_chain.png) 18 kV generator to a 240 V house | ![Ferranti](../screenshots/auto/ferranti.png) Ferranti rise on an open 200-mile line |
-| ![Line model ladder](../screenshots/auto/line_model_ladder.png) The same line as R, R-L and pi | ![Relaxation oscillator](../screenshots/auto/relaxation_osc.png) Op-amp relaxation oscillator |
-| ![50/51 overcurrent](../screenshots/auto/relay_overcurrent.png) CT + 50/51 overcurrent relay | ![21 distance](../screenshots/auto/relay_distance.png) 21 distance zone 1 reach |
-| ![50BF](../screenshots/auto/breaker_failure.png) 50BF breaker-failure timer | ![765 kV](../screenshots/auto/line_765kv.png) AEP 765 kV line at SIL |
-| ![Three-phase](../screenshots/auto/three_phase_balanced.png) Balanced three-phase Y (A, B, C, neutral) | ![6-pulse](../screenshots/auto/six_pulse_rectifier.png) Three-phase six-pulse rectifier |
-| ![Triangle/square](../screenshots/auto/triangle_square_gen.png) Bistable + integrator triangle/square generator | ![Function generator](../screenshots/auto/function_generator.png) Triangle-to-sine diode shaper (function generator) |
-| ![Colpitts](../screenshots/auto/colpitts.png) MOSFET Colpitts at 712 kHz | ![Ring](../screenshots/auto/ring_oscillator.png) Five-inverter ring oscillator |
-| ![Hartley](../screenshots/auto/hartley.png) Hartley (tapped inductor) | ![RLC ringing](../screenshots/auto/rlc_ringing.png) Series RLC step: 90 % overshoot, 199 us ring |
-| ![Damping ladder](../screenshots/auto/damping_ladder.png) Under / critical / over-damped on one screen | ![Op-amp saturation](../screenshots/auto/opamp_saturation.png) Clipping at the rails and the lost virtual ground |
-| ![Power plant](../screenshots/auto/power_plant.png) Three-phase power plant: generator, GSU bank, breakers, lines | ![Substation](../screenshots/auto/substation.png) Transmission substation: 345/138 kV autos, feeders, cap banks |
+<table>
+<tr>
+<td width="50%"><img src="../screenshots/auto/rc_lowpass_sweep.png" alt="RC low-pass sweep"><br>RC low-pass with a 100 Hz-20 kHz sweep and tracking scope</td>
+<td width="50%"><img src="../screenshots/auto/wien_oscillator.png" alt="Wien oscillator"><br>Wien bridge oscillator</td>
+</tr>
+<tr>
+<td width="50%"><img src="../screenshots/auto/grid_chain.png" alt="Grid chain"><br>18 kV generator to a 240 V house</td>
+<td width="50%"><img src="../screenshots/auto/ferranti.png" alt="Ferranti"><br>Ferranti rise on an open 200-mile line</td>
+</tr>
+<tr>
+<td width="50%"><img src="../screenshots/auto/line_model_ladder.png" alt="Line model ladder"><br>The same line as R, R-L and pi</td>
+<td width="50%"><img src="../screenshots/auto/relaxation_osc.png" alt="Relaxation oscillator"><br>Op-amp relaxation oscillator</td>
+</tr>
+<tr>
+<td width="50%"><img src="../screenshots/auto/relay_overcurrent.png" alt="50/51 overcurrent"><br>CT + 50/51 overcurrent relay</td>
+<td width="50%"><img src="../screenshots/auto/relay_distance.png" alt="21 distance"><br>21 distance zone 1 reach</td>
+</tr>
+<tr>
+<td width="50%"><img src="../screenshots/auto/breaker_failure.png" alt="50BF"><br>50BF breaker-failure timer</td>
+<td width="50%"><img src="../screenshots/auto/line_765kv.png" alt="765 kV"><br>AEP 765 kV line at SIL</td>
+</tr>
+<tr>
+<td width="50%"><img src="../screenshots/auto/three_phase_balanced.png" alt="Three-phase"><br>Balanced three-phase Y (A, B, C, neutral)</td>
+<td width="50%"><img src="../screenshots/auto/six_pulse_rectifier.png" alt="6-pulse"><br>Three-phase six-pulse rectifier</td>
+</tr>
+<tr>
+<td width="50%"><img src="../screenshots/auto/triangle_square_gen.png" alt="Triangle/square"><br>Bistable + integrator triangle/square generator</td>
+<td width="50%"><img src="../screenshots/auto/function_generator.png" alt="Function generator"><br>Triangle-to-sine diode shaper (function generator)</td>
+</tr>
+<tr>
+<td width="50%"><img src="../screenshots/auto/colpitts.png" alt="Colpitts"><br>MOSFET Colpitts at 712 kHz</td>
+<td width="50%"><img src="../screenshots/auto/ring_oscillator.png" alt="Ring"><br>Five-inverter ring oscillator</td>
+</tr>
+<tr>
+<td width="50%"><img src="../screenshots/auto/hartley.png" alt="Hartley"><br>Hartley (tapped inductor)</td>
+<td width="50%"><img src="../screenshots/auto/rlc_ringing.png" alt="RLC ringing"><br>Series RLC step: 90 % overshoot, 199 us ring</td>
+</tr>
+<tr>
+<td width="50%"><img src="../screenshots/auto/damping_ladder.png" alt="Damping ladder"><br>Under / critical / over-damped on one screen</td>
+<td width="50%"><img src="../screenshots/auto/opamp_saturation.png" alt="Op-amp saturation"><br>Clipping at the rails and the lost virtual ground</td>
+</tr>
+<tr>
+<td width="50%"><img src="../screenshots/auto/power_plant.png" alt="Power plant"><br>Three-phase power plant: generator, GSU bank, breakers, lines</td>
+<td width="50%"><img src="../screenshots/auto/substation.png" alt="Substation"><br>Transmission substation: 345/138 kV autos, feeders, cap banks</td>
+</tr>
+</table>
 
-![Function generator](../gifs/auto_function_generator.gif)
+Running:
 
-![Three-phase source](../gifs/auto_three_phase_balanced.gif)
-
-![RC filter during a frequency sweep](../gifs/auto_rc_lowpass_sweep.gif)
-
-![Tesla coil](../gifs/auto_tesla_coil.gif)
-
-![Line differential relay tripping](../gifs/auto_relay_differential.gif)
-
-![Breaker failure relay](../gifs/auto_breaker_failure.gif)
-
-![Three RLC step responses with underdamping, critical damping and overdamping](../gifs/circuit_example.gif)
+<table>
+<tr>
+<td width="50%"><img src="../gifs/auto_function_generator.gif" alt="Function generator"><br>Function generator</td>
+<td width="50%"><img src="../gifs/auto_three_phase_balanced.gif" alt="Three-phase source"><br>Three-phase source</td>
+</tr>
+<tr>
+<td width="50%"><img src="../gifs/auto_rc_lowpass_sweep.gif" alt="RC filter during a frequency sweep"><br>RC filter during a frequency sweep</td>
+<td width="50%"><img src="../gifs/auto_tesla_coil.gif" alt="Tesla coil"><br>Tesla coil</td>
+</tr>
+<tr>
+<td width="50%"><img src="../gifs/auto_relay_differential.gif" alt="Line differential relay tripping"><br>Line differential relay tripping</td>
+<td width="50%"><img src="../gifs/auto_breaker_failure.gif" alt="Breaker failure relay"><br>Breaker failure relay</td>
+</tr>
+</table>
 
 ## All circuits
 
@@ -266,7 +302,7 @@ The name in code style is the short name on the button. It also works with `--te
 
 ## Power systems
 
-![345 kV line](../screenshots/auto/line_345kv.png)
+<img src="../screenshots/auto/line_345kv.png" alt="345 kV line" width="480">
 
 These use real per-mile conductor data and Texas voltage levels. The sources are in [RESEARCH_TEXAS_GRID.md](RESEARCH_TEXAS_GRID.md) and [RESEARCH_AEP_PC.md](RESEARCH_AEP_PC.md). Parts made for them:
 
@@ -277,13 +313,13 @@ These use real per-mile conductor data and Texas voltage levels. The sources are
 - **HP load** (`R_HP`): a resistor with no thermal limit, for loads and faults that take kilowatts to megawatts. Its label shows the power, for example `198 Ohm 221 MW`.
 - **3-phase source**: A, B and C at 0, −120 and +120 degrees with a common neutral, and series R and L in each phase.
 
-![Tesla coil](../screenshots/auto/tesla_coil.png)
+<img src="../screenshots/auto/tesla_coil.png" alt="Tesla coil" width="480">
 
 The three Tesla coils share a neon sign transformer, a spark gap, a tank capacitor, a secondary coupled at k = 0.2 and a streamer gap to a grounded rod. One is tuned, one is retuned for a bigger toroid and one is left out of tune.
 
 ## Protection and control
 
-![87 line differential](../screenshots/auto/relay_differential.png)
+<img src="../screenshots/auto/relay_differential.png" alt="87 line differential" width="480">
 
 A timed switch applies the fault, so one scope screen shows the system before the fault, the fault and the relay's decision. The design numbers are in [RESEARCH_AEP_PC.md](RESEARCH_AEP_PC.md).
 
@@ -295,7 +331,7 @@ A timed switch applies the fault, so one scope screen shows the system before th
 
 ## Grid standards
 
-![Governor droop](../screenshots/auto/governor.png)
+<img src="../screenshots/auto/governor.png" alt="Governor droop" width="480">
 
 Nine circuits built from utility technical reports. The citations and numbers are in
 [RESEARCH_GRID_STANDARDS.md](RESEARCH_GRID_STANDARDS.md).
@@ -320,14 +356,20 @@ Nine circuits built from utility technical reports. The citations and numbers ar
 - **Supervised Alarm Loop** - CIP-014-2: one twisted pair into the substation RTU carrying four
   distinguishable states, so a cut or a short cannot look like "all clear".
 
-| | |
-|---|---|
-| ![N-1 contingency](../screenshots/auto/n1_contingency.png) Open a breaker and watch the bus leave the P0 envelope | ![AEP BOLD](../screenshots/auto/bold_line.png) BOLD against a conventional 345 kV line, same corridor and load |
-| ![Kron reduction](../screenshots/auto/kron.png) Y and delta halves overlay exactly | ![Supervised loop](../screenshots/auto/pids_loop.png) Four states on one pair into the RTU |
+<table>
+<tr>
+<td width="50%"><img src="../screenshots/auto/n1_contingency.png" alt="N-1 contingency"><br>Open a breaker and watch the bus leave the P0 envelope</td>
+<td width="50%"><img src="../screenshots/auto/bold_line.png" alt="AEP BOLD"><br>BOLD against a conventional 345 kV line, same corridor and load</td>
+</tr>
+<tr>
+<td width="50%"><img src="../screenshots/auto/kron.png" alt="Kron reduction"><br>Y and delta halves overlay exactly</td>
+<td width="50%"><img src="../screenshots/auto/pids_loop.png" alt="Supervised loop"><br>Four states on one pair into the RTU</td>
+</tr>
+</table>
 
 ## Texas voltages, homes and businesses
 
-![Texas voltage ladder](../screenshots/auto/tx_ladder.png)
+<img src="../screenshots/auto/tx_ladder.png" alt="Texas voltage ladder" width="480">
 
 Every voltage level between a Texas generator and a house has a circuit. The standards, conductor data
 and exceptions are in [RESEARCH_ERCOT_STANDARDS.md](RESEARCH_ERCOT_STANDARDS.md).
@@ -345,10 +387,16 @@ and exceptions are in [RESEARCH_ERCOT_STANDARDS.md](RESEARCH_ERCOT_STANDARDS.md)
   of common coupling, 480Y/277 V and 208Y/120 V panels, power factor correction with a switched capacitor
   bank, and an NEC 700 open-transition generator transfer.
 
-| | |
-|---|---|
-| ![240/120 V service](../screenshots/auto/res_service.png) The centre-tapped pole transformer: L1 and L2 180 degrees apart | ![AC compressor start](../screenshots/auto/ac_start.png) Locked-rotor current sags the panel 7 % - motor-start flicker |
-| ![CREZ wind collector](../screenshots/auto/wind_collector.png) 34.5 kV strings into a 345 kV POI, and the collector voltage rise | ![Power factor correction](../screenshots/auto/pfc.png) A shunt in the supply return: 120 A falls to 95 A when the bank closes |
+<table>
+<tr>
+<td width="50%"><img src="../screenshots/auto/res_service.png" alt="240/120 V service"><br>The centre-tapped pole transformer: L1 and L2 180 degrees apart</td>
+<td width="50%"><img src="../screenshots/auto/ac_start.png" alt="AC compressor start"><br>Locked-rotor current sags the panel 7 % - motor-start flicker</td>
+</tr>
+<tr>
+<td width="50%"><img src="../screenshots/auto/wind_collector.png" alt="CREZ wind collector"><br>34.5 kV strings into a 345 kV POI, and the collector voltage rise</td>
+<td width="50%"><img src="../screenshots/auto/pfc.png" alt="Power factor correction"><br>A shunt in the supply return: 120 A falls to 95 A when the bank closes</td>
+</tr>
+</table>
 
 `template_smoke --std-test` measures 19 steady-state buses and reports each against its band (ERCOT
 Planning Guide 4 / NERC TPL-001-5.1 P0 at 0.95-1.05 pu, ANSI C84.1 Range A at 114-126 V, NEC 210.19(A)
@@ -358,12 +406,24 @@ at 3 % on a branch).
 
 Thirteen circuits show what a GPIO pin is made of and how it connects to the outside. Each one probes the main signals, and its note says what to change to break it.
 
-| | |
-|---|---|
-| ![I2C bus](../screenshots/auto/i2c_bus.png) I2C SDA: master and slave open-drain, the line is LOW when either pulls | ![RS-485](../screenshots/auto/rs485.png) RS-485: A/B carry the data plus 1 V of common-mode noise, the receiver sees only A-B |
-| ![High-side switch](../screenshots/auto/high_side.png) High-side PMOS switch driven from 3.3 V through an NPN | ![GPIO input](../screenshots/auto/gpio_input.png) Pull-up input, button, RC debounce, inverter |
-| ![Two-stage amp](../screenshots/auto/two_stage_fit.png) Scope **Fit**: 10 mV input and 130 mV output on 6 V DC, each band on its own scale | ![SPI](../screenshots/auto/spi.png) SPI at 10 MHz through 33 ohm into 200 pF of cable |
-| ![Single-tuned amplifier](../screenshots/auto/single_tuned_amp.png) Single-tuned (LC collector load) amplifier | ![SR latch](../screenshots/auto/sr_latch.png) SR latch from cross-coupled NOR gates |
+<table>
+<tr>
+<td width="50%"><img src="../screenshots/auto/i2c_bus.png" alt="I2C bus"><br>I2C SDA: master and slave open-drain, the line is LOW when either pulls</td>
+<td width="50%"><img src="../screenshots/auto/rs485.png" alt="RS-485"><br>RS-485: A/B carry the data plus 1 V of common-mode noise, the receiver sees only A-B</td>
+</tr>
+<tr>
+<td width="50%"><img src="../screenshots/auto/high_side.png" alt="High-side switch"><br>High-side PMOS switch driven from 3.3 V through an NPN</td>
+<td width="50%"><img src="../screenshots/auto/gpio_input.png" alt="GPIO input"><br>Pull-up input, button, RC debounce, inverter</td>
+</tr>
+<tr>
+<td width="50%"><img src="../screenshots/auto/two_stage_fit.png" alt="Two-stage amp"><br>Scope <b>Fit</b>: 10 mV input and 130 mV output on 6 V DC, each band on its own scale</td>
+<td width="50%"><img src="../screenshots/auto/spi.png" alt="SPI"><br>SPI at 10 MHz through 33 ohm into 200 pF of cable</td>
+</tr>
+<tr>
+<td width="50%"><img src="../screenshots/auto/single_tuned_amp.png" alt="Single-tuned amplifier"><br>Single-tuned (LC collector load) amplifier</td>
+<td width="50%"><img src="../screenshots/auto/sr_latch.png" alt="SR latch"><br>SR latch from cross-coupled NOR gates</td>
+</tr>
+</table>
 
 ## Interview circuits
 
@@ -492,7 +552,13 @@ These come from the [EE_Review](https://github.com/jfalvarez1/EE_Review) course.
 
 ## Ideal and real parts
 
-| | |
-|---|---|
-| ![Ideal vs real capacitor](../screenshots/auto/id_cap.png) ESR turns the ripple triangle into a square step | ![Ideal vs real op-amp](../screenshots/auto/id_opamp.png) Gain-bandwidth, then slew rate: the sine leaves as a triangle |
-| ![Ideal vs real inductor](../screenshots/auto/id_ind.png) Winding resistance takes the ring from zeta 0.05 to 0.30 | ![Ideal vs real diode](../screenshots/auto/id_diode.png) The 0.7 V brick wall against the Shockley knee |
+<table>
+<tr>
+<td width="50%"><img src="../screenshots/auto/id_cap.png" alt="Ideal vs real capacitor"><br>ESR turns the ripple triangle into a square step</td>
+<td width="50%"><img src="../screenshots/auto/id_opamp.png" alt="Ideal vs real op-amp"><br>Gain-bandwidth, then slew rate: the sine leaves as a triangle</td>
+</tr>
+<tr>
+<td width="50%"><img src="../screenshots/auto/id_ind.png" alt="Ideal vs real inductor"><br>Winding resistance takes the ring from zeta 0.05 to 0.30</td>
+<td width="50%"><img src="../screenshots/auto/id_diode.png" alt="Ideal vs real diode"><br>The 0.7 V brick wall against the Shockley knee</td>
+</tr>
+</table>

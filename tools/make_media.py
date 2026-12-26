@@ -1,29 +1,37 @@
-"""Generate README screenshots and GIFs from a separate, scripted app instance.
+"""Generate the pictures of the README and docs from a separate, scripted app instance.
 
-Runs build/circuit-playground.exe with its automation flags (--template, --shot, --record)
-so nothing touches the user's own window, then converts the BMP frames with Pillow.
+Runs the app with its automation flags (--template, --shot, --record) so nothing touches the
+user's own window, then converts the BMP frames with Pillow.
 
-    python tools/make_media.py            # everything
-    python tools/make_media.py shots      # PNG screenshots only
-    python tools/make_media.py gifs       # GIFs only
+    python tools/make_media.py [--exe APP]              # everything
+    python tools/make_media.py [--exe APP] shots [NAME...]   # the title picture and PNG screenshots, or only these
+    python tools/make_media.py [--exe APP] gifs [NAME...]    # GIFs, or only these
 
-Outputs: screenshots/auto/<name>.png and gifs/auto_<name>.gif (existing gifs are never
-overwritten; the auto_ prefix keeps them apart).
+A page shows a picture at half its width or less, where a whole window can't be read. So a picture of a circuit is the
+circuit with the scope under it, and all of them have one size, which is what keeps the columns of a table even.
+tools/doc_wiring.py checks that.
+
+Outputs: screenshot.png, screenshots/auto/<name>.png and gifs/auto_<name>.gif. The other GIFs were recorded by hand and
+are left alone.
 """
 import os, subprocess, sys, shutil, glob
+from concurrent.futures import ThreadPoolExecutor
 from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXE = os.path.join(ROOT, "build", "circuit-playground.exe")
 SHOT_DIR = os.path.join(ROOT, "screenshots", "auto")
 GIF_DIR = os.path.join(ROOT, "gifs")
-SIZE = "1400x900"
-GIF_SIZE = SIZE           # full app resolution (1400x900), same layout as the screenshots
+SIZE = ["--size", "1920x1080", "--ui-scale", "1.5"]         # sharp on a screen with small pixels too
+GIF_SIZE = ["--size", "1280x720", "--ui-scale", "1"]
+TITLE = ("Wien", 200, ["--size", "2560x1440", "--ui-scale", "2"])   # screenshot.png, the whole window
+JOBS = 4
 
 # name, template (short name), frame to capture, left tab
 SHOTS = [
     ("rc_lowpass_sweep", "LP", 220, "circuits"),
     ("wien_oscillator", "Wien", 140, "circuits"),
+    ("buck_converter", "Buck", 260, "circuits"),
     ("line_345kv", "345kV", 120, "circuits"),
     ("grid_chain", "Grid", 120, "circuits"),
     ("ferranti", "Ferr", 120, "circuits"),
@@ -124,71 +132,94 @@ POPOUT_SHOTS = [
 ]
 
 
-def run(args, timeout=120, size=SIZE):
-    cmd = [EXE, "--size", size, "--exit"] + args
-    r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=timeout)
-    if r.returncode not in (0,):
+failed = []
+
+
+def run(args, timeout=600, size=SIZE):
+    r = subprocess.run([EXE, *size, "--exit", "--no-update-check", *args], cwd=ROOT, stdin=subprocess.DEVNULL,
+                       capture_output=True, text=True, timeout=timeout)
+    if r.returncode:
         print("  ! exit", r.returncode, r.stderr[-300:])
-    return r
 
 
-def shots():
-    os.makedirs(SHOT_DIR, exist_ok=True)
-    for name, tpl, frame, tab in SHOTS:
-        bmp = os.path.join(SHOT_DIR, name + ".bmp")
-        args = ["--tab", tab, "--frame", str(frame), "--shot", bmp]
-        if tpl:
-            args += ["--template", tpl]
-        print("shot", name)
-        run(args)
-        if os.path.exists(bmp):
-            Image.open(bmp).save(os.path.join(SHOT_DIR, name + ".png"), optimize=True)
-            os.remove(bmp)
-
-    # the pop-out scope window: its own front panel, captured from the second renderer
-    for name, tpl, frame in POPOUT_SHOTS:
-        bmp = os.path.join(SHOT_DIR, name + ".bmp")
-        scope_bmp = os.path.join(SHOT_DIR, name + "_scope.bmp")
-        print("shot", name, "(pop-out)")
-        run(["--tab", "circuits", "--template", tpl, "--popout", "--frame", str(frame), "--shot", bmp])
-        if os.path.exists(scope_bmp):
-            Image.open(scope_bmp).save(os.path.join(SHOT_DIR, name + ".png"), optimize=True)
-            os.remove(scope_bmp)
-        if os.path.exists(bmp):
-            os.remove(bmp)      # the main window is not what this shot is about
+def keep(bmp, png):
+    """The picture as a small PNG. A run that left none is a failure and not an old picture that stays."""
+    if not os.path.exists(bmp):
+        failed.append(os.path.relpath(png, ROOT))
+        print("  ! no picture for", failed[-1])
+        return
+    Image.open(bmp).convert("RGB").quantize(colors=256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).save(png, optimize=True)
+    os.remove(bmp)
+    print("shot", os.path.relpath(png, ROOT), os.path.getsize(png) // 1024, "KB", flush=True)
 
 
-def gifs():
-    os.makedirs(GIF_DIR, exist_ok=True)
-    for spec in GIFS:
-        name, tpl, first, frames, every = spec[:5]
-        keys = spec[5] if len(spec) > 5 else None
-        tmp = os.path.join(SHOT_DIR, "_rec_" + name)
-        shutil.rmtree(tmp, ignore_errors=True)
-        os.makedirs(tmp)
-        print("gif", name)
-        args = ["--tab", "circuits" if tpl else "parts", "--frame", str(first), "--record", tmp, str(frames), str(every)]
-        if tpl: args += ["--template", tpl]
-        if keys: args += ["--keys", keys[0], str(keys[1]), str(keys[2])]
-        run(args, timeout=300, size=GIF_SIZE)
-        files = sorted(glob.glob(os.path.join(tmp, "frame_*.bmp")))
-        if not files:
-            print("  ! no frames"); continue
-        imgs = []
-        for f in files:
-            im = Image.open(f).convert("RGB")
-            imgs.append(im.quantize(colors=256, method=Image.Quantize.MEDIANCUT))
-        out = os.path.join(GIF_DIR, "auto_" + name + ".gif")
+def title():
+    bmp = os.path.join(SHOT_DIR, "_title.bmp")
+    run(["--tab", "parts", "--template", TITLE[0], "--frame", str(TITLE[1]), "--shot", bmp], size=TITLE[2])
+    keep(bmp, os.path.join(ROOT, "screenshot.png"))
+
+
+def shot(spec):
+    name, tpl, frame, tab = spec
+    bmp = os.path.join(SHOT_DIR, name + ".bmp")
+    run(["--tab", tab, "--frame", str(frame), "--shot", bmp] + (["--template", tpl, "--shot-region", "canvas+scope"] if tpl else []))
+    keep(bmp, os.path.join(SHOT_DIR, name + ".png"))
+
+
+def popout(spec):
+    """The pop-out scope window: its own front panel, captured from the second renderer."""
+    name, tpl, frame = spec
+    bmp = os.path.join(SHOT_DIR, name + ".bmp")
+    run(["--tab", "circuits", "--template", tpl, "--popout", "--frame", str(frame), "--shot", bmp], size=GIF_SIZE)
+    keep(os.path.join(SHOT_DIR, name + "_scope.bmp"), os.path.join(SHOT_DIR, name + ".png"))
+    if os.path.exists(bmp):
+        os.remove(bmp)          # the main window is not what this shot is about
+
+
+def gif(spec):
+    name, tpl, first, frames, every = spec[:5]
+    keys = spec[5] if len(spec) > 5 else None
+    tmp = os.path.join(SHOT_DIR, "_rec_" + name)
+    shutil.rmtree(tmp, ignore_errors=True)
+    os.makedirs(tmp)
+    args = ["--tab", "circuits" if tpl else "parts", "--frame", str(first), "--record", tmp, str(frames), str(every)]
+    if tpl: args += ["--template", tpl, "--shot-region", "canvas+scope"]
+    if keys: args += ["--keys", keys[0], str(keys[1]), str(keys[2])]
+    run(args, size=GIF_SIZE)
+    out = os.path.join(GIF_DIR, "auto_" + name + ".gif")
+    files = sorted(glob.glob(os.path.join(tmp, "frame_*.bmp")))
+    if len(files) < frames:
+        failed.append(os.path.relpath(out, ROOT))
+        print("  ! only %d of %d frames for %s" % (len(files), frames, failed[-1]))
+    else:
+        imgs = [Image.open(f).convert("RGB").quantize(colors=256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE) for f in files]
         imgs[0].save(out, save_all=True, append_images=imgs[1:], duration=GIF_FRAME_MS, loop=0, optimize=True)
-        shutil.rmtree(tmp, ignore_errors=True)
-        print("  ->", out, os.path.getsize(out) // 1024, "KB")
+        print("gif ", os.path.relpath(out, ROOT), os.path.getsize(out) // 1024, "KB", flush=True)
+    shutil.rmtree(tmp, ignore_errors=True)
 
 
 if __name__ == "__main__":
-    what = sys.argv[1] if len(sys.argv) > 1 else "all"
+    args = sys.argv[1:]
+    if args[:1] == ["--exe"] and len(args) > 1:
+        EXE = os.path.abspath(args[1])
+        del args[:2]
+    what, only = args[0] if args else "all", args[1:]
+    if what not in ("all", "shots", "gifs"):
+        sys.exit("shots, gifs or nothing for both, not " + what)
     if not os.path.exists(EXE):
         sys.exit("build the app first: meson compile -C build")
+    os.makedirs(SHOT_DIR, exist_ok=True)
+    os.makedirs(GIF_DIR, exist_ok=True)
+    todo = []
     if what in ("all", "shots"):
-        shots()
+        todo += [("title", title, ())] + [(s[0], shot, (s,)) for s in SHOTS] + [(s[0], popout, (s,)) for s in POPOUT_SHOTS]
     if what in ("all", "gifs"):
-        gifs()
+        todo += [(s[0], gif, (s,)) for s in GIFS]
+    unknown = set(only) - {t[0] for t in todo}
+    if unknown:
+        sys.exit("no such picture: " + ", ".join(sorted(unknown)))
+    with ThreadPoolExecutor(JOBS) as pool:
+        for done in [pool.submit(f, *a) for n, f, a in todo if not only or n in only]:
+            done.result()
+    if failed:
+        sys.exit("%d not made: %s" % (len(failed), ", ".join(failed)))

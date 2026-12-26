@@ -50,7 +50,7 @@ They need a build from `main`, which is newer than the v3.35.0 download. Some ot
 4. Click **Run**.
 5. Select any part to change its values in **Properties**. You can type `4.7k`, `100n` or `10u`.
 
-![Searching for a part and placing it with Ctrl+K](gifs/spotlight_search.gif)
+![Searching for a part and placing it with Ctrl+K](gifs/auto_spotlight_search.gif)
 
 ## Shortcuts
 
@@ -70,11 +70,20 @@ The [editor and scope guide](docs/EDITOR_AND_SCOPE.md#keyboard-and-mouse) has th
 
 ## Gallery
 
-| | |
-|---|---|
-| ![Wien bridge oscillator](screenshots/auto/wien_oscillator.png) Wien bridge oscillator | ![RLC damping](screenshots/auto/damping_ladder.png) Under, critical and over-damped |
-| ![Tesla coil](screenshots/auto/tesla_coil.png) Spark-gap Tesla coil | ![Power plant](screenshots/auto/power_plant.png) Three-phase power plant |
-| ![I2C bus](screenshots/auto/i2c_bus.png) I2C bus with two open-drain drivers | ![Pop-out scope](screenshots/auto/scope_panel.png) The scope in its own window |
+<table>
+<tr>
+<td width="50%"><img src="screenshots/auto/wien_oscillator.png" alt="Wien bridge oscillator"><br>Wien bridge oscillator</td>
+<td width="50%"><img src="screenshots/auto/damping_ladder.png" alt="RLC damping"><br>Under, critical and over-damped</td>
+</tr>
+<tr>
+<td width="50%"><img src="screenshots/auto/tesla_coil.png" alt="Tesla coil"><br>Spark-gap Tesla coil</td>
+<td width="50%"><img src="screenshots/auto/power_plant.png" alt="Power plant"><br>Three-phase power plant</td>
+</tr>
+<tr>
+<td width="50%"><img src="screenshots/auto/i2c_bus.png" alt="I2C bus"><br>I2C bus with two open-drain drivers</td>
+<td width="50%"><img src="screenshots/auto/buck_converter.png" alt="Buck converter"><br>Buck converter, 12 V down to 6 V</td>
+</tr>
+</table>
 
 [More screenshots and the full circuit list](docs/CIRCUITS.md)
 
