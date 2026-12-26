@@ -2417,14 +2417,6 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                     prop_y += 18;
                 }
 
-                // Tolerance
-                SDL_SetRenderDrawColor(renderer, 0xff, 0xff, 0xff, 0xff);
-                ui_draw_text(renderer, "Tolerance:", x + 10, prop_y + 2);
-                SDL_SetRenderDrawColor(renderer, 0x80, 0x80, 0x80, 0xff);
-                snprintf(buf, sizeof(buf), "%.1f%%", selected->props.resistor.tolerance);
-                ui_draw_text(renderer, buf, x + 100, prop_y + 2);
-                prop_y += 18;
-
                 // Power dissipated
                 SDL_SetRenderDrawColor(renderer, 0xff, 0xff, 0xff, 0xff);
                 ui_draw_text(renderer, "Power:", x + 10, prop_y + 2);
@@ -3727,6 +3719,7 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                component_stamp says so in as many words - and carries the same props.opamp. It
                offered nothing while the one beside it offered thirteen fields. */
             case COMP_OPAMP_FLIPPED:
+            case COMP_OPAMP_REAL:
             case COMP_OPAMP: {
                 // Open-loop gain (editable)
                 bool edit_gain = input && input->editing_property && input->editing_prop_type == PROP_OPAMP_GAIN;
@@ -3908,8 +3901,8 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                 break;
             }
 
-            case COMP_NPN_BJT:
-            case COMP_PNP_BJT: {
+            case COMP_NPN_BJT: case COMP_NPN_DARLINGTON:
+            case COMP_PNP_BJT: case COMP_PNP_DARLINGTON: {
                 if (selected->thermal.max_temperature > 0) {
                     double watts = selected->thermal.power_dissipated;
                     double limit = simulation_bjt_limit(selected);
@@ -3966,15 +3959,22 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                 ui->num_properties++;
                 prop_y += 18;
 
+                if (component_is_darlington(selected->type)) {
+                    snprintf(buf, sizeof buf, "Two transistors with a gain of %.0f each", component_darlington_gain(selected));
+                    SDL_SetRenderDrawColor(renderer, 0x80, 0x80, 0x80, 0xff);
+                    prop_y = preview_lines(renderer, buf, x + 10, prop_y, prop_w - 8);
+                }
                 // Additional SPICE params shown only in non-ideal mode
                 if (!selected->props.bjt.ideal) {
                     SDL_SetRenderDrawColor(renderer, 0x80, 0x80, 0x80, 0xff);
                     snprintf(buf, sizeof(buf), "NF=%.2f BR=%.1f", selected->props.bjt.nf, selected->props.bjt.br);
                     ui_draw_text(renderer, buf, x + 10, prop_y + 2);
                     prop_y += 14;
-                    snprintf(buf, sizeof(buf), "VAR=%.1fV T=%.0fK", selected->props.bjt.var, selected->props.bjt.temp);
-                    ui_draw_text(renderer, buf, x + 10, prop_y + 2);
-                    prop_y += 14;
+                    if (selected->props.bjt.var_rev > 0) {
+                        snprintf(buf, sizeof(buf), "VAR=%.1fV", selected->props.bjt.var_rev);
+                        ui_draw_text(renderer, buf, x + 10, prop_y + 2);
+                        prop_y += 14;
+                    }
                     if (selected->props.bjt.tf > 0 || selected->props.bjt.cje > 0) {
                         char t1[24], t2[24], t3[24];
                         format_engineering(selected->props.bjt.tf, "s", t1, sizeof t1);
@@ -4514,6 +4514,26 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
 
             default:
                 break;
+        }
+
+        const PartSetting *setting = NULL;
+        for (int k = 0, count = component_settings(selected->type, &setting); k < count && k < PART_SETTINGS; k++) {
+            bool edit = input && input->editing_property && input->editing_prop_type == PROP_SETTING_1 + k;
+            if (setting[k].unit[0]) format_engineering(component_setting(selected, k), setting[k].unit, buf, sizeof buf);
+            else snprintf(buf, sizeof buf, "%.4g", component_setting(selected, k));
+            draw_property_field(renderer, x + 10, prop_y, prop_w, setting[k].name, buf, edit, edit_buf, cursor);
+            PropertyField *field = ui_prop_slot(ui);
+            field->bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
+            field->prop_type = PROP_SETTING_1 + k;
+            ui->num_properties++;
+            prop_y += 18;
+        }
+        if (selected->type == COMP_PLL) {
+            SDL_SetRenderDrawColor(renderer, SYNTH_CYAN, 0xff);
+            format_engineering(component_pll_frequency(selected), "Hz", buf, sizeof buf);
+            ui_draw_text(renderer, "Now at", x + 10, prop_y + 2);
+            ui_draw_text(renderer, buf, x + 100, prop_y + 2);
+            prop_y += 18;
         }
 
         // Help text - synthwave dim text

@@ -826,7 +826,7 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
     int nb = 0;
     if (dense) for (int i = 0; i < c->num_components && nb < TRACE_COLUMNS; i++) {
         Component *p = c->components[i];
-        bool bjt = p->type == COMP_NPN_BJT || p->type == COMP_PNP_BJT;
+        bool bjt = component_is_bipolar(p->type);
         bool mos = p->type == COMP_NMOS || p->type == COMP_PMOS;
         if ((!bjt && !mos && p->type != COMP_RESISTOR) || !p->label[0]) continue;
         int a = circuit_node_net(c, p->node_ids[0]), b = circuit_node_net(c, p->node_ids[1]);
@@ -850,7 +850,7 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
         if (!p->label[0] || p->thermal.max_temperature <= 0) continue;
         bool junction = component_mos_self_heating(p) || component_lm741_self_heating(p);
         bool diode = p->type == COMP_DIODE || p->type == COMP_ZENER || p->type == COMP_SCHOTTKY;
-        if (!(junction || diode || p->type == COMP_NPN_BJT || p->type == COMP_PNP_BJT ||
+        if (!(junction || diode || component_is_bipolar(p->type) ||
               (p->type == COMP_CAPACITOR && !p->props.capacitor.ideal) ||
               (p->type == COMP_INDUCTOR && !p->props.inductor.ideal))) continue;
         losses[nl++] = p;
@@ -942,13 +942,13 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
                     Component *p = branches[j];
                     if (p->type != COMP_RESISTOR) printf(" %16.11g", pin1[j]);
                     printf(" %16.11g", pin0[j]);
-                    if (p->type == COMP_NPN_BJT || p->type == COMP_PNP_BJT)
+                    if (component_is_bipolar(p->type))
                         printf(" %16.11g", simulation_terminal_power(c, p));
                 }
                 for (int j = 0; j < nl; ++j) {
                     Component *p = losses[j];
                     /* A burned part's thermal record stops. Its circuit does not. */
-                    bool bjt = p->type == COMP_NPN_BJT || p->type == COMP_PNP_BJT;
+                    bool bjt = component_is_bipolar(p->type);
                     printf(" %16.11g", bjt ? p->props.bjt.op_heat : p->thermal.power_dissipated);
                     if (component_mos_self_heating(p) || component_lm741_self_heating(p))
                         printf(" %16.11g", p->thermal.temperature);
@@ -15967,6 +15967,7 @@ static int series_template(const char *filter, double t_end, int node_id) {
 #include "va_test.h"
 #include "va_part_test.h"
 #include "stock_test.h"
+#include "sheet_test.h"
 #include "bsim4_test.h"
 
 static bool set_ambient_c(const char *value) {
@@ -16036,6 +16037,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--switch-test")) return switch_test();
         else if (!strcmp(argv[i], "--part-test")) return part_test();
         else if (!strcmp(argv[i], "--stock-test")) return stock_test();
+        else if (!strcmp(argv[i], "--sheet-test")) return sheet_test();
         else if (!strcmp(argv[i], "--op-test")) return op_test();
         else if (!strcmp(argv[i], "--sub-test")) return sub_test();
         else if (!strcmp(argv[i], "--bias-test")) return bias_test();

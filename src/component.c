@@ -947,37 +947,28 @@ static const ComponentTypeInfo component_info[COMP_TYPE_COUNT] = {
 
     // === ADDITIONAL TRANSISTORS ===
 
+    /* Two transistors, the first driving the second. The numbers make the typical curves of an MPSA14 from 1 mA to
+       100 mA: a gain of 100,000, 1.22 V from base to emitter and 0.69 V from collector to emitter at 10 mA. */
     [COMP_NPN_DARLINGTON] = {
         "NPN Darlington", "QD", 3,
         {{ -20, 0, "B" }, { 20, -20, "C" }, { 20, 20, "E" }},
         60, 60,
         { .bjt = {
-            .bf = 10000.0,              // Very high beta (100 x 100)
-            .is = 1e-14,
-            .vaf = 100.0,
-            .nf = 1.0,
-            .br = 1.0,
-            .var = 100.0,
-            .nr = 1.0,
-            .temp = 300.0,
-            .ideal = true
+            .bf = 90e3, .is = 2.2e-14, .vaf = 60, .ikf = 0.9, .br = 5, .xtb = 1.28,
+            .nf = 1, .nr = 1, .var = 100, .temp = 300, .tnom = 298.15, .eg = 1.2, .xti = 3,
+            .tf = 0.45e-9, .cje = 24e-12, .vje = 0.75, .cjc = 7.7e-12, .vjc = 0.75, .mjc = 0.353
         }}
     },
 
+    /* The curves of an MMBTA64, whose gain rises with the current: 20,000 at 1 mA and 38,000 at 100 mA */
     [COMP_PNP_DARLINGTON] = {
         "PNP Darlington", "QD", 3,
         {{ -20, 0, "B" }, { 20, -20, "C" }, { 20, 20, "E" }},
         60, 60,
         { .bjt = {
-            .bf = 10000.0,
-            .is = 1e-14,
-            .vaf = 100.0,
-            .nf = 1.0,
-            .br = 1.0,
-            .var = 100.0,
-            .nr = 1.0,
-            .temp = 300.0,
-            .ideal = true
+            .bf = 52e3, .is = 1.2e-14, .vaf = 25, .ikf = 0.4, .br = 5, .xtb = 2.2, .ise = 6e-14, .ne = 1.5,
+            .nf = 1, .nr = 1, .var = 100, .temp = 300, .tnom = 298.15, .eg = 1.2, .xti = 3,
+            .tf = 0.4e-9, .cje = 75e-12, .vje = 0.75, .cjc = 7.7e-12, .vjc = 0.75, .mjc = 0.353
         }}
     },
 
@@ -1050,14 +1041,13 @@ static const ComponentTypeInfo component_info[COMP_TYPE_COUNT] = {
         }}
     },
 
+    /* 2N2646, off its data sheet: see docs/DEVICE_MODELS.md */
     [COMP_UJT] = {
         "UJT", "UJT", 3,
         {{ -20, 0, "E" }, { 20, -20, "B2" }, { 20, 20, "B1" }},
         60, 60,
-        { .bjt = {
-            .bf = 50.0,
-            .is = 1e-12,
-            .ideal = true
+        { .ujt = {
+            .eta = 0.655, .rbb = 7000, .tc = 0.005, .is = 1.573e-9, .n = 2, .rs = 44, .a1 = 3.148, .a2 = 0.0230, .tau = 1e-6
         }}
     },
 
@@ -1088,10 +1078,8 @@ static const ComponentTypeInfo component_info[COMP_TYPE_COUNT] = {
         {{ -40, -20, "-" }, { -40, 20, "+" }, { 40, 0, "OUT" }, { 0, 30, "Iabc" }},
         80, 70,
         { .opamp = {
-            .gain = 1000.0,             // Transconductance based
             .vmax = 15.0,
-            .vmin = -15.0,
-            .ideal = true
+            .vmin = -15.0
         }}
     },
 
@@ -1716,12 +1704,9 @@ static const ComponentTypeInfo component_info[COMP_TYPE_COUNT] = {
 
     [COMP_PLL] = {
         "PLL", "PLL", 4,
-        {{ -40, -20, "IN" }, { -40, 20, "REF" }, { 40, -20, "OUT" }, { 40, 20, "LOCK" }},
+        {{ -40, -20, "IN" }, { -40, 20, "FB" }, { 40, -20, "OUT" }, { 40, 20, "LOCK" }},
         80, 70,
-        { .controlled_source = {
-            .gain = 1.0,
-            .ideal = true
-        }}
+        { .pll = { .fmin = 100, .fmax = 10e3, .vdd = 5, .fn = 50, .zeta = 0.7 }}
     },
 
     [COMP_MONOSTABLE] = {
@@ -2771,7 +2756,7 @@ bool component_apply_part_idx(Component *c, int idx) {
     if (!c || !m || m->type != c->type) return false;
     m->apply(c);
     c->history = c->history_solve = (DeviceHistory){0};
-    if (c->type == COMP_OPAMP || c->type == COMP_OPAMP_FLIPPED) {
+    if (component_is_opamp(c->type)) {
         c->thermal.temperature = c->thermal.ambient_temperature = g_environment.temperature;
         c->thermal.power_dissipated = 0;
     }
@@ -2810,7 +2795,7 @@ void component_cycle_part(Component *c) {
     double q_vbe = c->props.bjt.op_vbe, q_vce = c->props.bjt.op_vce;
     double q_ic = c->props.bjt.op_ic, q_ib = c->props.bjt.op_ib, q_gm = c->props.bjt.op_gm;
     int q_region = c->props.bjt.op_region;
-    bool is_bjt = (c->type == COMP_NPN_BJT || c->type == COMP_PNP_BJT);
+    bool is_bjt = component_is_bipolar(c->type);
 
     int next = cur + 1;
     if (next >= n) {                               /* wrap back to the generic component */
@@ -3010,7 +2995,7 @@ int component_aux_count(const Component *comp) {
     if (comp->type == COMP_VA) return va_rows(comp);
     if ((comp->type == COMP_NMOS || comp->type == COMP_PMOS) &&
         comp->props.mosfet.rd > 0) return 2;
-    if ((comp->type == COMP_OPAMP || comp->type == COMP_OPAMP_FLIPPED) &&
+    if (component_is_opamp(comp->type) &&
         (comp->props.opamp.i_source > 0 || comp->props.opamp.i_sink > 0)) return 2;
     /* the intrinsic base and the intrinsic collector */
     if ((comp->type == COMP_NPN_BJT || comp->type == COMP_PNP_BJT) &&
@@ -3018,7 +3003,50 @@ int component_aux_count(const Component *comp) {
     /* one current per half-secondary: without them there is nothing to reflect into the
        primary, and the winding is a free source - see the stamp */
     if (comp->type == COMP_TRANSFORMER_CT) return 2;
+    if (comp->type == COMP_UJT) return 3;
     return comp->needs_voltage_var ? 1 : 0;
+}
+
+#define SETTING(of) offsetof(ComponentProps, of)
+static const PartSetting SETTINGS[] = {
+    {COMP_UJT, "Ratio:",      "",    SETTING(ujt.eta),    0.05,  0.95},
+    {COMP_UJT, "R bases:",    "Ohm", SETTING(ujt.rbb),    10,    1e7},
+    {COMP_OTA, "V+:",         "V",   SETTING(opamp.vmax), -1000, 1000},
+    {COMP_OTA, "V-:",         "V",   SETTING(opamp.vmin), -1000, 1000},
+    {COMP_PLL, "F at 0 V:",   "Hz",  SETTING(pll.fmin),   0,     1e9},
+    {COMP_PLL, "F at VDD:",   "Hz",  SETTING(pll.fmax),   1e-3,  1e9},
+    {COMP_PLL, "VDD:",        "V",   SETTING(pll.vdd),    0.1,   100},
+    {COMP_PLL, "Loop F:",     "Hz",  SETTING(pll.fn),     1e-6,  1e9},
+    {COMP_PLL, "Damping:",    "",    SETTING(pll.zeta),   0,     100},
+};
+#undef SETTING
+
+int component_settings(ComponentType type, const PartSetting **first) {
+    int count = 0;
+    for (size_t i = 0; i < sizeof SETTINGS / sizeof *SETTINGS; i++)
+        if (SETTINGS[i].type == type && !count++ && first) *first = &SETTINGS[i];
+    return count;
+}
+
+double component_setting(const Component *comp, int k) {
+    const PartSetting *s;
+    if (!comp || k < 0 || k >= component_settings(comp->type, &s)) return 0;
+    return *(const double *)((const char *)&comp->props + s[k].at);
+}
+
+bool component_set_setting(Component *comp, int k, double value) {
+    const PartSetting *s;
+    if (!comp || k < 0 || k >= component_settings(comp->type, &s) || !(value >= s[k].low && value <= s[k].high)) return false;
+    double *held = (double *)((char *)&comp->props + s[k].at), was = *held;
+    *held = value;
+    bool good = comp->type == COMP_OTA ? comp->props.opamp.vmin < comp->props.opamp.vmax
+              : comp->type == COMP_PLL ? comp->props.pll.fmin < comp->props.pll.fmax : true;
+    if (!good) *held = was;
+    return good;
+}
+
+double component_darlington_gain(const Component *comp) {
+    return sqrt(1 + larger(0, comp->props.bjt.bf)) - 1;
 }
 
 double spark_gap_breakdown(const Component *comp) {
@@ -3275,7 +3303,8 @@ Component *component_create(ComponentType type, float x, float y) {
                                type == COMP_OPAMP ||
                                type == COMP_OPAMP_FLIPPED ||
                                type == COMP_OPAMP_REAL ||
-                               type == COMP_OTA ||
+                               type == COMP_UJT ||            /* the emitter, the bar behind it, and its charge */
+                               type == COMP_NPN_DARLINGTON || type == COMP_PNP_DARLINGTON ||   /* the node between the two */
                                type == COMP_SQUARE_WAVE ||
                                type == COMP_TRIANGLE_WAVE ||
                                type == COMP_SAWTOOTH_WAVE ||
@@ -3320,11 +3349,16 @@ Component *component_create(ComponentType type, float x, float y) {
             comp->thermal.thermal_mass = 0.1;        // Small thermal mass
             comp->thermal.thermal_resistance = 100.0; // °C/W to ambient
             break;
-        case COMP_NPN_BJT:
-        case COMP_PNP_BJT:
+        case COMP_NPN_BJT: case COMP_NPN_DARLINGTON:
+        case COMP_PNP_BJT: case COMP_PNP_DARLINGTON:
             comp->thermal.max_temperature = 150.0;   // Junction temp limit
             comp->thermal.thermal_mass = 0.05;
             comp->thermal.thermal_resistance = 200.0;
+            break;
+        case COMP_UJT:                               // 300 mW at 25 C, 3 mW less for each degree above
+            comp->thermal.max_temperature = 125.0;
+            comp->thermal.thermal_mass = 0.05;
+            comp->thermal.thermal_resistance = 333.0;
             break;
         case COMP_NMOS:
         case COMP_PMOS:
@@ -3488,6 +3522,14 @@ void component_adopt_props(Component *comp, const ComponentProps *p) {
         if (was.diode.bv > 0) component_set_breakdown(comp, was.diode.bv);
         if (was.diode.cjo > 0) comp->props.diode.cjo = was.diode.cjo;
     }
+    /* Older unijunctions, OTAs and PLLs had no model, and nothing to set. */
+    if ((comp->type == COMP_UJT && !(comp->props.ujt.eta > 0 && comp->props.ujt.eta < 1 && comp->props.ujt.rbb > 0)) ||
+        (comp->type == COMP_OTA && !(comp->props.opamp.vmin < comp->props.opamp.vmax)) ||
+        (comp->type == COMP_PLL && !(comp->props.pll.fmin < comp->props.pll.fmax && comp->props.pll.vdd > 0 && comp->props.pll.fn > 0)))
+        comp->props = component_get_info(comp->type)->default_props;
+    /* Older Darlingtons were one transistor, and had no row in Properties. */
+    if (component_is_darlington(comp->type) && !(comp->props.bjt.tnom > 0))
+        comp->props = component_get_info(comp->type)->default_props;
     TunnelFit fit;
     if (comp->type == COMP_TUNNEL_DIODE && !tunnel_fit(comp, &fit)) {
         const double cjo = comp->props.diode.cjo;
@@ -3792,7 +3834,7 @@ double sweep_get_value(const SweepConfig *sweep, double base_value, double time)
 /* The class AB fit identifies the LM741, including older saved parts.
    Keep the separate two-point swing preset independent of this fit. */
 bool component_lm741_self_heating(const Component *c) {
-    return (c->type == COMP_OPAMP || c->type == COMP_OPAMP_FLIPPED) &&
+    return component_is_opamp(c->type) &&
            !c->props.opamp.ideal && c->props.opamp.crossover_i > 0 &&
            c->thermal.max_temperature > 0;
 }
@@ -3934,7 +3976,7 @@ static SwingLoad opamp_swing_load(const Component *c, const DeviceHistory *hist,
    A slew-limited ramp or a loaded output pin alone does not. At DC use
    the settled state. Short visits cannot store more than their duration. */
 void component_opamp_accept(Component *c, const Vector *solution, const int *map, int nn, double dt) {
-    if (c->type != COMP_OPAMP && c->type != COMP_OPAMP_FLIPPED) return;
+    if (!component_is_opamp(c->type)) return;
     double limit = c->props.opamp.recovery;
     if (c->props.opamp.ideal || c->voltage_var_idx < 0) return;
     int branch = nn + c->voltage_var_idx;
@@ -3957,7 +3999,7 @@ void component_opamp_accept(Component *c, const Vector *solution, const int *map
     bool limited = c->props.opamp.i_source > 0 || c->props.opamp.i_sink > 0;
     double drive = limited ? vector_get(solution, branch+1)
                            : pin[2] - larger(0, c->props.opamp.r_out) * vector_get(solution, branch);
-    int plus = c->type == COMP_OPAMP ? 1 : 0;
+    int plus = c->type == COMP_OPAMP_FLIPPED ? 0 : 1;
     double error = pin[plus] - pin[1-plus] + c->props.opamp.voffset + delta * c->props.opamp.offset_tc;
     if (c->props.opamp.cmrr > 0) error += .5 * (pin[0]+pin[1]) / pow(10, c->props.opamp.cmrr/20);
     double command = error * c->props.opamp.gain;
@@ -4930,6 +4972,75 @@ bool component_cell_become(Component *c, int kind, int inputs) {
     return true;
 }
 
+/* ===== The phase-locked loop =====
+   A CD4046B with its second phase comparator. Each rising edge at IN asks the comparator for more and each one at FB
+   for less, so between the two it drives the filter up, or down, or not at all. The filter is R3 from the comparator
+   to the oscillator's input and R4 in series with C2 from there to ground. While it is driven, C2 runs toward the
+   supply or ground with the time constant T = (R3 + R4) C2, and the oscillator sees C2 and a share R4 / (R3 + R4) of
+   what is between it and the drive.
+
+   The oscillator goes evenly from fmin at 0 V to fmax at the supply. A phase error of a whole turn drives the filter
+   all the time, by half the supply when C2 is halfway. That makes a loop of the second order, with
+       (2 pi fn)^2 = (fmax - fmin) / (2 T)     and     zeta = 2 pi fn R4 C2 / 2,
+   so T and the share follow from the frequency and the damping that are asked for.
+
+   The drive only changes at an edge, and steps end there. In between, C2's voltage and the turns the oscillator makes
+   are written down exactly, whatever the length of the step. cap_vc is the voltage on C2 as a part of the supply. */
+typedef struct { double span, tau, share, aim; bool driven; } PllDrive;
+static PllDrive pll_drive(const Component *c) {
+    PllDrive d = {.span = larger(0, c->props.pll.fmax - c->props.pll.fmin)};
+    double w = 2 * M_PI * c->props.pll.fn;
+    d.tau = w > 0 ? d.span / (2 * w * w) : 0;
+    d.share = d.span > 0 ? smaller(1, 4 * larger(0, c->props.pll.zeta) * w / d.span) : 0;
+    d.driven = d.tau > 0 && (c->logic.bits & (PLL_UP | PLL_DOWN));
+    d.aim = c->logic.bits & PLL_UP ? 1 : 0;
+    return d;
+}
+
+/* The turns its oscillator makes in the first t seconds from now, and its frequency then */
+static double pll_turns(const Component *c, const PllDrive *d, double t, double *hz) {
+    double base = c->props.pll.fmin;
+    if (!d->driven) {
+        *hz = base + d->span * c->cap_vc;
+        return *hz * t;
+    }
+    double away = (c->cap_vc - d->aim) * (1 - d->share), gone = -expm1(-t / d->tau);
+    *hz = base + d->span * (d->aim + away * (1 - gone));
+    return (base + d->span * d->aim) * t + d->span * away * d->tau * gone;
+}
+
+double component_pll_frequency(const Component *comp) {
+    if (!comp || comp->type != COMP_PLL) return 0;
+    PllDrive d = pll_drive(comp);
+    double hz;
+    pll_turns(comp, &d, 0, &hz);
+    return hz;
+}
+
+/* Where from 0 to 1 in a step the oscillator has made that many turns, INFINITY if not in this one */
+static double pll_edge(const Component *c, double turns, double dt) {
+    PllDrive d = pll_drive(c);
+    double hz, low = 0, high = dt, t = dt;
+    if (!(pll_turns(c, &d, dt, &hz) >= turns)) return INFINITY;
+    for (int i = 0; i < 60 && high - low > 1e-15 * dt; i++) {
+        double over = pll_turns(c, &d, t, &hz) - turns;
+        if (over >= 0) high = t;
+        else low = t;
+        double next = hz > 0 ? t - over / hz : low;
+        if (fabs(next - t) <= 1e-15 * dt) break;
+        t = next > low && next < high ? next : .5 * (low + high);
+    }
+    return t / dt;
+}
+
+static void pll_accept(Component *c, double dt) {
+    PllDrive d = pll_drive(c);
+    double hz;
+    c->sweep_phase = fmod(c->sweep_phase + 2 * M_PI * pll_turns(c, &d, dt, &hz), 2 * M_PI);
+    if (d.driven) c->cap_vc = d.aim + (c->cap_vc - d.aim) * exp(-dt / d.tau);
+    c->logic.bits = (uint16_t)((c->logic.bits & ~PLL_OUT) | (c->sweep_phase >= M_PI ? PLL_OUT : 0));
+}
+
 /* An oscillator's frequency at the two ends of a step (Hz) */
 static void vco_frequency(const Component *c, const Vector *from, const Vector *to, const int *map, double f[2]) {
     for (int end = 0; end < 2; end++) {
@@ -4941,15 +5052,17 @@ static void vco_frequency(const Component *c, const Vector *from, const Vector *
 
 double component_phase_edge(Component *c, const Vector *from, const Vector *to, const int *map, double dt) {
     double first = INFINITY;
-    if (c->type != COMP_VCO) return first;
+    if (c->type != COMP_VCO && c->type != COMP_PLL) return first;
+    double turns = .5 - fmod(c->sweep_phase, M_PI) / (2 * M_PI);
+    if (c->type == COMP_PLL) return pll_edge(c, turns, dt);
     double f[2];
     vco_frequency(c, from, to, map, f);
-    double turns = .5 - fmod(c->sweep_phase, M_PI) / (2 * M_PI);
     double root = f[0] * f[0] + 2 * (f[1] - f[0]) * turns / dt;     /* f0 x + (f1 - f0) x^2 / 2 = turns / dt */
     return root > 0 ? 2 * turns / dt / (f[0] + sqrt(root)) : INFINITY;
 }
 
 void component_phase_accept(Component *c, const Vector *from, const Vector *to, const int *map, double dt) {
+    if (c->type == COMP_PLL) pll_accept(c, dt);
     if (c->type != COMP_VCO) return;
     double f[2];
     vco_frequency(c, from, to, map, f);
@@ -6355,7 +6468,7 @@ static void transit_rise(const Component *p, double forward, double bc, double *
     if (by_bc) *by_bc = vtf > 0 ? part * wide / (1.44 * vtf) : 0;
 }
 
-static void stamp_forward_storage(Matrix *A, Vector *b, const int *n, Component *p,
+static void stamp_forward_storage(Matrix *A, Vector *b, const int *n, Component *p, int k,
                                   double dt, double sign, double be, double bc,
                                   double is, double vf, double vr, double lim, BjtTransport t) {
     double tf = p->props.bjt.tf;
@@ -6374,7 +6487,7 @@ static void stamp_forward_storage(Matrix *A, Vector *b, const int *n, Component 
     double gbe = rate * (longer * (slope * t.factor + t.forward * t.dbe) + dlonger * slope * t.forward * t.factor);
     double gbc = rate * t.forward * (longer * t.dbc + dlonger_bc * t.factor);
     double rhs = sign * (gbe * be + gbc * bc - rate * (longer * t.forward * t.factor - held));
-    DeviceCharge *q = add_charge(p, A, b, 0, nbe, gbe, rhs);
+    DeviceCharge *q = add_charge(p, A, b, k, nbe, gbe, rhs);
     if (q) {
         q->c = n[1];
         q->gx += gbc;
@@ -6706,6 +6819,412 @@ static void stamp_bsim3(Component *comp, Matrix *A, Vector *b, const int *n, con
             q->gy = -rate * by[m];
         }
     }
+}
+
+/* What tells the two transistors of a Darlington apart, which share everything else: the gain, the first of the two
+   charges, and the junction voltages the last stamp linearised at. base and collector are the rows of the nodes
+   behind RB and RC, 0 where the junctions are on the pins. */
+typedef struct { double bf; int charge, base, collector; double *be_lin, *bc_lin; } BipolarHalf;
+
+/* A bipolar transistor (Gummel-Poon) with its base, collector and emitter on n */
+static void stamp_bipolar(Component *comp, Matrix *A, Vector *b, int *n, Vector *prev_solution, double dt,
+                          BipolarHalf half) {
+    double bf = half.bf;                 // Forward beta
+    double Is = comp->props.bjt.is;      // Saturation current
+    double nf = comp->props.bjt.nf;      // Emission coefficient
+    bool ideal = comp->props.bjt.ideal;
+
+    /* RB and RC connect the external pins to a private intrinsic base
+       and collector. Both junctions and their stored charge use the
+       intrinsic voltages. RC is what makes V_CE(sat) rise with current. */
+    int pin_c = n[1], pin_b = n[0];
+    if (half.base) {
+        /* Keep both rows reserved when toggling ideal mode mid-run. */
+        if (ideal) matrix_add(A, half.base - 1, half.base - 1, 1.0);
+        else n[0] = half.base;  /* its resistance follows the charge in the base, below */
+        if (ideal || !(comp->props.bjt.rc > 0)) matrix_add(A, half.collector - 1, half.collector - 1, 1.0);
+        else {
+            STAMP_CONDUCTANCE(n[1], half.collector, 1.0 / comp->props.bjt.rc);
+            n[1] = half.collector;
+        }
+    }
+
+    /* The simplified course presets specify VT directly. Switching
+       to a physical model restores ambient temperature dependence. */
+    double Vt = ideal && comp->props.bjt.fixed_vt > 0 ? comp->props.bjt.fixed_vt
+                : (comp->props.bjt.tnom > 0 ? 8.617333262e-5 : 8.617e-5) * (g_environment.temperature + 273.15);
+
+    /* IS is specified at room temperature. Holding it fixed while
+       varying VT reverses the sign of the VBE temperature slope.
+       Silicon approximation with EG = 1.11 eV and XTI = 3 unless the
+       part gives its own. Gain rises with temperature as XTB, and the
+       leakage currents follow both, as in SPICE. */
+    double temp_ratio = (g_environment.temperature + 273.15) /
+                        (comp->props.bjt.tnom > 0 ? comp->props.bjt.tnom : 298.15);
+    double gain = 1, leak = 1, leak_c = 1;
+    double ne = comp->props.bjt.ne > 0 ? comp->props.bjt.ne : 2 * nf;
+    double nc = comp->props.bjt.nc > 0 ? comp->props.bjt.nc : 2 * comp->props.bjt.nr;
+    if (!ideal && temp_ratio > 0) {
+        double xti = comp->props.bjt.xti > 0 ? comp->props.bjt.xti : 3;
+        double eg = comp->props.bjt.eg > 0 ? comp->props.bjt.eg : 1.11;
+        double grow = pow(temp_ratio, xti) * exp(eg * (temp_ratio - 1) / Vt);
+        Is *= grow;
+        gain = pow(temp_ratio, comp->props.bjt.xtb);
+        leak = leak_c = sqrt(grow) / gain;       /* emission coefficient 2 */
+        if (comp->props.bjt.ne > 0) leak = pow(grow, 1 / ne) / gain;
+        if (comp->props.bjt.nc > 0) leak_c = pow(grow, 1 / nc) / gain;
+        bf *= gain;
+    }
+
+    // For PNP, invert voltage polarities
+    double sign = comp->type == COMP_PNP_BJT || comp->type == COMP_PNP_DARLINGTON ? -1.0 : 1.0;
+
+    /* Without a solution yet, every transistor starts out conducting. The limiter has to know, or it takes
+       the next step for one from cut-off. */
+    double Vbe = 0.6;
+    double Vbc = 0.0;
+    double Vce_real = 0.2;
+    if (!prev_solution && !g_stamp_read_only) { *half.be_lin = Vbe; *half.bc_lin = Vbc; }
+    /* The terminal voltages before the exp() clamps. The clamp holds a reverse-biased
+       junction at about -0.13 V, which is fine for the exponential and useless for
+       deciding what region the device is in - every cut-off transistor would read as
+       though its collector junction were nearly conducting. */
+    double Vbe_raw = Vbe, Vbc_raw = Vbc;
+    if (prev_solution) {
+        double vB = (n[0] > 0) ? vector_get(prev_solution, n[0]-1) : 0;
+        double vC = (n[1] > 0) ? vector_get(prev_solution, n[1]-1) : 0;
+        double vE = (n[2] > 0) ? vector_get(prev_solution, n[2]-1) : 0;
+        Vbe = sign * (vB - vE);
+        Vbc = sign * (vB - vC);
+        /* The reader measures V_CE at the pins, outside RC. */
+        Vce_real = sign * ((pin_c > 0 ? vector_get(prev_solution, pin_c-1) : 0) - vE);
+        Vbe_raw = Vbe; Vbc_raw = Vbc;
+        /* Limit BEFORE the clamp. The clamp is an overflow guard and always was; on its
+           own it lets a forward junction jump 0.6 -> 1.03 V in one iteration, which is
+           a factor of 1.6e7 in current, and Newton rings instead of converging. */
+        Vbe = pn_limit(Vbe, *half.be_lin, nf * Vt, Is);
+        double nr = ideal ? nf : comp->props.bjt.nr;
+        Vbc = pn_limit(Vbc, *half.bc_lin, nr * Vt, Is);
+        if (!g_stamp_read_only && (Vbe != Vbe_raw || Vbc != Vbc_raw))
+            g_junction_limited = true;
+        *half.be_lin = Vbe;
+        *half.bc_lin = Vbc;
+        /* At low temperatures the smaller IS requires more thermal
+           voltages for the same current. Keep the same current ceiling. */
+        double limit = 40 + larger(0, log(comp->props.bjt.is / Is));
+        Vbe = CLAMP(Vbe, -5*nf*Vt, limit*nf*Vt);
+        Vbc = CLAMP(Vbc, -5*nr*Vt, limit*nr*Vt);
+    }
+
+    /* Retain actual reverse bias for the Early term even when
+       the exponential has become insignificant. */
+    double be = smaller(Vbe, Vbe_raw), bc = smaller(Vbc, Vbc_raw);
+    double vf = nf * Vt, vr = ideal ? vf : comp->props.bjt.nr * Vt;
+    double lim = 40 + larger(0, log(comp->props.bjt.is / Is));
+    BjtTransport t = bjt_transport(comp, Is, vf, vr, be, bc, lim);
+    double br = (comp->props.bjt.br > 0 ? comp->props.bjt.br : 1) * gain;
+    double ise = ideal ? 0 : comp->props.bjt.ise * leak, isc = ideal ? 0 : comp->props.bjt.isc * leak_c;
+    double ve = ne * Vt, vc = nc * Vt;
+    if (!(ve > 0)) ve = 2 * vf;
+    if (!(vc > 0)) vc = 2 * vr;
+    double leak_be = ise * expm1(be / ve);
+    double leak_bc = isc * expm1(bc / vc);
+    double Ibe = t.forward / bf + leak_be, Ibc = t.reverse / br + leak_bc;
+    double Gbe = (t.forward + Is) / (bf * vf) + (leak_be + ise) / ve + 1e-12;
+    double Gbc = (t.reverse + Is) / (br * vr) + (leak_bc + isc) / vc + 1e-12;
+    if (!ideal && half.base) {
+        double rb = comp->props.bjt.rb, least = comp->props.bjt.rbm, by_be = 0, by_bc = 0;
+        if (least < rb && (least > 0 || comp->props.bjt.irb > 0)) {
+            double span = rb - least;
+            if (comp->props.bjt.irb > 0) {
+                double slope, x = (Ibe + Ibc) / comp->props.bjt.irb;
+                rb = least + span * base_crowding(x, &slope);
+                if (x > 1e-9) {
+                    by_be = span * slope * Gbe / comp->props.bjt.irb;
+                    by_bc = span * slope * Gbc / comp->props.bjt.irb;
+                }
+            } else {
+                rb = least + span / t.charge;
+                by_be = span * t.dbe;       /* 1 / charge is t.factor */
+                by_bc = span * t.dbc;
+            }
+        }
+        rb = larger(rb, 1e-6);
+        comp->props.bjt.op_rb = rb;
+        STAMP_CONDUCTANCE(pin_b, n[0], 1.0 / rb);
+        if (prev_solution && (by_be != 0 || by_bc != 0)) {
+            /* The current through it also moves as the resistance does. */
+            double drop = (pin_b > 0 ? vector_get(prev_solution, pin_b-1) : 0) - vector_get(prev_solution, n[0]-1);
+            double hbe = -drop / (rb * rb) * by_be, hbc = -drop / (rb * rb) * by_bc;
+            double rest = -sign * (hbe * be + hbc * bc);
+            int row[2] = { pin_b, n[0] };
+            for (int j = 0; j < 2; j++) {
+                double way = j ? -1 : 1;
+                if (row[j] <= 0) continue;
+                matrix_add(A, row[j]-1, n[0]-1, way * (hbe + hbc));
+                if (n[2] > 0) matrix_add(A, row[j]-1, n[2]-1, -way * hbe);
+                if (n[1] > 0) matrix_add(A, row[j]-1, n[1]-1, -way * hbc);
+                vector_add(b, row[j]-1, -way * rest);
+            }
+        }
+    }
+    double Ieq_be = Ibe - Gbe * be, Ieq_bc = Ibc - Gbc * bc;
+    double transport = t.forward - t.reverse;
+    double op_ic = transport * t.factor, op_ib = Ibe + Ibc;
+    double Gm = (t.forward + Is) / vf * t.factor + transport * t.dbe;
+    double Gmr = -(t.reverse + Is) / vr * t.factor + transport * t.dbc;
+    double Ieq_c = op_ic - Gm * be - Gmr * bc;
+
+    /* Which region the device is working in, by the state of its two junctions - the
+       classification a textbook gives and the one a reader is taught to check first.
+       Both junctions off is cut off; base-emitter on and base-collector off is the
+       active region, the only one in which a small-signal gain means anything; both on
+       is saturation, where the collector cannot follow the base any further.
+
+       0.4 V is the threshold. A silicon junction passing any current worth the name is
+       above 0.6 V, and one that is genuinely off sits below 0.2, so the boundary is
+       wide and nothing sits on it by accident. */
+    {
+        int rg;
+        bool be_on = Vbe_raw > 0.4, bc_on = Vbc_raw > 0.4;
+        if (!be_on && !bc_on)     rg = 0;   /* cut off */
+        else if (be_on && !bc_on) rg = 1;   /* active - the useful one */
+        else if (be_on && bc_on)  rg = 2;   /* saturated */
+        else                      rg = 3;   /* reverse active */
+        comp->props.bjt.op_region = rg;
+        comp->props.bjt.op_vbe = Vbe_raw;
+        comp->props.bjt.op_vce = Vce_real;
+        comp->props.bjt.op_ic = op_ic;
+        comp->props.bjt.op_ib = op_ib;
+        comp->props.bjt.op_gm = Gm;
+    }
+
+    // Apply sign for PNP. Conductances/transconductances are the same for both
+    // polarities (the matrix entries are derivatives w.r.t. node voltages); only
+    // the Newton equivalent current sources flip with the device polarity.
+    Ieq_be *= sign;
+    Ieq_bc *= sign;
+    Ieq_c *= sign;
+    // Stamp B-E junction
+    STAMP_CONDUCTANCE(n[0], n[2], Gbe);
+    if (n[0] > 0) vector_add(b, n[0]-1, -Ieq_be);
+    if (n[2] > 0) vector_add(b, n[2]-1, Ieq_be);
+
+    // Stamp B-C junction (both modes: it is what makes saturation clamp V_CE)
+    {
+        STAMP_CONDUCTANCE(n[0], n[1], Gbc);
+        if (n[0] > 0) vector_add(b, n[0]-1, -Ieq_bc);
+        if (n[1] > 0) vector_add(b, n[1]-1, Ieq_bc);
+    }
+
+    // Collector current Ic = Gm*Vbe + Gmr*Vbc + Ieq_c flows C -> E through the device.
+    // Transconductance (collector current controlled by Vbe)
+    if (n[1] > 0 && n[0] > 0) matrix_add(A, n[1]-1, n[0]-1, Gm);
+    if (n[1] > 0 && n[2] > 0) matrix_add(A, n[1]-1, n[2]-1, -Gm);
+    if (n[2] > 0 && n[0] > 0) matrix_add(A, n[2]-1, n[0]-1, -Gm);
+    if (n[2] > 0)             matrix_add(A, n[2]-1, n[2]-1, Gm);
+    // Reverse transconductance (Vbc dependence, non-ideal mode only)
+    if (Gmr != 0) {
+        if (n[1] > 0 && n[0] > 0) matrix_add(A, n[1]-1, n[0]-1, Gmr);
+        if (n[1] > 0)             matrix_add(A, n[1]-1, n[1]-1, -Gmr);
+        if (n[2] > 0 && n[0] > 0) matrix_add(A, n[2]-1, n[0]-1, -Gmr);
+        if (n[2] > 0 && n[1] > 0) matrix_add(A, n[2]-1, n[1]-1, Gmr);
+    }
+    // Newton equivalent current source for the collector current
+    if (n[1] > 0) vector_add(b, n[1]-1, -Ieq_c);
+    if (n[2] > 0) vector_add(b, n[2]-1, Ieq_c);
+
+    /* Charge storage: what gives the device a bandwidth. Two capacitances, each the
+       sum of a diffusion term (transit time x the junction's own transconductance,
+       which is the charge in transit) and a depletion term (the bias-dependent
+       junction capacitance). C_bc is the one the Miller effect multiplies.
+
+       Both are zero unless a part model set TF/TR/CJE/CJC, so nothing that was here
+       before this changes. The companion is stamped between base-emitter and
+       base-collector, the same backward-Euler form the diode's junction capacitance
+       uses, and for the same reason: a trapezoidal companion needs the branch current
+       from the last accepted step, which is state that would have to be advanced once
+       per step rather than once per Newton iteration. */
+    {
+        double tf = comp->props.bjt.tf, tr = comp->props.bjt.tr;
+        double cje = comp->props.bjt.cje, cjc = comp->props.bjt.cjc;
+        if (tf > 0 || tr > 0 || cje > 0 || cjc > 0) {
+            /* A reverse-biased junction keeps widening well past
+               the -5 VT floor used for the exponential current.
+               Using that floor for Cbc exaggerated Miller loading. */
+            int nbe[2] = { n[0], n[2] };
+            int nbc[2] = { n[0], n[1] };
+            stamp_forward_storage(A, b, n, comp, half.charge, dt, sign, be, bc, Is, vf, vr, lim, t);
+            stamp_diffusion(comp, A, b, half.charge + 1, nbc, tr, dt, sign, bc, vr, Is);
+            double mje = comp->props.bjt.mje > 0 ? comp->props.bjt.mje : 0.33, vje = comp->props.bjt.vje;
+            double mjc = comp->props.bjt.mjc > 0 ? comp->props.bjt.mjc : 0.33, vjc = comp->props.bjt.vjc;
+            double tnom = comp->props.bjt.tnom > 0 ? comp->props.bjt.tnom : 298.15;
+            if (!ideal) {
+                warm_junction(g_environment.temperature + 273.15, tnom, mje, &cje, &vje);
+                warm_junction(g_environment.temperature + 273.15, tnom, mjc, &cjc, &vjc);
+            }
+            stamp_depletion(comp, A, b, half.charge, nbe, dt, sign, smaller(Vbe, Vbe_raw), cje, vje, mje);
+            stamp_depletion(comp, A, b, half.charge + 1, nbc, dt, sign, smaller(Vbc, Vbc_raw), cjc, vjc, mjc);
+        }
+    }
+}
+
+/* `amps` into the part at `node`, as Newton sees it: what it is at the voltages `volts` of the nodes `by`, and how it
+   grows with each of them */
+static void stamp_current(Matrix *A, Vector *b, int node, double amps, int count, const int *by, const double *slope,
+                          const double *volts) {
+    if (node <= 0) return;
+    for (int k = 0; k < count; k++) {
+        if (by[k] > 0) matrix_add(A, node-1, by[k]-1, slope[k]);
+        amps -= slope[k] * volts[k];
+    }
+    vector_add(b, node-1, -amps);
+}
+
+/* A unijunction transistor. Its two bases are the ends of a bar of silicon, and the emitter is a junction into the bar
+   at `eta` of the way up:
+
+       E --rs-- e --junction-- j        j to B1:  1 / (eta rbb)       + a1 q
+                                        B2 to j:  1 / ((1 - eta) rbb) + a2 q
+
+   Below eta times the voltage from base to base, and a junction's drop, the emitter is off. Above it the emitter's
+   carriers flood the lower part of the bar and make it conduct, which lowers j and lets more in: that is the peak
+   point, and past it the emitter's voltage falls as its current grows, down to the valley. q is the emitter's current
+   as the bar has it, tau behind the real one: tau dq/dt + q = i. It is the third row, in volts for milliamps, and is
+   stamped as a capacitor of tau farads across one ohm.
+
+   e, j and q are the rows `inside`, the next and the one after. */
+static void stamp_unijunction(Component *comp, Matrix *A, Vector *b, const int *n, int inside, Vector *trial, double dt) {
+    const int e = inside, j = inside + 1, q = inside + 2;
+    const double celsius = g_environment.temperature, kelvin = larger(1, celsius + 273.15), warm = kelvin / 298.15;
+    const double nvt = comp->props.ujt.n * 8.617333262e-5 * kelvin;
+    const double is = comp->props.ujt.is * pow(warm, 3 / comp->props.ujt.n) * exp(1.11 / nvt * (warm - 1));
+    const double cold = 1 / larger(.1, 1 + comp->props.ujt.tc * (celsius - 25));
+    const double eta = comp->props.ujt.eta, rbb = comp->props.ujt.rbb;
+    STAMP_CONDUCTANCE(n[0], e, conductance_of(comp->props.ujt.rs));
+
+    const int junction[] = {e, j}, store[] = {q, 0};
+    double raw = trial ? volts_across(trial, junction) : 0, v = raw;
+    if (!g_stamp_read_only) {
+        if (!trial) comp->bjt_vbe_lin = 0;
+        v = pn_limit(raw, comp->bjt_vbe_lin, nvt, is);
+        if (v != raw) g_junction_limited = true;
+        comp->bjt_vbe_lin = v;
+    }
+    double grown = is * exp(smaller(v / nvt, 80)), g = grown / nvt + 1e-12, rest = grown - is - (g - 1e-12) * v;
+    STAMP_CONDUCTANCE(e, j, g);
+    vector_add(b, e-1, -rest);
+    vector_add(b, j-1, rest);
+    matrix_add(A, q-1, q-1, 1);
+    matrix_add(A, q-1, e-1, -1000 * g);
+    matrix_add(A, q-1, j-1, 1000 * g);
+    vector_add(b, q-1, 1000 * rest);
+    stamp_junction_cap(comp, A, b, 0, store, comp->props.ujt.tau, dt);
+
+    double held = trial ? larger(0, vector_get(trial, q-1)) : 0;
+    const struct { int from, to; double g, a; } part[2] = {
+        {j, n[2], cold / (eta * rbb), cold * comp->props.ujt.a1 / 1000},
+        {n[1], j, cold / ((1 - eta) * rbb), cold * comp->props.ujt.a2 / 1000}};
+    for (int k = 0; k < 2; k++) {
+        const int ends[] = {part[k].from, part[k].to};
+        double by = trial ? part[k].a * volts_across(trial, ends) : 0;      /* what a volt more of q lets through */
+        STAMP_CONDUCTANCE(ends[0], ends[1], part[k].g + part[k].a * held);
+        for (int end = 0; end < 2; end++) {
+            if (ends[end] <= 0) continue;
+            matrix_add(A, ends[end]-1, q-1, end ? -by : by);
+            vector_add(b, ends[end]-1, (end ? -by : by) * held);
+        }
+    }
+}
+
+/* A mirror's current as a part of what it is asked for, `v` volts from its supply: none at `knee`, all of it a tenth of
+   a volt further on, and a little more for each volt after that. Below the knee it turns round. */
+static double mirror_share(double v, double knee, double vt, double early, double *slope) {
+    double u = (v - knee) / vt, e = exp(-larger(u, -3)), rise = 1 - e, by = e / vt;
+    if (u < -3) rise += (u + 3) * e;                /* a straight line from there, so that no guess overflows */
+    double more = 1 + larger(0, v) / early;
+    *slope = by * more + (v > 0 ? rise / early : 0);
+    return rise * more;
+}
+
+/* An operational transconductance amplifier, half of an LM13700 between two supplies. The current into its bias pin,
+   which is two junctions above the lower supply, is what its input pair shares out: the part that takes f of it,
+   f = 1 / (1 + exp(-(V+ - V-) / VT)), sends it out by a mirror at the upper supply, and the other takes 1 - f in by
+   one at the lower. The difference is I tanh((V+ - V-) / 2VT). */
+#define OTA_BIAS_IS 4.02e-16        /* A, of each of the two junctions: 1.23 V at 10 uA */
+#define OTA_BETA 125.0              /* 2 uA into each input at 500 uA, and 26 kohm between them */
+#define OTA_KNEE_UP 0.8             /* V between the output and a supply when its mirror gives nothing */
+#define OTA_KNEE_LOW 0.6
+#define OTA_EARLY 1500.0            /* V: 15 Mohm at 100 uA */
+#define OTA_PIN_FARADS 5e-12
+static void stamp_ota(Component *comp, Matrix *A, Vector *b, const int *n, Vector *trial, double dt) {
+    const int minus = n[0], plus = n[1], out = n[2], bias = n[3];
+    const double low = comp->props.opamp.vmin, high = comp->props.opamp.vmax;
+    const double kelvin = larger(1, g_environment.temperature + 273.15), warm = kelvin / 298.15;
+    const double vt = 8.617333262e-5 * kelvin, is = OTA_BIAS_IS * pow(warm, 3) * exp(1.11 / vt * (warm - 1));
+    double at[4] = {0};             /* the pins' voltages, the bias pin's as far as Newton may move it */
+    for (int k = 0; k < 4; k++)
+        if (trial && n[k] > 0) at[k] = vector_get(trial, n[k]-1);
+    double raw = trial ? at[3] - low : 0, v = raw;
+    if (!g_stamp_read_only) {
+        if (!trial) comp->bjt_vbe_lin = 0;
+        v = pn_limit(raw, comp->bjt_vbe_lin, 2 * vt, is);
+        if (v != raw) g_junction_limited = true;
+        comp->bjt_vbe_lin = v;
+    }
+    at[3] = v + low;
+    double grown = is * exp(smaller(v / (2 * vt), 80)), into = grown - is, g = grown / (2 * vt);
+    double given = larger(0, into), by_bias = into > 0 ? g : 0;
+    const int only_bias[] = {bias};
+    const double leaky = g + 1e-12;
+    stamp_current(A, b, bias, into + 1e-12 * v, 1, only_bias, &leaky, &at[3]);
+
+    double f = 1 / (1 + exp(CLAMP(-(at[1] - at[0]) / vt, -200, 200))), turn = given * f * (1 - f) / vt;
+    const int inputs[] = {plus, minus, bias};
+    const double input_volts[] = {at[1], at[0], at[3]};
+    const double plus_slope[] = {turn / OTA_BETA, -turn / OTA_BETA, by_bias * f / OTA_BETA};
+    const double minus_slope[] = {-turn / OTA_BETA, turn / OTA_BETA, by_bias * (1 - f) / OTA_BETA};
+    stamp_current(A, b, plus, given * f / OTA_BETA, 3, inputs, plus_slope, input_volts);
+    stamp_current(A, b, minus, given * (1 - f) / OTA_BETA, 3, inputs, minus_slope, input_volts);
+
+    double up_slope, low_slope;
+    double up = mirror_share(high - at[2], OTA_KNEE_UP, vt, OTA_EARLY, &up_slope);
+    double down = mirror_share(at[2] - low, OTA_KNEE_LOW, vt, OTA_EARLY, &low_slope);
+    double both = f * up - (1 - f) * down;
+    const int all[] = {plus, minus, bias, out};
+    const double volts[] = {at[1], at[0], at[3], at[2]};
+    const double slope[] = {-turn * (up + down), turn * (up + down), -by_bias * both,
+                            given * (f * up_slope + (1 - f) * low_slope) + 1e-12};
+    stamp_current(A, b, out, -given * both + 1e-12 * at[2], 4, all, slope, volts);
+
+    for (int k = 0; k < 3; k++) {
+        const int pin[] = {n[k], 0};
+        stamp_junction_cap(comp, A, b, k, pin, OTA_PIN_FARADS, dt);
+    }
+}
+
+/* A Darlington pair: the first transistor's emitter is the second one's base, on a node of its own, and the
+   collectors are one. So it takes two junction voltages to turn on, and it cannot pull its collector below one of
+   them. Both have the same gain b, and (1 + b)^2 - 1 is the gain of the pair. */
+static void stamp_darlington(Component *comp, Matrix *A, Vector *b, const int *n, int middle, Vector *prev_solution,
+                             double dt) {
+    int driver[3] = {n[0], n[1], middle}, output[3] = {middle, n[1], n[2]};
+    double each = component_darlington_gain(comp);
+    stamp_bipolar(comp, A, b, driver, prev_solution, dt,
+                  (BipolarHalf){each, 2, 0, 0, &comp->driver_be_lin, &comp->driver_bc_lin});
+    double ic = comp->props.bjt.op_ic, ib = comp->props.bjt.op_ib, vbe = comp->props.bjt.op_vbe;
+    double gm = comp->props.bjt.op_gm;
+    int region = comp->props.bjt.op_region;
+    stamp_bipolar(comp, A, b, output, prev_solution, dt,
+                  (BipolarHalf){each, 0, 0, 0, &comp->bjt_vbe_lin, &comp->bjt_vbc_lin});
+    /* The panel shows the pair. The output transistor never saturates, the first one does. */
+    comp->props.bjt.op_vbe += vbe;
+    comp->props.bjt.op_ic += ic;
+    comp->props.bjt.op_ib = ib;
+    if (region == 2 && comp->props.bjt.op_region == 1) comp->props.bjt.op_region = 2;
+    /* A change at the base reaches the output's base less what the first emitter takes, one part in 1 + gm r. */
+    double out = comp->props.bjt.op_gm, load = out / larger(each, 1e-3);
+    comp->props.bjt.op_gm = gm + load > 0 ? out * gm / (gm + load) : 0;
 }
 
 void component_stamp(Component *comp, Matrix *A, Vector *b,
@@ -7197,246 +7716,14 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
         // BJT transistor stamps (Gummel-Poon model)
         case COMP_NPN_BJT:
         case COMP_PNP_BJT: {
-            double bf = comp->props.bjt.bf;      // Forward beta
-            double Is = comp->props.bjt.is;      // Saturation current
-            double nf = comp->props.bjt.nf;      // Emission coefficient
-            bool ideal = comp->props.bjt.ideal;
-
-            /* RB and RC connect the external pins to a private intrinsic base
-               and collector. Both junctions and their stored charge use the
-               intrinsic voltages. RC is what makes V_CE(sat) rise with current. */
-            int pin_c = n[1], pin_b = n[0];
+            BipolarHalf all = {comp->props.bjt.bf, 0, 0, 0, &comp->bjt_vbe_lin, &comp->bjt_vbc_lin};
             if (comp->props.bjt.rb > 0) {
                 int base = num_nodes + comp->voltage_var_idx + 1;
                 int collector = base + 1;
-                /* Keep both rows reserved when toggling ideal mode mid-run. */
-                if (ideal) matrix_add(A, base - 1, base - 1, 1.0);
-                else n[0] = base;       /* its resistance follows the charge in the base, below */
-                if (ideal || !(comp->props.bjt.rc > 0)) matrix_add(A, collector - 1, collector - 1, 1.0);
-                else {
-                    STAMP_CONDUCTANCE(n[1], collector, 1.0 / comp->props.bjt.rc);
-                    n[1] = collector;
-                }
+                all.base = base;
+                all.collector = collector;
             }
-
-            /* The simplified course presets specify VT directly. Switching
-               to a physical model restores ambient temperature dependence. */
-            double Vt = ideal && comp->props.bjt.fixed_vt > 0 ? comp->props.bjt.fixed_vt
-                        : (comp->props.bjt.tnom > 0 ? 8.617333262e-5 : 8.617e-5) * (g_environment.temperature + 273.15);
-
-            /* IS is specified at room temperature. Holding it fixed while
-               varying VT reverses the sign of the VBE temperature slope.
-               Silicon approximation with EG = 1.11 eV and XTI = 3 unless the
-               part gives its own. Gain rises with temperature as XTB, and the
-               leakage currents follow both, as in SPICE. */
-            double temp_ratio = (g_environment.temperature + 273.15) /
-                                (comp->props.bjt.tnom > 0 ? comp->props.bjt.tnom : 298.15);
-            double gain = 1, leak = 1, leak_c = 1;
-            double ne = comp->props.bjt.ne > 0 ? comp->props.bjt.ne : 2 * nf;
-            double nc = comp->props.bjt.nc > 0 ? comp->props.bjt.nc : 2 * comp->props.bjt.nr;
-            if (!ideal && temp_ratio > 0) {
-                double xti = comp->props.bjt.xti > 0 ? comp->props.bjt.xti : 3;
-                double eg = comp->props.bjt.eg > 0 ? comp->props.bjt.eg : 1.11;
-                double grow = pow(temp_ratio, xti) * exp(eg * (temp_ratio - 1) / Vt);
-                Is *= grow;
-                gain = pow(temp_ratio, comp->props.bjt.xtb);
-                leak = leak_c = sqrt(grow) / gain;       /* emission coefficient 2 */
-                if (comp->props.bjt.ne > 0) leak = pow(grow, 1 / ne) / gain;
-                if (comp->props.bjt.nc > 0) leak_c = pow(grow, 1 / nc) / gain;
-                bf *= gain;
-            }
-
-            // For PNP, invert voltage polarities
-            double sign = (comp->type == COMP_PNP_BJT) ? -1.0 : 1.0;
-
-            /* Without a solution yet, every transistor starts out conducting. The limiter has to know, or it takes
-               the next step for one from cut-off. */
-            double Vbe = 0.6;
-            double Vbc = 0.0;
-            double Vce_real = 0.2;
-            if (!prev_solution && !g_stamp_read_only) { comp->bjt_vbe_lin = Vbe; comp->bjt_vbc_lin = Vbc; }
-            /* The terminal voltages before the exp() clamps. The clamp holds a reverse-biased
-               junction at about -0.13 V, which is fine for the exponential and useless for
-               deciding what region the device is in - every cut-off transistor would read as
-               though its collector junction were nearly conducting. */
-            double Vbe_raw = Vbe, Vbc_raw = Vbc;
-            if (prev_solution) {
-                double vB = (n[0] > 0) ? vector_get(prev_solution, n[0]-1) : 0;
-                double vC = (n[1] > 0) ? vector_get(prev_solution, n[1]-1) : 0;
-                double vE = (n[2] > 0) ? vector_get(prev_solution, n[2]-1) : 0;
-                Vbe = sign * (vB - vE);
-                Vbc = sign * (vB - vC);
-                /* The reader measures V_CE at the pins, outside RC. */
-                Vce_real = sign * ((pin_c > 0 ? vector_get(prev_solution, pin_c-1) : 0) - vE);
-                Vbe_raw = Vbe; Vbc_raw = Vbc;
-                /* Limit BEFORE the clamp. The clamp is an overflow guard and always was; on its
-                   own it lets a forward junction jump 0.6 -> 1.03 V in one iteration, which is
-                   a factor of 1.6e7 in current, and Newton rings instead of converging. */
-                Vbe = pn_limit(Vbe, comp->bjt_vbe_lin, nf * Vt, Is);
-                double nr = ideal ? nf : comp->props.bjt.nr;
-                Vbc = pn_limit(Vbc, comp->bjt_vbc_lin, nr * Vt, Is);
-                if (!g_stamp_read_only && (Vbe != Vbe_raw || Vbc != Vbc_raw))
-                    g_junction_limited = true;
-                comp->bjt_vbe_lin = Vbe;
-                comp->bjt_vbc_lin = Vbc;
-                /* At low temperatures the smaller IS requires more thermal
-                   voltages for the same current. Keep the same current ceiling. */
-                double limit = 40 + larger(0, log(comp->props.bjt.is / Is));
-                Vbe = CLAMP(Vbe, -5*nf*Vt, limit*nf*Vt);
-                Vbc = CLAMP(Vbc, -5*nr*Vt, limit*nr*Vt);
-            }
-
-            /* Retain actual reverse bias for the Early term even when
-               the exponential has become insignificant. */
-            double be = smaller(Vbe, Vbe_raw), bc = smaller(Vbc, Vbc_raw);
-            double vf = nf * Vt, vr = ideal ? vf : comp->props.bjt.nr * Vt;
-            double lim = 40 + larger(0, log(comp->props.bjt.is / Is));
-            BjtTransport t = bjt_transport(comp, Is, vf, vr, be, bc, lim);
-            double br = (comp->props.bjt.br > 0 ? comp->props.bjt.br : 1) * gain;
-            double ise = ideal ? 0 : comp->props.bjt.ise * leak, isc = ideal ? 0 : comp->props.bjt.isc * leak_c;
-            double ve = ne * Vt, vc = nc * Vt;
-            if (!(ve > 0)) ve = 2 * vf;
-            if (!(vc > 0)) vc = 2 * vr;
-            double leak_be = ise * expm1(be / ve);
-            double leak_bc = isc * expm1(bc / vc);
-            double Ibe = t.forward / bf + leak_be, Ibc = t.reverse / br + leak_bc;
-            double Gbe = (t.forward + Is) / (bf * vf) + (leak_be + ise) / ve + 1e-12;
-            double Gbc = (t.reverse + Is) / (br * vr) + (leak_bc + isc) / vc + 1e-12;
-            if (!ideal && comp->props.bjt.rb > 0) {
-                double rb = comp->props.bjt.rb, least = comp->props.bjt.rbm, by_be = 0, by_bc = 0;
-                if (least < rb && (least > 0 || comp->props.bjt.irb > 0)) {
-                    double span = rb - least;
-                    if (comp->props.bjt.irb > 0) {
-                        double slope, x = (Ibe + Ibc) / comp->props.bjt.irb;
-                        rb = least + span * base_crowding(x, &slope);
-                        if (x > 1e-9) {
-                            by_be = span * slope * Gbe / comp->props.bjt.irb;
-                            by_bc = span * slope * Gbc / comp->props.bjt.irb;
-                        }
-                    } else {
-                        rb = least + span / t.charge;
-                        by_be = span * t.dbe;       /* 1 / charge is t.factor */
-                        by_bc = span * t.dbc;
-                    }
-                }
-                rb = larger(rb, 1e-6);
-                comp->props.bjt.op_rb = rb;
-                STAMP_CONDUCTANCE(pin_b, n[0], 1.0 / rb);
-                if (prev_solution && (by_be != 0 || by_bc != 0)) {
-                    /* The current through it also moves as the resistance does. */
-                    double drop = (pin_b > 0 ? vector_get(prev_solution, pin_b-1) : 0) - vector_get(prev_solution, n[0]-1);
-                    double hbe = -drop / (rb * rb) * by_be, hbc = -drop / (rb * rb) * by_bc;
-                    double rest = -sign * (hbe * be + hbc * bc);
-                    int row[2] = { pin_b, n[0] };
-                    for (int j = 0; j < 2; j++) {
-                        double way = j ? -1 : 1;
-                        if (row[j] <= 0) continue;
-                        matrix_add(A, row[j]-1, n[0]-1, way * (hbe + hbc));
-                        if (n[2] > 0) matrix_add(A, row[j]-1, n[2]-1, -way * hbe);
-                        if (n[1] > 0) matrix_add(A, row[j]-1, n[1]-1, -way * hbc);
-                        vector_add(b, row[j]-1, -way * rest);
-                    }
-                }
-            }
-            double Ieq_be = Ibe - Gbe * be, Ieq_bc = Ibc - Gbc * bc;
-            double transport = t.forward - t.reverse;
-            double op_ic = transport * t.factor, op_ib = Ibe + Ibc;
-            double Gm = (t.forward + Is) / vf * t.factor + transport * t.dbe;
-            double Gmr = -(t.reverse + Is) / vr * t.factor + transport * t.dbc;
-            double Ieq_c = op_ic - Gm * be - Gmr * bc;
-
-            /* Which region the device is working in, by the state of its two junctions - the
-               classification a textbook gives and the one a reader is taught to check first.
-               Both junctions off is cut off; base-emitter on and base-collector off is the
-               active region, the only one in which a small-signal gain means anything; both on
-               is saturation, where the collector cannot follow the base any further.
-
-               0.4 V is the threshold. A silicon junction passing any current worth the name is
-               above 0.6 V, and one that is genuinely off sits below 0.2, so the boundary is
-               wide and nothing sits on it by accident. */
-            {
-                int rg;
-                bool be_on = Vbe_raw > 0.4, bc_on = Vbc_raw > 0.4;
-                if (!be_on && !bc_on)     rg = 0;   /* cut off */
-                else if (be_on && !bc_on) rg = 1;   /* active - the useful one */
-                else if (be_on && bc_on)  rg = 2;   /* saturated */
-                else                      rg = 3;   /* reverse active */
-                comp->props.bjt.op_region = rg;
-                comp->props.bjt.op_vbe = Vbe_raw;
-                comp->props.bjt.op_vce = Vce_real;
-                comp->props.bjt.op_ic = op_ic;
-                comp->props.bjt.op_ib = op_ib;
-                comp->props.bjt.op_gm = Gm;
-            }
-
-            // Apply sign for PNP. Conductances/transconductances are the same for both
-            // polarities (the matrix entries are derivatives w.r.t. node voltages); only
-            // the Newton equivalent current sources flip with the device polarity.
-            Ieq_be *= sign;
-            Ieq_bc *= sign;
-            Ieq_c *= sign;
-            // Stamp B-E junction
-            STAMP_CONDUCTANCE(n[0], n[2], Gbe);
-            if (n[0] > 0) vector_add(b, n[0]-1, -Ieq_be);
-            if (n[2] > 0) vector_add(b, n[2]-1, Ieq_be);
-
-            // Stamp B-C junction (both modes: it is what makes saturation clamp V_CE)
-            {
-                STAMP_CONDUCTANCE(n[0], n[1], Gbc);
-                if (n[0] > 0) vector_add(b, n[0]-1, -Ieq_bc);
-                if (n[1] > 0) vector_add(b, n[1]-1, Ieq_bc);
-            }
-
-            // Collector current Ic = Gm*Vbe + Gmr*Vbc + Ieq_c flows C -> E through the device.
-            // Transconductance (collector current controlled by Vbe)
-            if (n[1] > 0 && n[0] > 0) matrix_add(A, n[1]-1, n[0]-1, Gm);
-            if (n[1] > 0 && n[2] > 0) matrix_add(A, n[1]-1, n[2]-1, -Gm);
-            if (n[2] > 0 && n[0] > 0) matrix_add(A, n[2]-1, n[0]-1, -Gm);
-            if (n[2] > 0)             matrix_add(A, n[2]-1, n[2]-1, Gm);
-            // Reverse transconductance (Vbc dependence, non-ideal mode only)
-            if (Gmr != 0) {
-                if (n[1] > 0 && n[0] > 0) matrix_add(A, n[1]-1, n[0]-1, Gmr);
-                if (n[1] > 0)             matrix_add(A, n[1]-1, n[1]-1, -Gmr);
-                if (n[2] > 0 && n[0] > 0) matrix_add(A, n[2]-1, n[0]-1, -Gmr);
-                if (n[2] > 0 && n[1] > 0) matrix_add(A, n[2]-1, n[1]-1, Gmr);
-            }
-            // Newton equivalent current source for the collector current
-            if (n[1] > 0) vector_add(b, n[1]-1, -Ieq_c);
-            if (n[2] > 0) vector_add(b, n[2]-1, Ieq_c);
-
-            /* Charge storage: what gives the device a bandwidth. Two capacitances, each the
-               sum of a diffusion term (transit time x the junction's own transconductance,
-               which is the charge in transit) and a depletion term (the bias-dependent
-               junction capacitance). C_bc is the one the Miller effect multiplies.
-
-               Both are zero unless a part model set TF/TR/CJE/CJC, so nothing that was here
-               before this changes. The companion is stamped between base-emitter and
-               base-collector, the same backward-Euler form the diode's junction capacitance
-               uses, and for the same reason: a trapezoidal companion needs the branch current
-               from the last accepted step, which is state that would have to be advanced once
-               per step rather than once per Newton iteration. */
-            {
-                double tf = comp->props.bjt.tf, tr = comp->props.bjt.tr;
-                double cje = comp->props.bjt.cje, cjc = comp->props.bjt.cjc;
-                if (tf > 0 || tr > 0 || cje > 0 || cjc > 0) {
-                    /* A reverse-biased junction keeps widening well past
-                       the -5 VT floor used for the exponential current.
-                       Using that floor for Cbc exaggerated Miller loading. */
-                    int nbe[2] = { n[0], n[2] };
-                    int nbc[2] = { n[0], n[1] };
-                    stamp_forward_storage(A, b, n, comp, dt, sign, be, bc, Is, vf, vr, lim, t);
-                    stamp_diffusion(comp, A, b, 1, nbc, tr, dt, sign, bc, vr, Is);
-                    double mje = comp->props.bjt.mje > 0 ? comp->props.bjt.mje : 0.33, vje = comp->props.bjt.vje;
-                    double mjc = comp->props.bjt.mjc > 0 ? comp->props.bjt.mjc : 0.33, vjc = comp->props.bjt.vjc;
-                    double tnom = comp->props.bjt.tnom > 0 ? comp->props.bjt.tnom : 298.15;
-                    if (!ideal) {
-                        warm_junction(g_environment.temperature + 273.15, tnom, mje, &cje, &vje);
-                        warm_junction(g_environment.temperature + 273.15, tnom, mjc, &cjc, &vjc);
-                    }
-                    stamp_depletion(comp, A, b, 0, nbe, dt, sign, smaller(Vbe, Vbe_raw), cje, vje, mje);
-                    stamp_depletion(comp, A, b, 1, nbc, dt, sign, smaller(Vbc, Vbc_raw), cjc, vjc, mjc);
-                }
-            }
+            stamp_bipolar(comp, A, b, n, prev_solution, dt, all);
             break;
         }
 
@@ -7728,7 +8015,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             break;
         }
 
-        case COMP_OPAMP: {
+        case COMP_OPAMP: case COMP_OPAMP_REAL: {
             // VCVS model with rail saturation: Vout = clamp(A * (V+ - V-), vmin, vmax)
             // For COMP_OPAMP: n[0]="-", n[1]="+", n[2]="OUT"
             int volt_idx = num_nodes + comp->voltage_var_idx;
@@ -8660,39 +8947,8 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
 
         case COMP_NPN_DARLINGTON:
         case COMP_PNP_DARLINGTON: {
-            // Darlington pair - same as BJT but with higher beta
-            double bf = comp->props.bjt.bf;
-            double Is = comp->props.bjt.is;
-            double nf = comp->props.bjt.nf;
-            double temp = comp->props.bjt.temp;
-            double Vt = 8.617e-5 * temp;
-
-            double sign = (comp->type == COMP_PNP_DARLINGTON) ? -1.0 : 1.0;
-
-            double Vbe = 0.6 * sign;
-            if (prev_solution) {
-                double vB = (n[0] > 0) ? vector_get(prev_solution, n[0]-1) : 0;
-                double vE = (n[2] > 0) ? vector_get(prev_solution, n[2]-1) : 0;
-                Vbe = sign * (vB - vE);
-                Vbe = CLAMP(Vbe, -5*nf*Vt, 40*nf*Vt);
-            }
-
-            double expBE = exp(Vbe / (nf * Vt));
-            double Ibe = (Is / bf) * (expBE - 1);
-            double Gbe = (Is / (bf * nf * Vt)) * expBE + 1e-12;
-            double Ieq_be = Ibe - Gbe * Vbe;
-            double Gm = (Is / (nf * Vt)) * expBE * sign;
-
-            Ieq_be *= sign;
-
-            STAMP_CONDUCTANCE(n[0], n[2], Gbe);
-            if (n[0] > 0) vector_add(b, n[0]-1, -Ieq_be);
-            if (n[2] > 0) vector_add(b, n[2]-1, Ieq_be);
-
-            if (n[1] > 0 && n[0] > 0) matrix_add(A, n[1]-1, n[0]-1, Gm);
-            if (n[1] > 0 && n[2] > 0) matrix_add(A, n[1]-1, n[2]-1, -Gm);
-            if (n[2] > 0 && n[0] > 0) matrix_add(A, n[2]-1, n[0]-1, -Gm);
-            if (n[2] > 0 && n[2] > 0) matrix_add(A, n[2]-1, n[2]-1, Gm);
+            int middle = num_nodes + comp->voltage_var_idx + 1;
+            stamp_darlington(comp, A, b, n, middle, prev_solution, dt);
             break;
         }
 
@@ -8787,71 +9043,16 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             break;
 
         case COMP_UJT: {
-            // UJT: simplified as resistor divider
-            double G = 1.0 / 1000.0;  // 1k default
-            STAMP_CONDUCTANCE(n[1], n[2], G);  // B2 to B1
+            int emitter = num_nodes + comp->voltage_var_idx + 1;
+            stamp_unijunction(comp, A, b, n, emitter, prev_solution, dt);
             break;
         }
 
-        // === OP-AMPS & AMPLIFIERS ===
+        // === AMPLIFIERS ===
 
-        case COMP_OPAMP_REAL: {
-            // Real op-amp with finite parameters
-            // Standard VCVS model with output saturation (piecewise-linear)
-            // NOTE: Backward Euler integration inherently damps oscillations.
-            // For oscillator circuits, keep the noise perturbation source connected.
-            double A_gain = comp->props.opamp.gain;
-            double r_in = comp->props.opamp.r_in;
-            double r_out = comp->props.opamp.r_out;
-            double v_max = comp->props.opamp.vmax;
-            double v_min = comp->props.opamp.vmin;
-            int volt_idx = num_nodes + comp->voltage_var_idx;
-
-            // Input resistance between + and - inputs
-            double G_in = 1.0 / r_in;
-            STAMP_CONDUCTANCE(n[0], n[1], G_in);
-
-            // SIMPLIFIED MODEL FOR EDUCATIONAL SIMULATOR
-            // Research conclusion: High-gain (1e6) oscillators are fundamentally
-            // incompatible with MNA simulators using direct solves.
-            //
-            // Best practice for oscillator circuits:
-            // 1. Use moderate gain (50-200) instead of 1e6
-            // 2. Post-solve hard clamping to rails (see simulation.c)
-            // 3. This provides stable, predictable oscillation
-
-            // For oscillators: use reduced gain for numerical stability
-            // Theoretical minimum for 3-stage RC phase shift = 29
-            // Use 150× to provide 5× safety margin
-            // Full open-loop gain: rail saturation is solved inside Newton now, so the old
-            // "cap the gain at 150" workaround is no longer needed (it starved oscillators).
-            double A_effective = A_gain;
-
-            // VCVS with rail saturation solved self-consistently (piecewise-linear).
-            // n[0] is inverting (-), n[1] is non-inverting (+)
-            opamp_stamp_output(comp, A, b, prev_solution, n[1], n[0], n[2], volt_idx,
-                               A_effective, v_max, v_min);
-            // Output resistance
-            double G_out = 1.0 / r_out;
-            if (n[2] > 0) {
-                matrix_add(A, n[2]-1, n[2]-1, G_out);
-            }
+        case COMP_OTA:
+            stamp_ota(comp, A, b, n, prev_solution, dt);
             break;
-        }
-
-        case COMP_OTA: {
-            // OTA: transconductance amplifier
-            double gm = comp->props.opamp.gain;  // Transconductance
-            int volt_idx = num_nodes + comp->voltage_var_idx;
-
-            if (n[2] > 0) {
-                matrix_add(A, volt_idx, n[2]-1, 1);
-                matrix_add(A, n[2]-1, volt_idx, 1);
-            }
-            if (n[1] > 0) matrix_add(A, volt_idx, n[1]-1, -gm);
-            if (n[0] > 0) matrix_add(A, volt_idx, n[0]-1, gm);
-            break;
-        }
 
         case COMP_CCII_PLUS:
         case COMP_CCII_MINUS: {
@@ -9160,7 +9361,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
         }
 
         case COMP_D_FLIPFLOP: case COMP_JK_FLIPFLOP: case COMP_T_FLIPFLOP: case COMP_SR_LATCH:
-        case COMP_COUNTER: case COMP_SHIFT_REG: case COMP_MONOSTABLE:
+        case COMP_COUNTER: case COMP_SHIFT_REG: case COMP_MONOSTABLE: case COMP_PLL:
         case COMP_MUX_2TO1: case COMP_DEMUX_1TO2: case COMP_DECODER: case COMP_BCD_DECODER:
         case COMP_HALF_ADDER: case COMP_FULL_ADDER: case COMP_TRISTATE_BUF: case COMP_ADC: {
             // High-impedance inputs, and each output a voltage behind a resistance
@@ -9179,6 +9380,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 low = comp->props.bcd_decoder.v_low;
                 high = comp->props.bcd_decoder.v_high;
             } else if (comp->type == COMP_MONOSTABLE) high = comp->props.timer_555.vcc;
+            else if (comp->type == COMP_PLL) high = comp->props.pll.vdd, r_out = 400;       // 1 mA at 0.4 V
             double G = conductance_of(r_out);
             if (comp->type == COMP_TRISTATE_BUF && !(held.in & 2)) low = high = 0, G = 1e-12;   // Let go
             for (int k = 0; k < comp->num_terminals; k++) {
@@ -9252,27 +9454,6 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             if (n[2] > 0) vector_add(b, n[2]-1, -level);
             break;
         }
-        case COMP_PLL: {
-            // Not modelled: the output rests at mid-rail
-            double r_out = 100.0;
-            double G = 1.0 / r_out;
-
-            // High-impedance inputs
-            for (int i = 0; i < comp->num_terminals - 1; i++) {
-                if (n[i] > 0) matrix_add(A, n[i]-1, n[i]-1, 1e-12);
-            }
-
-            // Output
-            int out_idx = comp->num_terminals - 1;
-
-            double V_out = 2.5;  // Default mid-rail
-            if (n[out_idx] > 0) {
-                matrix_add(A, n[out_idx]-1, n[out_idx]-1, G);
-                vector_add(b, n[out_idx]-1, G * V_out);
-            }
-            break;
-        }
-
         case COMP_OPTOCOUPLER: {
             /* The LED from n[0] to n[1], the transistor from n[2] down to n[3]: see opto_collector. */
             double kelvin = g_environment.temperature + 273.15, vt = 8.617e-5 * kelvin, nvt = OPTO_LED_N * vt;

@@ -18,6 +18,9 @@ typedef struct {
     int outputs, out;       // The outputs are a run of terminals starting here
 } LogicPins;
 
+/* A PLL's memory: its oscillator's output, and which way its comparator drives the filter */
+enum { PLL_OUT = 1, PLL_UP = 2, PLL_DOWN = 4 };
+
 /* No inputs means the part is not one of these. */
 const LogicPins *logic_pins(ComponentType type);
 

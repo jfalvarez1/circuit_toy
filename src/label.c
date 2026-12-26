@@ -125,7 +125,7 @@ int label_wrap(const char *s, int max_chars, int *starts, int *lens, int max_lin
 bool label_part_shows_pin_names(ComponentType type) {
     switch (type) {
         case COMP_VCVS: case COMP_VCCS: case COMP_CCVS: case COMP_CCCS:
-        case COMP_OTA:
+        case COMP_OTA: case COMP_UJT:
             return true;
         default:
             return false;

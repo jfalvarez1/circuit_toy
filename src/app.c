@@ -1305,20 +1305,20 @@ void app_handle_events(App *app) {
                         }
                         // BJT parameters
                         else if (prop_type == PROP_BJT_BETA) {
-                            if (c->type == COMP_NPN_BJT || c->type == COMP_PNP_BJT) {
+                            if (component_is_bipolar(c->type)) {
                                 snprintf(current_value, sizeof(current_value), "%.6g", c->props.bjt.bf);
                             }
                         } else if (prop_type == PROP_BJT_IS) {
-                            if (c->type == COMP_NPN_BJT || c->type == COMP_PNP_BJT) {
+                            if (component_is_bipolar(c->type)) {
                                 snprintf(current_value, sizeof(current_value), "%.6g", c->props.bjt.is);
                             }
                         } else if (prop_type == PROP_BJT_VAF) {
-                            if (c->type == COMP_NPN_BJT || c->type == COMP_PNP_BJT) {
+                            if (component_is_bipolar(c->type)) {
                                 snprintf(current_value, sizeof(current_value), "%.6g", c->props.bjt.vaf);
                             }
                         } else if (prop_type == PROP_BJT_IDEAL) {
                             // Ideal mode toggle - just toggle immediately, no text input
-                            if (c->type == COMP_NPN_BJT || c->type == COMP_PNP_BJT) {
+                            if (component_is_bipolar(c->type)) {
                                 c->props.bjt.ideal = !c->props.bjt.ideal;
                                 ui_set_status(&app->ui, c->props.bjt.ideal ? "BJT: Ideal model" : "BJT: SPICE model (Gummel-Poon)");
                             }
@@ -1637,6 +1637,9 @@ void app_handle_events(App *app) {
                         else if (prop_type == PROP_LIGHT_CURRENT) {
                             snprintf(current_value, sizeof current_value, "%.6g", c->props.diode.light);
                         }
+                        else if (prop_type >= PROP_SETTING_1 && prop_type <= PROP_SETTING_6) {
+                            snprintf(current_value, sizeof current_value, "%.6g", component_setting(c, prop_type - PROP_SETTING_1));
+                        }
                         else if (prop_type >= PROP_TUNNEL_IP && prop_type <= PROP_TUNNEL_VF) {
                             snprintf(current_value, sizeof current_value, "%.6g", c->props.diode.tunnel[prop_type - PROP_TUNNEL_IP]);
                         }
@@ -1659,32 +1662,32 @@ void app_handle_events(App *app) {
                         }
                         // Op-Amp parameters
                         else if (prop_type == PROP_OPAMP_GAIN) {
-                            if (c->type == COMP_OPAMP) {
+                            if (component_is_opamp(c->type)) {
                                 snprintf(current_value, sizeof(current_value), "%.6g", c->props.opamp.gain);
                             }
                         }
                         else if (prop_type == PROP_OPAMP_GBW) {
-                            if (c->type == COMP_OPAMP) {
+                            if (component_is_opamp(c->type)) {
                                 snprintf(current_value, sizeof(current_value), "%.6g", c->props.opamp.gbw);
                             }
                         }
                         else if (prop_type == PROP_OPAMP_SLEW) {
-                            if (c->type == COMP_OPAMP) {
+                            if (component_is_opamp(c->type)) {
                                 snprintf(current_value, sizeof(current_value), "%.2f", c->props.opamp.slew_rate);
                             }
                         }
                         else if (prop_type == PROP_OPAMP_VMAX) {
-                            if (c->type == COMP_OPAMP) {
+                            if (component_is_opamp(c->type)) {
                                 snprintf(current_value, sizeof(current_value), "%.1f", c->props.opamp.vmax);
                             }
                         }
                         else if (prop_type == PROP_OPAMP_VMIN) {
-                            if (c->type == COMP_OPAMP) {
+                            if (component_is_opamp(c->type)) {
                                 snprintf(current_value, sizeof(current_value), "%.1f", c->props.opamp.vmin);
                             }
                         }
                         else if (prop_type == PROP_OPAMP_IDEAL) {
-                            if (c->type == COMP_OPAMP) {
+                            if (component_is_opamp(c->type)) {
                                 c->props.opamp.ideal = !c->props.opamp.ideal;
                                 ui_set_status(&app->ui, c->props.opamp.ideal ? "Op-Amp: Ideal model" : "Op-Amp: Real model (GBW, slew rate)");
                             }
@@ -1692,7 +1695,7 @@ void app_handle_events(App *app) {
                             break;
                         }
                         else if (prop_type == PROP_OPAMP_R2R) {
-                            if (c->type == COMP_OPAMP) {
+                            if (component_is_opamp(c->type)) {
                                 c->props.opamp.rail_to_rail = !c->props.opamp.rail_to_rail;
                                 ui_set_status(&app->ui, c->props.opamp.rail_to_rail ? "Op-Amp: Rail-to-Rail enabled" : "Op-Amp: Rail-to-Rail disabled");
                             }

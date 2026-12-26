@@ -1608,7 +1608,6 @@ void render_component(RenderContext *ctx, Component *comp) {
             break;
         case COMP_OTA:
             render_ota(ctx, comp->x, comp->y, comp->rotation);
-            render_pin_labels(ctx, comp);
             break;
         case COMP_CCII_PLUS:
             render_ccii(ctx, comp->x, comp->y, comp->rotation, true);
@@ -1618,19 +1617,15 @@ void render_component(RenderContext *ctx, Component *comp) {
             break;
         case COMP_VCVS:
             render_vcvs(ctx, comp->x, comp->y, comp->rotation);
-            render_pin_labels(ctx, comp);
             break;
         case COMP_VCCS:
             render_vccs(ctx, comp->x, comp->y, comp->rotation);
-            render_pin_labels(ctx, comp);
             break;
         case COMP_CCVS:
             render_ccvs(ctx, comp->x, comp->y, comp->rotation);
-            render_pin_labels(ctx, comp);
             break;
         case COMP_CCCS:
             render_cccs(ctx, comp->x, comp->y, comp->rotation);
-            render_pin_labels(ctx, comp);
             break;
         case COMP_DPDT_SWITCH:
             render_dpdt_switch(ctx, comp->x, comp->y, comp->rotation, 0);
@@ -1991,6 +1986,7 @@ void render_component(RenderContext *ctx, Component *comp) {
             }
             break;
     }
+    render_pin_labels(ctx, comp);      // for the parts label.c says show them
 
     // Draw terminals
     render_set_color(ctx, COLOR_ACCENT);
@@ -3906,7 +3902,7 @@ void render_opamp_real(RenderContext *ctx, float x, float y, int rotation) {
 
     // Add "(REAL)" label
     int sx, sy;
-    render_world_to_screen(ctx, x, y - 40, &sx, &sy);
+    render_world_to_screen(ctx, x, y - 68, &sx, &sy);       // above V+
     Color label_color = {0x80, 0x80, 0x80, 0xff};  // Gray
     render_draw_text(ctx, "(REAL)", sx - 18, sy, label_color);
 
@@ -5380,8 +5376,8 @@ void render_heatmap_overlay(RenderContext *ctx, Component *comp) {
         case COMP_LED:
             size = 25.0f;
             break;
-        case COMP_NPN_BJT:
-        case COMP_PNP_BJT:
+        case COMP_NPN_BJT: case COMP_NPN_DARLINGTON:
+        case COMP_PNP_BJT: case COMP_PNP_DARLINGTON:
         case COMP_NMOS:
         case COMP_PMOS:
         case COMP_MOS_BSIM3:

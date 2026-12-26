@@ -38,21 +38,21 @@ COMP_VARACTOR           | --check-cli    | varactor corner at
 COMP_PHOTODIODE         | --part-test    | a BPW34 in full light, 1000 lux
 COMP_NPN_BJT            | --part-test    | h_FE 223 typ at I_C = 10 mA, 100 - 300
 COMP_PNP_BJT            | --part-test    | h_FE 138 typ at I_C = 10 mA, 100 - 300
-COMP_NPN_DARLINGTON     | none           | wrong: turns on at one diode drop, where a pair needs two, and never saturates
-COMP_PNP_DARLINGTON     | none           | wrong: as the NPN pair
+COMP_NPN_DARLINGTON     | --sheet-test   | MPSA14: fT at 1 mA, from the gain at 100 MHz
+COMP_PNP_DARLINGTON     | --sheet-test   | MMBTA64: fT at 1 mA
 COMP_NMOS               | --part-test    | R_DS(on) 1.2 ohm typ at V_GS = 10 V
 COMP_PMOS               | --part-test    | R_DS(on) 117 mohm max at V_GS = -10 V
-COMP_MOS_BSIM3          | none           | compared only with itself under other LEVEL numbers
+COMP_MOS_BSIM3          | --sheet-test   | BSIM3v3.2 with its defaults, 10 um by 1 um
 COMP_NJFET              | --check-cli    | JFET cards, both channels and one that is off at rest
 COMP_PJFET              | --check-cli    | JFET cards, both channels and one that is off at rest
 COMP_SCR                | --check-cli    | SCR half-wave phase control
 COMP_DIAC               | --check-cli    | DIAC breakover fires a TRIAC
 COMP_TRIAC              | --check-cli    | TRIAC phase control with
-COMP_UJT                | none           | wrong: 1 kohm between its bases, and an emitter that is connected to nothing
+COMP_UJT                | --sheet-test   | 2N2646: the peak rises by 0.655 of the volts between its bases
 COMP_OPAMP              | --part-test    | SR 16 V/us
 COMP_OPAMP_FLIPPED      | --probe-test   | 11 x 0.5 Vpk
-COMP_OPAMP_REAL         | none           | wrong: its offset, bias current, bandwidth, slew rate and output resistance do nothing
-COMP_OTA                | none           | wrong: puts out a voltage, where a transconductance amplifier puts out a current
+COMP_OPAMP_REAL         | --sheet-test   | mV out of a follower at 0 V: its offset
+COMP_OTA                | --sheet-test   | LM13700: all of its bias current comes out
 COMP_VCVS               | --check-cli    | sensor DC bias
 COMP_VCCS               | --stock-test   | VCCS: 1 mS at 2 V, 2 mA through 1k
 COMP_CCVS               | --stock-test   | CCVS: 2 mA by 1k
@@ -95,7 +95,7 @@ COMP_BCD_DECODER        | --state-test   | tick %d digit %d got %d mask %02x, ex
 COMP_DAC                | --check-cli    | selectors, adders and converters
 COMP_ADC                | --check-cli    | selectors, adders and converters
 COMP_VCO                | --check-cli    | VCO keeps its phase
-COMP_PLL                | none           | wrong: its output rests at 2.5 V
+COMP_PLL                | --sheet-test   | anywhere from 100 Hz to 10 kHz
 COMP_MONOSTABLE         | --check-cli    | one-shot ignores a second trigger
 COMP_OPTOCOUPLER        | --part-test    | LED at %g mA, 10 V across the transistor
 COMP_LM317              | --part-test    | 1.25 (1 + 720/240) = 5.0 V

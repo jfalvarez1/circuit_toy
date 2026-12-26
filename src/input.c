@@ -2388,21 +2388,21 @@ bool input_apply_property_edit(InputState *input, Component *comp) {
 
         // BJT parameters
         case PROP_BJT_BETA:
-            if ((comp->type == COMP_NPN_BJT || comp->type == COMP_PNP_BJT) && value > 0 && value <= 10000) {
+            if (component_is_bipolar(comp->type) && value > 0 && value <= (component_is_darlington(comp->type) ? 1e6 : 10000)) {
                 comp->props.bjt.bf = value;
                 applied = true;
             }
             break;
 
         case PROP_BJT_IS:
-            if ((comp->type == COMP_NPN_BJT || comp->type == COMP_PNP_BJT) && value > 0 && value <= 1e-6) {
+            if (component_is_bipolar(comp->type) && value > 0 && value <= 1e-6) {
                 comp->props.bjt.is = value;
                 applied = true;
             }
             break;
 
         case PROP_BJT_VAF:
-            if ((comp->type == COMP_NPN_BJT || comp->type == COMP_PNP_BJT) && value > 0 && value <= 1000) {
+            if (component_is_bipolar(comp->type) && value > 0 && value <= 1000) {
                 comp->props.bjt.vaf = value;
                 applied = true;
             }
@@ -2410,7 +2410,7 @@ bool input_apply_property_edit(InputState *input, Component *comp) {
 
         case PROP_BJT_IDEAL:
             // Toggle ideal mode for BJT (doesn't use value, just toggles)
-            if (comp->type == COMP_NPN_BJT || comp->type == COMP_PNP_BJT) {
+            if (component_is_bipolar(comp->type)) {
                 comp->props.bjt.ideal = !comp->props.bjt.ideal;
                 applied = true;
             }
@@ -3009,6 +3009,25 @@ bool input_apply_property_edit(InputState *input, Component *comp) {
                 applied = true;
             }
             break;
+        case PROP_SETTING_1:
+        case PROP_SETTING_2:
+        case PROP_SETTING_3:
+        case PROP_SETTING_4:
+        case PROP_SETTING_5:
+        case PROP_SETTING_6:
+        {
+            const int row = input->editing_prop_type - PROP_SETTING_1;
+            const PartSetting *s = NULL;
+            applied = component_set_setting(comp, row, value);
+            if (applied || row >= component_settings(comp->type, &s)) break;
+            if (!(value >= s[row].low && value <= s[row].high))
+                snprintf(input->refused, sizeof input->refused, "%.*s goes from %g to %g %s", (int)strcspn(s[row].name, ":"),
+                         s[row].name, s[row].low, s[row].high, s[row].unit);
+            else
+                snprintf(input->refused, sizeof input->refused, comp->type == COMP_PLL
+                         ? "the frequency at VDD has to be the higher of the two" : "V+ has to be above V-");
+            break;
+        }
         case PROP_TUNNEL_IP: case PROP_TUNNEL_VP: case PROP_TUNNEL_IV: case PROP_TUNNEL_VV: case PROP_TUNNEL_VF:
             if (comp->type == COMP_TUNNEL_DIODE) {
                 applied = component_tunnel_set(comp, input->editing_prop_type - PROP_TUNNEL_IP, value);
@@ -3086,35 +3105,35 @@ bool input_apply_property_edit(InputState *input, Component *comp) {
 
         // Op-Amp parameters
         case PROP_OPAMP_GAIN:
-            if ((comp->type == COMP_OPAMP || comp->type == COMP_OPAMP_FLIPPED) && value > 0 && value <= 1e12) {
+            if (component_is_opamp(comp->type) && value > 0 && value <= 1e12) {
                 comp->props.opamp.gain = value;
                 applied = true;
             }
             break;
 
         case PROP_OPAMP_GBW:
-            if ((comp->type == COMP_OPAMP || comp->type == COMP_OPAMP_FLIPPED) && value > 0 && value <= 1e12) {
+            if (component_is_opamp(comp->type) && value > 0 && value <= 1e12) {
                 comp->props.opamp.gbw = value;
                 applied = true;
             }
             break;
 
         case PROP_OPAMP_SLEW:
-            if ((comp->type == COMP_OPAMP || comp->type == COMP_OPAMP_FLIPPED) && value > 0 && value <= 1e6) {
+            if (component_is_opamp(comp->type) && value > 0 && value <= 1e6) {
                 comp->props.opamp.slew_rate = value;
                 applied = true;
             }
             break;
 
         case PROP_OPAMP_VMAX:
-            if ((comp->type == COMP_OPAMP || comp->type == COMP_OPAMP_FLIPPED) && value >= -1000 && value <= 1000) {
+            if (component_is_opamp(comp->type) && value >= -1000 && value <= 1000) {
                 comp->props.opamp.vmax = value;
                 applied = true;
             }
             break;
 
         case PROP_OPAMP_VMIN:
-            if ((comp->type == COMP_OPAMP || comp->type == COMP_OPAMP_FLIPPED) && value >= -1000 && value <= 1000) {
+            if (component_is_opamp(comp->type) && value >= -1000 && value <= 1000) {
                 comp->props.opamp.vmin = value;
                 applied = true;
             }

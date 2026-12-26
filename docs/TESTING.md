@@ -85,6 +85,7 @@ The map needs Windows and a Visual Studio prompt, and takes about as long as the
 |---|---|
 | `--part-test` | Named parts at their data sheet conditions |
 | `--stock-test` | Plain parts as placed, each against its equation: resistors, switches, controlled sources, gates, meters |
+| `--sheet-test` | Darlingtons, UJT, OTA, PLL, Real Op-Amp and BSIM3 as placed, against data sheets and published equations, at rest and at several step sizes |
 | `--op-test` | Operating points shown in **Properties** |
 | `--netlist-test` | Netlist parsing and device options |
 | `--dvdt-test` | Stored charge against `C dv/dt` worked out outside the solver |

@@ -57,6 +57,36 @@ Known limits:
 - A real 2N3904 can have a gain anywhere from 100 to 300 at 10 mA.
 - Ambient temperature changes the curves, but a transistor's own heat does not feed back into them.
 
+### Darlington pairs
+
+Two of these transistors in one part, with the first one's emitter on the second one's base. **Beta** is the gain of the pair, and each half has about its square root. As placed, the NPN is an [MPSA14](https://www.onsemi.com/download/data-sheet/pdf/mpsa14-d.pdf) and the PNP an [MMBTA64](https://www.onsemi.com/download/data-sheet/pdf/mmbta63lt1-d.pdf), both fitted to their typical curves from 1 to 100 mA:
+
+| At 25 °C | NPN | PNP |
+|---|---|---|
+| Base-emitter voltage at 10 mA | 1.23 V | 1.26 V |
+| Gain at 10 mA | 101,000 | 34,000 |
+| Saturation voltage at 10 mA, base at 10 µA | 0.70 V | 0.73 V |
+| Bandwidth (fT) at 10 mA | 256 MHz | 209 MHz |
+
+- At 10 mA the gain is within a quarter of the curves from the coldest one (−40 °C for the NPN, −55 °C for the PNP) to 125 °C. At 1 mA and −55 °C the PNP has 6,200 where its data sheet has 4,000.
+- At 100 mA the PNP saturates at 0.79 V, where its data sheet has 0.92 V.
+- Turn-off after saturation has not been compared with a data sheet.
+- The resistors some Darlingtons have from base to emitter are not included. Add them outside.
+
+## Unijunction transistor
+
+The UJT is a bar of silicon with a junction part of the way up. The emitter takes next to nothing until its voltage reaches **Ratio** times the voltage between the bases, plus a diode drop. Then its carriers flood the lower part of the bar, the emitter's voltage falls as its current grows, and a capacitor on it discharges. As placed it is a 2N2646, from the data sheets of [SIC](https://datasheet.sic-components.com/2N2646.pdf) and [Comset](https://highered.mheducation.com/sites/dl/free/0073373796/443736/2N2647_UJT.pdf):
+
+| | Here | Data sheet |
+|---|---|---|
+| Ratio | 0.655 | 0.56 to 0.75 |
+| Resistance between the bases | 7 kΩ, 0.5 % more per °C | 4.7 to 9.1 kΩ, 0.1 to 0.9 % |
+| Peak current at 25 V | 0.65 µA | 1 µA typical, 5 µA at most |
+| Valley current at 20 V behind 100 Ω | 6.7 mA | 4 mA at least, 6 mA typical |
+| Emitter at 50 mA, 10 V between the bases | 3.5 V | 3.5 V typical |
+
+With 100 kΩ and 10 nF it oscillates with a period of 1.06 ms, where RC ln(1/(1 − 0.655)) is 1.064 ms. The 1 µs its bar takes to follow the emitter current is an estimate, since the sheets give no time. The two sheets disagree on the 3.5 V: the second allows 2.5 V at most.
+
 ## Optocoupler
 
 The optocoupler is a typical [4N25](https://www.vishay.com/docs/83725/4n25.pdf) at 25 °C. Its LED follows the data sheet's forward-voltage curve, 0.93 V at 0.1 mA and 1.1 V at 10 mA, and the voltage falls as the part warms. The collector current follows the sheet's transfer curve, so the current transfer ratio is not one number: 17 % at 1 mA of LED current, 50 % at 10 mA and 63 % at 30 mA. The transistor stops conducting as its collector comes down to its emitter, and blocks the other way round.
@@ -186,7 +216,7 @@ An imported level 3 card with a doping, a junction depth, a narrow channel or a 
 
 ### BSIM3 transistors
 
-This part takes the values of a BSIM3 model card and has a fourth pin for the body. Place it from **Parts**, or [import a file](NETLISTS.md#spice-files) that contains a card. The panel edits width, length, the number in parallel and the channel type, and shows the operating point. Values the card leaves out take BSIM3's defaults.
+This part takes the values of a BSIM3 model card and has a fourth pin for the body. Place it from **Parts**, or [import a file](NETLISTS.md#spice-files) that contains a card. The panel edits width, length, the number in parallel and the channel type, and shows the operating point. Values the card leaves out take BSIM3's defaults. As placed its currents agree with a separate implementation of BSIM3v3.2 to 1 part in 100,000 at ten operating points, and its gate capacitance to 1 in 1,000 at three.
 
 Not modeled: noise, the delay of the channel itself (`NQSMOD`), and self-heating.
 
@@ -265,6 +295,15 @@ The MCP6001 estimates separate high and low rail delays and ramp speeds across 1
 
 Use `TREC=2u` for a common delay, `TREC=0` to disable storage, or specify both rails separately, as in `X1 plus minus out REAL_OPAMP TRECHI=200n TRECLO=2u`. These overrides replace the preset curve. The compact models omit input common-mode violations and thermal shutdown.
 
+### Transconductance amplifier
+
+The OTA puts out a current: the current into its bias pin times tanh((V+ − V−) / 2V_T), which is a transconductance of 19.5 per volt times the bias current for small inputs. It is half of an [LM13700](https://www.ti.com/lit/gpn/lm13700) between the supplies set in **Properties**.
+
+- The bias pin sits two junctions above V−, at 1.23 V for 10 µA. Feed it through a resistor or a current source.
+- The output swings to 0.8 V below V+ and 0.6 V above V−, and has 15 MΩ at 100 µA.
+- Each input takes 1/250 of the bias current, and each pin has 5 pF. The data sheet's table gives a typical input current five times lower than its own Figure 3; this follows the figure.
+- Offset, noise, the linearizing diodes and the buffer are not included.
+
 ## LM741 variation and self-heating
 
 Select the LM741 to see estimated junction temperature and internal dissipation in **Properties**. A DC solve starts at ambient. During a transient, the package heats from quiescent power plus the output current times the voltage dropped between the active rail and the pin. The external load dissipates its own power. With the load removed, the amplifier cools toward its idle temperature. `TREC=0` leaves heating active. Use `.option electrical_only` for fixed ambient operation.
@@ -308,7 +347,9 @@ The solver uses modified nodal analysis. Each part adds its terms to one matrix,
 | **Op-amp** | Voltage-controlled source with finite gain, bandwidth, slew rate and rails. The limits apply inside the solve |
 | **SCR, TRIAC** | Fired by gate current and latched until the main current falls below the holding current. See [Thyristors](#thyristors) |
 | **DIAC** | Fires at its breakover voltage in either direction, then holds until the current falls below 1 mA |
-| **UJT** | Placeholder. A fixed 1 kΩ between the bases |
+| **Darlington** | Two BJTs with the middle node between them. See [Darlington pairs](#darlington-pairs) |
+| **UJT** | A resistive bar whose lower part conducts better the more emitter current there is. See [Unijunction transistor](#unijunction-transistor) |
+| **OTA** | $I_{out} = I_{bias} \tanh(V_d / 2V_t)$. See [Transconductance amplifier](#transconductance-amplifier) |
 | **Lamp** | A tungsten filament that heats and cools, with tungsten's resistance at its temperature. See [Lamps](#lamps) |
 | **Transmission line** | `COMP_DELAY_LINE` is a lossless signal line with exact delay (Bergeron's method). What arrives was launched between two solver steps: it is read off the cubic through the four steps around that moment where the wave is smooth, and off a straight line at an edge. A cable shorter than the solver's step has both its ends in one step: they are then solved together, and a cable much shorter than the step is a wire. At DC it is a plain connection. `COMP_TLINE` is a 60 Hz power line with per-mile R, X and B |
 
@@ -345,7 +386,16 @@ Each part switches at the moment an input crosses its level, not at the end of a
 - **DAC:** two bits, giving 0 to 3/4 of the voltage on REF.
 - **Monostable:** a rising edge starts one pulse of length ln 3 × R × C, which you can type in as **Pulse**. Edges during the pulse are ignored.
 - **VCO:** a square wave whose phase builds up from the control voltage, so changing the frequency never makes it jump.
-- **PLL:** not modeled yet. Its outputs stay at mid-supply.
+- **PLL:** see below.
+
+### The PLL
+
+It follows the frequency of **IN**, like a [CD4046B](https://www.ti.com/lit/gpn/cd4046b) with its second phase comparator. Wire **OUT** to **FB** to copy the input, or put a divider between them to multiply it.
+
+- Each rising edge at IN pushes the oscillator up and each one at FB pushes it down, so in lock the two edges fall together. **LOCK** is high while neither pushes.
+- The oscillator goes from **F at 0 V** to **F at VDD** in a straight line. With no input it goes to the low end, and with one that is too fast to the high end.
+- The loop filter is inside. **Loop F** and **Damping** set how it settles: a jump in the input's phase overshoots by exp(−2ζ acos ζ / √(1−ζ²)), 21 % at 0.7. That holds while the loop is much slower than the input.
+- At a frequency off the middle of the range the comparator pushes harder one way than the other, as the real one does, so there the loop is somewhat off the values you set.
 
 ### The 555
 
@@ -393,7 +443,8 @@ The 555 block contains the actual circuit: three 5 kΩ resistors, two comparator
 
 - NPN BJT (Gummel-Poon model, adjustable beta, Is, VAF)
 - PNP BJT (complementary to NPN)
-- Darlington NPN/PNP pairs, for now a single transistor with a gain of 10,000: on at 0.6 V, where a pair needs 1.2 V, and without saturation
+- Darlington NPN/PNP pairs (an MPSA14 and an MMBTA64 as placed)
+- UJT (a 2N2646 as placed)
 
 ### Transistors - FET
 
@@ -413,7 +464,8 @@ The 555 block contains the actual circuit: three 5 kΩ resistors, two comparator
 ### Op-Amps
 
 - Ideal Op-Amp (adjustable gain, GBW, slew rate)
-- Real Op-Amp model (input resistance and rail voltages; its offset, bandwidth and output resistance do nothing yet)
+- Real Op-Amp: the same model with 1 mV of offset, 100 nA of bias current, 80 dB of common-mode rejection, 1 MHz, 0.5 V/µs and 75 Ω
+- OTA, a transconductance amplifier (half an LM13700)
 - Rail-to-rail option
 
 ### Controlled Sources

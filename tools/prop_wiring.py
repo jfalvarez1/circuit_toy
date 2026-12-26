@@ -124,10 +124,34 @@ for name in stale:
 for n in inert:
     print("[FAIL] prop-wiring  %-28s is drawn but nothing applies it - an inert row" % n)
 
-bad = len(unreachable) + len(inert) + len(unread) + len(stale)
+# And what the panel only tells. A transistor's panel said "VAR=100.0V T=300K" when its model used another reverse
+# Early voltage and the temperature of the room. So every value of a part that ui.c shows has to be one that the
+# code that solves or draws a circuit reads, or one that it works out.
+TOLD = {
+    # part.setting: why the panel may show it although no model has it
+}
+
+
+def is_worked_out(sources, part, field):
+    return any(re.search(r"props\.%s\.%s(\[[^\]]*\])*\s*=(?!=)" % (part, field), src) for src in sources)
+
+
+told = sorted(set(re.findall(r"props\.([a-z_0-9]+)\.([a-z_0-9]+)", ui_src)))
+untrue = ["%s.%s" % (part, field) for part, field in told
+          if not is_read(model_src + drawn_src, part, field) and not is_worked_out(model_src, part, field)]
+for name in untrue:
+    if name not in TOLD and name not in KEPT:
+        print("[FAIL] prop-wiring  props.%-22s is shown in the panel, and no model has anything to do with it" % name)
+idle = [k for k in TOLD if k not in untrue]
+for name in idle:
+    print("[FAIL] prop-wiring  props.%-22s is listed as only told, and is not" % name)
+
+untrue = [k for k in untrue if k not in TOLD and k not in KEPT]
+bad = len(unreachable) + len(inert) + len(unread) + len(stale) + len(untrue) + len(idle)
 print("prop-wiring: %d property types - %d wired at one end only, %d not built yet "
       "(the parts still without panels; see docs/ROADMAP.md)"
       % (len(names), len(unreachable) + len(inert), len(dead)))
 print("prop-wiring: %d settings the panel writes - %d read by nothing, %d read only to draw"
       % (len(written), len(unread) + len(stale), len(shown_only)))
+print("prop-wiring: %d values the panel shows - %d that no model has" % (len(told), len(untrue) + len(idle)))
 sys.exit(1 if bad else 0)

@@ -25,6 +25,7 @@ static const LogicPins PINS[COMP_TYPE_COUNT] = {
     [COMP_ADC]          = {3, {0, 0, 0}, 2, 2},         // One comparator for each step of the reference
     [COMP_DAC]          = {2, {0, 1}, 1, 2},
     [COMP_MONOSTABLE]   = {1, {0}, 2, 1},
+    [COMP_PLL]          = {2, {0, 1}, 2, 2},            // IN, FB
 };
 
 const LogicPins *logic_pins(ComponentType type) {
@@ -34,7 +35,7 @@ const LogicPins *logic_pins(ComponentType type) {
 bool logic_clocked(ComponentType type) {
     switch (type) {
         case COMP_D_FLIPFLOP: case COMP_JK_FLIPFLOP: case COMP_T_FLIPFLOP: case COMP_COUNTER:
-        case COMP_SHIFT_REG: case COMP_SHIFT8: case COMP_MONOSTABLE: return true;
+        case COMP_SHIFT_REG: case COMP_SHIFT8: case COMP_MONOSTABLE: case COMP_PLL: return true;
         default: return false;
     }
 }
@@ -55,6 +56,7 @@ double logic_level(const Component *c, const double *v, int bit) {
         case COMP_COUNTER:     return in - c->props.counter.v_threshold;
         case COMP_BCD_DECODER: return in - c->props.bcd_decoder.v_threshold;
         case COMP_MONOSTABLE:  return in - c->props.timer_555.vcc / 2;
+        case COMP_PLL:         return in - c->props.pll.vdd / 2;
         case COMP_ADC:         return in - v[1] * (bit + 1) / 4;
         case COMP_DAC:         return in - 2.5;
         default:               return in - c->props.logic_gate.v_threshold;
@@ -98,6 +100,10 @@ LogicMemory logic_next(const Component *c, LogicMemory m, unsigned in) {
             }
             break;
         case COMP_MONOSTABLE: if (rose) m.bits = 1; break;              // component.c ends the pulse
+        case COMP_PLL:                  /* component.c turns its oscillator */
+            if (rose & 1) m.bits = m.bits & PLL_DOWN ? m.bits & ~PLL_DOWN : m.bits | PLL_UP;
+            if (rose & 2) m.bits = m.bits & PLL_UP ? m.bits & ~PLL_UP : m.bits | PLL_DOWN;
+            break;
         case COMP_LOGIC_CELL: {
             unsigned fell = was & ~in, data = was >> 3, level = in >> 3;
             switch (c->props.logic_cell.kind) {
@@ -127,6 +133,7 @@ bool logic_out(const Component *c, LogicMemory m, int k) {
            rolls over. It waits for the first roll-over: every counter starts at 0, and without that a
            chain would clock itself once at the start. */
         case COMP_COUNTER:      return k < 4 ? m.bits >> k & 1 : !m.bits && m.wrapped;
+        case COMP_PLL:          return k ? !(m.bits & (PLL_UP | PLL_DOWN)) : m.bits & PLL_OUT;
         case COMP_MUX_2TO1:     return carry ? b : a;
         case COMP_DEMUX_1TO2:   return a && (unsigned)k == b;
         case COMP_DECODER:      return (unsigned)k == a;

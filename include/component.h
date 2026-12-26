@@ -1006,6 +1006,22 @@ typedef union {
         double r_series;        // per-phase series resistance (Ohm)
         double l_series;        // per-phase series inductance (H), e.g. a generator's X''
     } source_3ph;
+    /* Unijunction transistor: a bar of silicon with an emitter part of the way up it, see stamp_unijunction */
+    struct {
+        double eta;             // Where the emitter sits: its share of the voltage from base 1 to base 2
+        double rbb;             // Resistance from base to base at 25 C (Ohm)
+        double tc;              // and how much of it is added for each degree
+        double is, n;           // The emitter junction
+        double rs;              // Resistance in series with it (Ohm)
+        double a1, a2;          // Conductance an ampere of emitter current adds to the lower and the upper part (S/A)
+        double tau;             // How long that takes (s)
+    } ujt;
+    /* Phase-locked loop with an edge comparator, a charge pump and its filter, see pll_turns */
+    struct {
+        double fmin, fmax;      // The oscillator's ends (Hz), at 0 V and at the supply on its input
+        double vdd;             // Supply (V)
+        double fn, zeta;        // The loop's natural frequency (Hz) and damping
+    } pll;
 } ComponentProps;
 
 // Component structure
@@ -1121,6 +1137,7 @@ typedef struct Component {
        the next one moves. Same role as mos_vds_lin below, and kept separate from op_vbe because
        that one has to report the real terminal voltage to the properties panel. */
     double bjt_vbe_lin, bjt_vbc_lin;
+    double driver_be_lin, driver_bc_lin;     // The same for the first transistor of a Darlington
     StorageRule storage;                     // Everything that stores energy, never saved
     union {
         DeviceCharge charge[DEVICE_CHARGES]; // Diodes, transistors and op-amp inputs, never saved
@@ -1294,6 +1311,25 @@ double component_battery_nominal_cell(int chem);
    NOT the same thing: a full cell sits above its nominal and a flat one below. */
 double component_battery_open_circuit(const Component *c);
 
+/* The gain of each of the two transistors in a Darlington, whose gain as a pair is BF */
+double component_darlington_gain(const Component *comp);
+
+/* A number of a part that Properties shows as one plain row. What the panel draws, what the edit box opens with and
+   what a typed value is held against all come from one table in component.c. */
+typedef struct {
+    ComponentType type;
+    const char *name, *unit;
+    size_t at;                  // where it is in ComponentProps
+    double low, high;
+} PartSetting;
+enum { PART_SETTINGS = 6 };     /* as many as a part can have */
+int component_settings(ComponentType type, const PartSetting **first);
+double component_setting(const Component *comp, int k);
+/* False, and nothing changed, for a value the part cannot have. */
+bool component_set_setting(Component *comp, int k, double value);
+/* The frequency a PLL's oscillator is at (Hz) */
+double component_pll_frequency(const Component *comp);
+
 /* The ten parts that share props.logic_gate. Written once here rather than as the same
    ten-way || at each of the places that has to ask - the properties panel offers them one set
    of rows, and every row's apply case has to agree about who it applies to. */
@@ -1301,6 +1337,17 @@ static inline bool component_is_logic_gate(ComponentType t) {
     return t == COMP_NOT_GATE || t == COMP_AND_GATE || t == COMP_OR_GATE ||
            t == COMP_NAND_GATE || t == COMP_NOR_GATE || t == COMP_XOR_GATE ||
            t == COMP_XNOR_GATE || t == COMP_BUFFER || t == COMP_SCHMITT_INV || t == COMP_SCHMITT_BUF;
+}
+static inline bool component_is_darlington(ComponentType t) {
+    return t == COMP_NPN_DARLINGTON || t == COMP_PNP_DARLINGTON;
+}
+/* The parts that are described by props.opamp and have a gain. Their pins are -, + and OUT, or +, - and OUT */
+static inline bool component_is_opamp(ComponentType t) {
+    return t == COMP_OPAMP || t == COMP_OPAMP_FLIPPED || t == COMP_OPAMP_REAL;
+}
+/* The parts that are described by props.bjt */
+static inline bool component_is_bipolar(ComponentType t) {
+    return t == COMP_NPN_BJT || t == COMP_PNP_BJT || component_is_darlington(t);
 }
 /* The gates and the other digital parts that share props.logic_gate, and so the same four numbers. */
 static inline bool component_has_logic_levels(ComponentType t) {

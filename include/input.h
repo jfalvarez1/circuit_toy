@@ -261,6 +261,12 @@ typedef enum {
     PROP_TUNNEL_IV,
     PROP_TUNNEL_VV,
     PROP_TUNNEL_VF,
+    PROP_SETTING_1,               // The rows of component_settings, in its order
+    PROP_SETTING_2,
+    PROP_SETTING_3,
+    PROP_SETTING_4,
+    PROP_SETTING_5,
+    PROP_SETTING_6,
     PROP_TYPE_COUNT               /* so an audit can walk every property's action code */
 } PropertyType;
 

@@ -15,7 +15,7 @@ import re
 import sys
 from pathlib import Path
 
-LIMIT = 7       # parts without a check. Only ever lower this.
+LIMIT = 0       # parts without a check. Only ever lower this.
 
 ROOT = Path(__file__).resolve().parent.parent
 read = lambda name: (ROOT / name).read_text(encoding="utf-8", errors="replace")

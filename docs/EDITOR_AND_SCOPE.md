@@ -113,7 +113,7 @@ The plot shows magnitude in dB and phase in degrees, with a cursor for exact rea
 
 ## Monte Carlo
 
-Click **MC** on the scope toolbar to vary every component within its tolerance, for up to 1000 runs. Values follow a Gaussian distribution. The results give the mean, standard deviation, minimum, maximum and the 1% and 99% points.
+Click **MC** on the scope toolbar to vary every component by the tolerance you choose there, for up to 1000 runs. Values follow a Gaussian distribution. The results give the mean, standard deviation, minimum, maximum and the 1% and 99% points.
 
 ## Current flow
 

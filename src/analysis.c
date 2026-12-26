@@ -260,8 +260,8 @@ static double mc_get_component_value(Component *comp) {
             return comp->props.zener.vz;  // Zener voltage
         case COMP_LED:
             return comp->props.led.vf;    // Forward voltage
-        case COMP_NPN_BJT:
-        case COMP_PNP_BJT:
+        case COMP_NPN_BJT: case COMP_NPN_DARLINGTON:
+        case COMP_PNP_BJT: case COMP_PNP_DARLINGTON:
             return comp->props.bjt.bf;    // Beta
         case COMP_NMOS:
         case COMP_PMOS:
@@ -303,8 +303,8 @@ static void mc_set_component_value(Component *comp, double value) {
         case COMP_LED:
             comp->props.led.vf = value;
             break;
-        case COMP_NPN_BJT:
-        case COMP_PNP_BJT:
+        case COMP_NPN_BJT: case COMP_NPN_DARLINGTON:
+        case COMP_PNP_BJT: case COMP_PNP_DARLINGTON:
             comp->props.bjt.bf = value;
             break;
         case COMP_NMOS:
@@ -330,8 +330,8 @@ static bool mc_component_has_value(ComponentType type) {
         case COMP_SCHOTTKY:
         case COMP_ZENER:
         case COMP_LED:
-        case COMP_NPN_BJT:
-        case COMP_PNP_BJT:
+        case COMP_NPN_BJT: case COMP_NPN_DARLINGTON:
+        case COMP_PNP_BJT: case COMP_PNP_DARLINGTON:
         case COMP_NMOS:
         case COMP_PMOS:
             return true;

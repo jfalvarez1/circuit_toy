@@ -617,6 +617,7 @@ static void rest(Component *comp) {
     comp->sat_last_rail = comp->sat_flips = comp->sat_left = comp->sat_left_at = comp->slew_latch = 0;
     comp->varactor_cap = 0;
     comp->mos_vds_lin = comp->mos_body_lin = comp->bjt_vbe_lin = comp->bjt_vbc_lin = 0.0;
+    comp->driver_be_lin = comp->driver_bc_lin = 0;
     component_switch_move(comp, SWITCH_OFF);
     switch (comp->type) {
         case COMP_LED:
@@ -1166,7 +1167,7 @@ static bool starts_give_way(const Simulation *sim, const Vector *x) {
 static int leaky_pins(const Component *p, int pair[2][2]) {
     int from = 0;
     switch (p->type) {
-        case COMP_NPN_BJT: case COMP_PNP_BJT:
+        case COMP_NPN_BJT: case COMP_PNP_BJT: case COMP_NPN_DARLINGTON: case COMP_PNP_DARLINGTON:
             pair[0][0] = pair[1][0] = 0;
             pair[0][1] = 1;
             pair[1][1] = 2;
@@ -1349,7 +1350,11 @@ static int hold_stores(const Settling *w, Matrix *A, double g) {
                     }
                 }
                 break;
-            case COMP_INDUCTOR: case COMP_OPAMP: case COMP_OPAMP_FLIPPED: case COMP_OPAMP_REAL: case COMP_OTA:
+            case COMP_UJT:      /* the charge in its bar, its third row */
+                matrix_add(A, w->nodes + p->voltage_var_idx + 2, w->nodes + p->voltage_var_idx + 2, g);
+                stores++;
+                break;
+            case COMP_INDUCTOR: case COMP_OPAMP: case COMP_OPAMP_FLIPPED: case COMP_OPAMP_REAL:
                 matrix_add(A, w->nodes + p->voltage_var_idx, w->nodes + p->voltage_var_idx, -g);
                 stores++;
                 break;
@@ -2062,7 +2067,7 @@ bool simulation_dc_analysis(Simulation *sim) {
     /* Make the operating point visible before the first transient step. */
     for (int i = 0; i < circuit->num_components; ++i) {
         Component *part = circuit->components[i];
-        if ((part->type == COMP_NPN_BJT || part->type == COMP_PNP_BJT) && part->thermal.max_temperature > 0)
+        if (component_is_bipolar(part->type) && part->thermal.max_temperature > 0)
             part->thermal.power_dissipated = larger(0, part->props.bjt.op_heat);
     }
 
@@ -2441,7 +2446,7 @@ static double simulation_estimate_error(const Simulation *sim, const Vector *tri
         /* A grounded output has zero voltage error even during a rapid
            current reversal. Resolve curvature on the class AB current
            scale and prevent a single step from jumping the crossover. */
-        if ((p->type == COMP_OPAMP || p->type == COMP_OPAMP_FLIPPED) &&
+        if (component_is_opamp(p->type) &&
             !p->props.opamp.ideal && p->props.opamp.crossover_i > 0 && p->voltage_var_idx >= 0) {
             int k = circuit->num_matrix_nodes + p->voltage_var_idx;
             double b = sim->solution->data[k], c = trial->data[k];
@@ -2464,7 +2469,7 @@ static double simulation_estimate_error(const Simulation *sim, const Vector *tri
         /* A common-mode swing can hide a sharp change in Vbe or Vbc.
            Measure the intrinsic base and collector, behind any series
            resistance, on the thermal voltage scale of each junction. */
-        if (p->type != COMP_NPN_BJT && p->type != COMP_PNP_BJT) continue;
+        if (!component_is_bipolar(p->type)) continue;
         if (p->props.bjt.tf <= 0 && p->props.bjt.tr <= 0 &&
             p->props.bjt.cje <= 0 && p->props.bjt.cjc <= 0) continue;
         if (p->node_ids[0] < 0) continue;
@@ -2608,7 +2613,7 @@ void simulation_record_bjt_power(const Simulation *sim, BjtPowerWindow *window) 
     window->duration += dt;
     for (int i = 0; i < sim->circuit->num_components; i++) {
         const Component *c = sim->circuit->components[i];
-        if ((c->type == COMP_NPN_BJT || c->type == COMP_PNP_BJT) && c->thermal.max_temperature > 0) {
+        if (component_is_bipolar(c->type) && c->thermal.max_temperature > 0) {
             /* Energy held by the junctions is neither lost nor a peak.
                Charging them must not flag a reactive load or a startup. */
             double watts = c->props.bjt.op_heat;
@@ -2630,7 +2635,7 @@ static bool bjt_report(Circuit *circuit, const BjtPowerWindow *window, bool rate
     int count = 0;
     for (int i = 0; i < circuit->num_components; i++) {
         const Component *c = circuit->components[i];
-        if (c->type != COMP_NPN_BJT && c->type != COMP_PNP_BJT) continue;
+        if (!component_is_bipolar(c->type)) continue;
         double limit = simulation_bjt_limit(c);
         if (rated != (limit >= 0)) continue;
         double power = window ? window->energy[i] / window->duration : c->props.bjt.op_heat;
@@ -2726,8 +2731,8 @@ static void thermal_update_components(Circuit *circuit, double dt, double sim_ti
                energy that charges a junction and dropped the energy it gives back. This is read
                out with the terminal currents, which are recovered by re-stamping each device -
                so the caller refreshes them when a part like this is on the sheet. */
-            case COMP_NPN_BJT:
-            case COMP_PNP_BJT:
+            case COMP_NPN_BJT: case COMP_NPN_DARLINGTON:
+            case COMP_PNP_BJT: case COMP_PNP_DARLINGTON:
                 power = larger(0, c->props.bjt.op_heat);
                 break;
             case COMP_NMOS:
@@ -2826,7 +2831,7 @@ static void thermal_update_components(Circuit *circuit, double dt, double sim_ti
 
         /* Keep measuring power for a generic netlist transistor. Without
            a package there is no basis for a temperature or failure time. */
-        bool bjt = c->type == COMP_NPN_BJT || c->type == COMP_PNP_BJT;
+        bool bjt = component_is_bipolar(c->type);
         if (bjt && c->props.bjt.power_rating < 0) continue;
         if (bjt) c->thermal.thermal_resistance = (c->thermal.max_temperature-25)/bjt_rating_25(c);
 
@@ -2875,8 +2880,8 @@ static void thermal_update_components(Circuit *circuit, double dt, double sim_ti
                              ? c->props.lamp.power_rating : 0.5;
                 if (!c->props.lamp.ideal) power_rating = 1e12;      /* its filament's temperature is the limit */
                 break;
-            case COMP_NPN_BJT:
-            case COMP_PNP_BJT:
+            case COMP_NPN_BJT: case COMP_NPN_DARLINGTON:
+            case COMP_PNP_BJT: case COMP_PNP_DARLINGTON:
                 power_rating = simulation_bjt_limit(c);
                 break;
             case COMP_LED:
@@ -2972,8 +2977,7 @@ static void simulation_clamp_opamps(Simulation *sim, double dt) {
         Component *comp = sim->parts[i].part;
 
         // All VCVS-style op-amp models: ideal, flipped-symbol and realistic
-        if (comp->type != COMP_OPAMP && comp->type != COMP_OPAMP_FLIPPED &&
-            comp->type != COMP_OPAMP_REAL) continue;
+        if (!component_is_opamp(comp->type)) continue;
 
         // Output is terminal 2 for every op-amp symbol. node_ids[] holds circuit node IDs;
         // the solution vector is indexed by matrix index, so map through node_map.
@@ -3154,7 +3158,7 @@ static void junction_read_heat(const Simulation *sim, Component *c, Matrix *A, V
    thermal_update_components() has a model for, less those it heats from their voltage alone */
 static bool heat_reads_currents(const Component *c) {
     switch (c->type) {
-        case COMP_NPN_BJT: case COMP_PNP_BJT: return true;
+        case COMP_NPN_BJT: case COMP_PNP_BJT: case COMP_NPN_DARLINGTON: case COMP_PNP_DARLINGTON: return true;
         case COMP_NMOS: case COMP_PMOS: case COMP_MOS_BSIM3:
         case COMP_CAPACITOR: case COMP_CAPACITOR_ELEC: case COMP_INDUCTOR:
         case COMP_DIODE: case COMP_ZENER: case COMP_SCHOTTKY: return c->thermal.max_temperature > 0;
@@ -3247,6 +3251,7 @@ static void read_currents(Simulation *sim, bool sheet, bool heated, bool listed)
         Vector *lin = (sim->last_linearization && sim->last_linearization->size == M)
                       ? sim->last_linearization : sim->solution;
         double be_lin = comp->bjt_vbe_lin, bc_lin = comp->bjt_vbc_lin;
+        double driver_be = comp->driver_be_lin, driver_bc = comp->driver_bc_lin;
         g_stamp_read_only = true;    /* reading a current out, not advancing the circuit */
         component_stamp(comp, A, b, circuit->node_map, num_nodes, stamp_time, lin, dt);
         g_stamp_read_only = false;
@@ -3272,10 +3277,12 @@ static void read_currents(Simulation *sim, bool sheet, bool heated, bool listed)
         }
         if (ground_count == 1) comp->terminal_current[ground_t] = -sum;
 
-        if (comp->type == COMP_NPN_BJT || comp->type == COMP_PNP_BJT) {
+        if (component_is_bipolar(comp->type)) {
             /* Linearize the second stamp exactly like the first. */
             comp->bjt_vbe_lin = be_lin;
             comp->bjt_vbc_lin = bc_lin;
+            comp->driver_be_lin = driver_be;
+            comp->driver_bc_lin = driver_bc;
             junction_read_heat(sim, comp, A, b, lin);
         } else if (comp->type == COMP_DIODE || comp->type == COMP_ZENER || comp->type == COMP_SCHOTTKY)
             junction_read_heat(sim, comp, A, b, lin);
