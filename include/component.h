@@ -1061,6 +1061,7 @@ typedef struct {
 typedef struct {
     double theta;          // Weight of the rate at the end of the step, 1/2 to 1
     double rate[STORAGE_RATES][3];     // Each rate at the last accepted steps, newest first
+    double avg[STORAGE_RATES][2];      // Its average over each of the last two accepted steps, newest first
     int known;             // How many of those belong to the present smooth stretch
     bool mean;             // The newest is the average over its step, not the value at its end
     bool broken;           // A rate jumped in the trial step, whether or not that needed damping
@@ -1126,6 +1127,7 @@ typedef struct Component {
         const VaCard *card;                  // COMP_VA: its equations, which belong to va_part.c
         unsigned long long key;              // What they were made from
         double blur[STORAGE_RATES];          // As closely as Newton knows each rate
+        VaKept start;                        // What it had stored when the step began
     } va;
     int charges;
     double charge_solve[DEVICE_CHARGES];     // Their currents when the current step began

@@ -167,6 +167,32 @@ This part takes the values of a BSIM3 model card and has a fourth pin for the bo
 
 Not modeled: noise, the delay of the channel itself (`NQSMOD`), and self-heating.
 
+### BSIM4 transistors
+
+A model card of level 14 or 54 becomes a BSIM4 transistor when a file is [imported](NETLISTS.md#spice-files). So does one of level 8 that gives a version from 4 on or has `TOXE`. In a netlist, or written into a SPICE file, the same part is an `N` line with four nodes (drain, gate, source and body) and the values after `VA bsim4`:
+
+```spice
+N1 out in 0 0 VA bsim4 W 1u L 0.18u VTH0 0.4 TOXE 4n
+N2 out in vdd vdd VA bsim4 TYPE -1 W 2u L 0.18u VTH0 -0.42 TOXE 4n
+```
+
+`TYPE -1` makes a P channel and `M` puts several in parallel. Every other name is a parameter of the model or of the transistor (`W`, `L`, `NF`, `AD`, `AS`, `PD`, `PS`, `NRD`, `NRS` and so on), and a name BSIM4 does not have is an error that names it. Values left out take BSIM4's defaults.
+
+The equations are those of the published BSIM4 manual, and the code is this project's own ([src/bsim4.c](../src/bsim4.c)). It covers the channel, what leaks through the gate and into the body, stored charge, junctions with their breakdown, mechanical stress (`SA`, `SB`) and nearby wells (`WPEMOD`). Gate resistance, the body network and the resistance of drain and source each add nodes inside the transistor. Every slope is the exact derivative of its current or charge.
+
+A few things differ from the manual on purpose:
+
+- The gate oxide never has more voltage across it than there is between the gate and the silicon, and the split of the gate's leak between source and drain (`PIGCD` left out) stays positive. Without those limits, a card used far from the sizes it was made for can leak amps through its gate.
+- `XRCRG1=0` leaves out the channel's share of the gate resistance. It does not disconnect the gate.
+- Layouts with merged ends (`GEOMOD` 4 to 8) count every inner diffusion when the number of fingers is even.
+- A mode number that is not built here becomes the usual one (`MOBMOD` 4, 5 and 6 become 0, 1 and 2), and `A2` is kept between 0.01 and 1. Properties says so.
+- Exponents are held where a number would overflow, so a pin far outside its normal range still gives finite currents.
+- `DVT1`, `DVT1W`, `DROUT` or `DSUB` of 0 makes a short-channel effect without limit. The part is taken, and Properties says that its currents mean nothing.
+
+Select the transistor to change its own values in **Properties**, written as `W=2u L=0.18u`. The values of its model card are shown below them.
+
+Not modeled: noise, a channel whose charge lags (`TRNQSMOD=1` is refused, `ACNQSMOD` is ignored), channels and gates of other materials (`MTRLMOD=1` is refused), and self-heating. Cards in bins are not chosen by size.
+
 ### MOSFET self-heating
 
 Self-heating starts at ambient after the DC solve. During a transient, channel and body conduction drive a Foster thermal network. Each stage receives the same power and the temperature rises add. Junction temperature affects threshold, mobility, drain resistance and the body junction on the next step. Gate and drain capacitance currents do not heat the junction directly.
@@ -254,6 +280,7 @@ The solver uses modified nodal analysis. Each part adds its terms to one matrix,
 | **BJT** | Gummel-Poon transport with Early effect, high-current roll-off, leakage, junction charge and series base and collector resistance |
 | **MOSFET** | Square law with cutoff, triode and saturation regions |
 | **MOSFET (BSIM3)** | BSIM3 version 3 with its charge model. See [BSIM3 transistors](#bsim3-transistors) |
+| **MOSFET (BSIM4)** | BSIM4 with its charge model, from a model card or a netlist. See [BSIM4 transistors](#bsim4-transistors) |
 | **JFET** | Shockley's square law with $I_{DSS}$ and $V_P$. A part from a model card uses its `BETA` and `VTO` instead, so it can also be off at rest |
 | **Op-amp** | Voltage-controlled source with finite gain, bandwidth, slew rate and rails. The limits apply inside the solve |
 | **SCR, TRIAC** | Fired by gate current and latched until the main current falls below the holding current. See [Thyristors](#thyristors) |

@@ -224,6 +224,21 @@ static void va_trouble_test(void) {
     va_say(good, "other settings with one unknown more: %.3g V  %s", va_volts(&b, "a"), b.err);
     va_bench_close(&b);
 
+    /* Another value and a new start from the same voltages: nothing of the charge that was there may be left. */
+    good = va_bench(&b, "V1 in 0 5\nR1 in a 1k\nN1 a 0 VA va_cap C 1n\n");
+    p = good ? va_called(&b, "N1") : NULL;
+    good = false;
+    for (int k = 0; p && k < 2; k++) {
+        b.s->adaptive_enabled = false;
+        simulation_set_time_step(b.s, 1e-11);
+        good = simulation_step_part(b.s) && fabs(va_volts(&b, "a") - 5) < 1e-6;
+        if (!good || k) break;
+        snprintf(p->props.va.given, sizeof p->props.va.given, "c=2n");
+        good = va_bench_rest(&b);
+    }
+    va_say(good, "a charged capacitor twice as large in the next run: %.6f V of 5  %s", va_volts(&b, "a"), b.err);
+    va_bench_close(&b);
+
     double was = g_environment.temperature, cold, hot;
     good = va_bench(&b, "V1 in 0 5\nR1 in a 1k\nN1 a 0 VA va_dio\n");
     cold = good ? va_volts(&b, "a") : NAN;

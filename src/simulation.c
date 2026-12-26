@@ -3390,7 +3390,8 @@ static double event_width(const Simulation *sim) {
 #define PROMPT_EVENT 32
 #define PROMPT_WIDTHS 64
 /* Rounds for parts that switch each other to agree. The later ones move one part at a time, which is
-   what settles two gates that hold each other. */
+   what settles two gates that hold each other. They take turns: were it always the first in the list that
+   moves, one that its own switching turns back would go to and fro and leave the others no turn. */
 #define SETTLE_ROUNDS 96
 #define SETTLE_TOGETHER 32
 
@@ -3415,17 +3416,22 @@ static bool phase_edges(const Simulation *sim, const Vector *trial, double dt, d
 }
 
 /* Nothing is clocked until the gates have settled. Otherwise a flip-flop whose clock comes through a gate
-   would see data that the same edge has just changed. */
-static void throw_switches(Simulation *sim, const Vector *solution, bool one, double now) {
+   would see data that the same edge has just changed.
+   With `turn` only one part is thrown, the first after *turn that wants to be, and *turn is then that part. */
+static void throw_switches(Simulation *sim, const Vector *solution, int *turn, double now) {
     bool thrown = false;
+    int parts = sim->num_parts, start = turn ? *turn + 1 : 0;
     for (int clocked = 0; clocked < 2 && !thrown; clocked++)
-        EACH_PART(sim, i, PART_KEEPS) {
-            if (one && thrown) break;
+        for (int k = 0; k < parts && !(turn && thrown); k++) {
+            int i = (start + k) % parts;
+            if (!(sim->parts[i].role & PART_KEEPS)) continue;
             /* With no time to wait in, every cell is given its output at once, and every cell is asked. */
             if (now >= 0 && cell_sleeps(sim, i, solution)) continue;
             cell_wake(sim, i);
-            thrown |= component_switch_throw(sim->parts[i].part, solution, sim->circuit->node_map,
-                                             clocked, one, now);
+            if (!component_switch_throw(sim->parts[i].part, solution, sim->circuit->node_map, clocked, turn != NULL, now))
+                continue;
+            thrown = true;
+            if (turn) *turn = i;
         }
 }
 
@@ -3493,6 +3499,11 @@ static bool step_on(Simulation *sim, double deadline) {
                in the small change of that charge divided by dt. */
             limit = circuit->zero_junctions ? MIN_INTERNAL_STEP : smaller(limit, MIN_TIME_STEP);
         }
+        /* The last few steps of a sample in equal parts: as many as full ones and a sliver to the sample's end
+           would be, and none of them short. A step much shorter than the one before throws the rates of all
+           that stores. */
+        if (limit == smaller(dt, sim->dt_actual) && limit < remaining && remaining < 8 * limit)
+            limit = larger(MIN_INTERNAL_STEP, remaining / ceil(remaining / limit - 1e-9));
         dt = smaller(limit, remaining);
         /* Avoid leaving a sliver below the supported time resolution. */
         if (remaining - dt <= 16 * DBL_EPSILON * fabs(deadline)) dt = remaining;
@@ -3555,6 +3566,7 @@ static bool step_on(Simulation *sim, double deadline) {
     double dt_new = dt;
     int misses = 0;             /* trials from here in which a comparison turned over */
     int retries = 0, tries = 0, rounds = 0;
+    int turn = -1;              /* the part thrown last, where they are thrown one at a time */
     bool switching = false;     /* a part switches at the end of this step */
     double last_dt = sim->prev_step_solution ? sim->last_step_dt : 0;
     double begun = 0;           /* the dt the integration rules were chosen for */
@@ -3607,7 +3619,7 @@ static bool step_on(Simulation *sim, double deadline) {
                 /* Logic with no operating point, a ring of inverters say, starts with everything settled
                    but the last gate. Its delay begins here. */
                 bool astable = starting && !sim->dc_converged && rounds + 1 < SETTLE_ROUNDS;
-                throw_switches(sim, trial_solution, rounds++ >= SETTLE_TOGETHER,
+                throw_switches(sim, trial_solution, rounds++ >= SETTLE_TOGETHER ? &turn : NULL,
                                astable ? -1 : settle ? sim->time : sim->time + dt);
                 jumps = 0;
                 vector_free(trial_solution);
@@ -3902,7 +3914,7 @@ static bool step_on(Simulation *sim, double deadline) {
         bool followed = false;
         EACH_PART(sim, i, PART_KEEPS)
             followed |= component_switch_follow(sim->parts[i].part, sim->time + dt, width);
-        if (switching) throw_switches(sim, sim->solution, false, sim->time + dt);
+        if (switching) throw_switches(sim, sim->solution, NULL, sim->time + dt);
         if (switching) {
             double end = sim->time + dt;
             /* With one step a sample there is no error control to follow what comes between, so 16 will do. */

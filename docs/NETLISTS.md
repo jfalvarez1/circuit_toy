@@ -27,11 +27,12 @@ A circuit file written for LTspice, PSpice or ngspice opens the same way. Every 
 | Commands | `.param`, `.func`, `.subckt` with parameters and nesting, `.model` including `AKO`, `.include`, `.lib`, `.hdl`, `.global`, `.temp`, `.ic`, `.tran` with `uic`, and `temp`, `tnom` and `reltol` from `.options` |
 | Parts | `R C L K V I E G F H B D Q M J S W T X`, and `U` for the digital parts described below |
 | Sources | `DC`, `AC`, `SIN`, `PULSE`, `PWL` with `REPEAT`, `EXP`, `SFFM`, formulas as `VALUE`, `TABLE`, `POLY` or `V=...` on a `B` line, and transfer functions as `LAPLACE` |
-| Models | `D`, `NPN`, `PNP`, `NJF`, `PJF`, `VDMOS`, `NMOS` and `PMOS` of level 1 to 3 and BSIM3 (level 7, 49 or 53, and 8 up to version 3), `SW`, `CSW`, `VSWITCH`, `ISWITCH` |
+| Models | `D`, `NPN`, `PNP`, `NJF`, `PJF`, `VDMOS`, `NMOS` and `PMOS` of level 1 to 3, BSIM3 (level 7, 49 or 53, and 8 up to version 3) and BSIM4 (level 14 or 54, and 8 from version 4 or with `TOXE`), `SW`, `CSW`, `VSWITCH`, `ISWITCH` |
 
 The message after opening names whatever was left out. Not supported:
 
-- Encrypted models, and other MOSFET models such as level 6 and BSIM4
+- Encrypted models, and other MOSFET models such as level 6
+- BSIM4 cards in bins (`nch.1`, `nch.2`, ...) chosen by the size of each transistor, and `TRNQSMOD=1`
 - Sources given by a table of their frequency response, `FREQ`
 - Capacitors and inductors given as a formula
 - Transmission lines whose shield is not grounded
@@ -258,7 +259,7 @@ N1 d g 0 sn
 - Noise sources are read and add nothing.
 - Not supported: modules inside modules, buses, parameters with several values, events such as `@(cross())`, `$limit`, and compiled `.osdi` files.
 
-If a file uses something that is not supported, the message gives the line and the part is not made.
+If a file uses something that is not supported, the message gives the line and the part is not made. If a part is made but there is something to know about it, such as a variable that is read before it is set or a `$warning` of the module, Properties shows it in yellow and `--netlist-solve` prints it as a `NOTE`.
 
 ## Convert a file
 

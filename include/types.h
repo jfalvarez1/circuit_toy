@@ -461,6 +461,17 @@ static inline double smaller(double a, double b) {
     union { double d; unsigned long long u; } sign = { a };
     return sign.u >> 63 ? a : b;
 }
+
+/* Whether each of n numbers is one: isfinite of the library for all of them, which there is a call apiece. What is
+   infinite or not a number has an exponent of all ones, and nothing else has. */
+static inline bool all_numbers(const double *x, int n) {
+    unsigned long long bad = 0;
+    for (int k = 0; k < n; k++) {
+        union { double d; unsigned long long u; } bits = { x[k] };
+        bad |= ((bits.u >> 52) & 0x7ff) == 0x7ff;
+    }
+    return !bad;
+}
 #define ARRAY_SIZE(arr) (sizeof(arr) / sizeof((arr)[0]))
 
 // Snap to grid (handles negative values correctly using round)

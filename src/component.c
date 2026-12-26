@@ -5834,19 +5834,40 @@ int component_storage_jumped(Component *comp, const Vector *now, const Vector *p
         const double *r = s->rate[i];
         /* What is a lot next to the trickle at a supply rail is nothing next to the edge that led there. */
         double guess = r[0], allowed = .5, peak = larger(fabs(rate[i]), s->most[i]);
+        /* The rates of one part add up in its pins, and there a small one counts for what it is next to the
+           largest: a tenth of that is the least any of them is measured against. */
+        if (comp->charges || comp->type == COMP_VA)
+            for (int j = 0; j < n; j++) peak = larger(peak, .1 * larger(fabs(rate[j]), s->most[j]));
+        /* Each point the guess is made from is known only as closely as Newton left it, and a guess that reaches
+           further than the points are apart multiplies that: by 7 for a parabola over equal steps, by 29 when
+           each step is twice the one before. `reach` is the sum of the weights the points carry. */
+        double reach = 1;
         if (known > 1) {
             double slope = (r[0] - r[1]) / last_dt;
             guess += slope * dt;
             allowed = .25;
+            reach += 2 * dt / last_dt;
             if (known > 2) {
                 double bend = (slope - (r[1] - r[2]) / before_dt) / (last_dt + before_dt);
+                double far = dt * (dt + last_dt) / (last_dt + before_dt);
                 guess += bend * dt * (dt + last_dt);
                 allowed = .1;
+                reach += 2 * far * (1 / last_dt + 1 / before_dt);
             }
         }
         double miss = fabs(rate[i] - guess);
         s->jump[i] = 0;
-        if (miss > allowed * peak && miss > noise[i]) {
+        if (miss > allowed * peak && miss > noise[i] * reach) {
+            /* Where a node is fast for the step, the rate at a step's end swings either side of the true one
+               whenever the step changes length, and a parabola through three such ends lands eight swings away.
+               The average over a step, which is the charge that moved, does not swing. Where that went the way
+               the last two were going, nothing jumped. */
+            if (known > 2) {
+                double mean = s->theta * rate[i] + (1 - s->theta) * r[0];
+                double ahead = (dt + last_dt) / (last_dt + before_dt);
+                double off = fabs(mean - (s->avg[i][0] + (s->avg[i][0] - s->avg[i][1]) * ahead));
+                if (!(off > .5 * allowed * peak && off > noise[i] * (1 + 2 * ahead))) continue;
+            }
             s->jump[i] = rate[i] - guess;
             s->broken = true;
             result |= STORAGE_JUMPED;
@@ -5863,6 +5884,8 @@ void component_storage_accept(Component *comp, const Vector *now, const int *map
     double rate[STORAGE_RATES] = {0}, unused[3][STORAGE_RATES];
     int n = storage_rates(comp, now, NULL, map, nn, 1, rate, unused[0], unused[1], unused[2]);
     for (int i = 0; i < n; i++) {
+        s->avg[i][1] = s->avg[i][0];
+        s->avg[i][0] = s->theta * rate[i] + (1 - s->theta) * s->rate[i][0];
         s->rate[i][2] = s->rate[i][1];
         s->rate[i][1] = s->rate[i][0];
         s->rate[i][0] = rate[i];

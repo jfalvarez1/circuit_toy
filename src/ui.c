@@ -4288,6 +4288,13 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                 snprintf(buf, sizeof buf, "%s in %s", selected->props.va.module, va_source_name(selected->props.va.source));
                 ui_draw_text(renderer, buf, x + 10, prop_y + 2);
                 prop_y += 14;
+                /* What there is to know about it, or why it is not taken, also before the circuit ran */
+                char why[300] = "";
+                const char *note = selected->va.card || va_ready(selected, why, sizeof why) ? va_note(selected) : why;
+                if (*note) {
+                    SDL_SetRenderDrawColor(renderer, SYNTH_YELLOW, 0xff);
+                    prop_y = preview_lines(renderer, note, x + 10, prop_y + 4, prop_w - 10);
+                }
                 break;
             }
 

@@ -76,10 +76,40 @@ enum { VA_HOLDS = 16 };
 enum { VA_STATIC = 1, VA_TRAN = 4, VA_AC = 8 };
 typedef struct { double time; int analysis; VaHold *hold; bool *held; } VaMoment;
 
+/* What a part had stored at the last unknowns it was asked for, in the order of the rows that read it. `n` is how many
+   unknowns there are, 0 for nothing kept. A module with more of them is asked every time. */
+enum { VA_KEEPS = 24 };
+typedef struct { int n; double time, at[VA_KEEPS], out[VA_KEEPS]; } VaKept;
+
 /* Work out the outputs for these unknowns. slope[k * unknowns + j] is how fast output k moves with unknown j.
    It may be NULL, which is quicker. `work` is room for va_work(card) numbers, which need not be kept. A card can
    serve many parts at once, each with its own. False if a loop in the module does not end. */
 size_t va_work(const VaCard *card);
 bool va_run(const VaCard *card, double *work, const double *unknown, VaMoment moment, double *out, double *slope);
+
+/* What the module had stored at the unknowns a step ended on, at that time: the outputs that the row of a rate or
+   of a sum reads. The other outputs are finite and not to be used. A model may answer it more cheaply than va_run. */
+bool va_stored(const VaCard *card, double *work, const double *unknown, double time, double *out);
+
+/* A model whose equations are compiled into this program. A module that has (* compiled = "name" *) before it
+   stands for one: its ports are the model's pins, and nothing else of it is read. The model takes the parameters,
+   lays out its own unknowns and outputs, and works them out as va_run would. Its `hold` is the same room, used as
+   it likes. One model may be asked for several parts in turn. */
+typedef struct {
+    const char *name;
+    void *(*make)(const char *given, int connected, double kelvin, VaShape *shape, char *err, size_t err_size);
+    void (*free)(void *model);
+    bool (*run)(void *model, const double *unknown, VaMoment moment, double *out, double *slope);
+    /* Optional, for va_stored: the outputs that are stored quantities, and 0 for the rest */
+    bool (*stored)(void *model, const double *unknown, double *out);
+    /* Optional: whether the model has a parameter of this name. Its module declares none. */
+    bool (*takes)(const char *name);
+} VaCompiled;
+
+/* Whether a module that stands for a compiled model takes a parameter of this name. False for any other module,
+   whose parameters va_param lists. */
+bool va_compiled_takes(const VaModule *m, const char *name);
+
+extern const VaCompiled va_bsim4;       /* the BSIM4 MOSFET, see bsim4_va.h */
 
 #endif // VERILOGA_H

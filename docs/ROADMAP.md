@@ -613,7 +613,7 @@ measures its impedance across three decades against the hand calculation: **15.9
 Since then the whole SPICE reader stands behind the import, so a block can hold semiconductors with
 their `.MODEL` cards, formulas, `.PARAM` and parameterised subcircuits, and the **SPICE** button on the
 toolbar opens a file. [NETLISTS.md](NETLISTS.md#vendor-subcircuits) says what is read. Still to do:
-S-parameter (`.s2p`) import, BSIM4, and a way to change a block's parameters after
+S-parameter (`.s2p`) import, and a way to change a block's parameters after
 importing it.
 
 ## Original scope (2026-08-24)

@@ -1040,6 +1040,10 @@ static int netlist_solve(const char *path) {
     printf("  Newton: %s\n", sim->dc_converged
            ? "met its step tolerance"
            : "ran out of iterations without meeting its step tolerance");
+    for (int i = 0; i < sim->num_parts; i++) {
+        const Component *part = sim->parts[i].part;
+        if (part->type == COMP_VA && *va_note(part)) printf("  NOTE %s: %s\n", part->label, va_note(part));
+    }
     bool invalid_solution = !isfinite(sim->dc_residual) || sim->dc_residual > 1e-6;
     if (invalid_solution)
         printf("  NOT A SOLUTION - the equations are not satisfied at this point. Nothing below\n"
@@ -7776,6 +7780,37 @@ static double nl_solve_net(const char *text, const char *net, int *ok) {
     return v;
 }
 
+/* The period of the 555 from how its capacitor passes 2.5 V on the way up, four periods after the first two */
+static double timer_period(double dt) {
+    Circuit *c = circuit_create();
+    if (!c) return 0;
+    circuit_place_template(c, CIRCUIT_NE555_ASTABLE, 0, 0);
+    Component *cap = NULL;
+    for (int i = 0; i < c->num_components && !cap; i++)
+        if (c->components[i]->type == COMP_CAPACITOR) cap = c->components[i];
+    Simulation *sim = simulation_create(c);
+    bool ok = cap && sim && simulation_dc_analysis(sim);
+    if (ok) {
+        simulation_set_time_step(sim, dt);
+        simulation_start(sim);
+    }
+    double was = 5, then = 0, first = 0, last = 0;
+    int rises = 0;
+    while (ok && rises < 6 && sim->time < 5e-3) {
+        ok = simulation_step(sim);
+        double v = circuit_get_node(c, cap->node_ids[0])->voltage;
+        if (was < 2.5 && v >= 2.5) {
+            last = then + (sim->time - then) * (2.5 - was) / (v - was);
+            if (++rises == 2) first = last;
+        }
+        was = v;
+        then = sim->time;
+    }
+    if (sim) simulation_free(sim);
+    circuit_free(c);
+    return ok && rises == 6 ? (last - first) / 4 : 0;
+}
+
 /* Read terminal currents from a BJT stamp at an un-limited bias point. Keeping the
    limiter at that point lets a finite difference measure the device equations themselves. */
 static void bjt_dc_stamp_at(Component *q, const double v[3], double jac[3][3], double current[3]) {
@@ -9121,10 +9156,16 @@ static int netlist_test(void) {
             pairs += 2;
             same += !memcmp(&got[0], &want[0], sizeof got[0]);
             same += !memcmp(&got[1], &want[1], sizeof got[1]);
+            /* and whether both are numbers at all, asked of each alone and of the two in one go */
+            const double both[2] = {a, b};
+            pairs += 3;
+            same += all_numbers(&both[0], 1) == (isfinite(a) != 0);
+            same += all_numbers(&both[1], 1) == (isfinite(b) != 0);
+            same += all_numbers(both, 2) == (isfinite(a) && isfinite(b));
         }
         bool ok = same == pairs;
-        printf("%s netlist the larger and the smaller of two numbers are the library's, bit for bit: %ld of %ld\n",
-               ok ? " OK " : "FAIL", same, pairs);
+        printf("%s netlist the larger and the smaller of two numbers, and whether they are numbers, are the library's, "
+               "bit for bit: %ld of %ld\n", ok ? " OK " : "FAIL", same, pairs);
         if (!ok) fails++;
     }
 
@@ -9527,6 +9568,22 @@ static int netlist_test(void) {
                    "%.3g apart, %lu stamps and %lu questions saved\n",
                    ok ? " OK " : "FAIL", among[at].what, drop ? ", with a cell taken off the sheet half-way" : "",
                    apart, summed, passed);
+        }
+
+        /* The latch of a 555 is set by a comparator that lets go as soon as the latch has moved. Its two gates then
+           have to agree with no time passing, each in its turn: ln 2 (Ra + 2 Rb) C, whatever the step. */
+        {
+            static const double steps[] = {1e-5, 5e-6, 4e-6, 3e-6, 2e-6, 1e-6};
+            double paper = log(2) * 30e3 * 10e-9, worst = 0;
+            for (size_t k = 0; k < sizeof steps / sizeof *steps; k++) {
+                double off = fabs(timer_period(steps[k]) / paper - 1);
+                if (off > worst) worst = off;
+            }
+            bool ok = worst < .005;
+            total++;
+            if (!ok) fails++;
+            printf("%s netlist latch, a 555 keeps its period at six steps from 1 to 10 us: at most %.2f %% off\n",
+                   ok ? " OK " : "FAIL", 100 * worst);
         }
 
         /* What holds a net at the value it starts from carries a current while the operating point is found, and none
@@ -15606,6 +15663,38 @@ static int part_step_test(void) {
                    most == 1 ? "" : "s", gap);
             for (int i = 0; i < 2; i++) { simulation_free(s[i]); circuit_free(c[i]); }
         }
+    /* A sample that takes a few steps takes them in equal parts. A full step and then whatever is left over to the
+       end of the sample is the same number of steps, and the sliver throws the rates of everything that stores. */
+    {
+        char msg[200] = "";
+        Circuit *c = circuit_create();
+        netlist_build(c, "C1 a 0 1u IC=1\nL1 a b 10m\nR1 b 0 1\n", msg, sizeof msg);
+        Simulation *s = simulation_create(c);
+        simulation_set_time_step(s, 100e-6);
+        s->adaptive_enabled = true;
+        bool ok = simulation_dc_analysis(s);
+        double least = 1;
+        int steps = 0, split = 0;
+        for (int sample = 0; ok && sample < 200; sample++) {
+            double shortest = INFINITY, longest = 0;
+            int n = 0;
+            do {
+                double was = s->time;
+                ok = simulation_step_part(s);
+                shortest = fmin(shortest, s->time - was);
+                longest = fmax(longest, s->time - was);
+                n++;
+            } while (ok && s->mid_sample);
+            steps += n;
+            /* The first samples find the step, and it grows as they go. */
+            if (sample >= 20 && n > 1) { split++; least = fmin(least, shortest / longest); }
+        }
+        ok = ok && split > 100 && least > .45;
+        total++; fails += !ok;
+        printf("%s 1 uF and 10 mH ringing through 1 ohm, sampled every 0.1 ms: %d steps, %d samples in more than one, "
+               "the shortest step of a sample %.2f of its longest at least\n", ok ? " OK " : "FAIL", steps, split, least);
+        simulation_free(s); circuit_free(c);
+    }
     printf("part-step-test: %d checks, %d failed\n", total, fails);
     return fails != 0;
 }
@@ -15681,6 +15770,7 @@ static int series_template(const char *filter, double t_end, int node_id) {
 #include "netlist_ac.h"
 #include "va_test.h"
 #include "va_part_test.h"
+#include "bsim4_test.h"
 
 static bool set_ambient_c(const char *value) {
     char *end;
@@ -15755,6 +15845,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--spice-test")) return spice_test();
         else if (!strcmp(argv[i], "--va-test")) return va_test();
         else if (!strcmp(argv[i], "--va-part-test")) return va_part_test();
+        else if (!strcmp(argv[i], "--bsim4-test")) return bsim4_test();
         else if (!strcmp(argv[i], "--va-info") && i + 1 < argc) return va_info(argv[i + 1], argc - i - 2, argv + i + 2);
         else if (!strcmp(argv[i], "--xtal-test")) return xtal_test();
         else if (!strcmp(argv[i], "--part-step-test")) return part_step_test();

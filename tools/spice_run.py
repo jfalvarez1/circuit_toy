@@ -1685,9 +1685,24 @@ def analysis_tests(exe, path):
     bins = drain("MM", f".model MM NMOS(LEVEL=7 {values} LVTH0=.02 WVTH0=-.1 PVTH0=.004)\n", 3, 1.5)
     moved = drain("MM", f".model MM NMOS(LEVEL=7 {values.replace('VTH0=.6', 'VTH0=.6308')})\n", 3, 1.5)
     check("a BSIM3 card for a range of sizes", abs(bins/moved - 1) < 1e-6)
-    refused = run("* b\n.model MM NMOS(LEVEL=54 TOXE=2n)\n" + line.format(3, 2, "MM"), "solve")
-    check("a BSIM4 card is refused", "met its step tolerance" not in refused or math.isnan(amps(refused, "VD")) or
-          abs(amps(refused, "VD")) < 1e-9)
+    # A BSIM4 card says the same under each of its numbers, and as a part of its own inside a deck.
+    four = [amps(run(f"* b\n.model MM NMOS(LEVEL={level} TOXE=2n)\n" + line.format(3, 2, "MM"), "solve"), "VD")
+            for level in (14, 54, 8)]
+    four.append(amps(run("* own\n.temp 27\nVD d 0 3\nVG g 0 2\nVB b 0 -1\nN1 d g 0 b VA bsim4 W 10u L .5u TOXE 2n\n.end\n",
+                         "solve"), "VD"))
+    check("a BSIM4 card", all(1e-4 < abs(i) < .1 and abs(i/four[0] - 1) < 1e-9 for i in four))
+    path.write_text("* b\n.model MM NMOS(LEVEL=54 TOXE=2n TRNQSMOD=1)\n" + line.format(3, 2, "MM"), encoding="utf8")
+    lags = subprocess.run([str(Path(exe).resolve()), "--netlist-solve", str(path)], cwd=path.parent, capture_output=True,
+                          text=True, timeout=30)
+    check("a BSIM4 card that asks for what is not built is turned down by name",
+          lags.returncode != 0 and "TRNQSMOD" in lags.stdout + lags.stderr)
+    said = []
+    for more in ("", " MOBMOD=9", " DVT1=0"):
+        path.write_text(f"* b\n.model MM NMOS(LEVEL=54 TOXE=2n{more})\n" + line.format(3, 2, "MM"), encoding="utf8")
+        said.append(subprocess.run([str(Path(exe).resolve()), "--netlist-solve", str(path)], cwd=path.parent, capture_output=True,
+                                   text=True, timeout=30).stdout)
+    check("a BSIM4 card with something to know about it says so",
+          "NOTE" not in said[0] and "M1: MOBMOD=9 is not built here" in said[1] and "M1: DVT1=0 gives" in said[2])
     npn = run("* q\n.model QM NPN(IS=1e-15 BF=100 VAF=50)\nI1 0 b 10u\nVC c 0 5\nQ1 c b 0 QM\n.end\n", "solve")
     vbe = vt*math.log(1 + 1e12)
     check("a transistor card", near(npn, "b", vbe, 2e-6) and

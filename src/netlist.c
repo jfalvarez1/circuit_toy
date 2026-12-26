@@ -106,6 +106,7 @@ static void nl_set_net(Circuit *c, Component *p, int term, const char *net) {
 
 #include "netlist_models.h"
 #include "va_part.h"
+#include "bsim4_va.h"
 
 static bool nl_voltage_driver(ComponentType t) {
     return t == COMP_DC_VOLTAGE || t == COMP_AC_VOLTAGE || t == COMP_PULSE_SOURCE ||
@@ -669,11 +670,19 @@ static bool nl_bsim3(Component *p, char **tok, int nt) {
 static const VaModule *nl_module(char **tok, int nt, int *at, VaId *source) {
     for (*at = 2; *at + 1 < nt && _stricmp(tok[*at], "VA"); ++*at) {}
     if (*at + 1 >= nt) return NULL;
-    if (*at + 3 < nt && !_stricmp(tok[*at + 2], "FROM")) {
-        *source = strtoull(tok[*at + 3], NULL, 16);
-        return va_kept(*source, tok[*at + 1]);
+    bool from = *at + 3 < nt && !_stricmp(tok[*at + 2], "FROM");
+    for (int pass = 0; pass < 2; pass++) {
+        const VaModule *m;
+        char why[160];
+        if (from) {
+            *source = strtoull(tok[*at + 3], NULL, 16);
+            m = va_kept(*source, tok[*at + 1]);
+        } else m = va_find(tok[*at + 1], source);
+        /* The BSIM4 MOSFET is built in. Its module is there for whoever names it and has none of that name. */
+        if (m || pass || _stricmp(tok[*at + 1], BSIM4_MODULE) || !va_keep(BSIM4_TEXT, "bsim4.va", NULL, NULL, why, sizeof why))
+            return m;
     }
-    return va_find(tok[*at + 1], source);
+    return NULL;
 }
 
 static bool nl_va(Component *p, char **tok, int nt, int at, VaId source, const VaModule *module) {

@@ -28,6 +28,8 @@
 #include "types.h"
 #include "va_part.h"
 #include "level3_va.h"
+#include "bsim4_part.h"
+#include "bsim4_va.h"
 
 #define DECK_SIZE (8 * 1024 * 1024)
 #define DECK_FILES 16           /* files inside files */
@@ -2487,6 +2489,50 @@ static void bsim_line(const Row *r, const Card *c, int at, bool p) {
     tell(d, c);
 }
 
+/* A BSIM4 transistor is one part, and its card goes to the model as it is written (bsim4_part.h). All
+   transistors of a card share its text. What the card says that BSIM4 has no name for is left out and named. */
+static void bsim4_line(const Row *r, const Card *c, int at, bool p) {
+    Deck *d = r->d;
+    char why[160];
+    VaId text = va_keep(BSIM4_TEXT, "bsim4.va", NULL, NULL, why, sizeof why);
+    double many = 1, v;
+    const char *own = "";
+    for (int k = at + 1; k + 2 < r->n; k++) {
+        if (strcmp(r->w[k + 1], "=")) continue;
+        if (!num(r, k + 2, &v) || !(same(r->w[k], "M") || bsim4_knows(r->w[k]))) leave(d, "%s of %s", r->w[k], r->name);
+        else if (same(r->w[k], "M")) many = v;
+        else own = deck_text(d, "%s %s=%s", own, r->w[k], dig(r, v));
+        k += 2;
+    }
+    size_t size = 96 + strlen(own), used;
+    for (const Param *q = c->m->params; q; q = q->next) size += strlen(q->name) + strlen(q->text) + 32;
+    char *card = text ? malloc(size) : NULL;
+    if (!card) { refuse(r, "for which there is no room"); return; }
+    used = (size_t)snprintf(card, size, "TYPE=%d TNOM=%s", p ? -1 : 1, dig(r, of(d, c, "TNOM", d->nominal)));
+    for (Param *q = c->m->params; q; q = q->next) {
+        /* The channel is that of NMOS or PMOS: a TYPE beside it is for a reader */
+        if (given(c->m->params, q->name) != q || same(q->name, "LEVEL") || same(q->name, "TNOM") || same(q->name, "TYPE") || !bsim4_knows(q->name)) continue;
+        if (same(q->name, "VERSION")) {         /* 4.8.3 is a name and no number */
+            size_t n = strspn(q->text, "0123456789.");
+            if (n && !q->text[n]) used += (size_t)snprintf(card + used, size - used, " VERSION=%s", q->text);
+            q->used = true;
+            continue;
+        }
+        v = of(d, c, q->name, NAN);                                      /* names what it cannot read, all but "inf" */
+        if (isinf(v)) leave(d, "%s of model %s", q->name, c->m->name);
+        if (isfinite(v)) used += (size_t)snprintf(card + used, size - used, " %s=%s", q->name, dig(r, v));
+    }
+    if (strlen(own) >= sizeof ((Component *)0)->props.va.given) {       /* more than a part has room for: a card of its own */
+        snprintf(card + used, size - used, "%s", own);
+        own = "";
+    }
+    if (!(many > 0)) refuse(r, "of which there are none");
+    else deck_put(d, "%s %s %s %s %s VA %s FROM %llx SET %llx%s M %s\n", own_part(d, 'N', r->name, "va"), at_net(r, 1), at_net(r, 2),
+                  at_net(r, 3), at_net(r, at == 5 ? 4 : 3), BSIM4_MODULE, text, va_keep_settings(card), own, dig(r, many));
+    free(card);
+    tell(d, c);
+}
+
 static bool own_fet(const char *name) {
     static const char *ours[] = {"NMOS", "PMOS", "NMOS_10M", "PMOS_20M", "POWER_NMOS", "POWER_PMOS", "BS250"};
     for (size_t j = 0; j < sizeof ours / sizeof *ours; j++) if (same(ours[j], name)) return true;
@@ -2575,6 +2621,10 @@ static void mosfet_line(const Row *r) {
                  (level == 8 && of(d, &c, "VERSION", 3.2) < 4 && !given(c.m->params, "TOXE"));
     if (third && (p || same(c.m->type, "NMOS"))) {
         bsim_line(r, &c, at, p);
+        return;
+    }
+    if ((level == 14 || level == 54 || level == 8) && (p || same(c.m->type, "NMOS"))) {
+        bsim4_line(r, &c, at, p);
         return;
     }
     if ((!power && !p && !same(c.m->type, "NMOS")) || (!power && !(level >= 1 && level <= 3))) {
@@ -2801,6 +2851,12 @@ static bool module_line(const Row *r, int kind) {
     Card c = {0};
     int at = 2;
     double v;
+    /* The BSIM4 MOSFET is built in. Its module is there for whoever names it and has none of that name. */
+    for (int k = 2; k + 1 < r->n; k++) {
+        char why[160];
+        if (same(r->w[k], "VA") && same(r->w[k + 1], BSIM4_MODULE) && !va_find(BSIM4_MODULE, &in))
+            va_keep(BSIM4_TEXT, "bsim4.va", NULL, NULL, why, sizeof why);
+    }
     while (at + 1 < r->n && !(same(r->w[at], "VA") && (m = va_find(r->w[at + 1], &in)) != NULL)) at++;     /* our own way */
     bool pairs = m != NULL;
     if (!m) {

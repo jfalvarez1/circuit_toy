@@ -124,6 +124,7 @@ struct VaModule {
     Function *function; int functions, function_room;
     Decl *decl, *last_decl;
     Node *body, *last;              /* what is under `analog`, in order */
+    int compiled;                   /* the word after (* compiled = *) plus one, or 0 */
 };
 
 struct VaFile {
@@ -158,6 +159,7 @@ typedef struct {
     bool taken[64];                 /* whether that `ifdef has had its true part */
     int about, units;               /* what the last (* *) said */
     bool instance;
+    int compiled;                   /* and the word it gave for a compiled model plus one, or 0 */
     VaModule *m;
 } Reader;
 
@@ -635,6 +637,7 @@ static Node *expression(Reader *r) {
 static void no_attributes(Reader *r) {
     r->about = r->units = -1;
     r->instance = false;
+    r->compiled = 0;
 }
 
 /* (* desc="Channel length", units="m", type="instance" *) */
@@ -647,6 +650,7 @@ static void attributes(Reader *r) {
             if (value && is_word(r, key, "desc")) r->about = value->word;
             if (value && is_word(r, key, "units")) r->units = value->word;
             if (value && is_word(r, key, "type")) r->instance = !strcmp(r->f->word[value->word], "instance");
+            if (value && is_word(r, key, "compiled")) r->compiled = value->word + 1;
             r->at++;
         }
     }
@@ -936,6 +940,8 @@ static void module(Reader *r) {
     VaFile *f = r->f;
     VaModule *m = r->m = take(&f->arena, &r->stop, sizeof *m);
     m->file = f;
+    m->compiled = r->compiled;
+    r->compiled = 0;
     m->word = name(r);
     int start = now(r)->line;
     if (sign(r, '#')) {
@@ -1916,10 +1922,13 @@ struct VaCard {
     VaRow *row;
     VaFlow *flow;
     bool slopes;                            /* a step needs one, whether or not the caller does */
+    const VaCompiled *compiled;             /* for a model that is built in: its code, and the model it made */
+    void *model;
 };
 
 void va_card_free(VaCard *c) {
     if (!c) return;
+    if (c->compiled) c->compiled->free(c->model);
     free(c->step); free(c->constant); free(c->out); free(c->out_width);
     free(c->reads); free(c->row); free(c->flow);
     free(c);
@@ -2101,7 +2110,13 @@ static double hold_back(VaHold *h, double a) {
 /* The values come first, and then as many slopes for each as any of them has. */
 size_t va_work(const VaCard *card) { return (size_t)card->places * (size_t)(card->width + 1); }
 
+bool va_stored(const VaCard *card, double *work, const double *x, double time, double *out) {
+    if (card->compiled && card->compiled->stored) return card->compiled->stored(card->model, x, out);
+    return va_run(card, work, x, (VaMoment){time, VA_TRAN, NULL, NULL}, out, NULL);
+}
+
 bool va_run(const VaCard *card, double *work, const double *x, VaMoment moment, double *out, double *slope) {
+    if (card->compiled) return card->compiled->run(card->model, x, moment, out, slope);
     double *v = work, *s = work + card->places;
     int w = card->width, turns = 0;
     bool slopes = slope || card->slopes, still = moment.analysis & VA_STATIC, moves = moment.analysis & VA_TRAN;
@@ -2280,7 +2295,35 @@ static VaCard *make(Run *r, const char *given) {
     return c;
 }
 
+/* The models that are compiled in, for the modules that stand for them */
+static const VaCompiled *const COMPILED[] = {&va_bsim4};
+
+static const VaCompiled *compiled_of(const VaModule *m) {
+    const char *name = m->compiled ? m->file->word[m->compiled - 1] : "";
+    for (size_t k = 0; k < sizeof COMPILED / sizeof *COMPILED; k++) if (!strcmp(COMPILED[k]->name, name)) return COMPILED[k];
+    return NULL;
+}
+
+bool va_compiled_takes(const VaModule *m, const char *param) {
+    const VaCompiled *code = compiled_of(m);
+    return code && code->takes && code->takes(param);
+}
+
+static VaCard *compiled_card(const VaModule *m, const char *given, int connected, double kelvin, char *err, size_t err_size) {
+    const char *name = m->file->word[m->compiled - 1];
+    const VaCompiled *code = compiled_of(m);
+    VaCard *card = code ? calloc(1, sizeof *card) : NULL;
+    if (!code) snprintf(err, err_size, "no model called %s is built into this program", name);
+    else if (!card) snprintf(err, err_size, "out of memory");
+    if (!card) return NULL;
+    card->model = code->make(given, connected < m->ports ? connected : m->ports, kelvin, &card->shape, err, err_size);
+    if (!card->model) { free(card); return NULL; }
+    card->compiled = code;
+    return card;
+}
+
 VaCard *va_card(const VaModule *m, const char *given, int connected, double kelvin, char *err, size_t err_size) {
+    if (m->compiled) return compiled_card(m, given, connected, kelvin, err, err_size);
     Run *r = calloc(1, sizeof *r);
     char note[600] = "";
     if (err_size) snprintf(err, err_size, "out of memory");

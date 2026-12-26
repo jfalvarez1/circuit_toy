@@ -77,6 +77,8 @@ If a value only matches at one time step, the step is producing the answer. `--p
 | `--xtal-test`, `--ic-test`, `--line-test` | Crystal impedance, pre-charged capacitors and transmission line delay |
 | `--sub-test`, `--spice-test` | Subcircuit blocks and `.SUBCKT` import |
 | `--va-test`, `--va-part-test` | The Verilog-A reader and its slopes, and parts made from modules |
+| `--bsim4-test` | The BSIM4 transistor: currents, charges and slopes, model cards, ring oscillators and the steps they take |
+| `--part-step-test` | A sample taken one solver step at a time ends where a whole sample does, and its steps are of even length |
 | `--sketch-test`, `--mcu-test` | The Arduino-style interpreter and the programmable block |
 | `--pair-test` | Two circuits on one sheet do not affect each other |
 

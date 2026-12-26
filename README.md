@@ -110,12 +110,14 @@ These pages describe the `main` branch. Some features, such as SVG export and th
 ## Known limits
 
 - UJTs can be placed, but they do not trigger yet.
-- Encrypted vendor models and BSIM4 MOSFET models can't be read. The import message names every line it leaves out.
+- Encrypted vendor models can't be read. The import message names every line it leaves out.
 - Long power lines are modeled at 60 Hz, and signal cables are lossless. Neither shows dispersion.
 - Device models follow typical data sheet values. A real part can differ from them by a wide margin.
 
 ## License and credits
 
 MIT. See [LICENSE](LICENSE).
+
+The BSIM3 and BSIM4 transistor models follow the equations published by the BSIM Research Group at the University of California, Berkeley. The code is this project's own.
 
 Inspired by [Paul Falstad's circuit simulator](https://www.falstad.com/circuit/) ([source](https://github.com/pfalstad/circuitjs1)) and [The Powder Toy](https://github.com/The-Powder-Toy/The-Powder-Toy).

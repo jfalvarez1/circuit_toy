@@ -214,6 +214,7 @@ const VaModule *va_find(const char *module, VaId *source) {
 }
 
 bool va_has(const VaModule *module, const char *param) {
+    if (va_compiled_takes(module, param)) return true;
     for (int k = 0; k < va_params(module); k++) if (!_stricmp(va_param(module, k).name, param)) return true;
     return false;
 }
@@ -245,6 +246,7 @@ bool va_ready(Component *part, char *err, size_t err_size) {
     key = mark_text(mark_text(key, VA(part).module), VA(part).given);
     if (part->va.card && part->va.key == key) return true;
     part->va.card = NULL;
+    part->va.start.n = 0;
     const VaModule *m = va_kept(VA(part).source, VA(part).module);
     if (!m) {
         snprintf(err, err_size, "%s: there is no Verilog-A module called %s", part->label, VA(part).module);
@@ -277,6 +279,11 @@ bool va_ready(Component *part, char *err, size_t err_size) {
     part->va.card = card;
     part->va.key = key;
     return true;
+}
+
+const char *va_note(const Component *part) {
+    const char *note = part->va.card ? va_shape(part->va.card)->note : NULL;
+    return note ? note : "";
 }
 
 int va_rows(const Component *part) { return part->va.card ? va_shape(part->va.card)->rows : 0; }
@@ -329,6 +336,29 @@ static void left(const Into *t, int r, double share, double value, const double 
     vector_add(t->b, r, -share * value);
 }
 
+/* What was stored when the step began, from the unknowns there. Every turn of Newton's method needs it, and it is the same
+   throughout a step. */
+static bool stored_at(Component *part, double *space, const double *was, double time, double *before) {
+    const VaShape *s = va_shape(part->va.card);
+    VaKept *kept = &part->va.start;
+    size_t size = (size_t)s->unknowns * sizeof *was;
+    bool fits = s->unknowns <= VA_KEEPS, known = kept->n == s->unknowns && kept->time == time && !memcmp(kept->at, was, size);
+    if (!known) {
+        kept->n = 0;
+        if (!va_stored(part->va.card, space, was, time, before) || !all_numbers(before, s->outputs)) return false;
+        if (!fits) return true;
+        memcpy(kept->at, was, size);
+    }
+    for (int k = 0, i = 0; k < s->rows; k++) {
+        if (s->row[k].kind != VA_RATE && s->row[k].kind != VA_SUM) continue;
+        double *mine = &before[s->row[k].out], *keep = &kept->out[i++];
+        if (known) *mine = *keep; else *keep = *mine;
+    }
+    kept->time = time;
+    kept->n = s->unknowns;
+    return true;
+}
+
 void va_stamp(Component *part, Matrix *A, Vector *b, const int *n, int first, const Vector *trial, double dt, double time,
               double theta) {
     const VaCard *card = part->va.card;
@@ -351,11 +381,7 @@ void va_stamp(Component *part, Matrix *A, Vector *b, const int *n, int first, co
     VaMoment now = {time, moves ? VA_TRAN : VA_STATIC | VA_TRAN, g_stamp_read_only ? NULL : part->held, &limited};
     bool good = va_run(card, space, x, now, out, slope);
     bool stores = moves && (s->rates || s->sums);
-    if (good && stores) good = va_run(card, space, was, (VaMoment){time - dt, VA_TRAN, NULL, NULL}, before, NULL);
-    for (int k = 0; k < outs && good; k++) {
-        good = isfinite(out[k]) && (!stores || isfinite(before[k]));
-        for (int j = 0; j < all && good; j++) good = isfinite(slope[k * all + j]);
-    }
+    good = good && all_numbers(out, outs) && all_numbers(slope, outs * all) && (!stores || stored_at(part, space, was, time - dt, before));
     /* Without equations there is no solution, and the step is tried again shorter. */
     if (!good || limited) g_junction_limited = true;
     if (!good) { if (space != some) free(space); return; }

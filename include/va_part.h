@@ -39,6 +39,8 @@ bool va_has(const VaModule *module, const char *param);
 void va_become(Component *part, VaId source, const VaModule *module, int ports);
 /* Get the card ready. False with a reason if the module is not there or does not accept its parameters. */
 bool va_ready(Component *part, char *err, size_t err_size);
+/* What there is to know about it with these settings, or "". Nothing before it was ready once. */
+const char *va_note(const Component *part);
 /* The unknowns it needs besides the voltages of its pins */
 int va_rows(const Component *part);
 /* Which of those is rate i, or -1. The number of them is va_rates(). */
