@@ -42,6 +42,23 @@ build/tools/template_smoke.exe --probe-test --probe-dt 1e-6   # a forced time st
 
 If a value only matches at one time step, the step is producing the answer. `--probe-dt` is the quick way to find out.
 
+### Only what a change reaches
+
+```bash
+python tools/affected.py --map               # once: which lines does each suite run?
+python tools/affected.py                     # the suites that run the lines you changed, quickest first
+python tools/affected.py --run build-static  # run them
+```
+
+The map needs Windows and a Visual Studio prompt, and takes about as long as the whole battery. After that, a change inside a function is placed on the suites that ran that branch, then on those that ran another branch of the same function. A change to a table, a macro or a struct can reach anything, so every suite is listed. The whole battery still runs before a push.
+
+### A fix leaves a check behind
+
+- Add or widen a check that fails without the fix, for the kind of mistake and not only for the one case.
+- Hold a new part against its data sheet or its equation at three points or more, and name that check in `tools/part_proof.txt`. `tools/part_proof.py` fails on a part that is missing there. It also lists the parts nothing holds yet, and that list may only get shorter.
+- Every row of **Properties**, model toggle and slider has to change a voltage or a current. `--effect-test` tries them all. What is only for the eye is listed there with the reason.
+- Run anything that times, latches or oscillates at three time steps or more.
+
 ## Suites
 
 ### Circuits (`template_smoke`)
@@ -67,6 +84,7 @@ If a value only matches at one time step, the step is producing the answer. `--p
 | Option | Checks |
 |---|---|
 | `--part-test` | Named parts at their data sheet conditions |
+| `--stock-test` | Plain parts as placed, each against its equation: resistors, switches, controlled sources, gates, meters |
 | `--op-test` | Operating points shown in **Properties** |
 | `--netlist-test` | Netlist parsing and device options |
 | `--dvdt-test` | Stored charge against `C dv/dt` worked out outside the solver |
@@ -94,6 +112,7 @@ If a value only matches at one time step, the step is producing the answer. `--p
 | `circuit-playground --flowdir-test` | Current arrows with slow reversals, fast AC, DC bias and ripple |
 | `circuit-playground --autoset-test`, `--trig-test`, `--bounce-test` | Autoset, triggering and a steady trace |
 | `circuit-playground --place-test`, `--prop-test`, `--value-sweep` | Placing circuits and editing every property |
+| `circuit-playground --effect-test` | Every property and model toggle changes the circuit, and the Tmp and Lux sliders reach the parts they should. A part's name after it tests that part alone |
 | `python tools/svg_audit.py` | SVG exports are valid. `--app EXE --output DIR` checks the desktop export |
 | `python tools/gallery_outputs.py EXE --output FILE` | Every circuit draws a visible trace in a fresh window |
 | `python tools/fit_thermal.py FILE` | Not a test: [fits a thermal resistance and time constant](DEVICE_MODELS.md#fit-a-package) to a measurement |

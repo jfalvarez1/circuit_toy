@@ -255,6 +255,12 @@ typedef enum {
     PROP_BLOCK_SETTINGS,          // NAME=VALUE ... of a block that came from a SPICE file
     PROP_NOISE_SEED,              // Which noise a noise source gives
     PROP_SWITCH_AT_ZERO,          // An analog switch opens at once, or at its next current zero
+    PROP_LIGHT_CURRENT,           // What full light drives through a photodiode
+    PROP_TUNNEL_IP,               // Tunnel diode: these five in the order of TUNNEL_IP to TUNNEL_VF
+    PROP_TUNNEL_VP,
+    PROP_TUNNEL_IV,
+    PROP_TUNNEL_VV,
+    PROP_TUNNEL_VF,
     PROP_TYPE_COUNT               /* so an audit can walk every property's action code */
 } PropertyType;
 

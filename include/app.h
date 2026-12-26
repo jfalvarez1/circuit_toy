@@ -118,6 +118,7 @@ const char *app_shot_region_name(int region);
 /* Save a screenshot of `region`. Reads the window that has just been presented, so whatever
    style the canvas was drawn in is the style that lands in the file. */
 bool app_save_shot(App *app, const char *path, int region);
+const char *app_toggle_model(Component *c);
 // Pop the oscilloscope into its own window (or dock it again). Used by the PopOut button and
 // by --popout, so a scripted screenshot gets the same window a user gets.
 void app_scope_popout(App *app, bool on);

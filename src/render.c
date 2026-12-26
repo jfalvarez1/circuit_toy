@@ -1767,7 +1767,7 @@ void render_component(RenderContext *ctx, Component *comp) {
                               comp->props.logic_input.state);
             break;
         case COMP_LOGIC_OUTPUT:
-            render_logic_output(ctx, comp->x, comp->y, comp->rotation, false);
+            render_logic_output(ctx, comp->x, comp->y, comp->rotation, comp->props.logic_output.state);
             break;
         case COMP_D_FLIPFLOP:  render_chip(ctx, comp, "D FF"); break;
         case COMP_VCO: {
@@ -4725,7 +4725,7 @@ void render_logic_output(RenderContext *ctx, float x, float y, int rotation, boo
     // Circle
     render_draw_circle(ctx, x, y, 12);
     // Input lead
-    render_draw_line_rotated(ctx, x, y, -40, 0, -12, 0, rotation);
+    render_draw_line_rotated(ctx, x, y, -20, 0, -12, 0, rotation);
     // Fill if high (draw concentric circles to simulate fill)
     if (high) {
         for (int r = 10; r > 0; r -= 2) {

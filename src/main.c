@@ -636,6 +636,300 @@ static int value_sweep_test(void) {
     return st.fails ? 1 : 0;
 }
 
+/* ---- does it do anything? ----
+   Every row of Properties, every model toggle and both sliders have to move the circuit. --prop-test sees that a row
+   takes a value and tools/prop_wiring.py that some line of the source reads it, and a photodiode passed both while
+   nothing it was given changed its current. So the part is put on a row of benches and run as it comes, and again with
+   each value in turn, until one of them changes a voltage somewhere, or the damage done to a part past its rating.
+   The benches drive one terminal after the other with sines and pulses, and hold the rest at 0 or 5 V through a
+   kilohm, or at 0 V through an ohm with a switch closed. */
+enum { EFFECT_STEPS = 80, EFFECT_DRIVES = 5, EFFECT_HOLDS = 4, EFFECT_NODES = 24 };
+
+typedef struct { int n; bool ok; double v[EFFECT_STEPS * EFFECT_NODES]; } EffectRun;
+
+static int effect_benches(const Component *part) {
+    int pins = part->num_terminals < 5 ? part->num_terminals : 5;
+    return 1 + pins * EFFECT_DRIVES * (pins > 1 ? EFFECT_HOLDS : 1);
+}
+
+/* Noise is drawn from the names of the parts, and those count up from one circuit to the next. */
+static void effect_name(Circuit *c) {
+    for (int i = 0; i < c->num_components; i++)
+        if (c->components[i]) snprintf(c->components[i]->label, sizeof c->components[i]->label, "X%d", i);
+}
+
+/* Bench 0 is the first template that has the part, if one does. */
+static Circuit *effect_bench(ComponentType ct, CircuitTemplateType home, int bench, Component **out, double *dt) {
+    Circuit *c = circuit_create();
+    *out = NULL;
+    if (!c) return NULL;
+    if (bench == 0) {
+        if (home && circuit_place_template(c, home, 0, 0) > 0)
+            for (int i = 0; i < c->num_components && !*out; i++)
+                if (c->components[i] && c->components[i]->type == ct) *out = c->components[i];
+        *dt = 0;
+        if (!*out) { circuit_free(c); return NULL; }
+        effect_name(c);
+        return c;
+    }
+    Component *part = component_create(ct, 0, 0);
+    if (!part) { circuit_free(c); return NULL; }
+    if (ct == COMP_VA) {
+        char why[200];
+        VaId id = va_keep("module leak(p, n); electrical p, n; parameter real R = 1k; analog I(p, n) <+ V(p, n)/R; endmodule",
+                          "leak.va", NULL, NULL, why, sizeof why);
+        const VaModule *leak = va_kept_at(id, 0);
+        if (leak) va_become(part, id, leak, va_ports(leak));
+    }
+    circuit_add_component(c, part);
+    int pins = part->num_terminals < 5 ? part->num_terminals : 5, kinds = pins > 1 ? EFFECT_HOLDS : 1;
+    int hold = (bench - 1) % kinds, drive = (bench - 1) / kinds % EFFECT_DRIVES, pin = (bench - 1) / kinds / EFFECT_DRIVES;
+    if (pin >= pins) { circuit_free(c); return NULL; }
+    const bool pulse = drive == 2 || drive == 4;
+    Component *g = component_create(COMP_GROUND, -300, 400);
+    Component *src = component_create(pulse ? COMP_PULSE_SOURCE : COMP_AC_VOLTAGE, -300, 0);
+    Component *into = component_create(COMP_RESISTOR, -200, 0), *five = component_create(COMP_DC_VOLTAGE, 500, 0);
+    circuit_add_component(c, g);
+    circuit_add_component(c, src);
+    circuit_add_component(c, into);
+    circuit_add_component(c, five);
+    five->props.dc_voltage.voltage = 5;
+    into->props.resistor.resistance = drive == 3 ? 1e4 : drive == 1 ? 5 : 50;
+    if (hold == 3 && ct == COMP_SPST_SWITCH) part->props.switch_spst.closed = true;
+    if (hold == 3 && ct == COMP_PUSH_BUTTON) part->props.push_button.pressed = true;
+    if (pulse) {
+        double quick = drive == 2 ? 1e-9 : 1e-6;
+        src->props.pulse_source.v_low = 0, src->props.pulse_source.v_high = 5;
+        src->props.pulse_source.delay = 5 * quick, src->props.pulse_source.rise_time = src->props.pulse_source.fall_time = quick;
+        src->props.pulse_source.pulse_width = 30 * quick, src->props.pulse_source.period = 65 * quick;
+        *dt = quick;
+    } else {
+        /* a slow sine about 2 V, one of 30 V behind 5 ohm, and one of 10 kV behind 10 kohm */
+        src->props.ac_voltage.offset = drive == 0 ? 2 : 0;
+        src->props.ac_voltage.amplitude = drive == 0 ? 2 : drive == 1 ? 30 : 1e4;
+        src->props.ac_voltage.frequency = drive == 0 ? 10 : 1000;
+        *dt = 1.0 / src->props.ac_voltage.frequency / 40;
+    }
+    circuit_add_wire(c, src->node_ids[1], g->node_ids[0]);
+    circuit_add_wire(c, five->node_ids[1], g->node_ids[0]);
+    circuit_add_wire(c, src->node_ids[0], into->node_ids[0]);
+    circuit_add_wire(c, into->node_ids[1], part->node_ids[pin]);
+    for (int k = 0; k < part->num_terminals; k++) {
+        if (k == pin) continue;
+        Component *r = component_create(COMP_RESISTOR, 300, (float)(k * 120));
+        r->props.resistor.resistance = hold == 3 ? 1 : 1000;
+        circuit_add_component(c, r);
+        circuit_add_wire(c, part->node_ids[k], r->node_ids[0]);
+        bool up = hold == 1 || (hold == 2 && (k + (k > pin)) % 2);
+        circuit_add_wire(c, r->node_ids[1], up ? five->node_ids[0] : g->node_ids[0]);
+    }
+    effect_name(c);
+    *out = part;
+    return c;
+}
+
+static void effect_run(Circuit *c, const Component *part, double dt, EffectRun *run) {
+    run->n = 0, run->ok = false;
+    Simulation *sim = simulation_create(c);
+    if (!sim) return;
+    simulation_dc_analysis(sim);
+    simulation_start(sim);
+    if (dt > 0) {
+        simulation_set_time_step(sim, dt);
+        sim->retune_done = 2;       /* the sample interval stays as set */
+    }
+    for (int s = 0; s < EFFECT_STEPS; s++) {
+        if (!simulation_step(sim)) break;
+        double *v = &run->v[EFFECT_NODES * run->n++];
+        for (int k = 0; k < EFFECT_NODES - 1; k++) v[k] = k < c->num_nodes ? c->nodes[k].voltage : 0;
+        v[EFFECT_NODES - 1] = part->thermal.damage;
+    }
+    run->ok = run->n > 0;
+    simulation_free(sim);
+}
+
+/* 10 uV somewhere, which is more than two solutions of the same circuit can differ by */
+static bool effect_moved(const EffectRun *a, const EffectRun *b) {
+    if (a->ok != b->ok || a->n != b->n) return true;
+    for (int k = 0; k < a->n * EFFECT_NODES; k++)
+        if (!(fabs(a->v[k] - b->v[k]) <= 1e-5 + 1e-6 * fabs(a->v[k]))) return true;
+    return false;
+}
+
+/* What is changed on the bench: a slider, the part's model, or one row given one value. */
+typedef enum { EFFECT_NOTHING, EFFECT_LIGHT, EFFECT_HEAT, EFFECT_MODEL, EFFECT_ROW } EffectKind;
+
+/* Rows that are only for the eye, and what they do there. */
+static const struct { ComponentType type; int row; const char *why; } effect_shown[] = {
+    {COMP_LED, PROP_LED_IMAX, "a rating, past which the LED is drawn burning and marked as overloaded"},
+    {COMP_TEXT, PROP_TEXT_CONTENT, "words on the sheet"},
+};
+
+/* The parts that follow the light and the heat of the room, as the docs say they do. A part that stops following
+   fails, and so does one that starts to and is not written down. */
+static const ComponentType effect_lit[] = {COMP_PHOTORESISTOR, COMP_PHOTODIODE};
+static const ComponentType effect_warmed[] = {
+    COMP_RESISTOR, COMP_CAPACITOR, COMP_CAPACITOR_ELEC, COMP_THERMISTOR, COMP_LAMP, COMP_DIODE, COMP_ZENER, COMP_SCHOTTKY,
+    COMP_PHOTODIODE, COMP_LED, COMP_LED_ARRAY, COMP_LED_MATRIX, COMP_7SEG_DISPLAY, COMP_OPTOCOUPLER, COMP_NPN_BJT, COMP_PNP_BJT,
+    COMP_NMOS, COMP_PMOS, COMP_MOS_BSIM3, COMP_SCR, COMP_LOAD_HP,
+};
+
+static int effect_follows(const char *name, const char *what, ComponentType ct, const ComponentType *list, size_t n, bool does) {
+    bool should = false;
+    for (size_t i = 0; i < n; i++) should |= list[i] == ct;
+    if (does == should) return 0;
+    printf("[FAIL] effect %-20s %s the %s, and %s\n", name, does ? "follows" : "does not follow", what,
+           should ? "it is written down as one that does" : "it is not written down as one that does");
+    return 1;
+}
+
+/* toggle: the row of the panel that turns this part's model over, or 0 */
+static bool effect_flip(Component *p, int toggle) {
+    switch (toggle) {
+        case PROP_IDEAL: return app_toggle_model(p) != NULL;
+        case PROP_BJT_IDEAL: p->props.bjt.ideal = !p->props.bjt.ideal; return true;
+        case PROP_MOS_IDEAL: p->props.mosfet.ideal = !p->props.mosfet.ideal; return true;
+        case PROP_OPAMP_IDEAL: p->props.opamp.ideal = !p->props.opamp.ideal; return true;
+        default: return false;
+    }
+}
+
+static bool effect_seen(ComponentType ct, CircuitTemplateType home, EffectRun *plain, EffectKind kind, int toggle, bool flipped,
+                        InputState *in, int row, bool *taken) {
+    static const char *values[] = { "0", "1p", "1n", "1u", "1m", "0.3m", "0.1", "0.3", "0.5", "1", "3", "10", "100", "1k", "1M", "1e9", "-1", "R=2k" };
+    static EffectRun run;
+    const double light = g_environment.light_level, heat = g_environment.temperature;
+    Component *fresh = component_create(ct, 0, 0);
+    int benches = fresh ? effect_benches(fresh) : 0, tries = kind == EFFECT_ROW ? (int)(sizeof values / sizeof *values) : 1;
+    bool seen = false;
+    if (fresh) component_free(fresh);
+    /* a slider moves every part of a template, so it is judged on the benches that have this part alone */
+    for (int bench = kind == EFFECT_LIGHT || kind == EFFECT_HEAT; bench < benches && !seen; bench++) {
+        EffectRun *base = &plain[2 * bench + flipped];
+        for (int k = -!base->ok; k < tries && !seen; k++) {     /* -1: the part as it comes, once for each bench */
+            Component *part;
+            double dt;
+            Circuit *c = effect_bench(ct, home, bench, &part, &dt);
+            if (!c) break;
+            if (flipped) effect_flip(part, toggle);
+            bool change = k >= 0;
+            if (change && kind == EFFECT_MODEL) change = effect_flip(part, toggle);
+            if (change && kind == EFFECT_ROW) {
+                memset(in, 0, sizeof *in);
+                in->selected_component = part;
+                in->editing_property = true;
+                in->editing_prop_type = (PropertyType)row;
+                snprintf(in->input_buffer, sizeof in->input_buffer, "%s", values[k]);
+                change = input_apply_property_edit(in, part);
+            }
+            if (k >= 0 && change) *taken = true;
+            if (k < 0 || change) {
+                if (k >= 0 && kind == EFFECT_LIGHT) g_environment.light_level = 1;
+                if (k >= 0 && kind == EFFECT_HEAT) g_environment.temperature = heat + 60;
+                effect_run(c, part, dt, k < 0 ? base : &run);
+                g_environment.light_level = light, g_environment.temperature = heat;
+                if (k >= 0) seen = effect_moved(base, &run);
+            }
+            circuit_free(c);
+        }
+    }
+    return seen;
+}
+
+static int effect_test(const char *only) {
+    if (SDL_Init(SDL_INIT_VIDEO) != 0) {
+        printf("effect-test: no video (%s) - skipped\n", SDL_GetError());
+        return 0;
+    }
+    SDL_Window *win = SDL_CreateWindow("effect-test", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1600, 1000, SDL_WINDOW_HIDDEN);
+    SDL_Renderer *ren = win ? SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE) : NULL;
+    if (!ren) {
+        printf("effect-test: no renderer (%s) - skipped\n", SDL_GetError());
+        if (win) SDL_DestroyWindow(win);
+        SDL_Quit();
+        return 0;
+    }
+    UIState *ui = calloc(1, sizeof *ui);
+    InputState *in = calloc(1, sizeof *in);
+    ui_init(ui);
+    ui->window_width = 1600, ui->window_height = 1000;
+    ui_update_layout(ui);
+    static CircuitTemplateType home[COMP_TYPE_COUNT];
+    for (int t = CIRCUIT_NONE + 1; t < CIRCUIT_TYPE_COUNT; t++) {
+        Circuit *c = circuit_create();
+        if (c && circuit_place_template(c, (CircuitTemplateType)t, 0, 0) > 0)
+            for (int i = 0; i < c->num_components; i++)
+                if (c->components[i] && !home[c->components[i]->type]) home[c->components[i]->type] = (CircuitTemplateType)t;
+        if (c) circuit_free(c);
+    }
+    g_environment.temperature = 60;     /* at 25 C a temperature coefficient has nothing to do */
+    int types = 0, rows = 0, toggles = 0, dead = 0, lit = 0, warm = 0;
+    for (int ct = COMP_NONE + 1; ct < COMP_TYPE_COUNT; ct++) {
+        const ComponentTypeInfo *info = component_get_info((ComponentType)ct);
+        if (!info || !info->name || !info->name[0] || (only && strcmp(only, info->name)) || app_shard_skip(ct)) continue;
+        Component *probe = component_create((ComponentType)ct, 200, 200);
+        if (!probe) continue;
+        types++;
+        EffectRun *plain = calloc((size_t)(2 * effect_benches(probe)), sizeof *plain);
+        /* The rows of both models. One that shows under both counts as working if it works under either. */
+        int seen_rows[2 * UI_MAX_PROPERTY_ROWS], n = 0, toggle = 0;
+        bool taken = false;
+        for (int side = 0; side <= (toggle != 0); side++) {
+            if (side) effect_flip(probe, toggle);
+            memset(in, 0, sizeof *in);
+            in->selected_component = probe;
+            ui->num_properties = 0;
+            ui_render_properties(ui, ren, probe, in);
+            int count = ui->num_properties < UI_MAX_PROPERTY_ROWS ? ui->num_properties : UI_MAX_PROPERTY_ROWS;
+            for (int r = 0; r < count; r++) {
+                int pr = ui->properties[r].prop_type, k = 0;
+                if (pr == PROP_IDEAL || pr == PROP_BJT_IDEAL || pr == PROP_MOS_IDEAL || pr == PROP_OPAMP_IDEAL) toggle = pr;
+                if (pr == PROP_PROBE_NAME || property_is_toggle(pr)) continue;
+                while (k < n && seen_rows[k] != pr) k++;
+                if (k == n) seen_rows[n++] = pr;
+            }
+        }
+        if (toggle) {
+            toggles++;
+            if (!effect_seen((ComponentType)ct, home[ct], plain, EFFECT_MODEL, toggle, false, in, 0, &taken)) {
+                printf("[FAIL] effect %-20s its model toggle changes nothing\n", info->name);
+                dead++;
+            }
+        }
+        for (int k = 0; k < n; k++) {
+            bool shown = false;
+            for (size_t s = 0; s < sizeof effect_shown / sizeof *effect_shown; s++)
+                if (effect_shown[s].type == (ComponentType)ct && effect_shown[s].row == seen_rows[k]) shown = true;
+            if (shown) continue;
+            rows++;
+            taken = false;
+            if (effect_seen((ComponentType)ct, home[ct], plain, EFFECT_ROW, toggle, false, in, seen_rows[k], &taken) ||
+                (toggle && effect_seen((ComponentType)ct, home[ct], plain, EFFECT_ROW, toggle, true, in, seen_rows[k], &taken))) continue;
+            printf("[FAIL] effect %-20s property %d %s\n", info->name, seen_rows[k],
+                   taken ? "takes values and changes nothing" : "takes none of the values");
+            dead++;
+        }
+        bool light = effect_seen((ComponentType)ct, home[ct], plain, EFFECT_LIGHT, toggle, false, in, 0, &taken);
+        bool heat = effect_seen((ComponentType)ct, home[ct], plain, EFFECT_HEAT, toggle, false, in, 0, &taken) ||
+                    (toggle && effect_seen((ComponentType)ct, home[ct], plain, EFFECT_HEAT, toggle, true, in, 0, &taken));
+        lit += light, warm += heat;
+        dead += effect_follows(info->name, "light", (ComponentType)ct, effect_lit, sizeof effect_lit / sizeof *effect_lit, light);
+        dead += effect_follows(info->name, "heat", (ComponentType)ct, effect_warmed, sizeof effect_warmed / sizeof *effect_warmed, heat);
+        printf("[ %s ] effect %-20s%s%s\n", "..", info->name, light ? " light" : "", heat ? " heat" : "");
+        free(plain);
+        component_free(probe);
+    }
+    printf("\neffect-test: %d part types, %d rows and %d model toggles, %d follow the light and %d the heat, %d wrong\n",
+           types, rows, toggles, lit, warm, dead);
+    if (!types) printf("[FAIL] effect: no part was looked at\n");
+    free(ui);
+    free(in);
+    destroy_test_renderer(ren);
+    SDL_DestroyWindow(win);
+    SDL_Quit();
+    return dead || !types;
+}
+
 static int prop_test(void) {
     if (SDL_Init(SDL_INIT_VIDEO) != 0) {
         printf("prop-test: no video (%s) - skipped\n", SDL_GetError());
@@ -687,7 +981,7 @@ static int prop_test(void) {
                current under a microamp - so one number cannot tell "this row is dead" from "that
                number was silly for this row". The row is fine if any of them lands. */
             static const char *candidates[] = { "3.3", "0.33", "33", "3.3m", "3.3u", "3.3n",
-                                                "3.3p", "3.3k", "3.3M", "0.5", "R=2k" };
+                                                "3.3p", "3.3k", "3.3M", "0.5", "0.3m", "R=2k" };
             static const char module[] = "module leak(p, n); electrical p, n; parameter real R = 1k; analog I(p, n) <+ V(p, n)/R; endmodule";
             Component *fresh = NULL;
             ComponentProps before;
@@ -2847,6 +3141,7 @@ int main(int argc, char *argv[]) {
             return bounce_test((i + 1 < argc) ? atof(argv[i + 1]) : 0.0);
         else if (!strcmp(argv[i], "--prop-test")) return prop_test();
         else if (!strcmp(argv[i], "--value-sweep")) { int rc = value_sweep_test(); return rc; }
+        else if (!strcmp(argv[i], "--effect-test")) { int rc = effect_test(i + 1 < argc && argv[i + 1][0] != '-' ? argv[i + 1] : NULL); return rc; }
         else if (!strcmp(argv[i], "--prop-gap")) return prop_gap();
         else if (!strcmp(argv[i], "--crashlog")) { crashlog_dump_last(); return 0; }
         else if (argv[i][0] != '-' && !cli_open) cli_open = argv[i];

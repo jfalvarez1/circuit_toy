@@ -9124,7 +9124,8 @@ static int netlist_test(void) {
     }
 
     /* larger() and smaller() are the library's fmax and fmin in line. They have to give the same number bit for
-       bit: which of +0 and -0, a number over what is not one, and which of two that are not numbers. */
+       bit wherever C says which. It leaves two cases to the library, which of two that are not numbers and which
+       of +0 and -0, and compilers differ in them: there the rule is our own, as types.h has it. */
     {
         total++;
         static const unsigned long long awkward[] = {
@@ -9153,6 +9154,11 @@ static int netlist_test(void) {
             memcpy(&y, &two, sizeof y);
             a = x, b = y;
             double got[2] = {larger(a, b), smaller(a, b)}, want[2] = {fmax(a, b), fmin(a, b)};
+            if (isnan(a) && isnan(b)) want[0] = want[1] = y;
+            else if (a == 0 && b == 0) {
+                want[0] = signbit(a) && signbit(b) ? -0.0 : 0.0;
+                want[1] = signbit(a) || signbit(b) ? -0.0 : 0.0;
+            }
             pairs += 2;
             same += !memcmp(&got[0], &want[0], sizeof got[0]);
             same += !memcmp(&got[1], &want[1], sizeof got[1]);
@@ -9164,8 +9170,8 @@ static int netlist_test(void) {
             same += all_numbers(both, 2) == (isfinite(a) && isfinite(b));
         }
         bool ok = same == pairs;
-        printf("%s netlist the larger and the smaller of two numbers, and whether they are numbers, are the library's, "
-               "bit for bit: %ld of %ld\n", ok ? " OK " : "FAIL", same, pairs);
+        printf("%s netlist the larger and the smaller of two numbers, and whether they are numbers, are the library's "
+               "wherever C says which, bit for bit: %ld of %ld\n", ok ? " OK " : "FAIL", same, pairs);
         if (!ok) fails++;
     }
 
@@ -10253,6 +10259,7 @@ static const DvdtCase dvdt_cases[] = {
     { "electrolytic", COMP_CAPACITOR_ELEC, 2.0,  1e-6,  0, 1000.0, 1.0, 2.0, 0, "polarised, biased forward" },
     { "diode cjo",    COMP_DIODE,         -5.0,  1e-12, 0, 1e6,    1.0, 2.0, 0, "1 pF junction, held 5 V in reverse" },
     { "schottky cjo", COMP_SCHOTTKY,      -5.0,  5e-12, 0, 1e6,    1.0, 2.0, 0, "5 pF junction, held 5 V in reverse" },
+    { "photodiode",   COMP_PHOTODIODE,    -3.0, 25e-12, 0, 1e6,    1.0, 2.0, 0, "a BPW34 in the dark: 70 pF at 0 V and 25 pF at 3 V" },
     { "inductor",     COMP_INDUCTOR,       0.0,  1e-3,  1, 1000.0, 1.0, 1.5, 0, "1 mH: the current is the integral, so read it at the peak of 1-cos" },
     /* Deep accumulation charges the gate oxide and both overlap capacitors.
        The three-terminal model ties its body to its source.
@@ -10289,6 +10296,8 @@ static double dvdt_measure(const DvdtCase *dc, double *expect_out, int *ok) {
         case COMP_INDUCTOR:       dev->props.inductor.inductance = dc->value;
                                   dev->props.inductor.ideal = true; break;
         case COMP_DIODE:          dev->props.diode.cjo = dc->value; break;
+        case COMP_PHOTODIODE:     dev->props.diode.ideal = false;       /* 25 pF is what the part as placed has to give */
+                                  dev->props.diode.light = 0; break;
         case COMP_SCHOTTKY:       dev->props.schottky.cjo = dc->value; break;
         case COMP_NMOS: case COMP_PMOS:
             /* the gate capacitances only exist in the non-ideal model */
@@ -13755,22 +13764,146 @@ static bool schottky_drop(double typed, double amps, double *volts, double *show
     return ok;
 }
 
-/* What a diode has across it with `drive` volts on it through 10 kohm, with `bv` typed for its breakdown (a
-   negative one: as the part comes), and the current. */
+/* What a diode has across it in the dark with `drive` volts on it through 10 kohm, with `bv` typed for its
+   breakdown (a negative one: as the part comes), and the current. */
 static bool diode_reverse_in(ComponentType type, bool ideal, double bv, double drive, double *volts, double *amps) {
     Rig r;
+    const double was = g_environment.light_level;
     *volts = *amps = 0;
     if (!rig_open(&r, type, COMP_DC_VOLTAGE, 1e4)) return false;
     r.part->props.diode.ideal = ideal;
-    if (bv >= 0) r.part->props.diode.bv = bv;
+    if (bv >= 0) component_set_breakdown(r.part, bv);
     r.source->props.dc_voltage.voltage = drive;
+    g_environment.light_level = 0;
     bool ok = rig_rest(&r) && rig_read(&r, volts, amps);
+    g_environment.light_level = was;
     rig_close(&r);
     return ok;
 }
 
 static bool diode_reverse(ComponentType type, double bv, double drive, double *volts, double *amps) {
     return diode_reverse_in(type, false, bv, drive, volts, amps);
+}
+
+/* The current into a diode's anode, in Real mode, with `volts` held across it through `ohms`, and the Lux slider at
+   `light`, from 0 to 1. */
+static bool diode_held(ComponentType type, double light, double volts, double ohms, double *amps) {
+    Rig r;
+    double across;
+    const double was = g_environment.light_level;
+    *amps = 0;
+    if (!rig_open(&r, type, COMP_DC_VOLTAGE, ohms)) return false;
+    r.part->props.diode.ideal = false;
+    r.source->props.dc_voltage.voltage = volts;
+    g_environment.light_level = light;
+    bool ok = rig_rest(&r) && rig_read(&r, &across, amps);
+    g_environment.light_level = was;
+    rig_close(&r);
+    return ok;
+}
+
+/* What a diode has across it with `amps` through it, at `celsius` and in full light. `light` is typed for a photodiode's
+   light current where it is not negative. */
+static bool diode_driven(ComponentType type, double amps, double light, double celsius, double *volts) {
+    Rig r;
+    double through;
+    const double was = g_environment.light_level, warm = g_environment.temperature;
+    *volts = 0;
+    if (!rig_open(&r, type, COMP_DC_CURRENT, 0)) return false;
+    if (light >= 0) r.part->props.diode.light = light;
+    r.source->props.dc_current.current = -amps;     /* out of its first pin, which is the one wired to the part */
+    g_environment.light_level = 1;
+    g_environment.temperature = celsius;
+    bool ok = rig_rest(&r) && rig_read(&r, volts, &through);
+    g_environment.light_level = was;
+    g_environment.temperature = warm;
+    rig_close(&r);
+    return ok;
+}
+
+/* A tunnel diode behind 20 ohms and 10 uH, on 0.2 V that comes on after 10 ns: a source it has no resting place on.
+   From 0.5 to 2.5 us, the least and the most across it, and the time from one rise through 0.2 V to the next. */
+static bool tunnel_rings(double *low, double *high, double *period) {
+    Circuit *c = circuit_create();
+    double first = 0, last = 0;
+    int rises = 0;
+    *low = 1e9, *high = -1e9, *period = 0;
+    if (!c) return false;
+    Component *v = pt_add(c, COMP_PULSE_SOURCE, -400, 0, 0), *s = pt_add(c, COMP_RESISTOR, -300, -200, 0);
+    Component *l = pt_add(c, COMP_INDUCTOR, -100, -200, 0), *d = pt_add(c, COMP_TUNNEL_DIODE, 0, 0, 0);
+    Component *g = pt_add(c, COMP_GROUND, 0, 600, 0);
+    bool ok = v && s && l && d && g;
+    if (ok) {
+        v->props.pulse_source.v_low = 0, v->props.pulse_source.v_high = .2;
+        v->props.pulse_source.delay = 10e-9, v->props.pulse_source.rise_time = v->props.pulse_source.fall_time = 1e-9;
+        v->props.pulse_source.pulse_width = 1, v->props.pulse_source.period = 2;
+        s->props.resistor.resistance = 20;
+        l->props.inductor.inductance = 10e-6, l->props.inductor.ideal = true;
+        circuit_add_wire(c, v->node_ids[0], s->node_ids[0]);
+        circuit_add_wire(c, s->node_ids[1], l->node_ids[0]);
+        circuit_add_wire(c, l->node_ids[1], d->node_ids[0]);
+        circuit_add_wire(c, d->node_ids[1], g->node_ids[0]);
+        circuit_add_wire(c, v->node_ids[1], g->node_ids[0]);
+    }
+    Simulation *sim = ok ? simulation_create(c) : NULL;
+    ok = sim && simulation_dc_analysis(sim) && sim->dc_converged;
+    if (ok) {
+        simulation_set_time_step(sim, 1e-9);
+        simulation_start(sim);
+        sim->retune_done = 2;       /* the sample interval stays as set */
+    }
+    double before = 0;
+    while (ok && sim->time < 2.5e-6) {
+        const double from = sim->time;
+        if (!simulation_step(sim)) { ok = false; break; }
+        const Node *a = circuit_get_node(c, d->node_ids[0]), *k = circuit_get_node(c, d->node_ids[1]);
+        if (!a || !k || !isfinite(a->voltage)) { ok = false; break; }
+        const double across = a->voltage - k->voltage;
+        if (sim->time > .5e-6) {
+            *low = across < *low ? across : *low;
+            *high = across > *high ? across : *high;
+            if (before < .2 && across >= .2) {
+                last = sim->time - (sim->time - from) * (across - .2) / (across - before);
+                if (!rises++) first = last;
+            }
+        }
+        before = across;
+    }
+    if (!ok) printf("     tunnel oscillator: %s\n", sim && simulation_get_error(sim) ? simulation_get_error(sim) : "did not run");
+    if (rises > 1) *period = (last - first) / (rises - 1);
+    if (sim) simulation_free(sim);
+    circuit_free(c);
+    return ok;
+}
+
+/* A photodiode and a tunnel diode from a file of before they had a light current and a peak, with a breakdown of 80 V
+   and 12 pF typed on them. */
+static bool diodes_of_old(bool *photo, bool *tunnel) {
+    Component *p = component_create(COMP_PHOTODIODE, 0, 0), *t = component_create(COMP_TUNNEL_DIODE, 0, 0);
+    ComponentProps old;
+    memset(&old, 0, sizeof old);
+    old.diode.is = 1e-9, old.diode.vt = .026, old.diode.n = 1, old.diode.bv = 80, old.diode.cjo = 12e-12;
+    *photo = *tunnel = false;
+    if (p) {
+        component_adopt_props(p, &old);
+        *photo = p->props.diode.light == 70e-6 && component_breakdown_volts(p) == 80 && p->props.diode.cjo == 12e-12 &&
+                 !p->props.diode.ideal;
+        /* one of today comes back as it was, also with no light current */
+        ComponentProps now = p->props;
+        now.diode.light = 0;
+        component_adopt_props(p, &now);
+        *photo = *photo && !memcmp(&p->props.diode, &now.diode, sizeof now.diode);
+    }
+    if (t) {
+        old.diode.is = 1e-6;
+        component_adopt_props(t, &old);
+        *tunnel = t->props.diode.tunnel[TUNNEL_IP] == 1e-3 && t->props.diode.tunnel[TUNNEL_VF] == .5 &&
+                  t->props.diode.cjo == 12e-12;
+    }
+    bool ok = p && t;
+    if (p) component_free(p);
+    if (t) component_free(t);
+    return ok;
 }
 
 /* The same from a netlist that gives its diode no breakdown. */
@@ -13966,15 +14099,78 @@ static int rated_checks(int *fails) {
     rated_say(ok && fabs(amps) < 1e-8, &total, fails, "Diode", "I at -90 V", amps, "A", "none", 0, "below its breakdown it blocks");
     ok = diode_reverse(COMP_DIODE, 400, -150, &volts, &amps);
     rated_say(ok && fabs(amps) < 1e-8, &total, fails, "Diode", "I at -150 V", amps, "A", "none", 0, "with 400 V typed it blocks");
-    ok = diode_reverse(COMP_PHOTODIODE, 60, -150, &volts, &amps);
-    rated_say(ok && fabs(amps) > 8e-3 && fabs(volts + 60) < 1, &total, fails, "Photodiode", "V at -150 V", volts, "V", "typed",
-              -60, "the same row on the photodiode");
+    ok = diode_reverse(COMP_PHOTODIODE, 80, -150, &volts, &amps);
+    rated_say(ok && fabs(amps) > 6e-3 && fabs(volts + 80) < 1, &total, fails, "Photodiode", "V at -150 V", volts, "V", "typed",
+              -80, "the same row on the photodiode");
     ok = diode_reverse_in(COMP_PHOTODIODE, true, 60, -150, &volts, &amps);
     rated_say(ok && fabs(amps) < 1e-6, &total, fails, "Photodiode", "I at -150 V", amps, "A", "none", 0,
-              "[Ideal], where the row is not shown: it blocks");
+              "[Ideal] and dark, where the row is not shown: it blocks");
     ok = diode_reverse_netlist(&volts);
     rated_say(ok && fabs(volts + 150) < .01, &total, fails, "Diode", "V at -150 V", volts, "V", "the source's", -150,
               "from a netlist that gives it no breakdown: it blocks");
+
+    ok = diode_held(COMP_PHOTODIODE, 1, 0, 1e-3, &amps);
+    rated_say(ok && fabs(amps + 70e-6) < 1e-7, &total, fails, "Photodiode", "I at 0 V", amps, "A", "data sheet", -70e-6,
+              "a BPW34 in full light, 1000 lux: it drives current out of its anode");
+    ok = diode_held(COMP_PHOTODIODE, .5, 0, 1e-3, &amps);
+    rated_say(ok && fabs(amps + 35e-6) < 1e-7, &total, fails, "Photodiode", "I at 0 V", amps, "A", "half", -35e-6,
+              "with the Lux slider at half");
+    ok = diode_held(COMP_PHOTODIODE, 0, -10, 1e3, &amps);
+    rated_say(ok && fabs(amps + 2e-9) < 1e-10, &total, fails, "Photodiode", "I at -10 V", amps, "A", "data sheet", -2e-9,
+              "in the dark");
+
+    ok = diode_driven(COMP_PHOTODIODE, 0, 47e-6, 25, &volts);
+    rated_say(ok && fabs(volts - .35) < 2e-3, &total, fails, "Photodiode", "V open", volts, "V", "data sheet", .35,
+              "with nothing connected, at 47 uA of light");
+    double warm;
+    ok = diode_driven(COMP_PHOTODIODE, 0, 47e-6, 35, &warm) && ok;
+    rated_say(ok && fabs((warm - volts) / 10 + 2.6e-3) < .3e-3, &total, fails, "Photodiode", "V open per K", (warm - volts) / 10,
+              "V", "data sheet", -2.6e-3, "from 25 to 35 C");
+
+    ok = diode_held(COMP_TUNNEL_DIODE, .5, .065, 1e-3, &amps);
+    rated_say(ok && fabs(amps - 1e-3) < 1e-5, &total, fails, "Tunnel diode", "I at 65 mV", amps, "A", "data sheet", 1e-3,
+              "a 1N3712 at its peak");
+    ok = diode_held(COMP_TUNNEL_DIODE, .5, .35, 1e-3, &amps);
+    rated_say(ok && fabs(amps - .12e-3) < 1e-6, &total, fails, "Tunnel diode", "I at 350 mV", amps, "A", "data sheet", .12e-3,
+              "in its valley");
+    ok = diode_held(COMP_TUNNEL_DIODE, .5, .5, 1e-3, &amps);
+    rated_say(ok && fabs(amps - 1e-3) < 1e-5, &total, fails, "Tunnel diode", "I at 500 mV", amps, "A", "data sheet", 1e-3,
+              "where it carries its peak current again");
+    double above;
+    ok = diode_held(COMP_TUNNEL_DIODE, .5, .125, 1e-3, &above) && diode_held(COMP_TUNNEL_DIODE, .5, .115, 1e-3, &amps);
+    rated_say(ok && fabs((above - amps) / .01 + 8e-3) < .8e-3, &total, fails, "Tunnel diode", "dI/dV at 120 mV",
+              (above - amps) / .01, "S", "data sheet", -8e-3, "less current for more voltage");
+    ok = diode_driven(COMP_TUNNEL_DIODE, .9e-3, -1, 25, &volts);
+    rated_say(ok && volts > .03 && volts < .065, &total, fails, "Tunnel diode", "V at 0.9 mA", volts, "V", "below", .065,
+              "under its peak current it stays before the peak");
+    ok = diode_driven(COMP_TUNNEL_DIODE, 1.1e-3, -1, 25, &volts);
+    rated_say(ok && volts > .5 && volts < .52, &total, fails, "Tunnel diode", "V at 1.1 mA", volts, "V", "just past", .5,
+              "over it, it can only be past the valley");
+    ok = diode_driven(COMP_TUNNEL_DIODE, -1e-3, -1, 25, &volts);
+    rated_say(ok && volts < -.015 && volts > -.04, &total, fails, "Tunnel diode", "V at -1 mA", volts, "V", "at most", -.04,
+              "in reverse it conducts at once");
+    Component *own = component_create(COMP_TUNNEL_DIODE, 0, 0);
+    ok = own && !component_tunnel_set(own, TUNNEL_VP, .4) && own->props.diode.tunnel[TUNNEL_VP] == .065 &&
+         !component_tunnel_set(own, TUNNEL_IV, 2e-3) && !component_tunnel_set(own, TUNNEL_VF, .3) &&
+         !component_tunnel_set(own, TUNNEL_IP, NAN) && component_tunnel_set(own, TUNNEL_IP, 4.7e-3) &&
+         component_tunnel_set(own, TUNNEL_IV, .6e-3) && own->props.diode.tunnel[TUNNEL_IP] == 4.7e-3;
+    rated_say(ok, &total, fails, "Tunnel diode", "typed", ok, "", "yes", 1,
+              "a peak past the valley is refused, a 1N3716 is taken");
+    if (own) component_free(own);
+    /* Against its own two equations, solved by Runge-Kutta in steps of 2 ps: -0.23 to 499.93 mV, every 110.707 ns */
+    double lowest, highest, period;
+    ok = tunnel_rings(&lowest, &highest, &period);
+    rated_say(ok && fabs(lowest + .23e-3) < 2e-3, &total, fails, "Tunnel diode", "least V", lowest, "V", "solved apart", -.23e-3,
+              "behind 10 uH on 0.2 V it goes round its curve by itself");
+    rated_say(ok && fabs(highest - .49993) < 2e-3, &total, fails, "Tunnel diode", "most V", highest, "V", "solved apart", .49993, "");
+    rated_say(ok && fabs(period - 110.707e-9) < 1e-9, &total, fails, "Tunnel diode", "period", period, "s", "solved apart",
+              110.707e-9, "");
+    bool photo, tunnel;
+    ok = diodes_of_old(&photo, &tunnel);
+    rated_say(ok && photo, &total, fails, "Photodiode", "older file", photo, "", "yes", 1,
+              "gets its light current and keeps what was typed");
+    rated_say(ok && tunnel, &total, fails, "Tunnel diode", "older file", tunnel, "", "yes", 1,
+              "gets its peak and keeps what was typed");
 
     ok = current_source_volts(false, &volts);
     rated_say(ok && fabs(volts - .5) < 1e-6, &total, fails, "AC current", "V on 1 kohm", volts, "V", "1 mA x 500 ohm", .5,
@@ -15770,6 +15966,7 @@ static int series_template(const char *filter, double t_end, int node_id) {
 #include "netlist_ac.h"
 #include "va_test.h"
 #include "va_part_test.h"
+#include "stock_test.h"
 #include "bsim4_test.h"
 
 static bool set_ambient_c(const char *value) {
@@ -15838,6 +16035,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--std-test")) return std_test();
         else if (!strcmp(argv[i], "--switch-test")) return switch_test();
         else if (!strcmp(argv[i], "--part-test")) return part_test();
+        else if (!strcmp(argv[i], "--stock-test")) return stock_test();
         else if (!strcmp(argv[i], "--op-test")) return op_test();
         else if (!strcmp(argv[i], "--sub-test")) return sub_test();
         else if (!strcmp(argv[i], "--bias-test")) return bias_test();

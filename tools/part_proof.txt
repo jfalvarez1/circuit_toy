@@ -1,0 +1,120 @@
+# What holds each part of the palette against a number from outside this program: PART | SUITE | CHECK
+# CHECK is text in the suite's source, next to the number. "drawn" is a part that carries no current of its own, and
+# "none" a part that nothing holds yet, with what is known about it. tools/part_proof.py reads this.
+COMP_TEXT               | drawn          | -
+COMP_GROUND             | drawn          | -
+COMP_DC_VOLTAGE         | --netlist-test | divider, named nets only
+COMP_AC_VOLTAGE         | --probe-test   | |H| at 1 kHz, fc 1.59 kHz
+COMP_ARB_SOURCE         | --probe-test   | the y table drives the full 5 V
+COMP_DC_CURRENT         | --netlist-test | current source into a named net
+COMP_AC_CURRENT         | --netlist-test | netlist AC-current readback: DC %.9g A
+COMP_CLOCK              | --state-test   | tick %d digit %d got %d mask %02x, expected %d mask
+COMP_SQUARE_WAVE        | --stock-test   | square wave: its first half
+COMP_TRIANGLE_WAVE      | --netlist-test | netlist DC plus SIN and triangle at 500 us
+COMP_SAWTOOTH_WAVE      | --stock-test   | sawtooth: up from -5 V to 5 V in a period
+COMP_NOISE_SOURCE       | --noise-test   | its RMS is what it is set to
+COMP_PULSE_SOURCE       | --netlist-test | netlist current and voltage pulses: DC, delay, edges
+COMP_PULSE_CURRENT      | --netlist-test | netlist current and voltage pulses: DC, delay, edges
+COMP_PWM_SOURCE         | --stock-test   | PWM source: high for half of the period
+COMP_RESISTOR           | --probe-test   | V_th R_L/(R_L + R_th) = 6 x 2.2/4.4
+COMP_LOAD_HP            | --stock-test   | high-power load: 1k of 2k across 200 V
+COMP_CAPACITOR          | --dvdt-test    | 1 uF, the reference case
+COMP_CAPACITOR_ELEC     | --dvdt-test    | polarised, biased forward
+COMP_INDUCTOR           | --dvdt-test    | 1 mH: the current is the integral
+COMP_POTENTIOMETER      | --stock-test   | potentiometer: its wiper halfway along 10k
+COMP_CRYSTAL            | --check-cli    | crystal series resonance
+COMP_FUSE               | --thermal-test | FAIL fuse energy %.8g A^2 s at %.8g s
+COMP_THERMISTOR         | --stock-test   | thermistor: 10k at 25 C
+COMP_SPARK_GAP          | --stock-test   | spark gap: 1 mm of air holds 2.9 kV
+COMP_TOROID             | --tesla-test   | ring f=%.0f kHz (expect ~%.0f)
+COMP_TLINE              | --probe-test   | row 1 (R only): 112.7 * 211.6 / 215.5
+COMP_DELAY_LINE         | --line-test    | short to ground
+COMP_SOURCE_3PH         | --probe-test   | phase B load: 392 x 10 / 10.5 (balanced, neutral at 0)
+COMP_DIODE              | --part-test    | V_F 0.72 V at 5 mA
+COMP_ZENER              | --part-test    | V_Z 5.1 V at I_ZT = 49 mA
+COMP_SCHOTTKY           | --part-test    | a 1N5819's numbers at %g mA and %g C
+COMP_LED                | --part-test    | %s from 9 V through the resistor for 20 mA
+COMP_VARACTOR           | --check-cli    | varactor corner at
+COMP_PHOTODIODE         | --part-test    | a BPW34 in full light, 1000 lux
+COMP_NPN_BJT            | --part-test    | h_FE 223 typ at I_C = 10 mA, 100 - 300
+COMP_PNP_BJT            | --part-test    | h_FE 138 typ at I_C = 10 mA, 100 - 300
+COMP_NPN_DARLINGTON     | none           | wrong: turns on at one diode drop, where a pair needs two, and never saturates
+COMP_PNP_DARLINGTON     | none           | wrong: as the NPN pair
+COMP_NMOS               | --part-test    | R_DS(on) 1.2 ohm typ at V_GS = 10 V
+COMP_PMOS               | --part-test    | R_DS(on) 117 mohm max at V_GS = -10 V
+COMP_MOS_BSIM3          | none           | compared only with itself under other LEVEL numbers
+COMP_NJFET              | --check-cli    | JFET cards, both channels and one that is off at rest
+COMP_PJFET              | --check-cli    | JFET cards, both channels and one that is off at rest
+COMP_SCR                | --check-cli    | SCR half-wave phase control
+COMP_DIAC               | --check-cli    | DIAC breakover fires a TRIAC
+COMP_TRIAC              | --check-cli    | TRIAC phase control with
+COMP_UJT                | none           | wrong: 1 kohm between its bases, and an emitter that is connected to nothing
+COMP_OPAMP              | --part-test    | SR 16 V/us
+COMP_OPAMP_FLIPPED      | --probe-test   | 11 x 0.5 Vpk
+COMP_OPAMP_REAL         | none           | wrong: its offset, bias current, bandwidth, slew rate and output resistance do nothing
+COMP_OTA                | none           | wrong: puts out a voltage, where a transconductance amplifier puts out a current
+COMP_VCVS               | --check-cli    | sensor DC bias
+COMP_VCCS               | --stock-test   | VCCS: 1 mS at 2 V, 2 mA through 1k
+COMP_CCVS               | --stock-test   | CCVS: 2 mA by 1k
+COMP_CCCS               | --stock-test   | CCCS: 2 mA in, 2 mA out, through 1k
+COMP_EXPR_SOURCE        | --check-cli    | a formula of time
+COMP_EXPR_CURRENT       | --netlist-test | netlist a smooth circuit takes two iterations a step
+COMP_SPST_SWITCH        | --switch-test  | second 100 ohm load: twice the current
+COMP_SPDT_SWITCH        | --stock-test   | SPDT switch: C is on A
+COMP_DPDT_SWITCH        | --stock-test   | DPDT switch: C1 is on A
+COMP_PUSH_BUTTON        | --stock-test   | push button: open at rest
+COMP_RELAY              | --dvdt-test    | coil current to 63 % of V/R against tau = L/R
+COMP_ANALOG_SWITCH      | --param-test   | analog switch r_on %-6g: open |V|
+COMP_DPDT_DRIVEN        | --dpdt-test    | the closed throw is at %.4g / %.4g V, not 10
+COMP_SPDT_DRIVEN        | --dpdt-test    | the selected contact is at %.4g V, not 10
+COMP_TRANSFORMER        | --param-test   | transformer N=%-8g: out amp %.4g V
+COMP_TRANSFORMER_CT     | --probe-test   | 6 pk - 0.7
+COMP_LOGIC_INPUT        | --stock-test   | logic input: low
+COMP_LOGIC_OUTPUT       | --stock-test   | logic output: dark below 2.5 V
+COMP_NOT_GATE           | --check-cli    | gate delays a pulse whole
+COMP_AND_GATE           | --stock-test   | AND gate: both
+COMP_OR_GATE            | --stock-test   | OR gate: either
+COMP_NAND_GATE          | --stock-test   | NAND gate: not both
+COMP_NOR_GATE           | --stock-test   | NOR gate: neither
+COMP_XOR_GATE           | --stock-test   | XOR gate: one of them
+COMP_XNOR_GATE          | --stock-test   | XNOR gate: both or neither
+COMP_BUFFER             | --stock-test   | buffer: A
+COMP_SCHMITT_INV        | --stock-test   | going up and %.3f V going down, for 2.75 and 1.75
+COMP_SCHMITT_BUF        | --stock-test   | going up and %.3f V going down, for 2.75 and 1.75
+COMP_D_FLIPFLOP         | --check-cli    | D flip-flop halves a clock
+COMP_JK_FLIPFLOP        | --check-cli    | JK flip-flop toggles, then sets
+COMP_T_FLIPFLOP         | --check-cli    | T flip-flop halves a clock
+COMP_SR_LATCH           | --check-cli    | SR latch answers at the crossing
+COMP_555_TIMER          | --check-cli    | 555 oscillator keeps time
+COMP_COUNTER            | --check-cli    | counter counts
+COMP_SHIFT_REG          | --stock-test   | one pulse moves along a stage at each edge
+COMP_SHIFT8             | --check-cli    | reversed stage order and one-bit input
+COMP_MUX_2TO1           | --check-cli    | selectors, adders and converters
+COMP_DECODER            | --stock-test   | decoder: the output its input names
+COMP_BCD_DECODER        | --state-test   | tick %d digit %d got %d mask %02x, expected %d mask
+COMP_DAC                | --check-cli    | selectors, adders and converters
+COMP_ADC                | --check-cli    | selectors, adders and converters
+COMP_VCO                | --check-cli    | VCO keeps its phase
+COMP_PLL                | none           | wrong: its output rests at 2.5 V
+COMP_MONOSTABLE         | --check-cli    | one-shot ignores a second trigger
+COMP_OPTOCOUPLER        | --part-test    | LED at %g mA, 10 V across the transistor
+COMP_LM317              | --part-test    | 1.25 (1 + 720/240) = 5.0 V
+COMP_7805               | --part-test    | V_O 5 V (4.8 - 5.2)
+COMP_TL431              | --part-test    | V_ref 2.495 V
+COMP_7SEG_DISPLAY       | --part-test    | at 50 mA, 25 to 85 C, as a red LED
+COMP_LED_ARRAY          | --part-test    | one blue LED of the eight at 20 mA
+COMP_LED_MATRIX         | --part-test    | turned %d, two rows fed and two columns grounded
+COMP_DC_MOTOR           | --dvdt-test    | time to 63 % of final speed against J / (b + kt kv / R)
+COMP_ANTENNA_TX         | --probe-test   | 2 Vpk sent, 50 into 50
+COMP_ANTENNA_RX         | --probe-test   | 2 Vpk sent, 50 into 50
+COMP_PIN                | drawn          | -
+COMP_SUBCIRCUIT         | --sub-test     | sub  resistive divider          OUT = %8.4f V
+COMP_MCU                | --mcu-test     | a pin held high sits at the divider
+COMP_BUS                | --stock-test   | bus: a wire
+COMP_BUS_TAP            | --stock-test   | bus tap: a wire
+COMP_LAMP               | --part-test    | [Real], at rest at its rating
+COMP_VOLTMETER          | --stock-test   | voltmeter: 7 V less 2 V
+COMP_AMMETER            | --state-test   | linear and switching input meters: %.9g A, %.9g A
+COMP_WATTMETER          | --stock-test   | wattmeter: 10 V by 50 mA
+COMP_TEST_POINT         | drawn          | -
+COMP_TUNNEL_DIODE       | --part-test    | a 1N3712 at its peak

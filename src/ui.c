@@ -321,6 +321,7 @@ void ui_init(UIState *ui) {
     ADD_COMP(COMP_SCHOTTKY, "Schky");
     ADD_COMP(COMP_LED, "LED");
     ADD_COMP(COMP_VARACTOR, "Varac");
+    ADD_COMP(COMP_TUNNEL_DIODE, "Tunnel");
     ADD_COMP(COMP_PHOTODIODE, "Photo");
 
     // === TRANSISTORS - BJT SECTION (index 31) ===
@@ -3358,11 +3359,24 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                 }
                 break;
             }
-            /* Both of these are stamped from props.diode by the same code the plain diode uses -
-               see the shared case in component_stamp - so they get the same rows. They had none,
-               which meant a tunnel diode's saturation current and emission coefficient were
-               whatever it was born with. */
-            case COMP_TUNNEL_DIODE:
+            case COMP_TUNNEL_DIODE: {
+                const PropertyType fields[] = {PROP_TUNNEL_IP, PROP_TUNNEL_VP, PROP_TUNNEL_IV, PROP_TUNNEL_VV, PROP_TUNNEL_VF,
+                                               PROP_CJO};
+                const char *names[] = {"Peak I", "Peak V", "Valley I", "Valley V", "Forward V", "C at 0 V"};
+                for (int i = 0; i < 6; i++) {
+                    const char *unit = i == 5 ? "F" : i == TUNNEL_IP || i == TUNNEL_IV ? "A" : "V";
+                    bool edit = input && input->editing_property && input->editing_prop_type == fields[i];
+                    format_engineering(i < 5 ? selected->props.diode.tunnel[i] : selected->props.diode.cjo, unit, buf, sizeof buf);
+                    draw_property_field(renderer, x + 10, prop_y, prop_w, names[i], buf, edit, edit_buf, cursor);
+                    PropertyField *field = ui_prop_slot(ui);
+                    field->bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
+                    field->prop_type = fields[i];
+                    ui->num_properties++;
+                    prop_y += 18;
+                }
+                break;
+            }
+            /* The photodiode is the plain diode's junction with a light current, so it gets the same rows. */
             case COMP_PHOTODIODE:
             case COMP_DIODE: {
                 // Model mode toggle
@@ -3374,6 +3388,21 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                 (*ui_prop_slot(ui)).prop_type = PROP_IDEAL;
                 ui->num_properties++;
                 prop_y += 18;
+
+                if (selected->type == COMP_PHOTODIODE) {
+                    bool edit = input && input->editing_property && input->editing_prop_type == PROP_LIGHT_CURRENT;
+                    format_engineering(selected->props.diode.light, "A", buf, sizeof buf);
+                    draw_property_field(renderer, x + 10, prop_y, prop_w, "Full light", buf, edit, edit_buf, cursor);
+                    (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
+                    (*ui_prop_slot(ui)).prop_type = PROP_LIGHT_CURRENT;
+                    ui->num_properties++;
+                    prop_y += 18;
+                    SDL_SetRenderDrawColor(renderer, SYNTH_CYAN, 0xff);
+                    format_engineering(component_light_current(selected), "A", buf, sizeof buf);
+                    ui_draw_text(renderer, "Now", x + 10, prop_y + 2);
+                    ui_draw_text(renderer, buf, x + 100, prop_y + 2);
+                    prop_y += 18;
+                }
 
                 if (!selected->props.diode.ideal) {
                     // Saturation current
@@ -3390,7 +3419,7 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
 
                     // Breakdown voltage (editable)
                     bool edit_bv = input && input->editing_property && input->editing_prop_type == PROP_BV;
-                    snprintf(buf, sizeof(buf), "%.1f V", selected->props.diode.bv);
+                    snprintf(buf, sizeof(buf), "%.1f V", component_breakdown_volts(selected));
                     draw_property_field(renderer, x + 10, prop_y, prop_w, "BV:", buf, edit_bv, edit_buf, cursor);
                     (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
                     (*ui_prop_slot(ui)).prop_type = PROP_BV;

@@ -1495,103 +1495,9 @@ void app_handle_events(App *app) {
                         }
                         // Generic ideal mode toggle for all components
                         else if (prop_type == PROP_IDEAL) {
-                            const char *model_name = "Real";
-                            switch (c->type) {
-                                case COMP_DC_VOLTAGE:
-                                    c->props.dc_voltage.ideal = !c->props.dc_voltage.ideal;
-                                    model_name = c->props.dc_voltage.ideal ? "Ideal" : "Real (series R)";
-                                    break;
-                                case COMP_AC_VOLTAGE:
-                                    c->props.ac_voltage.ideal = !c->props.ac_voltage.ideal;
-                                    model_name = c->props.ac_voltage.ideal ? "Ideal" : "Real (series R)";
-                                    break;
-                                case COMP_DC_CURRENT:
-                                    c->props.dc_current.ideal = !c->props.dc_current.ideal;
-                                    model_name = c->props.dc_current.ideal ? "Ideal" : "Real (parallel R)";
-                                    break;
-                                case COMP_AC_CURRENT:
-                                    c->props.ac_current.ideal = !c->props.ac_current.ideal;
-                                    model_name = c->props.ac_current.ideal ? "Ideal" : "Real (parallel R)";
-                                    break;
-                                case COMP_NOT_GATE:  case COMP_AND_GATE: case COMP_OR_GATE:
-                                case COMP_NAND_GATE: case COMP_NOR_GATE: case COMP_XOR_GATE:
-                                case COMP_XNOR_GATE: case COMP_BUFFER:
-                                case COMP_SCHMITT_INV: case COMP_SCHMITT_BUF:
-                                    c->props.logic_gate.ideal = !c->props.logic_gate.ideal;
-                                    model_name = c->props.logic_gate.ideal ? "Ideal" : "Real (propagation delay)";
-                                    break;
-                                case COMP_RESISTOR:
-                                    c->props.resistor.ideal = !c->props.resistor.ideal;
-                                    model_name = c->props.resistor.ideal ? "Ideal" : "Real (temp coeff)";
-                                    break;
-                                case COMP_CAPACITOR:
-                                    c->props.capacitor.ideal = !c->props.capacitor.ideal;
-                                    model_name = c->props.capacitor.ideal ? "Ideal" : "Real (ESR, leakage)";
-                                    break;
-                                case COMP_CAPACITOR_ELEC:
-                                    c->props.capacitor_elec.ideal = !c->props.capacitor_elec.ideal;
-                                    model_name = c->props.capacitor_elec.ideal ? "Ideal" : "Real (ESR)";
-                                    break;
-                                case COMP_INDUCTOR:
-                                    c->props.inductor.ideal = !c->props.inductor.ideal;
-                                    model_name = c->props.inductor.ideal ? "Ideal" : "Real (DCR)";
-                                    break;
-                                case COMP_RELAY:
-                                    c->props.relay.ideal = !c->props.relay.ideal;
-                                    model_name = c->props.relay.ideal ? "Ideal (no coil L)"
-                                                                      : "Real (coil L, kickback)";
-                                    break;
-                                case COMP_TRANSFORMER:
-                                case COMP_TRANSFORMER_CT:
-                                    c->props.transformer.ideal = !c->props.transformer.ideal;
-                                    model_name = c->props.transformer.ideal ? "Ideal (k=1, no winding R)"
-                                                                            : "Real (leakage, winding R)";
-                                    break;
-                                case COMP_DPDT_DRIVEN:
-                                case COMP_SPDT_DRIVEN:
-                                    c->props.dpdt_driven.ideal = !c->props.dpdt_driven.ideal;
-                                    model_name = c->props.dpdt_driven.ideal ? "Ideal (no contact R)"
-                                                                            : "Real (R_on, R_off)";
-                                    break;
-                                case COMP_ANTENNA_TX:
-                                case COMP_ANTENNA_RX:
-                                    c->props.antenna.ideal = !c->props.antenna.ideal;
-                                    model_name = c->props.antenna.ideal ? "Ideal (lossless)" : "Real (series R)";
-                                    break;
-                                case COMP_SCR:
-                                    c->props.scr.ideal = !c->props.scr.ideal;
-                                    model_name = c->props.scr.ideal ? "Ideal (latch)" : "Real (Vf, holding current)";
-                                    break;
-                                case COMP_TRIAC:
-                                    c->props.triac.ideal = !c->props.triac.ideal;
-                                    model_name = c->props.triac.ideal ? "Ideal (latch)" : "Real (Vf, holding current)";
-                                    break;
-                                case COMP_DIAC:
-                                    c->props.diac.ideal = !c->props.diac.ideal;
-                                    model_name = c->props.diac.ideal ? "Ideal (breakover)" : "Real (Vf after breakover)";
-                                    break;
-                                case COMP_LAMP:
-                                    c->props.lamp.ideal = !c->props.lamp.ideal;
-                                    model_name = c->props.lamp.ideal ? "Ideal (fixed R)" : "Real (tungsten filament)";
-                                    break;
-                                case COMP_DIODE:
-                                case COMP_TUNNEL_DIODE:
-                                case COMP_PHOTODIODE:
-                                    c->props.diode.ideal = !c->props.diode.ideal;
-                                    model_name = c->props.diode.ideal ? "Ideal (0.7V drop)" : "Real (Shockley)";
-                                    break;
-                                case COMP_ZENER:
-                                    c->props.zener.ideal = !c->props.zener.ideal;
-                                    model_name = c->props.zener.ideal ? "Ideal" : "Real (Zener R)";
-                                    break;
-                                case COMP_FUSE:
-                                    c->props.fuse.ideal = !c->props.fuse.ideal;
-                                    model_name = c->props.fuse.ideal ? "Ideal (instant)" : "Real (i2t)";
-                                    break;
-                                default: break;
-                            }
+                            const char *model_name = app_toggle_model(c);
                             char msg[64];
-                            snprintf(msg, sizeof(msg), "Model: %s", model_name);
+                            snprintf(msg, sizeof(msg), "Model: %s", model_name ? model_name : "Real");
                             ui_set_status(&app->ui, msg);
                             app->input.pending_ui_action = UI_ACTION_NONE;
                             break;  // Don't start text edit for toggle
@@ -1724,9 +1630,15 @@ void app_handle_events(App *app) {
                         }
                         // Diode breakdown voltage
                         else if (prop_type == PROP_BV) {
-                            if (c->type == COMP_DIODE) {
-                                snprintf(current_value, sizeof(current_value), "%.1f", c->props.diode.bv);
+                            if (c->type == COMP_DIODE || c->type == COMP_PHOTODIODE) {
+                                snprintf(current_value, sizeof(current_value), "%.1f", component_breakdown_volts(c));
                             }
+                        }
+                        else if (prop_type == PROP_LIGHT_CURRENT) {
+                            snprintf(current_value, sizeof current_value, "%.6g", c->props.diode.light);
+                        }
+                        else if (prop_type >= PROP_TUNNEL_IP && prop_type <= PROP_TUNNEL_VF) {
+                            snprintf(current_value, sizeof current_value, "%.6g", c->props.diode.tunnel[prop_type - PROP_TUNNEL_IP]);
                         }
                         // Zener voltage and impedance
                         else if (prop_type == PROP_VZ) {
@@ -2657,6 +2569,108 @@ static SDL_Rect shot_clamp(SDL_Rect r, int w, int h) {
  * The pixels come from the window that was just presented, so the file is in whatever style the
  * canvas was drawn in - no second render, and no way for the saved image to disagree with what
  * was on screen when the button was pressed. */
+/* Flip a part between its ideal and its real model, and say which one it has now. NULL for a part without two. */
+const char *app_toggle_model(Component *c) {
+    const char *model_name = "Real";
+    switch (c->type) {
+        case COMP_DC_VOLTAGE:
+            c->props.dc_voltage.ideal = !c->props.dc_voltage.ideal;
+            model_name = c->props.dc_voltage.ideal ? "Ideal" : "Real (series R)";
+            break;
+        case COMP_AC_VOLTAGE:
+            c->props.ac_voltage.ideal = !c->props.ac_voltage.ideal;
+            model_name = c->props.ac_voltage.ideal ? "Ideal" : "Real (series R)";
+            break;
+        case COMP_DC_CURRENT:
+            c->props.dc_current.ideal = !c->props.dc_current.ideal;
+            model_name = c->props.dc_current.ideal ? "Ideal" : "Real (parallel R)";
+            break;
+        case COMP_AC_CURRENT:
+            c->props.ac_current.ideal = !c->props.ac_current.ideal;
+            model_name = c->props.ac_current.ideal ? "Ideal" : "Real (parallel R)";
+            break;
+        case COMP_NOT_GATE:  case COMP_AND_GATE: case COMP_OR_GATE:
+        case COMP_NAND_GATE: case COMP_NOR_GATE: case COMP_XOR_GATE:
+        case COMP_XNOR_GATE: case COMP_BUFFER:
+        case COMP_SCHMITT_INV: case COMP_SCHMITT_BUF:
+            c->props.logic_gate.ideal = !c->props.logic_gate.ideal;
+            model_name = c->props.logic_gate.ideal ? "Ideal" : "Real (propagation delay)";
+            break;
+        case COMP_RESISTOR:
+            c->props.resistor.ideal = !c->props.resistor.ideal;
+            model_name = c->props.resistor.ideal ? "Ideal" : "Real (temp coeff)";
+            break;
+        case COMP_CAPACITOR:
+            c->props.capacitor.ideal = !c->props.capacitor.ideal;
+            model_name = c->props.capacitor.ideal ? "Ideal" : "Real (ESR, leakage)";
+            break;
+        case COMP_CAPACITOR_ELEC:
+            c->props.capacitor_elec.ideal = !c->props.capacitor_elec.ideal;
+            model_name = c->props.capacitor_elec.ideal ? "Ideal" : "Real (ESR)";
+            break;
+        case COMP_INDUCTOR:
+            c->props.inductor.ideal = !c->props.inductor.ideal;
+            model_name = c->props.inductor.ideal ? "Ideal" : "Real (DCR)";
+            break;
+        case COMP_RELAY:
+            c->props.relay.ideal = !c->props.relay.ideal;
+            model_name = c->props.relay.ideal ? "Ideal (no coil L)"
+                                              : "Real (coil L, kickback)";
+            break;
+        case COMP_TRANSFORMER:
+        case COMP_TRANSFORMER_CT:
+            c->props.transformer.ideal = !c->props.transformer.ideal;
+            model_name = c->props.transformer.ideal ? "Ideal (k=1, no winding R)"
+                                                    : "Real (leakage, winding R)";
+            break;
+        case COMP_DPDT_DRIVEN:
+        case COMP_SPDT_DRIVEN:
+            c->props.dpdt_driven.ideal = !c->props.dpdt_driven.ideal;
+            model_name = c->props.dpdt_driven.ideal ? "Ideal (no contact R)"
+                                                    : "Real (R_on, R_off)";
+            break;
+        case COMP_ANTENNA_TX:
+        case COMP_ANTENNA_RX:
+            c->props.antenna.ideal = !c->props.antenna.ideal;
+            model_name = c->props.antenna.ideal ? "Ideal (lossless)" : "Real (series R)";
+            break;
+        case COMP_SCR:
+            c->props.scr.ideal = !c->props.scr.ideal;
+            model_name = c->props.scr.ideal ? "Ideal (latch)" : "Real (Vf, holding current)";
+            break;
+        case COMP_TRIAC:
+            c->props.triac.ideal = !c->props.triac.ideal;
+            model_name = c->props.triac.ideal ? "Ideal (latch)" : "Real (Vf, holding current)";
+            break;
+        case COMP_DIAC:
+            c->props.diac.ideal = !c->props.diac.ideal;
+            model_name = c->props.diac.ideal ? "Ideal (breakover)" : "Real (Vf after breakover)";
+            break;
+        case COMP_LAMP:
+            c->props.lamp.ideal = !c->props.lamp.ideal;
+            model_name = c->props.lamp.ideal ? "Ideal (fixed R)" : "Real (tungsten filament)";
+            break;
+        case COMP_DIODE:
+            c->props.diode.ideal = !c->props.diode.ideal;
+            model_name = c->props.diode.ideal ? "Ideal (0.7V drop)" : "Real (Shockley)";
+            break;
+        case COMP_PHOTODIODE:
+            c->props.diode.ideal = !c->props.diode.ideal;
+            model_name = c->props.diode.ideal ? "Ideal (junction and light)" : "Real (leakage, BV, capacitance)";
+            break;
+        case COMP_ZENER:
+            c->props.zener.ideal = !c->props.zener.ideal;
+            model_name = c->props.zener.ideal ? "Ideal" : "Real (Zener R)";
+            break;
+        case COMP_FUSE:
+            c->props.fuse.ideal = !c->props.fuse.ideal;
+            model_name = c->props.fuse.ideal ? "Ideal (instant)" : "Real (i2t)";
+            break;
+        default: return NULL;
+    }
+    return model_name;
+}
+
 bool app_save_shot(App *app, const char *path, int region) {
     if (!app || !path) return false;
     if (region < 0 || region >= SHOT_REGION_COUNT) region = SHOT_CANVAS;

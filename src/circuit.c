@@ -957,6 +957,9 @@ void circuit_update_meter_readings(Circuit *circuit) {
             double v2 = get_mapped_voltage(circuit, comp->node_ids[1]);
             comp->props.voltmeter.reading = v1 - v2;
         }
+        else if (comp->type == COMP_LOGIC_OUTPUT) {
+            comp->props.logic_output.state = get_mapped_voltage(circuit, comp->node_ids[0]) > comp->props.logic_output.v_threshold;
+        }
         else if (comp->type == COMP_AMMETER) {
             // Ammeter: calculate current from voltage drop across shunt resistance
             // Use extended precision (long double) to handle tiny voltage drops

@@ -35,17 +35,17 @@ if [ "$JOBS" -le 0 ]; then
 fi
 
 SMOKE_MODES="--probe-test --probe-audit --label-test --span-test --osc-test --dvdt-test --state-test --meas-test --fft-test --dcm-test --iv-test --conv-test --mc-test --bode-test --sign-test --load-test --scope-test --restamp-test
---flow-test --pair-test --ic-test --sketch-test --mcu-test --direction-test --thermal-test --battery-test --gallery-test --switch-test --part-test --op-test --sub-test --spice-test --va-test --va-part-test --bsim4-test --part-step-test --xtal-test --view-test
---conn-test --file-test --parts-file-test --undo-test --session-test --ee-test --dpdt-test --residual-test --pin-test --text-test --wire-test --bias-test --netlist-test --line-test --std-test --burn-test --knob-test --geom-test --param-test --sweep-check
+--flow-test --pair-test --ic-test --sketch-test --mcu-test --direction-test --thermal-test --battery-test --gallery-test --switch-test --part-test --stock-test --op-test --sub-test --spice-test --va-test --va-part-test --bsim4-test --part-step-test --xtal-test --view-test
+--conn-test --file-test --parts-file-test --undo-test --session-test --ee-test --dpdt-test --residual-test --pin-test --text-test --wire-test --bias-test --netlist-test --line-test --std-test --burn-test --geom-test --param-test --sweep-check
 --tesla-test --noise-test"
 APP_MODES="--layout-test --symbol-test --autoset-test --place-test --trig-test --prop-test --value-sweep --style-test --shot-test --flowdir-test"
 # ...and one app suite is long enough to shard as well: --bounce-test renders sixty frames of
 # every template through the real scope.
-APP_SHARDED="bounce-test:4"
-# The battery cannot finish faster than its longest single suite, and four of them are most of it:
-# demo-test, the plain load-and-run, stress-test and class-test. All walk every template
+APP_SHARDED="bounce-test:4 effect-test:4"
+# The battery cannot finish faster than its longest single suite, and five of them are most of it:
+# demo-test, the plain load-and-run, stress-test, class-test and knob-test. All walk every template
 # independently, so they run as shards - parts of the template list, one process each.
-SHARDED="demo-test:4 default:2 stress-test:4 class-test:2"
+SHARDED="demo-test:4 default:2 stress-test:4 class-test:2 knob-test:4"
 
 # Every suite that exists has to be in one of the lists above. --scope-test was in none of them,
 # and so nobody ran it: its expectation still said MIN_TIME_STEP was 1 ns long after the floor
@@ -179,7 +179,7 @@ for m in $APP_MODES;   do mine && SEL_APP="$SEL_APP $m"; done
 # the same sequence and the partition is the same one shard_check verifies.
 # edge-gui appears as four units, not one: it launches the app per template and was 2031 s of a
 # 2031 s CI leg on its own. The heaviest unit sets the floor for the whole battery, so it divides.
-PY_GATES="prop-wiring click-wiring key-wiring style-wiring thermal-wiring thermal-fit stamp-wiring stability undo-gui cli-smoke gui-smoke edge-gui.0 edge-gui.1 edge-gui.2 edge-gui.3 svg-audit keys-gui gallery-outputs"
+PY_GATES="affected part-proof prop-wiring click-wiring key-wiring style-wiring thermal-wiring thermal-fit stamp-wiring stability undo-gui cli-smoke gui-smoke edge-gui.0 edge-gui.1 edge-gui.2 edge-gui.3 svg-audit keys-gui gallery-outputs"
 SEL_PY=""
 for g in $PY_GATES; do mine && SEL_PY="$SEL_PY $g"; done
 py_sel() { case " $SEL_PY " in *" $1 "*) return 0 ;; esac; return 1; }
@@ -292,6 +292,28 @@ if [ "$fails" -gt 0 ]; then
         echo "=== $m ==="
         grep -i "fail" "$out/$name.log" | head -40
     done
+fi
+
+# The tool that picks the suites a change reaches: that it places changes, and still reads this file.
+if py_sel affected && command -v python >/dev/null 2>&1; then
+    if python tools/affected.py --self-test > "$out/affected.log" 2>&1; then
+        printf '[ OK ] %-14s %s\n' "affected" "$(tail -n 1 "$out/affected.log" | cut -c1-100)"
+    else
+        printf '[FAIL] %-14s %s\n' "affected" "$(tail -n 1 "$out/affected.log" | cut -c1-100)"
+        grep FAIL "$out/affected.log" | head -10
+        fails=$((fails + 1))
+    fi
+fi
+
+# Every part of the palette has a check that holds it against a data sheet or an equation.
+if py_sel part-proof && command -v python >/dev/null 2>&1; then
+    if python tools/part_proof.py > "$out/partproof.log" 2>&1; then
+        printf '[ OK ] %-14s %s\n' "part-proof" "$(tail -n 1 "$out/partproof.log" | cut -c1-100)"
+    else
+        printf '[FAIL] %-14s %s\n' "part-proof" "$(tail -n 1 "$out/partproof.log" | cut -c1-100)"
+        grep FAIL "$out/partproof.log" | head -10
+        fails=$((fails + 1))
+    fi
 fi
 
 # Source-level, so it needs no binary: every property type has to be wired at both ends. A

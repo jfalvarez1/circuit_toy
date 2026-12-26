@@ -91,9 +91,32 @@ Known limits:
 - The Schottky has no series resistance. At 0.1 A and 100 °C it drops 0.17 V where the data sheet reads 0.20 V.
 - Every LED of a seven-segment display or an LED matrix is a red one, 2.17 V at 20 mA, whatever color it is drawn in.
 
+## Photodiodes
+
+As placed the photodiode is a [BPW34](https://led.det.polito.it/datasheet/bpw34.pdf). Light drives a current out of its anode, whatever voltage is across it. The **Lux** slider sets how much: 100% stands for 1000 lux and gives the **Full light** current, 70 µA, and half the light gives half. **Now** on its panel is the current at the slider's setting.
+
+| | Data sheet | Here |
+|---|---|---|
+| Dark current at 10 V reverse | 2 nA | 2.06 nA |
+| Open voltage at 47 µA of light | 0.35 V | 0.35 V |
+| Change of that voltage | −2.6 mV/K | −2.8 mV/K |
+| Capacitance at 0 V and at 3 V reverse | 70 pF, 25 pF | 70 pF, 25 pF |
+
+The Ideal model keeps the junction and the light, and leaves out leakage, breakdown and capacitance. The color of the light and the time carriers take to cross the junction are not modeled.
+
+## Tunnel diodes
+
+As placed the tunnel diode is a [1N3712](https://w140.com/tekwiki/images/2/25/Ge_1n3712-1n3721.pdf). Its current rises to a peak of 1 mA at 65 mV, falls to 0.12 mA at 350 mV, and is back at 1 mA at 500 mV. Between the peak and the valley more voltage gives less current, about −8 mS, so with an inductor and a small supply it oscillates. In reverse it conducts at once.
+
+Type a data sheet's **Peak I**, **Peak V**, **Valley I**, **Valley V** and **Forward V**, which is the voltage where the peak current flows again. A set of points that no such curve can pass through is refused.
+
+- The slope between the points comes from the formula and not from the sheet. Over the ten types of that sheet it is within about 7% of the printed value.
+- The curve is the one at 25 °C at any temperature.
+- The sheet's series resistance and lead inductance are not in the part. Add them outside it.
+
 ## Reverse breakdown
 
-A diode in Real mode breaks down in reverse at its **BV**, 100 V as placed: 0.1 nA flows there, and $e$ times more for each $nV_t$ past it. A 1N4148 breaks down at 100 V and a 1N4001 at 50 V. A tunnel diode or a photodiode breaks down once a BV is typed for it. A diode in a netlist breaks down only where its named part or its model card gives a breakdown voltage.
+A diode in Real mode breaks down in reverse at its **BV**, 100 V as placed: 0.1 nA flows there, and $e$ times more for each $nV_t$ past it. A 1N4148 breaks down at 100 V and a 1N4001 at 50 V. A photodiode breaks down at 60 V. A tunnel diode has no breakdown voltage, since it conducts in reverse from the start. A diode in a netlist breaks down only where its named part or its model card gives a breakdown voltage.
 
 A rectifier on the mains needs a diode rated for it. One that breaks down carries whatever the source will give, and burns.
 
@@ -362,14 +385,15 @@ The 555 block contains the actual circuit: three 5 kΩ resistors, two comparator
 - LED (infrared, red, orange, yellow, green, pure green, blue, white and ultraviolet, with a settable forward voltage)
 - Zener Diode (adjustable Vz, Rz)
 - Schottky Diode (lower forward voltage)
-- Photodiode (light-sensitive)
+- Photodiode (a BPW34 as placed, driven by the Lux slider)
+- Tunnel Diode (a 1N3712 as placed, with its peak, valley and negative slope)
 - Varactor (voltage-variable capacitance)
 
 ### Transistors - BJT
 
 - NPN BJT (Gummel-Poon model, adjustable beta, Is, VAF)
 - PNP BJT (complementary to NPN)
-- Darlington NPN/PNP pairs
+- Darlington NPN/PNP pairs, for now a single transistor with a gain of 10,000: on at 0.6 V, where a pair needs 1.2 V, and without saturation
 
 ### Transistors - FET
 
@@ -389,7 +413,7 @@ The 555 block contains the actual circuit: three 5 kΩ resistors, two comparator
 ### Op-Amps
 
 - Ideal Op-Amp (adjustable gain, GBW, slew rate)
-- Real Op-Amp model (input/output impedance, rail voltages)
+- Real Op-Amp model (input resistance and rail voltages; its offset, bandwidth and output resistance do nothing yet)
 - Rail-to-rail option
 
 ### Controlled Sources

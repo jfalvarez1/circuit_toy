@@ -916,11 +916,13 @@ static const ComponentTypeInfo component_info[COMP_TYPE_COUNT] = {
         "Tunnel Diode", "DT", 2,
         {{ -40, 0, "A" }, { 40, 0, "K" }},
         80, 20,
+        /* 1N3712, typical at 25 C, from General Electric's sheet for 1N3712 to 1N3721. The capacitance is 5 pF at
+           the valley, and its curve over forward voltage gives the other two. */
         { .diode = {
-            .is = 1e-6,                 // Higher saturation current
-            .vt = 0.026,
             .n = 1.0,
-            .ideal = true
+            .cjo = 3.7e-12, .vj = 0.77, .grading = 0.5,
+            .tunnel = {1e-3, 0.065, 0.12e-3, 0.35, 0.5},
+            .ideal = false
         }}
     },
 
@@ -928,10 +930,17 @@ static const ComponentTypeInfo component_info[COMP_TYPE_COUNT] = {
         "Photodiode", "PD", 2,
         {{ -40, 0, "A" }, { 40, 0, "K" }},
         80, 20,
+        /* BPW34 at 25 C, from Vishay's sheet: 70 uA at 1000 lux, 350 mV open at 47 uA, 2 nA in the dark at 10 V,
+           70 pF at 0 V and 25 pF at 3 V, and at least 60 V at 100 uA. Is, ISR and Vj follow from those. */
         { .diode = {
-            .is = 1e-9,                 // Photocurrent at full illumination
+            .light = 70e-6,
+            .is = 5.7e-11,
             .vt = 0.026,
             .n = 1.0,
+            .isr = 4.1e-10, .nr = 2,
+            .vbr = 60, .ibr = 1e-4,
+            .cjo = 70e-12, .vj = 0.44, .grading = 0.5,
+            .eg = 1.11, .xti = 3, .tnom = 298.15,
             .ideal = true
         }}
     },
@@ -3419,6 +3428,9 @@ static void delay_line_release(Component *comp) {
     comp->props.delay_line.cap = comp->props.delay_line.head = comp->props.delay_line.count = 0;
 }
 
+typedef struct { double excess, junction, slope; } TunnelFit;
+static bool tunnel_fit(const Component *c, TunnelFit *fit);
+
 void component_adopt_props(Component *comp, const ComponentProps *p) {
     if (!comp || !p) return;
     /* Props are a plain union, so copying one wholesale over a live component also copies any
@@ -3466,6 +3478,21 @@ void component_adopt_props(Component *comp, const ComponentProps *p) {
         if (!(comp->props.diode.cjo > 0 && comp->props.diode.cjo <= 1e-3))
             comp->props.diode.cjo = defaults->diode.cjo;
         comp->varactor_cap = 0;
+    }
+    /* Older photodiodes had no light current and older tunnel diodes no peak. They become the ones of today, with the
+       mode, the breakdown and the capacitance that were set on them. */
+    if (comp->type == COMP_PHOTODIODE && !(comp->props.diode.tnom > 0)) {
+        const ComponentProps was = comp->props;
+        comp->props = component_get_info(COMP_PHOTODIODE)->default_props;
+        comp->props.diode.ideal = was.diode.ideal;
+        if (was.diode.bv > 0) component_set_breakdown(comp, was.diode.bv);
+        if (was.diode.cjo > 0) comp->props.diode.cjo = was.diode.cjo;
+    }
+    TunnelFit fit;
+    if (comp->type == COMP_TUNNEL_DIODE && !tunnel_fit(comp, &fit)) {
+        const double cjo = comp->props.diode.cjo;
+        comp->props = component_get_info(COMP_TUNNEL_DIODE)->default_props;
+        if (cjo > 0) comp->props.diode.cjo = cjo;
     }
     /* Older SPI registers saved an empty union and always drove Q through 10 ohms. */
     if (comp->type == COMP_SHIFT8 &&
@@ -6108,9 +6135,13 @@ static double diode_kelvin(const Component *c) {
     return c->props.diode.t_abs > 0 ? c->props.diode.t_abs : g_environment.temperature + 273.15;
 }
 
+/* An [Ideal] photodiode is its junction and its light current, and nothing else. */
+static bool diode_bare(const Component *c) { return c->type == COMP_PHOTODIODE && c->props.diode.ideal; }
+
 /* Breakdown at the present temperature: its voltage, and the volts for a factor of e in current */
 typedef struct { double v, slope; } Breakdown;
 static Breakdown diode_breakdown(const Component *c, double vt) {
+    if (diode_bare(c)) return (Breakdown){0, vt};
     double off = diode_kelvin(c) - c->props.diode.tnom;
     double v = c->props.diode.vbr * (1 + off * (c->props.diode.tbv1 + off * c->props.diode.tbv2));
     return (Breakdown){larger(0, v), (c->props.diode.nbr > 0 ? c->props.diode.nbr : 1) * vt};
@@ -6133,7 +6164,7 @@ static double diode_limit(Component *c, double raw) {
 static DiodePoint diode_point(const Component *c, double v) {
     if (!(c->props.diode.is > 0)) return (DiodePoint){.i = 1e-12 * v, .g = 1e-12, .vt = 0.026};
     double temp = diode_kelvin(c), vt = 8.617333262e-5 * temp;
-    double n = c->props.diode.n, is = c->props.diode.is, isr = c->props.diode.isr;
+    double n = c->props.diode.n, is = c->props.diode.is, isr = diode_bare(c) ? 0 : c->props.diode.isr;
     double nr = c->props.diode.nr > 0 ? c->props.diode.nr : 2, ratio = temp / c->props.diode.tnom;
     double grow = c->props.diode.xti * log(ratio) + (ratio - 1) * c->props.diode.eg / vt;
     is *= exp(grow / n);
@@ -6172,6 +6203,79 @@ static DiodePoint diode_point(const Component *c, double v) {
     }
     g = larger(g, 1e-12);
     return (DiodePoint){i + g * (v - at), g, n * vt, is, stored, dstored};
+}
+
+/* ---- the tunnel diode ----
+   Three currents add up to its curve. Tunnelling, Ip x exp((1 - x^1.5) / 1.5) with x = V / Vp, has its peak at Vp.
+   The junction's grows by a factor of e every `slope` volts and carries `junction` at the valley. The excess current
+   rises from nothing at 0 V to `excess` at the valley, level at both ends, and stays there.
+
+   The five points of a data sheet settle them: Iv at Vv, no slope there, and Ip again at Vf. The 1.5 is the one number
+   that is not from the sheet of the part at hand: of the ten types from 1N3712 to 1N3721 it gives the greatest
+   negative conductance to 7% and the reverse voltage at Ip within its limit. Each current is zero at 0 V and has the
+   sign of the voltage everywhere, so the part never gives power. */
+static double tunnelling(const double *p, double v, double *slope) {
+    double x = v / p[TUNNEL_VP], y = x * sqrt(fabs(x)), e = exp((1 - y) / 1.5);
+    *slope = p[TUNNEL_IP] / p[TUNNEL_VP] * e * (1 - y);
+    return p[TUNNEL_IP] * x * e;
+}
+
+static bool tunnel_fit(const Component *c, TunnelFit *fit) {
+    const double *p = c->props.diode.tunnel, ip = p[TUNNEL_IP], iv = p[TUNNEL_IV], vv = p[TUNNEL_VV], vf = p[TUNNEL_VF];
+    if (!(p[TUNNEL_VP] > 0 && vv > p[TUNNEL_VP] && vf > vv && vf <= 100 && iv > 0 && ip > iv && ip <= 1e3)) return false;
+    double fall, unused, at = tunnelling(p, vv, &fall), rest = ip - iv + at - tunnelling(p, vf, &unused);
+    /* The junction's slope makes up for the fall of the tunnelling. Far past the peak there is next to none left. */
+    fall = larger(-fall, 1e-9 * ip / vv);
+    /* (e^y - 1) / y = q, with y = (Vf - Vv) / slope */
+    double q = rest / (fall * (vf - vv));
+    if (!(q > 1.01) || !isfinite(q)) return false;
+    double y = log(q) + log(larger(1, log(q)));
+    for (int k = 0; k < 30; k++) {
+        double m = expm1(y), off = log(m / (y * q)), step = off / ((m + 1) / m - 1 / y);
+        y -= step;
+        if (fabs(step) < 1e-12 * y) break;
+    }
+    if (!(y > 0) || !isfinite(y)) return false;
+    fit->slope = (vf - vv) / y;
+    fit->junction = fall * fit->slope;
+    fit->excess = iv - at - fit->junction;
+    return fit->excess >= 0;
+}
+
+bool component_tunnel_set(Component *c, int which, double value) {
+    TunnelFit fit;
+    if (!c || c->type != COMP_TUNNEL_DIODE || which < TUNNEL_IP || which > TUNNEL_VF) return false;
+    double was = c->props.diode.tunnel[which];
+    c->props.diode.tunnel[which] = value;
+    if (tunnel_fit(c, &fit)) return true;
+    c->props.diode.tunnel[which] = was;
+    return false;
+}
+
+/* Its current at `v`, and how fast that moves. Past twice the peak voltage in reverse, and past about ten times the peak
+   current or about 10 A forward, it goes on as a straight line. */
+static DiodePoint tunnel_point(const Component *c, const TunnelFit *fit, double v) {
+    const double *p = c->props.diode.tunnel, vv = p[TUNNEL_VV];
+    double top = p[TUNNEL_VF] + fit->slope * log(larger(10, 10 / p[TUNNEL_IP]));
+    double at = CLAMP(v, -2 * p[TUNNEL_VP], top), g, i = tunnelling(p, at, &g), u = CLAMP(at / vv, 0, 1);
+    double e = fit->junction * exp((at - vv) / fit->slope);
+    i += fit->excess * u * u * u * (10 - 15 * u + 6 * u * u) + e - fit->junction * exp(-vv / fit->slope);
+    g += fit->excess / vv * 30 * u * u * (1 - u) * (1 - u) + e / fit->slope;
+    return (DiodePoint){.i = i + g * (v - at), .g = g};
+}
+
+double component_light_current(const Component *c) {
+    return c && c->type == COMP_PHOTODIODE ? c->props.diode.light * CLAMP(g_environment.light_level, 0, 1) : 0;
+}
+
+double component_breakdown_volts(const Component *c) {
+    return c->props.diode.tnom > 0 ? c->props.diode.vbr : c->props.diode.bv;
+}
+
+void component_set_breakdown(Component *c, double volts) {
+    if (!(c->props.diode.tnom > 0)) { c->props.diode.bv = volts; return; }
+    c->props.diode.vbr = volts;
+    if (!(c->props.diode.ibr > 0)) c->props.diode.ibr = 1e-10;
 }
 
 /* diode_point() at a voltage it may have been asked at before. `which` is 0 for the voltage of this iteration and
@@ -6877,8 +6981,9 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             break;
         }
 
+        case COMP_PHOTODIODE:
         case COMP_DIODE: {
-            if (comp->props.diode.ideal) {
+            if (comp->props.diode.ideal && comp->type == COMP_DIODE) {
                 /* Textbook "ideal diode with a 0.7 V drop": a switch in series with a battery.
                    Off it is a 1 MOhm leak, on it is 0.7 V behind 1 ohm - no exponential knee,
                    which is exactly the difference the Ideal vs Real Diode template shows. */
@@ -6919,7 +7024,10 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 if (n[0] > 0) vector_add(b, n[0]-1, -rest);
                 if (n[1] > 0) vector_add(b, n[1]-1, rest);
                 if (transit) stamp_charge(comp, A, b, 0, n, dt, 1, v, tt * at.dstored, tt * at.stored, tt * stored_before);
-                double cj = comp->props.diode.cjo, vj = comp->props.diode.vj;
+                const double light = component_light_current(comp);     /* from cathode to anode, through the part */
+                if (light > 0 && n[0] > 0) vector_add(b, n[0]-1, light);
+                if (light > 0 && n[1] > 0) vector_add(b, n[1]-1, -light);
+                double cj = diode_bare(comp) ? 0 : comp->props.diode.cjo, vj = comp->props.diode.vj;
                 if (cj > 0) {       /* without one there is nothing to warm and nothing to stamp */
                     warm_junction(diode_kelvin(comp), comp->props.diode.tnom, comp->props.diode.grading, &cj, &vj);
                     stamp_depletion(comp, A, b, 0, n, dt, 1, raw, cj, vj, comp->props.diode.grading);
@@ -8486,9 +8594,40 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
 
         // === ADDITIONAL DIODES ===
 
-        case COMP_VARACTOR:
-        case COMP_TUNNEL_DIODE:
-        case COMP_PHOTODIODE: {
+        case COMP_TUNNEL_DIODE: {
+            TunnelFit fit;
+            if (!tunnel_fit(comp, &fit)) {
+                STAMP_CONDUCTANCE(n[0], n[1], 1e-12);
+                break;
+            }
+            const double vv = comp->props.diode.tunnel[TUNNEL_VV];
+            double raw = prev_solution ? volts_across(prev_solution, n) : 0, v = raw, moved = 0;
+            if (!g_stamp_read_only) {
+                if (!prev_solution) comp->mos_body_lin = 0;
+                /* Coming up from the peak, the next place the current can grow is past the valley. */
+                if (raw > vv) v = pn_limit(raw, larger(comp->mos_body_lin, vv), fit.slope, fit.junction * exp(-vv / fit.slope));
+                if (v != raw) g_junction_limited = true;
+                moved = fabs(v - comp->mos_body_lin);
+                comp->mos_body_lin = v;
+            }
+            DiodePoint at = tunnel_point(comp, &fit, v);
+            /* Where the current falls with voltage, Newton's tangent leads away from the answer or round in a circle.
+               The line through zero has the same current here and leads on, and settles only where the circuit around
+               the part holds it there. Close to the answer the tangent takes over. */
+            if (at.g < 0 && moved > .1 * comp->props.diode.tunnel[TUNNEL_VP]) {
+                at.g = at.i / v;
+                g_junction_limited = true;
+            }
+            double rest = at.i - at.g * v;
+            STAMP_CONDUCTANCE(n[0], n[1], at.g);
+            if (n[0] > 0) vector_add(b, n[0]-1, -rest);
+            if (n[1] > 0) vector_add(b, n[1]-1, rest);
+            stamp_depletion(comp, A, b, 0, n, dt, 1, raw, comp->props.diode.cjo, comp->props.diode.vj,
+                            comp->props.diode.grading);
+            break;
+        }
+
+        case COMP_VARACTOR: {
             // Simplified diode model
             double Is = comp->props.diode.is;
             double Vt = comp->props.diode.vt;
@@ -8506,29 +8645,14 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             double expTerm = exp(Vd / nVt);
             double Id = Is * (expTerm - 1);
             double Gd = (Is / nVt) * expTerm + 1e-12;
-            /* The tunnel diode and the photodiode share the plain diode's breakdown row, which shows in Real
-               mode: as there. */
-            const double bv = comp->type == COMP_VARACTOR || comp->props.diode.ideal ? 0 : comp->props.diode.bv;
-            if (bv > 0 && prev_solution) {
-                const double ibv = comp->props.diode.ibv > 0 ? comp->props.diode.ibv : 1e-10;
-                Vd = CLAMP(bias, -(bv + nVt * log(10 / ibv)), 40*nVt);
-                expTerm = exp(Vd / nVt);
-                double back = ibv * exp(-(Vd + bv) / nVt);
-                Id = Is * (expTerm - 1) - back;
-                Gd = (Is / nVt) * expTerm + 1e-12 + back / nVt;
-            }
             double Ieq = Id - Gd * Vd;
 
             STAMP_CONDUCTANCE(n[0], n[1], Gd);
             if (n[0] > 0) vector_add(b, n[0]-1, -Ieq);
             if (n[1] > 0) vector_add(b, n[1]-1, Ieq);
-            if (comp->type == COMP_VARACTOR) {
-                double cap = stamp_depletion(comp, A, b, 0, n, dt, 1, bias, comp->props.diode.cjo,
-                                             comp->props.diode.vj, comp->props.diode.grading);
-                if (!g_stamp_read_only) comp->varactor_cap = cap;
-            } else {
-                stamp_junction_cap(comp, A, b, 0, n, comp->props.diode.cjo, dt);
-            }
+            double cap = stamp_depletion(comp, A, b, 0, n, dt, 1, bias, comp->props.diode.cjo,
+                                         comp->props.diode.vj, comp->props.diode.grading);
+            if (!g_stamp_read_only) comp->varactor_cap = cap;
             break;
         }
 
@@ -8784,7 +8908,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             STAMP_CONDUCTANCE(n[0], n[1], G_sense);
 
             // Output voltage proportional to sensed current
-            double G_src = 1.0;
+            double G_src = comp->props.controlled_source.ideal ? 1e4 : 1.0;
             STAMP_CONDUCTANCE(n[2], n[3], G_src);
             // I_sense = G_sense * (V0 - V1), V_out = rm * I_sense
             if (n[2] > 0 && n[0] > 0) matrix_add(A, n[2]-1, n[0]-1, -G_src * rm * G_sense);

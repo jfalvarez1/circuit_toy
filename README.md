@@ -109,7 +109,7 @@ These pages describe the `main` branch. Some features, such as SVG export and th
 
 ## Known limits
 
-- UJTs can be placed, but they do not trigger yet.
+- The UJT, OTA and PLL are placeholders. A Darlington turns on at one diode drop and not two, and the Real Op-Amp has no offset, bandwidth or output resistance yet.
 - Encrypted vendor models can't be read. The import message names every line it leaves out.
 - Long power lines are modeled at 60 Hz, and signal cables are lossless. Neither shows dispersion.
 - Device models follow typical data sheet values. A real part can differ from them by a wide margin.

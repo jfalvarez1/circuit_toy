@@ -2998,10 +2998,23 @@ bool input_apply_property_edit(InputState *input, Component *comp) {
 
         // Diode breakdown voltage
         case PROP_BV:
-            if ((comp->type == COMP_DIODE || comp->type == COMP_TUNNEL_DIODE ||
-                 comp->type == COMP_PHOTODIODE) && value > 0 && value <= 10000) {
-                comp->props.diode.bv = value;
+            if ((comp->type == COMP_DIODE || comp->type == COMP_PHOTODIODE) && value > 0 && value <= 10000) {
+                component_set_breakdown(comp, value);
                 applied = true;
+            }
+            break;
+        case PROP_LIGHT_CURRENT:
+            if (comp->type == COMP_PHOTODIODE && value >= 0 && value <= 100) {
+                comp->props.diode.light = value;
+                applied = true;
+            }
+            break;
+        case PROP_TUNNEL_IP: case PROP_TUNNEL_VP: case PROP_TUNNEL_IV: case PROP_TUNNEL_VV: case PROP_TUNNEL_VF:
+            if (comp->type == COMP_TUNNEL_DIODE) {
+                applied = component_tunnel_set(comp, input->editing_prop_type - PROP_TUNNEL_IP, value);
+                if (!applied)
+                    snprintf(input->refused, sizeof input->refused,
+                             "it needs peak V < valley V < forward V and valley I < peak I, the valley well past the peak");
             }
             break;
 

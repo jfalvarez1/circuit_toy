@@ -442,7 +442,8 @@ static inline double flow_drift(const FlowState *fs) {
 #define CLAMP(x, lo, hi) (MIN(MAX(x, lo), hi))
 
 /* fmax and fmin of the library, in line: there they are calls, and a large circuit asks millions of times a
-   second. The answer is the library's in every case, bit for bit: a number wins over what is not one, of two
+   second. The answer is the library's, bit for bit, wherever C says what it is: a number wins over what is not
+   one. C leaves two cases open, and compilers differ in them. Here they are the same with every compiler: of two
    that are not numbers it is the second, and of +0 and -0 the larger is +0 and the smaller -0. */
 static inline double larger(double a, double b) {
     if (a > b) return a;

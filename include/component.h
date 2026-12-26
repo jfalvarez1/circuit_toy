@@ -147,6 +147,9 @@ typedef union {
         double ibl, nbl;        // IBVL, NBVL - a second, softer breakdown below the first (A, slope)
         double tbv1, tbv2;      // TBV1, TBV2 - how BV moves with temperature (1/K, 1/K^2)
         double t_abs;           // T_ABS - stays at this temperature (K), zero: at the circuit's
+
+        double light;           // Photodiode: what full light drives out of its anode (A)
+        double tunnel[5];       // Tunnel diode: TUNNEL_IP to TUNNEL_VF
     } diode;
 
     // Zener Diode
@@ -1346,6 +1349,16 @@ double component_lamp_cold_ohms(const Component *comp);
 bool component_lamp_cold(Component *comp, double ohms);
 double component_lamp_trial(const Component *comp, double volts, double dt);
 void component_lamp_accept(Component *comp, const Vector *solution, const int *map, int nn, double dt);
+/* The five points of a tunnel diode's data sheet: its peak, its valley, and the forward voltage at which it
+   carries its peak current again. */
+enum { TUNNEL_IP, TUNNEL_VP, TUNNEL_IV, TUNNEL_VV, TUNNEL_VF };
+/* Give one of them. False, and nothing changes, where no such diode has the five together. */
+bool component_tunnel_set(Component *comp, int which, double value);
+/* What the light of the Lux slider drives through a photodiode at present (A) */
+double component_light_current(const Component *comp);
+/* A diode's reverse breakdown voltage, wherever its model keeps it: read, and typed in. */
+double component_breakdown_volts(const Component *comp);
+void component_set_breakdown(Component *comp, double volts);
 /* A Schottky diode's forward voltage at 1 mA and 25 C: read, and typed in. */
 double component_schottky_volts(const Component *comp);
 bool component_schottky_drop(Component *comp, double volts);
