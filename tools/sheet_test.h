@@ -358,6 +358,33 @@ static double amp_slews(ComponentType type, double amps, double farads, double s
     return ok && to > from ? 6e-6 / (to - from) : NAN;
 }
 
+/* The time constant with which a follower settles after a step of 40 mV, which is too small to slew (ns) */
+static double amp_settles(ComponentType type, double step) {
+    PinHold plus = {0};
+    SheetRig r;
+    bool ok = amp_open(&r, type, FOLLOW, &plus, 0);
+    Component *in = ok ? sheet_across(&r, COMP_SQUARE_WAVE, r.node[OP], r.zero) : NULL;
+    if (in) {
+        in->props.square_wave.frequency = 100e3;
+        in->props.square_wave.amplitude = 0.02;
+        in->props.square_wave.phase = 180;
+    }
+    if (ok) r.part->props.opamp.ideal = false;
+    ok = in && sheet_solve(&r);
+    if (ok) {
+        simulation_set_time_step(r.sim, step);
+        simulation_start(r.sim);
+    }
+    double end = ok ? component_get_info(type)->default_props.opamp.voffset + 0.02 : 0, t[2] = {0}, left[2] = {0};
+    for (int k = 0; ok && k < 2; k++) {
+        while (ok && r.sim->time < 5.1e-6 + 0.3e-6 * k) ok = simulation_step(r.sim);
+        t[k] = r.sim->time;
+        left[k] = end - sheet_volts(&r, OO);
+    }
+    sheet_close(&r);
+    return ok && left[0] > left[1] && left[1] > 0 ? (t[1] - t[0]) / log(left[0] / left[1]) * 1e9 : NAN;
+}
+
 static void sheet_amplifiers(void) {
     /* Real Op-Amp: 1 mV, 100 nA, gain 100 000 and 1 MHz, 0.5 V/us, 75 ohm, 80 dB, +-15 V less 1.5 V */
     sheet_say("Real Op-Amp", amp_rests(FOLLOW, 0, 0) * 1e3, 1, 0.02, "mV out of a follower at 0 V: its offset");
@@ -378,6 +405,13 @@ static void sheet_amplifiers(void) {
     }
     sheet_say("Real Op-Amp", amp_gain(COMP_OPAMP_REAL, FOLLOW, 0, 0, 1e6), 0.7071, 0.01, "a follower at 1 MHz");
     sheet_say("Real Op-Amp", amp_gain(COMP_OPAMP_REAL, FOLLOW, 0, 0, 100e3), 0.995, 0.002, "and at 100 kHz");
+    for (int k = 0; k < 3; k++) {
+        static const double at[] = {10e-9, 20e-9, 40e-9};
+        char why[80];
+        snprintf(why, sizeof why, "ns to settle a follower: 1 / (2 pi 1 MHz), in steps of %g ns", at[k] * 1e9);
+        sheet_say("Real Op-Amp", amp_settles(COMP_OPAMP_REAL, at[k]), 159.2, 2, why);
+        sheet_say("Op-Amp", amp_settles(COMP_OPAMP, at[k]), 159.2, 2, why);
+    }
     sheet_say("Real Op-Amp", amp_gain(COMP_OPAMP_REAL, TIMES_101_LOW, 0, 0, 9.217e3), 71.34, 0.5, "a gain of 101 at 1 MHz / 101 less what 1010 ohm takes from 75");
     static const double step[] = {1e-6, 0.3e-6, 0.1e-6};
     for (int k = 0; k < 3; k++) {
@@ -606,7 +640,7 @@ static void sheet_shown(void) {
         sheet_say(component_get_info(at[i].type)->name, off, 0, 1e-3, at[i].why);
         sheet_close(&r);
     }
-    static const ComponentType old_types[] = {COMP_UJT, COMP_PLL, COMP_NPN_DARLINGTON, COMP_PNP_DARLINGTON, COMP_OTA};
+    static const ComponentType old_types[] = {COMP_UJT, COMP_PLL, COMP_NPN_DARLINGTON, COMP_PNP_DARLINGTON, COMP_OTA, COMP_OPAMP_REAL};
     for (size_t i = 0; i < sizeof old_types / sizeof *old_types; i++) {
         ComponentType type = old_types[i];
         Component *p = component_create(type, 0, 0);
@@ -614,6 +648,7 @@ static void sheet_shown(void) {
         ComponentProps old;
         memset(&old, 0, sizeof old);
         if (type == COMP_PLL) old.controlled_source.gain = 1, old.controlled_source.ideal = true;
+        else if (type == COMP_OPAMP_REAL) old = *today, old.opamp.trapezoidal = false;
         else if (type == COMP_OTA) old.opamp.gain = 1000, old.opamp.vmax = 12, old.opamp.vmin = -12, old.opamp.ideal = true;
         else old.bjt.bf = type == COMP_UJT ? 50 : 10000, old.bjt.is = 1e-14, old.bjt.ideal = true;
         bool good = p != NULL;
@@ -621,6 +656,7 @@ static void sheet_shown(void) {
             component_adopt_props(p, &old);
             good = type == COMP_UJT ? p->props.ujt.eta == today->ujt.eta && p->props.ujt.a1 == today->ujt.a1
                  : type == COMP_PLL ? p->props.pll.fmax == today->pll.fmax && p->props.pll.fn == today->pll.fn
+                 : type == COMP_OPAMP_REAL ? p->props.opamp.trapezoidal
                  : type == COMP_OTA ? p->props.opamp.vmax == 12 && p->props.opamp.vmin == -12
                  : p->props.bjt.bf == today->bjt.bf && p->props.bjt.tnom == today->bjt.tnom;
             /* one of today keeps what was typed on it */
@@ -632,7 +668,7 @@ static void sheet_shown(void) {
             }
             component_free(p);
         }
-        sheet_say(component_get_info(type)->name, good, 1, 0, "a file of before it had a model");
+        sheet_say(component_get_info(type)->name, good, 1, 0, type == COMP_OPAMP_REAL ? "a file of before it settled alike at any step" : "a file of before it had a model");
     }
 }
 

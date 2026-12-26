@@ -24,6 +24,7 @@
 #include "component.h"
 #include "formula.h"
 #include "logic.h"
+#include "netlist.h"
 #include "transfer.h"
 #include "types.h"
 #include "va_part.h"
@@ -1198,6 +1199,18 @@ static bool num(const Row *r, int k, double *v) {
     return k < r->n && strcmp(r->w[k], "=") && worth(r->d, r->e, r->w[k], v) && isfinite(*v);
 }
 static const char *dig(const Row *r, double v) { return digits(r->d, v); }
+/* A line in this program's own form, with its nets by their full names and its values worked out */
+static void own_words(const Row *r, int nets) {
+    double v;
+    deck_put(r->d, "%s", r->name);
+    for (int k = 1; k < r->n; k++) {
+        if (!strcmp(r->w[k], "=")) continue;
+        /* What stands before an = is a name, whatever the circuit calls its own parameters. */
+        bool name = k + 1 < r->n && !strcmp(r->w[k + 1], "=");
+        deck_put(r->d, " %s", k <= nets ? at_net(r, k) : !name && num(r, k, &v) ? dig(r, v) : r->w[k]);
+    }
+    deck_put(r->d, "\n");
+}
 
 /* The value of name= in the line, from word k on */
 static bool pair(const Row *r, int k, const char *name, double *v) {
@@ -2308,12 +2321,14 @@ static void diode_line(const Row *r) {
     tell(d, &c);
 }
 
+static bool own_transistor(const char *name) { return known_part(name, 'Q') || netlist_own_transistor(name); }
+
 static void bjt_line(const Row *r) {
     Deck *d = r->d;
     Card c;
     int at = 4;
     if (r->n > 5 && !find_model(r->e, r->w[4], &c) && !known_part(r->w[4], 'Q') &&
-        (find_model(r->e, r->w[5], &c) || known_part(r->w[5], 'Q'))) at = 5;
+        (find_model(r->e, r->w[5], &c) || own_transistor(r->w[5]))) at = 5;
     if (r->n <= at) return;
     const char *col = at_net(r, 1), *b = at_net(r, 2), *e = at_net(r, 3), *under = at == 5 ? at_net(r, 4) : "0";
     if (d->to) {
@@ -2332,10 +2347,22 @@ static void bjt_line(const Row *r) {
         return;
     }
     if (!find_model(r->e, r->w[at], &c)) {
-        if (!known_part(r->w[at], 'Q') && _strnicmp(r->w[at], "EM_", 3) && !same(r->w[at], "Q2N2222") &&
-            !same(r->w[at], "NPN") && !same(r->w[at], "PNP"))
-            leave(d, "model %s, so %s is an ordinary transistor", r->w[at], r->name);
-        deck_put(d, "%s %s %s %s %s\n", r->name, col, b, e, r->w[at]);
+        if (!own_transistor(r->w[at])) leave(d, "model %s, so %s is an ordinary transistor", r->w[at], r->name);
+        deck_put(d, "%s %s %s %s %s", r->name, col, b, e, r->w[at]);
+        double v, size = times(r, at + 1);
+        if (size != 1) leave(d, "the size %g of %s", size, r->name);
+        for (int j = at + 1; j < r->n; j++) {
+            if (!strcmp(r->w[j], "=")) continue;
+            int value = j + 1 < r->n && !strcmp(r->w[j + 1], "=") ? j + 2 : j + 1;
+            if (netlist_transistor_takes(r->w[at], r->w[j])) {
+                deck_put(d, " %s %s", r->w[j], num(r, value, &v) ? dig(r, v) : value < r->n ? r->w[value] : "");
+                j = value;
+            } else {
+                if (!num(r, j, &v) && !same(r->w[j], "AREA") && !same(r->w[j], "M")) leave(d, "%s of %s", r->w[j], r->name);
+                if (value > j + 1) j = value;
+            }
+        }
+        deck_put(d, "\n");
         return;
     }
     bool pnp = same(c.m->type, "PNP") || same(c.m->type, "LPNP");
@@ -2786,6 +2813,10 @@ static void mosfet_line(const Row *r) {
 static void jfet_line(const Row *r) {
     Deck *d = r->d;
     Card c;
+    if (!d->to && r->n > 4 && !find_model(r->e, r->w[4], &c) && (same(r->w[4], "NJF") || same(r->w[4], "PJF"))) {
+        own_words(r, 3);
+        return;
+    }
     if (r->n < 5 || !find_model(r->e, r->w[4], &c) || (!same(c.m->type, "NJF") && !same(c.m->type, "PJF"))) {
         refuse(r, "a JFET with no model");
         return;
@@ -2823,6 +2854,12 @@ static void jfet_line(const Row *r) {
 
 static void line_line(const Row *r) {
     double z0 = 0, td = 0, f = 0, nl = .25;
+    /* T1 near far 50 5n, and an IC after that: this program's own way, whose two ends share a return */
+    if ((r->n == 5 || (r->n > 5 && same(r->w[5], "IC"))) && num(r, 3, &z0) && num(r, 4, &td) && z0 > 0 && td > 0) {
+        if (r->d->to) deck_put(r->d, "=%s %s 0 %s 0\tZ0=%s TD=%s\n", r->name, at_net(r, 1), at_net(r, 2), dig(r, z0), dig(r, td));
+        else own_words(r, 2);
+        return;
+    }
     if (r->n < 6) { refuse(r, "whose ports are not complete"); return; }
     if (!pair(r, 5, "Z0", &z0)) pair(r, 5, "ZO", &z0);
     if (!pair(r, 5, "TD", &td) && pair(r, 5, "F", &f) && f > 0) { pair(r, 5, "NL", &nl); td = nl / f; }
@@ -3055,17 +3092,11 @@ static void block_line(const Row *r) {
             return;
         }
         if (gate_block(r, called, end - 2)) return;
-        deck_put(d, "%s", r->name);
-        int nets = end - 2;
-        for (int k = 2; k < end; k++) if (known_part(r->w[k], 'X') || (k > 2 && num(r, k, &v) && isalpha((unsigned char)r->w[k - 1][0]) &&
-                                          !isalpha((unsigned char)r->w[k][0]))) { nets = k - 1; break; }
-        for (int k = 1; k < r->n; k++) {
-            if (!strcmp(r->w[k], "=")) continue;
-            /* What stands before an = is the name of a parameter of the block, whatever the circuit calls its own. */
-            bool name = k + 1 < r->n && !strcmp(r->w[k + 1], "=");
-            deck_put(d, " %s", k <= nets ? at_net(r, k) : !name && num(r, k, &v) ? dig(r, v) : r->w[k]);
-        }
-        deck_put(d, "\n");
+        /* The name of the part is the last word that is none of the numbers after it. A net can be a number, too. */
+        int at = end - 1;
+        while (!block_called(called) && at > 2 && num(r, at, &v) && !isalpha((unsigned char)r->w[at][0])) at--;
+        for (int k = 2; k < at; k++) if (known_part(r->w[k], 'X')) at = k;
+        own_words(r, at - 1);
         return;
     }
     if (end - 2 < def->needed || end - 2 > def->ports) {
@@ -3644,7 +3675,8 @@ static bool is_part(Deck *d, const Env *e, const char *line) {
     }
     if (strchr("DQMJSW", kind)) {
         Card c;
-        for (int k = 3; k < n; k++) if (find_model(e, w[k], &c) || known_part(w[k], (char)kind)) return true;
+        for (int k = 3; k < n; k++)
+            if (find_model(e, w[k], &c) || (kind == 'Q' ? own_transistor(w[k]) : known_part(w[k], (char)kind))) return true;
         return n > 3 && isdigit((unsigned char)w[0][1]);
     }
     if (kind == 'B') return strchr(line, '=') != NULL;

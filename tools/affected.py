@@ -16,6 +16,8 @@ The checks that read the sources are always run. This finds a mistake early. It 
 import argparse
 import bisect
 import concurrent.futures
+import contextlib
+import io
 import json
 import os
 import re
@@ -81,6 +83,14 @@ def run(name, command, extra=None):
     return name, done.returncode, time.time() - start, done.stdout
 
 
+def tell(name, code, took, text):
+    """One line for a suite, and what it said if it failed: its own words for it, or else its last lines."""
+    print(f"[{'FAIL' if code else ' OK '}] {name:22s} {took:6.1f} s", flush=True)
+    if code:
+        said = [line for line in text.splitlines() if line.strip()]
+        print("\n".join([line for line in said if "FAIL" in line or "rror" in line][:12] + said[-4:]), flush=True)
+
+
 # ---- the map
 
 def sources(root):
@@ -134,11 +144,11 @@ def make_map(jobs):
     with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
         waiting = [pool.submit(run, name, command, {"COVER_RAN": str(ran / re.sub(r"\W+", "_", name))}) for name, command in todo.items()]
         for done in concurrent.futures.as_completed(waiting):
-            name, code, took, _ = done.result()
+            name, code, took, text = done.result()
             seconds[name] = took
             if code:
                 bad.append(name)
-            print(f"[{'FAIL' if code else ' OK '}] {name:22s} {took:6.1f} s", flush=True)
+            tell(name, code, took, text)
     places = {}         # {program: {place: the suites that ran it}}
     for name, command in todo.items():
         files = list(ran.glob(re.sub(r"\W+", "_", name) + ".*"))
@@ -335,10 +345,9 @@ def choose(args):
         with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
             for done in concurrent.futures.as_completed([pool.submit(run, s, todo[s]) for s in some]):
                 name, code, took, text = done.result()
-                print(f"[{'FAIL' if code else ' OK '}] {name:22s} {took:6.1f} s", flush=True)
+                tell(name, code, took, text)
                 if code:
                     failed.append(name)
-                    print("\n".join([line for line in text.splitlines() if "FAIL" in line or "rror" in line][:12]), flush=True)
         if failed:
             break           # the next group is slower and further away
     print(f"\naffected: {len(failed)} failed" + (": " + " ".join(failed) if failed else ""))
@@ -401,11 +410,25 @@ int second(int a,
         good = not group and unrun == ["src/x.c:13 first()"]
         wrong += not good
         print(f"[{' OK ' if good else 'FAIL'}] a function that no suite runs is named")
+    # A suite that ran out of time says so in neither of the words that `tell` looks for.
+    told = io.StringIO()
+    with contextlib.redirect_stdout(told):
+        tell("late", 1, 30, "a line\n\nsubprocess.TimeoutExpired: Command 'x' timed out after 30 seconds\n")
+        tell("good", 0, 1, "nothing to see")
+    good = "timed out after 30 seconds" in told.getvalue() and "nothing to see" not in told.getvalue()
+    wrong += not good
+    print(f"[{' OK ' if good else 'FAIL'}] a suite that ran out of time is told with the reason")
+    # A time limit is there for a program that hangs. One near the time a run takes fails on a busy computer.
+    short = [f"{path.name}:{k}" for path in sorted((ROOT / "tools").glob("*.py")) if path != Path(__file__).resolve()
+             for k, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+             for limit in re.findall(r"\btimeout\s*=\s*(\d+)", line) if int(limit) < 60]
+    wrong += bool(short)
+    print(f"[{'FAIL' if short else ' OK '}] every check gives a program a minute or more" + (": not " + " ".join(short) if short else ""))
     names = units("build")
     good = {"demo-test.3", "--osc-test", "--value-sweep", "bounce-test.0", "py:edge-gui.3", "py:cli-smoke"} <= set(names)
     wrong += not good
     print(f"[{' OK ' if good else 'FAIL'}] {len(names)} units read from tools/run_audits.sh")
-    print(f"affected: {len(cases) + 2} checks, {wrong} failed")
+    print(f"affected: {len(cases) + 4} checks, {wrong} failed")
     return 1 if wrong else 0
 
 

@@ -8015,6 +8015,8 @@ static long tank_run(const char *option, int periods, double *worst, double *tol
     return steps;
 }
 
+#include "netlist_parts_test.h"
+
 static int netlist_test(void) {
     int fails = 0, total = 0;
     printf("netlist-test: circuits written as text, placed, solved and checked\n\n");
@@ -8333,6 +8335,8 @@ static int netlist_test(void) {
                ok ? "" : "[did not solve]");
         printf("        %s\n", cases[i].why);
     }
+
+    fails += netlist_parts_test(&total);
 
     total += 2;
     fails += bjt_early_jacobian_test();

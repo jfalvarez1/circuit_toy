@@ -956,7 +956,8 @@ static const ComponentTypeInfo component_info[COMP_TYPE_COUNT] = {
         { .bjt = {
             .bf = 90e3, .is = 2.2e-14, .vaf = 60, .ikf = 0.9, .br = 5, .xtb = 1.28,
             .nf = 1, .nr = 1, .var = 100, .temp = 300, .tnom = 298.15, .eg = 1.2, .xti = 3,
-            .tf = 0.45e-9, .cje = 24e-12, .vje = 0.75, .cjc = 7.7e-12, .vjc = 0.75, .mjc = 0.353
+            .tf = 0.45e-9, .cje = 24e-12, .vje = 0.75, .cjc = 7.7e-12, .vjc = 0.75, .mjc = 0.353,
+            .power_rating = 0.625       // a TO-92
         }}
     },
 
@@ -968,7 +969,8 @@ static const ComponentTypeInfo component_info[COMP_TYPE_COUNT] = {
         { .bjt = {
             .bf = 52e3, .is = 1.2e-14, .vaf = 25, .ikf = 0.4, .br = 5, .xtb = 2.2, .ise = 6e-14, .ne = 1.5,
             .nf = 1, .nr = 1, .var = 100, .temp = 300, .tnom = 298.15, .eg = 1.2, .xti = 3,
-            .tf = 0.4e-9, .cje = 75e-12, .vje = 0.75, .cjc = 7.7e-12, .vjc = 0.75, .mjc = 0.353
+            .tf = 0.4e-9, .cje = 75e-12, .vje = 0.75, .cjc = 7.7e-12, .vjc = 0.75, .mjc = 0.353,
+            .power_rating = 0.225       // a SOT-23 on an FR-5 board
         }}
     },
 
@@ -1068,6 +1070,7 @@ static const ComponentTypeInfo component_info[COMP_TYPE_COUNT] = {
             .r_out = 75.0,
             .i_bias = 100e-9,           // 100nA bias current
             .cmrr = 80.0,
+            .trapezoidal = true,
             .rail_to_rail = false,
             .ideal = false
         }}
@@ -3009,15 +3012,15 @@ int component_aux_count(const Component *comp) {
 
 #define SETTING(of) offsetof(ComponentProps, of)
 static const PartSetting SETTINGS[] = {
-    {COMP_UJT, "Ratio:",      "",    SETTING(ujt.eta),    0.05,  0.95},
-    {COMP_UJT, "R bases:",    "Ohm", SETTING(ujt.rbb),    10,    1e7},
-    {COMP_OTA, "V+:",         "V",   SETTING(opamp.vmax), -1000, 1000},
-    {COMP_OTA, "V-:",         "V",   SETTING(opamp.vmin), -1000, 1000},
-    {COMP_PLL, "F at 0 V:",   "Hz",  SETTING(pll.fmin),   0,     1e9},
-    {COMP_PLL, "F at VDD:",   "Hz",  SETTING(pll.fmax),   1e-3,  1e9},
-    {COMP_PLL, "VDD:",        "V",   SETTING(pll.vdd),    0.1,   100},
-    {COMP_PLL, "Loop F:",     "Hz",  SETTING(pll.fn),     1e-6,  1e9},
-    {COMP_PLL, "Damping:",    "",    SETTING(pll.zeta),   0,     100},
+    {COMP_UJT, "Ratio:",      "",    "ETA",  SETTING(ujt.eta),    0.05,  0.95},
+    {COMP_UJT, "R bases:",    "Ohm", "RBB",  SETTING(ujt.rbb),    10,    1e7},
+    {COMP_OTA, "V+:",         "V",   "VCC",  SETTING(opamp.vmax), -1000, 1000},
+    {COMP_OTA, "V-:",         "V",   "VEE",  SETTING(opamp.vmin), -1000, 1000},
+    {COMP_PLL, "F at 0 V:",   "Hz",  "FMIN", SETTING(pll.fmin),   0,     1e9},
+    {COMP_PLL, "F at VDD:",   "Hz",  "FMAX", SETTING(pll.fmax),   1e-3,  1e9},
+    {COMP_PLL, "VDD:",        "V",   "VDD",  SETTING(pll.vdd),    0.1,   100},
+    {COMP_PLL, "Loop F:",     "Hz",  "FN",   SETTING(pll.fn),     1e-6,  1e9},
+    {COMP_PLL, "Damping:",    "",    "ZETA", SETTING(pll.zeta),   0,     100},
 };
 #undef SETTING
 
@@ -3527,6 +3530,8 @@ void component_adopt_props(Component *comp, const ComponentProps *p) {
         (comp->type == COMP_OTA && !(comp->props.opamp.vmin < comp->props.opamp.vmax)) ||
         (comp->type == COMP_PLL && !(comp->props.pll.fmin < comp->props.pll.fmax && comp->props.pll.vdd > 0 && comp->props.pll.fn > 0)))
         comp->props = component_get_info(comp->type)->default_props;
+    /* Older real op-amps settled at a rate that hung on the step. */
+    if (comp->type == COMP_OPAMP_REAL) comp->props.opamp.trapezoidal = true;
     /* Older Darlingtons were one transistor, and had no row in Properties. */
     if (component_is_darlington(comp->type) && !(comp->props.bjt.tnom > 0))
         comp->props = component_get_info(comp->type)->default_props;

@@ -1319,6 +1319,7 @@ double component_darlington_gain(const Component *comp);
 typedef struct {
     ComponentType type;
     const char *name, *unit;
+    const char *word;           // what a netlist calls it
     size_t at;                  // where it is in ComponentProps
     double low, high;
 } PartSetting;

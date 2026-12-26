@@ -559,8 +559,8 @@ fallthrough groups.
 enough to verify. `--prop-test` guards each batch - it checks that every row offered can be
 applied - and `--prop-gap` reports the remaining count. Next in line by that measure: the DC motor
 and the relay (both had their physics fixed today and neither can be configured), the four
-controlled sources (VCVS/VCCS/CCVS/CCCS, whose gain is the entire point of the part), the JFETs,
-the Darlingtons and the thyristors.*
+controlled sources (VCVS/VCCS/CCVS/CCCS, whose gain is the entire point of the part), the JFETs
+and the thyristors.*
 
 **2. The high-power load's power label is instantaneous.** It is v^2/R at the drawn frame, so two
 identical AC loads can read 909 kW and 2.86 MW depending where the frame lands. *Plan: leave

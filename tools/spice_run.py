@@ -108,6 +108,11 @@ def self_test():
     return failures
 
 
+# A run in the checks below that takes this long (s) hangs. The slowest one needs 12 s on an idle computer, 18 s in
+# the build that tools/affected.py records with, and several times that beside ten others: it is not there to be quick.
+HANGS = 300
+
+
 def analysis_tests(exe, path):
     """Self-contained numerical checks using the Circuit Toy CLI."""
     failures, checks = 0, 0
@@ -115,7 +120,7 @@ def analysis_tests(exe, path):
     def run(source, analysis, *args):
         path.write_text(source, encoding="utf8")
         p = subprocess.run([str(Path(exe).resolve()), "--netlist-" + analysis, str(path), *args],
-                           cwd=path.parent, capture_output=True, text=True, timeout=30)
+                           cwd=path.parent, capture_output=True, text=True, timeout=HANGS)
         if p.returncode:
             print(p.stdout[-250:], p.stderr[-250:])
             return ""
@@ -1234,6 +1239,109 @@ def analysis_tests(exe, path):
     def between(table, name, start, stop):
         return [v for t, v in zip(table["time"], table[name]) if start < t <= stop]
 
+    # The Darlingtons at 10 mA and 5 V, as the curves of the MPSA14 and the MMBTA64 have them at 25 C, and the
+    # rating of each package.
+    for part, sign, gain, vbe, watts in (("NPN_DARLINGTON", 1, 101e3, 1.23, None), ("MPSA14", 1, 101e3, 1.23, .625),
+                                         ("PNP_DARLINGTON", -1, 34e3, 1.26, None), ("MMBTA64", -1, 34e3, 1.26, .225)):
+        pair = f"V1 c 0 DC {5*sign}\nI1 0 b DC {{amps}}\nQ1 c b 0 {part}{{more}}\n"
+        text = run(pair.format(amps=sign*10e-3/gain, more=""), "temp", "25")
+        amps = re.search(r"^\s+V1\s+(\S+) A through it", text, re.M)
+        check(f"{part} at 10 mA", amps is not None and abs(abs(float(amps[1]))/10e-3 - 1) < .05 and
+              abs(sign*volts(text, "b") - vbe) < .02)
+        hot = run(pair.format(amps=sign*200e-3/gain, more=""), "temp", "25")
+        check(f"{part} power rating", (f"> {watts} W" in hot) if watts else "rating unknown" in hot and "OVERLOAD" not in hot)
+        check(f"{part} with a heatsink", "OVERLOAD" not in run(pair.format(amps=sign*200e-3/gain, more=" PMAX=5"), "temp", "25"))
+    # The gain of the pair is BF as long as nothing else takes from it: no Early effect and far below IKF.
+    text = run("V1 c 0 DC 5\nI1 0 b DC 10n\nQ1 c b 0 NPN_DARLINGTON BF=5k VAF=1MEG\n", "solve")
+    amps = re.search(r"^\s+V1\s+(\S+) A through it", text, re.M)
+    check("Darlington BF is the gain of the pair", amps is not None and abs(abs(float(amps[1]))/50e-6 - 1) < .01)
+    # Each value that such a line takes moves a voltage while the pair switches, saturates and is run backwards. Some
+    # only do beside another, and three only away from the temperature the values are for.
+    beside = {"XTF": "ITF=.05", "VTF": "XTF=5 ITF=.05", "ITF": "XTF=5", "NE": "ISE=1e-12", "NC": "ISC=1e-10",
+              "NK": "IKF=.05 IKR=1m", "EG": "TNOM=60", "XTI": "TNOM=60", "XTB": "TNOM=60"}
+    values = ("IS=5e-14 BF=30k NF=1.1 BR=9 NR=1.1 VAF=20 VAR=5 IKF=.05 IKR=1m ISE=1e-12 NE=1.8 ISC=1e-10 NC=1.7 CJE=90p "
+              "VJE=.6 MJE=.45 CJC=30p VJC=.6 MJC=.45 TF=3n XTF=5 VTF=3 ITF=.05 TR=100n EG=1.15 XTI=4 XTB=.5 TNOM=60 NK=.8")
+    for part, on, off in (("NPN_DARLINGTON", "", "-"), ("PNP_DARLINGTON", "-", "")):
+        circuit = (f"V1 s 0 PULSE({on}10 {off}4 20u 1u 1u 15u 100u)\nR1 s c 100\nV2 g 0 PULSE(0 {on}4 2u 20n 20n 6u 12u)\n"
+                   f"R2 g b 10k\nQ1 c b 0 {part} {{}}\n")
+        base, dead = {}, []
+        for one in values.split():
+            near = beside.get(one.split("=")[0], "")
+            if near not in base:
+                base[near] = sweep(circuit.format(near), 4e-5, 20)
+            y, was = sweep(circuit.format(f"{near} {one}"), 4e-5, 20), base[near]
+            if not y or not was or max(abs(p - q) for net in "cb" for p, q in zip(y[net], was[net])) < 1e-3:
+                dead.append(one)
+        check(f"{part} settings that do nothing: {' '.join(dead) or 'none'}", not dead)
+    # What follows the name of a transistor counts in a file with a .param, too, and what does not is said.
+    for option, low, high in ((" IKF=5m", .01, .03), (" IKF={roll}", .01, .03), ("", .09, .11)):
+        text = run(f".param roll=5m\nV1 c 0 DC 5\nI1 0 b DC 1m\nQ1 c b 0 EM_NPN{option}\n", "solve")
+        amps = re.search(r"^\s+V1\s+(\S+) A through it", text, re.M)
+        check(f"transistor setting in a SPICE file:{option}", amps is not None and low < abs(float(amps[1])) < high)
+    check("transistor size is not left out in silence", "the size 2 of Q1" in
+          run(".param x=1\nV1 c 0 DC 5\nI1 0 b DC 1m\nQ1 c b 0 EM_NPN 2\n", "solve"))
+
+    # A unijunction transistor lets a capacitor charge to ETA of its supply and a diode drop, and empties it. From
+    # 0.6 V of a valley that is RC ln(1/(1 - ETA)) to a few percent, whatever the step.
+    def falls(table, name, level):
+        t, v = table["time"], table[name]
+        return [t[k-1] + (t[k] - t[k-1])*(v[k-1] - level)/(v[k-1] - v[k]) for k in range(1, len(v)) if v[k-1] >= level > v[k]]
+    for more, eta in (("", .655), (" ETA=.5", .5), (" ETA=.75 RBB=5k", .75)):
+        periods = []
+        for count in (50, 100, 250):
+            y = sweep(f"V1 b2 0 DC 10\nR1 b2 e 100k\nC1 e 0 10n IC=0\nX1 b2 e 0 UJT{more}\n", 6e-3, count)
+            at = falls(y, "e", 3.5) if y else []
+            periods.append((at[-1] - at[1])/(len(at) - 2) if len(at) > 2 else math.nan)
+        check(f"UJT oscillator{more}", all(abs(p/(1e-3*math.log(1/(1 - eta))) - 1) < .04 for p in periods) and
+              max(periods)/min(periods) - 1 < .003)
+    for rbb in (7e3, 5e3, 12e3):
+        text = run(f"V1 b2 0 DC 10\nX1 b2 0 0 UJT{'' if rbb == 7e3 else f' RBB={rbb}'}\n", "temp", "25")
+        amps = re.search(r"^\s+V1\s+(\S+) A through it", text, re.M)
+        check(f"UJT with {rbb/1e3:g}k between its bases", amps is not None and abs(abs(float(amps[1]))*rbb/10 - 1) < .01)
+
+    # An OTA puts out its bias current times tanh(V/2VT), up to 0.8 V below VCC and 0.6 V above VEE.
+    thermal = 8.617333e-5*298.15
+    for bias in (100e-6, 500e-6, 1e-3):
+        text = run(f"V1 p 0 DC 10m\nI1 0 bias DC {bias}\nX1 p 0 out bias OTA\nR1 out 0 100\n", "temp", "25")
+        check(f"OTA at {bias*1e6:g} uA", abs(volts(text, "out")/(100*bias*math.tanh(.01/2/thermal)) - 1) < .01)
+    for more, high, low in (("", 14.2, -14.4), (" VCC=5 VEE=-3", 4.2, -2.4), (" VCC=40 VEE=20", 39.2, 20.6)):
+        for drive, edge in ((.5, high), (-.5, low)):
+            rest = 30 if low > 0 else 0
+            text = run(f"V1 p m DC {drive}\nV2 m 0 DC {rest}\nI1 0 bias DC 500u\nX1 p m out bias OTA{more}\nR1 out m 1MEG\n", "temp", "25")
+            check(f"OTA swing{more} at {drive} V", abs(volts(text, "out") - edge) < .1)
+
+    # A PLL follows its input within its range, and stays at the end of the range for one outside. Whatever the step.
+    # Its filter gets there with a time constant of (FMAX - FMIN)/(2 (2 pi FN)^2).
+    def rate(more, hz, count, span=.12):
+        y = sweep(f"V1 in 0 PULSE(0 5 0 1u 1u {.5/hz} {1/hz})\nX1 in out out lock PLL{more}\n", span, count)
+        at = [t for t in falls(y, "out", 1.6) if t > span/2] if y else []
+        return ((len(at) - 1)/(at[-1] - at[0]) if len(at) > 2 else math.nan), max(y["out"]) if y else math.nan
+    for more, hz, follows, high in (("", 1e3, 1e3, 5), ("", 4e3, 4e3, 5), (" FMIN=2k FMAX=40k VDD=3.3 FN=500", 1e3, 2e3, 3.3),
+                                    (" FMAX=2k", 4e3, 2e3, 5), (" FMIN=20k FMAX=40k FN=500 ZETA=1", 25e3, 25e3, 5)):
+        for count in (100, 200, 400) if hz == 1e3 else (250,):
+            got, top = rate(more, hz, count)
+            check(f"PLL{more} at {hz:g} Hz, {count}", abs(got/follows - 1) < .005 and abs(top - high) < .01)
+
+    # A real op-amp's settings, each where it is the only thing that matters
+    def follower(more, source="V1 p 0 DC 0", rest=""):
+        return volts(run(f"{source}\nX1 p out out REAL_OPAMP{more}\n{rest}R9 out 0 1MEG\n", "solve"), "out")
+    for sign in (1, -1):
+        check(f"REAL_OPAMP VOS={5*sign}m", abs(follower(f" VOS={5*sign}m") - 5e-3*sign) < 1e-6)
+    check("REAL_OPAMP IBIAS", abs(abs(follower(" IBIAS=100n", "R1 p 0 1MEG")) - .1) < 1e-3)
+    check("REAL_OPAMP GAIN", abs(follower(" GAIN=1k CMRR=300", "V1 p 0 DC 1") - 1000/1001) < 1e-5)
+    check("REAL_OPAMP CMRR", abs(abs(follower(" CMRR=60 GAIN=1G", "V1 p 0 DC 5") - 5) - 5e-3) < 1e-4)
+    check("REAL_OPAMP ROUT", abs(follower(" ROUT=1k GAIN=1", "V1 p 0 DC 4", "R2 out 0 1k\n") - 4/3) < 1e-2)
+    for drive, edge in ((1, 10.5), (-1, -3.5)):       # 1.5 V inside each supply
+        text = run(f"V1 p 0 DC {drive}\nX1 p 0 out REAL_OPAMP VCC=12 VEE=-5\nR1 out 0 1MEG\n", "solve")
+        check(f"REAL_OPAMP swing to {edge} V", abs(volts(text, "out") - edge) < .01)
+    text = run("V1 s 0 DC 1\nR1 s p 1MEG\nX1 p 0 out REAL_OPAMP RIN=1MEG IBIAS=0\nR2 out 0 1MEG\n", "solve")
+    check("REAL_OPAMP RIN", abs(volts(text, "p") - .5) < 1e-3)
+    unity = ("V1 in 0 AC 1\nX1 in out out REAL_OPAMP GBW=2MEG\n")
+    check("REAL_OPAMP GBW", abs(abs(ac(run(unity, "ac", "2e6"))) - 1/math.sqrt(2)) < .01)
+    y = sweep("V1 in 0 PULSE(-5 5 1u 1n 1n 50u 100u)\nX1 in out out REAL_OPAMP GBW=100MEG SR=3\nR1 out 0 10k\n", 6e-6, 100)
+    slope = between(y, "out", 2e-6, 4e-6) if y else [0, 0]
+    check("REAL_OPAMP SR", abs((slope[-1] - slope[0])/2/3 - 1) < .02)
+
     # A gate pulse from 100 us to 200 us through R2. The gate drops VGT at
     # IGT, so 200 ohms gives about 21 mA and 600 ohms about 7 mA.
     def latch(load, gate, model="SCR", rail=10):
@@ -1693,14 +1801,14 @@ def analysis_tests(exe, path):
     check("a BSIM4 card", all(1e-4 < abs(i) < .1 and abs(i/four[0] - 1) < 1e-9 for i in four))
     path.write_text("* b\n.model MM NMOS(LEVEL=54 TOXE=2n TRNQSMOD=1)\n" + line.format(3, 2, "MM"), encoding="utf8")
     lags = subprocess.run([str(Path(exe).resolve()), "--netlist-solve", str(path)], cwd=path.parent, capture_output=True,
-                          text=True, timeout=30)
+                          text=True, timeout=HANGS)
     check("a BSIM4 card that asks for what is not built is turned down by name",
           lags.returncode != 0 and "TRNQSMOD" in lags.stdout + lags.stderr)
     said = []
     for more in ("", " MOBMOD=9", " DVT1=0"):
         path.write_text(f"* b\n.model MM NMOS(LEVEL=54 TOXE=2n{more})\n" + line.format(3, 2, "MM"), encoding="utf8")
         said.append(subprocess.run([str(Path(exe).resolve()), "--netlist-solve", str(path)], cwd=path.parent, capture_output=True,
-                                   text=True, timeout=30).stdout)
+                                   text=True, timeout=HANGS).stdout)
     check("a BSIM4 card with something to know about it says so",
           "NOTE" not in said[0] and "M1: MOBMOD=9 is not built here" in said[1] and "M1: DVT1=0 gives" in said[2])
     npn = run("* q\n.model QM NPN(IS=1e-15 BF=100 VAF=50)\nI1 0 b 10u\nVC c 0 5\nQ1 c b 0 QM\n.end\n", "solve")
@@ -1947,7 +2055,7 @@ def analysis_tests(exe, path):
     # When the first attempt at an operating point runs to its limit of 150 or more, the slower ways have to find it.
     def attempt(source):
         path.write_text(source, encoding="utf8")
-        p = subprocess.run([str(Path(exe).resolve()), "--netlist-solve", str(path)], cwd=path.parent, timeout=30,
+        p = subprocess.run([str(Path(exe).resolve()), "--netlist-solve", str(path)], cwd=path.parent, timeout=HANGS,
                            capture_output=True, text=True, env={**os.environ, "NEWTON_TRACE": "1"})
         return p.stdout, len(re.findall(r"^  newton", p.stderr, re.M))
 
@@ -2111,7 +2219,7 @@ module sum(a, b); inout a, b; electrical a, b; analog I(a, b) <+ 1m*idt(V(a, b),
               str(1/(2*math.pi*1e-8)))
     check("a Verilog-A transistor in AC", abs(ac(out) + 2*(.5 - .5j)) < 1e-4)
     out = subprocess.run([str(Path(exe).resolve()), "--netlist-ac", str(path), corner], cwd=path.parent, capture_output=True,
-                         text=True, timeout=30) if path.write_text(top + "V1 in 0 AC 1\nR1 in out 1k\nN1 out 0 sum\n.end\n",
+                         text=True, timeout=HANGS) if path.write_text(top + "V1 in 0 AC 1\nR1 in out 1k\nN1 out 0 sum\n.end\n",
                                                                    encoding="utf8") else None
     check("an integral in AC is refused", out is not None and "Unsupported AC model" in out.stdout + out.stderr)
     # A node that only the model sees sets the step, too: 1 kohm and 1 nF inside, driven by a step of 1 V in 1 ns.
@@ -2246,7 +2354,7 @@ module sum(a, b); inout a, b; electrical a, b; analog I(a, b) <+ 1m*idt(V(a, b),
         path.write_text(f"* m\n.model q {kind}(IS=1e-15 BF=200 VAF=80 RB=50 RC=2 IKF=.1)\nVp p 0 {5*way}\nVi i 0 {.3*way}\nR1 p a 10k\n"
                         f"R2 p b 10k\nR3 p e 4.7k\nQ1 a i t q\nQ2 b o t q\nQ3 t e 0 q\nQ4 e e 0 q\nQ5 p b o q\nR4 o 0 2k\n.end\n")
         p = subprocess.run([str(Path(exe).resolve()), "--netlist-solve", str(path)], cwd=path.parent, capture_output=True, text=True,
-                           timeout=30, env=dict(os.environ, NEWTON_TRACE="1"))
+                           timeout=HANGS, env=dict(os.environ, NEWTON_TRACE="1"))
         return [abs(float(x)) for x in re.findall(r"max step\s+(\S+)", p.stderr)], volts(p.stdout, "o")
     (one, up), (two, down) = steps("NPN", 1), steps("PNP", -1)
     check(f"PNP and NPN take the same way to the operating point, {len(one)} and {len(two)} steps", abs(up + down) < 1e-9 and
@@ -2274,7 +2382,7 @@ module sum(a, b); inout a, b; electrical a, b; analog I(a, b) <+ 1m*idt(V(a, b),
         old.write_text(source, encoding="utf8")
         new.unlink(missing_ok=True)
         p = subprocess.run([str(Path(exe).resolve()), "--convert", str(old), "-o", str(new), *options], cwd=path.parent,
-                           capture_output=True, text=True, timeout=30)
+                           capture_output=True, text=True, timeout=HANGS)
         return p.returncode, new.read_text(encoding="utf8") if new.exists() else "", p.stderr
 
     def alike(one, two, names):
@@ -2332,7 +2440,7 @@ RL2 l2 0 1k
         old = Path(folder) / "old.cir"
         old.write_text("* s\nR1 a 0 1k\nV1 a 0 1\n.end\n")
         spelled = f"{folder}/./old.cir"
-        ran = subprocess.run([str(Path(exe).resolve()), "--convert", str(old), "-o", spelled], capture_output=True, text=True, timeout=30)
+        ran = subprocess.run([str(Path(exe).resolve()), "--convert", str(old), "-o", spelled], capture_output=True, text=True, timeout=HANGS)
         check("the new file does not replace the old one", ran.returncode == 1 and "would replace" in ran.stderr and
               old.read_text() == "* s\nR1 a 0 1k\nV1 a 0 1\n.end\n")
     code, new, said = convert("* n\nR1 a 0 1k\n(\nV1 a 0 1\n.end\n")
@@ -2391,7 +2499,7 @@ R3 b 0 2k
         file.write_text(source, encoding="utf8")
         path.write_text("V1 a 0 1\nR1 a 0 1k\n", encoding="utf8")
         p = subprocess.run([str(Path(exe).resolve()), "--import-spice", str(file), "--netlist-solve", str(path)], cwd=path.parent,
-                           capture_output=True, text=True, timeout=60)
+                           capture_output=True, text=True, timeout=HANGS)
         file.unlink()
         return p.stdout + p.stderr
     one, two = imported(parts + "$\n---\n"), imported(parts + "A1 in out weird\nV1 in 0 1\n")
@@ -2474,6 +2582,11 @@ def cli_test(exe):
         ("zero gate current", "X1 a g 0 SCR IGT=0\n", False),
         ("duplicate gate voltage", "X1 a g 0 TRIAC VGT=1 VGT=2\n", False),
         ("unknown thyristor option", "X1 a g 0 TRIAC VDRM=400\n", False),
+        ("UJT without a base", "X1 e 0 UJT\n", False),
+        ("UJT ratio above one", "X1 e 0 0 UJT ETA=1.2\n", False),
+        ("OTA with its supplies crossed", "X1 p 0 0 0 OTA VCC=-20\n", False),
+        ("PLL that runs backwards", "X1 p o o l PLL FMIN=20k\n", False),
+        ("Darlington with a base resistor", "Q1 c 0 0 NPN_DARLINGTON RB=10\n", False),
         ("DIAC with a gate rating", "X1 a 0 DIAC VGT=1\n", False),
         ("invalid crystal capacitance", "X1 in 0 CRYSTAL 40 10m 0 5p\n", False),
         ("incomplete crystal", "X1 in 0 CRYSTAL 40 10m\n", False),
@@ -2528,7 +2641,7 @@ def cli_test(exe):
             path.write_text(netlist, encoding="utf-8")
             result = subprocess.run([str(Path(exe).resolve()), "--netlist-solve", str(path)],
                                     cwd=scratch, capture_output=True, text=True,
-                                    errors="replace", timeout=30)
+                                    errors="replace", timeout=HANGS)
             output = result.stdout + result.stderr
             row = classify(output, result.returncode)
             ok = ((row["status"] == "solution") == accepted and
@@ -2560,7 +2673,7 @@ def cli_test(exe):
                       and out is not None and abs(float(out[1]) + 14.287) < .001)
                 trace = subprocess.run([str(Path(exe).resolve()), "--netlist-trace", str(path),
                                         ".001", "40", "--no-ac-preview"],
-                                       cwd=scratch, capture_output=True, timeout=30)
+                                       cwd=scratch, capture_output=True, timeout=HANGS)
                 mean = next((line for line in trace.stdout.splitlines()
                              if b"BJT OVERLOAD" in line and b"W mean" in line), b"")
                 ok = (ok and trace.returncode == 0 and b"(mean base 685 mA)" in mean

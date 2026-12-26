@@ -70,6 +70,7 @@ Two of these transistors in one part, with the first one's emitter on the second
 
 - At 10 mA the gain is within a quarter of the curves from the coldest one (−40 °C for the NPN, −55 °C for the PNP) to 125 °C. At 1 mA and −55 °C the PNP has 6,200 where its data sheet has 4,000.
 - At 100 mA the PNP saturates at 0.79 V, where its data sheet has 0.92 V.
+- Their power ratings at 25 °C are 625 mW and 225 mW. The second is that of a SOT-23 on an FR-5 board.
 - Turn-off after saturation has not been compared with a data sheet.
 - The resistors some Darlingtons have from base to emitter are not included. Add them outside.
 

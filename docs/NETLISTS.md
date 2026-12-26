@@ -92,6 +92,7 @@ Three things differ from a simulator with an unknown logic state. A flip-flop th
 | `PMAX` | `Q1 c b e NPN PMAX=5` | Power rating at 25 °C in watts, derated linearly to zero at 150 °C |
 
 - `2N3904` and `2N3906` follow the typical data sheet curves. [Device models](DEVICE_MODELS.md#bipolar-transistors) lists their limits.
+- `Q1 c b e NPN_DARLINGTON BF=50k` and `PNP_DARLINGTON` are [Darlington pairs](DEVICE_MODELS.md#darlington-pairs), with an unknown power rating unless you give `PMAX`. `MPSA14` and `MMBTA64` are the same two with the 625 mW and 225 mW of their data sheets. `BF` is the gain of the pair. The other values of a SPICE transistor card, such as `IS`, `VAF`, `IKF`, `TF` and `CJC`, set each of the two transistors, except `RB`, `RBM`, `IRB` and `RC`, which a pair does not have.
 - `EM_NPN`, `EM_PNP`, `EM_2N3904` and `EM_2N3906` are the simplified models from the EE Review course. They use its fixed 25.852 mV thermal voltage, so choose another model for a temperature sweep.
 
 ### MOSFETs
@@ -123,6 +124,15 @@ Give the gate capacitance as a geometry or as lumped values, not both. The body 
 | `XU1 in fb out REAL_OPAMP ISLEW=10u CCOMP=200p` | Slew limit from a charging current and a capacitance, here 0.05 V/µs |
 | `X3 in out out REAL_OPAMP ROUT=75 ISOURCE=10m ISINK=6m` | Output current limits. Into 500 Ω this follower stops at +5 V and −3 V. Use a positive `ROUT` with these |
 
+`REAL_OPAMP` also takes these by name, in any order. With the four values in the first row it is the **Real Op-Amp** of the parts panel.
+
+| Setting | Unit | Without it |
+|---|---|---|
+| `VOS=1m IBIAS=100n CMRR=80 RIN=1MEG` | V, A, dB, Ω | 0 V, 1 pA, 90 dB, 1 TΩ |
+| `GAIN=100k` | V/V at DC | 100,000 |
+| `GBW=1MEG SR=0.5` | Hz, V/µs | 1 MHz, 0.5 V/µs. Instead of the two bare numbers, not with them |
+| `VCC=12 VEE=-5` | V | ±15 V. The output stops 1.5 V inside each supply when they are more than 6 V apart |
+
 Three-pin op-amps have internal supplies, so a supply drawn elsewhere on the sheet cannot measure their power. The generic current limits have no thermal foldback and do not change with supply voltage. [Named op-amps](DEVICE_MODELS.md#named-op-amps) covers the remaining options.
 
 ### Other parts
@@ -130,6 +140,10 @@ Three-pin op-amps have internal supplies, so a supply drawn elsewhere on the she
 - `K1 L1 L2 -0.98` couples two windings with opposite dots. In the flyback lesson, secondary current is strongest while the switch is off, and the 500 µs startup still shows a large switch spike.
 - `X1 in out CRYSTAL 40 12.665147955m 20f 5p` sets the motional resistance, inductance and capacitance, then the holder capacitance.
 - `X1 a g k SCR VGT=0.7 IGT=10m IH=10m VF=1.2` lists the anode, gate and cathode. A TRIAC is `X1 mt2 g mt1 TRIAC` with the same options, and a DIAC is `X1 a b DIAC VBO=30 VF=2`. Every option can be left out. Without `VF` the part is ideal once it conducts. [Thyristors](DEVICE_MODELS.md#thyristors) describes the model.
+- `X1 b2 e b1 UJT ETA=0.655 RBB=7k` is a [unijunction transistor](DEVICE_MODELS.md#unijunction-transistor) with its ratio and the resistance between its bases.
+- `X1 plus minus out bias OTA VCC=15 VEE=-15` is a [transconductance amplifier](DEVICE_MODELS.md#transconductance-amplifier). The current into `bias` sets its gain.
+- `X1 in fb out lock PLL FMIN=100 FMAX=10k VDD=5 FN=50 ZETA=0.7` is a [phase-locked loop](DEVICE_MODELS.md#the-pll): the frequencies at the two ends of its range, its supply, and the natural frequency and damping of its loop.
+- The UJT, OTA and PLL lines above show the values you get without any settings.
 - `X1 a b ctl ANALOG_SWITCH VON=0.6 VOFF=0.4 RON=1 ROFF=1T` closes above 0.6 V on `ctl` and opens below 0.4 V. Every option can be left out. Without `VOFF` it opens at the level it closed at. `ATZERO=1` has it wait for its current to reach zero before it opens, as a breaker does.
 - `X1 in out NOT_GATE TPD=10n` answers 10 ns after its input. Without `TPD` it answers at once. `X1 in out SCHMITT_INVERTER` takes the same option.
 - `U1 vcc gnd a b y NAND TR 27n TF 19n` is a logic cell: one output that follows up to eight inputs after a rise and a fall delay. The supply and ground come first, then the inputs, the output and the kind, which is `BUF`, `INV`, `AND`, `NAND`, `OR`, `NOR`, `XOR` or `XNOR`. `DFF` and `JKFF` take preset, clear, clock and data, `LATCH` and `SR` a gate in place of the clock, and an `N` after any of the four gives the complementary output. Preset and clear act when low, with their own delays `TSR` and `TSF`. A pulse shorter than the delay does not pass. Among cells a net carries 0 V or 1 V. `VIN 3` puts the first two inputs on nets of volts, where they read 0 below `LOW` and 1 above `HIGH` (0.8 V and 2 V), and `VOUT 1` does the same for the output, which is then a resistance to ground and one to the supply for each state: `R0L`, `R0H`, `R1L` and `R1H`.

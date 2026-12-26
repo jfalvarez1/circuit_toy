@@ -7,6 +7,7 @@
  * name pass in circuit_build_node_map - so a table transfers without a wire being drawn.
  */
 
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -352,6 +353,52 @@ static bool nl_fields(char **tok, int nt, int first, NlField *field, int fields)
     return true;
 }
 
+/* The parts whose settings are the rows of component_settings, written with every pin: X1 b2 e b1 UJT,
+   X1 plus minus out bias OTA and X1 in fb out lock PLL. A block of the user's own with the name comes first. */
+static const struct { const char *name; ComponentType type; } NL_SETTINGS[] = {
+    {"UJT", COMP_UJT}, {"OTA", COMP_OTA}, {"PLL", COMP_PLL},
+};
+static ComponentType nl_settings_type(char **tok, int nt) {
+    for (int k = 0; k < (int)(sizeof NL_SETTINGS / sizeof *NL_SETTINGS); k++) {
+        int pins = component_get_info(NL_SETTINGS[k].type)->num_terminals;
+        if (nt < pins + 2 || _stricmp(tok[pins + 1], NL_SETTINGS[k].name)) continue;
+        const SubCircuitDef *own = block_called(tok[pins + 1]);
+        if (!own || own->num_pins != pins) return NL_SETTINGS[k].type;
+    }
+    return COMP_NONE;
+}
+/* False, with the reason in `why`, for a name the part does not have and a value it cannot have */
+static bool nl_settings(Component *p, char **tok, int nt, char *why, size_t size) {
+    const PartSetting *s = NULL;
+    double value[PART_SETTINGS] = {0};
+    bool given[PART_SETTINGS] = {false}, moved = true;
+    int count = component_settings(p->type, &s), left = 0;
+    for (int k = p->num_terminals + 2; k < nt; k += 2) {
+        int j = 0;
+        while (j < count && _stricmp(tok[k], s[j].word)) j++;
+        if (j == count) { snprintf(why, size, "it has no setting %.20s", tok[k]); return false; }
+        if (given[j]) { snprintf(why, size, "%s is there twice", s[j].word); return false; }
+        if (k + 1 >= nt || !nl_value(tok[k + 1], &value[j]) || !isfinite(value[j])) {
+            snprintf(why, size, "%s has no value", s[j].word);
+            return false;
+        }
+        if (!(value[j] >= s[j].low && value[j] <= s[j].high)) {
+            snprintf(why, size, "%s goes from %g to %g", s[j].word, s[j].low, s[j].high);
+            return false;
+        }
+        given[j] = true;
+        left++;
+    }
+    /* One can depend on another, as the two ends of a range do: each goes in as soon as the part can have it. */
+    while (left && moved) {
+        moved = false;
+        for (int j = 0; j < count; j++)
+            if (given[j] && component_set_setting(p, j, value[j])) { given[j] = false; left--; moved = true; }
+    }
+    if (left) snprintf(why, size, p->type == COMP_PLL ? "FMAX has to be above FMIN" : "VCC has to be above VEE");
+    return !left;
+}
+
 /* X1 a b ctl ANALOG_SWITCH, then any of VON, VOFF, RON, ROFF and ATZERO. Without VOFF it opens at the level
    it closed at. ATZERO=1 has it wait for its current to reach zero before it opens. */
 static bool nl_switch(Component *p, char **tok, int nt) {
@@ -564,7 +611,8 @@ static bool nl_free_lc(const Circuit *c, int first) {
             case COMP_INDUCTOR: coil = true; break;
             case COMP_CAPACITOR: cap = true; break;
             case COMP_GROUND: case COMP_RESISTOR: case COMP_DC_VOLTAGE:
-            case COMP_DC_CURRENT: case COMP_NPN_BJT: case COMP_PNP_BJT: break;
+            case COMP_DC_CURRENT: case COMP_NPN_BJT: case COMP_PNP_BJT:
+            case COMP_NPN_DARLINGTON: case COMP_PNP_DARLINGTON: break;
             default: return false;
         }
     }
@@ -588,32 +636,86 @@ static const char *nl_formula(const char *line, char word[3][64], bool *amps) {
     return line + strspn(line, " \t");
 }
 
-/* The settings of a transistor given in full, as X1 in Q1 c b e GP_NPN IS 1f BF 200 ... Zero is allowed. */
-static bool nl_gummel(Component *p, char **tok, int nt) {
-    p->props.bjt.ideal = false;
-    p->props.bjt.vaf = p->props.bjt.ise = p->props.bjt.isc = 0;
-    p->props.bjt.ne = 1.5;
-    double celsius = 27;
-    struct { const char *name; double *value; } field[] = {
-        {"IS", &p->props.bjt.is}, {"BF", &p->props.bjt.bf}, {"NF", &p->props.bjt.nf}, {"BR", &p->props.bjt.br},
-        {"NR", &p->props.bjt.nr}, {"VAF", &p->props.bjt.vaf}, {"VAR", &p->props.bjt.var_rev},
-        {"IKF", &p->props.bjt.ikf}, {"IKR", &p->props.bjt.ikr}, {"ISE", &p->props.bjt.ise}, {"NE", &p->props.bjt.ne},
-        {"ISC", &p->props.bjt.isc}, {"NC", &p->props.bjt.nc}, {"RB", &p->props.bjt.rb}, {"RBM", &p->props.bjt.rbm},
-        {"RC", &p->props.bjt.rc}, {"CJE", &p->props.bjt.cje}, {"VJE", &p->props.bjt.vje}, {"MJE", &p->props.bjt.mje},
-        {"CJC", &p->props.bjt.cjc}, {"VJC", &p->props.bjt.vjc}, {"MJC", &p->props.bjt.mjc}, {"TF", &p->props.bjt.tf},
-        {"XTF", &p->props.bjt.xtf}, {"VTF", &p->props.bjt.vtf}, {"ITF", &p->props.bjt.itf}, {"TR", &p->props.bjt.tr},
-        {"EG", &p->props.bjt.eg}, {"XTI", &p->props.bjt.xti}, {"XTB", &p->props.bjt.xtb}, {"TNOM", &celsius},
-        {"IRB", &p->props.bjt.irb}, {"NK", &p->props.bjt.nk},
-    };
-    for (int k = 5; k < nt; k += 2) {
-        size_t j = 0, fields = sizeof field / sizeof *field;
-        while (j < fields && _stricmp(tok[k], field[j].name)) j++;
-        if (j == fields || k + 1 >= nt || !nl_value(tok[k+1], field[j].value) || !isfinite(*field[j].value)) return false;
-        if (*field[j].value < 0 && _stricmp(tok[k], "XTB") && _stricmp(tok[k], "XTI") && _stricmp(tok[k], "TNOM")) return false;
+/* The Darlington pairs, as placed from the palette. The two that are named for a data sheet have the rating of
+   its package: a TO-92, and a SOT-23 on an FR-5 board. */
+static const struct { const char *name; ComponentType type; double watts; } NL_PAIR[] = {
+    {"NPN_DARLINGTON", COMP_NPN_DARLINGTON, -1}, {"PNP_DARLINGTON", COMP_PNP_DARLINGTON, -1},
+    {"MPSA14", COMP_NPN_DARLINGTON, .625}, {"MMBTA64", COMP_PNP_DARLINGTON, .225},
+};
+static int nl_pair_named(const char *name) {
+    for (int k = 0; name && k < (int)(sizeof NL_PAIR / sizeof *NL_PAIR); k++) if (!_stricmp(name, NL_PAIR[k].name)) return k;
+    return -1;
+}
+
+/* The values of a transistor by the names of a model card, and which kind has them: a pair has no resistances of
+   its own, and a card has no rating. */
+enum { NL_ANY, NL_SINGLE, NL_DOUBLE };
+#define BJT(of) offsetof(ComponentProps, bjt.of)
+static const struct { const char *name; size_t at; int kind; } NL_GUMMEL[] = {
+    {"IS", BJT(is)}, {"BF", BJT(bf)}, {"NF", BJT(nf)}, {"BR", BJT(br)}, {"NR", BJT(nr)}, {"VAF", BJT(vaf)},
+    {"VAR", BJT(var_rev)}, {"IKF", BJT(ikf)}, {"IKR", BJT(ikr)}, {"ISE", BJT(ise)}, {"NE", BJT(ne)},
+    {"ISC", BJT(isc)}, {"NC", BJT(nc)}, {"CJE", BJT(cje)}, {"VJE", BJT(vje)}, {"MJE", BJT(mje)},
+    {"CJC", BJT(cjc)}, {"VJC", BJT(vjc)}, {"MJC", BJT(mjc)}, {"TF", BJT(tf)}, {"XTF", BJT(xtf)},
+    {"VTF", BJT(vtf)}, {"ITF", BJT(itf)}, {"TR", BJT(tr)}, {"EG", BJT(eg)}, {"XTI", BJT(xti)},
+    {"XTB", BJT(xtb)}, {"TNOM", BJT(tnom)}, {"NK", BJT(nk)},
+    {"RB", BJT(rb), NL_SINGLE}, {"RBM", BJT(rbm), NL_SINGLE}, {"IRB", BJT(irb), NL_SINGLE}, {"RC", BJT(rc), NL_SINGLE},
+    {"PMAX", BJT(power_rating), NL_DOUBLE},
+};
+#undef BJT
+enum { NL_GUMMELS = sizeof NL_GUMMEL / sizeof *NL_GUMMEL };
+static int nl_gummel_named(const char *name, bool pair) {
+    int k = 0;
+    while (k < NL_GUMMELS && (_stricmp(name, NL_GUMMEL[k].name) || NL_GUMMEL[k].kind == (pair ? NL_SINGLE : NL_DOUBLE))) k++;
+    return k;
+}
+
+/* A transistor whose settings stand in the line, as X1 in Q1 c b e GP_NPN IS 1f BF 200 ..., or a pair, which keeps
+   those that the line leaves out. Zero is allowed. False, with the reason in `why`, for one that cannot be. */
+static bool nl_gummel(Component *p, char **tok, int nt, char *why, size_t size) {
+    int pair = nl_pair_named(tok[4]);
+    if (pair >= 0) p->props.bjt.power_rating = NL_PAIR[pair].watts;
+    else {
+        p->props.bjt.ideal = false;
+        p->props.bjt.vaf = p->props.bjt.ise = p->props.bjt.isc = 0;
+        p->props.bjt.ne = 1.5;
+        p->props.bjt.tnom = 27 + 273.15;
     }
-    p->props.bjt.tnom = celsius + 273.15;
-    return p->props.bjt.is > 0 && p->props.bjt.bf > 0 && p->props.bjt.nf > 0 && p->props.bjt.br > 0 && p->props.bjt.nr > 0 &&
-           p->props.bjt.mje < 1 && p->props.bjt.mjc < 1 && p->props.bjt.tnom > 0;
+    bool seen[NL_GUMMELS] = {false};
+    for (int k = 5; k < nt; k += 2) {
+        int j = nl_gummel_named(tok[k], pair >= 0);
+        double v;
+        if (j == NL_GUMMELS) { snprintf(why, size, "it has no setting %.20s", tok[k]); return false; }
+        const char *name = NL_GUMMEL[j].name;
+        if (seen[j]) { snprintf(why, size, "%s is there twice", name); return false; }
+        if (k + 1 >= nt || !nl_value(tok[k + 1], &v) || !isfinite(v)) { snprintf(why, size, "%s has no value", name); return false; }
+        bool warmth = !strcmp(name, "TNOM");
+        if (v < 0 && !warmth && strcmp(name, "XTB") && strcmp(name, "XTI")) {
+            snprintf(why, size, "%s cannot be negative", name);
+            return false;
+        }
+        *(double *)((char *)&p->props + NL_GUMMEL[j].at) = warmth ? v + 273.15 : v;
+        seen[j] = true;
+    }
+    if (p->props.bjt.is > 0 && p->props.bjt.bf > 0 && p->props.bjt.nf > 0 && p->props.bjt.br > 0 && p->props.bjt.nr > 0 &&
+        p->props.bjt.mje < 1 && p->props.bjt.mjc < 1 && p->props.bjt.tnom > 0 && (pair < 0 || p->props.bjt.power_rating != 0))
+        return true;
+    snprintf(why, size, "no transistor has such values");
+    return false;
+}
+
+/* The rest of this program's own transistors, and what can follow them */
+static const char *const NL_OWN_BJT[] = {"NPN", "PNP", "EM_NPN", "EM_PNP", "EM_2N3904", "EM_2N3906", "Q2N2222"};
+static const char *const NL_BJT_TAKES[] = {"VAF", "IKF", "IKR", "PMAX"};
+static bool nl_among(const char *word, const char *const *list, size_t count) {
+    for (size_t k = 0; k < count; k++) if (!_stricmp(word, list[k])) return true;
+    return false;
+}
+bool netlist_own_transistor(const char *name) {
+    return nl_pair_named(name) >= 0 || nl_among(name, NL_OWN_BJT, sizeof NL_OWN_BJT / sizeof *NL_OWN_BJT);
+}
+bool netlist_transistor_takes(const char *name, const char *setting) {
+    return nl_pair_named(name) >= 0 ? nl_gummel_named(setting, true) < NL_GUMMELS
+                                    : nl_among(setting, NL_BJT_TAKES, sizeof NL_BJT_TAKES / sizeof *NL_BJT_TAKES);
 }
 
 /* J1 d g s NJF, or PJF, then IDSS, VP and LAMBDA. */
@@ -849,7 +951,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         ComponentType ty = COMP_NONE;
         int nnodes = 0;
         bool open_drain = false, power_switch = false;
-        ComponentType logic = COMP_NONE;
+        ComponentType logic = COMP_NONE, settings = COMP_NONE;
         const SubCircuitDef *block = NULL;
         const VaModule *module = NULL;
         VaId module_in = 0;
@@ -859,6 +961,8 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         double rout = -1, isource = -1, isink = -1, recovery = -1;
         double trec_hi = -1, trec_lo = -1, supply = -1;
         double tnom = -1, slew = -1;
+        double open_loop = NAN, gbw = NAN, rate = NAN, cmrr = NAN, rin = NAN, vcc = NAN, vee = NAN;
+        char why[96] = "";                 /* what is wrong with the line, where that is known */
         double vos = NAN, tcvos = NAN, ibias = NAN, iq = NAN, tcisc = NAN;
         double rth = NAN, cth = NAN;
         switch (kind) {
@@ -920,6 +1024,8 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                 if (nt >= 5 && !_stricmp(tok[4], "SCR")) { ty = COMP_SCR; nnodes = 3; break; }
                 if (nt >= 5 && !_stricmp(tok[4], "TRIAC")) { ty = COMP_TRIAC; nnodes = 3; break; }
                 if (nt >= 4 && !_stricmp(tok[3], "DIAC")) { ty = COMP_DIAC; nnodes = 2; break; }
+                settings = nl_settings_type(tok, nt);
+                if (settings) { ty = settings; nnodes = component_get_info(ty)->num_terminals; break; }
                 if (nt == 8 && !_stricmp(tok[7], "SHIFT_REGISTER")) {
                     ty = COMP_SHIFT8; nnodes = 6; break;
                 }
@@ -961,20 +1067,28 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                         else if (amp_part < 0 && !_stricmp(key, "ROUT")) field = &rout;
                         else if ((amp_part < 0 || lm741) && !_stricmp(key, "ISOURCE")) field = &isource;
                         else if ((amp_part < 0 || lm741) && !_stricmp(key, "ISINK")) field = &isink;
-                        else if (lm741) {
+                        else if (lm741 || amp_part < 0) {
                             /* Signed trims require a distinct unset value. These
-                               are model bounds, not production tolerances. */
-                            struct { const char *name; double *value, low, high; } trims[] = {
-                                {"VOS", &vos, -.02, .02}, {"TCVOS", &tcvos, -200e-6, 200e-6},
-                                {"IBIAS", &ibias, 0, 5e-6}, {"IQ", &iq, 1e-6, .02},
-                                {"TCISC", &tcisc, -.01, .01}, {"RTH", &rth, .01, 1e4},
-                                {"CTH", &cth, 1e-9, 1e3}
+                               are model bounds, not production tolerances. The second
+                               half is what a REAL_OPAMP takes, the first the LM741. */
+                            struct { const char *name; double *value, low, high; bool lm741; } trims[] = {
+                                {"VOS", &vos, -.02, .02, true}, {"TCVOS", &tcvos, -200e-6, 200e-6, true},
+                                {"IBIAS", &ibias, 0, 5e-6, true}, {"IQ", &iq, 1e-6, .02, true},
+                                {"TCISC", &tcisc, -.01, .01, true}, {"RTH", &rth, .01, 1e4, true},
+                                {"CTH", &cth, 1e-9, 1e3, true},
+                                {"GAIN", &open_loop, 1, 1e12}, {"GBW", &gbw, 1e-3, 1e12}, {"SR", &rate, 1e-9, 1e6},
+                                {"VOS", &vos, -1, 1}, {"IBIAS", &ibias, -1e-3, 1e-3}, {"CMRR", &cmrr, 1, 300},
+                                {"RIN", &rin, 1, 1e15}, {"VCC", &vcc, -1000, 1000}, {"VEE", &vee, -1000, 1000}
                             };
                             for (size_t j = 0; j < sizeof trims / sizeof *trims; ++j) {
-                                if (_stricmp(key, trims[j].name)) continue;
+                                if (trims[j].lm741 != lm741 || _stricmp(key, trims[j].name)) continue;
                                 field = trims[j].value;
-                                valid = isnan(*field) && nl_value(tok[nt-1], field) &&
-                                        *field >= trims[j].low && *field <= trims[j].high;
+                                bool twice = !isnan(*field), read = nl_value(tok[nt-1], field);
+                                valid = !twice && read && *field >= trims[j].low && *field <= trims[j].high;
+                                if (twice) snprintf(why, sizeof why, "%s is there twice", trims[j].name);
+                                else if (!read) snprintf(why, sizeof why, "%s has no value", trims[j].name);
+                                else if (!valid)
+                                    snprintf(why, sizeof why, "%s goes from %g to %g", trims[j].name, trims[j].low, trims[j].high);
                                 break;
                             }
                             if (!field) break;
@@ -994,11 +1108,23 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                         valid = valid && ((!_stricmp(tok[4], "MCP6001") && supply >= 1.8 && supply <= 5.5) ||
                                           (!_stricmp(tok[4], "LM358") && supply >= 3 && supply <= 30) ||
                                           (!_stricmp(tok[4], "LM741") && supply >= 10 && supply <= 22));
+                    if (amp_part < 0 && valid) {
+                        /* Bandwidth and slew rate can stand as bare numbers too, but not both ways. */
+                        if ((nt > 5 && !isnan(rate)) || (nt == 7 && !isnan(gbw))) {
+                            valid = false;
+                            snprintf(why, sizeof why, "its %s is there twice", isnan(rate) ? "bandwidth" : "slew rate");
+                        }
+                        const ComponentProps *as_placed = &component_get_info(COMP_OPAMP)->default_props;
+                        if (!((isnan(vcc) ? as_placed->opamp.vmax : vcc) > (isnan(vee) ? as_placed->opamp.vmin : vee))) {
+                            valid = false;
+                            snprintf(why, sizeof why, "VCC has to be above VEE");
+                        }
+                    }
                     if (!valid || (amp_part >= 0 && nt != 5) ||
                         ((trec_hi >= 0) != (trec_lo >= 0)) || (trec_hi >= 0 && recovery >= 0) ||
                         (rout == 0 && (isource > 0 || isink > 0))) {
                         skipped++;
-                        if (!first_bad[0]) snprintf(first_bad, sizeof first_bad, "%s", tok[0]);
+                        if (!first_bad[0]) snprintf(first_bad, sizeof first_bad, "%.40s%s%s", tok[0], why[0] ? ", " : "", why);
                         continue;
                     }
                     if (amp_part >= 0) { ty = COMP_OPAMP; nnodes = 3; break; }
@@ -1091,7 +1217,9 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
 
         /* A model name after the nodes chooses the polarity for the parts that have one. */
         const char *model = (nt > 1 + nnodes) ? tok[1 + nnodes] : NULL;
-        if (kind == 'Q' && model && (strstr(model, "3906") || strstr(model, "PNP") || strstr(model, "pnp")))
+        const int pair = kind == 'Q' ? nl_pair_named(model) : -1;
+        if (pair >= 0) ty = NL_PAIR[pair].type;
+        else if (kind == 'Q' && model && (strstr(model, "3906") || strstr(model, "PNP") || strstr(model, "pnp")))
             ty = COMP_PNP_BJT;
         if (kind == 'M' && model && (strstr(model, "PMOS") || strstr(model, "pmos") ||
                                      strstr(model, "9540") || !_stricmp(model, "BS250")))
@@ -1102,7 +1230,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         double early = 0, ikf = 0, ikr = 0, pmax = 0;
         bool gummel = kind == 'Q' && model && !_strnicmp(model, "GP_", 3);
         if (kind == 'J' && model && !_stricmp(model, "PJF")) ty = COMP_PJFET;
-        if (kind == 'Q' && !gummel) {
+        if (kind == 'Q' && !gummel && pair < 0) {
             bool valid = true;
             for (int k = 5; valid && k < nt; k += 2) {
                 double *param = !_stricmp(tok[k], "VAF") ? &early :
@@ -1230,7 +1358,8 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
             block_y += block->block_height + 80.0f;
         }
         if (((kind == 'C' || kind == 'L') && !nl_passive(p, tok, nt)) ||
-            (gummel && !nl_gummel(p, tok, nt)) || (kind == 'J' && !nl_jfet(p, tok, nt)) ||
+            ((gummel || pair >= 0) && !nl_gummel(p, tok, nt, why, sizeof why)) ||
+            (settings && !nl_settings(p, tok, nt, why, sizeof why)) || (kind == 'J' && !nl_jfet(p, tok, nt)) ||
             (ty == COMP_MOS_BSIM3 && !nl_bsim3(p, tok, nt)) ||
             (ty == COMP_VA && !nl_va(p, tok, nt, module_at, module_in, module)) ||
             (ty == COMP_LOGIC_CELL && !nl_cell(p, tok, nt, cell_at)) ||
@@ -1240,7 +1369,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
             ((ty == COMP_SCR || ty == COMP_TRIAC || ty == COMP_DIAC) && !nl_thyristor(p, tok, nt))) {
             component_free(p);
             skipped++;
-            if (!first_bad[0]) snprintf(first_bad, sizeof first_bad, "%s", tok[0]);
+            if (!first_bad[0]) snprintf(first_bad, sizeof first_bad, "%.40s%s%s", tok[0], why[0] ? ", " : "", why);
             continue;
         }
         if (ty == COMP_VA && nnodes > 12) {         /* too tall for the rows of parts */
@@ -1280,6 +1409,15 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                 if (param > 0) p->props.opamp.gbw = param;
                 if (gain > 0) p->props.opamp.slew_rate = gain;  /* V/us */
                 if (rout >= 0) p->props.opamp.r_out = rout;
+                if (!isnan(open_loop)) p->props.opamp.gain = open_loop;
+                if (!isnan(gbw)) p->props.opamp.gbw = gbw;
+                if (!isnan(rate)) p->props.opamp.slew_rate = rate;
+                if (!isnan(vos)) p->props.opamp.voffset = vos;
+                if (!isnan(ibias)) p->props.opamp.i_bias = ibias;
+                if (!isnan(cmrr)) p->props.opamp.cmrr = cmrr;
+                if (!isnan(rin)) p->props.opamp.r_in = rin;
+                if (!isnan(vcc)) p->props.opamp.vmax = vcc;
+                if (!isnan(vee)) p->props.opamp.vmin = vee;
             }
             if (isource > 0) p->props.opamp.i_source = isource;
             if (isink > 0) p->props.opamp.i_sink = isink;
@@ -1340,7 +1478,8 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         /* And once more for the op-amp, whose terminals are stored minus-first. An X line
            writes the non-inverting input first; handing that straight across would build an
            inverting amplifier out of a non-inverting one and still solve. */
-        static const int oa_order[3]  = { 1, 0, 2 };    /* + - OUT written -> - + OUT stored */
+        static const int oa_order[4]  = { 1, 0, 2, 3 }; /* + - OUT written -> - + OUT stored, and an OTA's bias */
+        static const int ujt_order[3] = { 1, 0, 2 };    /* B2 E B1 written -> E B2 B1 stored */
         static const int spdt_order[4] = { 2, 1, 0, 3 }; /* A B C CTL written -> C NC NO CTL stored */
         static const int drain_order[3] = { 2, 0, 1 }; /* gate, bus, ground -> bus, ground, gate */
         static const int scr_order[3] = { 1, 0, 2 };   /* A G K written -> G A K stored */
@@ -1352,7 +1491,8 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                      : three ? (kind == 'Q' ? bjt_order[t] : fet_order[t])
                      /* the op-amp only, not every X: the analog switch stores its pins in the
                         order a netlist writes them, so remapping it would swap IN with OUT */
-                     : (kind == 'X' && ty == COMP_OPAMP) ? oa_order[t]
+                     : (kind == 'X' && (ty == COMP_OPAMP || ty == COMP_OTA)) ? oa_order[t]
+                     : ty == COMP_UJT ? ujt_order[t]
                      : (kind == 'X' && ty == COMP_SPDT_DRIVEN) ? spdt_order[t]
                      : open_drain ? drain_order[t]
                      : ty == COMP_SCR ? scr_order[t]
@@ -1528,12 +1668,10 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                 }
                 break;
             case 'Q': case 'M': {
-                if (ty == COMP_MOS_BSIM3) break;
+                if (ty == COMP_MOS_BSIM3 || pair >= 0) break;
                 bool known = !model || gummel || component_apply_part(p, model);
                 if (kind == 'Q' && !known) {    /* the generic transistor stands in, and the message says so */
-                    static const char *ours[] = {"NPN", "PNP", "EM_NPN", "EM_PNP", "EM_2N3904", "EM_2N3906", "Q2N2222"};
-                    for (size_t k = 0; k < sizeof ours / sizeof *ours; k++) known = known || !_stricmp(model, ours[k]);
-                    if (!known) {
+                    if (!netlist_own_transistor(model)) {
                         unknown_models++;
                         if (!first_unknown[0]) snprintf(first_unknown, sizeof first_unknown, "%.30s %.40s", tok[0], model);
                     }
@@ -1848,7 +1986,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
     if (external_bjt_caps)
         for (int i = circuit->num_components - placed; i < circuit->num_components; i++) {
             Component *p = circuit->components[i];
-            if (p->type != COMP_NPN_BJT && p->type != COMP_PNP_BJT) continue;
+            if (!component_is_bipolar(p->type)) continue;
             p->props.bjt.tf = p->props.bjt.tr = p->props.bjt.cje = p->props.bjt.cjc = 0;
         }
     if (placed && placed == circuit->num_components) {
@@ -1858,7 +1996,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
             Component *p = circuit->components[i];
             if (p->type == COMP_CAPACITOR && (p->props.capacitor.voltage != 0 || p->props.capacitor.force_zero))
                 preset = true;
-            if ((p->type == COMP_NPN_BJT || p->type == COMP_PNP_BJT) &&
+            if (component_is_bipolar(p->type) &&
                 (p->props.bjt.tf > 0 || p->props.bjt.tr > 0 || p->props.bjt.cje > 0 || p->props.bjt.cjc > 0))
                 stored = true;
             if ((p->type == COMP_NMOS || p->type == COMP_PMOS) && p->props.mosfet.body_tt > 0)
