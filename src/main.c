@@ -856,6 +856,10 @@ static bool effect_flip(Component *p, int toggle) {
     }
 }
 
+/* The app shows a recorded cycle in place of a circuit that has settled, until something is changed. What a change is it
+   reads from a list of settings written by hand (src/steady.c), so each setting that moves the circuit has to be on it. */
+static int effect_slept_through;
+
 static bool effect_seen(ComponentType ct, CircuitTemplateType home, EffectRun *plain, EffectKind kind, int toggle, bool flipped,
                         InputState *in, int row, bool *taken) {
     static const char *values[] = { "0", "1p", "1n", "1u", "1m", "0.3m", "0.1", "0.3", "0.5", "1", "3", "10", "100", "1k", "1M", "1e9", "-1", "R=2k" };
@@ -874,6 +878,8 @@ static bool effect_seen(ComponentType ct, CircuitTemplateType home, EffectRun *p
             Circuit *c = effect_bench(ct, home, bench, &part, &dt);
             if (!c) break;
             if (flipped) effect_flip(part, toggle);
+            static Simulation none;
+            const uint64_t was = steady_fingerprint(c, &none);
             bool change = k >= 0;
             if (change && kind == EFFECT_MODEL) change = effect_flip(part, toggle);
             if (change && kind == EFFECT_SWITCH) change = effect_switch(part, row);
@@ -886,12 +892,20 @@ static bool effect_seen(ComponentType ct, CircuitTemplateType home, EffectRun *p
                 change = input_apply_property_edit(in, part);
             }
             if (k >= 0 && change) *taken = true;
+            const bool slept = k >= 0 && change && kind != EFFECT_LIGHT && kind != EFFECT_HEAT && !steady_always_solved(ct) &&
+                               steady_fingerprint(c, &none) == was;
             if (k < 0 || change) {
                 if (k >= 0 && kind == EFFECT_LIGHT) g_environment.light_level = 1;
                 if (k >= 0 && kind == EFFECT_HEAT) g_environment.temperature = heat + 60;
                 effect_run(c, part, dt, k < 0 ? base : &run);
                 g_environment.light_level = light, g_environment.temperature = heat;
                 if (k >= 0) seen = effect_moved(base, &run);
+                if (seen && slept) {
+                    printf("[FAIL] effect %-20s %s %d moves the circuit, and a recorded cycle would play on\n",
+                           component_get_info(ct)->name, kind == EFFECT_MODEL ? "its model toggle" : kind == EFFECT_SWITCH ? "its switch" : "property",
+                           kind == EFFECT_MODEL ? toggle : row);
+                    effect_slept_through++;
+                }
             }
             circuit_free(c);
         }
@@ -989,6 +1003,7 @@ static int effect_test(const char *only) {
         free(plain);
         component_free(probe);
     }
+    dead += effect_slept_through;
     printf("\neffect-test: %d part types, %d rows and %d model toggles, %d follow the light and %d the heat, %d wrong\n",
            types, rows, toggles, lit, warm, dead);
     if (!types) printf("[FAIL] effect: no part was looked at\n");
@@ -1466,7 +1481,7 @@ static int place_test(void) {
         { UI_ACTION_UPDATE, "update" }, { UI_ACTION_SCOPE_POPUP, "scope popout" },
         { UI_ACTION_SCOPE_STACK, "scope stack" }, { UI_ACTION_SCOPE_AC, "scope AC" },
         { UI_ACTION_SCOPE_FIT, "scope fit" }, { UI_ACTION_IMPORT_SPICE, "import SPICE" },
-        { UI_ACTION_CONVERT, "convert" },
+        { UI_ACTION_CONVERT, "convert" }, { UI_ACTION_FLOW_TOGGLE, "current flow" },
         { UI_ACTION_EXPORT_SVG, "export SVG" }, { UI_ACTION_SCREENSHOT, "screenshot" },
         { UI_ACTION_ZOOM_IN, "zoom in" }, { UI_ACTION_ZOOM_OUT, "zoom out" },
         { UI_ACTION_ZOOM_FIT, "zoom fit" }, { UI_ACTION_CREATE_SUBCIRCUIT, "create subcircuit" },
@@ -2787,7 +2802,7 @@ static int search_test(void) {
 /* What is drawn around the canvas, read back as pixels: a button that is on looks on, a slider
    shows where it stands, a list ends where its contents end, and the frame hides nothing. */
 static int chrome_test(void) {
-    static const int widths[] = {960, 1024, 1280, 1600};
+    static const int widths[] = {960, 1024, 1280, 1366, 1410, 1600};
     const int H = 800, saved_style = g_draw_style;
     int fails = 0;
 #define CHROME_CHECK(ok, ...) do { if (!(ok)) { \
@@ -2813,6 +2828,18 @@ static int chrome_test(void) {
             else CHROME_CHECK(fill != off, "a button looks the same on and off");
         }
         g_draw_style = saved_style;
+        Uint32 flow_off = 0;
+        for (int on = 0; on < 2; on++) {
+            ui->btn_flow.toggled = on != 0;
+            ui_render_toolbar(ui, ren);
+            SDL_RenderPresent(ren);
+            Uint32 fill = pixel_at(s, ui->btn_flow.bounds.x + 3, ui->btn_flow.bounds.y + 3);
+            if (!on) flow_off = fill;
+            else CHROME_CHECK(fill != flow_off, "the Flow toggle looks the same on and off");
+        }
+        CHROME_CHECK(ui_handle_click(ui, ui->btn_flow.bounds.x + ui->btn_flow.bounds.w / 2,
+                                     ui->btn_flow.bounds.y + ui->btn_flow.bounds.h / 2, true) == UI_ACTION_FLOW_TOGGLE,
+                     "clicking Flow did not trigger UI_ACTION_FLOW_TOGGLE");
         int lit = 0, sx = ui->speed_slider.x + ui->speed_label_w;
         Uint32 empty = pixel_at(s, sx + ui->speed_slider.w / 2, ui->speed_slider.y + 5);
         for (int x = sx + 1; x < sx + ui->speed_slider.w - 1; x++)
@@ -2824,6 +2851,25 @@ static int chrome_test(void) {
                      ui->env_light_slider.x > 200 &&
                      ui->env_temp_slider.x + ui->env_temp_slider.w + 36 <= w - 350,
                      "no room for the light and temperature sliders");
+        /* Check status-bar non-overlap across adaptive & Steady badge states (including 1366 px). */
+        for (int ad = 0; ad < 2; ad++) {
+            for (int st = 0; st < 2; st++) {
+                ui->adaptive_enabled = ad != 0;
+                ui->sim_steady = st != 0;
+                ui_render_statusbar(ui, ren);
+                int dt_x = w - (w >= 1410 ? 490 : 350);
+                int dt_end = dt_x + 56;
+                if ((ad || st) && ui->brightness_slider.w > 0) {
+                    int brt_l = ui->brightness_slider.x - 36;
+                    int brt_r = ui->brightness_slider.x + ui->brightness_slider.w + 36;
+                    CHROME_CHECK(brt_r <= dt_x || brt_l >= dt_end,
+                                 "Brt slider [%d..%d] overlaps Steady/dt [%d..%d] (ad=%d st=%d)",
+                                 brt_l, brt_r, dt_x, dt_end, ad, st);
+                }
+            }
+        }
+        ui->adaptive_enabled = false;
+        ui->sim_steady = false;
 
         for (int tab = 0; tab < LTAB_COUNT; tab++)
             for (int filtered = 0; filtered < 2; filtered++) {
@@ -3006,7 +3052,8 @@ static int drawn_clashes(const DrawnRecord *r, const char *name, bool with_lines
                 found++;
             }
         for (int k = 0; with_lines && k < r->lines; k++)
-            if (line_through(r->line[k].ax, r->line[k].ay, r->line[k].bx, r->line[k].by, x0, y0, x1, y1)) {
+            /* Letters stand on the lower edge: a line along it is on them, too */
+            if (line_through(r->line[k].ax, r->line[k].ay, r->line[k].bx, r->line[k].by, x0, y0, x1, y1 + (r->line[k].ay == r->line[k].by ? 1.5f : 0))) {
                 printf("[FAIL] drawn  %-34s a line from (%.0f,%.0f) to (%.0f,%.0f) runs through '%s' at (%.0f,%.0f)\n", name, r->line[k].ax,
                        r->line[k].ay, r->line[k].bx, r->line[k].by, r->text[i].s, r->text[i].x0, r->text[i].y0);
                 found++;
@@ -3016,8 +3063,22 @@ static int drawn_clashes(const DrawnRecord *r, const char *name, bool with_lines
     return found;
 }
 
+/* How far the worse one of a part's two pins stands from the nearest end of a drawn line */
+static float pin_gap(const DrawnRecord *r, Component *p) {
+    float worst = 0;
+    for (int t = 0; t < p->num_terminals && p->num_terminals == 2; t++) {
+        float x, y, best = 1e9f;
+        component_get_terminal_pos(p, t, &x, &y);
+        for (int i = 0; i < r->lines; i++)
+            best = fminf(best, fminf(hypotf(r->line[i].ax - x, r->line[i].ay - y), hypotf(r->line[i].bx - x, r->line[i].by - y)));
+        worst = fmaxf(worst, best);
+    }
+    return worst;
+}
+
 /* Letters are drawn by the canvas, by its probes and by the symbols themselves. This one asks the
-   renderer what it really drew, so a symbol cannot put a letter where no other check looks. */
+   renderer what it really drew, so a symbol cannot put a letter where no other check looks. A part of
+   two pins may stand on the diagonal, as the diodes of a bridge do. */
 static int drawn_test(const char *only) {
     static DrawnRecord record;
     int fails = 0, parts = 0, circuits = 0;
@@ -3032,17 +3093,24 @@ static int drawn_test(const char *only) {
     for (int t = COMP_NONE + 1; t < COMP_TYPE_COUNT; t++) {
         const ComponentTypeInfo *info = component_get_info((ComponentType)t);
         if (!info || !info->name || (only && !strstr(info->name, only))) continue;
-        for (int turn = 0; turn < 360; turn += 90) {
+        bool diagonal = info->num_terminals == 2 && t != COMP_TLINE && t != COMP_BUS_TAP && t != COMP_VA;     /* these stand square */
+        for (int turn = 0; turn < 360; turn += diagonal ? 45 : 90) {
             Circuit *c = circuit_create();
             Component *part = component_create((ComponentType)t, 0, 0);
             if (c && part && circuit_add_component(c, part) >= 0) {
                 char what[64];
                 part->rotation = turn;
-                snprintf(what, sizeof what, "%s%s", info->name, turn == 0 ? "" : turn == 90 ? ", turned 90" : turn == 180 ? ", turned 180" : ", turned 270");
+                if (turn) snprintf(what, sizeof what, "%s, turned %d", info->name, turn);
+                else snprintf(what, sizeof what, "%s", info->name);
                 record.texts = record.lines = 0;
                 render_circuit(view, c);
                 fails += drawn_clashes(&record, what, true);
                 parts += !turn;
+                float gap = pin_gap(&record, part);
+                if (gap > 1) {
+                    printf("[FAIL] drawn %-40s a pin is %.0f units from the nearest line\n", what, gap);
+                    fails++;
+                }
                 /* The box that fits a circuit into the window has to hold what is drawn, its margin less 4 units */
                 float box[4], past = 0;
                 if (circuit_drawn_extent(c, 0, box)) {
@@ -3065,7 +3133,7 @@ static int drawn_test(const char *only) {
         if (!info || (only && !strstr(info->name, only))) continue;
         Circuit *c = circuit_create();
         if (c && circuit_place_template(c, (CircuitTemplateType)t, 0, 0) > 0) {
-            for (int i = 0; i < c->num_probes; i++) c->probes[i].voltage = -12.34;     /* as long as it gets */
+            for (int i = 0; i < c->num_probes; i++) c->probes[i].voltage = -123.45;    /* as long as it gets */
             record.texts = record.lines = 0;
             render_circuit(view, c);
             fails += drawn_clashes(&record, info->name, true);
@@ -3294,7 +3362,7 @@ static int layout_test(void) {
                                 &ui->btn_clear, &ui->btn_save, &ui->btn_load, &ui->btn_export_svg,
                                 &ui->btn_screenshot, &ui->btn_zoom_out, &ui->btn_zoom_in,
                                 &ui->btn_zoom_fit, &ui->btn_import_spice, &ui->btn_convert, &ui->btn_paste_netlist,
-                                &ui->btn_style, &ui->btn_shot_region };
+                                &ui->btn_flow, &ui->btn_style, &ui->btn_shot_region };
             int sn = (int)(sizeof strip / sizeof strip[0]);
             for (int i = 0; i < sn; i++) {
                 Rect *r = &strip[i]->bounds;
@@ -3772,7 +3840,7 @@ int main(int argc, char *argv[]) {
     bool cli_external_mos_caps = false, cli_ac_preview = true;
     const char *cli_template = NULL, *cli_shot = NULL, *cli_record = NULL, *cli_size = NULL;
     const char *cli_state = NULL, *cli_open = NULL;
-    int cli_frame = 90, cli_rec_n = 0, cli_rec_every = 1, cli_scroll = -1, cli_tab = -1; bool cli_exit = false, no_update = false, no_auto_update = false;
+    int cli_frame = 90, cli_rec_n = 0, cli_rec_every = 1, cli_scroll = -1, cli_tab = -1; bool cli_exit = false, cli_allow_steady = false, no_update = false, no_auto_update = false;
     const char *cli_keys = NULL; int cli_keys_frame = 30, cli_keys_every = 6;
     struct { int x, y, x2, y2, frame; bool drag, hover; } cli_mouse[12]; int cli_mouse_n = 0;
     const char *cli_xy = NULL;
@@ -3799,6 +3867,7 @@ int main(int argc, char *argv[]) {
         else if (!strcmp(argv[i], "--size") && i + 1 < argc) cli_size = argv[++i];
         else if (!strcmp(argv[i], "--record") && i + 3 < argc) { cli_record = argv[++i]; cli_rec_n = atoi(argv[++i]); cli_rec_every = atoi(argv[++i]); }
         else if (!strcmp(argv[i], "--exit")) cli_exit = true;
+        else if (!strcmp(argv[i], "--steady-shot")) cli_allow_steady = true;
         else if (!strcmp(argv[i], "--no-update-check")) no_update = true;
         else if (!strcmp(argv[i], "--no-auto-update")) no_auto_update = true;
         else if (!strcmp(argv[i], "--version")) { printf("%s\n", APP_VERSION); return 0; }
@@ -4065,6 +4134,7 @@ int main(int argc, char *argv[]) {
     if (cli_scroll >= 0) app.ui.palette_scroll_offset = cli_scroll;
     if (cli_tab >= 0) app.ui.left_tab = cli_tab;
     app.cli_exit = cli_exit || cli_dump_layout;
+    app.cli_allow_steady = cli_allow_steady;
 
     /* --dump-layout: where every toolbar control actually is, in the device pixels a click is
        delivered in. tools/gui_smoke.py used to carry these as three numbers typed into the
@@ -4082,7 +4152,7 @@ int main(int argc, char *argv[]) {
             { "screenshot", &app.ui.btn_screenshot }, { "zoom_out", &app.ui.btn_zoom_out },
             { "zoom_in", &app.ui.btn_zoom_in }, { "zoom_fit", &app.ui.btn_zoom_fit },
             { "spice", &app.ui.btn_import_spice }, { "convert", &app.ui.btn_convert }, { "paste", &app.ui.btn_paste_netlist },
-            { "style", &app.ui.btn_style }, { "shot_region", &app.ui.btn_shot_region },
+            { "flow", &app.ui.btn_flow }, { "style", &app.ui.btn_style }, { "shot_region", &app.ui.btn_shot_region },
         };
         printf("ui_scale %.4f\n", s);
         for (unsigned i = 0; i < sizeof dump / sizeof dump[0]; i++) {

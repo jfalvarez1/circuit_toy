@@ -209,6 +209,7 @@ void ui_init(UIState *ui) {
     ui->btn_import_spice = (Button){{0}, "SPICE", "Import a vendor .SUBCKT model", false, false, true, false};
     ui->btn_convert = (Button){{0}, "Convert", "Write a SPICE file for ngspice, LTspice or PSpice", false, false, true, false};
     ui->btn_paste_netlist = (Button){{0}, "Paste", "Build a circuit from a parts list on the clipboard: one part per line, R1 in vm1 10k", false, false, true, false};
+    ui->btn_flow = (Button){{0}, "Flow", "Show current flow animation (I)", false, false, true, true};
     /* The two things a screenshot needs deciding before you take it: what it looks like, and
        what is in it. Next to Scr, because that is when you want them. */
     ui->btn_style = (Button){{0}, "BW", "Draw the canvas as a printed schematic: black on white, for reports and photocopiers (Ctrl+B)", false, false, true, false};
@@ -915,6 +916,7 @@ void ui_render_toolbar(UIState *ui, SDL_Renderer *renderer) {
     draw_button(renderer, &ui->btn_import_spice);
     draw_button(renderer, &ui->btn_convert);
     draw_button(renderer, &ui->btn_paste_netlist);
+    draw_button(renderer, &ui->btn_flow);
     /* Both of these are settings, not commands, so they show what they are set to rather than
        what pressing them would do - BW lights up while the canvas IS a schematic, and the region
        button reads out the shape a screenshot would come out as. */
@@ -5111,6 +5113,8 @@ static int scope_readouts(UIState *ui, SDL_Renderer *renderer, Simulation *sim, 
         int probe = ui->scope_channels[ch].probe_idx;
         double v = sim && sim->circuit && probe >= 0 && probe < sim->circuit->num_probes
                  ? sim->circuit->probes[probe].voltage : 0;
+        double vd = ui_channel_volt_div(ui, ch);
+        if (fabs(v) < 1e-6 * vd) v = 0;
         char vs[24], text[40];
         ui_volt_readout(vs, sizeof vs, v);
         snprintf(text, sizeof text, "%s:%s", ui_channel_name(ui, ch), vs);
@@ -5306,6 +5310,8 @@ void ui_render_oscilloscope(UIState *ui, SDL_Renderer *renderer, Simulation *sim
         fmt_time_eng(buf, sizeof(buf), ui->scope_time_div);
         ui_draw_text(renderer, buf, r->x + 55, r->y - 18);
         ui_draw_text(renderer, "/div", r->x + 55 + (int)strlen(buf)*8, r->y - 18);
+        if (ui->scope_ac_coupling)
+            ui_draw_text(renderer, "AC", r->x + 55 + ((int)strlen(buf) + 5) * 8, r->y - 18);
     } else {
         SDL_SetRenderDrawColor(renderer, 0x80, 0x80, 0x80, 0xff);
         ui_draw_text(renderer, "X-Y Mode", r->x + 55, r->y - 18);
@@ -5841,6 +5847,51 @@ void ui_render_oscilloscope(UIState *ui, SDL_Renderer *renderer, Simulation *sim
                     SDL_RenderDrawLine(renderer, trig_x, r->y + 2, trig_x, r->y + 8);
                     SDL_RenderDrawLine(renderer, trig_x - 3, r->y + 5, trig_x, r->y + 8);
                     SDL_RenderDrawLine(renderer, trig_x + 3, r->y + 5, trig_x, r->y + 8);
+                }
+
+                // In black-on-white print mode, an overlaid multi-trace scope needs a compact
+                // legend so monochrome grey shades can be matched back to channel names.
+                // Keep rows inside the top-right quadrant (clear of axis labels and trigger arrow).
+                if (!stacked && n_enabled > 1 && g_draw_style == STYLE_SCHEMATIC && g_style_in_canvas) {
+                    int chs[MAX_PROBES], widths[MAX_PROBES], nc = 0;
+                    for (int ch = 0; ch < ui->scope_num_channels && ch < MAX_PROBES; ch++) {
+                        if (!ui->scope_channels[ch].enabled) continue;
+                        chs[nc] = ch;
+                        widths[nc] = 13 + (int)strlen(ui_channel_name(ui, ch)) * 8;
+                        nc++;
+                    }
+                    int max_row_w = r->w / 2 - 12;
+                    if (max_row_w < 80) max_row_w = r->w - 54;
+                    int ly = r->y + 4;
+                    int idx = 0;
+                    while (idx < nc && ly + 11 < r->y + r->h) {
+                        int end = idx, row_w = 0;
+                        while (end < nc) {
+                            int add = widths[end] + (end > idx ? 6 : 0);
+                            if (end > idx && row_w + add > max_row_w) break;
+                            row_w += add;
+                            end++;
+                        }
+                        int lx = r->x + r->w - row_w - 6;
+                        if (lx < r->x + 48) lx = r->x + 48;
+                        SDL_Rect bg = { lx - 3, ly - 1, row_w + 6, 12 };
+                        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255); /* maps to pure white paper */
+                        SDL_RenderFillRect(renderer, &bg);
+                        for (int k = idx; k < end; k++) {
+                            int ch = chs[k];
+                            const char *cname = ui_channel_name(ui, ch);
+                            style_set_trace_color(renderer, ch,
+                                ui->scope_channels[ch].color.r,
+                                ui->scope_channels[ch].color.g,
+                                ui->scope_channels[ch].color.b);
+                            SDL_RenderDrawLine(renderer, lx, ly + 4, lx + 9, ly + 4);
+                            SDL_RenderDrawLine(renderer, lx, ly + 5, lx + 9, ly + 5);
+                            ui_draw_text(renderer, cname, lx + 13, ly);
+                            lx += widths[k] + 6;
+                        }
+                        ly += 13;
+                        idx = end;
+                    }
                 }
             }
 
@@ -7027,8 +7078,12 @@ void ui_render_statusbar(UIState *ui, SDL_Renderer *renderer) {
         ui_draw_text(renderer, "More", 10 + (columns - 4) * 8, y + 8);
     }
 
-    // Adaptive time-stepping indicator
-    if (ui->adaptive_enabled) {
+    // Adaptive time-stepping / steady-state replay indicator
+    int dt_x = ui->window_width - (ui->window_width >= 1410 ? 490 : 350);
+    if (ui->sim_steady) {
+        SDL_SetRenderDrawColor(renderer, SYNTH_GREEN, 0xff);
+        ui_draw_text(renderer, "Steady", dt_x, y + 8);
+    } else if (ui->adaptive_enabled) {
         char dt_str[32];
         // Show factor relative to 1.0 (target)
         if (ui->adaptive_factor < 0.9) {
@@ -7048,7 +7103,6 @@ void ui_render_statusbar(UIState *ui, SDL_Renderer *renderer) {
             snprintf(dt_str, sizeof(dt_str), "dt:%.1fx", ui->adaptive_factor);
             SDL_SetRenderDrawColor(renderer, SYNTH_CYAN, 0xff);
         }
-        int dt_x = ui->window_width - (ui->window_width >= 1410 ? 490 : 350);
         ui_draw_text(renderer, dt_str, dt_x, y + 8);
     }
 
@@ -7093,7 +7147,7 @@ void ui_render_statusbar(UIState *ui, SDL_Renderer *renderer) {
 
     // Screen brightness slider (25 % .. 100 %), persisted in settings.json; F3 / F4 step it
     int brt_x = ui->window_width - 400;   // right of the VM/AM readouts (end ~905), left of the t= readout (w - 250)
-    if (brt_x >= 920 && (!ui->adaptive_enabled || brt_x >= 1010)) {
+    if (brt_x >= 920 && (!(ui->adaptive_enabled || ui->sim_steady) || brt_x >= 1010)) {
         SDL_SetRenderDrawColor(renderer, SYNTH_TEXT_DIM, 0xff);
         ui_draw_text(renderer, "Brt:", brt_x, y + 8);
         ui->brightness_slider = (Rect){brt_x + ENV_LABEL_W, slider_y, slider_w, slider_h};
@@ -7412,7 +7466,8 @@ ComponentType ui_spotlight_click(UIState *ui, int mouse_x, int mouse_y) {
     }
 
     // Click was outside results - check if outside dialog entirely to close
-    int dh = 50 + (ui->spotlight_num_results > 0 ? visible * 28 + 10 : 0);
+    bool has_more = ui->spotlight_num_results > max_results;
+    int dh = 50 + (ui->spotlight_num_results > 0 ? visible * 28 + (has_more ? 20 : 0) + 26 : 36);
     if (mouse_x < dx || mouse_x >= dx + dw || mouse_y < dy || mouse_y >= dy + dh) {
         ui_spotlight_close(ui);
     }
@@ -7432,7 +7487,8 @@ void ui_render_spotlight(UIState *ui, SDL_Renderer *renderer) {
 
     // Dialog dimensions - centered, top-third of screen
     int dw = 450, max_results = 10;
-    int dh = 50 + (ui->spotlight_num_results > 0 ? MIN(ui->spotlight_num_results, max_results) * 28 + 10 : 0);
+    bool has_more = ui->spotlight_num_results > max_results;
+    int dh = 50 + (ui->spotlight_num_results > 0 ? MIN(ui->spotlight_num_results, max_results) * 28 + (has_more ? 20 : 0) + 26 : 36);
     int dx = (ui->window_width - dw) / 2;
     int dy = ui->window_height / 5;
 
@@ -7510,18 +7566,19 @@ void ui_render_spotlight(UIState *ui, SDL_Renderer *renderer) {
 
             // Component prefix (like "R" for resistor)
             SDL_SetRenderDrawColor(renderer, SYNTH_PINK, 0xff);
-            char prefix_str[8];
+            char prefix_str[16];
             snprintf(prefix_str, sizeof(prefix_str), "[%s]", info->short_name);
             ui_draw_text(renderer, prefix_str, dx + 15, result_y + 4);
 
-            // Component name
+            // Component name (always clears long tags like [14SEG] or [MONO])
             if (i == ui->spotlight_selected) SDL_SetRenderDrawColor(renderer, SYNTH_TEXT, 0xff);
             else SDL_SetRenderDrawColor(renderer, SYNTH_TEXT_DIM, 0xff);
             char found[56];
             const char *named = ui->spotlight_parts[i] < 0 ? info->name : component_part_at(ui->spotlight_parts[i])->part;
             if (!strcmp(named, info->name)) snprintf(found, sizeof found, "%s", named);
             else snprintf(found, sizeof found, "%s (%s)", named, info->name);
-            ui_draw_text(renderer, found, dx + 60, result_y + 4);
+            int name_x = dx + MAX(68, 15 + (int)strlen(prefix_str) * 8 + 8);
+            ui_draw_text(renderer, found, name_x, result_y + 4);
 
             result_y += 28;
         }
@@ -7536,7 +7593,7 @@ void ui_render_spotlight(UIState *ui, SDL_Renderer *renderer) {
     } else if (ui->spotlight_query[0] != '\0') {
         // No results message
         SDL_SetRenderDrawColor(renderer, SYNTH_TEXT_DARK, 0xff);
-        ui_draw_text(renderer, "No matching components", dx + 15, dy + 55);
+        ui_draw_text(renderer, "No matching components", dx + 15, dy + 48);
     }
 
     // Hint at bottom
@@ -8435,6 +8492,7 @@ int ui_handle_click(UIState *ui, int x, int y, bool is_down) {
         if (point_in_rect(x, y, &ui->btn_import_spice.bounds) && ui->btn_import_spice.enabled) return UI_ACTION_IMPORT_SPICE;
         if (point_in_rect(x, y, &ui->btn_convert.bounds) && ui->btn_convert.enabled) return UI_ACTION_CONVERT;
         if (point_in_rect(x, y, &ui->btn_paste_netlist.bounds) && ui->btn_paste_netlist.enabled) return UI_ACTION_PASTE_NETLIST;
+        if (point_in_rect(x, y, &ui->btn_flow.bounds) && ui->btn_flow.enabled) return UI_ACTION_FLOW_TOGGLE;
         if (point_in_rect(x, y, &ui->btn_style.bounds) && ui->btn_style.enabled) return UI_ACTION_STYLE_TOGGLE;
         if (point_in_rect(x, y, &ui->btn_shot_region.bounds) && ui->btn_shot_region.enabled) return UI_ACTION_SHOT_REGION;
         if (point_in_rect(x, y, &ui->btn_screenshot.bounds) && ui->btn_screenshot.enabled) {
@@ -9077,6 +9135,7 @@ int ui_handle_motion(UIState *ui, int x, int y, bool popup_mode) {
         ui->btn_import_spice.hovered = point_in_rect(x, y, &ui->btn_import_spice.bounds);
         ui->btn_convert.hovered = point_in_rect(x, y, &ui->btn_convert.bounds);
         ui->btn_paste_netlist.hovered = point_in_rect(x, y, &ui->btn_paste_netlist.bounds);
+        ui->btn_flow.hovered = point_in_rect(x, y, &ui->btn_flow.bounds);
         ui->btn_style.hovered = point_in_rect(x, y, &ui->btn_style.bounds);
         ui->btn_shot_region.hovered = point_in_rect(x, y, &ui->btn_shot_region.bounds);
         ui->btn_timestep_up.hovered = point_in_rect(x, y, &ui->btn_timestep_up.bounds);
@@ -9098,7 +9157,7 @@ int ui_handle_motion(UIState *ui, int x, int y, bool popup_mode) {
         const char *tip = NULL;
         char tipbuf[160];
         Button *tb[] = { &ui->btn_run, &ui->btn_pause, &ui->btn_step, &ui->btn_reset, &ui->btn_clear, &ui->btn_save, &ui->btn_load,
-                         &ui->btn_export_svg, &ui->btn_screenshot, &ui->btn_style, &ui->btn_shot_region, &ui->btn_zoom_out, &ui->btn_zoom_in, &ui->btn_zoom_fit, &ui->btn_import_spice, &ui->btn_convert, &ui->btn_paste_netlist, &ui->btn_timestep_up, &ui->btn_timestep_down, &ui->btn_timestep_auto, &ui->btn_update };
+                         &ui->btn_export_svg, &ui->btn_screenshot, &ui->btn_flow, &ui->btn_style, &ui->btn_shot_region, &ui->btn_zoom_out, &ui->btn_zoom_in, &ui->btn_zoom_fit, &ui->btn_import_spice, &ui->btn_convert, &ui->btn_paste_netlist, &ui->btn_timestep_up, &ui->btn_timestep_down, &ui->btn_timestep_auto, &ui->btn_update };
         for (unsigned i = 0; i < sizeof tb / sizeof tb[0] && !tip; i++)
             if (!popup_mode && tb[i]->bounds.w > 0 && point_in_rect(x, y, &tb[i]->bounds)) tip = tb[i]->tooltip;
         for (int i = 0; i < SCOPE_BTN_N && !tip; i++)
@@ -9409,6 +9468,7 @@ void ui_layout_toolbar_left(UIState *ui) {
         { &ui->btn_import_spice,  46, 10 },
         { &ui->btn_convert,       60, 10 },
         { &ui->btn_paste_netlist, 46, 10 },
+        { &ui->btn_flow,          40,  6 },
         { &ui->btn_style,         34,  6 },
         { &ui->btn_shot_region,   56,  0 },
     };
@@ -9436,6 +9496,19 @@ void ui_layout_toolbar_left(UIState *ui) {
     bool compact = ui->window_width < 160 + base + right_min;
     int start = compact ? 8 : 160;
     int budget = ui->window_width - start - (compact ? 8 : right_min);
+    if (budget < base) {
+        base = slack_gap = slack_w = 0;
+        for (int i = 0; i < N; i++) {
+            const char *lab = it[i].b->label ? it[i].b->label : "";
+            int n = (int)strlen(lab) * 8 + 2;
+            if (n > it[i].w) n = it[i].w;
+            need[i] = n;
+            gmin[i] = it[i].gap > 0 ? 1 : 0;
+            base += need[i] + gmin[i];
+            slack_w += it[i].w - need[i];
+            slack_gap += it[i].gap - gmin[i];
+        }
+    }
     int room = budget - base;
     double gs = 1.0, ws = 1.0;
     if (room < slack_gap + slack_w) {

@@ -134,20 +134,20 @@
 <text x="-773" y="157.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: change one input. The output moves</text>
 <text x="-773" y="172.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">by the same amount, the other way.</text>
 <circle cx="-660.000" cy="-180.000" r="2.500" fill="#ffffff" opacity="1"/>
-<path d="M-660.000 -180.000 L-635.000 -145.000" stroke="#ffffff" opacity="1"/>
-<circle cx="-635.000" cy="-145.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-635" y="-129.77" fill="#ffff00" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<path d="M-660.000 -180.000 L-685.000 -145.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-685.000" cy="-145.000" r="4.000" stroke="#ffffff" opacity="1"/>
+<text x="-703" y="-123.77" fill="#ffff00" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
 <circle cx="-280.000" cy="-60.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-280.000 -60.000 L-255.000 -95.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-255.000" cy="-95.000" r="4.000" stroke="#ffffff" opacity="1"/>
 <text x="-264" y="-103.77" fill="#00ffff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
 <circle cx="-540.000" cy="-180.000" r="2.500" fill="#ffffff" opacity="1"/>
-<path d="M-540.000 -180.000 L-515.000 -145.000" stroke="#ffffff" opacity="1"/>
-<circle cx="-515.000" cy="-145.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-515" y="-129.77" fill="#ff00ff" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">V2</text>
+<path d="M-540.000 -180.000 L-565.000 -145.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-565.000" cy="-145.000" r="4.000" stroke="#ffffff" opacity="1"/>
+<text x="-583" y="-123.77" fill="#ff00ff" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">V2</text>
 <circle cx="-420.000" cy="-180.000" r="2.500" fill="#ffffff" opacity="1"/>
-<path d="M-420.000 -180.000 L-395.000 -145.000" stroke="#ffffff" opacity="1"/>
-<circle cx="-395.000" cy="-145.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-395" y="-129.77" fill="#00ff00" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">V3</text>
+<path d="M-420.000 -180.000 L-445.000 -145.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-445.000" cy="-145.000" r="4.000" stroke="#ffffff" opacity="1"/>
+<text x="-463" y="-123.77" fill="#00ff00" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">V3</text>
 </g>
 </svg>

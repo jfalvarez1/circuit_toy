@@ -108,7 +108,7 @@ static bool nl_expand_block(NetText *b, const char *body, char **tok, const char
    ambiguous references, reused windings and unsupported coupling factors. */
 typedef struct {
     char ref[MAX_LABEL_LEN], a[NET_NAME_MAX], b[NET_NAME_MAX];
-    double value;
+    double value, dcr;
     int uses;
 } NetWinding;
 
@@ -130,14 +130,26 @@ static bool nl_expand_pair(NetText *b, NetWinding *p, NetWinding *s, double k, c
        the original terminal order even when K precedes the windings. */
     bool reverse = k < 0;
     k = fabs(k);
-    char secondary[20];
+    char secondary[20], pb_net[NET_NAME_MAX], sb_net[NET_NAME_MAX];
     snprintf(secondary, sizeof secondary, "%ss", prefix);
+    snprintf(pb_net, sizeof pb_net, "%s", p->b);
+    snprintf(sb_net, sizeof sb_net, "%s", s->b);
+    char rlines[256] = "";
+    int rlen = 0;
+    if (p->dcr > 0) {
+        snprintf(pb_net, sizeof pb_net, "%srp", prefix);
+        rlen += snprintf(rlines + rlen, sizeof rlines - (size_t)rlen, "R%srp %s %s %.17g\n", prefix, pb_net, p->b, p->dcr);
+    }
+    if (s->dcr > 0) {
+        snprintf(sb_net, sizeof sb_net, "%srs", prefix);
+        rlen += snprintf(rlines + rlen, sizeof rlines - (size_t)rlen, "R%srs %s %s %.17g\n", prefix, sb_net, s->b, s->dcr);
+    }
     int len = snprintf(line, sizeof line,
-        "%s %s %sp %.17g\n%s %s %ss %.17g\nL%sm %sp %s %.17g\n"
+        "%s%s %s %sp %.17g\n%s %s %ss %.17g\nL%sm %sp %s %.17g\n"
         "X%sk %sp %s %s %s TRANSFORMER %.17g\n",
-        p->ref, p->a, prefix, p->value*(1-k), s->ref, s->a, prefix, s->value*(1-k),
-        prefix, prefix, p->b, p->value*k, prefix, prefix, p->b,
-        reverse ? s->b : secondary, reverse ? secondary : s->b, ratio);
+        rlines, p->ref, p->a, prefix, p->value*(1-k), s->ref, s->a, prefix, s->value*(1-k),
+        prefix, prefix, pb_net, p->value*k, prefix, prefix, pb_net,
+        reverse ? sb_net : secondary, reverse ? secondary : sb_net, ratio);
     return isfinite(ratio) && len > 0 && len < (int)sizeof line && nl_append(b, line, (size_t)len);
 }
 
@@ -178,7 +190,8 @@ static bool nl_expand_models(Circuit *c, const char *text, NetText *b, int *expa
             }
             int kind = n > 0 ? toupper((unsigned char)tok[0][0]) : 0;
             if (pass == 0) {
-                if (kind == 'L' && n == 4 && count < MAX_COMPONENTS &&
+                if (kind == 'L' && (n == 4 || (n == 6 && (!_stricmp(tok[4], "DCR") || !_stricmp(tok[4], "RSER")))) &&
+                    count < MAX_COMPONENTS &&
                     strlen(tok[0]) < MAX_LABEL_LEN && strlen(tok[1]) < NET_NAME_MAX &&
                     strlen(tok[2]) < NET_NAME_MAX) {
                     NetWinding *w = &coils[count++];
@@ -186,6 +199,8 @@ static bool nl_expand_models(Circuit *c, const char *text, NetText *b, int *expa
                     snprintf(w->a, sizeof w->a, "%s", tok[1]);
                     snprintf(w->b, sizeof w->b, "%s", tok[2]);
                     if (!nl_value(tok[3], &w->value) || !isfinite(w->value)) w->value = 0;
+                    w->dcr = 0;
+                    if (n == 6 && (!nl_value(tok[5], &w->dcr) || !isfinite(w->dcr) || w->dcr < 0)) w->value = 0;
                 }
                 continue;
             }

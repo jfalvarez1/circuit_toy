@@ -79,6 +79,15 @@ static Matrix *matrix_new(int rows, int cols, bool sparse) {
         free(m);
         return NULL;
     }
+    if (!sparse && rows == cols && rows > 0) {
+        m->col_pivot = malloc((size_t)rows * sizeof(double));
+        if (!m->col_pivot) {
+            free(m->cell);
+            free(m);
+            return NULL;
+        }
+        for (int i = 0; i < rows; i++) m->col_pivot[i] = 1.0;
+    }
     if (sparse) {
         m->used = malloc((size_t)m->room * sizeof *m->used);
         m->slot = calloc((size_t)(rows * cols), sizeof *m->slot);
@@ -138,6 +147,7 @@ void matrix_free(Matrix *m) {
     }
     free(m->used);
     free(m->slot);
+    free(m->col_pivot);
     free(m->cell);
     free(m);
 }
@@ -148,6 +158,18 @@ void matrix_zero(Matrix *m) {
     } else if (m && m->cell) {
         memset(m->cell, 0, 2 * (size_t)(m->rows * m->cols) * sizeof(double));
     }
+}
+
+void matrix_reset(Matrix *m) {
+    if (!m) return;
+    if (m->used) {
+        forget_entries(m);
+    } else if (m->cell) {
+        memset(m->cell, 0, 2 * (size_t)(m->rows * m->cols) * sizeof(double));
+        m->extended = false;
+        m->blocked = 0;
+    }
+    m->pivot = 1;
 }
 
 double matrix_get(Matrix *m, int row, int col) {
@@ -250,6 +272,9 @@ typedef struct { double hi, lo; } Pair;
 
 /* A pivot this small beside the entries of its own column has kept five digits at most. */
 #define PIVOT_CANCELLED 1e-11
+/* And one this small has no size at all. A leak of 1e-12 S divided by a gain of 1000 S is a pivot like any other: at a
+   limit of 1e-15 a net that a source holds at 5 V came out at 0 V beside a controlled source with nothing on it. */
+#define NOTHING 1e-300
 
 static Pair pair(double hi, double lo) {
     double s = hi + lo;
@@ -887,65 +912,90 @@ int matrix_sign(Matrix *A) {
 }
 
 /**
- * Solve linear system Ax = b using Gaussian elimination with partial pivoting
+ * Solve linear system Ax = b using Gaussian elimination with partial pivoting,
+ * writing the answer into caller-supplied vector x.
  */
-Vector *linear_solve(Matrix *A, Vector *b) {
-    if (!A || !b || A->rows != A->cols || A->rows != b->size) {
-        return NULL;
+bool linear_solve_into(Matrix *A, Vector *b, Vector *x) {
+    if (!A || !b || !x || A->rows != A->cols || A->rows != b->size || x->size != A->rows) {
+        return false;
     }
 
-    if (A->used) return linear_solve_sparse(A, b);
+    A->pivot = 1;
+    if (A->used) {
+        Vector *sol = linear_solve_sparse(A, b);
+        if (!sol) return false;
+        memcpy(x->data, sol->data, 2 * (size_t)A->rows * sizeof(double));
+        vector_free(sol);
+        return true;
+    }
 
     int n = A->rows;
+    int w = n + 1;
 
-    // Create augmented matrix [A|b]
-    double *aug = malloc((size_t)(n + 1) * (n + 1) * sizeof(double));
-    if (!aug) return NULL;
-    double *peak = aug + (size_t)n * (n + 1);       /* the largest entry of each column */
+    // Small dense systems fit on the stack without hitting the heap every Newton iteration.
+    double stack_aug[33 * 33];
+    double *aug = (n <= 32) ? stack_aug : malloc((size_t)w * (size_t)w * sizeof(double));
+    if (!aug) return false;
+    double *peak = aug + (size_t)n * (size_t)w;       /* the largest entry of each column */
     for (int j = 0; j < n; j++) peak[j] = 0;
 
-    // Copy A and b into augmented matrix
+    /* The rows stay in their own units. Scaling them to the same size moves the pivots, and then the test for
+       a cancelled pivot below misses a net that only leakage holds beside a large conductance. */
+    const double *ac = A->cell;
     for (int i = 0; i < n; i++) {
+        double *arow = aug + (size_t)i * (size_t)w;
+        const double *crow = ac + 2 * (size_t)i * (size_t)n;
         for (int j = 0; j < n; j++) {
-            double entry = MAT(A, i * n + j), size = fabs(entry);
-            aug[i * (n + 1) + j] = entry;
+            double entry = crow[2 * j], size = fabs(entry);
+            arow[j] = entry;
             if (size > peak[j]) peak[j] = size;
         }
-        aug[i * (n + 1) + n] = b->data[i];
+        arow[n] = b->data[i];
     }
 
     // Forward elimination with partial pivoting
     for (int col = 0; col < n; col++) {
+        double *prow = aug + (size_t)col * (size_t)w;
         // Find pivot
         int max_row = col;
-        double max_val = fabs(aug[col * (n + 1) + col]);
+        double max_val = fabs(prow[col]);
 
         for (int row = col + 1; row < n; row++) {
-            double val = fabs(aug[row * (n + 1) + col]);
+            double val = fabs(aug[(size_t)row * (size_t)w + col]);
             if (val > max_val) {
                 max_val = val;
                 max_row = row;
             }
         }
 
-        // Swap rows if needed
+        // Swap rows if needed (columns < col are already eliminated)
         if (max_row != col) {
-            for (int j = 0; j <= n; j++) {
-                double temp = aug[col * (n + 1) + j];
-                aug[col * (n + 1) + j] = aug[max_row * (n + 1) + j];
-                aug[max_row * (n + 1) + j] = temp;
+            double *mrow = aug + (size_t)max_row * (size_t)w;
+            for (int j = col; j <= n; j++) {
+                double temp = prow[j];
+                prow[j] = mrow[j];
+                mrow[j] = temp;
             }
         }
 
-        double pivot = aug[col * (n + 1) + col];
+        double pivot = prow[col];
         if (fabs(pivot) < PIVOT_CANCELLED * peak[col]) {
-            free(aug);
+            if (aug != stack_aug) free(aug);
             A->extended = true;
-            return linear_solve_extended(A, b);
+            A->pivot = 1;
+            if (A->col_pivot) for (int j = 0; j < n; j++) A->col_pivot[j] = 1.0;
+            Vector *sol = linear_solve_extended(A, b);
+            if (!sol) return false;
+            memcpy(x->data, sol->data, 2 * (size_t)n * sizeof(double));
+            vector_free(sol);
+            return true;
         }
+        double cp = (peak[col] > 0) ? fabs(pivot) / peak[col] : 1.0;
+        if (A->col_pivot) A->col_pivot[col] = cp;
+        if (peak[col] > 0) A->pivot = fmin(A->pivot, cp);
 
-        // Check for singular matrix
-        if (fabs(pivot) < 1e-15) {
+        // Check for singular matrix. What cancelled is dealt with above, so this column never held anything.
+        if (fabs(pivot) < NOTHING) {
             /* The column is all zero after pivoting, so this variable is not determined by the
                system. That happens constantly and harmlessly in an editor - a terminal nobody has
                wired yet has an all-zero row - and the answer for it is zero, not b/1e-15.
@@ -957,43 +1007,201 @@ Vector *linear_solve(Matrix *A, Vector *b) {
 
                So: an undetermined variable is set to zero, and an inconsistent row is a failure
                the caller can see. */
-            double rhs = aug[col * (n + 1) + n];
-            if (!(fabs(rhs) <= 1e-9)) {
+            if (!(fabs(prow[n]) <= 1e-9)) {
                 A->blocked = col + 1;
-                free(aug);
-                return NULL;
+                if (aug != stack_aug) free(aug);
+                return false;
             }
-            aug[col * (n + 1) + col] = 1.0;
-            aug[col * (n + 1) + n] = 0.0;
+            prow[col] = 1.0;
+            prow[n] = 0.0;
             continue;                       /* the column below is already zero */
         }
 
         // Eliminate column. Most rows of a circuit have nothing in it.
         for (int row = col + 1; row < n; row++) {
-            if (aug[row * (n + 1) + col] == 0) continue;
-            double factor = aug[row * (n + 1) + col] / pivot;
-            for (int j = col; j <= n; j++) {
-                aug[row * (n + 1) + j] -= factor * aug[col * (n + 1) + j];
+            double *rrow = aug + (size_t)row * (size_t)w;
+            double lead = rrow[col];
+            if (lead == 0.0) continue;
+            double factor = lead / pivot;
+            for (int j = col + 1; j <= n; j++) {
+                double pv = prow[j];
+                if (pv != 0.0) rrow[j] -= factor * pv;
             }
         }
     }
 
     // Back substitution
-    Vector *x = vector_create(n);
-    if (!x) {
-        free(aug);
-        return NULL;
+    for (int i = n - 1; i >= 0; i--) {
+        double *arow = aug + (size_t)i * (size_t)w;
+        double sum = arow[n];
+        for (int j = i + 1; j < n; j++) {
+            double aij = arow[j];
+            if (aij != 0.0) sum -= aij * x->data[j];
+        }
+        double diag = arow[i];
+        x->data[i] = (fabs(diag) >= NOTHING) ? sum / diag : 0.0;
+        x->low[i] = 0.0;
+    }
+
+    if (aug != stack_aug) free(aug);
+    return true;
+}
+
+bool linear_solve_cached(Matrix *A, Vector *b, Vector *x, DenseLU *lu) {
+    if (!lu || !A || !b || !x || A->used || A->rows != A->cols ||
+        A->rows != b->size || x->size != A->rows || A->rows <= 0 || A->rows > 32) {
+        return linear_solve_into(A, b, x);
+    }
+
+    int n = A->rows;
+    int nn = n * n;
+    const double *ac = A->cell;
+
+    /* Cache hit: exact bit-for-bit match of all n*n matrix entries -> O(n^2) solve */
+    if (lu->valid && lu->n == n) {
+        bool same = true;
+        const double *orig = lu->a_orig;
+        for (int k = 0; k < nn; k++) {
+            if (ac[2 * k] != orig[k]) { same = false; break; }
+        }
+        if (same) {
+            A->pivot = lu->pivot_ratio;
+            if (A->col_pivot) memcpy(A->col_pivot, lu->col_pivot, (size_t)n * sizeof(double));
+            A->extended = false;
+            A->blocked = 0;
+            double rhs[32];
+            for (int i = 0; i < n; i++) rhs[i] = b->data[i];
+            /* Apply the full row permutation P*b first, matching the swapped L multipliers. */
+            for (int col = 0; col < n; col++) {
+                int mr = lu->piv[col];
+                if (mr != col) {
+                    double t = rhs[col];
+                    rhs[col] = rhs[mr];
+                    rhs[mr] = t;
+                }
+            }
+            for (int col = 0; col < n; col++) {
+                double rc = rhs[col];
+                if (rc != 0.0) {
+                    for (int row = col + 1; row < n; row++) {
+                        double f = lu->lu[row * n + col];
+                        if (f != 0.0) rhs[row] -= f * rc;
+                    }
+                }
+            }
+            for (int i = n - 1; i >= 0; i--) {
+                const double *urow = lu->lu + i * n;
+                double sum = rhs[i];
+                for (int j = i + 1; j < n; j++) {
+                    double aij = urow[j];
+                    if (aij != 0.0) sum -= aij * x->data[j];
+                }
+                double diag = urow[i];
+                x->data[i] = (diag != 0.0) ? sum / diag : 0.0;
+                x->low[i] = 0.0;
+            }
+            return true;
+        }
+    }
+
+    /* Factor A with the exact same partial pivoting and operation order as linear_solve_into.
+       Fall back cleanly on cancelled pivots (extended precision) or singular rows. */
+    lu->valid = false;
+    A->pivot = 1;
+    double peak[32];
+    double rhs[32];
+    for (int j = 0; j < n; j++) peak[j] = 0;
+    for (int i = 0; i < n; i++) {
+        double *lrow = lu->lu + i * n;
+        double *orow = lu->a_orig + i * n;
+        const double *crow = ac + 2 * i * n;
+        for (int j = 0; j < n; j++) {
+            double entry = crow[2 * j], size = fabs(entry);
+            orow[j] = lrow[j] = entry;
+            if (size > peak[j]) peak[j] = size;
+        }
+        rhs[i] = b->data[i];
+    }
+
+    for (int col = 0; col < n; col++) {
+        double *prow = lu->lu + col * n;
+        int max_row = col;
+        double max_val = fabs(prow[col]);
+        for (int row = col + 1; row < n; row++) {
+            double val = fabs(lu->lu[row * n + col]);
+            if (val > max_val) {
+                max_val = val;
+                max_row = row;
+            }
+        }
+        lu->piv[col] = max_row;
+        if (max_row != col) {
+            double *mrow = lu->lu + max_row * n;
+            /* Swap entire row so previously stored L multipliers stay aligned with row permutations. */
+            for (int j = 0; j < n; j++) {
+                double t = prow[j];
+                prow[j] = mrow[j];
+                mrow[j] = t;
+            }
+            double tr = rhs[col];
+            rhs[col] = rhs[max_row];
+            rhs[max_row] = tr;
+        }
+        double pivot = prow[col];
+        if (fabs(pivot) < PIVOT_CANCELLED * peak[col] || fabs(pivot) < NOTHING) {
+            return linear_solve_into(A, b, x);
+        }
+        double cp = (peak[col] > 0) ? fabs(pivot) / peak[col] : 1.0;
+        lu->col_pivot[col] = cp;
+        if (A->col_pivot) A->col_pivot[col] = cp;
+        if (peak[col] > 0) A->pivot = fmin(A->pivot, cp);
+
+        double rc = rhs[col];
+        for (int row = col + 1; row < n; row++) {
+            double *rrow = lu->lu + row * n;
+            double lead = rrow[col];
+            if (lead == 0.0) continue;
+            double factor = lead / pivot;
+            rrow[col] = factor;
+            for (int j = col + 1; j < n; j++) {
+                double pv = prow[j];
+                if (pv != 0.0) rrow[j] -= factor * pv;
+            }
+            if (rc != 0.0) rhs[row] -= factor * rc;
+        }
     }
 
     for (int i = n - 1; i >= 0; i--) {
-        double sum = aug[i * (n + 1) + n];
+        const double *urow = lu->lu + i * n;
+        double sum = rhs[i];
         for (int j = i + 1; j < n; j++) {
-            sum -= aug[i * (n + 1) + j] * x->data[j];
+            double aij = urow[j];
+            if (aij != 0.0) sum -= aij * x->data[j];
         }
-        double diag = aug[i * (n + 1) + i];
-        x->data[i] = (fabs(diag) > 1e-15) ? sum / diag : 0.0;
+        double diag = urow[i];
+        x->data[i] = (diag != 0.0) ? sum / diag : 0.0;
+        x->low[i] = 0.0;
     }
 
-    free(aug);
+    lu->n = n;
+    lu->pivot_ratio = A->pivot;
+    lu->valid = true;
+    return true;
+}
+
+Vector *linear_solve(Matrix *A, Vector *b) {
+    if (!A || !b || A->rows != A->cols || A->rows != b->size) {
+        return NULL;
+    }
+    if (A->used) {
+        A->pivot = 1;
+        return linear_solve_sparse(A, b);
+    }
+    Vector *x = vector_create(A->rows);
+    if (!x) return NULL;
+    if (!linear_solve_into(A, b, x)) {
+        vector_free(x);
+        return NULL;
+    }
     return x;
 }

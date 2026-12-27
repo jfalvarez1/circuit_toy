@@ -691,6 +691,6 @@
 <circle cx="-90.000" cy="100.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-90.000 100.000 L-65.000 135.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-65.000" cy="135.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-74" y="150.23" fill="#ffff00" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<text x="-74" y="156.23" fill="#ffff00" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
 </g>
 </svg>

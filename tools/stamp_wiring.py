@@ -74,16 +74,17 @@ def declared_types(src):
 
 
 def conditional_rows(src):
-    """Find per-part auxiliary rows allocated for a positive model parameter."""
+    """Find per-part auxiliary rows allocated for positive model parameters."""
     count = re.search(r'int component_aux_count\([^)]*\)\s*\{(.*?)\n\}', src, re.S)
     rows = {}
     if count:
-        for types, field, size in re.findall(
-                r'if\s*\(\(([^()]+)\)\s*&&\s*(comp->props\.\w+\.\w+)\s*>\s*0\)\s*return ([12]);',
+        for types, cond, size in re.findall(
+                r'if\s*\(\(([^()]+)\)\s*&&\s*(\(?comp->props\.\w+\.\w+\s*>\s*0(?:\s*\|\|\s*comp->props\.\w+\.\w+\s*>\s*0)*\)?)\)\s*return ([12]);',
                 count[1]):
             terms = [re.fullmatch(r'\s*comp->type\s*==\s*(COMP_\w+)\s*', t) for t in types.split('||')]
             if all(terms):
-                rows.update({term[1]: (field, int(size)) for term in terms})
+                fields = re.findall(r'comp->props\.\w+\.\w+', cond)
+                rows.update({term[1]: (fields, int(size)) for term in terms})
     return rows
 
 
@@ -151,9 +152,10 @@ def main():
     for t in sorted(stamping.keys() - declared):
         if t in conditional:
             # Require the row lookup directly inside the matching guard.
-            field, size = conditional[t]
-            guard = (r'if\s*\(\s*' + re.escape(field) +
-                     r'\s*>\s*0\s*\)\s*\{\s*int (\w+)\s*=\s*num_nodes\s*\+\s*'
+            fields, size = conditional[t]
+            cond_pat = r'\s*\|\|\s*'.join(re.escape(f) + r'\s*>\s*0' for f in fields)
+            guard = (r'if\s*\(\s*' + cond_pat +
+                     r'\s*\)\s*\{\s*int (\w+)\s*=\s*num_nodes\s*\+\s*'
                      r'comp->voltage_var_idx\s*\+\s*1\s*;')
             # The second internal node, when present, immediately follows
             # the first. Also catch accidentally reducing its allocation.

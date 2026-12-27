@@ -60,10 +60,13 @@ with tempfile.TemporaryDirectory() as tmp:
         print("[FAIL] keys-gui  the app wrote no state at all")
         sys.exit(1)
     _pb = (probe.get("buttons") or {}).get("pause")
-    if not _pb:
-        print("[FAIL] keys-gui  the state does not say where the Pause button is")
+    _fb = (probe.get("buttons") or {}).get("flow")
+    if not _pb or not _fb:
+        print("[FAIL] keys-gui  the state does not say where the Pause/Flow buttons are")
         sys.exit(1)
     PAUSE = "%d,%d,15" % (_pb[0], _pb[1])
+    FLOW1 = "%d,%d,30" % (_fb[0], _fb[1])
+    FLOW2 = "%d,%d,50" % (_fb[0], _fb[1])
 
     base = state(tmp, "base", clicks=[PAUSE])
     if base is None:
@@ -108,6 +111,12 @@ with tempfile.TemporaryDirectory() as tmp:
          lambda s: s["sim_running"] == 1 and s["selected_type"] == COMP_RESISTOR),
         ("Space in the search box is only a space", "^rc low", [PAUSE],
          lambda s: s["sim_running"] == 0),
+        ("I toggles current flow animation off", "i", [PAUSE],
+         lambda s: s["show_current"] == 0 and s["flow_toggled"] == 0),
+        ("Flow button click toggles flow off", None, [PAUSE, FLOW1],
+         lambda s: s["show_current"] == 0 and s["flow_toggled"] == 0),
+        ("Flow button second click toggles flow back on", None, [PAUSE, FLOW1, FLOW2],
+         lambda s: s["show_current"] == 1 and s["flow_toggled"] == 1),
     ]
     # With a switch in hand Space is still the switch. The template is a different one, so its
     # switch is looked up the same way as the resistor above.

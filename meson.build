@@ -88,7 +88,8 @@ src_files = files(
   'src/bsim4.c',
   'src/bsim4_va.c',
   'src/netlist.c',
-  'src/sketch.c'
+  'src/sketch.c',
+  'src/steady.c'
 )
 
 # Windows resource file for application icon

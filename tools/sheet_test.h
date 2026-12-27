@@ -419,10 +419,12 @@ static void sheet_amplifiers(void) {
         snprintf(why, sizeof why, "V/us, with a step of %g us", step[k] * 1e6);
         sheet_say("Real Op-Amp", amp_slews(COMP_OPAMP_REAL, 0, 0, step[k]), 0.5, 0.005, why);
     }
-    /* A filter that its bias current tunes: gm / (2 pi C), with gm = q I / 2kT */
-    sheet_say("OTA", amp_gain(COMP_OTA, FOLLOW, 10e-6, 10e-9, 3.097e3), 0.7071, 0.01, "10 uA and 10 nF: a low pass at 3.1 kHz");
-    sheet_say("OTA", amp_gain(COMP_OTA, FOLLOW, 100e-6, 10e-9, 30.97e3), 0.7071, 0.01, "at 31 kHz with 100 uA");
-    sheet_say("OTA", amp_gain(COMP_OTA, FOLLOW, 500e-6, 10e-9, 154.9e3), 0.7071, 0.01, "at 155 kHz with 500 uA");
+    /* A filter that its bias current tunes: gm / (2 pi C), with gm = q I / 2kT.
+       The LM13700 has a 2 MHz internal open-loop pole (TI SNOSBW2F Table 6.4), so closed-loop
+       gain at fc is 1 / hypot(1 - fc / 2 MHz, 1), peaking slightly at 155 kHz. */
+    sheet_say("OTA", amp_gain(COMP_OTA, FOLLOW, 10e-6, 10e-9, 3.097e3), 1.0 / hypot(1.0 - 3.097e3 / 2e6, 1.0), 0.01, "10 uA and 10 nF: a low pass at 3.1 kHz");
+    sheet_say("OTA", amp_gain(COMP_OTA, FOLLOW, 100e-6, 10e-9, 30.97e3), 1.0 / hypot(1.0 - 30.97e3 / 2e6, 1.0), 0.01, "at 31 kHz with 100 uA");
+    sheet_say("OTA", amp_gain(COMP_OTA, FOLLOW, 500e-6, 10e-9, 154.9e3), 1.0 / hypot(1.0 - 154.9e3 / 2e6, 1.0), 0.01, "at 155 kHz with 500 uA");
     for (int k = 0; k < 3; k++) {
         char why[80];
         snprintf(why, sizeof why, "V/us: 1 mA into 10 nF, with a step of %g us", step[k] * 1e6);

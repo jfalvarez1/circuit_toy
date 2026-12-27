@@ -2172,7 +2172,7 @@ static void mos_caps_pf(Component *c, double ciss, double coss, double crss) {
     c->props.mosfet.cgd0 = c->props.mosfet.vgd = 0;
     c->props.mosfet.cds0 = c->props.mosfet.vds = 0;
     c->props.mosfet.rd = c->props.mosfet.rd_tc = 0;
-    c->props.mosfet.body_rs = c->props.mosfet.body_tt = 0;
+    c->props.mosfet.body_rs = c->props.mosfet.body_tt = c->props.mosfet.body_is = 0;
     memset(c->props.mosfet.poles, 0, sizeof c->props.mosfet.poles);
 }
 
@@ -2215,6 +2215,10 @@ static void part_2n7000(Component *c) {
     c->props.mosfet.kp = 0.105;       /* R_DS(on) 1.2 ohm typ at V_GS = 10 V, I_D = 0.5 A */
     c->props.mosfet.w = 1e-6; c->props.mosfet.l = 1e-6;
     c->props.mosfet.lambda = 0.02;
+    /* Body diode fitted to ON Semi NDS7002A/D Rev 11 p.5 Fig 8 (V_GS = 0, 25 C:
+       0.64 V at 1 mA, 0.70 V at 10 mA, 0.78 V at 100 mA, 0.90 V at 500 mA, 0.98 V at 1 A). */
+    c->props.mosfet.body_is = 1.28e-14;
+    c->props.mosfet.body_rs = 0.167;
     c->props.mosfet.ideal = false;
 }
 static void part_2n7002(Component *c) {
@@ -2223,6 +2227,10 @@ static void part_2n7002(Component *c) {
     c->props.mosfet.kp = 0.060;       /* R_DS(on) 2 ohm typ at V_GS = 10 V */
     c->props.mosfet.w = 1e-6; c->props.mosfet.l = 1e-6;
     c->props.mosfet.lambda = 0.02;
+    /* Body diode fitted to ON Semi NDS7002A/D Rev 11 p.5 Fig 8 (0.64..0.98 V over 1 mA..1 A,
+       0.78 V typ at 115 mA in Diodes Inc DS11303 p.2, <= 1.5 V max). */
+    c->props.mosfet.body_is = 1.28e-14;
+    c->props.mosfet.body_rs = 0.167;
     c->props.mosfet.ideal = false;
 }
 /* Fit K and threshold near the transfer curve knee, then use drain
@@ -2255,6 +2263,10 @@ static void part_bs250(Component *c) {
     c->props.mosfet.kp = 0.0143;      /* R_DS(on) 10 ohm typ at V_GS = -10 V (14 ohm max) */
     c->props.mosfet.w = 1e-6; c->props.mosfet.l = 1e-6;
     c->props.mosfet.lambda = 0.02;
+    /* Body diode fitted to Vishay Siliconix Doc 70209 Rev H p.2 (-1.1 V typ at I_S = -0.5 A,
+       p.4 curve 0.65 V at 1 mA) and General Semiconductor BS250 p.2 (0.85 V typ at 0.12 A). */
+    c->props.mosfet.body_is = 7.08e-15;
+    c->props.mosfet.body_rs = 0.561;
     c->props.mosfet.ideal = false;
 }
 static void part_irf9540n(Component *c) {
@@ -2289,6 +2301,12 @@ static void part_2n3904(Component *c) {
     c->props.bjt.cje = 4.493e-12; c->props.bjt.cjc = 3.61e-12;
     c->props.bjt.vje = 0.75; c->props.bjt.vjc = 0.75;
     c->props.bjt.mjc = .283;
+    /* Breakdown ratings are the lowest voltages allowed by ON Semi 2N3904/D Rev 3 p.2 (minimums,
+       not typicals): V_(BR)CBO = 60 V at 10 uA (I_E = 0), V_(BR)CEO = 40 V at 1 mA (I_B = 0),
+       V_(BR)EBO = 6.0 V at 10 uA (I_C = 0). av_n fixes (M - 1) * beta(1 mA) = 1 at 40 V. */
+    c->props.bjt.bv_ebo = 6.0;
+    c->props.bjt.bv_cbo = 60.0; c->props.bjt.ib_cbo = 10e-6;
+    c->props.bjt.av_n = 13.7724;
     c->props.bjt.ideal = false;
 }
 static void part_bc547b(Component *c) {
@@ -2303,6 +2321,11 @@ static void part_bc547b(Component *c) {
     c->props.bjt.tf = 560e-12; c->props.bjt.tr = 120e-9;
     c->props.bjt.cje = 13e-12; c->props.bjt.cjc = 4e-12;
     c->props.bjt.vje = 0.6; c->props.bjt.vjc = 0.55;
+    /* Breakdown minimums from ON Semi BC546/D Rev 8 p.2 (not typicals): V_(BR)CBO = 50 V at
+       100 uA (I_E = 0), V_(BR)CEO = 45 V at 1 mA (I_B = 0), V_(BR)EBO = 6.0 V at 10 uA. */
+    c->props.bjt.bv_ebo = 6.0;
+    c->props.bjt.bv_cbo = 50.0; c->props.bjt.ib_cbo = 100e-6;
+    c->props.bjt.av_n = 51.7837;
     c->props.bjt.ideal = false;
 }
 static void part_2n3906(Component *c) {
@@ -2324,6 +2347,11 @@ static void part_2n3906(Component *c) {
     c->props.bjt.cje = 8.063e-12; c->props.bjt.cjc = 9.3e-12;
     c->props.bjt.vje = 0.75; c->props.bjt.vjc = 0.75;
     c->props.bjt.mjc = .538;
+    /* Breakdown minimums from ON Semi 2N3906/D Rev 4 p.2 (not typicals): V_(BR)CBO = -40 V at
+       -10 uA (I_E = 0), V_(BR)CEO = -40 V at -1 mA (I_B = 0), V_(BR)EBO = -5.0 V at -10 uA. */
+    c->props.bjt.bv_ebo = 5.0;
+    c->props.bjt.bv_cbo = 40.0; c->props.bjt.ib_cbo = 10e-6;
+    c->props.bjt.av_n = 312.0;
     c->props.bjt.ideal = false;
 }
 static void part_1n4148(Component *c) {
@@ -2484,6 +2512,11 @@ static void part_tl072(Component *c) {
         .vmin = -15, .vmax = 15, .gain = 2e5, .gbw = 4e6, .slew_rate = 16,
         .voffset = .003, .i_bias = 20e-12, .cmrr = 86, .r_in = 1e12,
         .i_source = .040, .i_sink = .040, .trapezoidal = true,
+        /* ST DocID2298 Rev 8 p.5 Table 3 & p.6 Note (1): 20 pA typ at 25 C, doubles every 10 C
+           (1.28 nA at 85 C, 20.48 nA at 125 C; matches p.7 Fig 8 and 20 nA max at T_max).
+           p.6 Table 3: phase margin 45 deg typ with R_L = 2 k, C_L = 100 pF. The load on the
+           output resistance takes part of it, a second pole at 8.98 MHz the rest. */
+        .i_bias_85 = 1.28e-9, .i_bias_125 = 20.48e-9, .f_p2 = 8.98e6,
         .recovery = 300e-9,  /* TI SLOS080W, TL07x switching characteristics */
         .recovery_deep = 1.08e-6, .recovery_span = .75
     }};
@@ -2497,7 +2530,12 @@ static void part_opa197(Component *c) {
         .voffset = 25e-6, .i_bias = 5e-12, .cmrr = 140, .r_in = 100e6,
         .c_diff = 1.6e-12, .c_cm = 6.4e-12, .rail_to_rail = true,
         .head_hi = .005, .head_lo = .005, .r_out = 49, .trapezoidal = true,
-        .i_source = .065, .i_sink = .065, .recovery = 200e-9,
+        .i_source = .065, .i_sink = .065,
+        /* TI SBOS737C p.7 Table 6.7 (5 pA typ at 25 C) & p.14 Fig 13 (V_S = +/-18 V, V_CM = 0:
+           ~300 pA at 85 C, ~1.9 nA mean of I_B+ and I_B- at 125 C).
+           p.13 Fig 10 (C_LOAD = 15 pF, R_LOAD = 10 k): phase margin 70 deg -> f_p2 = 30.06 MHz. */
+        .i_bias_85 = 300e-12, .i_bias_125 = 1.9e-9, .f_p2 = 30.06e6,
+        .recovery = 200e-9,
         .recovery_knee = .05, .recovery_deep = 280e-9, .recovery_span = .4
     }};
 }
@@ -3051,9 +3089,13 @@ int component_aux_count(const Component *comp) {
     if (comp->type == COMP_SOURCE_3PH) return 3;
     if (comp->type == COMP_VA) return va_rows(comp);
     if ((comp->type == COMP_NMOS || comp->type == COMP_PMOS) &&
-        comp->props.mosfet.rd > 0) return 2;
-    if (component_is_opamp(comp->type) &&
-        (comp->props.opamp.i_source > 0 || comp->props.opamp.i_sink > 0)) return 2;
+        (comp->props.mosfet.rd > 0 || comp->props.mosfet.body_rs > 0)) return 2;
+    if (component_is_opamp(comp->type)) {
+        int rows = 1;
+        if (comp->props.opamp.i_source > 0 || comp->props.opamp.i_sink > 0) rows++;
+        if (comp->props.opamp.f_p2 > 0) rows++;
+        return rows;
+    }
     /* the intrinsic base and the intrinsic collector */
     if ((comp->type == COMP_NPN_BJT || comp->type == COMP_PNP_BJT) &&
         comp->props.bjt.rb > 0) return 2;
@@ -3360,6 +3402,8 @@ Component *component_create(ComponentType type, float x, float y) {
                                type == COMP_OPAMP ||
                                type == COMP_OPAMP_FLIPPED ||
                                type == COMP_OPAMP_REAL ||
+                               type == COMP_OTA ||            /* internal 2 MHz open-loop bandwidth pole */
+                               type == COMP_VCVS || type == COMP_CCVS || /* exact zero-output-impedance MNA branch */
                                type == COMP_UJT ||            /* the emitter, the bar behind it, and its charge */
                                type == COMP_NPN_DARLINGTON || type == COMP_PNP_DARLINGTON ||   /* the node between the two */
                                type == COMP_SQUARE_WAVE ||
@@ -3666,6 +3710,25 @@ void component_rotate(Component *comp) {
     }
 }
 
+void component_turn(float dx, float dy, int rotation, float *x, float *y) {
+    rotation = (rotation % 360 + 360) % 360;
+    switch (rotation) {             /* exact where it can be: a cosine would be off by a hair */
+        case 0:   *x = dx;                *y = dy;                break;
+        case 45:  *x = .75f * (dx - dy);  *y = .75f * (dx + dy);  break;
+        case 90:  *x = -dy;               *y = dx;                break;
+        case 135: *x = -.75f * (dx + dy); *y = .75f * (dx - dy);  break;
+        case 180: *x = -dx;               *y = -dy;               break;
+        case 225: *x = .75f * (dy - dx);  *y = -.75f * (dx + dy); break;
+        case 270: *x = dy;                *y = -dx;               break;
+        case 315: *x = .75f * (dx + dy);  *y = .75f * (dy - dx);  break;
+        default: {
+            double rad = rotation * M_PI / 180.0;
+            *x = (float)(dx * cos(rad) - dy * sin(rad));
+            *y = (float)(dx * sin(rad) + dy * cos(rad));
+        }
+    }
+}
+
 void component_get_terminal_pos(Component *comp, int terminal_idx, float *x, float *y) {
     if (!comp || terminal_idx < 0 || terminal_idx >= comp->num_terminals) {
         *x = 0; *y = 0;
@@ -3738,35 +3801,8 @@ void component_get_terminal_pos(Component *comp, int terminal_idx, float *x, flo
     if ((comp->type == COMP_PMOS || comp->type == COMP_NMOS) && comp->props.mosfet.source_on_top)
         dy = -dy;
 
-    // Apply rotation using integer math for 90-degree increments
-    // This avoids floating-point precision issues with cos/sin
     float rx, ry;
-    int rot = ((comp->rotation % 360) + 360) % 360;  // Normalize to 0-359
-    switch (rot) {
-        case 0:
-            rx = dx;
-            ry = dy;
-            break;
-        case 90:
-            rx = -dy;
-            ry = dx;
-            break;
-        case 180:
-            rx = -dx;
-            ry = -dy;
-            break;
-        case 270:
-            rx = dy;
-            ry = -dx;
-            break;
-        default: {
-            // Fallback to trig for non-90-degree rotations (shouldn't happen)
-            double rad = comp->rotation * M_PI / 180.0;
-            rx = dx * cos(rad) - dy * sin(rad);
-            ry = dx * sin(rad) + dy * cos(rad);
-            break;
-        }
-    }
+    component_turn(dx, dy, comp->rotation, &rx, &ry);
 
     // Round to grid to ensure proper alignment
     *x = (float)snap_to_grid(comp->x + rx);
@@ -4069,7 +4105,9 @@ void component_opamp_accept(Component *c, const Vector *solution, const int *map
     double drive = limited ? vector_get(solution, branch+1)
                            : pin[2] - larger(0, c->props.opamp.r_out) * vector_get(solution, branch);
     int plus = c->type == COMP_OPAMP_FLIPPED ? 0 : 1;
-    double error = pin[plus] - pin[1-plus] + c->props.opamp.voffset + delta * c->props.opamp.offset_tc;
+    int p2_row = c->props.opamp.f_p2 > 0 ? branch + (limited ? 2 : 1) : -1;
+    double vdiff = pin[plus] - pin[1-plus] - (dt > 0 && p2_row >= 0 ? vector_get(solution, p2_row) : 0);
+    double error = vdiff + c->props.opamp.voffset + delta * c->props.opamp.offset_tc;
     if (c->props.opamp.cmrr > 0) error += .5 * (pin[0]+pin[1]) / pow(10, c->props.opamp.cmrr/20);
     double command = error * c->props.opamp.gain;
     opamp_rails(c, &lo, &hi);
@@ -4182,13 +4220,34 @@ static void opamp_choose_way(Component *comp, double out, double prev, double lo
     comp->slew_tried = tried;
 }
 
+/* A lag of first order on the voltage between two pins: tau dv/dt + v = V+ - V-. Its unknown is what it holds back,
+   u = V+ - V- - v, which is nothing at rest. So the gain behind it stays on the pins, and it is what decides them.
+   With v itself as the unknown, the gain leaves the pins' columns, and in a step of attoseconds their voltages come
+   out as differences of numbers 1e20 times larger. `x` holds a solution, and the nets are counted from 1. */
+static double lag_volts(const Vector *x, int row, int plus, int minus) {
+    return (plus > 0 ? vector_get(x, plus-1) : 0) - (minus > 0 ? vector_get(x, minus-1) : 0) - vector_get(x, row);
+}
+
+/* `share` is the part of the slope at the end of the step. Everything in it goes with 1/dt, as the AC analysis needs. */
+static void stamp_lag(Matrix *A, Vector *b, int row, int plus, int minus, double tau, double dt, double share) {
+    double a = g_stamp_prev_step && dt > 0 ? tau / (share * dt) : 0;
+    matrix_add(A, row, row, -(1 + a));
+    if (!(a > 0)) return;
+    if (plus > 0) matrix_add(A, row, plus-1, a);
+    if (minus > 0) matrix_add(A, row, minus-1, -a);
+    vector_add(b, row, a * lag_volts(g_stamp_prev_step, row, plus, minus) +
+                       (1 - share) / share * vector_get(g_stamp_prev_step, row));
+}
+
 static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *prev_solution,
                                 int plus_idx, int minus_idx, int out_idx, int volt_idx, double dt) {
     if (!comp) return false;
     double gain = comp->props.opamp.gain, gbw = comp->props.opamp.gbw;
     bool limited = comp->props.opamp.i_source > 0 || comp->props.opamp.i_sink > 0;
+    int p2_row = comp->props.opamp.f_p2 > 0 ? volt_idx + (limited ? 2 : 1) : -1;
     if (comp->props.opamp.ideal || gain <= 0 || gbw <= 0) {
         if (limited) matrix_add(A, volt_idx+1, volt_idx+1, 1);
+        if (p2_row >= 0) matrix_add(A, p2_row, p2_row, 1);
         return false;
     }
     /* The input errors and the output resistance are there at DC as much as in the transient -
@@ -4196,6 +4255,12 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
        uses this path too. Only the pole and the slew limit are transient-only: neither means
        anything without a previous step. */
     bool trans = (g_stamp_prev_step != NULL) && dt > 0;
+    if (p2_row >= 0) {
+        /* The second pole of the open loop, on the differential input. Its slopes are weighed like the first one's. */
+        double turns = 2 * M_PI * comp->props.opamp.f_p2 * dt;
+        stamp_lag(A, b, p2_row, plus_idx, minus_idx, 1 / (2 * M_PI * comp->props.opamp.f_p2), dt,
+                  !comp->props.opamp.trapezoidal ? 1 : turns > 2 ? 1 - 1 / turns : .5);
+    }
     const DeviceHistory *hist = g_stamp_read_only ? &comp->history_solve : &comp->history;
     double delta = lm741_delta(comp, trans ? hist : NULL);
     double offset = comp->props.opamp.voffset + delta * comp->props.opamp.offset_tc;
@@ -4341,8 +4406,9 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
     if ((!trans || (held && load.r > 0)) && prev_solution && out_idx > 0 && vmax > vmin) {
         double vp = plus_idx > 0 ? vector_get(prev_solution, plus_idx-1) : 0;
         double vm = minus_idx > 0 ? vector_get(prev_solution, minus_idx-1) : 0;
+        double vdiff = trans && p2_row >= 0 ? lag_volts(prev_solution, p2_row, plus_idx, minus_idx) : vp - vm;
         double vo = vector_get(prev_solution, out_idx-1) - rout * vector_get(prev_solution, volt_idx);
-        double command = gain * (vp - vm + offset) + 0.5 * acm * (vp + vm);
+        double command = gain * (vdiff + offset) + 0.5 * acm * (vp + vm);
         bool high = command > upper && (held ? hist->release_dir < 0 : g_run_free || vo >= upper - 1e-8);
         bool low = command < lower && (held ? hist->release_dir > 0 : g_run_free || vo <= lower + 1e-8);
         if (high || low) {
@@ -4364,8 +4430,9 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
         for (int j = 0; j < 2; j++) {               /* when the step began, and now */
             Vector *x = j ? prev_solution : g_stamp_prev_step;
             double vp = plus_idx > 0 ? vector_get(x, plus_idx-1) : 0, vm = minus_idx > 0 ? vector_get(x, minus_idx-1) : 0;
+            double vdiff = p2_row >= 0 ? lag_volts(x, p2_row, plus_idx, minus_idx) : vp - vm;
             out = j ? vector_get(x, out_idx-1) - rout * vector_get(x, volt_idx) : prev;
-            push[j] = gain * (vp - vm + offset) + acm * (vp + vm) / 2 - out;
+            push[j] = gain * (vdiff + offset) + acm * (vp + vm) / 2 - out;
         }
         opamp_choose_way(comp, out, prev, lo, hi, k, push[1], push[0], vmax > vmin ? vmax - vmin : 30, 4e-6 * gain);
     }
@@ -4384,7 +4451,8 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
         (vmax <= vmin || (prev > vmin && prev < vmax))) {
         double vp = plus_idx > 0 ? vector_get(g_stamp_prev_step, plus_idx-1) : 0;
         double vm = minus_idx > 0 ? vector_get(g_stamp_prev_step, minus_idx-1) : 0;
-        double error = gain * (vp - vm + offset) + acm * (vp + vm) / 2 - prev;
+        double vdiff = p2_row >= 0 ? lag_volts(g_stamp_prev_step, p2_row, plus_idx, minus_idx) : vp - vm;
+        double error = gain * (vdiff + offset) + acm * (vp + vm) / 2 - prev;
         if (sr <= 0 || fabs(error) < k * dt * sr * 1e6) {
             double x = 2 * M_PI * gbw * dt, theta = x > 2 ? 1 - 1 / x : .5;
             k /= theta;
@@ -4394,6 +4462,7 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
     /* Free response through the series output resistance. */
     if (plus_idx > 0)  matrix_add(A, volt_idx, plus_idx-1,  -(gain + acm / 2.0));
     if (minus_idx > 0) matrix_add(A, volt_idx, minus_idx-1,  (gain - acm / 2.0));
+    if (p2_row >= 0)   matrix_add(A, volt_idx, p2_row, gain);
     if (out_idx > 0)   matrix_add(A, volt_idx, out_idx-1,    k);
     /* Output resistance: the aux variable is the current leaving the output node into the
        part, so a negative coefficient here makes the terminal droop as it sources current. */
@@ -5909,11 +5978,12 @@ CapCompanion component_cap_companion(const Component *comp, double dt, bool tran
         return cc;
     }
 
-    double Rtot = 1.0 / cc.Geq + esr + R_L;
-    double E = vc_prev + loss + cc.K * i_prev / cc.Geq - R_L * i_prev - given;
-    cc.G = 1.0 / Rtot;
-    cc.Ieq = cc.G * E;
-    cc.vc = vc_prev + (cc.G * v_trial - cc.Ieq + cc.K * i_prev) / cc.Geq;
+    double r = esr + R_L;
+    double denom = 1.0 + r * cc.Geq;
+    double E0 = vc_prev + loss - R_L * i_prev - given;
+    cc.G = cc.Geq / denom;
+    cc.Ieq = cc.G * E0 + (cc.K * i_prev) / denom;
+    cc.vc = vc_prev + (v_trial - E0 + r * cc.K * i_prev) / denom;
     return cc;
 }
 
@@ -6352,7 +6422,8 @@ static double mos_body_stamp(Component *c, Matrix *A, Vector *b, Vector *trial,
                              int src, int drain, int contact, double sign, double dt) {
     double temp = larger(1, mos_temperature(c) + 273.15);
     double vt = 8.617333262e-5 * temp;
-    double is = 1e-13 * pow(temp / 298.15, 3) * exp(1.11 / vt * (temp / 298.15 - 1));
+    double is0 = c->props.mosfet.body_is > 0 ? c->props.mosfet.body_is : 1e-13;
+    double is = is0 * pow(temp / 298.15, 3) * exp(1.11 / vt * (temp / 298.15 - 1));
     double vs = trial && src > 0 ? vector_get(trial, src-1) : 0;
     double vc = trial ? vector_get(trial, contact-1) : 0;
     double raw = sign * (vs - vc);
@@ -6780,6 +6851,15 @@ static int formula_tangent(const Component *comp, const Vector *last, double tim
     return inputs;
 }
 
+bool component_formula_reads(const Component *comp, const char *net) {
+    if (comp->type != COMP_EXPR_SOURCE && comp->type != COMP_EXPR_CURRENT) return false;
+    const Formula *f = formula_of(comp);
+    const FormulaInput *in = NULL;
+    for (int k = f ? formula_inputs(f, &in) : 0; k-- > 0; )
+        if (!in[k].current && (!_stricmp(in[k].a, net) || !_stricmp(in[k].b, net))) return true;
+    return false;
+}
+
 int component_margins(const Component *comp, const Vector *at, double time, double *margin, int room) {
     if (comp->type != COMP_EXPR_SOURCE && comp->type != COMP_EXPR_CURRENT) return 0;
     const Formula *f = formula_of(comp);
@@ -6992,6 +7072,49 @@ static void stamp_bsim3(Component *comp, Matrix *A, Vector *b, const int *n, con
    behind RB and RC, 0 where the junctions are on the pins. */
 typedef struct { double bf; int charge, base, collector; double *be_lin, *bc_lin; } BipolarHalf;
 
+/* Smooth reverse-breakdown current: equals ibv at vrev = bv, and continues as a C1 straight-line
+   tangent beyond icap (10 A) so Newton never overflows near or past breakdown. */
+static double junction_rev_br(double vrev, double bv, double ibv, double vslope, double icap, double *g) {
+    *g = 0;
+    if (!(bv > 0) || !(ibv > 0) || !(vslope > 0) || vrev <= 0) return 0;
+    double x = (vrev - bv) / vslope;
+    if (x < -60.0) return 0;
+    double cap = larger(icap, ibv);
+    double vcap = bv + vslope * log(cap / ibv);
+    if (vrev <= vcap) {
+        double i = ibv * exp(x);
+        *g = i / vslope;
+        return i;
+    }
+    *g = cap / vslope;
+    return cap + (*g) * (vrev - vcap);
+}
+
+/* Collector-junction Miller avalanche factor M - 1 = u / (1 - u) with u = (vcb / bv_cbo)^av_n,
+   continued as a C1 straight-line tangent beyond M - 1 = 100 so Newton stays finite at V_CB = BV_CBO. */
+static double bjt_avalanche_m1(double vcb, double bv_cbo, double av_n, double *dm1) {
+    *dm1 = 0;
+    if (!(bv_cbo > 0) || !(av_n > 0) || vcb <= 0) return 0;
+    double n = CLAMP(av_n, 0.5, 1e6);
+    const double m1_cap = 100.0;
+    const double u_cap = m1_cap / (1.0 + m1_cap);
+    double v_cap = bv_cbo * pow(u_cap, 1.0 / n);
+    if (vcb <= v_cap) {
+        double x = vcb / bv_cbo;
+        if (x < 1e-12) return 0;
+        double u = pow(x, n);
+        if (!(u > 1e-300)) return 0;
+        double d = 1.0 - u;
+        if (d > 1.0 / (1.0 + m1_cap)) {
+            *dm1 = (n * u) / (vcb * d * d);
+            return u / d;
+        }
+    }
+    double d_cap = 1.0 - u_cap;
+    *dm1 = (n * u_cap) / (v_cap * d_cap * d_cap);
+    return m1_cap + (*dm1) * (vcb - v_cap);
+}
+
 /* A bipolar transistor (Gummel-Poon) with its base, collector and emitter on n */
 static void stamp_bipolar(Component *comp, Matrix *A, Vector *b, int *n, Vector *prev_solution, double dt,
                           BipolarHalf half) {
@@ -7068,13 +7191,28 @@ static void stamp_bipolar(Component *comp, Matrix *A, Vector *b, int *n, Vector 
         /* Limit BEFORE the clamp. The clamp is an overflow guard and always was; on its
            own it lets a forward junction jump 0.6 -> 1.03 V in one iteration, which is
            a factor of 1.6e7 in current, and Newton rings instead of converging. */
-        Vbe = pn_limit(Vbe, *half.be_lin, nf * Vt, Is);
         double nr = ideal ? nf : comp->props.bjt.nr;
-        Vbc = pn_limit(Vbc, *half.bc_lin, nr * Vt, Is);
-        if (!g_stamp_read_only && (Vbe != Vbe_raw || Vbc != Vbc_raw))
-            g_junction_limited = true;
-        *half.be_lin = Vbe;
-        *half.bc_lin = Vbc;
+        if (!g_stamp_read_only) {
+            Vbe = pn_limit(Vbe, *half.be_lin, nf * Vt, Is);
+            Vbc = pn_limit(Vbc, *half.bc_lin, nr * Vt, Is);
+            double vbr_slope = 2.0 * Vt;
+            if (!ideal && comp->props.bjt.bv_ebo > 0 && Vbe_raw < -comp->props.bjt.bv_ebo + 10.0 * vbr_slope) {
+                double vrev = pn_limit(-Vbe_raw - comp->props.bjt.bv_ebo,
+                                       -*half.be_lin - comp->props.bjt.bv_ebo, vbr_slope, 10e-6) + comp->props.bjt.bv_ebo;
+                Vbe_raw = -vrev;
+            }
+            if (!ideal && comp->props.bjt.bv_cbo > 0 && Vbc_raw < -comp->props.bjt.bv_cbo + 10.0 * vbr_slope) {
+                double ibc = comp->props.bjt.ib_cbo > 0 ? comp->props.bjt.ib_cbo : 10e-6;
+                double vrev = pn_limit(-Vbc_raw - comp->props.bjt.bv_cbo,
+                                       -*half.bc_lin - comp->props.bjt.bv_cbo, vbr_slope, ibc) + comp->props.bjt.bv_cbo;
+                Vbc_raw = -vrev;
+            }
+            if (Vbe != sign * (vB - vE) || Vbc != sign * (vB - vC) ||
+                Vbe_raw != sign * (vB - vE) || Vbc_raw != sign * (vB - vC))
+                g_junction_limited = true;
+            *half.be_lin = Vbe_raw < 0 ? Vbe_raw : Vbe;
+            *half.bc_lin = Vbc_raw < 0 ? Vbc_raw : Vbc;
+        }
         /* At low temperatures the smaller IS requires more thermal
            voltages for the same current. Keep the same current ceiling. */
         double limit = 40 + larger(0, log(comp->props.bjt.is / Is));
@@ -7134,12 +7272,54 @@ static void stamp_bipolar(Component *comp, Matrix *A, Vector *b, int *n, Vector 
             }
         }
     }
+    /* Reverse junction breakdown (E-B at BV_EBO, C-B at BV_CBO) and collector-junction avalanche
+       multiplication I_av = (M - 1) * I_transport flowing from collector into base. */
+    double I_cb_br = 0, I_av = 0, Gav_be = 0, Gav_bc = 0;
+    if (!ideal) {
+        double vbr_slope = 2.0 * Vt;
+        if (comp->props.bjt.bv_ebo > 0 && be < 0) {
+            double Geb_br = 0;
+            double I_eb_br = junction_rev_br(-be, comp->props.bjt.bv_ebo, 10e-6, vbr_slope, 10.0, &Geb_br);
+            Ibe -= I_eb_br;
+            Gbe += Geb_br;
+        }
+        if (comp->props.bjt.bv_cbo > 0 && bc < 0) {
+            double ibc = comp->props.bjt.ib_cbo > 0 ? comp->props.bjt.ib_cbo : 10e-6;
+            double Gcb_br = 0;
+            I_cb_br = junction_rev_br(-bc, comp->props.bjt.bv_cbo, ibc, vbr_slope, 10.0, &Gcb_br);
+            Ibc -= I_cb_br;
+            Gbc += Gcb_br;
+        }
+    }
     double Ieq_be = Ibe - Gbe * be, Ieq_bc = Ibc - Gbc * bc;
     double transport = t.forward - t.reverse;
     double op_ic = transport * t.factor, op_ib = Ibe + Ibc;
     double Gm = (t.forward + Is) / vf * t.factor + transport * t.dbe;
     double Gmr = -(t.reverse + Is) / vr * t.factor + transport * t.dbc;
     double Ieq_c = op_ic - Gm * be - Gmr * bc;
+    double Ieq_av = 0;
+    if (!ideal && comp->props.bjt.bv_cbo > 0 && comp->props.bjt.av_n > 0 && bc < 0 && op_ic > 0) {
+        double dm1 = 0;
+        double m1 = bjt_avalanche_m1(-bc, comp->props.bjt.bv_cbo, comp->props.bjt.av_n, &dm1);
+        if (m1 > 0 || dm1 > 0) {
+            const double i_av_cap = 10.0;
+            double raw = m1 * op_ic;
+            double raw_be = m1 * Gm;
+            double raw_bc = m1 * Gmr - dm1 * op_ic;
+            if (raw > i_av_cap) {
+                /* C1 straight-line continuation in Vbe beyond 10 A so avalanche stays finite under Newton. */
+                double scale = i_av_cap / raw;
+                I_av = i_av_cap * (1.0 + log(raw / i_av_cap));
+                Gav_be = scale * raw_be;
+                Gav_bc = scale * raw_bc;
+            } else {
+                I_av = raw;
+                Gav_be = raw_be;
+                Gav_bc = raw_bc;
+            }
+            Ieq_av = I_av - Gav_be * be - Gav_bc * bc;
+        }
+    }
 
     /* Which region the device is working in, by the state of its two junctions - the
        classification a textbook gives and the one a reader is taught to check first.
@@ -7160,8 +7340,8 @@ static void stamp_bipolar(Component *comp, Matrix *A, Vector *b, int *n, Vector 
         comp->props.bjt.op_region = rg;
         comp->props.bjt.op_vbe = Vbe_raw;
         comp->props.bjt.op_vce = Vce_real;
-        comp->props.bjt.op_ic = op_ic;
-        comp->props.bjt.op_ib = op_ib;
+        comp->props.bjt.op_ic = op_ic + I_av + I_cb_br;
+        comp->props.bjt.op_ib = op_ib - I_av;
         comp->props.bjt.op_gm = Gm;
     }
 
@@ -7199,6 +7379,23 @@ static void stamp_bipolar(Component *comp, Matrix *A, Vector *b, int *n, Vector 
     // Newton equivalent current source for the collector current
     if (n[1] > 0) vector_add(b, n[1]-1, -Ieq_c);
     if (n[2] > 0) vector_add(b, n[2]-1, Ieq_c);
+
+    // Collector-to-base avalanche multiplication current I_av(Vbe, Vbc) flowing C -> B
+    if (I_av != 0 || Gav_be != 0 || Gav_bc != 0) {
+        double iav_rhs = sign * Ieq_av;
+        if (n[1] > 0) {
+            if (n[0] > 0) matrix_add(A, n[1]-1, n[0]-1, Gav_be + Gav_bc);
+            if (n[2] > 0) matrix_add(A, n[1]-1, n[2]-1, -Gav_be);
+            matrix_add(A, n[1]-1, n[1]-1, -Gav_bc);
+            vector_add(b, n[1]-1, -iav_rhs);
+        }
+        if (n[0] > 0) {
+            matrix_add(A, n[0]-1, n[0]-1, -(Gav_be + Gav_bc));
+            if (n[2] > 0) matrix_add(A, n[0]-1, n[2]-1, Gav_be);
+            if (n[1] > 0) matrix_add(A, n[0]-1, n[1]-1, Gav_bc);
+            vector_add(b, n[0]-1, iav_rhs);
+        }
+    }
 
     /* Charge storage: what gives the device a bandwidth. Two capacitances, each the
        sum of a diffusion term (transit time x the junction's own transconductance,
@@ -7324,7 +7521,8 @@ static double mirror_share(double v, double knee, double vt, double early, doubl
 #define OTA_KNEE_LOW 0.6
 #define OTA_EARLY 1500.0            /* V: 15 Mohm at 100 uA */
 #define OTA_PIN_FARADS 5e-12
-static void stamp_ota(Component *comp, Matrix *A, Vector *b, const int *n, Vector *trial, double dt) {
+#define OTA_BW_HZ 2e6               /* TI SNOSBW2F p.5 Table 6.4: open-loop bandwidth 2 MHz typ at I_ABC = 500 uA */
+static void stamp_ota(Component *comp, Matrix *A, Vector *b, const int *n, int lag, Vector *trial, double dt) {
     const int minus = n[0], plus = n[1], out = n[2], bias = n[3];
     const double low = comp->props.opamp.vmin, high = comp->props.opamp.vmax;
     const double kelvin = larger(1, g_environment.temperature + 273.15), warm = kelvin / 298.15;
@@ -7354,15 +7552,20 @@ static void stamp_ota(Component *comp, Matrix *A, Vector *b, const int *n, Vecto
     stamp_current(A, b, plus, given * f / OTA_BETA, 3, inputs, plus_slope, input_volts);
     stamp_current(A, b, minus, given * (1 - f) / OTA_BETA, 3, inputs, minus_slope, input_volts);
 
+    /* Its bandwidth is a lag on the input pair, on the row `lag`. */
+    stamp_lag(A, b, lag-1, plus, minus, 1 / (2 * M_PI * OTA_BW_HZ), dt, 1);
+    double kept = trial ? vector_get(trial, lag-1) : 0, vd = at[1] - at[0] - kept;
+    double fo = 1 / (1 + exp(CLAMP(-vd / vt, -200, 200))), turno = given * fo * (1 - fo) / vt;
     double up_slope, low_slope;
     double up = mirror_share(high - at[2], OTA_KNEE_UP, vt, OTA_EARLY, &up_slope);
     double down = mirror_share(at[2] - low, OTA_KNEE_LOW, vt, OTA_EARLY, &low_slope);
-    double both = f * up - (1 - f) * down;
-    const int all[] = {plus, minus, bias, out};
-    const double volts[] = {at[1], at[0], at[3], at[2]};
-    const double slope[] = {-turn * (up + down), turn * (up + down), -by_bias * both,
-                            given * (f * up_slope + (1 - f) * low_slope) + 1e-12};
-    stamp_current(A, b, out, -given * both + 1e-12 * at[2], 4, all, slope, volts);
+    double both = fo * up - (1 - fo) * down;
+    const double by_input = turno * (up + down);
+    const int all[] = {plus, minus, lag, bias, out};
+    const double volts[] = {at[1], at[0], kept, at[3], at[2]};
+    const double slope[] = {-by_input, by_input, by_input, -by_bias * both,
+                            given * (fo * up_slope + (1 - fo) * low_slope) + 1e-12};
+    stamp_current(A, b, out, -given * both + 1e-12 * at[2], 5, all, slope, volts);
 
     for (int k = 0; k < 3; k++) {
         const int pin[] = {n[k], 0};
@@ -7854,24 +8057,37 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             } else
                 component_led_junction(comp->props.led.vf, comp->props.led.n, comp->props.led.color, &Is, &nVt, &top);
 
-            double Vd = 0.6;
+            double Vd_raw = 0.6;
             if (prev_solution) {
                 double v1 = (n[0] > 0) ? vector_get(prev_solution, n[0]-1) : 0;
                 double v2 = (n[1] > 0) ? vector_get(prev_solution, n[1]-1) : 0;
-                /* Linearize at the actual reverse bias. The slope left at
-                   -5 nVt carried on to the terminal voltage and leaked
-                   several times IS at 20 V. */
-                Vd = CLAMP(v1 - v2, -100.0, top);
+                Vd_raw = v1 - v2;
             }
+            /* Linearize at the actual reverse bias. The slope left at
+               -5 nVt carried on to the terminal voltage and leaked
+               several times IS at 20 V. */
+            double Vd = CLAMP(Vd_raw, -100.0, top);
 
             double expTerm = Is > 0 ? exp(Vd / nVt) : 1.0;
             double Id = Is * (expTerm - 1);
             double Gd = (Is / nVt) * expTerm + 1e-12;
             double Ieq = Id - Gd * Vd;
 
-            // Store LED current for glow rendering
-            if (comp->type == COMP_LED) {
-                comp->props.led.current = Id > 0 ? Id : 0;
+            if (comp->type == COMP_SCHOTTKY && !comp->props.schottky.ideal && comp->props.schottky.bv > 0) {
+                double bv = comp->props.schottky.bv;
+                double ibv = comp->props.schottky.ibv > 0 ? comp->props.schottky.ibv : 100e-6;
+                double vslope = 2.0 * 8.617e-5 * (g_environment.temperature + 273.15);
+                double vrev = -Vd_raw;
+                if (!g_stamp_read_only && vrev > bv - 10.0 * vslope) {
+                    double lim_rev = pn_limit(vrev - bv, -comp->mos_body_lin - bv, vslope, ibv) + bv;
+                    if (lim_rev != vrev) { g_junction_limited = true; vrev = lim_rev; }
+                }
+                if (!g_stamp_read_only) comp->mos_body_lin = -vrev;
+                double Gbr = 0, Ibr = junction_rev_br(vrev, bv, ibv, vslope, 10.0, &Gbr);
+                if (Ibr > 0 || Gbr > 0) {
+                    Gd += Gbr;
+                    Ieq += -Ibr + Gbr * vrev;
+                }
             }
 
             STAMP_CONDUCTANCE(n[0], n[1], Gd);
@@ -7936,10 +8152,10 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             // terminals. Only the channel sees the voltage behind Rd.
             int pin_d = n[1];
             double rd = 0, body = 0;
-            if (comp->props.mosfet.rd > 0) {
+            if (comp->props.mosfet.rd > 0 || comp->props.mosfet.body_rs > 0) {
                 int channel = num_nodes + comp->voltage_var_idx + 1;
                 int contact = channel + 1;
-                if (ideal) matrix_add(A, channel-1, channel-1, 1);
+                if (ideal || comp->props.mosfet.rd <= 0) matrix_add(A, channel-1, channel-1, 1);
                 else {
                     rd = comp->props.mosfet.rd * exp(comp->props.mosfet.rd_tc *
                                                      (mos_temperature(comp) - 25));
@@ -9285,7 +9501,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
         // === AMPLIFIERS ===
 
         case COMP_OTA:
-            stamp_ota(comp, A, b, n, prev_solution, dt);
+            stamp_ota(comp, A, b, n, num_nodes + comp->voltage_var_idx + 1, prev_solution, dt);
             break;
 
         case COMP_CCII_PLUS:
@@ -9300,20 +9516,20 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
         // === CONTROLLED SOURCES ===
 
         case COMP_VCVS: {
-            // Voltage-controlled voltage source
+            // Voltage-controlled voltage source with exact MNA branch current row
             double gain = comp->props.controlled_source.gain;
-            double G_src = comp->props.controlled_source.ideal ? 1e4 : 1.0;
+            double r_out = comp->props.controlled_source.ideal ? 0.0 : 1.0;
+            int k = num_nodes + comp->voltage_var_idx;
 
             // Control input (n[0], n[1]) is high-impedance
-            double G_in = 1e-12;
-            STAMP_CONDUCTANCE(n[0], n[1], G_in);
+            STAMP_CONDUCTANCE(n[0], n[1], 1e-12);
 
-            // Output (n[2], n[3]) follows control voltage times gain
-            STAMP_CONDUCTANCE(n[2], n[3], G_src);
-            if (n[2] > 0 && n[0] > 0) matrix_add(A, n[2]-1, n[0]-1, -G_src * gain);
-            if (n[2] > 0 && n[1] > 0) matrix_add(A, n[2]-1, n[1]-1, G_src * gain);
-            if (n[3] > 0 && n[0] > 0) matrix_add(A, n[3]-1, n[0]-1, G_src * gain);
-            if (n[3] > 0 && n[1] > 0) matrix_add(A, n[3]-1, n[1]-1, -G_src * gain);
+            // Output (n[2], n[3]): V(n[2]) - V(n[3]) - gain * (V(n[0]) - V(n[1])) - r_out * I_k = 0
+            if (n[2] > 0) { matrix_add(A, n[2]-1, k, 1.0); matrix_add(A, k, n[2]-1, 1.0); }
+            if (n[3] > 0) { matrix_add(A, n[3]-1, k, -1.0); matrix_add(A, k, n[3]-1, -1.0); }
+            if (n[0] > 0) matrix_add(A, k, n[0]-1, -gain);
+            if (n[1] > 0) matrix_add(A, k, n[1]-1, gain);
+            if (r_out > 0) matrix_add(A, k, k, -r_out);
             break;
         }
 
@@ -9334,22 +9550,22 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
         }
 
         case COMP_CCVS: {
-            // Current-controlled voltage source
+            // Current-controlled voltage source with exact MNA branch current row
             double rm = comp->props.controlled_source.gain;  // Transresistance (V/A)
-            double r_sense = comp->props.controlled_source.r_in;
+            double r_sense = comp->props.controlled_source.r_in > 0 ? comp->props.controlled_source.r_in : 1e-3;
+            double G_sense = 1.0 / r_sense;
+            double r_out = comp->props.controlled_source.ideal ? 0.0 : 1.0;
+            int k = num_nodes + comp->voltage_var_idx;
 
             // Current sensing through low resistance
-            double G_sense = 1.0 / r_sense;
             STAMP_CONDUCTANCE(n[0], n[1], G_sense);
 
-            // Output voltage proportional to sensed current
-            double G_src = comp->props.controlled_source.ideal ? 1e4 : 1.0;
-            STAMP_CONDUCTANCE(n[2], n[3], G_src);
-            // I_sense = G_sense * (V0 - V1), V_out = rm * I_sense
-            if (n[2] > 0 && n[0] > 0) matrix_add(A, n[2]-1, n[0]-1, -G_src * rm * G_sense);
-            if (n[2] > 0 && n[1] > 0) matrix_add(A, n[2]-1, n[1]-1, G_src * rm * G_sense);
-            if (n[3] > 0 && n[0] > 0) matrix_add(A, n[3]-1, n[0]-1, G_src * rm * G_sense);
-            if (n[3] > 0 && n[1] > 0) matrix_add(A, n[3]-1, n[1]-1, -G_src * rm * G_sense);
+            // Output (n[2], n[3]): V(n[2]) - V(n[3]) - rm * G_sense * (V(n[0]) - V(n[1])) - r_out * I_k = 0
+            if (n[2] > 0) { matrix_add(A, n[2]-1, k, 1.0); matrix_add(A, k, n[2]-1, 1.0); }
+            if (n[3] > 0) { matrix_add(A, n[3]-1, k, -1.0); matrix_add(A, k, n[3]-1, -1.0); }
+            if (n[0] > 0) matrix_add(A, k, n[0]-1, -rm * G_sense);
+            if (n[1] > 0) matrix_add(A, k, n[1]-1, rm * G_sense);
+            if (r_out > 0) matrix_add(A, k, k, -r_out);
             break;
         }
 

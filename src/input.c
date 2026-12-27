@@ -1455,9 +1455,9 @@ void input_handle_key(InputState *input, SDL_Keycode key,
             break;
 
         case SDLK_i:
-            // I: Toggle current flow arrows
+            // I: Toggle current flow animation
             if (!ctrl) {
-                render->show_current = !render->show_current;
+                input->pending_ui_action = UI_ACTION_FLOW_TOGGLE;
             }
             break;
 

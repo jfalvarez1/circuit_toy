@@ -295,6 +295,6 @@
 <circle cx="-100.000" cy="0.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-100.000 0.000 L-125.000 35.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-125.000" cy="35.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-143" y="50.23" fill="#00ff00" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">SEC</text>
+<text x="-143" y="56.23" fill="#00ff00" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">SEC</text>
 </g>
 </svg>

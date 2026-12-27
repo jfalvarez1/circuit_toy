@@ -17,6 +17,7 @@
 #include "input.h"
 #include "analysis.h"
 #include "threadpool.h"
+#include "steady.h"
 
 // Application state. Tagged, because settings.h forward-declares `struct App` to avoid including
 // this header; an anonymous struct is a different type from that, which MSVC only warns about.
@@ -47,6 +48,7 @@ typedef struct App {
     char cli_record_dir[260];    // --record DIR N EVERY : save N frames, one every EVERY frames
     int  cli_record_frames, cli_record_every, cli_recorded;
     bool cli_exit;               // --exit : quit once the shot / recording is done
+    bool cli_allow_steady;       // --steady-shot : enable steady-state cache in scripted runs (for GUI tests/shots)
     int  cli_frame;              // frames rendered since start
     char cli_keys[64];           // --keys "^mosfet" FRAME EVERY : from FRAME, one char every EVERY frames ('^' opens Spotlight, '|' = Enter)
     int  cli_keys_frame, cli_keys_every, cli_keys_pos;
@@ -77,6 +79,7 @@ typedef struct App {
     long flow_frame_steps;       // Previous completed burst, for the display sample budget
     unsigned int flow_phase;     // Display sampling state, independent of circuit sources
     double sim_realtime_ratio;   // fraction of the real-time step target achieved last frame
+    SteadyCache steady;          // interactive steady-state cycle cache (GUI only)
 
     // Current file
     char current_file[256];

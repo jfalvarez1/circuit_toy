@@ -190,6 +190,6 @@
 <circle cx="-200.000" cy="260.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-200.000 260.000 L-175.000 295.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-175.000" cy="295.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-211" y="310.23" fill="#ff00ff" font-size="15.18" textLength="54.0" lengthAdjust="spacingAndGlyphs" font-weight="500">MODEL2</text>
+<text x="-211" y="316.23" fill="#ff00ff" font-size="15.18" textLength="54.0" lengthAdjust="spacingAndGlyphs" font-weight="500">MODEL2</text>
 </g>
 </svg>

@@ -228,6 +228,7 @@ typedef struct {
     Button btn_import_spice;         // vendor models, from the toolbar rather than the command line
     Button btn_convert;              // a SPICE file rewritten for another simulator
     Button btn_paste_netlist;        // a written-down circuit, straight off the clipboard
+    Button btn_flow;                 // show/hide current flow animation on wires and parts
     Button btn_style;                // synthwave <-> schematic, for the canvas
     Button btn_shot_region;          // what F12 captures: canvas / canvas + scope / window
 
@@ -464,6 +465,7 @@ typedef struct {
 
     // Adaptive time-stepping status (for UI display)
     bool adaptive_enabled;
+    bool sim_steady;             // True while replaying a verified steady-state cycle
     double adaptive_factor;      // Current dt multiplier (1.0 = target)
     int step_rejections;         // Rejections this frame
     double error_estimate;       // Estimated error (0-1)
@@ -681,6 +683,7 @@ int ui_handle_motion(UIState *ui, int x, int y, bool popup_mode);
 #define UI_ACTION_STYLE_TOGGLE  56   // Toolbar BW/Neon: draw the canvas as a printed schematic
 #define UI_ACTION_SHOT_REGION   57   // Toolbar Shot: cycle canvas / canvas+scope / window
 #define UI_ACTION_CONVERT       58   // Toolbar Convert: write a SPICE file for another simulator
+#define UI_ACTION_FLOW_TOGGLE   59   // Toolbar Flow: show or hide current flow animation (I)
 #define UI_ACTION_IMPORT_SPICE  51   // Toolbar SPICE: pick a .cir / .lib and import its .SUBCKTs   // Toolbar Fit: frame everything that is placed
 #define UI_ACTION_SELECT_TOOL   100  // + tool index
 #define UI_ACTION_SELECT_COMP   200  // + component type (supports up to 300 component types)

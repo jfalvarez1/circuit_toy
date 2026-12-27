@@ -2420,137 +2420,56 @@ static int place_comparator(Circuit *circuit, float x, float y) {
 //      |        |  |     |       |       |
 //      +--[D2]--+--[D4]--+       |       |
 //                                GND    GND
-static int place_fullwave_bridge(Circuit *circuit, float x, float y) {
-    // Both lower anodes return to DC- locally. The AC source floats between the columns.
+/* A wire along the corners given as x, y pairs */
+static void run_wire(Circuit *circuit, const float *at, int corners) {
+    int last = circuit_find_or_create_node(circuit, at[0], at[1], 5.0f);
+    for (int k = 1; k < corners; k++) {
+        int next = circuit_find_or_create_node(circuit, at[2 * k], at[2 * k + 1], 5.0f);
+        circuit_add_wire(circuit, last, next);
+        last = next;
+    }
+}
+#define RUN(...) run_wire(circuit, (const float[]){ __VA_ARGS__ }, (int)(sizeof((const float[]){ __VA_ARGS__ }) / sizeof(float) / 2))
 
-    // AC voltage source (60Hz, 12Vpp)
+/* The bridge as a diamond, 60 from (x, y) to each corner: AC on the top and the bottom one, plus on the
+   right, minus on the left. All four diodes point to the right. Added in the order D1, D3, D2, D4. */
+static void diode_diamond(Circuit *circuit, float x, float y) {
+    add_comp(circuit, COMP_DIODE, x + 30, y - 30, 45);          // D1, top to plus
+    add_comp(circuit, COMP_DIODE, x + 30, y + 30, 315);         // D3, bottom to plus
+    add_comp(circuit, COMP_DIODE, x - 30, y - 30, 315);         // D2, minus to top
+    add_comp(circuit, COMP_DIODE, x - 30, y + 30, 45);          // D4, minus to bottom
+}
+
+/* What a bridge feeds: from its plus corner at (x, y) a rail to the capacitor and the load, each to its own
+   ground. The minus corner, 120 to the left, has one, too. */
+static void bridge_output(Circuit *circuit, float x, float y, double farads, double ohms, double watts) {
+    Component *cap = add_comp(circuit, COMP_CAPACITOR_ELEC, x + 80, y + 40, 90);
+    cap->props.capacitor_elec.capacitance = farads;
+    Component *load = add_comp(circuit, COMP_RESISTOR, x + 160, y + 40, 90);
+    load->props.resistor.resistance = ohms;
+    if (watts > 0) load->props.resistor.power_rating = watts;
+    add_comp(circuit, COMP_GROUND, x + 80, y + 110, 0);
+    add_comp(circuit, COMP_GROUND, x + 160, y + 110, 0);
+    add_comp(circuit, COMP_GROUND, x - 150, y + 40, 0);
+    RUN(x, y, x + 80, y, x + 160, y);
+    RUN(x + 80, y + 80, x + 80, y + 90);
+    RUN(x + 160, y + 80, x + 160, y + 90);
+    RUN(x - 120, y, x - 150, y, x - 150, y + 20);
+}
+
+static int place_fullwave_bridge(Circuit *circuit, float x, float y) {
+    /* The source floats across the two AC corners, the way a transformer's secondary drives a bridge, and
+       minus is the output's ground. With one end of the source grounded as well, D2 would short it on every
+       negative half-cycle. */
     Component *vsrc = add_comp(circuit, COMP_AC_VOLTAGE, x, y + 50, 0);
     if (!vsrc) return 0;
     vsrc->props.ac_voltage.amplitude = 12.0;
     vsrc->props.ac_voltage.frequency = 60.0;
-
-    /* The source is NOT grounded. It used to be, from its negative pin, with DC- grounded as
-       well - and then a bridge is not a bridge. Its right-hand pair had nothing to drive (the
-       right AC junction reached only D3 and D4), so it never conducted, and on every negative
-       half-cycle D2 sat forward-biased from ground straight across the source: 6 kA peaks in
-       D2, 205 kA in the source, and a half-wave output that the DC probe could not tell from a
-       full-wave one. The source floats across the two AC junctions, the way a transformer
-       secondary drives a bridge, and DC- is the output's ground. */
-
-    // Bridge diodes - horizontal layout, all pointing right
-    // Row 1: D1 and D3 (cathodes to DC+)
-    Component *d1 = add_comp(circuit, COMP_DIODE, x + 120, y, 0);      // Top-left
-    Component *d3 = add_comp(circuit, COMP_DIODE, x + 220, y, 0);      // Top-right
-    // Row 2: D2 and D4 (anodes to DC-)
-    Component *d2 = add_comp(circuit, COMP_DIODE, x + 120, y + 100, 180); // Bottom-left, flipped
-    Component *d4 = add_comp(circuit, COMP_DIODE, x + 220, y + 100, 180); // Bottom-right, flipped
-
-    // Filter capacitor (electrolytic, 100uF)
-    Component *cap = add_comp(circuit, COMP_CAPACITOR_ELEC, x + 340, y + 50, 90);
-    cap->props.capacitor_elec.capacitance = 100e-6;
-
-    // Load resistor
-    Component *rload = add_comp(circuit, COMP_RESISTOR, x + 410, y + 50, 90);
-    rload->props.resistor.resistance = 1000.0;
-
-    // Ground for output
-    Component *gnd2 = add_comp(circuit, COMP_GROUND, x + 340, y + 130, 0);
-    Component *gnd3 = add_comp(circuit, COMP_GROUND, x + 410, y + 130, 0);
-
-
-    // Get all terminal positions
-    float d1_a_x, d1_a_y, d1_k_x, d1_k_y;
-    component_get_terminal_pos(d1, 0, &d1_a_x, &d1_a_y);  // anode (left)
-    component_get_terminal_pos(d1, 1, &d1_k_x, &d1_k_y);  // cathode (right)
-
-    float d2_a_x, d2_a_y, d2_k_x, d2_k_y;
-    component_get_terminal_pos(d2, 0, &d2_a_x, &d2_a_y);  // anode (right after 180 flip)
-    component_get_terminal_pos(d2, 1, &d2_k_x, &d2_k_y);  // cathode (left after 180 flip)
-
-    float d3_a_x, d3_a_y, d3_k_x, d3_k_y;
-    component_get_terminal_pos(d3, 0, &d3_a_x, &d3_a_y);  // anode (left)
-    component_get_terminal_pos(d3, 1, &d3_k_x, &d3_k_y);  // cathode (right)
-
-    float d4_a_x, d4_a_y, d4_k_x, d4_k_y;
-    component_get_terminal_pos(d4, 0, &d4_a_x, &d4_a_y);  // anode (right after 180 flip)
-    component_get_terminal_pos(d4, 1, &d4_k_x, &d4_k_y);  // cathode (left after 180 flip)
-
-    float vsrc_pos_x, vsrc_pos_y;
-    component_get_terminal_pos(vsrc, 0, &vsrc_pos_x, &vsrc_pos_y);
-
-    // Left AC junction at D1 anode x position (aligned with terminal)
-    int left_junc = circuit_find_or_create_node(circuit, d1_a_x, y + 50, 5.0f);
-
-    // Wire from source to left junction (route above the source to avoid overlap)
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, vsrc_pos_x, vsrc_pos_y, 5.0f),
-                     circuit_find_or_create_node(circuit, vsrc_pos_x, y - 10, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, vsrc_pos_x, y - 10, 5.0f),
-                     circuit_find_or_create_node(circuit, d1_a_x, y - 10, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, d1_a_x, y - 10, 5.0f), left_junc);
-    vsrc->node_ids[0] = left_junc;
-
-    // D1 anode to left junction (wire goes directly to terminal)
-    circuit_add_wire(circuit, left_junc, circuit_find_or_create_node(circuit, d1_a_x, y + 50, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, d1_a_x, y + 50, 5.0f), d1->node_ids[0]);
-
-    // D2 cathode to left junction (wire goes directly to terminal)
-    circuit_add_wire(circuit, left_junc, circuit_find_or_create_node(circuit, d2_k_x, y + 50, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, d2_k_x, y + 50, 5.0f), d2->node_ids[1]);
-
-    // Right AC junction at D3 anode x position (aligned with terminal)
-    int right_junc = circuit_find_or_create_node(circuit, d3_a_x, y + 50, 5.0f);
-
-    // D3 anode to right junction (direct vertical connection)
-    circuit_add_wire(circuit, right_junc, d3->node_ids[0]);
-
-    // D4 cathode to right junction (wire goes directly to terminal)
-    circuit_add_wire(circuit, right_junc, circuit_find_or_create_node(circuit, d4_k_x, y + 50, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, d4_k_x, y + 50, 5.0f), d4->node_ids[1]);
-
-    // DC+ rail at top (connects D1/D3 cathodes to cap/load)
-    int dc_plus = circuit_find_or_create_node(circuit, x + 280, y - 20, 5.0f);
-
-    // D1 cathode to DC+ rail (use existing terminal node)
-    circuit_add_wire(circuit, d1->node_ids[1], circuit_find_or_create_node(circuit, d1_k_x, y - 20, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, d1_k_x, y - 20, 5.0f), dc_plus);
-
-    // D3 cathode to DC+ rail (use existing terminal node)
-    circuit_add_wire(circuit, d3->node_ids[1], circuit_find_or_create_node(circuit, d3_k_x, y - 20, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, d3_k_x, y - 20, 5.0f),
-                     circuit_find_or_create_node(circuit, d1_k_x, y - 20, 5.0f));
-
-    Component *left_gnd = add_comp(circuit, COMP_GROUND, x + 140, y + 140, 0);
-    Component *right_gnd = add_comp(circuit, COMP_GROUND, x + 260, y + 140, 0);
-    connect_terminals(circuit, left_gnd, 0, d2, 0);
-    connect_terminals(circuit, right_gnd, 0, d4, 0);
-
-    // Connect DC+ to capacitor and load (use existing terminal nodes)
-    circuit_add_wire(circuit, dc_plus, circuit_find_or_create_node(circuit, cap->x, y - 20, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, cap->x, y - 20, 5.0f), cap->node_ids[0]);
-
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, cap->x, y - 20, 5.0f),
-                     circuit_find_or_create_node(circuit, rload->x, y - 20, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, rload->x, y - 20, 5.0f), rload->node_ids[0]);
-
-    // Connect grounds
-    connect_terminals(circuit, cap, 1, gnd2, 0);
-    connect_terminals(circuit, rload, 1, gnd3, 0);
-
-    // Route the other AC lead below the local returns to D4's cathode.
-    {
-        float vneg_x, vneg_y;
-        component_get_terminal_pos(vsrc, 1, &vneg_x, &vneg_y);
-        int vneg = circuit_find_or_create_node(circuit, vneg_x, vneg_y, 5.0f);
-        int under = circuit_find_or_create_node(circuit, vneg_x, y + 180, 5.0f);
-        int across = circuit_find_or_create_node(circuit, d4_k_x, y + 180, 5.0f);
-        int d4k = circuit_find_or_create_node(circuit, d4_k_x, d4_k_y, 5.0f);
-        circuit_add_wire(circuit, vneg, under);
-        circuit_add_wire(circuit, under, across);
-        circuit_add_wire(circuit, across, d4k);
-        vsrc->node_ids[1] = vneg;
-    }
-
-    return 11;
+    diode_diamond(circuit, x + 160, y + 50);
+    bridge_output(circuit, x + 220, y + 50, 100e-6, 1000.0, 0);
+    RUN(x, y + 10, x, y - 30, x + 160, y - 30, x + 160, y - 10);
+    RUN(x, y + 90, x, y + 130, x + 160, y + 130, x + 160, y + 110);
+    return 10;
 }
 
 // Center-Tap Transformer Rectifier with proper spacing
@@ -2595,345 +2514,32 @@ static int place_centertap_rectifier(Circuit *circuit, float x, float y) {
     return 10;
 }
 
-// AC to DC Power Supply with Transformer and Bridge Rectifier (horizontal layout)
-static int place_ac_dc_supply(Circuit *circuit, float x, float y) {
-    // Horizontal 2x2 bridge with transformer:
-    //                         DC+ rail
-    //                            |
-    // AC--[TRANS]--S1--[>|]D1---+---[>|]D3--S2
-    //        |           |             |     |
-    //       GND    left_junc         right_junc
-    //                    |             |
-    //              [|<]D2---+---[|<]D4--
-    //                       |
-    //                    DC- rail
-
-    // AC voltage source
+// AC to DC power supply: 120 V from the wall, a 10:1 transformer, a bridge, a capacitor and 100 ohm
+static int mains_supply(Circuit *circuit, float x, float y, double farads, double volts) {
     Component *vsrc = add_comp(circuit, COMP_AC_VOLTAGE, x, y + 50, 0);
     if (!vsrc) return 0;
     vsrc->props.ac_voltage.amplitude = 170.0;
     vsrc->props.ac_voltage.frequency = 60.0;
-
-    // Ground for source
-    Component *gnd1 = add_comp(circuit, COMP_GROUND, x, y + 130, 0);
-
-    // Step-down transformer (10:1)
-    Component *trans = add_comp(circuit, COMP_TRANSFORMER, x + 100, y + 50, 0);
+    add_comp(circuit, COMP_GROUND, x, y + 130, 0);
+    Component *trans = add_comp(circuit, COMP_TRANSFORMER, x + 120, y + 50, 0);
     trans->props.transformer.turns_ratio = 0.1;
-
-    // Bridge rectifier diodes (horizontal 2x2 grid)
-    // D1/D3 point right (0 deg), D2/D4 point left (180 deg)
-    Component *d1 = add_comp(circuit, COMP_DIODE, x + 260, y, 0);         // Top-left
-    Component *d3 = add_comp(circuit, COMP_DIODE, x + 360, y, 0);         // Top-right
-    Component *d2 = add_comp(circuit, COMP_DIODE, x + 260, y + 100, 180); // Bottom-left
-    Component *d4 = add_comp(circuit, COMP_DIODE, x + 360, y + 100, 180); // Bottom-right
-
-    // Filter capacitor
-    Component *cap = add_comp(circuit, COMP_CAPACITOR_ELEC, x + 500, y + 50, 90);
-    cap->props.capacitor_elec.capacitance = 1000e-6;
-
-    // Load resistor
-    Component *rload = add_comp(circuit, COMP_RESISTOR, x + 570, y + 50, 90);
-    rload->props.resistor.resistance = 100.0; rload->props.resistor.power_rating = 5.0;   // ~2.5 W at 16 V: 5 W load resistor
-
-    // Grounds
-    Component *gnd2 = add_comp(circuit, COMP_GROUND, x + 500, y + 140, 0);
-    Component *gnd3 = add_comp(circuit, COMP_GROUND, x + 570, y + 140, 0);
-
-    // Source to ground
-    connect_terminals(circuit, vsrc, 1, gnd1, 0);
-
-    // Get terminal positions
-    float vsrc_pos_x, vsrc_pos_y;
-    component_get_terminal_pos(vsrc, 0, &vsrc_pos_x, &vsrc_pos_y);
-    float p1_x, p1_y, p2_x, p2_y;
-    component_get_terminal_pos(trans, 0, &p1_x, &p1_y);
-    component_get_terminal_pos(trans, 1, &p2_x, &p2_y);
-    float s1_x, s1_y, s2_x, s2_y;
-    component_get_terminal_pos(trans, 2, &s1_x, &s1_y);
-    component_get_terminal_pos(trans, 3, &s2_x, &s2_y);
-
-    float d1_a_x, d1_a_y, d1_k_x, d1_k_y;
-    component_get_terminal_pos(d1, 0, &d1_a_x, &d1_a_y);  // anode left
-    component_get_terminal_pos(d1, 1, &d1_k_x, &d1_k_y);  // cathode right
-
-    float d2_a_x, d2_a_y, d2_k_x, d2_k_y;
-    component_get_terminal_pos(d2, 0, &d2_a_x, &d2_a_y);  // anode right (180 flip)
-    component_get_terminal_pos(d2, 1, &d2_k_x, &d2_k_y);  // cathode left (180 flip)
-
-    float d3_a_x, d3_a_y, d3_k_x, d3_k_y;
-    component_get_terminal_pos(d3, 0, &d3_a_x, &d3_a_y);  // anode left
-    component_get_terminal_pos(d3, 1, &d3_k_x, &d3_k_y);  // cathode right
-
-    float d4_a_x, d4_a_y, d4_k_x, d4_k_y;
-    component_get_terminal_pos(d4, 0, &d4_a_x, &d4_a_y);  // anode right (180 flip)
-    component_get_terminal_pos(d4, 1, &d4_k_x, &d4_k_y);  // cathode left (180 flip)
-
-    // Source to transformer primary (route above)
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, vsrc_pos_x, vsrc_pos_y, 5.0f),
-                     circuit_find_or_create_node(circuit, vsrc_pos_x, y - 20, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, vsrc_pos_x, y - 20, 5.0f),
-                     circuit_find_or_create_node(circuit, p1_x, y - 20, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, p1_x, y - 20, 5.0f),
-                     circuit_find_or_create_node(circuit, p1_x, p1_y, 5.0f));
-    int prim_top = circuit_find_or_create_node(circuit, p1_x, p1_y, 5.0f);
-    vsrc->node_ids[0] = prim_top;
-    trans->node_ids[0] = prim_top;
-
-    // Ground to P2 (route below)
-    float gnd1_x, gnd1_y;
-    component_get_terminal_pos(gnd1, 0, &gnd1_x, &gnd1_y);
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, gnd1_x, gnd1_y, 5.0f),
-                     circuit_find_or_create_node(circuit, gnd1_x, y + 120, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, gnd1_x, y + 120, 5.0f),
-                     circuit_find_or_create_node(circuit, p2_x, y + 120, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, p2_x, y + 120, 5.0f),
-                     circuit_find_or_create_node(circuit, p2_x, p2_y, 5.0f));
-    int prim_bot = circuit_find_or_create_node(circuit, p2_x, p2_y, 5.0f);
-    trans->node_ids[1] = prim_bot;
-
-    // Left AC junction (D1 anode / D2 cathode), on the diodes' own column. It was 10 px right of
-    // it at x+230, so the secondary's wire ran past the column and doubled back - a loose end.
-    int left_junc = circuit_find_or_create_node(circuit, d1_a_x, y + 50, 5.0f);
-
-    // S1 to left junction (route down to y+50, then right)
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, s1_x, s1_y, 5.0f),
-                     circuit_find_or_create_node(circuit, x + 190, s1_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, x + 190, s1_y, 5.0f),
-                     circuit_find_or_create_node(circuit, x + 190, y + 50, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, x + 190, y + 50, 5.0f), left_junc);
-    trans->node_ids[2] = left_junc;
-
-    // D1 anode to left junction (wire goes directly to terminal)
-    circuit_add_wire(circuit, left_junc, circuit_find_or_create_node(circuit, d1_a_x, y + 50, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, d1_a_x, y + 50, 5.0f), d1->node_ids[0]);
-
-    // D2 cathode to left junction (wire goes directly to terminal)
-    circuit_add_wire(circuit, left_junc, circuit_find_or_create_node(circuit, d2_k_x, y + 50, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, d2_k_x, y + 50, 5.0f), d2->node_ids[1]);
-
-    // Right AC junction at D3 anode x position
-    int right_junc = circuit_find_or_create_node(circuit, d3_a_x, y + 50, 5.0f);
-
-    // S2 to right junction (route below diodes)
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, s2_x, s2_y, 5.0f),
-                     circuit_find_or_create_node(circuit, x + 190, s2_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, x + 190, s2_y, 5.0f),
-                     circuit_find_or_create_node(circuit, x + 190, y + 180, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, x + 190, y + 180, 5.0f),
-                     circuit_find_or_create_node(circuit, d3_a_x, y + 180, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, d3_a_x, y + 180, 5.0f), right_junc);
-    trans->node_ids[3] = right_junc;
-
-    // D3 anode to right junction (direct vertical connection)
-    circuit_add_wire(circuit, right_junc, d3->node_ids[0]);
-
-    // D4 cathode to right junction (wire goes directly to terminal)
-    circuit_add_wire(circuit, right_junc, circuit_find_or_create_node(circuit, d4_k_x, y + 50, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, d4_k_x, y + 50, 5.0f), d4->node_ids[1]);
-
-    // DC+ rail (connects D1/D3 cathodes to cap/load)
-    int dc_plus = circuit_find_or_create_node(circuit, x + 430, y - 20, 5.0f);
-
-    // D1 cathode to DC+ rail
-    circuit_add_wire(circuit, d1->node_ids[1], circuit_find_or_create_node(circuit, d1_k_x, y - 20, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, d1_k_x, y - 20, 5.0f), dc_plus);
-
-    // D3 cathode to DC+ rail
-    circuit_add_wire(circuit, d3->node_ids[1], circuit_find_or_create_node(circuit, d3_k_x, y - 20, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, d3_k_x, y - 20, 5.0f), dc_plus);
-
-    // Local return for D2 keeps the secondary clear of DC-.
-    Component *rect_gnd = add_comp(circuit, COMP_GROUND, x + 280, y + 140, 0);
-    connect_terminals(circuit, rect_gnd, 0, d2, 0);
-
-    int dc_minus = circuit_find_or_create_node(circuit, x + 430, y + 120, 5.0f);
-    // D4 anode to DC- rail
-    circuit_add_wire(circuit, d4->node_ids[0], circuit_find_or_create_node(circuit, d4_a_x, y + 120, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, d4_a_x, y + 120, 5.0f), dc_minus);
-
-    // DC+ to capacitor and load (use existing terminal nodes)
-    circuit_add_wire(circuit, dc_plus, circuit_find_or_create_node(circuit, cap->x, y - 20, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, cap->x, y - 20, 5.0f), cap->node_ids[0]);
-
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, cap->x, y - 20, 5.0f),
-                     circuit_find_or_create_node(circuit, rload->x, y - 20, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, rload->x, y - 20, 5.0f), rload->node_ids[0]);
-
-    // Ground connections
-    connect_terminals(circuit, cap, 1, gnd2, 0);
-    connect_terminals(circuit, rload, 1, gnd3, 0);
-
-    // DC- to ground rail
-    circuit_add_wire(circuit, dc_minus, circuit_find_or_create_node(circuit, x + 500, y + 120, 5.0f));
-
+    diode_diamond(circuit, x + 310, y + 50);
+    int first = circuit->num_components;
+    bridge_output(circuit, x + 370, y + 50, farads, 100.0, 5.0);        // 2.5 W at 16 V
+    if (volts > 0) circuit->components[first]->props.capacitor_elec.max_voltage = volts;
+    RUN(x, y + 10, x, y - 30, x + 50, y - 30, x + 50, y + 30, x + 70, y + 30);
+    RUN(x, y + 90, x, y + 110, x + 50, y + 110, x + 50, y + 70, x + 70, y + 70);
+    RUN(x + 170, y + 30, x + 190, y + 30, x + 190, y - 30, x + 310, y - 30, x + 310, y - 10);
+    RUN(x + 170, y + 70, x + 190, y + 70, x + 190, y + 130, x + 310, y + 130, x + 310, y + 110);
     return 12;
 }
 
-// American 120V/60Hz to 12V DC Power Supply (horizontal 2x2 bridge)
+static int place_ac_dc_supply(Circuit *circuit, float x, float y) {
+    return mains_supply(circuit, x, y, 1000e-6, 0);
+}
+
 static int place_ac_dc_american(Circuit *circuit, float x, float y) {
-    // Same layout as place_ac_dc_supply but with different capacitor and emphasis on 120V->12V
-
-    // 120V AC source (170V peak for 120V RMS)
-    Component *vsrc = add_comp(circuit, COMP_AC_VOLTAGE, x, y + 50, 0);
-    if (!vsrc) return 0;
-    vsrc->props.ac_voltage.amplitude = 170.0;
-    vsrc->props.ac_voltage.frequency = 60.0;
-
-    // Ground for source
-    Component *gnd1 = add_comp(circuit, COMP_GROUND, x, y + 130, 0);
-
-    // Step-down transformer (10:1 for ~12V output)
-    Component *trans = add_comp(circuit, COMP_TRANSFORMER, x + 100, y + 50, 0);
-    trans->props.transformer.turns_ratio = 0.1;
-
-    // Bridge rectifier diodes (horizontal 2x2 grid)
-    Component *d1 = add_comp(circuit, COMP_DIODE, x + 260, y, 0);         // Top-left
-    Component *d3 = add_comp(circuit, COMP_DIODE, x + 360, y, 0);         // Top-right
-    Component *d2 = add_comp(circuit, COMP_DIODE, x + 260, y + 100, 180); // Bottom-left
-    Component *d4 = add_comp(circuit, COMP_DIODE, x + 360, y + 100, 180); // Bottom-right
-
-    // Large filter capacitor (2200uF typical for power supply)
-    Component *cap = add_comp(circuit, COMP_CAPACITOR_ELEC, x + 500, y + 50, 90);
-    cap->props.capacitor_elec.capacitance = 2200e-6;
-    cap->props.capacitor_elec.max_voltage = 25.0;
-
-    // Load resistor (100 ohm = ~120mA at 12V)
-    Component *rload = add_comp(circuit, COMP_RESISTOR, x + 570, y + 50, 90);
-    rload->props.resistor.resistance = 100.0; rload->props.resistor.power_rating = 5.0;   // ~2.5 W at 16 V: 5 W load resistor
-
-    // Grounds
-    Component *gnd2 = add_comp(circuit, COMP_GROUND, x + 500, y + 140, 0);
-    Component *gnd3 = add_comp(circuit, COMP_GROUND, x + 570, y + 140, 0);
-
-    // Source to ground
-    connect_terminals(circuit, vsrc, 1, gnd1, 0);
-
-    // Get terminal positions
-    float vsrc_pos_x, vsrc_pos_y;
-    component_get_terminal_pos(vsrc, 0, &vsrc_pos_x, &vsrc_pos_y);
-    float p1_x, p1_y, p2_x, p2_y;
-    component_get_terminal_pos(trans, 0, &p1_x, &p1_y);
-    component_get_terminal_pos(trans, 1, &p2_x, &p2_y);
-    float s1_x, s1_y, s2_x, s2_y;
-    component_get_terminal_pos(trans, 2, &s1_x, &s1_y);
-    component_get_terminal_pos(trans, 3, &s2_x, &s2_y);
-
-    float d1_a_x, d1_a_y, d1_k_x, d1_k_y;
-    component_get_terminal_pos(d1, 0, &d1_a_x, &d1_a_y);
-    component_get_terminal_pos(d1, 1, &d1_k_x, &d1_k_y);
-
-    float d2_a_x, d2_a_y, d2_k_x, d2_k_y;
-    component_get_terminal_pos(d2, 0, &d2_a_x, &d2_a_y);
-    component_get_terminal_pos(d2, 1, &d2_k_x, &d2_k_y);
-
-    float d3_a_x, d3_a_y, d3_k_x, d3_k_y;
-    component_get_terminal_pos(d3, 0, &d3_a_x, &d3_a_y);
-    component_get_terminal_pos(d3, 1, &d3_k_x, &d3_k_y);
-
-    float d4_a_x, d4_a_y, d4_k_x, d4_k_y;
-    component_get_terminal_pos(d4, 0, &d4_a_x, &d4_a_y);
-    component_get_terminal_pos(d4, 1, &d4_k_x, &d4_k_y);
-
-    // Source to transformer primary (route above)
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, vsrc_pos_x, vsrc_pos_y, 5.0f),
-                     circuit_find_or_create_node(circuit, vsrc_pos_x, y - 20, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, vsrc_pos_x, y - 20, 5.0f),
-                     circuit_find_or_create_node(circuit, p1_x, y - 20, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, p1_x, y - 20, 5.0f),
-                     circuit_find_or_create_node(circuit, p1_x, p1_y, 5.0f));
-    int prim_top = circuit_find_or_create_node(circuit, p1_x, p1_y, 5.0f);
-    vsrc->node_ids[0] = prim_top;
-    trans->node_ids[0] = prim_top;
-
-    // Ground to P2 (route below)
-    float gnd1_x, gnd1_y;
-    component_get_terminal_pos(gnd1, 0, &gnd1_x, &gnd1_y);
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, gnd1_x, gnd1_y, 5.0f),
-                     circuit_find_or_create_node(circuit, gnd1_x, y + 120, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, gnd1_x, y + 120, 5.0f),
-                     circuit_find_or_create_node(circuit, p2_x, y + 120, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, p2_x, y + 120, 5.0f),
-                     circuit_find_or_create_node(circuit, p2_x, p2_y, 5.0f));
-    int prim_bot = circuit_find_or_create_node(circuit, p2_x, p2_y, 5.0f);
-    trans->node_ids[1] = prim_bot;
-
-    // Left AC junction (D1 anode / D2 cathode), on the diodes' own column. It was 10 px right of
-    // it at x+230, so the secondary's wire ran past the column and doubled back - a loose end.
-    int left_junc = circuit_find_or_create_node(circuit, d1_a_x, y + 50, 5.0f);
-
-    // S1 to left junction
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, s1_x, s1_y, 5.0f),
-                     circuit_find_or_create_node(circuit, x + 190, s1_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, x + 190, s1_y, 5.0f),
-                     circuit_find_or_create_node(circuit, x + 190, y + 50, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, x + 190, y + 50, 5.0f), left_junc);
-    trans->node_ids[2] = left_junc;
-
-    // D1 anode to left junction (wire goes directly to terminal)
-    circuit_add_wire(circuit, left_junc, circuit_find_or_create_node(circuit, d1_a_x, y + 50, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, d1_a_x, y + 50, 5.0f), d1->node_ids[0]);
-
-    // D2 cathode to left junction (wire goes directly to terminal)
-    circuit_add_wire(circuit, left_junc, circuit_find_or_create_node(circuit, d2_k_x, y + 50, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, d2_k_x, y + 50, 5.0f), d2->node_ids[1]);
-
-    // Right AC junction at D3 anode x position
-    int right_junc = circuit_find_or_create_node(circuit, d3_a_x, y + 50, 5.0f);
-
-    // S2 to right junction (route below diodes)
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, s2_x, s2_y, 5.0f),
-                     circuit_find_or_create_node(circuit, x + 190, s2_y, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, x + 190, s2_y, 5.0f),
-                     circuit_find_or_create_node(circuit, x + 190, y + 180, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, x + 190, y + 180, 5.0f),
-                     circuit_find_or_create_node(circuit, d3_a_x, y + 180, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, d3_a_x, y + 180, 5.0f), right_junc);
-    trans->node_ids[3] = right_junc;
-
-    // D3 anode to right junction (direct vertical connection)
-    circuit_add_wire(circuit, right_junc, d3->node_ids[0]);
-
-    // D4 cathode to right junction (wire goes directly to terminal)
-    circuit_add_wire(circuit, right_junc, circuit_find_or_create_node(circuit, d4_k_x, y + 50, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, d4_k_x, y + 50, 5.0f), d4->node_ids[1]);
-
-    // DC+ rail (connects D1/D3 cathodes to cap/load)
-    int dc_plus = circuit_find_or_create_node(circuit, x + 430, y - 20, 5.0f);
-
-    // D1 cathode to DC+ rail
-    circuit_add_wire(circuit, d1->node_ids[1], circuit_find_or_create_node(circuit, d1_k_x, y - 20, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, d1_k_x, y - 20, 5.0f), dc_plus);
-
-    // D3 cathode to DC+ rail
-    circuit_add_wire(circuit, d3->node_ids[1], circuit_find_or_create_node(circuit, d3_k_x, y - 20, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, d3_k_x, y - 20, 5.0f), dc_plus);
-
-    // Local return for D2 keeps the secondary clear of DC-.
-    Component *rect_gnd = add_comp(circuit, COMP_GROUND, x + 280, y + 140, 0);
-    connect_terminals(circuit, rect_gnd, 0, d2, 0);
-
-    int dc_minus = circuit_find_or_create_node(circuit, x + 430, y + 120, 5.0f);
-    // D4 anode to DC- rail
-    circuit_add_wire(circuit, d4->node_ids[0], circuit_find_or_create_node(circuit, d4_a_x, y + 120, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, d4_a_x, y + 120, 5.0f), dc_minus);
-
-    // DC+ to capacitor and load (use existing terminal nodes)
-    circuit_add_wire(circuit, dc_plus, circuit_find_or_create_node(circuit, cap->x, y - 20, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, cap->x, y - 20, 5.0f), cap->node_ids[0]);
-
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, cap->x, y - 20, 5.0f),
-                     circuit_find_or_create_node(circuit, rload->x, y - 20, 5.0f));
-    circuit_add_wire(circuit, circuit_find_or_create_node(circuit, rload->x, y - 20, 5.0f), rload->node_ids[0]);
-
-    // Ground connections
-    connect_terminals(circuit, cap, 1, gnd2, 0);
-    connect_terminals(circuit, rload, 1, gnd3, 0);
-
-    // DC- to ground rail
-    circuit_add_wire(circuit, dc_minus, circuit_find_or_create_node(circuit, x + 500, y + 120, 5.0f));
-
-    return 12;
+    return mains_supply(circuit, x, y, 2200e-6, 25.0);
 }
 
 // =============================================================================
@@ -3790,45 +3396,9 @@ static int place_wien_oscillator(Circuit *circuit, float x, float y) {
     // Wien bridge with op-amp and amplitude limiting
     // Oscillation frequency: f = 1/(2*pi*R*C)
 
-    // === POWER SUPPLY SECTION (top) ===
-    Component *vcc = add_comp(circuit, COMP_DC_VOLTAGE, x, y - 100, 0);
-    if (!vcc) return 0;
-    vcc->props.dc_voltage.voltage = 12.0;
-
-    Component *gnd_vcc = add_comp(circuit, COMP_GROUND, x, y - 40, 0);
-
-    // Connect power supply
-    connect_terminals(circuit, vcc, 1, gnd_vcc, 0);
-
-    // Decoupling capacitor
-    Component *c_dec = add_comp(circuit, COMP_CAPACITOR, x + 60, y - 80, 90);
-    c_dec->props.capacitor.capacitance = 0.1e-6;  // 0.1uF decoupling
-
-    // Wire decoupling cap to power rail
-    float vcc_pos_x, vcc_pos_y;
-    component_get_terminal_pos(vcc, 0, &vcc_pos_x, &vcc_pos_y);
-    float cdec_top_x, cdec_top_y;
-    component_get_terminal_pos(c_dec, 0, &cdec_top_x, &cdec_top_y);
-    float cdec_bot_x, cdec_bot_y;
-    component_get_terminal_pos(c_dec, 1, &cdec_bot_x, &cdec_bot_y);
-
-    int vcc_node = circuit_find_or_create_node(circuit, vcc_pos_x, vcc_pos_y, 5.0f);
-    int vcc_rail = circuit_find_or_create_node(circuit, vcc_pos_x, y - 160, 5.0f);   /* above the source body, not across it */
-    circuit_add_wire(circuit, vcc_node, vcc_rail);
-    vcc->node_ids[0] = vcc_node;
-
-    int cdec_top_node = circuit_find_or_create_node(circuit, cdec_top_x, cdec_top_y, 5.0f);
-    int corner_vcc = circuit_find_or_create_node(circuit, cdec_top_x, y - 160, 5.0f);
-    circuit_add_wire(circuit, vcc_rail, corner_vcc);
-    circuit_add_wire(circuit, corner_vcc, cdec_top_node);
-    c_dec->node_ids[0] = cdec_top_node;
-
-    // Decoupling cap ground
-    Component *gnd_dec = add_comp(circuit, COMP_GROUND, x + 60, y - 20, 0);
-    connect_terminals(circuit, c_dec, 1, gnd_dec, 0);
-
     // === OP-AMP SECTION ===
     Component *opamp = add_comp(circuit, COMP_OPAMP, x + 200, y + 40, 0);
+    if (!opamp) return 0;
     opamp->props.opamp.ideal = true;
 
     // Negative feedback network (gain = 3 for oscillation)
@@ -3977,7 +3547,7 @@ static int place_wien_oscillator(Circuit *circuit, float x, float y) {
     circuit_add_wire(circuit, out_node, corner_load);
     circuit_add_wire(circuit, corner_load, rload_top_node);
     rload->node_ids[0] = rload_top_node;
-    return 17;
+    return 13;
 }
 
 // BJT Constant Current Source
@@ -8194,37 +7764,35 @@ static int place_3ph_345_line(Circuit *circuit, float x, float y) {
     connect_terminals(circuit, rn, 1, gn, 0);
     return 11;
 }
-// six-pulse bridge: phase columns at x+100/200/300, plus bus y=0, minus bus y=260 (neutral grounded)
+/* Six-pulse bridge: three legs of two diodes in line between the plus bus at y and the minus bus at y+280, each
+   phase feeding the middle of its own leg. A common neutral wire would have to cross a leg: each source has a ground. */
 static int place_3ph_rectifier(Circuit *circuit, float x, float y) {
     static const double deg[3] = { 0, -120, 120 };
     int plus_prev = -1, minus_prev = -1;
     for (int k = 0; k < 3; k++) {
-        float cx = x + 100 + k * 180;
-        Component *du = add_comp(circuit, COMP_DIODE, cx, y + 60, 270);          // A (cx,100) K (cx,20)
-        Component *v = add_comp(circuit, COMP_AC_VOLTAGE, cx, y + 160, 0);       // +(cx,120) -(cx,200)
+        float cx = x + 80 + k * 200, sx = cx - 60;
+        Component *du = add_comp(circuit, COMP_DIODE, cx, y + 80, 270);         // A (cx,120) K (cx,40)
+        Component *v = add_comp(circuit, COMP_AC_VOLTAGE, sx, y + 180, 0);      // +(sx,140) -(sx,220)
         if (!v) return 0;
         v->props.ac_voltage.amplitude = 170.0; v->props.ac_voltage.frequency = 60.0; v->props.ac_voltage.phase = deg[k];
-        Component *g = add_comp(circuit, COMP_GROUND, cx, y + 220, 0);
-        Component *dl = add_comp(circuit, COMP_DIODE, cx + 40, y + 180, 270);    // K (cx+40,140) A (cx+40,220)
+        add_comp(circuit, COMP_GROUND, sx, y + 240, 0);
+        Component *dl = add_comp(circuit, COMP_DIODE, cx, y + 200, 270);        // A (cx,240) K (cx,160)
         /* 294 V from line to line at the peak, and an amp each: rectifiers. */
         rectifier(du);
         rectifier(dl);
-        int kt = TN(cx, y + 20), plus = TN(cx, y), an = TN(cx, y + 100), vp = TN(cx, y + 120);
-        TW(kt, plus); TW(an, vp);
-        int j = TN(cx + 40, y + 120), kl = TN(cx + 40, y + 140), al = TN(cx + 40, y + 220), minus = TN(cx + 40, y + 260);
-        TW(vp, j); TW(j, kl); TW(al, minus);
+        int plus = TN(cx, y), minus = TN(cx, y + 280), middle = TN(cx, y + 140);
+        TW(TN(cx, y + 40), plus); TW(TN(cx, y + 120), middle); TW(middle, TN(cx, y + 160)); TW(TN(cx, y + 240), minus);
+        TW(TN(sx, y + 140), middle);
         if (plus_prev >= 0) TW(plus_prev, plus);
         if (minus_prev >= 0) TW(minus_prev, minus);
         plus_prev = plus; minus_prev = minus;
-        du->node_ids[0] = an; du->node_ids[1] = kt; v->node_ids[0] = vp; dl->node_ids[0] = al; dl->node_ids[1] = kl;
-        connect_terminals(circuit, v, 1, g, 0);
     }
-    Component *ld = add_comp(circuit, COMP_RESISTOR, x + 600, y + 130, 90);     // (600,90)-(600,170)
+    Component *ld = add_comp(circuit, COMP_RESISTOR, x + 580, y + 140, 90);     // (580,100)-(580,180)
     ld->props.resistor.resistance = 100.0;
-    int p1 = TN(x + 600, y), p2 = TN(x + 600, y + 90), m1 = TN(x + 600, y + 260), m2 = TN(x + 600, y + 170);
+    int p1 = TN(x + 580, y), p2 = TN(x + 580, y + 100), m1 = TN(x + 580, y + 280), m2 = TN(x + 580, y + 180);
     TW(plus_prev, p1); TW(p1, p2); TW(minus_prev, m1); TW(m1, m2);
     ld->node_ids[0] = p2; ld->node_ids[1] = m2;
-    add_label(circuit, x + 614, y + 150, "load, V+ to V-");
+    add_label(circuit, x + 594, y + 160, "load, V+ to V-");
     return 13;
 }
 #undef TN

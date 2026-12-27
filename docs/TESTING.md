@@ -101,6 +101,9 @@ The map needs Windows and a Visual Studio prompt, and takes about as long as the
 | `--part-step-test` | A sample taken one solver step at a time ends where a whole sample does, and its steps are of even length |
 | `--sketch-test`, `--mcu-test` | The Arduino-style interpreter and the programmable block |
 | `--pair-test` | Two circuits on one sheet do not affect each other |
+| `--shortcut-test` | The parts a step skips had nothing to do in it: every built-in circuit and every part, the app's way and with every part asked, agree to the last bit |
+| `--steady-test`, `--steady-audit` | A circuit that has settled is shown from one recorded cycle: it matches the solver, wakes in the middle of a cycle when something is changed, and never hides a part that is about to burn out |
+| `--settled-test [NAME]` | It stops being solved only when it has nothing left to do: every built-in circuit, and one bench for each way to be slow, runs as the app shows it and solved all the way, and both are compared long after, the heat of the parts included |
 
 ### Scope, drawing and files
 
@@ -114,7 +117,7 @@ The map needs Windows and a Visual Studio prompt, and takes about as long as the
 | `template_smoke --geom-test`, `--wire-test`, `--label-test` | Wiring, crossings, wires through a symbol, stray junction dots and probe names |
 | `template_smoke --undo-test`, `--parts-file-test` | Undo on every template, and every part type through both file formats |
 | `circuit-playground --layout-test` | No overlapping controls, and the filter box finds what is typed |
-| `circuit-playground --legible-test` | Every circuit opens readable, stays whole in twelve window sizes once it has run, and nothing is drawn over a text |
+| `circuit-playground --legible-test` | Every circuit opens readable, stays whole in twelve window sizes once it has run, and nothing is drawn over a text. Leads reach their pins, also on a diagonal |
 | `circuit-playground --symbol-test` | Every part has a symbol, and each display lights the right strokes, turned any way |
 | `circuit-playground --flowdir-test` | Current arrows with slow reversals, fast AC, DC bias and ripple |
 | `circuit-playground --autoset-test`, `--trig-test`, `--bounce-test` | Autoset, triggering and a steady trace |

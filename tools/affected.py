@@ -59,7 +59,7 @@ def units(tree):
     for gate in words("PY_GATES"):
         base, _, part = gate.partition(".")
         block = text[text.index(f'py_sel "{base}.' if part else f"py_sel {base} "):]
-        line = re.search(r"if python (tools/[^\n]*?) > ", block).group(1)
+        line = re.search(r'if (?:"\$PYTHON"|python) (tools/[^\n]*?) > ', block).group(1)
         known = {'"$APP"': app, '"$SMOKE"': smoke, '"$_es/4"': f"{part}/4",
                  '"$out/gallery.json"': str(COVER / f"gallery-{os.getpid()}.json")}
         command = [known.get(word, word) for word in line.split()]

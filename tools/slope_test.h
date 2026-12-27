@@ -46,6 +46,15 @@ static const char *const SLOPE_DECKS[] = {
     "X1 a f1 o1 OPAMP\nR1 o1 f1 9k\nR2 f1 0 1k\nX2 b f2 o2 REAL_OPAMP\nR3 o2 f2 9k\nR4 f2 0 1k\n"
     "X3 a f3 o3 LM741\nR5 o3 f3 9k\nR6 f3 0 1k\nX4 b f4 o4 LM741\nR7 o4 f4 9k\nR8 f4 0 1k\n"
     "X5 a f5 o5 LM358\nR9 o5 f5 9k\nR10 f5 0 1k\nX6 c f6 o6 LM358\nR11 o6 f6 9k\nR12 f6 0 1k\n.end\n",
+    "* bipolar avalanche and Schottky breakdown\n"
+    "I1 0 c1 DC 1m\nQ1 c1 b1 0 2N3904\nR1 b1 0 100MEG\n"
+    "I2 0 c2 DC 1m\nQ2 c2 b2 0 2N3904\nR2 b2 0 1k\n"
+    "I3 0 c3 DC 20u\nQ3 c3 0 e3 2N3904\nR3 e3 0 100MEG\n"
+    "I4 0 e4 DC 100u\nQ4 c4 0 e4 2N3904\nR4 c4 0 100MEG\n"
+    "I5 c5 0 DC 1m\nQ5 c5 b5 0 GP_PNP IS 5.02f BF 150 VAF 100 BVEBO 5 BVCBO 60 IBCBO 10u AVN 12.2955\nR5 b5 0 1k\n"
+    "I6 0 k6 DC 1m\nD6 0 k6 MBR1060\n"
+    "V7 k7 0 DC 61\nR7 k7 a7 0.05\nD7 0 a7 MBR1060\n"
+    "V8 c8 0 DC 61\nV9 b8 0 DC 0.85\nQ8 c8 b8 0 2N3904\n.end\n",
 };
 
 typedef struct { int asked, corners, wrong; double worst, stamp, slope; char where[120]; } SlopeCount;
@@ -152,8 +161,8 @@ static void slope_circuit(Simulation *sim, SlopeCount *count, const char *name, 
         Component *p = at.part = sim->parts[i].part;
         int rows[SLOPE_ROWS], n = 0, pins;
         if (p->type == COMP_GROUND || p->type == COMP_TEXT || p->type == COMP_LABEL || p->type == COMP_PIN) continue;
-        if (before && (p->type == COMP_NMOS || p->type == COMP_PMOS) && !p->props.mosfet.ideal && !p->props.mosfet.depletes &&
-            !p->props.mosfet.fixed_gate_caps && !p->props.mosfet.external_gate_caps) continue;
+        bool skip_meyer = before && (p->type == COMP_NMOS || p->type == COMP_PMOS) && !p->props.mosfet.ideal &&
+                          !p->props.mosfet.depletes && !p->props.mosfet.fixed_gate_caps && !p->props.mosfet.external_gate_caps;
         for (int t = 0; t < p->num_terminals; t++) {
             int row = p->node_ids[t] >= 0 && p->node_ids[t] < MAX_NODES ? c->node_map[p->node_ids[t]] - 1 : -1;
             bool twice = row < 0;
@@ -176,6 +185,7 @@ static void slope_circuit(Simulation *sim, SlopeCount *count, const char *name, 
             char where[80];
             snprintf(where, sizeof where, "%.50s, %s%s", name, before ? "under way" : "at rest", point ? ", nearby" : "");
             Component kept = *p;
+            if (skip_meyer) p->props.mosfet.external_gate_caps = true;
             slope_point(&at, &count[p->type], where);
             *p = kept;
         }
@@ -205,6 +215,26 @@ static bool slope_run(Circuit *c, SlopeCount *count, const char *name, double sp
     return ok;
 }
 
+/* The k-th line of the table of parts, with each of its nets driven by a source of its own: a sine behind 1 k, or
+   pulses with edges of 5 ns behind 50 ohms */
+static void net_part_bench(int k, bool sharp, char *deck, size_t size) {
+    char row[700];
+    size_t n = 0;
+    int nets = 0;
+    for (const char *s = NET_PARTS[k].line; *s && n + 8 < sizeof row; s++) {
+        if (*s != '@') { row[n++] = *s; continue; }
+        int net = *++s - '0';
+        nets = net > nets ? net : nets;
+        n += (size_t)snprintf(row + n, sizeof row - n, "n%d", net);
+    }
+    row[n] = 0;
+    n = (size_t)snprintf(deck, size, "%s %s\n", row, NET_PARTS[k].set);
+    for (int net = 1; net <= nets && n < size; net++)
+        n += sharp ? (size_t)snprintf(deck + n, size - n, "V9%d a%d 0 PULSE(-3 %d %d.3u 5n 5n %du %du)\nR9%d a%d n%d 50\n", net, net,
+                                      9 + 3 * (net % 2), net, 2 + 3 * net, 7 + 6 * net, net, net, net)
+                   : (size_t)snprintf(deck + n, size - n, "V9%d a%d 0 SIN(%d 2 %dk)\nR9%d a%d n%d 1k\n", net, net, net % 3, 10 * net, net, net, net);
+}
+
 static int slope_test(const char *list) {
     g_slope_list = list;
     static SlopeCount count[COMP_TYPE_COUNT];
@@ -229,19 +259,8 @@ static int slope_test(const char *list) {
     }
     for (int k = 0; k < (int)(sizeof NET_PARTS / sizeof *NET_PARTS); k++) {
         if (shard_skip(k)) continue;
-        char row[700], deck[1200];
-        size_t n = 0;
-        int nets = 0;
-        for (const char *s = NET_PARTS[k].line; *s && n + 8 < sizeof row; s++) {
-            if (*s != '@') { row[n++] = *s; continue; }
-            int net = *++s - '0';
-            nets = net > nets ? net : nets;
-            n += (size_t)snprintf(row + n, sizeof row - n, "n%d", net);
-        }
-        row[n] = 0;
-        n = (size_t)snprintf(deck, sizeof deck, "%s %s\n", row, NET_PARTS[k].set);
-        for (int net = 1; net <= nets && n < sizeof deck; net++)      /* each net has a drive of its own behind 1 k */
-            n += (size_t)snprintf(deck + n, sizeof deck - n, "V9%d a%d 0 SIN(%d 2 %dk)\nR9%d a%d n%d 1k\n", net, net, net % 3, 10 * net, net, net, net);
+        char deck[1200];
+        net_part_bench(k, false, deck, sizeof deck);
         Circuit *c = circuit_create();
         if (!c || netlist_build(c, deck, err, sizeof err) < 1) { printf("[FAIL] slope: %s is not read: %s\n", NET_PARTS[k].line, err); wrong++; circuit_free(c); continue; }
         circuits++;
@@ -259,5 +278,5 @@ static int slope_test(const char *list) {
     }
     printf("slope-test: %d circuits (%d stopped early), %d kinds of part, %d slopes, %d at a corner, %d kinds with a wrong one\n",
            circuits, unsolved, kinds, asked, corners, wrong);
-    return wrong ? 1 : 0;
+    return (wrong || unsolved) ? 1 : 0;
 }

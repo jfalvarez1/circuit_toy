@@ -93,6 +93,10 @@
 <path d="M-418.000 -71.000 L-408.000 -60.000" stroke="#ffffff" opacity="1"/>
 <path d="M-408.000 -60.000 L-400.000 -60.000" stroke="#ffffff" opacity="1"/>
 <path d="M-440.000 -56.000 L-440.000 -40.000" stroke="#ffffff" opacity="1"/>
+<text x="-410" y="-103.77" fill="#96a2c4" font-size="15.18" textLength="9.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A</text>
+<text x="-411" y="-82.77" fill="#96a2c4" font-size="15.18" textLength="9.0" lengthAdjust="spacingAndGlyphs" font-weight="500">B</text>
+<text x="-410" y="-45.77" fill="#96a2c4" font-size="15.18" textLength="9.0" lengthAdjust="spacingAndGlyphs" font-weight="500">C</text>
+<text x="-452" y="-42.77" fill="#96a2c4" font-size="15.18" textLength="9.0" lengthAdjust="spacingAndGlyphs" font-weight="500">N</text>
 <circle cx="-400.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-400.000" cy="-80.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-400.000" cy="-60.000" r="3.000" fill="#00d9ff" opacity="1"/>

@@ -102,11 +102,8 @@ SHOTS = [
     ("facility_rating", "FacRt", 200, "circuits"),
     ("rx_ratio", "R/X", 200, "circuits"),
     ("temp_derate", "Derate", 200, "circuits"),
-    # white (schematic / print) look for the README showcase
-    ("damping_ladder_schematic", "Damp", 140, "circuits", "schematic"),
+    # single white (schematic / print) look showcase for the README gallery
     ("relay_overcurrent_schematic", "50/51", 130, "circuits", "schematic"),
-    ("tesla_coil_schematic", "Tesla", 300, "circuits", "schematic"),
-    ("six_pulse_rectifier_schematic", "6Pulse", 120, "circuits", "schematic"),
 ]
 # name, template, first frame, frames, every
 # Full resolution, full 256-colour palette; low frame rate (5 fps) keeps the files small.
@@ -119,8 +116,8 @@ GIFS = [
     ("breaker_failure", "50BF", 60, 20, 8),
     ("function_generator", "FuncGn", 60, 15, 4),
     ("three_phase_balanced", "3phY", 60, 12, 6),
-    # Spotlight search (Ctrl+K / Ctrl+Space): type "mosfet", Enter picks the NMOS; extra tuple = (keys, first, every)
-    ("spotlight_search", None, 20, 20, 4, ("^mosfet|", 24, 8)),
+    # Spotlight search (Ctrl+K / Ctrl+Space): type "mosfet", Enter picks NMOS, click places it on canvas
+    ("spotlight_search", None, 20, 22, 4, ("^mosfet|", 24, 8), ["640,360,88"]),
     ("i2c_bus", "I2C", 60, 15, 6),
     ("rs485", "RS485", 60, 15, 6),
     ("ac_start", "ACstart", 40, 20, 5),
@@ -193,12 +190,16 @@ def popout(spec):
 def gif(spec):
     name, tpl, first, frames, every = spec[:5]
     keys = spec[5] if len(spec) > 5 else None
+    clicks = spec[6] if len(spec) > 6 else None
     tmp = os.path.join(SHOT_DIR, "_rec_" + name)
     shutil.rmtree(tmp, ignore_errors=True)
     os.makedirs(tmp)
     args = ["--tab", "circuits" if tpl else "parts", "--frame", str(first), "--record", tmp, str(frames), str(every)] + style_args()
     if tpl: args += ["--template", tpl, "--shot-region", "canvas+scope"]
     if keys: args += ["--keys", keys[0], str(keys[1]), str(keys[2])]
+    if clicks:
+        for c in clicks:
+            args += ["--click", c]
     run(args, size=GIF_SIZE)
     out = os.path.join(GIF_DIR, "auto_" + name + ".gif")
     files = sorted(glob.glob(os.path.join(tmp, "frame_*.bmp")))

@@ -17,6 +17,8 @@ typedef struct {
                         // A small matrix keeps entry k at cell[2k]. A large one keeps only the entries in
                         // use, the e-th of them at cell[2e]
     bool extended;      // linear_solve had to use extended precision for this one
+    double pivot;       // its smallest pivot, as a part of the largest entry in that column
+    double *col_pivot;  // per-column pivot ratio for dense solves (length rows, NULL for sparse)
     int blocked;        // the unknown linear_solve could not find, counted from 1
     int *used;          // large matrices only: the entries written so far, each once
     int uses, room;
@@ -60,6 +62,8 @@ Matrix *matrix_create(int rows, int cols);
 Matrix *matrix_create_scratch(int rows, int cols);
 void matrix_free(Matrix *m);
 void matrix_zero(Matrix *m);
+/* Clear entries for another solve of the same circuit, keeping sparse slot places. */
+void matrix_reset(Matrix *m);
 double matrix_get(Matrix *m, int row, int col);
 void matrix_set(Matrix *m, int row, int col, double val);
 Matrix *matrix_clone(Matrix *m);
@@ -91,8 +95,23 @@ static inline void vector_add(Vector *v, int idx, double val) {
 }
 double vector_norm(Vector *v);
 
+/* Cached dense LU factorization for small systems (n <= 32) whose matrix repeats across steps. */
+typedef struct DenseLU {
+    int n;
+    bool valid;
+    double pivot_ratio;
+    double col_pivot[32];
+    int piv[32];
+    double a_orig[32 * 32];
+    double lu[32 * 32];
+} DenseLU;
+
 // Linear solver - solves Ax = b, returns x
 Vector *linear_solve(Matrix *A, Vector *b);
+// Same, writing into a caller-owned vector x of size A->rows
+bool linear_solve_into(Matrix *A, Vector *b, Vector *x);
+// Same, reusing cached dense LU factors when A matches the previous solve (lu may be NULL)
+bool linear_solve_cached(Matrix *A, Vector *b, Vector *x, DenseLU *lu);
 // Replace b with b - Ax, keeping the digits that cancel
 void matrix_residual(const Matrix *A, Vector *b, const Vector *x);
 

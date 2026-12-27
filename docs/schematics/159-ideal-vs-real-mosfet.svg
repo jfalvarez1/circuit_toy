@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-575 -201 741 751" width="1482" height="1502">
-<rect x="-575" y="-201" width="741" height="751" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-575 -201 741 771" width="1482" height="1542">
+<rect x="-575" y="-201" width="741" height="771" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-400.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -173,39 +173,39 @@
 <path d="M-285.000 412.000 L-275.000 412.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-280.000" cy="380.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-140" y="310.23" fill="#ffffff" font-size="15.18" textLength="189.0" lengthAdjust="spacingAndGlyphs" font-weight="500">real: drain at 5.65 V</text>
-<text x="-231" y="376.23" fill="#ffffff" font-size="15.18" textLength="189.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Ideal and real MOSFET</text>
+<text x="-231" y="396.23" fill="#ffffff" font-size="15.18" textLength="189.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Ideal and real MOSFET</text>
 <g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
-<text x="-230.30" y="407.27" font-size="17.50" font-style="italic">I</text>
-<text x="-224.70" y="411.47" font-size="11.90" font-style="italic">D</text>
-<text x="-211.71" y="407.27" font-size="17.50">=</text>
-<text x="-190.37" y="399.08" font-size="14.00" font-style="italic">K</text>
-<text x="-190.01" y="414.83" font-size="14.00">2</text>
-<rect x="-192.64" y="401.70" width="12.95" height="0.98"/>
-<text x="-175.32" y="407.27" font-size="17.50">(</text>
-<text x="-167.96" y="407.27" font-size="17.50" font-style="italic">V</text>
-<text x="-159.04" y="411.47" font-size="11.90" font-style="italic">G</text>
-<text x="-152.14" y="411.47" font-size="11.90" font-style="italic">S</text>
-<text x="-141.87" y="407.27" font-size="17.50">&#x2212;</text>
-<text x="-125.24" y="407.27" font-size="17.50" font-style="italic">V</text>
-<text x="-116.32" y="411.47" font-size="11.90">t</text>
-<text x="-112.27" y="411.47" font-size="11.90">h</text>
-<text x="-105.03" y="407.27" font-size="17.50">)</text>
-<text x="-97.68" y="399.05" font-size="11.90">2</text>
-<text x="-87.46" y="407.27" font-size="17.50">(</text>
-<text x="-80.11" y="407.27" font-size="17.50">1</text>
-<text x="-66.98" y="407.27" font-size="17.50">+</text>
-<text x="-50.36" y="407.27" font-size="17.50" font-style="italic">&#x03BB;</text>
-<text x="-42.13" y="407.27" font-size="17.50" font-style="italic">V</text>
-<text x="-33.21" y="411.47" font-size="11.90" font-style="italic">D</text>
-<text x="-25.47" y="411.47" font-size="11.90" font-style="italic">S</text>
-<text x="-18.70" y="407.27" font-size="17.50">)</text>
+<text x="-230.30" y="427.27" font-size="17.50" font-style="italic">I</text>
+<text x="-224.70" y="431.47" font-size="11.90" font-style="italic">D</text>
+<text x="-211.71" y="427.27" font-size="17.50">=</text>
+<text x="-190.37" y="419.08" font-size="14.00" font-style="italic">K</text>
+<text x="-190.01" y="434.83" font-size="14.00">2</text>
+<rect x="-192.64" y="421.70" width="12.95" height="0.98"/>
+<text x="-175.32" y="427.27" font-size="17.50">(</text>
+<text x="-167.96" y="427.27" font-size="17.50" font-style="italic">V</text>
+<text x="-159.04" y="431.47" font-size="11.90" font-style="italic">G</text>
+<text x="-152.14" y="431.47" font-size="11.90" font-style="italic">S</text>
+<text x="-141.87" y="427.27" font-size="17.50">&#x2212;</text>
+<text x="-125.24" y="427.27" font-size="17.50" font-style="italic">V</text>
+<text x="-116.32" y="431.47" font-size="11.90">t</text>
+<text x="-112.27" y="431.47" font-size="11.90">h</text>
+<text x="-105.03" y="427.27" font-size="17.50">)</text>
+<text x="-97.68" y="419.05" font-size="11.90">2</text>
+<text x="-87.46" y="427.27" font-size="17.50">(</text>
+<text x="-80.11" y="427.27" font-size="17.50">1</text>
+<text x="-66.98" y="427.27" font-size="17.50">+</text>
+<text x="-50.36" y="427.27" font-size="17.50" font-style="italic">&#x03BB;</text>
+<text x="-42.13" y="427.27" font-size="17.50" font-style="italic">V</text>
+<text x="-33.21" y="431.47" font-size="11.90" font-style="italic">D</text>
+<text x="-25.47" y="431.47" font-size="11.90" font-style="italic">S</text>
+<text x="-18.70" y="427.27" font-size="17.50">)</text>
 </g>
-<text x="-231" y="437.23" fill="#d0d7e2" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">In the ideal model the drain voltage does</text>
-<text x="-231" y="452.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">not change the current. In a real MOSFET</text>
-<text x="-231" y="467.23" fill="#d0d7e2" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">a higher drain voltage shortens the</text>
-<text x="-231" y="482.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">channel, and the current rises a little.</text>
-<text x="-231" y="505.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: set lambda to 0 on the second</text>
-<text x="-231" y="520.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">MOSFET. Both drains then agree.</text>
+<text x="-231" y="457.23" fill="#d0d7e2" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">In the ideal model the drain voltage does</text>
+<text x="-231" y="472.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">not change the current. In a real MOSFET</text>
+<text x="-231" y="487.23" fill="#d0d7e2" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">a higher drain voltage shortens the</text>
+<text x="-231" y="502.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">channel, and the current rises a little.</text>
+<text x="-231" y="525.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: set lambda to 0 on the second</text>
+<text x="-231" y="540.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">MOSFET. Both drains then agree.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
@@ -217,6 +217,6 @@
 <circle cx="-220.000" cy="280.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-220.000 280.000 L-195.000 315.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-195.000" cy="315.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-231" y="330.23" fill="#ff00ff" font-size="15.18" textLength="54.0" lengthAdjust="spacingAndGlyphs" font-weight="500">MODEL2</text>
+<text x="-231" y="336.23" fill="#ff00ff" font-size="15.18" textLength="54.0" lengthAdjust="spacingAndGlyphs" font-weight="500">MODEL2</text>
 </g>
 </svg>

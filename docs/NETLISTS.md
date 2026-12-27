@@ -27,7 +27,7 @@ A circuit file written for LTspice, PSpice or ngspice opens the same way. Every 
 | Commands | `.param`, `.func`, `.subckt` with parameters and nesting, `.model` including `AKO`, `.include`, `.lib`, `.hdl`, `.global`, `.temp`, `.ic`, `.tran` with `uic`, and `temp`, `tnom` and `reltol` from `.options` |
 | Parts | `R C L K V I E G F H B D Q M J S W T X`, and `U` for the digital parts described below |
 | Sources | `DC`, `AC`, `SIN`, `PULSE`, `PWL` with `REPEAT`, `EXP`, `SFFM`, formulas as `VALUE`, `TABLE`, `POLY` or `V=...` on a `B` line, and transfer functions as `LAPLACE` |
-| Models | `D`, `NPN`, `PNP`, `NJF`, `PJF`, `VDMOS`, `NMOS` and `PMOS` of level 1 and 3 (level 2 is worked as level 1, and the message says so), BSIM3 (level 7, 49 or 53, and 8 up to version 3) and BSIM4 (level 14 or 54, and 8 from version 4 or with `TOXE`), `SW`, `CSW`, `VSWITCH`, `ISWITCH` |
+| Models | `D`, `NPN`, `PNP`, `NJF`, `PJF`, `VDMOS`, `NMOS` and `PMOS` of level 1 and 3 (level 2 runs as level 1, noted in the message), BSIM3 (level 7, 49 or 53, and 8 up to version 3) and BSIM4 (level 14 or 54, and 8 from version 4 or with `TOXE`), `SW`, `CSW`, `VSWITCH`, `ISWITCH` |
 
 The message after opening names whatever was left out. Not supported:
 
@@ -38,15 +38,17 @@ The message after opening names whatever was left out. Not supported:
 - Transmission lines whose shield is not grounded
 - Digital parts other than those under **Digital parts** below: tri-state parts, `LOGICEXP`, `PINDLY`, delay lines, converters and memories
 - A separate body connection on a MOSFET that has no model card. With a card, the body moves the threshold and has its own diodes
-- `.step`, and analyses other than `.tran`. `.meas`, `.ac` and `.dc` lines are ignored without a message, since they do not change the circuit
+- `.step`, and analyses other than `.tran`. `.meas`, `.ac`, `.dc` and `.nodeset` are ignored without a message, which for `.nodeset` can matter in multistable circuits
 
 **Formulas.** `B1 out 0 V=V(a)*sin(6283*time)` sets a voltage and `B1 0 out I=1m*V(a,b)^2` a current. A formula can read `V(net)`, `V(a,b)`, `I(V1)`, `time` and `temp`, and use the usual functions along with `if`, `limit`, `min`, `max` and `table`. `if(x, y, z)` gives `z` where `x` is 0 and `y` everywhere else. `^` is a power and `log` is the natural logarithm. Where a file defines neither, `VT` is the thermal voltage kT/q and `GMIN` is 1 pS. In a formula `temp` and `VT` follow the circuit's temperature. In a value that has to be a number, such as a gain or a `.model` parameter, they are taken once at the nominal temperature, which is 27 °C unless `tnom` says otherwise. A `table` is read in the order of its points. A point whose `x` is no larger than an earlier one ends no segment and only sets where the next segment starts. Select the source and edit **Formula** in **Properties** to change it.
 
 **Transfer functions.** `E1 out 0 LAPLACE {V(in)} = {1/(1+s*1u)}` can be any ratio of polynomials in `s`, up to the 12th power, times delays such as `exp(-s*2u)`. It becomes capacitors, sources and delay lines with the exact same response, so its output follows the error control like any other net. One more power of `s` above the line than below gives a derivative. `ddt(x)` and `sdt(x)` in the formula of an imported file work the same way.
 
-**Libraries and parameters.** `.lib models.lib fast` reads only the part between `.lib fast` and `.endl` in that file. Of two `.param` lines with the same name, the last one counts. In a file with a net `0`, a net called `ground` is a net like any other.
+**Libraries and parameters.** `.lib models.lib fast` reads only the part between `.lib fast` and `.endl` in that file. Of two `.param` lines with the same name, the last one counts.
 
-**Settings of one part.** `TEMP=100` or `DTEMP=20` sets the temperature of one resistor, capacitor, inductor, diode, JFET or MOSFET. A bipolar transistor stays at the circuit's temperature, and the message names it. `M=2` stands for two parts side by side.
+**Ground net.** In a file with a net `0` or `gnd`, a net called `ground` is treated as an ordinary net.
+
+**Settings of one part.** `TEMP=100` or `DTEMP=20` sets the temperature of one resistor, capacitor, inductor, diode, JFET or MOSFET. A bipolar transistor stays at the circuit's temperature, and the message names it. `M=2` puts two parts in parallel on `R`, `C`, `L`, linear `G`/`F`, and `.model` `D`, `Q`, `J`, `M` (not `X` subcircuits, `V`/`I`/`E`/`H`/`B` sources, switches or lines).
 
 **Starting values.** `.ic V(n)=2` holds net `n` at 2 V while the operating point is found, then lets go. The net's label shows the value. `IC=2` on a capacitor holds the voltage across it the same way, with or without `uic`. With `uic` on the `.tran` line, an inductor starts from the current its `IC=` gives.
 
@@ -58,7 +60,7 @@ A file may call gate blocks that it does not hold: `AND2` to `AND8`, `NAN2`, `OR
 
 Three things differ from a simulator with an unknown logic state. A flip-flop that nothing has set starts at 0. An output on a shared net changes at once, where the card's switching time would spread the edge over a few nanoseconds, and the fraction of a picofarad it adds is left out. Set-up, hold and pulse-width checks are not made.
 
-**Temperature.** Model cards are for 27 °C unless they give `TNOM` or `T_MEASURED`. Junction capacitances, saturation currents and MOSFET thresholds follow the band gap of silicon from there to the temperature of the circuit. A file opened on an empty canvas sets that temperature when it has `.temp`, `.model` cards, resistors with `TC1` or `TC2`, or formulas that read `temp` or `vt`. If it names no temperature, that is 27 °C. Any other file runs at the temperature on the **Tmp** slider.
+**Temperature.** Model cards are for 27 °C unless `.options tnom` or a card's `TNOM` / `T_MEASURED` says otherwise. Junction capacitances, saturation currents and MOSFET thresholds follow silicon's band gap from there to the circuit's temperature. A file with `.temp`, `.options temp` or `tnom`, `.model` cards, resistors with `TC1` or `TC2`, or formulas using `temp` or `vt` sets the circuit temperature (27 °C unless `.temp` or `.options temp` names one); other files follow the **Tmp** slider.
 
 ## Capture settings
 
@@ -84,8 +86,9 @@ Three things differ from a simulator with an unknown logic state. A flip-flop th
 ### Diodes
 
 - `D1 a k DIODE IS=2.52n N=1.752 CJO=4p VJ=1 M=0.4 TT=20n` sets the junction current, depletion capacitance and forward transit time. `TT=0` turns off diffusion charge.
-- The `1N4148` preset uses those values. They come from a [published model example](https://leda.elfak.ni.ac.rs/education/PEK_Elektronika/literatura/predavanja%20EKS/2019-20/05/LTSpice%20-%20uputstvo.pdf#page=7), with an assumed 1 V junction potential. Series resistance and reverse breakdown are not modeled.
+- The `1N4148` preset uses those values. They come from a [published model example](https://leda.elfak.ni.ac.rs/education/PEK_Elektronika/literatura/predavanja%20EKS/2019-20/05/LTSpice%20-%20uputstvo.pdf#page=7), with an assumed 1 V junction potential. Series resistance is not modeled; reverse breakdown is at 100 V.
 - `D1 0 out VARACTOR CJO=50p VJ=0.75 M=0.5` is a tunable diode. Its reverse-bias capacitance is `CJO / (1 + Vreverse / VJ)^M`, so this one falls from 50 pF at 0 V to 25 pF at 2.25 V. Read **Last C** in **Properties** after a run.
+- `D1 a k LED VF=2` is an LED that drops `VF` at 20 mA. `D1 a k PHOTODIODE LIGHT=70u` is a BPW34, and `LIGHT` is its current in full light. `D1 a k TUNNEL_DIODE` is a 1N3712. Options on `LED` and `PHOTODIODE` may be left out.
 
 ### Bipolar transistors
 
@@ -149,7 +152,25 @@ Three-pin op-amps have internal supplies, so a supply drawn elsewhere on the she
 - `X1 in fb out lock PLL FMIN=100 FMAX=10k VDD=5 FN=50 ZETA=0.7` is a [phase-locked loop](DEVICE_MODELS.md#the-pll): the frequencies at the two ends of its range, its supply, and the natural frequency and damping of its loop.
 - The UJT, OTA and PLL lines above show the values you get without any settings.
 - `X1 a b ctl ANALOG_SWITCH VON=0.6 VOFF=0.4 RON=1 ROFF=1T` closes above 0.6 V on `ctl` and opens below 0.4 V. Every option can be left out. Without `VOFF` it opens at the level it closed at. `ATZERO=1` has it wait for its current to reach zero before it opens, as a breaker does.
-- `X1 in out NOT_GATE TPD=10n` answers 10 ns after its input. Without `TPD` it answers at once. `X1 in out SCHMITT_INVERTER` takes the same option.
+- `X1 in out NOT_GATE TPD=10n` answers 10 ns after its input. Without `TPD` it answers at once. `X1 in out SCHMITT_INVERTER` and `X1 in out SCHMITT_BUF` take the same option.
+- These parts have a line of their own. The settings show the values you get without them.
+
+  | Line | Part |
+  |---|---|
+  | `X1 in out adj LM317` | Adjustable regulator |
+  | `X1 in out gnd LM7805` | 5 V regulator, also as `7805`. `LDO_REGULATOR` gives 3.3 V |
+  | `X1 k a ref TL431` | Shunt reference |
+  | `X1 a k c e OPTOCOUPLER` | Optocoupler |
+  | `X1 a b w POTENTIOMETER R=10k POS=0.5` | Potentiometer, `POS` from 0 to 1 |
+  | `X1 a b THERMISTOR R25=10k BETA=3950 PTC=0` | Thermistor, `PTC=1` for one that rises with heat |
+  | `X1 a b PHOTORESISTOR RDARK=1MEG RLIGHT=100 GAMMA=0.7` | Photoresistor |
+  | `X1 a b LAMP W=5 V=12` | Lamp whose filament heats up. `RCOLD` sets its cold resistance, `IDEAL=1` makes it a plain resistor |
+  | `X1 a b FUSE RATING=1 R=0.01` | Fuse, `I2T=1` for one that takes time to melt |
+  | `X1 c+ c- no com RELAY RCOIL=200 LCOIL=100m IPICKUP=50m IDROPOUT=10m RON=0.1 ROFF=1G` | Relay |
+  | `X1 p m NOISE_SOURCE AMP=1 BW=1MEG SEED=12345` | Noise source |
+  | `X1 p m BATTERY V=1.6 R=0.5` | Battery, a fresh alkaline AA cell |
+  | `X1 p1 p2 s1 ct s2 TRANSFORMER_CT 1` | Center-tapped transformer with its turns ratio |
+
 - `U1 vcc gnd a b y NAND TR 27n TF 19n` is a logic cell: one output that follows up to eight inputs after a rise and a fall delay. The supply and ground come first, then the inputs, the output and the kind, which is `BUF`, `INV`, `AND`, `NAND`, `OR`, `NOR`, `XOR` or `XNOR`. `DFF` and `JKFF` take preset, clear, clock and data, `LATCH` and `SR` a gate in place of the clock, and an `N` after any of the four gives the complementary output. Preset and clear act when low, with their own delays `TSR` and `TSF`. A pulse shorter than the delay does not pass. Among cells a net carries 0 V or 1 V. `VIN` names the inputs that sit on nets of volts, as a sum of 1 for the first, 2 for the second, 4 for the third and so on: `VIN 3` is the first two. They read 0 below `LOW` and 1 above `HIGH` (0.8 V and 2 V). `VOUT 1` does the same for the output, which is then a resistance to ground and one to the supply for each state: `R0L`, `R0H`, `R1L` and `R1H`.
 - `X1 d clk q qn D_FLIPFLOP VDD=5` is a clocked part. The digital parts list every pin in the order below. `VDD` sets the high output level, and the input threshold to half of it.
 

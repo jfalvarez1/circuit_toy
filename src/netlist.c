@@ -232,6 +232,8 @@ static bool nl_unused_terminal(Circuit *c, const Node *n) {
     if (!n->name[0] || nl_is_ground(n->name)) return false;
     for (int j = 0; j < c->num_nodes; j++)
         if (&c->nodes[j] != n && !_stricmp(c->nodes[j].name, n->name)) return false;
+    for (int j = 0; j < c->num_components; j++)
+        if (component_formula_reads(c->components[j], n->name)) return false;
     return true;
 }
 
@@ -540,12 +542,95 @@ static int nl_cell_at(char **tok, int nt) {
     return 0;
 }
 
-/* X1 in out NOT_GATE or SCHMITT_INVERTER, then TPD. Without it the gate answers at once. */
+/* X1 in out NOT_GATE, SCHMITT_INVERTER or SCHMITT_BUF, then TPD. Without it the gate answers at once. */
 static bool nl_gate(Component *p, char **tok, int nt, char *why, size_t size) {
     NlField field[] = {{"TPD", &p->props.logic_gate.prop_delay}};
     if (!nl_fields(tok, nt, 4, field, 1, why, size)) return false;
     p->props.logic_gate.ideal = !field[0].seen;
     return true;
+}
+
+/* Optional named settings for palette X-line parts besides logic, op-amps, switches and thyristors. */
+static bool nl_extra_x(Component *p, char **tok, int nt, char *why, size_t size) {
+    int first = p->num_terminals + 2;
+    switch (p->type) {
+        case COMP_POTENTIOMETER: {
+            NlField field[] = {{"R", &p->props.potentiometer.resistance},
+                               {"POS", &p->props.potentiometer.wiper_pos, NL_ZERO}};
+            return nl_fields(tok, nt, first, field, 2, why, size) &&
+                   nl_within("POS", p->props.potentiometer.wiper_pos, 0, 1, why, size);
+        }
+        case COMP_THERMISTOR: {
+            double ptc = 0;
+            NlField field[] = {{"R25", &p->props.thermistor.r_25}, {"BETA", &p->props.thermistor.beta},
+                               {"PTC", &ptc, NL_ZERO}};
+            if (!nl_fields(tok, nt, first, field, 3, why, size)) return false;
+            if (ptc != 0 && ptc != 1) { snprintf(why, size, "PTC has to be 0 or 1"); return false; }
+            p->props.thermistor.type = ptc != 0 ? 1 : 0;
+            return true;
+        }
+        case COMP_PHOTORESISTOR: {
+            NlField field[] = {{"RDARK", &p->props.photoresistor.r_dark},
+                               {"RLIGHT", &p->props.photoresistor.r_light},
+                               {"GAMMA", &p->props.photoresistor.gamma}};
+            return nl_fields(tok, nt, first, field, 3, why, size);
+        }
+        case COMP_LAMP: {
+            double rcold = 0, ideal = 0;
+            NlField field[] = {{"W", &p->props.lamp.power_rating}, {"V", &p->props.lamp.voltage_rating},
+                               {"RCOLD", &rcold}, {"IDEAL", &ideal, NL_ZERO}};
+            if (!nl_fields(tok, nt, first, field, 4, why, size)) return false;
+            if (ideal != 0 && ideal != 1) { snprintf(why, size, "IDEAL has to be 0 or 1"); return false; }
+            if (ideal != 0 && field[2].seen) { snprintf(why, size, "RCOLD cannot follow IDEAL=1"); return false; }
+            p->props.lamp.ideal = ideal != 0;
+            if (field[2].seen && !component_lamp_cold(p, rcold)) {
+                snprintf(why, size, "RCOLD is outside a tungsten filament's range");
+                return false;
+            }
+            return true;
+        }
+        case COMP_FUSE: {
+            NlField field[] = {{"RATING", &p->props.fuse.rating}, {"R", &p->props.fuse.resistance},
+                               {"I2T", &p->props.fuse.i2t}};
+            if (!nl_fields(tok, nt, first, field, 3, why, size)) return false;
+            p->props.fuse.ideal = !field[2].seen;
+            return true;
+        }
+        case COMP_RELAY: {
+            NlField field[] = {{"RCOIL", &p->props.relay.r_coil}, {"LCOIL", &p->props.relay.l_coil, NL_ZERO},
+                               {"IPICKUP", &p->props.relay.i_pickup}, {"IDROPOUT", &p->props.relay.i_dropout, NL_ZERO},
+                               {"RON", &p->props.relay.r_contact_on}, {"ROFF", &p->props.relay.r_contact_off}};
+            if (!nl_fields(tok, nt, first, field, 6, why, size)) return false;
+            if (p->props.relay.i_dropout > p->props.relay.i_pickup) {
+                snprintf(why, size, "IDROPOUT cannot be above IPICKUP");
+                return false;
+            }
+            if (field[1].seen && p->props.relay.l_coil == 0) p->props.relay.ideal = true;
+            return true;
+        }
+        case COMP_NOISE_SOURCE: {
+            NlField field[] = {{"AMP", &p->props.noise_source.amplitude, NL_ZERO},
+                               {"BW", &p->props.noise_source.bandwidth},
+                               {"SEED", &p->props.noise_source.seed, NL_SIGNED}};
+            return nl_fields(tok, nt, first, field, 3, why, size);
+        }
+        case COMP_BATTERY: {
+            double v = 0, r = p->props.battery.internal_r;
+            NlField field[] = {{"V", &v}, {"R", &r, NL_ZERO}};
+            if (!nl_fields(tok, nt, first, field, 2, why, size)) return false;
+            if (field[0].seen) {
+                double old_nom = p->props.battery.nominal_voltage;
+                component_battery_set_open_circuit(p, v);
+                if (old_nom > 0) p->props.battery.v_cutoff *= p->props.battery.nominal_voltage / old_nom;
+            }
+            if (field[1].seen) {
+                p->props.battery.internal_r = r;
+                p->props.battery.ideal = r == 0;
+            }
+            return true;
+        }
+        default: return true;
+    }
 }
 
 /* The digital parts that are written with every pin in order, as X1 d clk q qn D_FLIPFLOP. VDD sets
@@ -736,6 +821,7 @@ static const struct { const char *name; size_t at; int kind; } NL_GUMMEL[] = {
     {"VTF", BJT(vtf)}, {"ITF", BJT(itf)}, {"TR", BJT(tr)}, {"EG", BJT(eg)}, {"XTI", BJT(xti)},
     {"XTB", BJT(xtb)}, {"TNOM", BJT(tnom)}, {"NK", BJT(nk)},
     {"RB", BJT(rb), NL_SINGLE}, {"RBM", BJT(rbm), NL_SINGLE}, {"IRB", BJT(irb), NL_SINGLE}, {"RC", BJT(rc), NL_SINGLE},
+    {"BVEBO", BJT(bv_ebo)}, {"BVCBO", BJT(bv_cbo)}, {"IBCBO", BJT(ib_cbo)}, {"AVN", BJT(av_n)},
     {"PMAX", BJT(power_rating), NL_DOUBLE},
 };
 #undef BJT
@@ -919,7 +1005,8 @@ static bool nl_va(Component *p, char **tok, int nt, int at, VaId source, const V
 /* The parts of D, Q, J and M lines besides the pairs above and the named ones in the library of parts */
 static const struct { char kind; const char *name; ComponentType type; } NL_OWN[] = {
     {'D', "DIODE", COMP_DIODE}, {'D', "D1N4148", COMP_DIODE}, {'D', "ZENER", COMP_ZENER}, {'D', "SCHOTTKY", COMP_SCHOTTKY},
-    {'D', "MBR1060", COMP_SCHOTTKY}, {'D', "VARACTOR", COMP_VARACTOR},
+    {'D', "MBR1060", COMP_SCHOTTKY}, {'D', "VARACTOR", COMP_VARACTOR}, {'D', "LED", COMP_LED},
+    {'D', "PHOTODIODE", COMP_PHOTODIODE}, {'D', "TUNNEL_DIODE", COMP_TUNNEL_DIODE},
     {'Q', "NPN", COMP_NPN_BJT}, {'Q', "PNP", COMP_PNP_BJT}, {'Q', "EM_NPN", COMP_NPN_BJT}, {'Q', "EM_PNP", COMP_PNP_BJT},
     {'Q', "EM_2N3904", COMP_NPN_BJT}, {'Q', "EM_2N3906", COMP_PNP_BJT}, {'Q', "Q2N2222", COMP_NPN_BJT},
     {'Q', "GP_NPN", COMP_NPN_BJT}, {'Q', "GP_PNP", COMP_PNP_BJT},
@@ -956,12 +1043,20 @@ static const struct { const char *name; ComponentType type; int nets, bare, take
     {"OPAMP", COMP_OPAMP, 3}, {"OPAMP_5V", COMP_OPAMP, 3}, {"REAL_OPAMP", COMP_OPAMP, 3, 0, NL_NAMES},
     {"SCR", COMP_SCR, 3, 0, NL_NAMES}, {"TRIAC", COMP_TRIAC, 3, 0, NL_NAMES}, {"DIAC", COMP_DIAC, 2, 0, NL_NAMES},
     {"NOT_GATE", COMP_NOT_GATE, 2, 0, NL_NAMES}, {"SCHMITT_INVERTER", COMP_SCHMITT_INV, 2, 0, NL_NAMES},
+    {"SCHMITT_BUF", COMP_SCHMITT_BUF, 2, 0, NL_NAMES},
     {"XOR_GATE", COMP_XOR_GATE, 3, 1, NL_OR_NONE}, {"SR_LATCH", COMP_SR_LATCH, 3},
     {"SHIFT_REGISTER", COMP_SHIFT8, 6}, {"SHIFT2", COMP_SHIFT_REG, 4, 1},
-    {"TRANSFORMER", COMP_TRANSFORMER, 4, 1}, {"VCO", COMP_VCO, 3, 2},
+    {"TRANSFORMER", COMP_TRANSFORMER, 4, 1}, {"TRANSFORMER_CT", COMP_TRANSFORMER_CT, 5, 1, NL_OR_NONE},
+    {"VCO", COMP_VCO, 3, 2},
     /* Optional series Rs, Ls, Cs and parallel holder Cp. The two-pin shorthand is the crystal of the parts panel. */
     {"CRYSTAL", COMP_CRYSTAL, 2, 4, NL_OR_NONE},
     {"TIMER_555", COMP_555_TIMER, 5}, {"LDO_REGULATOR", COMP_7805, 3},
+    {"LM7805", COMP_7805, 3}, {"7805", COMP_7805, 3}, {"LM317", COMP_LM317, 3}, {"TL431", COMP_TL431, 3},
+    {"OPTOCOUPLER", COMP_OPTOCOUPLER, 4},
+    {"POTENTIOMETER", COMP_POTENTIOMETER, 3, 0, NL_NAMES}, {"THERMISTOR", COMP_THERMISTOR, 2, 0, NL_NAMES},
+    {"PHOTORESISTOR", COMP_PHOTORESISTOR, 2, 0, NL_NAMES}, {"LAMP", COMP_LAMP, 2, 0, NL_NAMES},
+    {"FUSE", COMP_FUSE, 2, 0, NL_NAMES}, {"RELAY", COMP_RELAY, 4, 0, NL_NAMES},
+    {"NOISE_SOURCE", COMP_NOISE_SOURCE, 2, 0, NL_NAMES}, {"BATTERY", COMP_BATTERY, 2, 0, NL_NAMES},
     {"ANALOG_SWITCH", COMP_ANALOG_SWITCH, 3, 0, NL_NAMES}, {"NPN_SWITCH", COMP_ANALOG_SWITCH, 3},
     {"LOGIC_POWER_SWITCH", COMP_ANALOG_SWITCH, 3}, {"PUMP_SWITCH", COMP_ANALOG_SWITCH, 3},
     /* An active-high open drain sinks to ground, its third net. A power switch is written (a, b, ctl+, ctl-). Our
@@ -1162,6 +1257,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
     NlNetTable nets = {0};
 
     const char *cur = text;
+    if ((unsigned char)cur[0] == 0xEF && (unsigned char)cur[1] == 0xBB && (unsigned char)cur[2] == 0xBF) cur += 3;
     char line[NL_LINE];
     while (*cur) {
         const char *nlp = strchr(cur, '\n');
@@ -1421,6 +1517,22 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
             NlField field[] = {{"BV", &bv}, {"RZ", &rz}};
             nl_fields(tok, nt, 4, field, _stricmp(model, "ZENER") ? 0 : 2, why, sizeof why);
         }
+        double led_vf = 2.0, led_n = 2.0, pd_light = 70e-6;
+        bool led_vf_seen = false, led_n_seen = false, pd_light_seen = false;
+        if (ty == COMP_LED) {
+            NlField field[] = {{"VF", &led_vf}, {"N", &led_n}};
+            nl_fields(tok, nt, 4, field, 2, why, sizeof why);
+            led_vf_seen = field[0].seen;
+            led_n_seen = field[1].seen;
+        }
+        if (ty == COMP_PHOTODIODE) {
+            NlField field[] = {{"LIGHT", &pd_light, NL_ZERO}};
+            nl_fields(tok, nt, 4, field, 1, why, sizeof why);
+            pd_light_seen = field[0].seen;
+        }
+        if (ty == COMP_TUNNEL_DIODE) {
+            nl_fields(tok, nt, 4, NULL, 0, why, sizeof why);
+        }
         if (why[0]) {
             skipped++;
             if (!first_bad[0]) snprintf(first_bad, sizeof first_bad, "%.40s, %s", tok[0], why);
@@ -1512,7 +1624,8 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
             (ty == COMP_VA && !nl_va(p, tok, nt, module_at, module_in, module)) ||
             (ty == COMP_LOGIC_CELL && !nl_cell(p, tok, nt, cell_at)) ||
             (ty == COMP_ANALOG_SWITCH && !nl_switch(p, tok, _stricmp(tok[4], "ANALOG_SWITCH") ? 5 : nt, why, sizeof why)) ||
-            ((ty == COMP_NOT_GATE || ty == COMP_SCHMITT_INV) && !nl_gate(p, tok, nt, why, sizeof why)) ||
+            ((ty == COMP_NOT_GATE || ty == COMP_SCHMITT_INV || ty == COMP_SCHMITT_BUF) && !nl_gate(p, tok, nt, why, sizeof why)) ||
+            !nl_extra_x(p, tok, nt, why, sizeof why) ||
             (logic && !nl_logic(p, tok, nt, why, sizeof why)) ||
             ((ty == COMP_SCR || ty == COMP_TRIAC || ty == COMP_DIAC) && !nl_thyristor(p, tok, nt, why, sizeof why))) {
             component_free(p);
@@ -1529,7 +1642,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         if (circuit_add_component(circuit, p) < 0) { component_free(p); skipped++; continue; }
         snprintf(p->label, sizeof p->label, "%s", tok[0]);
 
-        if (ty == COMP_7805) {
+        if (ty == COMP_7805 && !_stricmp(tok[4], "LDO_REGULATOR")) {
             p->props.dc_voltage.voltage = 3.3;
         } else if (ty == COMP_CRYSTAL && nt == 8) {
             p->props.crystal.rs = number[0];
@@ -1550,9 +1663,9 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         } else if (ty == COMP_XOR_GATE && number[0] > 0) {
             p->props.logic_gate.v_high = number[0];
             p->props.logic_gate.v_threshold = number[0] / 2;
-        } else if (ty == COMP_TRANSFORMER) {
+        } else if (ty == COMP_TRANSFORMER || ty == COMP_TRANSFORMER_CT) {
             p->props.transformer.ideal = true;
-            p->props.transformer.turns_ratio = number[0];
+            if (number[0] > 0) p->props.transformer.turns_ratio = number[0];
         } else if (ty == COMP_SHIFT_REG) {
             p->props.logic_gate.v_high = number[0];
             p->props.logic_gate.v_threshold = number[0] / 2;
@@ -1712,6 +1825,11 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                 } else if (ty == COMP_SCHOTTKY) {
                     p->props.schottky.is = 3.17e-5;
                     p->props.schottky.n = 1.37;
+                    /* ON Semi MBR1060/D Rev 12 p.2: V_RRM = 60 V, max I_R = 100 uA at 60 V, 25 C (minimum rating). */
+                    if (!_stricmp(model, "MBR1060")) {
+                        p->props.schottky.bv = 60.0;
+                        p->props.schottky.ibv = 100e-6;
+                    }
                     p->props.schottky.ideal = false;
                 } else if (!_stricmp(model, "ZENER")) {
                     p->props.zener.is = 1e-14;
@@ -1719,6 +1837,15 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                     p->props.zener.rz = rz;
                     p->props.zener.ideal = false;
                     p->props.zener.series_breakdown = true;
+                } else if (ty == COMP_LED) {
+                    if (led_vf_seen) p->props.led.vf = led_vf;
+                    if (led_n_seen) p->props.led.n = led_n;
+                    p->props.led.ideal = false;
+                } else if (ty == COMP_PHOTODIODE) {
+                    if (pd_light_seen) p->props.diode.light = pd_light;
+                    p->props.diode.ideal = false;
+                } else if (ty == COMP_TUNNEL_DIODE) {
+                    /* defaults match the palette 1N3712 */
                 } else if (!_stricmp(model, "DIODE")) {
                     p->props.diode.is = 1e-14;
                 } else if (!component_apply_part(p, !_stricmp(model, "D1N4148") ? "1N4148" : model)) {
@@ -2172,6 +2299,7 @@ static int nl_plain(Circuit *circuit, const char *text, char *err, size_t err_si
 static int nl_build(Circuit *circuit, const char *text, char *err, size_t err_size, bool ac_preview,
                     const char *folder, SpiceDeck *deck) {
     if (!circuit || !text) return -1;
+    if ((unsigned char)text[0] == 0xEF && (unsigned char)text[1] == 0xBB && (unsigned char)text[2] == 0xBF) text += 3;
     char *plain = spice_deck_read(text, folder, deck);
     if (!plain && deck->failed) {
         if (err && err_size) {

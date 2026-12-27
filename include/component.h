@@ -173,6 +173,7 @@ typedef union {
         double vf;              // Typical forward voltage (V), default: 0.3
         double cjo;             // Junction capacitance (F)
         bool ideal;             // Ideal mode
+        double bv, ibv;         // Reverse breakdown voltage (V, sheet minimum) and test current at bv (A), zero disables
     } schottky;
 
     // LED
@@ -251,6 +252,10 @@ typedef union {
         double irb;        // IRB - base current at which RB is halfway to RBM (A), zero: RB follows the base charge
         double nk;         // NK - exponent of the high-current knee, zero means 0.5
         double op_rb;      // RB at the last solve (ohm), for the loss in it
+        double bv_ebo;     // Emitter-base reverse breakdown voltage (V, sheet minimum), zero disables
+        double bv_cbo;     // Collector-base reverse breakdown voltage (V, sheet minimum), zero disables
+        double ib_cbo;     // Collector-base breakdown test current at bv_cbo (A), zero uses 10 uA
+        double av_n;       // Collector-junction avalanche exponent n, fixed by (M - 1) * beta(1 mA) = 1 at V_(BR)CEO
     } bjt;
 
     // MOSFET transistor (NMOS/PMOS) - Level 1 SPICE model parameters
@@ -311,6 +316,7 @@ typedef union {
         double body_factor;     // FBODY - the channel charge falls by 1 + this along the channel, in LEVEL 3
         double feedback;        // SIGMA - VTH falls by this per volt of V_DS
         bool depletes;          // GAMMA was given - below threshold the gate charges the depletion layer it stands for
+        double body_is;         // Body diode saturation current at 25 C (A), zero keeps the 1e-13 A power-device default
     } mosfet;
 
     // MOSFET with a BSIM3 model card
@@ -395,6 +401,7 @@ typedef union {
         double iq;              // Supply current at rest (A), zero selects the part default
         ThermalPole package;    // Junction-to-ambient R (K/W) and C (J/K)
         double limit_tc_delta;  // Adjustment to the typical fractional current limit drift (/K)
+        double f_p2;            // Non-dominant open-loop pole (Hz), zero keeps single-pole response
     } opamp;
     // Waveform generators
     struct {
@@ -1064,6 +1071,7 @@ typedef union {
         double loss_v[3];       // Voltage on each dielectric relaxation section
         double esl_v, esl_dt;   // Its own inductance: the mean voltage over the last step, and how long that was
         double vc_was[2];       // The voltage on the capacitor itself, at the two steps before the last. Crystals, too
+        double vc_peak, vc_tau; // What it carried lately, and the step scale when it did
     };
     double rise[THERMAL_POLES]; // Contributions to junction temperature rise (K)
     double filament;   // A lamp's filament temperature (K); 0 until an operating point is known
@@ -1288,6 +1296,10 @@ Component *component_clone(Component *comp);
 
 // Rotate component
 void component_rotate(Component *comp);
+
+/* Turns (dx, dy) clockwise. On a diagonal it grows by 6 % as well: a pin 40 units out stands at (30, 30), on the grid,
+   and the symbol's lead ends there. */
+void component_turn(float dx, float dy, int rotation, float *x, float *y);
 
 // Get terminal world positions
 void component_get_terminal_pos(Component *comp, int terminal_idx, float *x, float *y);
@@ -1524,6 +1536,8 @@ void component_hold_formulas(bool on);
 /* A formula source: how far each of its comparisons is from turning over at a solution, see formula_margins.
    Any other part has none. */
 int component_margins(const Component *comp, const Vector *at, double time, double *margin, int room);
+/* Whether the part is a formula source that reads the voltage of this net */
+bool component_formula_reads(const Component *comp, const char *net);
 
 double component_pwl_time(const Component *c, double time, double *cycle);    /* where in its points a PWL source is */
 double component_next_edge(Component *comp, double now, double dt, double tol);

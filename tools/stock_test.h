@@ -27,6 +27,9 @@ static void set_high(Component *c)      { c->props.logic_input.state = true; }
 static void set_two_mm(Component *c)    { c->props.spark_gap.gap_mm = 2; }
 static double read_meter(const Component *c) { return c->props.voltmeter.reading; }
 static double read_lit(const Component *c)   { return c->props.logic_output.state; }
+static void set_light_dark(Component *c)   { (void)c; g_environment.light_level = 0.0; }
+static void set_light_mid(Component *c)    { (void)c; g_environment.light_level = 0.5; }
+static void set_light_bright(Component *c) { (void)c; g_environment.light_level = 1.0; }
 
 static const StockCheck stock_checks[] = {
     /* resistors */
@@ -40,6 +43,10 @@ static const StockCheck stock_checks[] = {
     {COMP_THERMISTOR,    {10, 0},  {10e3, 0},              0, 0.9802,  0.001, "10k exp(3950 (1/358.15 - 1/298.15)) = 1087 ohm at 85 C", 0, 85},
     {COMP_THERMISTOR,    {10, 0},  {10e3, 0},              0, 9.7572,  0.001, "401.8k at -40 C", 0, -40},
     {COMP_THERMISTOR,    {10, 0},  {10e3, 0},              0, 9.0199,  0.001, "as a PTC, 92.0k at 85 C", 0, 85, set_ptc},
+    /* photoresistor: R = R_dark * (R_light / R_dark)^(light^gamma), 1 MOhm dark, 100 Ohm bright, gamma 0.7 */
+    {COMP_PHOTORESISTOR, {10, 0},  {10e3, 0},              0, 9.9010,  0.002, "photoresistor: 1 MOhm in darkness (light = 0)", 0, 0, set_light_dark},
+    {COMP_PHOTORESISTOR, {10, 0},  {10e3, 0},              0, 2.5648,  0.002, "photoresistor: 3449.6 ohm at mid light (light = 0.5)", 0, 0, set_light_mid},
+    {COMP_PHOTORESISTOR, {10, 0},  {10e3, 0},              0, 0.0990,  0.001, "photoresistor: 100 ohm in bright light (light = 1)", 0, 0, set_light_bright},
     /* waves, 5 V at 1 kHz */
     {COMP_SAWTOOTH_WAVE, {0, 0},   {OPEN, 0},              0, -4,      0.02,  "sawtooth: up from -5 V to 5 V in a period", 0.1e-3},
     {COMP_SAWTOOTH_WAVE, {0, 0},   {OPEN, 0},              0, -1,      0.02,  "0.4 of the way", 0.4e-3},
@@ -56,6 +63,8 @@ static const StockCheck stock_checks[] = {
     {COMP_VCCS,          {2, 0, 0, 0}, {0, 0, 500, 0},     2, -1,      0.001, "the same 2 mA through 500 ohm"},
     {COMP_CCVS,          {2, 0, 0, 0}, {1000, 0, OPEN, 0}, 2, 2,       0.002, "CCVS: 2 mA by 1k"},
     {COMP_CCVS,          {2, 0, 0, 0}, {1000, 0, 10, 0},   2, 2,       0.002, "a source without resistance: still 2 V into 10 ohm"},
+    {COMP_CCVS,          {2, 0, 0, 0}, {1000, 0, 1e-3, 0}, 2, 2,       1e-4,  "exact MNA branch: still 2 V into 1 mohm"},
+    {COMP_CCVS,          {3, 1, 0, 1}, {1000, 0, 100, 0},  2, 3,       0.002, "CCVS with non-grounded I- and - pins"},
     {COMP_CCVS,          {-1, 0, 0, 0}, {1000, 0, 100, 0}, 2, -1,      0.002, "-1 mA"},
     {COMP_CCCS,          {2, 0, 0, 0}, {1000, 0, 1000, 0}, 2, -2,      0.002, "CCCS: 2 mA in, 2 mA out, through 1k"},
     {COMP_CCCS,          {2, 0, 0, 0}, {1000, 0, 500, 0},  2, -1,      0.002, "and through 500 ohm"},
@@ -133,7 +142,7 @@ static Component *stock_bench(Circuit *c, ComponentType type, const double *volt
 }
 
 /* Where a slow triangle from 0 V to 5 V and back flips a gate: rising and falling */
-static bool schmitt_flips(ComponentType type, double *up, double *down) {
+static bool schmitt_flips(ComponentType type, double dt, double *up, double *down) {
     static const double volt[2] = {0, 0}, ohm[2] = {0, OPEN};
     int nodes[4];
     Circuit *c = circuit_create();
@@ -152,7 +161,7 @@ static bool schmitt_flips(ComponentType type, double *up, double *down) {
     Simulation *sim = wave ? simulation_create(c) : NULL;
     bool ok = sim && simulation_dc_analysis(sim);
     if (ok) {
-        simulation_set_time_step(sim, 5e-6);
+        simulation_set_time_step(sim, dt);
         simulation_start(sim);
     }
     *up = *down = NAN;
@@ -162,7 +171,7 @@ static bool schmitt_flips(ComponentType type, double *up, double *down) {
         ok = simulation_step(sim);
         double in = circuit_get_node(c, nodes[0])->voltage;
         int out = circuit_get_node(c, nodes[1])->voltage > 2.5;
-        if (out_was >= 0 && out != out_was) *(in > in_was ? up : down) = in;
+        if (out_was >= 0 && out != out_was) *(in > in_was ? up : down) = 0.5 * (in_was + in);
         in_was = in;
         out_was = out;
     }
@@ -172,7 +181,7 @@ static bool schmitt_flips(ComponentType type, double *up, double *down) {
 }
 
 /* The outputs of a two-stage register a moment after each of four clock edges, as bits */
-static unsigned shift_run(void) {
+static unsigned shift_run(double dt) {
     static const char deck[] = "Vd d 0 PULSE(0 5 1m 1u 1u 1m 100m)\n"      /* high from 1 ms to 2 ms */
                                "Vc c 0 PULSE(0 5 0.5m 1u 1u 0.4m 1m)\n"    /* up at 0.5, 1.5, 2.5 and 3.5 ms */
                                "X1 d c q0 q1 SHIFT2 5\nR0 q0 0 10k\nR1 q1 0 10k\n";
@@ -182,7 +191,7 @@ static unsigned shift_run(void) {
     Simulation *sim = c && netlist_build(c, deck, why, sizeof why) > 0 ? simulation_create(c) : NULL;
     bool ok = sim && simulation_dc_analysis(sim);
     if (ok) {
-        simulation_set_time_step(sim, 10e-6);
+        simulation_set_time_step(sim, dt);
         simulation_start(sim);
     }
     for (int edge = 0; ok && edge < 4; edge++) {
@@ -220,6 +229,7 @@ static int stock_test(void) {
         total++;
         fails += !good;
         printf("%s stock %-16s %11.6g  for %-9.6g %s\n", good ? " OK " : "FAIL", component_get_info(s->type)->name, got, s->want, s->why);
+        g_environment = was;
         if (sim) simulation_free(sim);
         circuit_free(c);
     }
@@ -249,18 +259,34 @@ static int stock_test(void) {
         fails += !good;
         printf("%s stock %-16s rows %x %x %x  %s\n", good ? " OK " : "FAIL", component_get_info(g->type)->name, row[0], row[1], row[2], g->why);
     }
+    static const double schmitt_dts[3] = {1.25e-6, 5e-6, 20e-6};
     for (int k = 0; k < 2; k++) {
-        double up, down;
-        bool good = schmitt_flips(k ? COMP_SCHMITT_BUF : COMP_SCHMITT_INV, &up, &down) && fabs(up - 2.75) < 0.01 && fabs(down - 1.75) < 0.01;
+        double up = NAN, down = NAN;
+        bool good = true;
+        for (int s = 0; s < 3; s++) {
+            double u, d;
+            double tol = 0.5 * schmitt_dts[s] * 1000.0 + 0.005;
+            if (!schmitt_flips(k ? COMP_SCHMITT_BUF : COMP_SCHMITT_INV, schmitt_dts[s], &u, &d) ||
+                fabs(u - 2.75) >= tol || fabs(d - 1.75) >= tol) good = false;
+            if (s == 1) { up = u; down = d; }
+        }
         total++;
         fails += !good;
-        printf("%s stock %-16s flips at %.3f V going up and %.3f V going down, for 2.75 and 1.75\n", good ? " OK " : "FAIL",
-               component_get_info(k ? COMP_SCHMITT_BUF : COMP_SCHMITT_INV)->name, up, down);
+        printf("%s stock %-16s flips at %.3f V going up and %.3f V going down, for 2.75 and 1.75 (3 step sizes)\n",
+               good ? " OK " : "FAIL", component_get_info(k ? COMP_SCHMITT_BUF : COMP_SCHMITT_INV)->name, up, down);
     }
-    unsigned seen = shift_run();
+    static const double shift_dts[3] = {2.5e-6, 10e-6, 40e-6};
+    unsigned seen = 0;
+    bool shift_ok = true;
+    for (int s = 0; s < 3; s++) {
+        unsigned r = shift_run(shift_dts[s]);
+        if (s == 1) seen = r;
+        if (r != 0x24) shift_ok = false;
+    }
     total++;
-    fails += seen != 0x24;
-    printf("%s stock shift register   one pulse moves along a stage at each edge: %02x for 24\n", seen == 0x24 ? " OK " : "FAIL", seen);
+    fails += !shift_ok;
+    printf("%s stock shift register   one pulse moves along a stage at each edge across 3 step sizes: %02x for 24\n",
+           shift_ok ? " OK " : "FAIL", seen);
     /* Freshly placed COMP_ZENER honors Iz_test = 5 mA, Rz = 5 ohm, 0 V off leakage, and the Vz/10 cap. */
     for (int mode = 0; mode < 2; mode++) {
         double rz = mode ? 500.0 : 5.0;

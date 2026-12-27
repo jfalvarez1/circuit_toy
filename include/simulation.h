@@ -74,6 +74,8 @@ typedef struct Simulation {
     bool step_has_currents;         // Thermal update already recovered every accepted terminal current
     bool lean_currents;             // Nothing averages every current over the steps: read only the parts
                                     // that heat and the ones marked watch_current
+    bool no_shortcuts;              // Every part is asked every time, and nothing is kept for later. For the test
+                                    // that the shortcuts change no answer (--shortcut-test)
     double error_estimate;          // Estimated local truncation error
     int step_rejections;            // Number of rejected steps (for UI)
     int total_step_rejections;      // Total rejections since start
@@ -88,6 +90,9 @@ typedef struct Simulation {
     Vector *prev_step_solution;     // Converged solution of the previous accepted time step
     Vector *older_solution;         // The one before that
     int smooth_steps;               // Accepted steps since anything jumped
+    Vector *peak, *peak_tau, *most; // What each unknown carried lately, its step scale, and the most it ever did
+    double top;                     // The most that any net did
+    double solved_to[4];            // How far off the solver may be (V): in the trial step and in the last three
     Vector *last_linearization;     // Newton iterate the final linear solve was linearized at
     Matrix *last_matrix;            // The matrix of that solve
     int solution_size;
@@ -202,6 +207,7 @@ typedef struct Simulation {
        followed the regularisation when its leak was pulled to +1 V instead of ground: the
        circuit does not determine it. dc_floating_count is how many there were. */
     unsigned char dc_floating[MAX_NODES];
+    unsigned char dc_weak[MAX_NODES];       // Nodes with Thevenin R >= 50 Gohm (open current-source check)
     unsigned char sealed[MAX_NODES];        /* by matrix row: held by the circuit, so its GMIN leak is taken out */
     bool seals;                             /* somewhere that leak would show */
     double share;                           /* siemens across a junction that blocks, meanwhile */
@@ -210,6 +216,32 @@ typedef struct Simulation {
        the block a part is in, or NULL, and `face` the part of the sheet that shows it. */
     struct { Component *part, *block, *face; int role; } *parts;     /* role: see component_role */
     int num_parts, parts_size;
+    /* Derived from `parts` each time list_parts() runs: capability bitmask and compact index lists
+       so hot stepping loops skip empty component classes and passive markers. */
+    unsigned caps;
+    int *stamp_idx, num_stamp, stamp_size;
+    int *storage_idx, num_storage, storage_size;
+    int *snap_idx, num_snap, snap_size;
+    int *heat_idx, num_heat, heat_size;
+    int *switch_idx, num_switch, switch_size;
+    int *hidden_err_idx, num_hidden_err, hidden_err_size;
+    bool linear_step;                       /* every part's transient stamp is independent of Newton iterate */
+    bool parts_held;                        /* inside a multi-step burst where the sheet cannot change */
+    double peak_fade_dt, peak_fade_tau, peak_fade_val;  /* exact exp() cache for remember_peaks */
+    /* Connected circuit islands (ground does not bridge islands) so two unrelated circuits on one
+       canvas never couple through sim->top, solved_to, or Newton convergence scaling. */
+    int num_islands;
+    int *row_island, row_island_size, row_island_cap;
+    int *island_rows;
+    double *island_top;
+    double *island_solved_to;               /* 4 entries per island: [g * 4 + 0..3] */
+    double *island_work;                    /* 6 doubles per island for Newton scratch */
+    int island_cap;
+    Vector *spare_vec[6];                   /* reusable vectors of size solution_size */
+    int spare_vec_count;
+    Matrix *readc_A;                        /* reusable scratch storage for read_currents() */
+    Vector *readc_b;
+    DenseLU *dense_lu;                      /* cached LU for small dense systems (n <= 32) */
     /* Logic cells that only other cells read and drive: see "cells among cells" in simulation.c. */
     struct {
         int *reads;                 /* LOGIC_CELL_INPUTS a part: the matrix rows a cell reads, 0 for ground */
@@ -248,6 +280,8 @@ bool simulation_step(Simulation *sim);
 bool simulation_step_part(Simulation *sim);
 /* One accepted solver step, bounded by the next output time. */
 bool simulation_step_toward(Simulation *sim, double deadline);
+/* Hold the part list and formula cache across a burst of sub-steps while the sheet cannot change. */
+void simulation_hold_parts(Simulation *sim, bool hold);
 
 // Set simulation parameters
 void simulation_set_speed(Simulation *sim, double speed);
@@ -348,6 +382,10 @@ void simulation_characterise(Simulation *sim, int probe_idx, SignalCharacter *ou
 // Error handling
 const char *simulation_get_error(Simulation *sim);
 void simulation_clear_error(Simulation *sim);
+/* A part goes on warming up while a recorded cycle is shown: `dt` seconds at its mean power. */
+void simulation_replay_heat(Component *c, double watts, double dt);
+/* Rebuild per-island peak/solved_to state after restoring sim->most / sim->solved_to. */
+void simulation_sync_islands(Simulation *sim);
 
 // Frequency response / Bode plot
 // Run frequency sweep from start_freq to stop_freq (in Hz)

@@ -135,7 +135,7 @@ int label_wrap(const char *s, int max_chars, int *starts, int *lens, int max_lin
 bool label_part_shows_pin_names(ComponentType type) {
     switch (type) {
         case COMP_VCVS: case COMP_VCCS: case COMP_CCVS: case COMP_CCCS:
-        case COMP_OTA: case COMP_UJT: case COMP_7SEG_DISPLAY:
+        case COMP_OTA: case COMP_UJT: case COMP_7SEG_DISPLAY: case COMP_SOURCE_3PH:
             return true;
         default:
             return false;
@@ -156,12 +156,30 @@ bool label_pin_name_box(Component *comp, int terminal, const char **name,
     float tx = 0, ty = 0;
     component_get_terminal_pos(comp, terminal, &tx, &ty);
     float w = (float)strlen(nm) * CANVAS_TEXT_STEP;
-    float dx = tx - comp->x;
-    /* Outboard of the pin and one line below it - the same rule render_pin_labels draws by.
-       Beside a middle pin, whose wire leaves straight on. */
-    float lx = dx < 0 ? tx - w - 4 : dx > 0 ? tx + 4 : tx + 6;
-    bool upright = dx == 0 || (comp->type == COMP_7SEG_DISPLAY && comp->rotation % 180);        /* its wire leaves up or down */
-    float ly = upright && ty < comp->y ? ty - 4 - CANVAS_TEXT_PX : ty + 4;     /* over the part, the other way */
+    float lx, ly;
+    if (comp->type == COMP_SOURCE_3PH && terminal >= 0 && terminal < 4) {
+        /* Tuck A, B, C, N beside the generator's own leads so fan-out wires and
+           the bottom ground on N stay completely clear. */
+        static const float ax[4] = { 34.5f, 33.5f, 34.5f, -7.5f };
+        static const float ay[4] = { -29.0f, -8.0f, 29.0f, 32.0f };
+        float rx, ry;
+        int rot = ((comp->rotation % 360) + 360) % 360;
+        switch (rot) {
+            case 90:  rx = -ay[terminal]; ry =  ax[terminal]; break;
+            case 180: rx = -ax[terminal]; ry = -ay[terminal]; break;
+            case 270: rx =  ay[terminal]; ry = -ax[terminal]; break;
+            default:  rx =  ax[terminal]; ry =  ay[terminal]; break;
+        }
+        lx = comp->x + rx - w * 0.5f;
+        ly = comp->y + ry - CANVAS_TEXT_PX * 0.5f;
+    } else {
+        float dx = tx - comp->x;
+        /* Outboard of the pin and one line below it - the same rule render_pin_labels draws by.
+           Beside a middle pin, whose wire leaves straight on. */
+        lx = dx < 0 ? tx - w - 4 : dx > 0 ? tx + 4 : tx + 6;
+        bool upright = dx == 0 || (comp->type == COMP_7SEG_DISPLAY && comp->rotation % 180);        /* its wire leaves up or down */
+        ly = upright && ty < comp->y ? ty - 4 - CANVAS_TEXT_PX : ty + 4;     /* over the part, the other way */
+    }
     if (name) *name = nm;
     if (x0) *x0 = lx;
     if (y0) *y0 = ly;
@@ -213,14 +231,11 @@ static const char *part_name(const Component *p) {
     }
 }
 
-/* A quarter turn at a time, as the symbols are turned */
-static void turned(float dx, float dy, int rotation, float *x, float *y) {
-    switch (((rotation % 360) + 360) % 360) {
-        case 90:  *x = -dy; *y = dx;  break;
-        case 180: *x = -dx; *y = -dy; break;
-        case 270: *x = dy;  *y = -dx; break;
-        default:  *x = dx;  *y = dy;  break;
-    }
+/* Half the width and the height of a part as it stands, from those of the upright one */
+static void as_turned(int rotation, float *w, float *h) {
+    float across = *w, up = *h;
+    if (rotation % 90) *w = *h = .75f * (across + up);
+    else if (rotation % 180) *w = up, *h = across;
 }
 
 /* A title stands on the line that leaves (x, y) of the upright symbol along (dx, dy), 3 clear of that point. On a
@@ -312,8 +327,9 @@ bool component_title(const Component *p, char *text, size_t cap, float box[4]) {
     if (!text[0]) return false;
     int len = (int)strlen(text);
     float half_w = .5f * CANVAS_TEXT_STEP * (float)(len > letters ? len : letters), half_h = .5f * CANVAS_TEXT_PX;
-    turned(lx, ly, turn, &lx, &ly);
-    turned(dx, dy, turn, &ox, &oy);
+    float sx = lx, sy = ly;
+    component_turn(sx, sy, turn, &lx, &ly);
+    component_turn(dx, dy, turn, &ox, &oy);
     lx += p->x + ox * (half_w + 3);
     ly += p->y + oy * (half_h + 3);
     box[0] = lx - half_w; box[1] = ly - half_h;
@@ -364,7 +380,6 @@ bool component_drawn_box(const Component *part, float *x0, float *y0, float *x1,
     if (part->type == COMP_TEXT || part->type == COMP_LABEL) return false;
     const ComponentTypeInfo *shape = component_symbol_info((Component *)part);
     if (!shape) return false;
-    bool turned = part->rotation % 180 != 0;
     float w = shape->width * .325f, h = shape->height * .425f;      /* the leads take the rest of the box */
     if (part->type == COMP_CAPACITOR || part->type == COMP_CAPACITOR_ELEC) h = 14;
     if (part->type == COMP_OPAMP || part->type == COMP_OPAMP_FLIPPED || part->type == COMP_OPAMP_REAL) h = shape->height * .5f;
@@ -372,8 +387,9 @@ bool component_drawn_box(const Component *part, float *x0, float *y0, float *x1,
         w = shape->width * .45f;
         h = shape->height * .325f;
     }
-    *x0 = part->x - (turned ? h : w); *x1 = part->x + (turned ? h : w);
-    *y0 = part->y - (turned ? w : h); *y1 = part->y + (turned ? w : h);
+    as_turned(part->rotation, &w, &h);
+    *x0 = part->x - w; *x1 = part->x + w;
+    *y0 = part->y - h; *y1 = part->y + h;
     return true;
 }
 
@@ -404,8 +420,8 @@ static int name_hits(const Circuit *c, const Component *part, float x0, float y0
         } else {
             const ComponentTypeInfo *shape = component_symbol_info(p);
             if (!shape) continue;
-            bool turned = p->rotation % 180 != 0;
-            float w = (turned ? shape->height : shape->width) * .5f, h = (turned ? shape->width : shape->height) * .5f;
+            float w = shape->width * .5f, h = shape->height * .5f;
+            as_turned(p->rotation, &w, &h);
             ax = p->x - w; bx = p->x + w; ay = p->y - h; by = p->y + h;
         }
         if (ax < x1 && x0 < bx && ay < y1 && y0 < by) hits++;
@@ -413,8 +429,8 @@ static int name_hits(const Circuit *c, const Component *part, float x0, float y0
     for (int k = 0; k < part->num_terminals; k++) {
         float tx, ty;
         component_get_terminal_pos((Component *)part, k, &tx, &ty);
-        bool turned = part->rotation % 180 != 0;            /* a lead comes in along the part, then turns */
-        float in = part->type == COMP_NJFET || part->type == COMP_PJFET ? 0 : 12.0f / 20.0f, mx = turned ? tx : part->x + (tx - part->x) * in, my = turned ? part->y + (ty - part->y) * in : ty;
+        bool diagonal = part->rotation % 90 != 0, turned = part->rotation % 180 != 0;       /* a lead comes in along the part, then turns */
+        float in = part->type == COMP_NJFET || part->type == COMP_PJFET ? 0 : 12.0f / 20.0f, mx = turned && !diagonal ? tx : part->x + (tx - part->x) * in, my = turned ? part->y + (ty - part->y) * in : ty;
         if (segment_in_box(tx, ty, mx, my, x0, y0, x1, y1)) hits++;
     }
     return hits;
@@ -523,7 +539,8 @@ float probe_depth(const Probe *p, const ProbePlace *at, float x0, float y0, floa
     float deepest = 0;
     for (int k = 6; k <= 20; k++) {
         float x = p->x + at->body_x * k / 20, y = p->y + at->body_y * k / 20;
-        deepest = fmaxf(deepest, fminf(fminf(x - x0, x1 - x), fminf(y - y0, y1 - y)) + PROBE_BODY_R);
+        float r = (k == 20) ? (PROBE_BODY_R + 2.5f) : PROBE_BODY_R;
+        deepest = fmaxf(deepest, fminf(fminf(x - x0, x1 - x), fminf(y - y0, y1 - y)) + r);
     }
     /* the finger guard, a crossbar 10 up the needle */
     float long_ = sqrtf(at->body_x * at->body_x + at->body_y * at->body_y), ux = at->body_x / long_, uy = at->body_y / long_;
@@ -548,6 +565,7 @@ typedef struct {
     int parts, wires;
 } Surroundings;
 
+static void reach_symbol(float box[4], const Component *p);
 static void look_around(const Circuit *c, float x, float y, float far, const Component *own, Surroundings *s) {
     s->parts = s->wires = 0;
     for (int i = 0; i < c->num_components && s->parts < AROUND_PARTS; i++) {
@@ -559,8 +577,11 @@ static void look_around(const Circuit *c, float x, float y, float far, const Com
             s->wire[s->wires].ax = ax; s->wire[s->wires].ay = ay;
             s->wire[s->wires].bx = bx; s->wire[s->wires++].by = by;
         }
-        if (c->components[i] && c->components[i] != own && component_drawn_box(c->components[i], &b->x0, &b->y0, &b->x1, &b->y1) &&
-            b->x0 < x + far && b->x1 > x - far && b->y0 < y + far && b->y1 > y - far) s->parts++;
+        if (!c->components[i] || c->components[i] == own || !component_drawn_box(c->components[i], &b->x0, &b->y0, &b->x1, &b->y1)) continue;
+        float box[4] = { b->x0, b->y0, b->x1, b->y1 };
+        reach_symbol(box, c->components[i]);
+        b->x0 = box[0]; b->y0 = box[1]; b->x1 = box[2]; b->y1 = box[3];
+        if (b->x0 < x + far && b->x1 > x - far && b->y0 < y + far && b->y1 > y - far) s->parts++;
     }
     for (int i = 0; i < c->num_wires && s->wires < AROUND_WIRES; i++) {
         const Node *a = circuit_get_node((Circuit *)c, c->wires[i].start_node_id);
@@ -582,7 +603,7 @@ static float text_cost(const Surroundings *s, const CanvasTextBox *b, int n, flo
         else if (i < n && o->x0 < x1 + 4 && x < o->x1 + 4) cost += 4;       /* two values that read as one */
     }
     for (int i = 0; i < s->wires; i++)
-        cost += 2 * segment_in_box(s->wire[i].ax, s->wire[i].ay, s->wire[i].bx, s->wire[i].by, x - 1, y + 1, x1 + 1, y1 - 1);
+        cost += 2 * segment_in_box(s->wire[i].ax, s->wire[i].ay, s->wire[i].bx, s->wire[i].by, x - 1, y + 1, x1 + 1, y1 - .5f);      /* letters stand on the lower edge */
     return cost;
 }
 
@@ -641,8 +662,8 @@ int circuit_value_label(const Circuit *c, const Component *part, char *buf, size
     /* A power resistor shows its watts while it runs. Keep room for them, so that nothing moves when they appear. */
     int len = (int)strlen(buf), room = value_room(part, buf);
     const ComponentTypeInfo *shape = component_symbol_info((Component *)part);
-    bool turned = part->rotation % 180 != 0;
-    float w = shape ? (float)(turned ? shape->height : shape->width) * .5f : 30, h = shape ? (float)(turned ? shape->width : shape->height) * .5f : 20;
+    float w = shape ? shape->width * .5f : 30, h = shape ? shape->height * .5f : 20;
+    if (shape) as_turned(part->rotation, &w, &h);
     float home_x = *x, home_y = *y, least = 1e30f;
     int size = CANVAS_TEXT_PX;
     bool tall = h > w;
@@ -718,7 +739,7 @@ static void place_probe(const Probe *p, const Surroundings *s, const CanvasTextB
         }
         float w = (float)CANVAS_TEXT_STEP * (float)strlen(probe_name_home(p, &here, &hx, &hy));
         for (int k = 0; k < 10; k++) {
-            float x = hx + out[k % 8] * way[d][0], y = hy + (d < 2 ? -up[k % 8] : k ? up[k % 8] : 0);
+            float x = hx + out[k % 8] * way[d][0], y = hy + (d < 2 ? -up[k % 8] : (k ? up[k % 8] : 6));
             if (k >= 8) {       /* a long name ends beside the probe, or it runs back over the wire */
                 x = way[d][0] < 0 ? p->x - 8 - w : p->x + 8;
                 y = hy + way[d][1] * (k == 8 ? 24 : 34);
@@ -759,12 +780,12 @@ void circuit_probe_places(const Circuit *c, ProbePlace out[MAX_PROBES]) {
             { 0, 0, 0 }, { 0, 0, -32 }, { 0, 0, 16 }, { 1, 0, 0 }, { 1, 0, -32 }, { 0, 0, -44 }, { 0, 0, 28 }, { 1, 0, 16 },
             { 1, 0, -44 }, { 0, -20, 0 }, { 0, -20, -32 }, { 0, -20, 16 }, { 0, 16, 0 }, { 0, 16, -32 }, { 0, -20, 28 }, { 1, 0, 28 },
             { 0, 32, 16 }, { 0, 32, -32 }, { 1, -16, 0 }, { 1, -16, -32 }, { 0, 0, -26 }, { 1, 0, -26 }, { 0, 0, 8 }, { 1, 0, 8 },
-            { 0, 0, 40 }, { 1, 0, 40 }, { 0, 0, -56 }, { 1, 0, -56 }, { 0, 32, 0 }, { 0, 48, 0 }, { 0, 48, -32 }, { 0, 48, 16 }
+            { 0, 0, 40 }, { 1, 0, 40 }, { 0, 0, -56 }, { 1, 0, -56 }, { 0, 32, 0 }, { 0, 48, 0 }, { 0, 48, -32 }, { 0, 48, 16 }, { 0, 6, 0 }
         };
         const Probe *p = &c->probes[i];
         char vs[16];
         render_volt_str(vs, sizeof vs, p->voltage);
-        enum { ROOM = 7 };              /* -12.34V */
+        enum { ROOM = 8 };              /* -123.45V */
         float w = (float)CANVAS_TEXT_STEP * (float)strlen(vs), room = fmaxf(w, CANVAS_TEXT_STEP * ROOM), least = 1e30f;
         for (int k = 0; k < (int)(sizeof step / sizeof step[0]) && least >= 1; k++) {
             /* A vertical load can start just below the probe. Leave room for its body. */
@@ -1028,8 +1049,8 @@ bool render_component_value_label(const Component *comp, char *out, size_t outn,
        its terminals top and bottom at rotation 0, so the old rule called it horizontal and put
        the label underneath - which is exactly where its ground symbol and the lead to it are.
        Tall parts label to the right, wide parts underneath. */
-    float ew = (rot == 90 || rot == 270) ? h : w;    /* width as drawn */
-    float eh = (rot == 90 || rot == 270) ? w : h;    /* height as drawn */
+    float ew = w, eh = h;       /* as drawn */
+    as_turned(rot, &ew, &eh);
     if (eh > ew) {
         lx = comp->x + ew / 2 + 4;
         ly = comp->y - 5;

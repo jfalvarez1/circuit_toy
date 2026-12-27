@@ -133,6 +133,8 @@ typedef struct {
     Line *asks, *last_ask;      /* its .tran, .ac, .dc and .op lines */
     Kept *kept;
     Param *stands;              /* parts whose current is that of another one, by name */
+    Param *tight;               /* tightly coupled secondary windings folded into transformers */
+    Param *xmap;                /* fitted X-prefixed names back to their original switch/winding name */
     NetName *volts[DECK_VOLTS]; /* the nets that a part other than a digital one is on */
     struct Logic *logic, *last_logic;   /* the digital parts, which are written when every net is known */
     int quiet;                  /* while this is set, to name a net is not to put a part on it */
@@ -308,6 +310,15 @@ static const char *net(Deck *d, const Env *e, const char *name) {
 }
 
 static const char *part(Deck *d, const Env *e, const char *name) {
+    const char *col = strrchr(name, ':');
+    if (col && col[1]) {
+        char *pre = deck_copy(d, name, (size_t)(col - name));
+        for (char *s = pre; *s; s++) if (*s == ':') *s = '.';
+        const char *leaf = col + 1;
+        char lead[2] = {leaf[0], 0};
+        const char *full = *e->path ? deck_text(d, "%s.%s", e->path, pre) : pre;
+        return fit(d, deck_text(d, "%s.%s", leaf, full), MAX_LABEL_LEN, lead);
+    }
     char lead[2] = {name[0], 0};
     return fit(d, *e->path ? deck_text(d, "%s.%s", name, e->path) : name, MAX_LABEL_LEN, lead);
 }
@@ -665,7 +676,7 @@ static const char *formula(Deck *d, const Env *e, const char *text, const char *
     if (!w.text) return NULL;
     rewrite(d, e, text, &w, NULL, NULL, 0);
     const char *plain = without_rates(d, w.text, whose);
-    if (!plain) { leave(d, "%s: a ddt() or sdt() with more than one input", whose); return NULL; }
+    if (!plain) { leave(d, "%s: a ddt() with more than one input, or an sdt()/idt() with more than two", whose); return NULL; }
     if (plain != w.text) w = (Writer){deck_copy(d, plain, strlen(plain)), strlen(plain), strlen(plain) + 1, d};
     if (!w.text) return NULL;
     char why[120];
@@ -914,8 +925,10 @@ static void directive(Deck *d, const char *s, const char *folder, Def **at, int 
                 sub->otherwise[sub->ports] = w[k + 2];
                 sub->port[sub->ports++] = w[k];
             }
-            const char *more = strstr(rest, "params:");
-            rest = more ? more : strstr(rest, "PARAMS:") ? strstr(rest, "PARAMS:") : "";
+            const char *more = NULL;
+            for (const char *p = rest; *p; p++)
+                if (!_strnicmp(p, "params:", 7) && (p == rest || isspace((unsigned char)p[-1]))) { more = p; break; }
+            rest = more ? more : "";
         }
         read_params(d, first_pair(rest), &sub->params, &sub->last_param, NULL);
         sub->next = (*at)->subs;
@@ -1060,7 +1073,7 @@ static bool read_text(Deck *d, const char *text, const char *folder, Def **at, i
         char *line = deck_copy(d, text, (size_t)(end - text));
         text = *end ? end + 1 : end;
         while (isspace((unsigned char)*line)) line++;
-        if ((unsigned char)line[0] == 0xEF && (unsigned char)line[1] == 0xBB) line += 3;    /* byte order mark */
+        if ((unsigned char)line[0] == 0xEF && (unsigned char)line[1] == 0xBB && (unsigned char)line[2] == 0xBF) line += 3;    /* byte order mark */
         if (*line == '*' || *line == '#' || *line == ';' || !*line) { begun = begun || *line; continue; }
         clean(line);
         if (!*line) continue;
@@ -1860,8 +1873,11 @@ static void coupling_line(const Row *r) {
         const char *a = at_net(&first, 1), *b = at_net(&first, 2), *p = at_net(&other, 1), *s = at_net(&other, 2);
         if (pair(&first, 4, "RSER", &series) && series > 0) b = own_net(r->d, first.name, "r");
         if (pair(&other, 4, "RSER", &series) && series > 0) s = own_net(r->d, other.name, "r");
-        deck_put(r->d, "%s %s %s %s %s TRANSFORMER %s\n", fit(r->d, deck_text(r->d, "X%s", other.name), MAX_LABEL_LEN, "X"),
+        const char *xname = fit(r->d, deck_text(r->d, "X%s", other.name), MAX_LABEL_LEN, "X");
+        deck_put(r->d, "%s %s %s %s %s TRANSFORMER %s\n", xname,
                  a, b, k > 0 ? p : s, k > 0 ? s : p, dig(r, sqrt(l2 / l1)));
+        add_param(r->d, &r->d->tight, NULL, other.name, k > 0 ? "3" : "4");
+        if (strcmp(xname + 1, other.name) != 0) add_param(r->d, &r->d->xmap, NULL, xname, other.name);
     }
 }
 
@@ -2454,9 +2470,11 @@ static void switch_line(const Row *r) {
         control = own_net(d, r->name, "c");
         source_formula(r, own_part(d, 'B', r->name, "ctl"), control, "0", false, deck_text(d, "%s+%s", seen, dig(r, shift)));
     }
+    const char *xname = fit(d, deck_text(d, "X%s", r->name), MAX_LABEL_LEN, "X");
     deck_put(d, "%s %s %s %s ANALOG_SWITCH VON %s VOFF %s RON %s ROFF %s\n",
-             fit(d, deck_text(d, "X%s", r->name), MAX_LABEL_LEN, "X"), a, b, control, dig(r, up + shift), dig(r, down + shift),
+             xname, a, b, control, dig(r, up + shift), dig(r, down + shift),
              dig(r, on), dig(r, off));
+    if (strcmp(xname + 1, r->name) != 0) add_param(d, &d->xmap, NULL, xname, r->name);
 }
 
 /* The junction diode of a model card, `size` times as big */
@@ -4024,7 +4042,15 @@ static bool wave_beyond(const char *s, size_t n) {
             if (len == 2 && !_strnicmp(s + from, "ac", 2)) break;
             values++;
         } else if ((len == 3 && !_strnicmp(s + from, "exp", 3)) ||
-                   (len == 4 && (!_strnicmp(s + from, "sffm", 4) || !_strnicmp(s + from, "sine", 4)))) return true;
+                   (len == 4 && (!_strnicmp(s + from, "sffm", 4) || !_strnicmp(s + from, "sine", 4))) ||
+                   (len == 3 && !_strnicmp(s + from, "pwl", 3) && (*s == 'I' || *s == 'i'))) return true;
+        else if (len == 6 && !_strnicmp(s + from, "repeat", 6)) {
+            size_t j = k;
+            while (j < n && isspace((unsigned char)s[j])) j++;
+            if ((j + 7 <= n && !_strnicmp(s + j, "forever", 7) && (j + 7 == n || !isalnum((unsigned char)s[j + 7]))) ||
+                (j + 3 <= n && !_strnicmp(s + j, "for", 3) && (j + 3 == n || !isalnum((unsigned char)s[j + 3]))))
+                return true;
+        }
         else if (len == 3 && !_strnicmp(s + from, "sin", 3)) values = 0;
     }
     return values > 3;
@@ -4051,8 +4077,43 @@ static bool plain_option_line(const char *s, size_t n) {
     return seen > 0;
 }
 
+/* Whether the first line, n long, is a part all the same: a value or a source's word after two nets that are the
+   ground or stand in another line, too. The converter looks closer; this keeps plain files out of it. */
+static bool plain_part(const char *line, size_t n) {
+    const char *at[4], *end = line + n, *s = line;
+    size_t len[4];
+    for (int k = 0; k < 4; k++) {
+        while (s < end && isspace((unsigned char)*s)) s++;
+        at[k] = s;
+        while (s < end && !isspace((unsigned char)*s)) s++;
+        len[k] = (size_t)(s - at[k]);
+        if (!len[k]) return false;
+    }
+    if (!strchr("RCLVIEGrclvieg", *line)) return false;
+    const char *last = end;
+    while (last > line && !isspace((unsigned char)last[-1])) last--;
+    if (!isdigit((unsigned char)*last) && !isdigit((unsigned char)*at[3]) && !strchr("+-.", *last)) return false;
+    for (int k = 1; k < 3; k++) {
+        bool there = len[k] == 1 && *at[k] == '0';
+        for (const char *l = end; *l && !there; ) {
+            l += strcspn(l, "\n");
+            l += *l == '\n';
+            for (const char *w = l + strcspn(l, " \t\r\n"); *w && *w != '\n' && !there; ) {
+                w += strspn(w, " \t\r");
+                size_t wide = strcspn(w, " \t\r\n");
+                there = wide == len[k] && !_strnicmp(w, at[k], wide);
+                w += wide;
+            }
+        }
+        if (!there) return false;
+    }
+    return true;
+}
+
 static bool translate(const char *text) {
     static const char *plain[] = {".scope", ".end", ".title"};
+    if ((unsigned char)text[0] == 0xEF && (unsigned char)text[1] == 0xBB && (unsigned char)text[2] == 0xBF) text += 3;
+    bool has_end = false, first_seen = false, first_title_like = false;
     for (const char *s = text; *s; s += strcspn(s, "\n"), s += *s == '\n') {
         while (*s == ' ' || *s == '\t' || *s == '\r') s++;
         size_t n = strcspn(s, "\n;");
@@ -4060,15 +4121,37 @@ static bool translate(const char *text) {
         if (*s == '*' || *s == '#' || !n) continue;
         if (*s == '+' || memchr(s, '{', n)) return true;
         if (*s == '.') {
+            if (starts(s, ".end")) has_end = true;
             bool ours = plain_option_line(s, n);
             for (size_t k = 0; !ours && k < sizeof plain / sizeof *plain; k++) ours = starts(s, plain[k]);
             if (!ours) return true;
         }
         int blanks = 0;
         for (size_t k = 1; k < n; k++) blanks += isspace((unsigned char)s[k]) && !isspace((unsigned char)s[k - 1]);
-        if (strchr("FHJSWfhjsw", *s) && isdigit((unsigned char)s[1]) && blanks >= 4) return true;
+        if (!first_seen) {
+            first_seen = true;
+            if (*s != '.' && (!strchr("RCLVIEDGMQJXUTrclviedgmqjxut", *s) || !isdigit((unsigned char)s[1])))
+                first_title_like = !plain_part(s, n);
+        }
+        for (size_t k = 1; k < n; k++)
+            if (s[k] == '$' && isspace((unsigned char)s[k - 1]) && (k + 1 == n || isspace((unsigned char)s[k + 1])))
+                return true;
+        if (strchr("FHfh", *s) && isalnum((unsigned char)s[1]) && blanks >= 4) return true;
+        if (strchr("JSWjsw", *s) && isdigit((unsigned char)s[1]) && blanks >= 4) return true;
+        if (strchr("Tt", *s) && blanks >= 4 && memchr(s, '=', n)) return true;
+        if (strchr("Ll", *s) && blanks >= 3) {
+            for (size_t k = 1; k + 3 <= n; k++)
+                if (isspace((unsigned char)s[k - 1]) && !_strnicmp(s + k, "ic=", 3)) return true;
+        }
         if ((*s == 'B' || *s == 'b') && blanks >= 2 && memchr(s, '=', n)) return true;
-        if ((*s == 'K' || *s == 'k') && blanks > 3) return true;
+        if ((*s == 'K' || *s == 'k') && blanks >= 3) {
+            if (blanks > 3) return true;
+            const char *last = s + n;
+            while (last > s && !isspace((unsigned char)last[-1])) last--;
+            char *endp = NULL;
+            double kv = strtod(last, &endp);
+            if (!endp || endp == last || fabs(kv) >= 1.0) return true;
+        }
         if (strchr("Rr", *s) && blanks >= 3) {
             const char *val = s;
             for (int k = 0; k < 3; k++) { val += strcspn(val, " \t"); val += strspn(val, " \t"); }
@@ -4116,7 +4199,7 @@ static bool translate(const char *text) {
             }
         }
     }
-    return shared_winding(text);
+    return (has_end && first_title_like) || shared_winding(text);
 }
 
 static double g_run_at = -1000;         /* below absolute zero: the file's own */
@@ -4169,7 +4252,7 @@ static void read_currents(Deck *d) {
         for (; s && s < end; s++) {
             if (!(name = current_at(d, s))) continue;
             asked = true;
-            if (!strchr("VLvl", *name) && !given(d->stands, name)) stand_in(d, name, "");
+            if ((!strchr("VLvl", *name) || given(d->tight, name)) && !given(d->stands, name)) stand_in(d, name, "");
         }
     }
     if (!asked || !d->stands) return;
@@ -4178,15 +4261,35 @@ static void read_currents(Deck *d) {
         end = line + strcspn(line, "\n");
         const char *name = deck_copy(d, line, strcspn(line, " \n")), *at = line, *f = formula_of(line, end);
         Param *p = given(d->stands, name);
-        if (!p && *name == 'X') p = given(d->stands, name + 1);         /* a switch, S1, is called XS1 */
+        if (!p && *name == 'X') {
+            Param *xm = given(d->xmap, name);
+            p = given(d->stands, xm ? xm->text : name + 1);         /* a switch, S1, or tight winding L2, is called X... */
+        }
         if (p && !*p->text) {
-            const char *net_at = line + strlen(name) + 1, *in = own_net(d, p->name, "amps");
-            size_t n = strcspn(net_at, " \n");
-            if (f && f[-2] == 'S' && f[-3] == 'T') p->text = p->name;   /* VOLTS=, which has a current of its own */
-            else {
+            Param *tw = given(d->tight, p->name);
+            if (tw && *name == 'X') {
+                int slot = *tw->text == '4' ? 4 : 3;
+                const char *tok = line;
+                for (int t = 0; t < slot && tok < end; t++) {
+                    tok += strcspn(tok, " \n");
+                    while (tok < end && *tok == ' ') tok++;
+                }
+                size_t n = strcspn(tok, " \n");
+                const char *in = own_net(d, p->name, "amps");
                 p->text = own_part(d, 'V', p->name, "amps");
-                deck_put(d, "%s %.*s %s 0\n%s %s", p->text, (int)n, net_at, in, name, in);
-                at = net_at + n;
+                deck_put(d, "%s %.*s %s 0\n", p->text, (int)n, tok, in);
+                deck_add(d, line, (size_t)(tok - line));
+                deck_add(d, in, strlen(in));
+                at = tok + n;
+            } else {
+                const char *net_at = line + strlen(name) + 1, *in = own_net(d, p->name, "amps");
+                size_t n = strcspn(net_at, " \n");
+                if (f && f[-2] == 'S' && f[-3] == 'T') p->text = p->name;   /* VOLTS=, which has a current of its own */
+                else {
+                    p->text = own_part(d, 'V', p->name, "amps");
+                    deck_put(d, "%s %.*s %s 0\n%s %s", p->text, (int)n, net_at, in, name, in);
+                    at = net_at + n;
+                }
             }
         }
         deck_add(d, at, (size_t)(end - at));
@@ -4270,6 +4373,7 @@ void spice_deck_left(const SpiceDeck *deck, char *out, size_t size) {
 
 char *spice_deck_read(const char *text, const char *folder, SpiceDeck *deck) {
     memset(deck, 0, sizeof *deck);
+    if (text && (unsigned char)text[0] == 0xEF && (unsigned char)text[1] == 0xBB && (unsigned char)text[2] == 0xBF) text += 3;
     Deck *d = text && translate(text) ? deck_open(text, folder, SPICE_HERE) : NULL;
     if (!d) return NULL;
     Env top = {.def = &d->root, .params = d->root.params, .path = ""};

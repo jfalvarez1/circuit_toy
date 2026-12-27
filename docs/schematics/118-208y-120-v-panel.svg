@@ -105,6 +105,10 @@
 <path d="M-418.000 -71.000 L-408.000 -60.000" stroke="#ffffff" opacity="1"/>
 <path d="M-408.000 -60.000 L-400.000 -60.000" stroke="#ffffff" opacity="1"/>
 <path d="M-440.000 -56.000 L-440.000 -40.000" stroke="#ffffff" opacity="1"/>
+<text x="-410" y="-103.77" fill="#96a2c4" font-size="15.18" textLength="9.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A</text>
+<text x="-411" y="-82.77" fill="#96a2c4" font-size="15.18" textLength="9.0" lengthAdjust="spacingAndGlyphs" font-weight="500">B</text>
+<text x="-410" y="-45.77" fill="#96a2c4" font-size="15.18" textLength="9.0" lengthAdjust="spacingAndGlyphs" font-weight="500">C</text>
+<text x="-452" y="-42.77" fill="#96a2c4" font-size="15.18" textLength="9.0" lengthAdjust="spacingAndGlyphs" font-weight="500">N</text>
 <circle cx="-400.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-400.000" cy="-80.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-400.000" cy="-60.000" r="3.000" fill="#00d9ff" opacity="1"/>
@@ -247,14 +251,14 @@
 <circle cx="-140.000" cy="-100.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-140.000 -100.000 L-165.000 -65.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-165.000" cy="-65.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-183" y="-49.77" fill="#00ffff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<text x="-183" y="-43.77" fill="#00ffff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
 <circle cx="-140.000" cy="40.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-140.000 40.000 L-165.000 75.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-165.000" cy="75.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-183" y="90.23" fill="#ff00ff" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">PH B</text>
+<text x="-183" y="96.23" fill="#ff00ff" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">PH B</text>
 <circle cx="-140.000" cy="160.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-140.000 160.000 L-165.000 195.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-165.000" cy="195.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-183" y="210.23" fill="#00ff00" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">PH C</text>
+<text x="-183" y="216.23" fill="#00ff00" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">PH C</text>
 </g>
 </svg>

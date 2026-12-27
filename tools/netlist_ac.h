@@ -5,12 +5,15 @@
 static bool ac_supported(const Component *p) {
     switch (p->type) {
         case COMP_INDUCTOR: return !p->props.inductor.zero_start;
-        case COMP_GROUND: case COMP_RESISTOR: case COMP_PULSE_SOURCE: case COMP_PULSE_CURRENT: case COMP_PWL_SOURCE:
+        case COMP_GROUND: case COMP_LABEL: case COMP_RESISTOR: case COMP_PULSE_SOURCE: case COMP_PULSE_CURRENT: case COMP_PWL_SOURCE:
         case COMP_DC_VOLTAGE: case COMP_DC_CURRENT: case COMP_AC_VOLTAGE:
         case COMP_AC_CURRENT: case COMP_NPN_BJT: case COMP_PNP_BJT: case COMP_NPN_DARLINGTON: case COMP_PNP_DARLINGTON:
-        case COMP_NMOS: case COMP_PMOS: case COMP_MOS_BSIM3: case COMP_NJFET: case COMP_PJFET: case COMP_VCVS: case COMP_VCCS:
+        case COMP_NMOS: case COMP_PMOS: case COMP_MOS_BSIM3: case COMP_NJFET: case COMP_PJFET: case COMP_VCVS: case COMP_VCCS: case COMP_CCVS: case COMP_CCCS:
         case COMP_EXPR_SOURCE: case COMP_EXPR_CURRENT:
-        case COMP_TRANSFORMER: case COMP_CRYSTAL: case COMP_VARACTOR: case COMP_DIODE:
+        case COMP_TRANSFORMER: case COMP_TRANSFORMER_CT: case COMP_CRYSTAL: case COMP_VARACTOR: case COMP_DIODE:
+        case COMP_ZENER: case COMP_SCHOTTKY: case COMP_LED: case COMP_PHOTODIODE: case COMP_TUNNEL_DIODE:
+        case COMP_POTENTIOMETER: case COMP_THERMISTOR: case COMP_PHOTORESISTOR: case COMP_FUSE:
+        case COMP_OPTOCOUPLER: case COMP_BATTERY: case COMP_LM317: case COMP_7805: case COMP_TL431:
             return true;
         case COMP_CAPACITOR: return true;
         case COMP_OPAMP: case COMP_OPAMP_REAL: case COMP_OTA: case COMP_UJT: return true;
@@ -24,18 +27,31 @@ static bool ac_supported(const Component *p) {
 static bool capacitor_admittance(const Component *p, double omega, double *re, double *im) {
     double cap = component_incremental_capacitance(p, p->cap_vc);
     double r = fmax(0, p->props.capacitor.esr);
-    double x = omega * fmax(0, p->props.capacitor.esl) - 1/(omega * cap);
+    double esl = fmax(0, p->props.capacitor.esl);
+    double s = omega * cap;
+    if (!(s > 0)) return false;
+    double loss_r = 0, loss_x = 0;
     for (int j = 0; j < 3; ++j) {
         double loss = p->props.capacitor.loss_r[j], hz = p->props.capacitor.loss_hz[j];
         if (!(loss > 0 && hz > 0)) continue;
         double t = omega / (2*M_PI*hz);
-        r += loss / (1 + t*t);
-        x -= loss / (t + 1/t);
+        loss_r += loss / (1 + t*t);
+        loss_x -= loss / (t + 1/t);
     }
-    double z = hypot(r, x);
-    if (!(z > 0)) return false;
-    *re = (r/z)/z;
-    *im = -(x/z)/z;
+    if (s < 1.0) {
+        double rs = s * (r + loss_r);
+        double xs = s * (omega * esl + loss_x) - 1.0;
+        double z = hypot(rs, xs);
+        if (!(z > 0)) return false;
+        *re = (s / z) * (rs / z);
+        *im = -(s / z) * (xs / z);
+    } else {
+        double x = omega * esl - 1.0 / s + loss_x;
+        double z = hypot(r + loss_r, x);
+        if (!(z > 0)) return false;
+        *re = ((r + loss_r) / z) / z;
+        *im = -(x / z) / z;
+    }
     if (p->props.capacitor.leakage > 0) *re += 1/p->props.capacitor.leakage;
     return true;
 }
@@ -66,9 +82,15 @@ static Vector *ac_point(Simulation *sim, double hz, int noise_node) {
             fprintf(stderr, "Unsupported AC model: %s\n", p->label);
             goto done;
         }
+        if (p->type == COMP_LABEL) continue;
         if (p->type == COMP_CAPACITOR && !p->props.capacitor.ideal) {
             int port[] = {c->node_map[p->node_ids[0]]-1, c->node_map[p->node_ids[1]]-1};
             double re, im;
+            double cap = component_incremental_capacitance(p, p->cap_vc);
+            if (!(omega * cap > 0)) {
+                fprintf(stderr, "Capacitor admittance underflow at %s\n", p->label);
+                goto done;
+            }
             if (!capacitor_admittance(p, omega, &re, &im)) {
                 fprintf(stderr, "Singular lossless series resonance at %s\n", p->label);
                 goto done;
@@ -151,6 +173,10 @@ static Vector *ac_point(Simulation *sim, double hz, int noise_node) {
                 int node = c->node_map[p->node_ids[k]];
                 moves |= node > 0 && matrix_get(g, row, node-1) != 0;
             }
+            if (p->props.opamp.f_p2 > 0) {
+                int p2 = row + (p->props.opamp.i_source > 0 || p->props.opamp.i_sink > 0 ? 2 : 1);
+                moves |= matrix_get(g, row, p2) != 0;
+            }
             if (!moves) {
                 int out = c->node_map[p->node_ids[2]];
                 double at = out > 0 ? vector_get(sim->solution, out-1) : 0;
@@ -192,14 +218,18 @@ static Vector *ac_point(Simulation *sim, double hz, int noise_node) {
             int row = noise_node >= 0 ? j : i, col = noise_node >= 0 ? i : j;
             most = fmax(most, fmax(fabs(matrix_get(g, row, col)), fabs(matrix_get(dynamic, row, col) - matrix_get(g, row, col))));
         }
-        const double up = most > 0 && most < 1e-3 ? ldexp(1, -ilogb(most)) : 1;
-        vector_set(drive, i, up * vector_get(drive, i));
-        vector_set(drive, n+i, up * vector_get(drive, n+i));
+        int sh = most > 0 && most < 1e-3 ? -ilogb(most) : 0;
+        if (sh > 0) {
+            vector_set(drive, i, ldexp(vector_get(drive, i), sh));
+            vector_set(drive, n+i, ldexp(vector_get(drive, n+i), sh));
+        }
         for (int j = 0; j < n; j++) {
             /* For output noise use the transposed complex system. One
                solve gives the transfer from every resistor's noise current. */
             int row = noise_node >= 0 ? j : i, col = noise_node >= 0 ? i : j;
-            double a = up * matrix_get(g, row, col), b = up * matrix_get(dynamic, row, col) - a;
+            double gv = matrix_get(g, row, col), dv = matrix_get(dynamic, row, col);
+            double a = sh > 0 ? ldexp(gv, sh) : gv;
+            double b = (sh > 0 ? ldexp(dv, sh) : dv) - a;
             matrix_set(block, i, j, a);
             matrix_set(block, n+i, n+j, a);
             matrix_set(block, i, n+j, -b);

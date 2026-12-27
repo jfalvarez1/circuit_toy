@@ -35,7 +35,7 @@ static bool text_in_view(const RenderContext *ctx, const Component *comp) {
     if (ctx->svg) return true;
     render_world_to_screen((RenderContext *)ctx, comp->x, comp->y, &sx, &sy);
     Rect r = ctx->canvas_rect;
-    return ctx->zoom * CANVAS_TEXT_PX >= 2.5f && sx >= r.x - rim && sx <= r.x + r.w + rim && sy >= r.y - rim && sy <= r.y + r.h + rim;
+    return ctx->zoom * CANVAS_TEXT_PX >= 4.5f && sx >= r.x - rim && sx <= r.x + r.w + rim && sy >= r.y - rim && sy <= r.y + r.h + rim;
 }
 static void render_component_value(RenderContext *ctx, Circuit *circuit, Component *comp) {
     char buf[96];
@@ -651,8 +651,10 @@ static void math_font_atlas_build(MathFontAtlas *atlas) {
         for (int y = 0; y < mh; y += 2) {
             for (int x = 0; x < mw; x += 2) {
                 Uint8 *p = &rgba[4 * (y * mw + x) + 3];
-                rgba[4 * ((y / 2) * (mw / 2) + (x / 2)) + 3] =
-                    (Uint8)((p[0] + p[4] + p[4 * mw] + p[4 * mw + 4] + 2) / 4);
+                float a = (p[0] + p[4] + p[4 * mw] + p[4 * mw + 4]) / (4.0f * 255.0f);
+                if (a > 0.0f) a = powf(a, 0.88f);
+                int v = (int)(a * 255.0f + 0.5f);
+                rgba[4 * ((y / 2) * (mw / 2) + (x / 2)) + 3] = (Uint8)(v > 255 ? 255 : v);
             }
         }
         mw /= 2;
@@ -1075,8 +1077,8 @@ int render_text_px(RenderContext *ctx, int font_size) {
 
 void render_draw_text(RenderContext *ctx, const char *text, int x, int y, Color color) {
     if (!text || !*text) return;  // Safety check for NULL or empty string
-    // The 3 px minimum glyph would cover adjacent parts at overview scale.
-    if (ctx->zoom * CANVAS_TEXT_PX < 2.5f) return;
+    // Below ~4.5 px tall, canvas glyphs collapse into overlapping smudges at overview zoom.
+    if (ctx->zoom * CANVAS_TEXT_PX < 4.5f) return;
     canvas_text(ctx, text, x, y, CANVAS_TEXT_PX, color);
 }
 
@@ -1152,7 +1154,7 @@ static void math_stroke_dev(RenderContext *ctx, float x1, float y1, float x2, fl
                             float w, SDL_Color ink, bool extend_ends) {
     float S = ctx->frame_scale > 0.0f ? ctx->frame_scale : 1.0f;
     float f = 1.0f / S;
-    if (w < 0.75f * f) w = 0.75f * f;
+    if (w < 0.40f * f) w = 0.40f * f;
     float dx = x2 - x1, dy = y2 - y1;
     float len = sqrtf(dx * dx + dy * dy);
     if (len < 1e-6f) { dx = 1.0f; dy = 0.0f; len = 1.0f; }
@@ -1160,11 +1162,13 @@ static void math_stroke_dev(RenderContext *ctx, float x1, float y1, float x2, fl
     float px = -uy, py = ux;
     float half = w * 0.5f;
     if (extend_ends) {
-        x1 -= ux * half; y1 -= uy * half;
-        x2 += ux * half; y2 += uy * half;
+        float ext = fminf(half, len * 0.25f);
+        x1 -= ux * ext; y1 -= uy * ext;
+        x2 += ux * ext; y2 += uy * ext;
     }
     SDL_Color clear = { ink.r, ink.g, ink.b, 0 };
-    float o[4] = { half + f * 0.6f, half, -half, -(half + f * 0.6f) };
+    float skirt = fminf(f * 0.6f, w * 0.75f);
+    float o[4] = { half + skirt, half, -half, -(half + skirt) };
     SDL_Color col[4] = { clear, ink, ink, clear };
     SDL_Vertex v[8];
     for (int k = 0; k < 4; k++) {
@@ -1182,7 +1186,7 @@ static void render_draw_math(RenderContext *ctx, const char *text, float wx, flo
                              Color color, int font_size, bool bold, bool underline) {
     if (!ctx || !text || !*text) return;
     int scale = CLAMP(font_size, 1, 3);
-    if (ctx->zoom * CANVAS_TEXT_PX * scale < 2.5f) return;
+    if (ctx->zoom * CANVAS_TEXT_PX * scale < 4.5f) return;
 
     MathLayout layout;
     mathtext_layout(text, MATH_BASE_EM * (float)scale, &layout);
@@ -1237,10 +1241,11 @@ static void render_draw_math(RenderContext *ctx, const char *text, float wx, flo
             float th = (float)(atlas->tex_h >> lv);
             int col = slot % MATH_FONT_COLS;
             int row = slot / MATH_FONT_COLS;
-            float u0 = ((float)(col * cw) + 0.5f) / tw;
-            float v0 = ((float)(row * ch) + 0.5f) / th;
-            float u1 = ((float)((col + 1) * cw) - 0.5f) / tw;
-            float v1 = ((float)((row + 1) * ch) - 0.5f) / th;
+            float inset = (cw >= 16) ? 0.5f : 0.25f;
+            float u0 = ((float)(col * cw) + inset) / tw;
+            float v0 = ((float)(row * ch) + inset) / th;
+            float u1 = ((float)((col + 1) * cw) - inset) / tw;
+            float v1 = ((float)((row + 1) * ch) - inset) / th;
 
             float cell_scr = em_scr * cell_over_em;
             float dx0 = ox + it->x * z - em_scr * orgx_over_em;
@@ -1262,12 +1267,24 @@ static void render_draw_math(RenderContext *ctx, const char *text, float wx, flo
             }
         } else if (it->kind == MATH_ITEM_RULE) {
             float ry = oy + (it->y + it->h * 0.5f) * z;
-            float rh = fmaxf(it->h * z, 0.85f);
-            math_stroke_dev(ctx, ox + it->x * z, ry, ox + (it->x + it->w) * z, ry, rh, ink, false);
+            float raw = it->h * z;
+            float rh = fmaxf(raw, 0.45f);
+            SDL_Color r_ink = ink;
+            if (raw < 0.85f) {
+                float k = CLAMP(raw / 0.85f, 0.35f, 1.0f);
+                r_ink.a = (Uint8)(ink.a * k + 0.5f);
+            }
+            math_stroke_dev(ctx, ox + it->x * z, ry, ox + (it->x + it->w) * z, ry, rh, r_ink, false);
         } else if (it->kind == MATH_ITEM_STROKE) {
-            float sw = fmaxf(it->size * z, 0.85f);
+            float raw = it->size * z;
+            float sw = fmaxf(raw, 0.45f);
+            SDL_Color s_ink = ink;
+            if (raw < 0.85f) {
+                float k = CLAMP(raw / 0.85f, 0.35f, 1.0f);
+                s_ink.a = (Uint8)(ink.a * k + 0.5f);
+            }
             math_stroke_dev(ctx, ox + it->x * z, oy + it->y * z,
-                            ox + it->w * z, oy + it->h * z, sw, ink, true);
+                            ox + it->w * z, oy + it->h * z, sw, s_ink, true);
         }
     }
 
@@ -1290,7 +1307,7 @@ void render_draw_text_styled(RenderContext *ctx, const char *text, int x, int y,
     SDL_SetRenderDrawColor(ctx->renderer, color.r, color.g, color.b, color.a);
 
     int scale = CLAMP(font_size, 1, 3);
-    if (ctx->zoom * CANVAS_TEXT_PX * scale < 2.5f) return;
+    if (ctx->zoom * CANVAS_TEXT_PX * scale < 4.5f) return;
     int char_height = render_text_px(ctx, scale);
     int step = text_step(ctx, (float)(CANVAS_TEXT_PX * scale));
     record_text(ctx, text, x, y, char_height, step);
@@ -1571,7 +1588,7 @@ static void render_branch_flow(RenderContext *ctx, FlowState *fs, double current
        symbol clear. A persistent DC bias emphasizes its direction. */
     if (fast) {
         if (pixels < 12 || (component && pixels < 110)) return;
-        float size = fminf(4, pixels*.13f) / ctx->zoom;
+        float size = fminf(fminf(4.0f, pixels * 0.13f) / ctx->zoom, 5.0f);
         float center = length*.5f;
         float spacing = component ? center - size*1.4f : size*1.65f;
         double bias = flow_drift(fs);
@@ -1623,7 +1640,7 @@ void render_grid(RenderContext *ctx) {
 
     // Thin the grid at overview zooms. Keep the snap spacing unchanged.
     int step = GRID_SIZE;
-    while (step * ctx->zoom < 3.0f && step < GRID_SIZE * 16) step *= 2;
+    while (step * ctx->zoom < 6.0f && step < GRID_SIZE * 16) step *= 2;
     // Use floor() to handle negative coordinates correctly
     int start_x = ((int)floor(left / step) - 1) * step;
     int start_y = ((int)floor(top / step) - 1) * step;
@@ -2903,25 +2920,7 @@ void render_circuit(RenderContext *ctx, Circuit *circuit) {
 
 // Helper to rotate a point (dx, dy) around origin by rotation degrees (0, 90, 180, 270)
 static void rotate_point(float dx, float dy, int rotation, float *rx, float *ry) {
-    switch (rotation % 360) {
-        case 0:
-        default:
-            *rx = dx;
-            *ry = dy;
-            break;
-        case 90:
-            *rx = -dy;
-            *ry = dx;
-            break;
-        case 180:
-            *rx = -dx;
-            *ry = -dy;
-            break;
-        case 270:
-            *rx = dy;
-            *ry = -dx;
-            break;
-    }
+    component_turn(dx, dy, rotation, rx, ry);
 }
 
 // Helper to draw a rotated line

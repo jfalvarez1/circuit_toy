@@ -775,6 +775,48 @@ def c_update_now():
     return None
 
 
+def c_steady_shot():
+    """Steady-state cycle cache locks cleanly, wakes on live switch clicks, and Step advances 1*dt."""
+    shot_p = os.path.join(TMP, "steady_pp.bmp")
+    pp_args = ["--template", "Power Plant", "--size", "1280x720", "--ui-scale", "1",
+               "--steady-shot", "--shot", shot_p]
+    locked = state_of(pp_args, "steady_pp.json", frame=45)
+    if not locked or not locked.get("scope", {}).get("steady_locked"):
+        return "Power Plant did not enter steady-state replay under --steady-shot"
+    if not locked["scope"].get("sim_steady"):
+        return "sim_steady badge flag was false while running in steady state"
+    sw = next((p for p in locked.get("parts", []) if p.get("type") == 59), None)
+    if not sw:
+        return "no Power Plant breaker found in state"
+    steps0 = locked["scope"]["integration_steps"]
+    woken = state_of(pp_args + ["--click", "%d,%d,42" % (sw["x"], sw["y"])],
+                     "steady_pp_wake.json", frame=45)
+    if not woken:
+        return "no state after clicking breaker while steady"
+    sw1 = next((p for p in woken.get("parts", []) if p.get("type") == 59), None)
+    if not sw1 or sw1.get("closed") != 0:
+        return "clicking breaker while steady did not open it"
+    if woken["scope"].get("steady_locked") or woken["scope"]["integration_steps"] <= steps0:
+        return "clicking breaker while steady did not wake live solver"
+    # Clicking Pause then Step while locked must advance by exactly 1*dt, never a full cycle jump.
+    pause_btn = locked["buttons"]["pause"]
+    step_btn = locked["buttons"]["step"]
+    paused = state_of(pp_args + ["--click", "%d,%d,42" % (pause_btn[0], pause_btn[1])],
+                      "steady_pp_pause.json", frame=45)
+    stepped = state_of(pp_args + ["--click", "%d,%d,42" % (pause_btn[0], pause_btn[1]),
+                                  "--click", "%d,%d,44" % (step_btn[0], step_btn[1])],
+                       "steady_pp_step.json", frame=46)
+    if not paused or not stepped:
+        return "no state for pause+step while steady"
+    dt = paused["scope"]["time_step"]
+    delta_t = stepped["scope"]["sim_time"] - paused["scope"]["sim_time"]
+    if abs(delta_t - dt) > 1e-6 * dt + 1e-12:
+        return "Step while steady jumped %.6g s (expected 1*dt = %.6g s)" % (delta_t, dt)
+    if stepped["scope"].get("steady_locked"):
+        return "Step while steady did not wake cache"
+    return None
+
+
 def c_prop_gap():
     """It is a suite, not an option - it just does not look like one. Nothing ran it for that
     reason alone. At minimum it has to run and report on every creatable type."""
@@ -809,7 +851,8 @@ CASES = [
     ("--inspect", c_inspect), ("--popout", c_popout), ("--dump-layout", c_dump_layout),
     ("--shard", c_shard), ("--no-update-check", c_no_update_check),
     ("--no-auto-update", c_no_auto_update), ("--update-check", c_update_check),
-    ("--update-now", c_update_now), ("--prop-gap", c_prop_gap),
+    ("--update-now", c_update_now), ("--steady-shot", c_steady_shot),
+    ("--prop-gap", c_prop_gap),
 ]
 
 SUITE = re.compile(r"-(test|audit|check|sweep)$")

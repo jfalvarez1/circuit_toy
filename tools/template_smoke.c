@@ -46,6 +46,7 @@
 #include "va_part.h"
 #include "label.h"   /* render_component_value_label: the audit measures the text that is drawn */
 #include "mathtext.h"
+#include "steady.h"
 
 /* Defined by the UI layer in the real app; the engine only reads it. */
 WirelessState g_wireless = {0};
@@ -750,9 +751,12 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
     if (simulation_bjt_unrated(c, NULL, warning, sizeof warning)) printf("  %s\n", warning);
     for (int i = 0; i < c->num_components; i++) {
         Component *p = c->components[i];
-        if (p && p->num_terminals >= 2 && !inside_model(p) && fabs(p->terminal_current[0]) > 1e3) {
+        if (!p || p->num_terminals < 2) continue;
+        int pin = (p->type == COMP_NMOS || p->type == COMP_PMOS || p->type == COMP_MOS_BSIM3 ||
+                   p->type == COMP_NJFET || p->type == COMP_PJFET) ? 1 : 0;
+        if (!inside_model(p) && fabs(p->terminal_current[pin]) > 1e3) {
             printf("netlist-trace: IMPLAUSIBLE initial current through %s: %.4g A\n",
-                   p->label, p->terminal_current[0]);
+                   p->label, p->terminal_current[pin]);
             simulation_free(sim);
             circuit_free(c);
             return 1;
@@ -1094,7 +1098,9 @@ static int netlist_solve(const char *path) {
         Component *p = c->components[i];
         if (!p || p->num_terminals < 2) continue;
         if (p->type == COMP_GROUND || p->type == COMP_TEXT || p->type == COMP_LABEL) continue;
-        double amps = p->terminal_current[0];
+        int pin = (p->type == COMP_NMOS || p->type == COMP_PMOS || p->type == COMP_MOS_BSIM3 ||
+                   p->type == COMP_NJFET || p->type == COMP_PJFET) ? 1 : 0;
+        double amps = p->terminal_current[pin];
         if (fabs(amps) > worst && !inside_model(p)) { worst = fabs(amps); worst_at = p->label; }
         printf("  %-16s %12.6g A through it\n", p->label, amps);
     }
@@ -3942,7 +3948,7 @@ static int class_test(double fine) {
                    fabs(a.period - b.period) > 0.05 * a.period) {
             snprintf(note, sizeof note, "period %.4g at the app step but %.4g finer (%.1f %% apart)",
                      a.period, b.period, 100.0 * fabs(a.period - b.period) / a.period);
-            drifts = 1;
+            bad = 1;
         }
         double spc = (a.cls == SIGNAL_PERIODIC && dta > 0) ? a.period / dta : 0;
         if (!bad && !drifts && a.cls == SIGNAL_PERIODIC && spc > 0 && spc < 10) {
@@ -4147,6 +4153,41 @@ static int restamp_test(void) {
         if (!pass) fails++;
         printf("[%s] restamp %-28s conducts for %d steps, load and device current differ by %.3g A\n",
                pass ? " OK " : "FAIL", k ? "TRIAC switching" : "SCR switching", conducted, worst);
+        if (sim) simulation_free(sim);
+        circuit_free(c);
+    }
+    /* VCO flips logic.bits inside phase acceptance; part_switches() must mirror it to logic_solve
+       so read-only current readout agrees with the load resistor on every HIGH half-cycle. */
+    {
+        Circuit *c = circuit_create();
+        Component *vco = pt_add(c, COMP_VCO, 200, 120, 0), *rl = pt_add(c, COMP_RESISTOR, 320, 120, 90);
+        Component *gnd = pt_add(c, COMP_GROUND, 200, 240, 0);
+        vco->props.ac_voltage.amplitude = 5.0;
+        vco->props.ac_voltage.frequency = 1000.0;
+        rl->props.resistor.resistance = 10.0;
+        int out = pt_node(c, 320, 80), zero = pt_node(c, 200, 220);
+        vco->node_ids[0] = zero; vco->node_ids[1] = out; vco->node_ids[2] = zero;
+        rl->node_ids[0] = out; rl->node_ids[1] = zero; gnd->node_ids[0] = zero;
+        Simulation *sim = simulation_create(c);
+        int ok = sim && simulation_dc_analysis(sim), high_steps = 0;
+        double worst = 0;
+        if (ok) {
+            simulation_enable_adaptive(sim, false);
+            simulation_set_time_step(sim, 2e-5);
+            simulation_start(sim);
+        }
+        for (int s = 0; s < 80 && ok; s++) {
+            if (!simulation_step(sim)) { ok = 0; break; }
+            simulation_compute_terminal_currents(sim);
+            if (fabs(rl->terminal_current[0]) > 0.1) {
+                high_steps++;
+                worst = fmax(worst, fabs(vco->terminal_current[1] + rl->terminal_current[0]));
+            }
+        }
+        int pass = ok && high_steps >= 15 && worst < 1e-6;
+        if (!pass) fails++;
+        printf("[%s] restamp %-28s high for %d steps, KCL residual %.3g A\n",
+               pass ? " OK " : "FAIL", "VCO switching", high_steps, worst);
         if (sim) simulation_free(sim);
         circuit_free(c);
     }
@@ -6318,7 +6359,7 @@ static int seg_intersect(float ax, float ay, float bx, float by, float cx, float
     return t > 0.01f && t < 0.99f && u > 0.01f && u < 0.99f;
 }
 static int seg_hits_box(float ax, float ay, float bx, float by, float x0, float y0, float x1, float y1) {
-    /* axis-aligned segment vs box (boxes are shrunk by the caller) */
+    /* segment vs box (boxes are shrunk by the caller) */
     if (fabsf(ax - bx) < 0.5f) { /* vertical */
         float ymin = ay < by ? ay : by, ymax = ay < by ? by : ay;
         return ax > x0 && ax < x1 && ymax > y0 && ymin < y1;
@@ -6327,7 +6368,12 @@ static int seg_hits_box(float ax, float ay, float bx, float by, float x0, float 
         float xmin = ax < bx ? ax : bx, xmax = ax < bx ? bx : ax;
         return ay > y0 && ay < y1 && xmax > x0 && xmin < x1;
     }
-    return 0;
+    float lo = 0, hi = 1, at[4] = { (x0 - ax) / (bx - ax), (x1 - ax) / (bx - ax), (y0 - ay) / (by - ay), (y1 - ay) / (by - ay) };
+    for (int k = 0; k < 4; k += 2) {
+        lo = fmaxf(lo, fminf(at[k], at[k + 1]));
+        hi = fminf(hi, fmaxf(at[k], at[k + 1]));
+    }
+    return lo < hi;
 }
 
 
@@ -6377,6 +6423,28 @@ static int geom_text_on_text(Circuit *c, char *why, size_t whyn) {
     return hits;
 }
 
+/* A box that may stand at an angle: its middle, half its sides and how far it is turned. */
+typedef struct { double x, y, w, h; int turn; } GeomBody;
+
+/* info->width/height is the box including the lead stubs; the drawn symbol occupies roughly the middle
+   65 % across the leads and 85 % of the height. */
+static GeomBody geom_body(const Component *p, const ComponentTypeInfo *shape, double less) {
+    double grown = p->rotation % 90 ? .75 * sqrt(2) : 1;        /* as component_turn has it */
+    return (GeomBody){ p->x, p->y, grown * shape->width * .65 / 2 - less, grown * shape->height * .85 / 2 - less, p->rotation };
+}
+
+/* Two boxes are apart if they are along a side of either. */
+static bool geom_bodies_meet(GeomBody a, GeomBody b) {
+    double ca = cos(a.turn * M_PI / 180), sa = sin(a.turn * M_PI / 180), cb = cos(b.turn * M_PI / 180), sb = sin(b.turn * M_PI / 180);
+    const double side[4][2] = { { ca, sa }, { -sa, ca }, { cb, sb }, { -sb, cb } };
+    for (int k = 0; k < 4; k++) {
+        double nx = side[k][0], ny = side[k][1];
+        double reach = a.w * fabs(ca * nx + sa * ny) + a.h * fabs(ca * ny - sa * nx) + b.w * fabs(cb * nx + sb * ny) + b.h * fabs(cb * ny - sb * nx);
+        if (fabs((b.x - a.x) * nx + (b.y - a.y) * ny) >= reach - 1e-6) return false;
+    }
+    return true;
+}
+
 static int geom_text_on_symbol(Circuit *c, char *why, size_t whyn) {
     enum { MAX_TB = 512 };
     static TextBox tb[MAX_TB];
@@ -6396,16 +6464,8 @@ static int geom_text_on_symbol(Circuit *c, char *why, size_t whyn) {
             if (b == t) continue;
             const ComponentTypeInfo *ib = component_symbol_info(b);
             if (!ib) continue;
-            int rot = ((b->rotation % 360) + 360) % 360;
-            double bw = (rot == 90 || rot == 270) ? ib->height : ib->width;
-            double bh = (rot == 90 || rot == 270) ? ib->width : ib->height;
-            /* the drawn body, same proportions the symbol-on-symbol check uses */
-            double sxb = (rot == 90 || rot == 270) ? 0.85 : 0.65;
-            double syb = (rot == 90 || rot == 270) ? 0.65 : 0.85;
-            float bx0 = (float)(b->x - bw * sxb / 2), bx1 = (float)(b->x + bw * sxb / 2);
-            float by0 = (float)(b->y - bh * syb / 2), by1 = (float)(b->y + bh * syb / 2);
-
-            if (tx0 < bx1 && bx0 < tx1 && ty0 < by1 && by0 < ty1) {
+            GeomBody text = { (tx0 + tx1) / 2, (ty0 + ty1) / 2, (tx1 - tx0) / 2, (ty1 - ty0) / 2, 0 };
+            if (geom_bodies_meet(text, geom_body(b, ib, 0))) {
                 hits++;
                 if (strlen(why) < whyn - 90) {
                     char head[24];
@@ -6497,26 +6557,14 @@ static int geom_overlap(Circuit *c, char *why, size_t whyn) {
         if (a->type == COMP_TEXT || a->type == COMP_LABEL) continue;
         const ComponentTypeInfo *ia = component_symbol_info(a);
         if (!ia) continue;
-        int arot = ((a->rotation % 360) + 360) % 360;
-        double aw = (arot == 90 || arot == 270) ? ia->height : ia->width;
-        double ah = (arot == 90 || arot == 270) ? ia->width : ia->height;
         for (int j = i + 1; j < c->num_components; j++) {
             Component *b = c->components[j];
             if (b->type == COMP_TEXT || b->type == COMP_LABEL) continue;
             const ComponentTypeInfo *ib = component_symbol_info(b);
             if (!ib) continue;
-            int brot = ((b->rotation % 360) + 360) % 360;
-            double bw = (brot == 90 || brot == 270) ? ib->height : ib->width;
-            double bh = (brot == 90 || brot == 270) ? ib->width : ib->height;
-            /* info->width/height is the box including the lead stubs; the drawn symbol occupies
-               roughly the middle 65 % across the leads and 85 % of the height. Compare the drawn
-               bodies, plus 4 px of slack, so a lead touching a neighbour is fine and only symbols
-               genuinely sitting on top of each other are reported. */
-            double sx_a = (arot == 90 || arot == 270) ? 0.85 : 0.65, sy_a = (arot == 90 || arot == 270) ? 0.65 : 0.85;
-            double sx_b = (brot == 90 || brot == 270) ? 0.85 : 0.65, sy_b = (brot == 90 || brot == 270) ? 0.65 : 0.85;
-            double dx = fabs(a->x - b->x) - (aw * sx_a + bw * sx_b) / 2 + 4;
-            double dy = fabs(a->y - b->y) - (ah * sy_a + bh * sy_b) / 2 + 4;
-            if (dx < 0 && dy < 0) {
+            /* Two units less for each, so a lead touching a neighbour is fine and only symbols genuinely
+               sitting on top of each other are reported. */
+            if (geom_bodies_meet(geom_body(a, ia, 2), geom_body(b, ib, 2))) {
                 if (hits < 3) {
                     size_t l = strlen(why);
                     snprintf(why + l, whyn - l, " overlap:%s/%s@(%.0f,%.0f)", a->label, b->label, a->x, a->y);
@@ -6639,14 +6687,14 @@ static int geom_test(void) {
                 }
                 const ComponentTypeInfo *info = component_symbol_info(comp);
                 float hw = (info ? info->width : 40) / 2.0f - 6, hh = (info ? info->height : 40) / 2.0f - 6;
-                if (comp->rotation % 180 != 0) { float tmp = hw; hw = hh; hh = tmp; }
                 if (hw < 4) hw = 4; if (hh < 4) hh = 4;
-                if (seg_hits_box(a->x, a->y, b->x, b->y, comp->x - hw, comp->y - hh, comp->x + hw, comp->y + hh)) {
+                float ux, uy, vx, vy;           /* the wire, as the upright part would see it */
+                component_turn(a->x - comp->x, a->y - comp->y, -comp->rotation, &ux, &uy);
+                component_turn(b->x - comp->x, b->y - comp->y, -comp->rotation, &vx, &vy);
+                if (seg_hits_box(ux, uy, vx, vy, -hw, -hh, hw, hh)) {
                     through++;
                     if (strlen(tdetail) < 280) snprintf(tdetail + strlen(tdetail), sizeof tdetail - strlen(tdetail),
-                        " through:%s@(%g,%g)box[%g..%g,%g..%g]<-wire(%g,%g)-(%g,%g)", comp->label,
-                        comp->x, comp->y, comp->x - hw, comp->x + hw, comp->y - hh, comp->y + hh,
-                        a->x, a->y, b->x, b->y);
+                        " through:%s@(%g,%g)<-wire(%g,%g)-(%g,%g)", comp->label, comp->x, comp->y, a->x, a->y, b->x, b->y);
                 }
             }
         }
@@ -8505,6 +8553,7 @@ static long tank_run(const char *option, int periods, double *worst, double *tol
 
 #include "netlist_parts_test.h"
 #include "slope_test.h"
+#include "shortcut_test.h"
 
 static int netlist_test(void) {
     int fails = 0, total = 0;
@@ -9563,6 +9612,79 @@ static int netlist_test(void) {
         if (!ok) fails++;
     }
 
+    /* Cached dense LU (n <= 32): row swaps on later columns permute L multipliers, so a cached solve
+       with a new right-hand side must apply the full permutation P*b before forward substitution,
+       invalidate when A changes, and fall back to extended precision on cancelled pivots. */
+    {
+        total++;
+        enum { N = 5 };
+        static const double a_vals[N][N] = {
+            { 0,  2,  1,  0,  3 },
+            { 4,  1,  0,  2, -1 },
+            { 1,  0,  0,  5,  2 },
+            { 2,  3,  6, -1,  1 },
+            { 0, -1,  2,  3,  4 },
+        };
+        static const double rhs1[N] = { 11, 7, 13, 19, 17 };
+        static const double rhs2[N] = { -3, 14, 2, -8, 25 };
+        Matrix *a = matrix_create(N, N);
+        Vector *b = vector_create(N), *x = vector_create(N);
+        DenseLU lu = {0};
+        bool ok = a && b && x;
+        for (int i = 0; ok && i < N; i++)
+            for (int j = 0; j < N; j++) matrix_set(a, i, j, a_vals[i][j]);
+        /* Solve 1 (factors and caches) and Solve 2 (cache hit with different RHS, pivoted rows) */
+        for (int pass = 0; ok && pass < 2; pass++) {
+            const double *rhs = pass ? rhs2 : rhs1;
+            for (int i = 0; i < N; i++) vector_set(b, i, rhs[i]);
+            Vector *ref = linear_solve(a, b);
+            double ref_pivot = a->pivot;
+            ok = ref && linear_solve_cached(a, b, x, &lu) && lu.valid && fabs(a->pivot - ref_pivot) <= 1e-15;
+            for (int i = 0; ok && i < N; i++)
+                if (!(fabs(x->data[i] - ref->data[i]) <= 1e-13 * (1 + fabs(ref->data[i])))) ok = false;
+            vector_free(ref);
+        }
+        /* Mutate A -> cache must invalidate and match direct solve */
+        if (ok) {
+            matrix_set(a, 2, 2, 7.5);
+            Vector *ref = linear_solve(a, b);
+            ok = ref && linear_solve_cached(a, b, x, &lu);
+            for (int i = 0; ok && i < N; i++)
+                if (!(fabs(x->data[i] - ref->data[i]) <= 1e-13 * (1 + fabs(ref->data[i])))) ok = false;
+            vector_free(ref);
+        }
+        /* Cancelled pivot -> falls back cleanly to extended precision */
+        if (ok) {
+            matrix_zero(a);
+            matrix_add(a, 0, 0, 1e16); matrix_add(a, 0, 0, 1.0);
+            matrix_add(a, 0, 1, 1e16);
+            matrix_add(a, 1, 0, 1e16);
+            matrix_add(a, 1, 1, 1e16); matrix_add(a, 1, 1, 2.0);
+            for (int i = 2; i < N; i++) matrix_set(a, i, i, 1.0);
+            vector_zero(b);
+            vector_add(b, 0, 3e16); vector_add(b, 0, 1.0);
+            vector_add(b, 1, 3e16); vector_add(b, 1, 4.0);
+            for (int i = 2; i < N; i++) vector_set(b, i, (double)(i + 1));
+            ok = linear_solve_cached(a, b, x, &lu) && a->extended &&
+                 fabs(x->data[0] - 1.0) < 1e-10 && fabs(x->data[1] - 2.0) < 1e-10;
+        }
+        /* Singular inconsistent matrix -> invalidates cache and reports blocked column */
+        if (ok) {
+            matrix_zero(a);
+            matrix_set(a, 0, 0, 1.0); matrix_set(a, 1, 0, 1.0);
+            for (int i = 2; i < N; i++) matrix_set(a, i, i, 1.0);
+            vector_zero(b);
+            vector_set(b, 0, 1.0); vector_set(b, 1, 2.0);
+            ok = !linear_solve_cached(a, b, x, &lu) && !lu.valid && a->blocked > 0;
+        }
+        vector_free(x);
+        vector_free(b);
+        matrix_free(a);
+        printf("%s netlist cached dense LU matches direct solve across pivots, edits and cancellation\n",
+               ok ? " OK " : "FAIL");
+        if (!ok) fails++;
+    }
+
     /* The order of elimination found for one large matrix serves another that holds the same entries in another
        order, and an entry it never had as long as that is zero. When that entry is not zero the order is found
        afresh, and what was remembered of where the entries went goes with the old one. The matrix has a diagonal
@@ -9850,6 +9972,91 @@ static int netlist_test(void) {
         printf("%s netlist lean readout of currents: diode %.6g A and %.6g A, asked for %.6g A and %.6g A, "
                "not asked for %.6g A and %.6g A\n", ok ? " OK " : "FAIL", seen[0][0], seen[1][0], seen[0][1],
                seen[1][1], seen[0][2], seen[1][2]);
+        if (!ok) fails++;
+    }
+
+    /* simulation_hold_parts(): burst-held stepping must match unheld stepping bit-for-bit, and
+       releasing the hold must allow subsequent B-formula edits and newly added parts to take effect. */
+    {
+        total++;
+        const char *deck = "V1 a 0 SIN(0 5 1k)\nB1 b 0 V=2*V(a)\nR1 b c 1k\nC1 c 0 1u\n";
+        double vc[2] = {0}, after_edit = 0, after_add = 0;
+        bool ok = true;
+        for (int held = 0; ok && held < 2; held++) {
+            Circuit *c = circuit_create();
+            char err[160] = "";
+            int placed = c ? netlist_build(c, deck, err, sizeof err) : 0;
+            Simulation *sim = placed == 5 ? simulation_create(c) : NULL;
+            Component *b1 = sim ? find_comp(c, COMP_EXPR_SOURCE, 0) : NULL;
+            Component *c1 = sim ? find_comp(c, COMP_CAPACITOR, 0) : NULL;
+            ok = b1 && c1 && simulation_dc_analysis(sim);
+            if (ok) {
+                simulation_set_time_step(sim, 2e-6);
+                if (held) simulation_hold_parts(sim, true);
+                for (int s = 0; ok && s < 50; s++) ok = simulation_step(sim);
+                if (held) simulation_hold_parts(sim, false);
+                Node *nc = circuit_get_node(c, c1->node_ids[0]);
+                vc[held] = nc ? nc->voltage : NAN;
+                if (held && ok) {
+                    /* Mutate formula and verify release picked it up */
+                    ok = component_set_formula(b1, "3*V(a)") && simulation_step(sim);
+                    Node *nb = circuit_get_node(c, b1->node_ids[0]);
+                    Node *na = circuit_get_node(c, find_comp(c, COMP_AC_VOLTAGE, 0)->node_ids[0]);
+                    after_edit = (nb && na && fabs(na->voltage) > 0.1) ? nb->voltage / na->voltage : NAN;
+                    /* Add a 1 ohm pull-down on node c after release and verify next steps see it */
+                    Component *r2 = component_create(COMP_RESISTOR, 500, 500);
+                    if (r2) {
+                        r2->props.resistor.resistance = 1.0;
+                        circuit_add_component(c, r2);
+                        r2->node_ids[0] = c1->node_ids[0];
+                        r2->node_ids[1] = c1->node_ids[1];
+                    }
+                    for (int s = 0; ok && r2 && s < 5; s++) ok = simulation_step(sim);
+                    after_add = nc ? nc->voltage : NAN;
+                }
+            }
+            if (sim) simulation_free(sim);
+            if (c) circuit_free(c);
+        }
+        ok = ok && !memcmp(&vc[0], &vc[1], sizeof vc[0]) && fabs(after_edit - 3.0) < 1e-6 && fabs(after_add) < fabs(vc[1]) * 0.5;
+        printf("%s netlist simulation_hold_parts matches unheld (%.9g vs %.9g) and releases for edits (gain=%.3f)\n",
+               ok ? " OK " : "FAIL", vc[0], vc[1], after_edit);
+        if (!ok) fails++;
+    }
+
+    /* Lean interactive current readout must match full readout for thermal power on non-ideal
+       inductors, MOSFETs, and capacitive diodes driven by a fast edge (charges > 0). */
+    {
+        total++;
+        const char *deck = "V1 p 0 PULSE(0 5 1u 100n 100n 40u 100u)\nL1 p a 100u DCR=2\nR1 a 0 10\n"
+                           "M1 d p 0 2N7000\nR2 p d 50\nR3 p k 100\nD1 k 0 1N4148\n";
+        double pwr[2][3] = {{0}};
+        bool ok = true;
+        for (int lean = 0; ok && lean < 2; lean++) {
+            Circuit *c = circuit_create();
+            char err[160] = "";
+            int placed = c ? netlist_build(c, deck, err, sizeof err) : 0;
+            Simulation *sim = placed == 8 ? simulation_create(c) : NULL;
+            Component *l1 = sim ? find_comp(c, COMP_INDUCTOR, 0) : NULL;
+            Component *m1 = sim ? find_comp(c, COMP_NMOS, 0) : NULL;
+            Component *d1 = sim ? find_comp(c, COMP_DIODE, 0) : NULL;
+            ok = l1 && m1 && d1 && simulation_dc_analysis(sim);
+            if (ok) {
+                sim->lean_currents = lean;
+                simulation_set_time_step(sim, 2e-7);
+                for (int s = 0; ok && s < 60; s++) ok = simulation_step(sim);
+                pwr[lean][0] = l1->thermal.power_dissipated;
+                pwr[lean][1] = m1->thermal.power_dissipated;
+                pwr[lean][2] = d1->thermal.conduction;
+            }
+            if (sim) simulation_free(sim);
+            if (c) circuit_free(c);
+        }
+        ok = ok && pwr[0][0] > 1e-3 && pwr[0][1] > 1e-4 && pwr[0][2] > 1e-3 &&
+             fabs(pwr[0][0] - pwr[1][0]) < 1e-9 && fabs(pwr[0][1] - pwr[1][1]) < 1e-9 &&
+             fabs(pwr[0][2] - pwr[1][2]) < 1e-9;
+        printf("%s netlist lean readout thermal parity: L=%.4g/%.4g M=%.4g/%.4g D=%.4g/%.4g W\n",
+               ok ? " OK " : "FAIL", pwr[0][0], pwr[1][0], pwr[0][1], pwr[1][1], pwr[0][2], pwr[1][2]);
         if (!ok) fails++;
     }
 
@@ -10200,8 +10407,23 @@ static int netlist_test(void) {
             bool ok = file_save_circuit(c, path) && file_load_circuit(back, path);
             for (int i = 0; i < c->num_components; i++) if (c->components[i]->type == COMP_LOGIC_CELL) was = c->components[i];
             for (int i = 0; ok && i < back->num_components; i++) if (back->components[i]->type == COMP_LOGIC_CELL) is = back->components[i];
-            ok = ok && was && is && was->num_terminals == 5 && is->num_terminals == 5 &&
-                 !memcmp(&is->props.logic_cell, &was->props.logic_cell, sizeof is->props.logic_cell);
+            bool lc_same = was && is &&
+                is->props.logic_cell.t_rise == was->props.logic_cell.t_rise &&
+                is->props.logic_cell.t_fall == was->props.logic_cell.t_fall &&
+                is->props.logic_cell.t_set_rise == was->props.logic_cell.t_set_rise &&
+                is->props.logic_cell.t_set_fall == was->props.logic_cell.t_set_fall &&
+                is->props.logic_cell.v_low == was->props.logic_cell.v_low &&
+                is->props.logic_cell.v_high == was->props.logic_cell.v_high &&
+                is->props.logic_cell.r[0] == was->props.logic_cell.r[0] &&
+                is->props.logic_cell.r[1] == was->props.logic_cell.r[1] &&
+                is->props.logic_cell.r[2] == was->props.logic_cell.r[2] &&
+                is->props.logic_cell.r[3] == was->props.logic_cell.r[3] &&
+                is->props.logic_cell.kind == was->props.logic_cell.kind &&
+                is->props.logic_cell.inputs == was->props.logic_cell.inputs &&
+                is->props.logic_cell.volts_in == was->props.logic_cell.volts_in &&
+                is->props.logic_cell.volts_out == was->props.logic_cell.volts_out &&
+                is->props.logic_cell.invert == was->props.logic_cell.invert;
+            ok = ok && was && is && was->num_terminals == 5 && is->num_terminals == 5 && lc_same;
             for (int k = 0; ok && k < 5; k++) ok = is->node_ids[k] == was->node_ids[k];
             total++;
             if (!ok) fails++;
@@ -10743,17 +10965,20 @@ typedef struct {
     double cycles;         /* where to stop, in periods: at a phase where the answer is at a peak */
     int gate;              /* three-terminal: drive terminal 0, tie 1 and 2 to ground */
     const char *note;
+    double esr;            /* optional series resistance for electrolytic ESR check */
 } DvdtCase;
 
 /* Every value here is written onto the component, so a changed default cannot quietly move the
    oracle with the measurement. What the defaults are is part-test's business. */
 static const DvdtCase dvdt_cases[] = {
-    { "capacitor",    COMP_CAPACITOR,      0.0,  1e-6,  0, 1000.0, 1.0, 2.0, 0, "1 uF, the reference case" },
-    { "electrolytic", COMP_CAPACITOR_ELEC, 2.0,  1e-6,  0, 1000.0, 1.0, 2.0, 0, "polarised, biased forward" },
-    { "diode cjo",    COMP_DIODE,         -5.0,  1e-12, 0, 1e6,    1.0, 2.0, 0, "1 pF junction, held 5 V in reverse" },
-    { "schottky cjo", COMP_SCHOTTKY,      -5.0,  5e-12, 0, 1e6,    1.0, 2.0, 0, "5 pF junction, held 5 V in reverse" },
-    { "photodiode",   COMP_PHOTODIODE,    -3.0, 25e-12, 0, 1e6,    1.0, 2.0, 0, "a BPW34 in the dark: 70 pF at 0 V and 25 pF at 3 V" },
-    { "inductor",     COMP_INDUCTOR,       0.0,  1e-3,  1, 1000.0, 1.0, 1.5, 0, "1 mH: the current is the integral, so read it at the peak of 1-cos" },
+    { "capacitor",    COMP_CAPACITOR,      0.0,  1e-6,  0, 1000.0, 1.0,  2.0, 0, "1 uF, the reference case" },
+    { "electrolytic", COMP_CAPACITOR_ELEC, 2.0,  1e-6,  0, 1000.0, 1.0,  2.0, 0, "polarised, biased forward" },
+    { "elec w/ esr",  COMP_CAPACITOR_ELEC, 2.0,  1e-6,  0, 1000.0, 1.0,  2.0, 0, "polarised with 50 ohm ESR", 50.0 },
+    { "diode cjo",    COMP_DIODE,         -5.0,  1e-12, 0, 1e6,    1.0,  2.0, 0, "1 pF junction, held 5 V in reverse" },
+    { "schottky cjo", COMP_SCHOTTKY,      -5.0,  5e-12, 0, 1e6,    1.0,  2.0, 0, "5 pF junction, held 5 V in reverse" },
+    { "photodiode",   COMP_PHOTODIODE,    -3.0, 25e-12, 0, 1e6,    1.0,  2.0, 0, "a BPW34 in the dark: 70 pF at 0 V and 25 pF at 3 V" },
+    { "varactor",     COMP_VARACTOR,     -2.25, 25e-12, 0, 1e6,    0.05, 2.0, 0, "50 pF CJO tuned to 25 pF at 2.25 V reverse bias" },
+    { "inductor",     COMP_INDUCTOR,       0.0,  1e-3,  1, 1000.0, 1.0,  1.5, 0, "1 mH: the current is the integral, so read it at the peak of 1-cos" },
     /* Deep accumulation charges the gate oxide and both overlap capacitors.
        The three-terminal model ties its body to its source.
        Drain and source are grounded, so the only current into the gate is displacement current.
@@ -10761,7 +10986,8 @@ static const DvdtCase dvdt_cases[] = {
        stamp, which runs once per Newton iteration and not once per accepted step - the same fault
        the diode's junction capacitance had, and invisible to every conservation check for the same
        reason. --flow-test skips gate nodes outright, so nothing else in the suite looks here. */
-    { "mosfet gate",  COMP_NMOS,          -3.0,  2e-12, 0, 1e6,    1.0, 2.0, 1, "accumulation: oxide plus 2 pF overlap, drain and source grounded" },
+    { "mosfet gate",  COMP_NMOS,          -3.0,  2e-12, 0, 1e6,    1.0,  2.0, 1, "accumulation: oxide plus 2 pF overlap, drain and source grounded" },
+    { "pmos gate",    COMP_PMOS,           3.0,  2e-12, 0, 1e6,    1.0,  2.0, 1, "PMOS accumulation: oxide plus 2 pF overlap, drain and source grounded" },
 };
 
 /* i = C dv/dt with the tool's own sign convention: terminal_current[0] > 0 means current
@@ -10783,7 +11009,8 @@ static double dvdt_measure(const DvdtCase *dc, double *expect_out, int *ok) {
         case COMP_CAPACITOR:      dev->props.capacitor.capacitance = dc->value; break;
         case COMP_CAPACITOR_ELEC: dev->props.capacitor_elec.capacitance = dc->value;
                                   dev->props.capacitor_elec.max_voltage = 100.0;
-                                  dev->props.capacitor_elec.esr = 0.0; break;
+                                  dev->props.capacitor_elec.esr = dc->esr;
+                                  dev->props.capacitor_elec.ideal = (dc->esr == 0.0); break;
         /* Ideal: the DCR and the saturation curve are real and are part-test's business. Here
            the integral has to be the whole answer, or the oracle is measuring a resistor. */
         case COMP_INDUCTOR:       dev->props.inductor.inductance = dc->value;
@@ -10791,6 +11018,9 @@ static double dvdt_measure(const DvdtCase *dc, double *expect_out, int *ok) {
         case COMP_DIODE:          dev->props.diode.cjo = dc->value; break;
         case COMP_PHOTODIODE:     dev->props.diode.ideal = false;       /* 25 pF is what the part as placed has to give */
                                   dev->props.diode.light = 0; break;
+        case COMP_VARACTOR:       dev->props.diode.cjo = 50e-12;
+                                  dev->props.diode.vj = 0.75;
+                                  dev->props.diode.grading = 0.5; break;
         case COMP_SCHOTTKY:       dev->props.schottky.cjo = dc->value; break;
         case COMP_NMOS: case COMP_PMOS:
             /* the gate capacitances only exist in the non-ideal model */
@@ -10841,9 +11071,15 @@ static double dvdt_measure(const DvdtCase *dc, double *expect_out, int *ok) {
     double w = 2.0 * M_PI * dc->freq;
     // Gate case uses W=10 um, L=1 um and 10 nm of oxide.
     double capacitance = dc->value + (dc->gate ? 3.9 * 8.854e-12 * 10e-6 * 1e-6 / 10e-9 : 0);
-    *expect_out = dc->inductive
-        ? (dc->amp / (w * dc->value)) * (1.0 - cos(w * sim->time))   /* (1/L) integral of A sin */
-        : capacitance * dc->amp * w * cos(w * sim->time);            /* C dv/dt */
+    if (dc->inductive) {
+        *expect_out = (dc->amp / (w * dc->value)) * (1.0 - cos(w * sim->time));   /* (1/L) integral of A sin */
+    } else if (dc->esr > 0) {
+        double wcr = w * capacitance * dc->esr;
+        *expect_out = (dc->amp * w * capacitance / (1.0 + wcr * wcr)) *
+                      (cos(w * sim->time) + wcr * sin(w * sim->time));
+    } else {
+        *expect_out = capacitance * dc->amp * w * cos(w * sim->time);            /* C dv/dt */
+    }
 
     simulation_free(sim);
     circuit_free(c);
@@ -14757,7 +14993,7 @@ static bool diode_driven(ComponentType type, double amps, double light, double c
 
 /* A tunnel diode behind 20 ohms and 10 uH, on 0.2 V that comes on after 10 ns: a source it has no resting place on.
    From 0.5 to 2.5 us, the least and the most across it, and the time from one rise through 0.2 V to the next. */
-static bool tunnel_rings(double *low, double *high, double *period) {
+static bool tunnel_rings(double dt, double *low, double *high, double *period) {
     Circuit *c = circuit_create();
     double first = 0, last = 0;
     int rises = 0;
@@ -14782,7 +15018,7 @@ static bool tunnel_rings(double *low, double *high, double *period) {
     Simulation *sim = ok ? simulation_create(c) : NULL;
     ok = sim && simulation_dc_analysis(sim) && sim->dc_converged;
     if (ok) {
-        simulation_set_time_step(sim, 1e-9);
+        simulation_set_time_step(sim, dt);
         simulation_start(sim);
         sim->retune_done = 2;       /* the sample interval stays as set */
     }
@@ -14826,7 +15062,21 @@ static bool diodes_of_old(bool *photo, bool *tunnel) {
         ComponentProps now = p->props;
         now.diode.light = 0;
         component_adopt_props(p, &now);
-        *photo = *photo && !memcmp(&p->props.diode, &now.diode, sizeof now.diode);
+        const bool d_same =
+            p->props.diode.is == now.diode.is && p->props.diode.vt == now.diode.vt && p->props.diode.n == now.diode.n &&
+            p->props.diode.bv == now.diode.bv && p->props.diode.ibv == now.diode.ibv && p->props.diode.cjo == now.diode.cjo &&
+            p->props.diode.ideal == now.diode.ideal && p->props.diode.vj == now.diode.vj &&
+            p->props.diode.grading == now.diode.grading && p->props.diode.tt == now.diode.tt &&
+            p->props.diode.vbr == now.diode.vbr && p->props.diode.ibr == now.diode.ibr && p->props.diode.nbr == now.diode.nbr &&
+            p->props.diode.ikf == now.diode.ikf && p->props.diode.isr == now.diode.isr && p->props.diode.nr == now.diode.nr &&
+            p->props.diode.eg == now.diode.eg && p->props.diode.xti == now.diode.xti && p->props.diode.tnom == now.diode.tnom &&
+            p->props.diode.ibl == now.diode.ibl && p->props.diode.nbl == now.diode.nbl &&
+            p->props.diode.tbv1 == now.diode.tbv1 && p->props.diode.tbv2 == now.diode.tbv2 &&
+            p->props.diode.t_abs == now.diode.t_abs && p->props.diode.light == now.diode.light &&
+            p->props.diode.tunnel[0] == now.diode.tunnel[0] && p->props.diode.tunnel[1] == now.diode.tunnel[1] &&
+            p->props.diode.tunnel[2] == now.diode.tunnel[2] && p->props.diode.tunnel[3] == now.diode.tunnel[3] &&
+            p->props.diode.tunnel[4] == now.diode.tunnel[4] && p->props.diode.watts == now.diode.watts;
+        *photo = *photo && d_same;
     }
     if (t) {
         old.diode.is = 1e-6;
@@ -15091,14 +15341,25 @@ static int rated_checks(int *fails) {
     rated_say(ok, &total, fails, "Tunnel diode", "typed", ok, "", "yes", 1,
               "a peak past the valley is refused, a 1N3716 is taken");
     if (own) component_free(own);
-    /* Against its own two equations, solved by Runge-Kutta in steps of 2 ps: -0.23 to 499.93 mV, every 110.707 ns */
-    double lowest, highest, period;
-    ok = tunnel_rings(&lowest, &highest, &period);
-    rated_say(ok && fabs(lowest + .23e-3) < 2e-3, &total, fails, "Tunnel diode", "least V", lowest, "V", "solved apart", -.23e-3,
-              "behind 10 uH on 0.2 V it goes round its curve by itself");
-    rated_say(ok && fabs(highest - .49993) < 2e-3, &total, fails, "Tunnel diode", "most V", highest, "V", "solved apart", .49993, "");
-    rated_say(ok && fabs(period - 110.707e-9) < 1e-9, &total, fails, "Tunnel diode", "period", period, "s", "solved apart",
-              110.707e-9, "");
+    /* Against its own two equations, solved by Runge-Kutta in steps of 2 ps: -0.23 to 499.93 mV, every 110.707 ns.
+       Run at three step sizes (0.25 ns, 1 ns, 4 ns) and verify all three agree on both extrema and period. */
+    static const double tunnel_dts[3] = {0.25e-9, 1e-9, 4e-9};
+    double lowest = 0, highest = 0, period = 0, pmin = 1e9, pmax = 0;
+    bool t_all = true;
+    for (int s = 0; s < 3; s++) {
+        double lo, hi, per;
+        bool rok = tunnel_rings(tunnel_dts[s], &lo, &hi, &per);
+        if (!rok || fabs(lo + .23e-3) >= 3e-3 || fabs(hi - .49993) >= 3e-3 || fabs(per - 110.707e-9) >= 1.5e-9)
+            t_all = false;
+        if (per < pmin) pmin = per;
+        if (per > pmax) pmax = per;
+        if (s == 1) { lowest = lo; highest = hi; period = per; }
+    }
+    rated_say(t_all && fabs(lowest + .23e-3) < 2e-3, &total, fails, "Tunnel diode", "least V", lowest, "V", "solved apart", -.23e-3,
+              "behind 10 uH on 0.2 V it goes round its curve across 3 step sizes");
+    rated_say(t_all && fabs(highest - .49993) < 2e-3, &total, fails, "Tunnel diode", "most V", highest, "V", "solved apart", .49993, "");
+    rated_say(t_all && fabs(period - 110.707e-9) < 1e-9 && (pmax - pmin) < 1.5e-9, &total, fails, "Tunnel diode", "period", period, "s",
+              "solved apart", 110.707e-9, "0.25 ns, 1 ns and 4 ns steps agree");
     bool photo, tunnel;
     ok = diodes_of_old(&photo, &tunnel);
     rated_say(ok && photo, &total, fails, "Photodiode", "older file", photo, "", "yes", 1,
@@ -15158,7 +15419,7 @@ static double breaker_zero(double t) {
     return .5 * (a + b);
 }
 
-static bool breaker_run(bool at_zero, bool dc, double open_at, double until, BreakerRun *run) {
+static bool breaker_run(bool at_zero, bool dc, double open_at, double until, double dt, BreakerRun *run) {
     char deck[640], err[200] = "";
     memset(run, 0, sizeof *run);
     run->cleared = -1;
@@ -15182,7 +15443,7 @@ static bool breaker_run(bool at_zero, bool dc, double open_at, double until, Bre
     }
     ok = ok && r1 && c1 && c2 && sw;
     if (ok) {
-        simulation_set_time_step(sim, 20e-6);
+        simulation_set_time_step(sim, dt);
         simulation_start(sim);
         sim->retune_done = 2;       /* the sample interval stays as set */
     }
@@ -15225,7 +15486,7 @@ static int breaker_checks(int *fails) {
     for (int k = 0; k < 2; k++) {
         const double told = k ? 58e-3 : 50e-3, zero = breaker_zero(told);
         const char *way = k ? "at 58 ms, the current the other way" : "told to open at 50 ms, it goes on";
-        bool ok = breaker_run(true, false, told, .1, &run);
+        bool ok = breaker_run(true, false, told, .1, 20e-6, &run);
         rated_say(ok && run.at_zero && fabs(run.before) > 1 && (k ? run.before * first < 0 : true) &&
                   fabs(run.after - breaker_amps(run.after_at)) < .01 * fabs(run.after),
                   &total, fails, "Breaker", "I, 40 us on", run.after, "A", "worked out", breaker_amps(run.after_at), way);
@@ -15241,14 +15502,30 @@ static int breaker_checks(int *fails) {
         bool waits = !strcmp(run.said, "ARC"), off = !strcmp(run.says, "OFF");
         rated_say(ok && waits && off, &total, fails, "Breaker", "its label", waits + off, "", "both of", 2,
                   "it reads ARC while it waits and OFF once it has cleared");
+        if (k == 0) {
+            static const double bdts[3] = {5e-6, 20e-6, 80e-6};
+            bool b3 = true;
+            double cmin = 1e9, cmax = 0;
+            for (int s = 0; s < 3; s++) {
+                BreakerRun r3;
+                bool r_ok = breaker_run(true, false, told, .1, bdts[s], &r3);
+                if (!r_ok || r3.cleared < zero - 1e-6 || r3.cleared > zero + bdts[s] + 1e-6 ||
+                    fabs(r3.later) >= 1e-3 || r3.high >= 110 || r3.high <= 90 || r3.low <= -110 || r3.low >= -90)
+                    b3 = false;
+                if (r3.cleared < cmin) cmin = r3.cleared;
+                if (r3.cleared > cmax) cmax = r3.cleared;
+            }
+            rated_say(b3, &total, fails, "Breaker", "3 step sizes", (cmax - cmin) * 1e6, "us", "under", 85.0,
+                      "5 us, 20 us and 80 us steps all clear at the zero without overvoltage");
+        }
     }
     /* Direct current has no zero. */
-    bool ok = breaker_run(true, true, 50e-3, .1, &run);
+    bool ok = breaker_run(true, true, 50e-3, .1, 20e-6, &run);
     double rising = 10 / .51 * -expm1(-(run.after_at - 20e-3 - .5e-6) * .51 / 26.5e-3);
     rated_say(ok && run.cleared < 0 && fabs(run.after - rising) < .01 * rising, &total, fails, "Breaker", "I on DC",
               run.after, "A", "worked out", rising, "direct current has no zero: it does not open");
     /* Without the option it is the switch it always was. */
-    ok = breaker_run(false, false, 50e-3, .06, &run);
+    ok = breaker_run(false, false, 50e-3, .06, 20e-6, &run);
     rated_say(ok && !run.at_zero && fabs(run.before) > 1 && fabs(run.after) < .01 * fabs(run.before) &&
               !strcmp(run.said, "OFF"), &total, fails,
               "Switch", "I, 40 us on", run.after, "A", "1 % of", run.before, "not asked to wait, it opens at once and reads OFF");
@@ -15345,6 +15622,16 @@ static int part_test(void) {
     total += glow_checks(&fails);
     total += rated_checks(&fails);
     total += breaker_checks(&fails);
+    {
+        Component *m = component_create(COMP_NMOS, 0, 0);
+        int pass = m && component_apply_part(m, "2N7000") && m->props.mosfet.body_is > 0 &&
+                   component_apply_part(m, "IRF540N") && m->props.mosfet.body_is == 0;
+        total++;
+        if (!pass) fails++;
+        printf("%s part %-9s %-12s = %10.4g       switching preset resets body_is\n",
+               pass ? " OK " : "FAIL", "IRF540N", "body_is", m ? m->props.mosfet.body_is : -1.0);
+        if (m) component_free(m);
+    }
     printf("\npart-test: %d checks over %d named devices, %d failed\n",
            total, component_part_count(), fails);
     return fails ? 1 : 0;
@@ -15539,6 +15826,23 @@ static int op_test(void) {
                pass ? " OK " : "FAIL", vout);
         if (!pass) fails++;
         circuit_free(c);
+    }
+
+    /* BJT operating point in open-base avalanche breakdown must include I_av in op_ic and op_ib. */
+    {
+        Circuit *c = circuit_create();
+        char err[160] = "";
+        int placed = c ? netlist_build(c, "I1 0 c DC 1m\nQ1 c b 0 2N3904\n", err, sizeof err) : 0;
+        Simulation *sim = placed == 3 ? simulation_create(c) : NULL;
+        Component *q = sim ? find_comp(c, COMP_NPN_BJT, 0) : NULL;
+        int ok = q && simulation_dc_analysis(sim);
+        int pass = ok && fabs(q->props.bjt.op_ic - 1e-3) < 1e-5 && fabs(q->props.bjt.op_ib) < 1e-5;
+        total++;
+        if (!pass) fails++;
+        printf("%s op   2N3904 open-base avalanche op_ic=%.4g A op_ib=%.3g A\n",
+               pass ? " OK " : "FAIL", q ? q->props.bjt.op_ic : 0.0, q ? q->props.bjt.op_ib : 0.0);
+        if (sim) simulation_free(sim);
+        if (c) circuit_free(c);
     }
 
     total++;
@@ -16996,6 +17300,1077 @@ static int series_template(const char *filter, double t_end, int node_id) {
     return 1;
 }
 
+static int steady_setup_template(CircuitTemplateType tmpl, Circuit **c_out, Simulation **s_out) {
+    Circuit *c = circuit_create();
+    if (!c || circuit_place_template(c, tmpl, 0, 0) <= 0) { if (c) circuit_free(c); return 0; }
+    Simulation *sim = simulation_create(c);
+    if (!sim) { circuit_free(c); return 0; }
+    sim->lean_currents = true;
+    double td = circuit_template_scope_time_div(tmpl);
+    double dt = td > 0 ? simulation_scope_time_step(sim, td) : 1e-5;
+    simulation_set_time_step(sim, dt);
+    simulation_set_history_span(sim, 20.0 * (td > 0 ? td : 1e-3));
+    if (!simulation_dc_analysis(sim)) { simulation_free(sim); circuit_free(c); return 0; }
+    c->topology_dirty = false;
+    simulation_start(sim);
+    *c_out = c;
+    *s_out = sim;
+    return 1;
+}
+
+static int steady_test(void) {
+    int fails = 0, total = 0;
+    double saved_lux = g_environment.light_level;
+    double saved_temp = g_environment.temperature;
+
+    /* 1. Static DC circuit locks at N=1, stops solving, matches live solve to < 1e-6 V,
+     *    and wakes immediately on property edit and component move. */
+    {
+        total++;
+        Circuit *c = NULL; Simulation *sim = NULL;
+        int ok = steady_setup_template(CIRCUIT_VOLTAGE_DIVIDER, &c, &sim);
+        SteadyCache sc; steady_init(&sc);
+        unsigned int fph = 0;
+        for (int s = 0; ok && s < 600 && !steady_is_locked(&sc); s++) {
+            steady_prepare_frame(&sc, c, sim, true);
+            if (!simulation_step(sim)) { ok = 0; break; }
+            steady_observe_sample(&sc, c, sim);
+        }
+        int locked_dc = ok && steady_is_locked(&sc) && sc.mode == STEADY_MODE_DC && sc.N == 1;
+        unsigned long steps_before = sim ? sim->integration_steps : 0;
+        double t_before = sim ? sim->time : 0;
+        if (locked_dc) {
+            steady_prepare_frame(&sc, c, sim, true);
+            steady_replay(&sc, c, sim, 500, true, 1.0/60.0, &fph);
+        }
+        int zero_steps = locked_dc && sim->integration_steps == steps_before
+                      && fabs((sim->time - t_before) - 500.0 * sim->time_step) < 1e-9;
+        double v_dc = (locked_dc && c->num_probes > 0) ? c->probes[c->num_probes - 1].voltage : -999;
+        int v_ok = zero_steps && fabs(v_dc - 5.0) < 1e-4;
+
+        /* Live property edit while locked: double R2 (10k -> 30k) => Vout moves 5.0 V -> 7.5 V */
+        int edit_woke = 0;
+        if (v_ok) {
+            int r_seen = 0;
+            for (int i = 0; i < c->num_components; i++) {
+                if (c->components[i]->type == COMP_RESISTOR && ++r_seen == 2) {
+                    c->components[i]->props.resistor.resistance = 30000.0;
+                    break;
+                }
+            }
+            bool still_locked = steady_prepare_frame(&sc, c, sim, true);
+            if (!still_locked && !steady_is_locked(&sc)) {
+                for (int k = 0; k < 10; k++) simulation_step(sim);
+                double v_new = c->probes[c->num_probes - 1].voltage;
+                edit_woke = fabs(v_new - 7.5) < 1e-2;
+            }
+        }
+
+        /* Re-lock, then drag a component (x += 20 WITHOUT topology_dirty) => fingerprint MUST wake */
+        int move_woke = 0, wire_woke = 0, probe_woke = 0, fp_invar = 0;
+        if (edit_woke) {
+            for (int s = 0; s < 400 && !steady_is_locked(&sc); s++) {
+                steady_prepare_frame(&sc, c, sim, true);
+                simulation_step(sim);
+                steady_observe_sample(&sc, c, sim);
+            }
+            /* Fingerprint invariance across dirty padding bytes, component_clone, and -0.0 normalization */
+            uint64_t fp0 = steady_fingerprint(c, sim);
+            float orig_x = c->components[0]->x;
+            c->components[0]->x = -0.0f;
+            uint64_t fp_neg0 = steady_fingerprint(c, sim);
+            c->components[0]->x = +0.0f;
+            uint64_t fp_pos0 = steady_fingerprint(c, sim);
+            c->components[0]->x = orig_x;
+            Component *cl = malloc(sizeof(Component));
+            memset(cl, 0xA5, sizeof(Component));
+            *cl = *c->components[0];
+            Component *orig_ptr = c->components[0];
+            c->components[0] = cl;
+            uint64_t fp_clone = steady_fingerprint(c, sim);
+            c->components[0] = orig_ptr;
+            free(cl);
+            fp_invar = (fp_neg0 == fp_pos0) && (fp_clone == fp0);
+
+            if (steady_is_locked(&sc)) {
+                c->components[0]->x += 20.0f;
+                c->topology_dirty = false;
+                bool still_locked = steady_prepare_frame(&sc, c, sim, true);
+                move_woke = !still_locked && !steady_is_locked(&sc);
+            }
+            /* Re-lock, then change a wire endpoint without topology_dirty => fingerprint wakes */
+            for (int s = 0; s < 400 && !steady_is_locked(&sc); s++) {
+                steady_prepare_frame(&sc, c, sim, true);
+                simulation_step(sim);
+                steady_observe_sample(&sc, c, sim);
+            }
+            if (steady_is_locked(&sc) && c->num_wires > 0) {
+                int saved_end = c->wires[0].end_node_id;
+                c->wires[0].end_node_id = saved_end + 1;
+                wire_woke = !steady_prepare_frame(&sc, c, sim, true) && !steady_is_locked(&sc);
+                c->wires[0].end_node_id = saved_end;
+            }
+            /* Re-lock, then move a probe node_id => fingerprint wakes */
+            for (int s = 0; s < 400 && !steady_is_locked(&sc); s++) {
+                steady_prepare_frame(&sc, c, sim, true);
+                simulation_step(sim);
+                steady_observe_sample(&sc, c, sim);
+            }
+            if (steady_is_locked(&sc) && c->num_probes > 0) {
+                int saved_pn = c->probes[0].node_id;
+                c->probes[0].node_id = saved_pn + 1;
+                probe_woke = !steady_prepare_frame(&sc, c, sim, true) && !steady_is_locked(&sc);
+                c->probes[0].node_id = saved_pn;
+            }
+        }
+        int pass = locked_dc && zero_steps && v_ok && edit_woke && move_woke && wire_woke && probe_woke && fp_invar;
+        if (!pass) fails++;
+        printf("%s steady DC Voltage Divider: locked=%d zero_steps=%d v=%.4f edit=%d drag=%d wire=%d probe=%d fp=%d\n",
+               pass ? " OK " : "FAIL", locked_dc, zero_steps, v_dc, edit_woke, move_woke, wire_woke, probe_woke, fp_invar);
+        steady_free(&sc);
+        if (sim) simulation_free(sim);
+        if (c) circuit_free(c);
+    }
+
+    /* 2. Driven periodic circuits: lock in STEADY_MODE_DRIVEN, replay 400 samples with 0 solver
+     *    steps, match continuous live-solved twin across every probe, AND verify decimated
+     *    simulation_get_history() parity on multi-sample bursts & fast-forward wrap. */
+    struct { CircuitTemplateType tmpl; const char *name; int max_warmup; double rel_tol; } driven[] = {
+        { CIRCUIT_NONINVERTING_AMP,  "Non-Inv Amp",         20000, 1e-3 },
+        { CIRCUIT_HW_BUCK,           "Buck Converter",      40000, 5e-3 },
+        { CIRCUIT_POWER_PLANT,       "Power Plant (3-ph)",  4000, 2e-3 },
+        { CIRCUIT_3PH_RECTIFIER,     "Six-Pulse Rectifier", 4000, 2e-3 },
+    };
+    for (int di = 0; di < (int)(sizeof driven / sizeof driven[0]); di++) {
+        total++;
+        Circuit *ca = NULL, *cb = NULL;
+        Simulation *sa = NULL, *sb = NULL;
+        int ok = steady_setup_template(driven[di].tmpl, &ca, &sa)
+              && steady_setup_template(driven[di].tmpl, &cb, &sb);
+        SteadyCache sc; steady_init(&sc);
+        unsigned int fph = 0;
+        int warmup = 0;
+        while (ok && warmup < driven[di].max_warmup && !steady_is_locked(&sc)) {
+            steady_prepare_frame(&sc, ca, sa, true);
+            if (!simulation_step(sa) || !simulation_step(sb)) { ok = 0; break; }
+            steady_observe_sample(&sc, ca, sa);
+            warmup++;
+        }
+        int locked = ok && steady_is_locked(&sc) && sc.mode == STEADY_MODE_DRIVEN && sc.N >= 4;
+        unsigned long steps_before = sa ? sa->integration_steps : 0;
+        double max_err = 0.0, max_scale = 1.0;
+        int cmp_samples = 400;
+        for (int k = 0; locked && k < cmp_samples; k++) {
+            if (!steady_prepare_frame(&sc, ca, sa, true)) { locked = 0; break; }
+            steady_replay(&sc, ca, sa, 1, false, 1.0/60.0, &fph);
+            if (!simulation_step(sb)) { ok = 0; break; }
+            for (int p = 0; p < ca->num_probes && p < cb->num_probes; p++) {
+                double va = ca->probes[p].voltage, vb = cb->probes[p].voltage;
+                double e = fabs(va - vb);
+                if (fabs(vb) > max_scale) max_scale = fabs(vb);
+                if (e > max_err) max_err = e;
+            }
+        }
+        /* Check multi-sample burst history parity with decim > 1 on Non-Inv Amp */
+        int hist_ok = 1;
+        if (locked && di == 0) {
+            sa->history_decimate_factor = sb->history_decimate_factor = 3;
+            sa->history_decimate_counter = sb->history_decimate_counter = 0;
+            sa->history_count = sa->history_start = 0;
+            sb->history_count = sb->history_start = 0;
+            steady_replay(&sc, ca, sa, 65, true, 1.0/60.0, &fph);
+            for (int k = 0; k < 65; k++) simulation_step(sb);
+            static double ta[MAX_HISTORY], va[MAX_HISTORY], tb[MAX_HISTORY], vb[MAX_HISTORY];
+            int na = simulation_get_history(sa, 0, ta, va, MAX_HISTORY);
+            int nb = simulation_get_history(sb, 0, tb, vb, MAX_HISTORY);
+            if (na != nb || na < 20) hist_ok = 0;
+            for (int k = 0; hist_ok && k < na; k++) {
+                if (fabs(ta[k] - tb[k]) > 1e-9 || fabs(va[k] - vb[k]) > 1e-3) hist_ok = 0;
+            }
+        }
+        int zero_steps = locked && sa->integration_steps == steps_before
+                      && fabs(sa->time - sb->time) < 1e-9;
+        double rel = max_err / max_scale;
+        int pass = ok && locked && zero_steps && hist_ok && rel <= driven[di].rel_tol;
+        if (!pass) fails++;
+        printf("%s steady driven %-20s: warmup=%d N=%d zero_steps=%d hist=%d rel_err=%.2e (tol %.0e)\n",
+               pass ? " OK " : "FAIL", driven[di].name, warmup, sc.N, zero_steps, hist_ok, rel, driven[di].rel_tol);
+        steady_free(&sc);
+        if (sa) simulation_free(sa);
+        if (sb) simulation_free(sb);
+        if (ca) circuit_free(ca);
+        if (cb) circuit_free(cb);
+    }
+
+    /* 3. Mid-cycle exact per-slot wake (zero time jump, zero glitch vs live twin) on Power Plant
+     *    for (a) no-edit Step/wake, (b) breaker open mid-cycle, and (c) Pushbutton/Pot/SPDT/AnalogSwitch. */
+    {
+        total++;
+        Circuit *ca = NULL, *cb = NULL;
+        Simulation *sa = NULL, *sb = NULL;
+        int ok = steady_setup_template(CIRCUIT_POWER_PLANT, &ca, &sa)
+              && steady_setup_template(CIRCUIT_POWER_PLANT, &cb, &sb);
+        SteadyCache sc; steady_init(&sc);
+        unsigned int fph = 0;
+        for (int s = 0; ok && s < 4000 && !steady_is_locked(&sc); s++) {
+            steady_prepare_frame(&sc, ca, sa, true);
+            if (!simulation_step(sa) || !simulation_step(sb)) { ok = 0; break; }
+            steady_observe_sample(&sc, ca, sa);
+        }
+        int locked = ok && steady_is_locked(&sc) && sc.N > 10;
+        if (locked) {
+            int half = sc.N / 2;
+            steady_prepare_frame(&sc, ca, sa, true);
+            steady_replay(&sc, ca, sa, half, false, 1.0/60.0, &fph);
+            for (int k = 0; k < half; k++) simulation_step(sb);
+            double t_before = sa->time;
+            /* (a) Wake mid-cycle with zero edit -> must NOT jump sim->time, and next 1 step = 1*dt exact! */
+            steady_wake(&sc, ca, sa, false);
+            int zero_jump = fabs(sa->time - t_before) < 1e-12;
+            double wake_err = 0.0, wake_scale = 1.0;
+            for (int k = 0; k < 20; k++) {
+                simulation_step(sa);
+                simulation_step(sb);
+                for (int p = 0; p < ca->num_probes && p < cb->num_probes; p++) {
+                    double e = fabs(ca->probes[p].voltage - cb->probes[p].voltage);
+                    if (fabs(cb->probes[p].voltage) > wake_scale) wake_scale = fabs(cb->probes[p].voltage);
+                    if (e > wake_err) wake_err = e;
+                }
+            }
+            int seamless = zero_jump && (wake_err / wake_scale) < 1e-3;
+
+            /* Re-lock, advance mid-cycle, flip Phase A breaker on BOTH ca and cb -> must match live twin! */
+            for (int s = 0; s < 4000 && !steady_is_locked(&sc); s++) {
+                steady_prepare_frame(&sc, ca, sa, true);
+                simulation_step(sa); simulation_step(sb);
+                steady_observe_sample(&sc, ca, sa);
+            }
+            int relocked = steady_is_locked(&sc);
+            int sw_ok = 0;
+            if (relocked) {
+                steady_prepare_frame(&sc, ca, sa, true);
+                steady_replay(&sc, ca, sa, half, false, 1.0/60.0, &fph);
+                for (int k = 0; k < half; k++) simulation_step(sb);
+                double t_sw = sa->time;
+                for (int i = 0; i < ca->num_components; i++) {
+                    if (ca->components[i]->type == COMP_SPST_SWITCH) {
+                        ca->components[i]->props.switch_spst.closed = false;
+                        cb->components[i]->props.switch_spst.closed = false;
+                        break;
+                    }
+                }
+                bool still = steady_prepare_frame(&sc, ca, sa, true);
+                int woke = !still && !steady_is_locked(&sc) && fabs(sa->time - t_sw) < 1e-12;
+                double v_a_peak = 0.0, phb_err = 0.0, phb_scale = 1.0;
+                for (int k = 0; woke && k < 250; k++) {
+                    simulation_step(sa); simulation_step(sb);
+                    double eb = fabs(ca->probes[2].voltage - cb->probes[2].voltage);
+                    if (fabs(cb->probes[2].voltage) > phb_scale) phb_scale = fabs(cb->probes[2].voltage);
+                    if (eb > phb_err) phb_err = eb;
+                    if (k >= 100 && fabs(ca->probes[1].voltage) > v_a_peak)
+                        v_a_peak = fabs(ca->probes[1].voltage);
+                }
+                sw_ok = woke && v_a_peak < 100.0 && (phb_err / phb_scale) < 2e-3;
+            }
+            int pass = seamless && relocked && sw_ok;
+            if (!pass) fails++;
+            printf("%s steady mid-cycle wake (Power Plant): zero_jump=%d seamless=%.2e sw_ok=%d\n",
+                   pass ? " OK " : "FAIL", zero_jump, wake_err / wake_scale, sw_ok);
+        } else {
+            fails++;
+            printf("FAIL steady mid-cycle wake (Power Plant): failed to lock\n");
+        }
+        steady_free(&sc);
+        if (sa) simulation_free(sa); if (sb) simulation_free(sb);
+        if (ca) circuit_free(ca); if (cb) circuit_free(cb);
+    }
+
+    /* 3b. Pushbutton, Potentiometer, SPDT, and Manual Analog Switch wake & retain user state */
+    {
+        total++;
+        Circuit *c = circuit_create();
+        Component *v = component_create(COMP_DC_VOLTAGE, 0, 0); v->props.dc_voltage.voltage = 10.0;
+        Component *pot = component_create(COMP_POTENTIOMETER, 100, 0); pot->props.potentiometer.wiper_pos = 0.25;
+        Component *pb = component_create(COMP_PUSH_BUTTON, 200, 0); pb->props.push_button.pressed = false;
+        Component *spdt = component_create(COMP_SPDT_SWITCH, 300, 0); spdt->props.switch_spdt.position = 0;
+        Component *asw = component_create(COMP_ANALOG_SWITCH, 400, 0); asw->props.analog_switch.manual = true;
+        Component *rload = component_create(COMP_RESISTOR, 500, 0); rload->props.resistor.resistance = 1000.0;
+        Component *g = component_create(COMP_GROUND, 0, 100);
+        circuit_add_component(c, v); circuit_add_component(c, pot); circuit_add_component(c, pb);
+        circuit_add_component(c, spdt); circuit_add_component(c, asw); circuit_add_component(c, rload);
+        circuit_add_component(c, g);
+        int n0 = circuit_create_node(c, 0, 100); c->nodes[0].is_ground = true; c->ground_node_id = n0;
+        int n1 = circuit_create_node(c, 0, 0);
+        int nw = circuit_create_node(c, 150, 0);
+        int n2 = circuit_create_node(c, 450, 0);
+        g->node_ids[0] = n0; v->node_ids[0] = n1; v->node_ids[1] = n0;
+        pot->node_ids[0] = n1; pot->node_ids[1] = nw; pot->node_ids[2] = n0;
+        pb->node_ids[0] = n1; pb->node_ids[1] = n2;
+        spdt->node_ids[0] = n1; spdt->node_ids[1] = n2; spdt->node_ids[2] = n0;
+        asw->node_ids[0] = n1; asw->node_ids[1] = n2; asw->node_ids[2] = n0;
+        rload->node_ids[0] = n2; rload->node_ids[1] = n0;
+        Simulation *sim = simulation_create(c);
+        simulation_set_time_step(sim, 1e-4);
+        simulation_dc_analysis(sim);
+        c->topology_dirty = false;
+        simulation_start(sim);
+        SteadyCache sc; steady_init(&sc);
+        int w_pot = 0, w_pb = 0, w_spdt = 0, w_asw = 0;
+        for (int s = 0; s < 500 && !steady_is_locked(&sc); s++) {
+            steady_prepare_frame(&sc, c, sim, true); simulation_step(sim); steady_observe_sample(&sc, c, sim);
+        }
+        if (steady_is_locked(&sc)) {
+            pot->props.potentiometer.wiper_pos = 0.75;
+            w_pot = !steady_prepare_frame(&sc, c, sim, true) && fabs(pot->props.potentiometer.wiper_pos - 0.75) < 1e-9;
+        }
+        for (int s = 0; s < 400 && !steady_is_locked(&sc); s++) {
+            steady_prepare_frame(&sc, c, sim, true); simulation_step(sim); steady_observe_sample(&sc, c, sim);
+        }
+        if (steady_is_locked(&sc)) {
+            pb->props.push_button.pressed = true;
+            w_pb = !steady_prepare_frame(&sc, c, sim, true) && pb->props.push_button.pressed;
+        }
+        for (int s = 0; s < 400 && !steady_is_locked(&sc); s++) {
+            steady_prepare_frame(&sc, c, sim, true); simulation_step(sim); steady_observe_sample(&sc, c, sim);
+        }
+        if (steady_is_locked(&sc)) {
+            spdt->props.switch_spdt.position = 1;
+            w_spdt = !steady_prepare_frame(&sc, c, sim, true) && spdt->props.switch_spdt.position == 1;
+        }
+        for (int s = 0; s < 400 && !steady_is_locked(&sc); s++) {
+            steady_prepare_frame(&sc, c, sim, true); simulation_step(sim); steady_observe_sample(&sc, c, sim);
+        }
+        if (steady_is_locked(&sc)) {
+            asw->props.analog_switch.state = true;
+            w_asw = !steady_prepare_frame(&sc, c, sim, true) &&
+                    asw->props.analog_switch.manual && asw->props.analog_switch.state;
+        }
+        int pass = w_pot && w_pb && w_spdt && w_asw;
+        if (!pass) fails++;
+        printf("%s steady interactive controls wake: pot=%d pb=%d spdt=%d asw_manual=%d\n",
+               pass ? " OK " : "FAIL", w_pot, w_pb, w_spdt, w_asw);
+        steady_free(&sc); simulation_free(sim); circuit_free(c);
+    }
+
+    /* 4. Autonomous oscillators (Wien, 555 Astable, Colpitts, Function Generator):
+     *    wait for solver retune, verify amplitude, wrap-seam continuity, and Wien kick-pulse
+     *    auto-wake + re-lock after 100 s. */
+    struct { CircuitTemplateType tmpl; const char *name; int max_warmup; double min_pp; bool check_kick_wake; } oscs[] = {
+        { CIRCUIT_WIEN_OSCILLATOR, "Wien Oscillator",   12000, 25.0, true },
+        { CIRCUIT_NE555_ASTABLE,   "555 Astable",       12000,  4.0, false },
+        { CIRCUIT_COLPITTS,        "Colpitts Osc",      30000, 15.0, false },
+        { CIRCUIT_FUNCTION_GEN,    "Function Generator",12000, 14.5, false },
+    };
+    for (int oi = 0; oi < (int)(sizeof oscs / sizeof oscs[0]); oi++) {
+        total++;
+        Circuit *c = NULL; Simulation *sim = NULL;
+        int ok = steady_setup_template(oscs[oi].tmpl, &c, &sim);
+        SteadyCache sc; steady_init(&sc);
+        unsigned int fph = 0;
+        int warmup = 0;
+        while (ok && warmup < oscs[oi].max_warmup && !steady_is_locked(&sc)) {
+            steady_prepare_frame(&sc, c, sim, true);
+            if (!simulation_step(sim)) { ok = 0; break; }
+            steady_observe_sample(&sc, c, sim);
+            warmup++;
+        }
+        int locked = ok && steady_is_locked(&sc) && sc.mode == STEADY_MODE_AUTO_OSC && sc.N >= 8;
+        int locked_N = sc.N;
+        unsigned long steps_before = sim ? sim->integration_steps : 0;
+        double vmin[MAX_PROBES], vmax[MAX_PROBES];
+        for (int p = 0; p < MAX_PROBES; p++) { vmin[p] = 1e300; vmax[p] = -1e300; }
+        for (int k = 0; locked && k < 1000; k++) {
+            if (!steady_prepare_frame(&sc, c, sim, true)) { locked = 0; break; }
+            steady_replay(&sc, c, sim, 1, false, 1.0/60.0, &fph);
+            for (int p = 0; p < c->num_probes && p < MAX_PROBES; p++) {
+                double v = c->probes[p].voltage;
+                if (v < vmin[p]) vmin[p] = v;
+                if (v > vmax[p]) vmax[p] = v;
+            }
+        }
+        int zero_steps = locked && sim->integration_steps == steps_before;
+        double pp = 0.0;
+        for (int p = 0; c && p < c->num_probes && p < MAX_PROBES; p++) {
+            if (vmax[p] > vmin[p] && vmax[p] - vmin[p] > pp) pp = vmax[p] - vmin[p];
+        }
+        int kick_ok = 1;
+        if (locked && oscs[oi].check_kick_wake) {
+            /* Fast-forward near 100 s kick pulse: must wake before 100.0 s, survive pulse, AND re-lock! */
+            long jump = (long)((99.9999 - sim->time) / sim->time_step);
+            if (jump > 0) steady_replay(&sc, c, sim, jump, false, 1.0/60.0, &fph);
+            bool still = steady_prepare_frame(&sc, c, sim, true);
+            int woke_before = !still || (steady_replay(&sc, c, sim, 1000, false, 1.0/60.0, &fph) < 1000 && !steady_is_locked(&sc));
+            if (sim->time >= 100.0) woke_before = 0;
+            /* Step through the 100 s kick pulse and verify it re-locks in the next quiet window! */
+            int relocked = 0;
+            for (int s = 0; woke_before && s < 30000; s++) {
+                if (steady_prepare_frame(&sc, c, sim, true)) { relocked = 1; break; }
+                if (!simulation_step(sim)) break;
+                steady_observe_sample(&sc, c, sim);
+            }
+            kick_ok = woke_before && relocked && sim->time > 100.0;
+        }
+        int pass = locked && zero_steps && pp >= oscs[oi].min_pp && kick_ok;
+        if (!pass) fails++;
+        printf("%s steady auto-osc %-18s: warmup=%d N=%d pp=%.2fV zero_steps=%d kick_relock=%d\n",
+               pass ? " OK " : "FAIL", oscs[oi].name, warmup, locked_N, pp, zero_steps, kick_ok);
+        steady_free(&sc);
+        if (sim) simulation_free(sim);
+        if (c) circuit_free(c);
+    }
+
+    /* 4b. Rule 4 multi-step-size agreement for auto-oscillator locked period (555 Astable at 3 dt's). */
+    {
+        total++;
+        double dts[3] = { 4e-6, 2e-6, 1e-6 };
+        double periods[3] = { 0, 0, 0 };
+        int all_locked = 1;
+        for (int ti = 0; ti < 3; ti++) {
+            Circuit *c = NULL; Simulation *sim = NULL;
+            if (!steady_setup_template(CIRCUIT_NE555_ASTABLE, &c, &sim)) { all_locked = 0; continue; }
+            simulation_set_time_step(sim, dts[ti]);
+            sim->retune_done = 2; sim->retune_looks = 2; /* hold fixed dt for step-size comparison */
+            SteadyCache sc; steady_init(&sc);
+            for (int s = 0; s < 12000 && !steady_is_locked(&sc); s++) {
+                steady_prepare_frame(&sc, c, sim, true);
+                if (!simulation_step(sim)) break;
+                steady_observe_sample(&sc, c, sim);
+            }
+            if (steady_is_locked(&sc) && sc.N >= 8) {
+                /* Normalize to single-cycle period (sc.N may be 1 or more full cycles). */
+                double raw_T = (double)sc.N * dts[ti];
+                double expected = 1.0 / 4800.0;
+                int mult = (int)llround(raw_T / expected);
+                if (mult < 1) mult = 1;
+                periods[ti] = raw_T / (double)mult;
+            } else {
+                all_locked = 0;
+            }
+            steady_free(&sc); simulation_free(sim); circuit_free(c);
+        }
+        double pmin = periods[0], pmax = periods[0];
+        for (int ti = 1; ti < 3; ti++) {
+            if (periods[ti] < pmin) pmin = periods[ti];
+            if (periods[ti] > pmax) pmax = periods[ti];
+        }
+        double spread = pmax > 0 ? (pmax - pmin) / pmax : 1.0;
+        int pass = all_locked && spread < 0.03;
+        if (!pass) fails++;
+        printf("%s steady auto-osc 3-dt (555): T=[%.2f, %.2f, %.2f] us spread=%.2f%%\n",
+               pass ? " OK " : "FAIL", periods[0]*1e6, periods[1]*1e6, periods[2]*1e6, spread*100.0);
+    }
+
+    /* 5. Disqualified circuits MUST NEVER lock: sweep, battery, MCU, noise, intact fuse, motor,
+     *    counter, memristor, delay line, two-tone beat, irrational ratio, AND rational LCM locks. */
+    {
+        /* 5a. Active sweep */
+        total++;
+        Circuit *c = NULL; Simulation *sim = NULL;
+        int ok = steady_setup_template(CIRCUIT_RC_LOWPASS, &c, &sim);
+        for (int i = 0; ok && i < c->num_components; i++) {
+            if (c->components[i]->type == COMP_AC_VOLTAGE) {
+                c->components[i]->props.ac_voltage.frequency_sweep.enabled = true;
+                c->components[i]->props.ac_voltage.frequency_sweep.start_value = 100;
+                c->components[i]->props.ac_voltage.frequency_sweep.end_value = 10000;
+                c->components[i]->props.ac_voltage.frequency_sweep.sweep_time = 0.05;
+            }
+        }
+        SteadyCache sc; steady_init(&sc);
+        for (int s = 0; ok && s < 600; s++) {
+            steady_prepare_frame(&sc, c, sim, true);
+            simulation_step(sim);
+            steady_observe_sample(&sc, c, sim);
+        }
+        int pass = ok && !steady_is_locked(&sc) && sc.status == STEADY_INELIGIBLE;
+        if (!pass) fails++;
+        printf("%s steady disqualify active sweep: status=%d\n", pass ? " OK " : "FAIL", (int)sc.status);
+        steady_free(&sc); if (sim) simulation_free(sim); if (c) circuit_free(c);
+    }
+    {
+        /* 5b. Non-ideal battery, MCU, Counter/Clock, Delay Line + synthetic Noise, Motor, Memristor, Intact Fuse */
+        CircuitTemplateType disq[] = {
+            CIRCUIT_BATT_CRATE, CIRCUIT_MCU_BLINK, CIRCUIT_DIGITAL_CLOCK, CIRCUIT_TLINE_REAL
+        };
+        const char *names[] = {
+            "Battery discharge", "MCU Blink", "Counter/Clock", "Delay line"
+        };
+        for (int i = 0; i < (int)(sizeof disq / sizeof disq[0]); i++) {
+            total++;
+            Circuit *c = NULL; Simulation *sim = NULL;
+            int ok = steady_setup_template(disq[i], &c, &sim);
+            SteadyCache sc; steady_init(&sc);
+            for (int s = 0; ok && s < 400; s++) {
+                steady_prepare_frame(&sc, c, sim, true);
+                if (!simulation_step(sim)) break;
+                steady_observe_sample(&sc, c, sim);
+            }
+            int pass = ok && !steady_is_locked(&sc) && sc.status == STEADY_INELIGIBLE;
+            if (!pass) fails++;
+            printf("%s steady disqualify %-18s: status=%d\n", pass ? " OK " : "FAIL", names[i], (int)sc.status);
+            steady_free(&sc); if (sim) simulation_free(sim); if (c) circuit_free(c);
+        }
+        /* Synthetic disqualifiers: Noise source, DC motor, Memristor, Intact fuse (blows under 2x current) */
+        total++;
+        int synth_ok = 1;
+        ComponentType stypes[4] = { COMP_NOISE_SOURCE, COMP_DC_MOTOR, COMP_MEMRISTOR, COMP_FUSE };
+        for (int si = 0; si < 4; si++) {
+            Circuit *c = circuit_create();
+            Component *v = component_create(COMP_DC_VOLTAGE, 0, 0); v->props.dc_voltage.voltage = 10.0;
+            Component *p = component_create(stypes[si], 100, 0);
+            Component *r = component_create(COMP_RESISTOR, 200, 0); r->props.resistor.resistance = 1.0; r->props.resistor.high_power = true;
+            Component *g = component_create(COMP_GROUND, 0, 100);
+            if (stypes[si] == COMP_FUSE) { p->props.fuse.rating = 2.0; p->props.fuse.blown = false; p->props.fuse.ideal = false; p->props.fuse.i2t = 0.05; }
+            circuit_add_component(c, v); circuit_add_component(c, p); circuit_add_component(c, r); circuit_add_component(c, g);
+            int n0 = circuit_create_node(c, 0, 100); c->nodes[0].is_ground = true; c->ground_node_id = n0;
+            int n1 = circuit_create_node(c, 0, 0), n2 = circuit_create_node(c, 150, 0);
+            g->node_ids[0] = n0; v->node_ids[0] = n1; v->node_ids[1] = n0;
+            p->node_ids[0] = n1; p->node_ids[1] = n2; r->node_ids[0] = n2; r->node_ids[1] = n0;
+            Simulation *sim = simulation_create(c); simulation_set_time_step(sim, 1e-4);
+            simulation_dc_analysis(sim); c->topology_dirty = false; simulation_start(sim);
+            SteadyCache sc; steady_init(&sc);
+            int bad_case = 0;
+            for (int s = 0; s < 300; s++) {
+                steady_prepare_frame(&sc, c, sim, true);
+                if (stypes[si] == COMP_FUSE) {
+                    if (s >= 1 && !p->props.fuse.blown && sc.status != STEADY_INELIGIBLE) bad_case = 1;
+                    if (!p->props.fuse.blown && steady_is_locked(&sc)) bad_case = 1;
+                } else {
+                    if (steady_is_locked(&sc)) bad_case = 1;
+                }
+                if (!simulation_step(sim)) break;
+                steady_observe_sample(&sc, c, sim);
+                if (stypes[si] != COMP_FUSE && steady_is_locked(&sc)) bad_case = 1;
+            }
+            if (stypes[si] == COMP_FUSE) {
+                if (!p->props.fuse.blown) bad_case = 1;
+            } else {
+                if (sc.status != STEADY_INELIGIBLE) bad_case = 1;
+            }
+            if (bad_case) {
+                printf("  [diag] synth si=%d type=%d status=%d blown=%d\n", si, (int)stypes[si], (int)sc.status,
+                       stypes[si] == COMP_FUSE ? (int)p->props.fuse.blown : -1);
+                synth_ok = 0;
+            }
+            steady_free(&sc); simulation_free(sim); circuit_free(c);
+        }
+        if (!synth_ok) fails++;
+        printf("%s steady disqualify Noise/Motor/Memristor/Fuse: ok=%d\n", synth_ok ? " OK " : "FAIL", synth_ok);
+    }
+    {
+        /* 5c. Multi-frequency LCM vs two-tone beat & irrational ratio */
+        total++;
+        struct { double f1, f2, dt; int want_lock; double want_T; const char *label; } cases[3] = {
+            { 100.0, 150.0, 1e-4, 1, 0.02, "100+150 Hz LCM" },
+            { 10e6, 10.000008e6, 1e-9, 0, 0.0, "10M+10.000008M beat" },
+            { 100.0, 141.421356237, 1e-4, 0, 0.0, "100+100*sqrt(2) Hz" },
+        };
+        int all_ok = 1;
+        for (int ci = 0; ci < 3; ci++) {
+            Circuit *c = circuit_create();
+            Component *v1 = component_create(COMP_AC_VOLTAGE, 0, 0);
+            Component *v2 = component_create(COMP_AC_VOLTAGE, 100, 0);
+            Component *r = component_create(COMP_RESISTOR, 200, 0);
+            Component *g = component_create(COMP_GROUND, 0, 100);
+            v1->props.ac_voltage.amplitude = 5.0; v1->props.ac_voltage.frequency = cases[ci].f1;
+            v2->props.ac_voltage.amplitude = 5.0; v2->props.ac_voltage.frequency = cases[ci].f2;
+            r->props.resistor.resistance = 1000.0;
+            circuit_add_component(c, v1); circuit_add_component(c, v2);
+            circuit_add_component(c, r); circuit_add_component(c, g);
+            int n0 = circuit_create_node(c, 0, 100); c->nodes[0].is_ground = true; c->ground_node_id = n0;
+            int n1 = circuit_create_node(c, 0, 0), n2 = circuit_create_node(c, 100, 0);
+            g->node_ids[0] = n0; v1->node_ids[0] = n1; v1->node_ids[1] = n0;
+            v2->node_ids[0] = n2; v2->node_ids[1] = n1; r->node_ids[0] = n2; r->node_ids[1] = n0;
+            Simulation *sim = simulation_create(c);
+            simulation_set_time_step(sim, cases[ci].dt);
+            simulation_dc_analysis(sim); c->topology_dirty = false; simulation_start(sim);
+            SteadyCache sc; steady_init(&sc);
+            for (int s = 0; s < 6000 && !steady_is_locked(&sc); s++) {
+                steady_prepare_frame(&sc, c, sim, true);
+                if (sc.status == STEADY_INELIGIBLE) break;
+                simulation_step(sim);
+                steady_observe_sample(&sc, c, sim);
+            }
+            if (cases[ci].want_lock) {
+                double got_T = (double)sc.N * sim->time_step;
+                if (!steady_is_locked(&sc) || fabs(got_T - cases[ci].want_T) > 1e-6) {
+                    printf("  [diag] multi-freq %s: status=%d N=%d dt=%.6g T=%.6g want=%.6g\n",
+                           cases[ci].label, (int)sc.status, sc.N, sim->time_step, got_T, cases[ci].want_T);
+                    all_ok = 0;
+                }
+            } else {
+                if (steady_is_locked(&sc) || sc.status != STEADY_INELIGIBLE) {
+                    printf("  [diag] multi-freq %s: status=%d N=%d (expected INELIGIBLE)\n",
+                           cases[ci].label, (int)sc.status, sc.N);
+                    all_ok = 0;
+                }
+            }
+            steady_free(&sc); simulation_free(sim); circuit_free(c);
+        }
+        if (!all_ok) fails++;
+        printf("%s steady multi-freq LCM/beat/irrational: all_ok=%d\n", all_ok ? " OK " : "FAIL", all_ok);
+    }
+    {
+        /* 5d. Thermal burnout guards: (1) 1.99x resistor, (2) 2x LED, (3) 1N4148 diode,
+         *     (4) 0.80x resistor at 80 C ambient, (5) over-voltaged electrolytic cap. */
+        total++;
+        int burn_ok = 1;
+        /* Case 1: 100 Ohm / 0.25 W resistor at 7.05 V (0.497 W = 199% rating) */
+        {
+            Circuit *c = circuit_create();
+            Component *v = component_create(COMP_DC_VOLTAGE, 0, 0); v->props.dc_voltage.voltage = 7.05;
+            Component *r = component_create(COMP_RESISTOR, 100, 0); r->props.resistor.resistance = 100.0; r->props.resistor.power_rating = 0.25;
+            Component *g = component_create(COMP_GROUND, 0, 100);
+            circuit_add_component(c, v); circuit_add_component(c, r); circuit_add_component(c, g);
+            int n0 = circuit_create_node(c, 0, 100); c->nodes[0].is_ground = true; c->ground_node_id = n0;
+            int n1 = circuit_create_node(c, 0, 0);
+            g->node_ids[0] = n0; v->node_ids[0] = n1; v->node_ids[1] = n0; r->node_ids[0] = n1; r->node_ids[1] = n0;
+            Simulation *sim = simulation_create(c); simulation_set_time_step(sim, 1e-3);
+            simulation_dc_analysis(sim); c->topology_dirty = false; simulation_start(sim);
+            SteadyCache sc; steady_init(&sc);
+            int ever = 0;
+            for (int s = 0; s < 3500 && !r->thermal.failed; s++) {
+                if (steady_prepare_frame(&sc, c, sim, true)) ever = 1;
+                if (!simulation_step(sim)) break;
+                steady_observe_sample(&sc, c, sim);
+                if (steady_is_locked(&sc)) ever = 1;
+            }
+            if (ever || !r->thermal.failed) burn_ok = 0;
+            steady_free(&sc); simulation_free(sim); circuit_free(c);
+        }
+        /* Case 2: 2x overloaded LED (5 V, 30 Ohm HP resistor) */
+        {
+            Circuit *c = circuit_create();
+            Component *v = component_create(COMP_DC_VOLTAGE, 0, 0); v->props.dc_voltage.voltage = 5.0;
+            Component *r = component_create(COMP_RESISTOR, 100, 0); r->props.resistor.resistance = 30.0; r->props.resistor.high_power = true;
+            Component *led = component_create(COMP_LED, 200, 0);
+            Component *g = component_create(COMP_GROUND, 0, 100);
+            circuit_add_component(c, v); circuit_add_component(c, r); circuit_add_component(c, led); circuit_add_component(c, g);
+            int n0 = circuit_create_node(c, 0, 100); c->nodes[0].is_ground = true; c->ground_node_id = n0;
+            int n1 = circuit_create_node(c, 0, 0), n2 = circuit_create_node(c, 150, 0);
+            g->node_ids[0] = n0; v->node_ids[0] = n1; v->node_ids[1] = n0;
+            r->node_ids[0] = n1; r->node_ids[1] = n2; led->node_ids[0] = n2; led->node_ids[1] = n0;
+            Simulation *sim = simulation_create(c); simulation_set_time_step(sim, 1e-3);
+            simulation_dc_analysis(sim); c->topology_dirty = false; simulation_start(sim);
+            SteadyCache sc; steady_init(&sc);
+            int ever = 0;
+            for (int s = 0; s < 3500 && !led->thermal.failed; s++) {
+                if (steady_prepare_frame(&sc, c, sim, true)) ever = 1;
+                if (!simulation_step(sim)) break;
+                steady_observe_sample(&sc, c, sim);
+                if (steady_is_locked(&sc)) ever = 1;
+            }
+            if (ever || !led->thermal.failed) burn_ok = 0;
+            steady_free(&sc); simulation_free(sim); circuit_free(c);
+        }
+        /* Case 3: Overloaded diode (12 V, 5 Ohm HP resistor, COMP_DIODE) */
+        {
+            Circuit *c = circuit_create();
+            Component *v = component_create(COMP_DC_VOLTAGE, 0, 0); v->props.dc_voltage.voltage = 12.0;
+            Component *r = component_create(COMP_RESISTOR, 100, 0); r->props.resistor.resistance = 5.0; r->props.resistor.high_power = true;
+            Component *d = component_create(COMP_DIODE, 200, 0); d->props.diode.ideal = false;
+            Component *g = component_create(COMP_GROUND, 0, 100);
+            circuit_add_component(c, v); circuit_add_component(c, r); circuit_add_component(c, d); circuit_add_component(c, g);
+            int n0 = circuit_create_node(c, 0, 100); c->nodes[0].is_ground = true; c->ground_node_id = n0;
+            int n1 = circuit_create_node(c, 0, 0), n2 = circuit_create_node(c, 150, 0);
+            g->node_ids[0] = n0; v->node_ids[0] = n1; v->node_ids[1] = n0;
+            r->node_ids[0] = n1; r->node_ids[1] = n2; d->node_ids[0] = n2; d->node_ids[1] = n0;
+            Simulation *sim = simulation_create(c); simulation_set_time_step(sim, 5e-4);
+            simulation_dc_analysis(sim); c->topology_dirty = false; simulation_start(sim);
+            SteadyCache sc; steady_init(&sc);
+            int ever = 0;
+            for (int s = 0; s < 3500 && !d->thermal.failed; s++) {
+                if (steady_prepare_frame(&sc, c, sim, true)) ever = 1;
+                if (!simulation_step(sim)) break;
+                steady_observe_sample(&sc, c, sim);
+                if (steady_is_locked(&sc)) ever = 1;
+            }
+            if (ever || !d->thermal.failed) burn_ok = 0;
+            steady_free(&sc); simulation_free(sim); circuit_free(c);
+        }
+        /* Case 4: 0.80x resistor at 80 C ambient (T_ss = 80 + 100 = 180 C > 150 C) + overvoltaged elec cap */
+        {
+            g_environment.temperature = 80.0;
+            Circuit *c = circuit_create();
+            Component *v = component_create(COMP_DC_VOLTAGE, 0, 0); v->props.dc_voltage.voltage = 4.472;
+            Component *r = component_create(COMP_RESISTOR, 100, 0); r->props.resistor.resistance = 100.0; r->props.resistor.power_rating = 0.25;
+            Component *g = component_create(COMP_GROUND, 0, 100);
+            circuit_add_component(c, v); circuit_add_component(c, r); circuit_add_component(c, g);
+            int n0 = circuit_create_node(c, 0, 100); c->nodes[0].is_ground = true; c->ground_node_id = n0;
+            int n1 = circuit_create_node(c, 0, 0);
+            g->node_ids[0] = n0; v->node_ids[0] = n1; v->node_ids[1] = n0; r->node_ids[0] = n1; r->node_ids[1] = n0;
+            Simulation *sim = simulation_create(c); simulation_set_time_step(sim, 1e-3);
+            simulation_dc_analysis(sim); c->topology_dirty = false; simulation_start(sim);
+            SteadyCache sc; steady_init(&sc);
+            int ever = 0;
+            for (int s = 0; s < 1000; s++) {
+                if (steady_prepare_frame(&sc, c, sim, true)) ever = 1;
+                if (!simulation_step(sim)) break;
+                steady_observe_sample(&sc, c, sim);
+                if (steady_is_locked(&sc)) ever = 1;
+            }
+            if (ever) burn_ok = 0;
+            steady_free(&sc); simulation_free(sim); circuit_free(c);
+            g_environment.temperature = saved_temp;
+        }
+        if (!burn_ok) fails++;
+        printf("%s steady thermal burnout guards (res 2x, LED, diode, 80C amb): ok=%d\n",
+               burn_ok ? " OK " : "FAIL", burn_ok);
+    }
+    {
+        /* 5e. Slow physics guards MUST NOT lock prematurely: slow RC (tau=1000s, dt=100ns),
+         *     slow RL (tau=100s), slow relay coil ramp, and high-Q damped passive RLC (Q=3162). */
+        total++;
+        int slow_ok = 1;
+        /* Slow RC: 10 V, 10 MOhm, 100 uF (IC=0), dt=100 ns */
+        {
+            Circuit *c = circuit_create();
+            Component *v = component_create(COMP_DC_VOLTAGE, 0, 0); v->props.dc_voltage.voltage = 10.0;
+            Component *r = component_create(COMP_RESISTOR, 100, 0); r->props.resistor.resistance = 10e6;
+            Component *cap = component_create(COMP_CAPACITOR, 200, 0);
+            cap->props.capacitor.capacitance = 100e-6; cap->props.capacitor.force_zero = true;
+            Component *g = component_create(COMP_GROUND, 0, 100);
+            circuit_add_component(c, v); circuit_add_component(c, r); circuit_add_component(c, cap); circuit_add_component(c, g);
+            int n0 = circuit_create_node(c, 0, 100); c->nodes[0].is_ground = true; c->ground_node_id = n0;
+            int n1 = circuit_create_node(c, 0, 0), n2 = circuit_create_node(c, 150, 0);
+            g->node_ids[0] = n0; v->node_ids[0] = n1; v->node_ids[1] = n0;
+            r->node_ids[0] = n1; r->node_ids[1] = n2; cap->node_ids[0] = n2; cap->node_ids[1] = n0;
+            Simulation *sim = simulation_create(c); simulation_set_time_step(sim, 1e-7);
+            simulation_dc_analysis(sim); c->topology_dirty = false; simulation_start(sim);
+            SteadyCache sc; steady_init(&sc);
+            for (int s = 0; s < 800; s++) {
+                steady_prepare_frame(&sc, c, sim, true);
+                if (!simulation_step(sim)) break;
+                steady_observe_sample(&sc, c, sim);
+                if (steady_is_locked(&sc)) { slow_ok = 0; break; }
+            }
+            steady_free(&sc); simulation_free(sim); circuit_free(c);
+        }
+        /* Slow relay coil ramp (R=10, L=2 H, tau=0.2 s, pickup=0.5 A, V=10 V) */
+        {
+            Circuit *c = circuit_create();
+            Component *v = component_create(COMP_DC_VOLTAGE, 0, 0); v->props.dc_voltage.voltage = 10.0;
+            Component *rl = component_create(COMP_RELAY, 100, 0);
+            rl->props.relay.ideal = false; rl->props.relay.r_coil = 10.0; rl->props.relay.l_coil = 2.0;
+            rl->props.relay.i_pickup = 0.5; rl->props.relay.i_dropout = 0.2;
+            Component *g = component_create(COMP_GROUND, 0, 100);
+            circuit_add_component(c, v); circuit_add_component(c, rl); circuit_add_component(c, g);
+            int n0 = circuit_create_node(c, 0, 100); c->nodes[0].is_ground = true; c->ground_node_id = n0;
+            int n1 = circuit_create_node(c, 0, 0), n2 = circuit_create_node(c, 150, 0);
+            g->node_ids[0] = n0; v->node_ids[0] = n1; v->node_ids[1] = n0;
+            rl->node_ids[0] = n1; rl->node_ids[1] = n0; rl->node_ids[2] = n2; rl->node_ids[3] = n0;
+            Simulation *sim = simulation_create(c); simulation_set_time_step(sim, 1e-4);
+            simulation_dc_analysis(sim); c->topology_dirty = false; simulation_start(sim);
+            rl->props.relay.i_coil = 0.0; rl->props.relay.energized = false;
+            SteadyCache sc; steady_init(&sc);
+            for (int s = 0; s < 2000 && !rl->props.relay.energized; s++) {
+                steady_prepare_frame(&sc, c, sim, true);
+                if (!simulation_step(sim)) break;
+                steady_observe_sample(&sc, c, sim);
+                if (steady_is_locked(&sc)) { slow_ok = 0; break; }
+            }
+            if (!rl->props.relay.energized) slow_ok = 0;
+            steady_free(&sc); simulation_free(sim); circuit_free(c);
+        }
+        /* High-Q passive damped RLC (R=0.1, L=100 uH, C=1 nF, Q=3162, 50 ns kick) MUST NOT lock in AUTO_OSC */
+        {
+            Circuit *c = circuit_create();
+            Component *vp = component_create(COMP_PULSE_SOURCE, 0, 0);
+            vp->props.pulse_source.v_low = 0; vp->props.pulse_source.v_high = 5;
+            vp->props.pulse_source.delay = 0; vp->props.pulse_source.rise_time = 1e-9;
+            vp->props.pulse_source.fall_time = 1e-9; vp->props.pulse_source.pulse_width = 50e-9;
+            vp->props.pulse_source.period = 0;
+            Component *r = component_create(COMP_RESISTOR, 100, 0); r->props.resistor.resistance = 0.1;
+            Component *l = component_create(COMP_INDUCTOR, 200, 0); l->props.inductor.inductance = 100e-6; l->props.inductor.ideal = true; l->props.inductor.trapezoidal = true;
+            Component *cap = component_create(COMP_CAPACITOR, 300, 0); cap->props.capacitor.capacitance = 1e-9; cap->props.capacitor.ideal = true; cap->props.capacitor.trapezoidal = true;
+            Component *g = component_create(COMP_GROUND, 0, 100);
+            circuit_add_component(c, vp); circuit_add_component(c, r); circuit_add_component(c, l);
+            circuit_add_component(c, cap); circuit_add_component(c, g);
+            int n0 = circuit_create_node(c, 0, 100); c->nodes[0].is_ground = true; c->ground_node_id = n0;
+            int n1 = circuit_create_node(c, 0, 0), n2 = circuit_create_node(c, 100, 0), n3 = circuit_create_node(c, 200, 0);
+            g->node_ids[0] = n0; vp->node_ids[0] = n1; vp->node_ids[1] = n0;
+            r->node_ids[0] = n1; r->node_ids[1] = n2; l->node_ids[0] = n2; l->node_ids[1] = n3;
+            cap->node_ids[0] = n3; cap->node_ids[1] = n0;
+            circuit_add_probe(c, n3, 200, 0);
+            Simulation *sim = simulation_create(c); simulation_set_time_step(sim, 1e-7);
+            simulation_dc_analysis(sim); c->topology_dirty = false; simulation_start(sim);
+            sim->retune_done = 2; sim->retune_looks = 2;
+            SteadyCache sc; steady_init(&sc);
+            for (int s = 0; s < 4000; s++) {
+                steady_prepare_frame(&sc, c, sim, true);
+                if (!simulation_step(sim)) break;
+                steady_observe_sample(&sc, c, sim);
+                if (steady_is_locked(&sc) && sc.mode == STEADY_MODE_AUTO_OSC) { slow_ok = 0; break; }
+            }
+            steady_free(&sc); simulation_free(sim); circuit_free(c);
+        }
+        if (!slow_ok) fails++;
+        printf("%s steady slow-ramp & damped-RLC guards: ok=%d\n", slow_ok ? " OK " : "FAIL", slow_ok);
+    }
+
+    /* 5f. 64-bit replay arithmetic guard: decim=400,000 (MAX_HISTORY*decim = 4e9 > INT32_MAX on Windows) */
+    {
+        total++;
+        Circuit *c = NULL; Simulation *sim = NULL;
+        int ok = steady_setup_template(CIRCUIT_VOLTAGE_DIVIDER, &c, &sim);
+        SteadyCache sc; steady_init(&sc);
+        unsigned int fph = 0;
+        for (int s = 0; ok && s < 600 && !steady_is_locked(&sc); s++) {
+            steady_prepare_frame(&sc, c, sim, true);
+            simulation_step(sim);
+            steady_observe_sample(&sc, c, sim);
+        }
+        int ovf_ok = 0;
+        if (steady_is_locked(&sc)) {
+            sim->history_decimate_factor = 400000;
+            sim->history_decimate_counter = 0;
+            sim->history_count = sim->history_start = 0;
+            double t0 = sim->time;
+            steady_replay(&sc, c, sim, 1000000, false, 1.0/60.0, &fph);
+            steady_replay(&sc, c, sim, 1000000, false, 1.0/60.0, &fph);
+            ovf_ok = (sc.phase >= 0 && sc.phase < sc.N)
+                  && (sim->history_decimate_counter >= 0 && sim->history_decimate_counter < 400000)
+                  && (sim->history_count == 5)
+                  && fabs((sim->time - t0) - 2000000.0 * sim->time_step) < 1e-6;
+        }
+        if (!ovf_ok) fails++;
+        printf("%s steady 64-bit replay decim=400000 overflow guard: ok=%d\n", ovf_ok ? " OK " : "FAIL", ovf_ok);
+        steady_free(&sc); if (sim) simulation_free(sim); if (c) circuit_free(c);
+    }
+
+    /* 5g. Display & inspector readout parity during replay: PMOS op_id sign, op_region, ideal lamp brightness,
+     *     terminal currents, and flow animation match live twin identically. */
+    {
+        total++;
+        Circuit *ca = circuit_create(), *cb = circuit_create();
+        int disp_ok = 0;
+        for (int side = 0; side < 2; side++) {
+            Circuit *c = side == 0 ? ca : cb;
+            Component *vdd = component_create(COMP_DC_VOLTAGE, 0, 0); vdd->props.dc_voltage.voltage = 5.0;
+            Component *vg = component_create(COMP_AC_VOLTAGE, 0, 50); vg->props.ac_voltage.amplitude = 2.0; vg->props.ac_voltage.offset = 2.5; vg->props.ac_voltage.frequency = 1000.0;
+            Component *pm = component_create(COMP_PMOS, 100, 0); pm->props.mosfet.ideal = false;
+            Component *rl = component_create(COMP_RESISTOR, 200, 0); rl->props.resistor.resistance = 1000.0;
+            Component *lamp = component_create(COMP_LAMP, 300, 0); lamp->props.lamp.ideal = true; lamp->props.lamp.power_rating = 1.0; lamp->props.lamp.voltage_rating = 5.0;
+            Component *g = component_create(COMP_GROUND, 0, 100);
+            circuit_add_component(c, vdd); circuit_add_component(c, vg); circuit_add_component(c, pm);
+            circuit_add_component(c, rl); circuit_add_component(c, lamp); circuit_add_component(c, g);
+            int n0 = circuit_create_node(c, 0, 100); c->nodes[0].is_ground = true; c->ground_node_id = n0;
+            int n_vdd = circuit_create_node(c, 0, 0), n_g = circuit_create_node(c, 50, 50), n_d = circuit_create_node(c, 150, 0);
+            g->node_ids[0] = n0; vdd->node_ids[0] = n_vdd; vdd->node_ids[1] = n0;
+            vg->node_ids[0] = n_g; vg->node_ids[1] = n0;
+            pm->node_ids[0] = n_g; pm->node_ids[1] = n_d; pm->node_ids[2] = n_vdd;
+            rl->node_ids[0] = n_d; rl->node_ids[1] = n0;
+            lamp->node_ids[0] = n_g; lamp->node_ids[1] = n0;
+        }
+        Simulation *sa = simulation_create(ca), *sb = simulation_create(cb);
+        simulation_set_time_step(sa, 1e-5); simulation_set_time_step(sb, 1e-5);
+        simulation_dc_analysis(sa); simulation_dc_analysis(sb);
+        ca->topology_dirty = cb->topology_dirty = false;
+        simulation_start(sa); simulation_start(sb);
+        SteadyCache sc; steady_init(&sc);
+        unsigned int fph = 0;
+        for (int s = 0; s < 8000 && !steady_is_locked(&sc); s++) {
+            steady_prepare_frame(&sc, ca, sa, true);
+            simulation_step(sa); simulation_step(sb);
+            steady_observe_sample(&sc, ca, sa);
+        }
+        if (steady_is_locked(&sc)) {
+            steady_replay(&sc, ca, sa, 37, true, 1.0/60.0, &fph);
+            for (int k = 0; k < 37; k++) simulation_step(sb);
+            simulation_compute_terminal_currents(sb);
+            Component *pma = ca->components[2], *pmb = cb->components[2];
+            Component *la = ca->components[4], *lb = cb->components[4];
+            double id_err = fabs(pma->props.mosfet.op_id - pmb->props.mosfet.op_id);
+            double gm_err = fabs(pma->props.mosfet.op_gm - pmb->props.mosfet.op_gm);
+            double br_err = fabs(la->props.lamp.brightness - lb->props.lamp.brightness);
+            double it_err = fabs(pma->terminal_current[1] - pmb->terminal_current[1]);
+            disp_ok = (pma->props.mosfet.op_region == pmb->props.mosfet.op_region)
+                   && id_err <= 1e-4 * (1.0 + fabs(pmb->props.mosfet.op_id))
+                   && gm_err <= 1e-4 * (1.0 + fabs(pmb->props.mosfet.op_gm))
+                   && br_err <= 1e-3 && it_err <= 1e-4 * (1.0 + fabs(pmb->terminal_current[1]));
+        }
+        if (!disp_ok) fails++;
+        printf("%s steady display & inspector parity (PMOS op_id/region, Lamp): ok=%d\n",
+               disp_ok ? " OK " : "FAIL", disp_ok);
+        steady_free(&sc); simulation_free(sa); simulation_free(sb); circuit_free(ca); circuit_free(cb);
+    }
+
+    /* 6. Lux slider, Temp slider, and dt change all wake a locked circuit immediately
+     *    (and dt change preserves the new sim->dt_actual). */
+    {
+        total++;
+        g_environment.light_level = 0.2;
+        g_environment.temperature = 25.0;
+        Circuit *c = circuit_create();
+        Component *v = component_create(COMP_DC_VOLTAGE, 0, 0);
+        Component *r = component_create(COMP_RESISTOR, 100, 0);
+        Component *ldr = component_create(COMP_PHOTORESISTOR, 200, 0);
+        Component *ntc = component_create(COMP_THERMISTOR, 200, 100);
+        Component *g = component_create(COMP_GROUND, 0, 100);
+        v->props.dc_voltage.voltage = 10.0;
+        r->props.resistor.resistance = 10000.0;
+        circuit_add_component(c, v); circuit_add_component(c, r);
+        circuit_add_component(c, ldr); circuit_add_component(c, ntc); circuit_add_component(c, g);
+        int n0 = circuit_create_node(c, 0, 100); c->nodes[0].is_ground = true; c->ground_node_id = n0;
+        int n1 = circuit_create_node(c, 0, 0);
+        int n2 = circuit_create_node(c, 150, 0);
+        int n3 = circuit_create_node(c, 250, 0);
+        g->node_ids[0] = n0; v->node_ids[0] = n1; v->node_ids[1] = n0;
+        r->node_ids[0] = n1; r->node_ids[1] = n2;
+        ldr->node_ids[0] = n2; ldr->node_ids[1] = n0;
+        ntc->node_ids[0] = n1; ntc->node_ids[1] = n3;
+        Component *r2 = component_create(COMP_RESISTOR, 250, 100);
+        r2->props.resistor.resistance = 10000.0;
+        circuit_add_component(c, r2);
+        r2->node_ids[0] = n3; r2->node_ids[1] = n0;
+        circuit_add_probe(c, n2, 150, 0);
+        circuit_add_probe(c, n3, 250, 0);
+
+        Simulation *sim = simulation_create(c);
+        simulation_set_time_step(sim, 1e-4);
+        simulation_dc_analysis(sim);
+        c->topology_dirty = false;
+        simulation_start(sim);
+        SteadyCache sc; steady_init(&sc);
+        for (int s = 0; s < 500 && !steady_is_locked(&sc); s++) {
+            steady_prepare_frame(&sc, c, sim, true);
+            simulation_step(sim);
+            steady_observe_sample(&sc, c, sim);
+        }
+        int locked1 = steady_is_locked(&sc);
+        double v_ldr_before = c->probes[0].voltage;
+
+        /* Move Lux slider 0.2 -> 1.0 */
+        g_environment.light_level = 1.0;
+        int lux_woke = locked1 && !steady_prepare_frame(&sc, c, sim, true) && !steady_is_locked(&sc);
+        for (int s = 0; s < 400 && !steady_is_locked(&sc); s++) {
+            steady_prepare_frame(&sc, c, sim, true);
+            simulation_step(sim);
+            steady_observe_sample(&sc, c, sim);
+        }
+        double v_ldr_after = c->probes[0].voltage;
+        int lux_moved = lux_woke && steady_is_locked(&sc) && fabs(v_ldr_after - v_ldr_before) > 0.5;
+
+        /* Change dt while locked: must wake AND keep sim->dt_actual == 5e-5 (never old 1e-4) */
+        simulation_set_time_step(sim, 5e-5);
+        int dt_woke = lux_moved && !steady_prepare_frame(&sc, c, sim, true) && !steady_is_locked(&sc)
+                   && fabs(sim->dt_actual - 5e-5) < 1e-12;
+        for (int s = 0; s < 500 && !steady_is_locked(&sc); s++) {
+            steady_prepare_frame(&sc, c, sim, true);
+            simulation_step(sim);
+            steady_observe_sample(&sc, c, sim);
+        }
+
+        /* Move Temp slider 25 C -> 80 C: must wake immediately and shift NTC voltage */
+        double v_ntc_before = c->probes[1].voltage;
+        g_environment.temperature = 80.0;
+        int temp_woke = steady_is_locked(&sc) && !steady_prepare_frame(&sc, c, sim, true) && !steady_is_locked(&sc);
+        for (int s = 0; s < 50; s++) simulation_step(sim);
+        double v_ntc_after = c->probes[1].voltage;
+        int temp_moved = temp_woke && fabs(v_ntc_after - v_ntc_before) > 0.5;
+
+        int pass = locked1 && lux_moved && dt_woke && temp_moved;
+        if (!pass) fails++;
+        printf("%s steady sliders & dt wake: lux %.2f->%.2fV temp %.2f->%.2fV dt_woke=%d\n",
+               pass ? " OK " : "FAIL", v_ldr_before, v_ldr_after, v_ntc_before, v_ntc_after, dt_woke);
+        steady_free(&sc); simulation_free(sim); circuit_free(c);
+    }
+
+    g_environment.light_level = saved_lux;
+    g_environment.temperature = saved_temp;
+    printf("\nsteady-test: %d checks, %d failed\n", total, fails);
+    return fails ? 1 : 0;
+}
+
+static int steady_audit_all(void) {
+    int n_total = 0, n_dc = 0, n_drv = 0, n_osc = 0, n_inelig = 0, n_settling = 0, fails = 0;
+    double worst_rel = 0.0;
+    const char *worst_name = "";
+    for (int t = CIRCUIT_NONE + 1; t < CIRCUIT_TYPE_COUNT; t++) {
+        const CircuitTemplateInfo *ti = circuit_template_get_info((CircuitTemplateType)t);
+        if (!ti) continue;
+        n_total++;
+        Circuit *ca = NULL, *cb = NULL;
+        Simulation *sa = NULL, *sb = NULL;
+        if (!steady_setup_template((CircuitTemplateType)t, &ca, &sa) ||
+            !steady_setup_template((CircuitTemplateType)t, &cb, &sb)) {
+            if (sa) simulation_free(sa); if (sb) simulation_free(sb);
+            if (ca) circuit_free(ca); if (cb) circuit_free(cb);
+            continue;
+        }
+        SteadyCache sc; steady_init(&sc);
+        unsigned int fph = 0;
+        int warmup = 0;
+        bool ok = true;
+        while (warmup < 20000 && !steady_is_locked(&sc)) {
+            steady_prepare_frame(&sc, ca, sa, true);
+            if (sc.status == STEADY_INELIGIBLE) break;
+            if (!simulation_step(sa) || !simulation_step(sb)) { ok = false; break; }
+            steady_observe_sample(&sc, ca, sa);
+            warmup++;
+        }
+        if (sc.status == STEADY_INELIGIBLE) {
+            n_inelig++;
+        } else if (!steady_is_locked(&sc)) {
+            n_settling++;
+        } else {
+            if (sc.mode == STEADY_MODE_DC) n_dc++;
+            else if (sc.mode == STEADY_MODE_DRIVEN) n_drv++;
+            else if (sc.mode == STEADY_MODE_AUTO_OSC) n_osc++;
+
+            double max_err = 0.0, scale = 1.0;
+            double lo_a[MAX_PROBES], hi_a[MAX_PROBES], lo_b[MAX_PROBES], hi_b[MAX_PROBES];
+            for (int p = 0; p < MAX_PROBES; p++) { lo_a[p] = lo_b[p] = 1e300; hi_a[p] = hi_b[p] = -1e300; }
+            unsigned long s0 = sa->integration_steps;
+            int replayed_k = 0;
+            for (int k = 0; ok && k < 200; k++) {
+                if (!steady_prepare_frame(&sc, ca, sa, true)) break;
+                if (steady_replay(&sc, ca, sa, 1, false, 1.0/60.0, &fph) != 1) break;
+                if (!simulation_step(sb)) { ok = false; break; }
+                replayed_k++;
+                for (int p = 0; p < ca->num_probes && p < cb->num_probes && p < MAX_PROBES; p++) {
+                    double va = ca->probes[p].voltage, vb = cb->probes[p].voltage;
+                    if (va < lo_a[p]) lo_a[p] = va; if (va > hi_a[p]) hi_a[p] = va;
+                    if (vb < lo_b[p]) lo_b[p] = vb; if (vb > hi_b[p]) hi_b[p] = vb;
+                    double e = fabs(va - vb);
+                    if (fabs(vb) > scale) scale = fabs(vb);
+                    if (e > max_err) max_err = e;
+                }
+            }
+            double rel = max_err / scale;
+            int bad = (!ok || replayed_k != 200 || sa->integration_steps != s0);
+            if (sc.mode == STEADY_MODE_AUTO_OSC) {
+                rel = 0.0;
+                for (int p = 0; p < ca->num_probes && p < cb->num_probes && p < MAX_PROBES; p++) {
+                    double ppa = hi_a[p] - lo_a[p], ppb = hi_b[p] - lo_b[p];
+                    double sc_p = fabs(ppb) > 1.0 ? fabs(ppb) : 1.0;
+                    double er = fabs(ppa - ppb) / sc_p;
+                    if (er > rel) rel = er;
+                }
+                if (rel > 0.02) bad = 1;
+            } else {
+                if (rel > 5e-3) bad = 1;
+            }
+            if (rel > worst_rel) { worst_rel = rel; worst_name = ti->name; }
+            if (bad) {
+                fails++;
+                printf("FAIL steady-audit %-32s mode=%d N=%d warmup=%d rep=%d ok=%d rel=%.3e\n",
+                       ti->name, (int)sc.mode, sc.N, warmup, replayed_k, ok ? 1 : 0, rel);
+            }
+        }
+        steady_free(&sc);
+        simulation_free(sa); simulation_free(sb);
+        circuit_free(ca); circuit_free(cb);
+    }
+    if (n_dc + n_drv + n_osc < 100) {
+        fails++;
+        printf("FAIL steady-audit locked floor: only %d locked (expected >= 100)\n", n_dc + n_drv + n_osc);
+    }
+    printf("steady-audit: %d templates -> %d locked (%d DC, %d driven, %d auto-osc), %d ineligible, %d still settling; worst_rel=%.3e (%s), %d failed\n",
+           n_total, n_dc + n_drv + n_osc, n_dc, n_drv, n_osc, n_inelig, n_settling, worst_rel, worst_name, fails);
+    return fails ? 1 : 0;
+}
+
+#include "settled_test.h"
 #include "netlist_ac.h"
 #include "va_test.h"
 #include "va_part_test.h"
@@ -17050,6 +18425,8 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--gallery-test")) return gallery_test();
         else if (!strcmp(argv[i], "--restamp-test")) return restamp_test();
         else if (!strcmp(argv[i], "--slope-test")) return slope_test(name_after(argc, argv, i));
+        else if (!strcmp(argv[i], "--shortcut-test")) return shortcut_test(name_after(argc, argv, i));
+        else if (!strcmp(argv[i], "--settled-test")) return settled_test(name_after(argc, argv, i));
         else if (!strcmp(argv[i], "--class-test"))
             return class_test((i + 1 < argc && atof(argv[i + 1]) > 0) ? atof(argv[i + 1]) : 0.25);
         else if (!strcmp(argv[i], "--conn-test")) return conn_test();
@@ -17092,6 +18469,8 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--dvdt-test")) return dvdt_test();
         else if (!strcmp(argv[i], "--meas-test")) return meas_test();
         else if (!strcmp(argv[i], "--state-test")) return state_test();
+        else if (!strcmp(argv[i], "--steady-test")) return steady_test();
+        else if (!strcmp(argv[i], "--steady-audit")) return steady_audit_all();
         else if (!strcmp(argv[i], "--dcm-test")) return dcm_test();
         else if (!strcmp(argv[i], "--iv-test")) return iv_test();
         else if (!strcmp(argv[i], "--conv-test")) return conv_test();

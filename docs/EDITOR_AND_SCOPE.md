@@ -82,6 +82,7 @@
 - **Math channels.** Add, subtract, multiply, divide, derivative, integral, absolute value, invert, log and square root.
 - **Persistence** leaves a fading trail so variations stay visible.
 - **Time step.** Changing time/div also sets the simulation step, at about 50 samples per division and never coarser than the circuit needs. The **dt** buttons override it until you change time/div again. An oscillator with no source is measured as it runs and tightened to about 100 samples per cycle.
+- **Steady.** Once every value of a circuit repeats from cycle to cycle, with nothing left to settle, the app stops solving it and shows the recorded cycle. The status bar then says **Steady**. Parts go on warming up. Changing a value, a switch, a wire or the light solves it again from that moment.
 
 ## Pop-out scope
 
@@ -118,7 +119,7 @@ Click **MC** on the scope toolbar to vary every component by the tolerance you c
 
 ## Current flow
 
-Press **I** to show conventional current on wires and two-terminal parts.
+Click **Flow** on the toolbar or press **I** to show or hide current flow animation on wires and two-terminal parts.
 
 - **Moving dots** follow the current and reverse with slow AC. They speed up with the logarithm of the current.
 - **Paired arrows** (`< >`) mark current that reverses too fast to animate. A stronger arrow shows a lasting bias in one direction. Short segments and small symbols leave them out.

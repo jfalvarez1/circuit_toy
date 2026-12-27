@@ -35,9 +35,9 @@ if [ "$JOBS" -le 0 ]; then
 fi
 
 SMOKE_MODES="--probe-test --probe-audit --label-test --span-test --osc-test --dvdt-test --state-test --meas-test --fft-test --dcm-test --iv-test --conv-test --mc-test --bode-test --sign-test --load-test --scope-test --restamp-test --slope-test
---flow-test --pair-test --ic-test --sketch-test --mcu-test --direction-test --thermal-test --battery-test --gallery-test --switch-test --part-test --stock-test --sheet-test --op-test --sub-test --spice-test --va-test --va-part-test --bsim4-test --part-step-test --xtal-test --view-test
+--flow-test --pair-test --shortcut-test --ic-test --sketch-test --mcu-test --direction-test --thermal-test --battery-test --gallery-test --switch-test --part-test --stock-test --sheet-test --op-test --sub-test --spice-test --va-test --va-part-test --bsim4-test --part-step-test --xtal-test --view-test
 --conn-test --file-test --parts-file-test --undo-test --session-test --ee-test --dpdt-test --residual-test --pin-test --text-test --wire-test --bias-test --netlist-test --line-test --std-test --burn-test --geom-test --param-test --sweep-check
---tesla-test --noise-test"
+--tesla-test --noise-test --steady-test --steady-audit --settled-test"
 APP_MODES="--layout-test --legible-test --symbol-test --autoset-test --place-test --trig-test --prop-test --value-sweep --style-test --shot-test --flowdir-test"
 # ...and one app suite is long enough to shard as well: --bounce-test renders sixty frames of
 # every template through the real scope.
@@ -117,7 +117,7 @@ fi
 # ordinary control flow that counts a failure and returns it as an exit code, which no build flag
 # can remove. Meson does not define NDEBUG by default, so the hole is one -Db_ndebug=true away
 # rather than present - which is exactly when a guard is cheap.
-bad_assert=$(grep -rln '[^_a-zA-Z]assert[[:space:]]*(' tools/*.c 2>/dev/null || true)
+bad_assert=$(grep -rln '[^_a-zA-Z]assert[[:space:]]*(' tools/*.c tools/*.h 2>/dev/null || true)
 if [ -n "$bad_assert" ]; then
     echo "run_audits: assert() used as a check in:$bad_assert" >&2
     echo "run_audits: a build with NDEBUG deletes it and the suite still prints PASS." >&2
@@ -294,9 +294,19 @@ if [ "$fails" -gt 0 ]; then
     done
 fi
 
+PYTHON=$(command -v python || command -v python3 || true)
+py_need=0
+for _pg in $PY_GATES; do
+    py_sel "$_pg" && py_need=1 && break
+done
+if [ "$py_need" -eq 1 ] && [ -z "$PYTHON" ]; then
+    echo "run_audits: python/python3 not found, cannot run selected Python audit gates." >&2
+    fails=$((fails + 1))
+fi
+
 # The tool that picks the suites a change reaches: that it places changes, and still reads this file.
-if py_sel affected && command -v python >/dev/null 2>&1; then
-    if python tools/affected.py --self-test > "$out/affected.log" 2>&1; then
+if py_sel affected && [ -n "$PYTHON" ]; then
+    if "$PYTHON" tools/affected.py --self-test > "$out/affected.log" 2>&1; then
         printf '[ OK ] %-14s %s\n' "affected" "$(tail -n 1 "$out/affected.log" | cut -c1-100)"
     else
         printf '[FAIL] %-14s %s\n' "affected" "$(tail -n 1 "$out/affected.log" | cut -c1-100)"
@@ -306,8 +316,8 @@ if py_sel affected && command -v python >/dev/null 2>&1; then
 fi
 
 # Every part of the palette has a check that holds it against a data sheet or an equation.
-if py_sel part-proof && command -v python >/dev/null 2>&1; then
-    if python tools/part_proof.py > "$out/partproof.log" 2>&1; then
+if py_sel part-proof && [ -n "$PYTHON" ]; then
+    if "$PYTHON" tools/part_proof.py > "$out/partproof.log" 2>&1; then
         printf '[ OK ] %-14s %s\n' "part-proof" "$(tail -n 1 "$out/partproof.log" | cut -c1-100)"
     else
         printf '[FAIL] %-14s %s\n' "part-proof" "$(tail -n 1 "$out/partproof.log" | cut -c1-100)"
@@ -319,8 +329,8 @@ fi
 # Source-level, so it needs no binary: every property type has to be wired at both ends. A
 # handler with no row is a part that looks unconfigurable while the plumbing sits there; a row
 # with no handler looks configurable, takes a value and drops it. Both existed.
-if py_sel prop-wiring && command -v python >/dev/null 2>&1; then
-    if python tools/prop_wiring.py > "$out/propwiring.log" 2>&1; then
+if py_sel prop-wiring && [ -n "$PYTHON" ]; then
+    if "$PYTHON" tools/prop_wiring.py > "$out/propwiring.log" 2>&1; then
         printf '[ OK ] %-14s %s
 ' "prop-wiring" "$(tail -n 1 "$out/propwiring.log" | cut -c1-100)"
     else
@@ -334,8 +344,8 @@ fi
 # And source-level again: a button that is drawn has to be hit-tested by something, or it is a
 # control that is painted, hovered, labelled and dead - which looks exactly like a working one.
 # --layout-test covers the other way a button becomes unreachable, by being overlapped.
-if py_sel click-wiring && command -v python >/dev/null 2>&1; then
-    if python tools/click_wiring.py > "$out/clickwiring.log" 2>&1; then
+if py_sel click-wiring && [ -n "$PYTHON" ]; then
+    if "$PYTHON" tools/click_wiring.py > "$out/clickwiring.log" 2>&1; then
         printf '[ OK ] %-14s %s
 ' "click-wiring" "$(tail -n 1 "$out/clickwiring.log" | cut -c1-100)"
     else
@@ -350,8 +360,8 @@ fi
 # the guide's tables and the buttons' own tooltips all name keys, and nothing tied any of them to
 # the code: F5, F6, F10, F12, Ctrl+O, Ctrl+N and "." were advertised with no handler at all, and
 # two more were advertised as doing something they do not.
-if py_sel key-wiring && command -v python >/dev/null 2>&1; then
-    if python tools/key_wiring.py > "$out/keywiring.log" 2>&1; then
+if py_sel key-wiring && [ -n "$PYTHON" ]; then
+    if "$PYTHON" tools/key_wiring.py > "$out/keywiring.log" 2>&1; then
         printf '[ OK ] %-14s %s
 ' "key-wiring" "$(tail -n 1 "$out/keywiring.log" | cut -c1-100)"
     else
@@ -366,8 +376,8 @@ fi
 # it only covers a file that includes style.h, only the calls below that include, and only while
 # the canvas flag is armed. A new drawing file draws in raw synthwave on white paper and nothing
 # reports it; leaving the flag armed turns the toolbar into empty white boxes, which it did.
-if py_sel style-wiring && command -v python >/dev/null 2>&1; then
-    if python tools/style_wiring.py > "$out/stylewiring.log" 2>&1; then
+if py_sel style-wiring && [ -n "$PYTHON" ]; then
+    if "$PYTHON" tools/style_wiring.py > "$out/stylewiring.log" 2>&1; then
         printf '[ OK ] %-14s %s
 ' "style-wiring" "$(tail -n 1 "$out/stylewiring.log" | cut -c1-100)"
     else
@@ -381,8 +391,8 @@ fi
 # Also source-level: a part that claims a temperature limit has to have a power expression the
 # damage model can actually read. Every one of them was reading a field the loop wrote back to
 # itself, so nothing had ever burned; the electrolytic had no case at all.
-if py_sel thermal-wiring && command -v python >/dev/null 2>&1; then
-    if python tools/thermal_wiring.py > "$out/thermalwiring.log" 2>&1; then
+if py_sel thermal-wiring && [ -n "$PYTHON" ]; then
+    if "$PYTHON" tools/thermal_wiring.py > "$out/thermalwiring.log" 2>&1; then
         printf '[ OK ] %-14s %s
 ' "thermal-wiring" "$(tail -n 1 "$out/thermalwiring.log" | cut -c1-100)"
     else
@@ -394,8 +404,8 @@ if py_sel thermal-wiring && command -v python >/dev/null 2>&1; then
 fi
 
 # The thermal fitter must recover known networks and refuse records that cannot identify one.
-if py_sel thermal-fit && command -v python >/dev/null 2>&1; then
-    if python tools/test_fit_thermal.py > "$out/thermalfit.log" 2>&1; then
+if py_sel thermal-fit && [ -n "$PYTHON" ]; then
+    if "$PYTHON" tools/test_fit_thermal.py > "$out/thermalfit.log" 2>&1; then
         printf '[ OK ] %-14s %s
 ' "thermal-fit" "$(grep -m1 '^Ran ' "$out/thermalfit.log")"
     else
@@ -409,8 +419,8 @@ fi
 # And source-level again: a part whose stamp writes into a current row has to have been given
 # one. Two sources shipped without - each with a complete, correct stamp landing in the first
 # voltage source's equation, which converges and puts the wrong answer somewhere else entirely.
-if py_sel stamp-wiring && command -v python >/dev/null 2>&1; then
-    if python tools/stamp_wiring.py > "$out/stampwiring.log" 2>&1; then
+if py_sel stamp-wiring && [ -n "$PYTHON" ]; then
+    if "$PYTHON" tools/stamp_wiring.py > "$out/stampwiring.log" 2>&1; then
         printf '[ OK ] %-14s %s
 ' "stamp-wiring" "$(tail -n 1 "$out/stampwiring.log" | cut -c1-100)"
     else
@@ -422,8 +432,8 @@ if py_sel stamp-wiring && command -v python >/dev/null 2>&1; then
 fi
 
 # The circuits page lists what the app has, in the app's words.
-if py_sel doc-wiring && command -v python >/dev/null 2>&1; then
-    if python tools/doc_wiring.py > "$out/docwiring.log" 2>&1; then
+if py_sel doc-wiring && [ -n "$PYTHON" ]; then
+    if "$PYTHON" tools/doc_wiring.py > "$out/docwiring.log" 2>&1; then
         printf '[ OK ] %-14s %s\n' "doc-wiring" "$(tail -n 1 "$out/docwiring.log" | cut -c1-100)"
     else
         printf '[FAIL] %-14s %s\n' "doc-wiring" "$(tail -n 1 "$out/docwiring.log" | cut -c1-100)"
@@ -434,8 +444,8 @@ fi
 
 # The one check that has to draw: a triggered trace has to stand still between frames, which is
 # a property of the picture and not of any number. Skipped where pillow is not installed.
-if py_sel stability && command -v python >/dev/null 2>&1; then
-    if python tools/trace_stability.py "$APP" > "$out/stability.log" 2>&1; then
+if py_sel stability && [ -n "$PYTHON" ]; then
+    if "$PYTHON" tools/trace_stability.py "$APP" > "$out/stability.log" 2>&1; then
         printf '[ OK ] %-14s %s
 ' "stability" "$(tail -n 1 "$out/stability.log" | cut -c1-100)"
     else
@@ -448,8 +458,8 @@ fi
 
 # and one that drives the app itself: delete a part with the tool, press Ctrl+Z, look at the
 # canvas. Everything else about undo is checked by calling the circuit functions directly.
-if py_sel gallery-outputs && command -v python >/dev/null 2>&1; then
-    if python tools/gallery_outputs.py "$APP" --output "$out/gallery.json" > "$out/gallery.log" 2>&1; then
+if py_sel gallery-outputs && [ -n "$PYTHON" ]; then
+    if "$PYTHON" tools/gallery_outputs.py "$APP" --output "$out/gallery.json" > "$out/gallery.log" 2>&1; then
         printf '[ OK ] gallery-outputs %s\n' "$(tail -n 1 "$out/gallery.log")"
     else
         printf '[FAIL] gallery-outputs\n'
@@ -457,8 +467,8 @@ if py_sel gallery-outputs && command -v python >/dev/null 2>&1; then
         fails=$((fails + 1))
     fi
 fi
-if py_sel undo-gui && command -v python >/dev/null 2>&1; then
-    if python tools/undo_gui.py "$APP" > "$out/undogui.log" 2>&1; then
+if py_sel undo-gui && [ -n "$PYTHON" ]; then
+    if "$PYTHON" tools/undo_gui.py "$APP" > "$out/undogui.log" 2>&1; then
         printf '[ OK ] %-14s %s
 ' "undo-gui" "$(grep -m1 'OK\|skipped' "$out/undogui.log" | cut -c1-100)"
     else
@@ -472,8 +482,8 @@ fi
 # orphan check above; the options were guarded by nothing, and fourteen of them were passed by no
 # tool, gate or workflow at all. One of them, --prop-gap, turned out to be a whole diagnostic
 # suite that nothing ran because its name does not end in "-test".
-if py_sel cli-smoke && command -v python >/dev/null 2>&1; then
-    if python tools/cli_smoke.py --exe "$APP" > "$out/clismoke.log" 2>&1; then
+if py_sel cli-smoke && [ -n "$PYTHON" ]; then
+    if "$PYTHON" tools/cli_smoke.py --exe "$APP" > "$out/clismoke.log" 2>&1; then
         printf '[ OK ] %-14s %s
 ' "cli-smoke" "$(tail -n 1 "$out/clismoke.log" | cut -c1-100)"
     else
@@ -489,8 +499,8 @@ fi
 # and when it was finally run, three of its four interaction checks were failing on coordinates
 # that had been typed into the script instead of read from the app. --quick, because a launch per
 # template over 205 templates is three quarters of an hour.
-if py_sel gui-smoke && command -v python >/dev/null 2>&1; then
-    if python tools/gui_smoke.py --quick --exe "$APP" --smoke "$SMOKE" > "$out/guismoke.log" 2>&1; then
+if py_sel gui-smoke && [ -n "$PYTHON" ]; then
+    if "$PYTHON" tools/gui_smoke.py --quick --exe "$APP" --smoke "$SMOKE" > "$out/guismoke.log" 2>&1; then
         printf '[ OK ] %-14s %s
 ' "gui-smoke" "$(tail -n 1 "$out/guismoke.log" | cut -c1-100)"
     else
@@ -508,12 +518,12 @@ fi
 # 360, 409 and 775 - so no assignment of whole units could have balanced it. A battery cannot
 # finish faster than its largest indivisible piece, and the answer to that is to divide the piece
 # rather than to shuffle it between legs.
-if command -v python >/dev/null 2>&1; then
+if [ -n "$PYTHON" ]; then
     for _es in 0 1 2 3; do
         py_sel "edge-gui.$_es" || continue
         _elog="$out/edgegui.$_es.log"
         _t0=$(date +%s)
-        if python tools/edge_gui.py "$APP" "$_es/4" > "$_elog" 2>&1; then
+        if "$PYTHON" tools/edge_gui.py "$APP" "$_es/4" > "$_elog" 2>&1; then
             printf '[ OK ] %-14s %s
 ' "edge-gui.$_es" "$(tail -n 1 "$_elog" | cut -c1-100)"
         else
@@ -527,8 +537,8 @@ if command -v python >/dev/null 2>&1; then
 fi
 
 # Every template's SVG export, through a real XML parser. Also written, also in no list.
-if py_sel svg-audit && command -v python >/dev/null 2>&1; then
-    if python tools/svg_audit.py "$SMOKE" > "$out/svgaudit.log" 2>&1; then
+if py_sel svg-audit && [ -n "$PYTHON" ]; then
+    if "$PYTHON" tools/svg_audit.py "$SMOKE" > "$out/svgaudit.log" 2>&1; then
         printf '[ OK ] %-14s %s
 ' "svg-audit" "$(tail -n 1 "$out/svgaudit.log" | cut -c1-100)"
     else
@@ -540,8 +550,8 @@ if py_sel svg-audit && command -v python >/dev/null 2>&1; then
 fi
 
 # and the shortcuts, asked of the app itself rather than of a picture
-if py_sel keys-gui && command -v python >/dev/null 2>&1; then
-    if python tools/keys_gui.py "$APP" > "$out/keysgui.log" 2>&1; then
+if py_sel keys-gui && [ -n "$PYTHON" ]; then
+    if "$PYTHON" tools/keys_gui.py "$APP" > "$out/keysgui.log" 2>&1; then
         printf '[ OK ] %-14s %s
 ' "keys-gui" "$(tail -n 1 "$out/keysgui.log" | cut -c1-100)"
     else

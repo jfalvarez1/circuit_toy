@@ -1079,13 +1079,10 @@ bool file_import_json(Circuit *circuit, const char *filename) {
 
 // Helper to apply rotation transformation to a point
 static void svg_rotate_point(float *px, float *py, float cx, float cy, int rotation) {
-    float x = *px - cx;
-    float y = *py - cy;
-    float angle = rotation * M_PI / 180.0f;
-    float cosA = cosf(angle);
-    float sinA = sinf(angle);
-    *px = cx + x * cosA - y * sinA;
-    *py = cy + x * sinA + y * cosA;
+    float x, y;
+    component_turn(*px - cx, *py - cy, rotation, &x, &y);
+    *px = cx + x;
+    *py = cy + y;
 }
 
 // Get component type name for SVG comments

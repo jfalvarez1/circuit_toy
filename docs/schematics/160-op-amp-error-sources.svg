@@ -224,10 +224,10 @@
 <circle cx="-280.000" cy="280.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-280.000 280.000 L-255.000 315.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-255.000" cy="315.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-264" y="330.23" fill="#ffff00" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<text x="-264" y="336.23" fill="#ffff00" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
 <circle cx="-280.000" cy="-100.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-280.000 -100.000 L-255.000 -65.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-255.000" cy="-65.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-273" y="-49.77" fill="#00ffff" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT2</text>
+<text x="-273" y="-43.77" fill="#00ffff" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT2</text>
 </g>
 </svg>

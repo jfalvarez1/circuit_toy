@@ -93,6 +93,10 @@
 <path d="M-418.000 -71.000 L-408.000 -60.000" stroke="#ffffff" opacity="1"/>
 <path d="M-408.000 -60.000 L-400.000 -60.000" stroke="#ffffff" opacity="1"/>
 <path d="M-440.000 -56.000 L-440.000 -40.000" stroke="#ffffff" opacity="1"/>
+<text x="-410" y="-103.77" fill="#96a2c4" font-size="15.18" textLength="9.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A</text>
+<text x="-411" y="-82.77" fill="#96a2c4" font-size="15.18" textLength="9.0" lengthAdjust="spacingAndGlyphs" font-weight="500">B</text>
+<text x="-410" y="-45.77" fill="#96a2c4" font-size="15.18" textLength="9.0" lengthAdjust="spacingAndGlyphs" font-weight="500">C</text>
+<text x="-452" y="-42.77" fill="#96a2c4" font-size="15.18" textLength="9.0" lengthAdjust="spacingAndGlyphs" font-weight="500">N</text>
 <circle cx="-400.000" cy="-100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-400.000" cy="-80.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-400.000" cy="-60.000" r="3.000" fill="#00d9ff" opacity="1"/>
@@ -659,9 +663,9 @@
 <text x="-476" y="319.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: open one breaker. That phase loses</text>
 <text x="-476" y="334.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">its load and the other two carry on.</text>
 <circle cx="-400.000" cy="-100.000" r="2.500" fill="#ffffff" opacity="1"/>
-<path d="M-400.000 -100.000 L-375.000 -135.000" stroke="#ffffff" opacity="1"/>
-<circle cx="-375.000" cy="-135.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-375" y="-143.77" fill="#ffff00" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<path d="M-400.000 -100.000 L-375.000 -65.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-375.000" cy="-65.000" r="4.000" stroke="#ffffff" opacity="1"/>
+<text x="-375" y="-43.77" fill="#ffff00" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
 <circle cx="-40.000" cy="-240.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-40.000 -240.000 L-15.000 -275.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-15.000" cy="-275.000" r="4.000" stroke="#ffffff" opacity="1"/>

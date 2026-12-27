@@ -170,6 +170,8 @@ bool app_init(App *app) {
         SDL_DestroyWindow(app->window);
         return false;
     }
+    /* The UI samples terminal currents once or twice a frame for display rather than every sub-step. */
+    app->simulation->lean_currents = true;
 
     // Initialize UI
     ui_init(&app->ui);
@@ -180,17 +182,19 @@ bool app_init(App *app) {
 
     // Initialize analysis
     analysis_init(&app->analysis);
+    steady_init(&app->steady);
 
     // Set initial state
     app->running = true;
     app->render->show_values = true;
     app->show_voltages = false;
-    app->show_current = false;
+    app->show_current = true;
     app->last_frame_time = SDL_GetTicks();
 
     // Persistent preferences (brightness, window size, view toggles ...): %APPDATA%\circuit_toy\circuit-playground\settings.json
     crashlog_note("loading settings");
     settings_load(app);
+    app->ui.btn_flow.toggled = app->render->show_current;
     crashlog_note("settings loaded");
     if (app->saved_window_w > 0 && app->saved_window_h > 0) SDL_SetWindowSize(app->window, app->saved_window_w, app->saved_window_h);
 
@@ -229,6 +233,8 @@ void app_shutdown(App *app) {
     }
     app->ui.scope_popped_out = false;
 
+    steady_free(&app->steady);
+
     if (app->simulation) {
         simulation_free(app->simulation);
         app->simulation = NULL;
@@ -258,6 +264,7 @@ void app_shutdown(App *app) {
 
 // Measurements, FFT bins and the capture all refer to the same probe ordering.
 static void clear_scope_record(App *app) {
+    steady_reset(&app->steady);
     app->ui.triggered = app->ui.scope_capture_valid = app->ui.scope_view_valid = false;
     app->ui.scope_capture_count = app->ui.scope_trigger_sample_idx = 0;
     app->ui.scope_capture_time = app->ui.scope_last_trigger_time = 0.0;
@@ -568,6 +575,14 @@ void app_handle_events(App *app) {
                     }
                 }
                 break;
+            case UI_ACTION_FLOW_TOGGLE:
+                app->render->show_current = !app->render->show_current;
+                app->show_current = app->render->show_current;
+                app->ui.btn_flow.toggled = app->render->show_current;
+                ui_set_status(&app->ui, app->render->show_current
+                              ? "Current flow animation: ON (I)"
+                              : "Current flow animation: OFF (I)");
+                break;
             case UI_ACTION_STYLE_TOGGLE:
                 g_draw_style = (g_draw_style == STYLE_SCHEMATIC) ? STYLE_SYNTHWAVE : STYLE_SCHEMATIC;
                 ui_set_status(&app->ui, g_draw_style == STYLE_SCHEMATIC
@@ -736,6 +751,11 @@ void app_handle_events(App *app) {
                     }
 
                     // Start frequency sweep in background thread
+                    if (steady_is_locked(&app->steady))
+                        steady_wake(&app->steady, app->circuit, app->simulation, false);
+                    else
+                        steady_reset(&app->steady);
+
                     if (app->simulation) {
                         g_sweep_data.sim = app->simulation;
                         g_sweep_data.start_freq = app->ui.bode_freq_start;
@@ -775,6 +795,11 @@ void app_handle_events(App *app) {
                     }
 
                     // Start frequency sweep in background thread
+                    if (steady_is_locked(&app->steady))
+                        steady_wake(&app->steady, app->circuit, app->simulation, false);
+                    else
+                        steady_reset(&app->steady);
+
                     if (app->simulation) {
                         g_sweep_data.sim = app->simulation;
                         g_sweep_data.start_freq = app->ui.bode_freq_start;
@@ -883,6 +908,7 @@ void app_handle_events(App *app) {
             case UI_ACTION_MC_RUN:
                 // Start Monte Carlo analysis
                 if (!app->analysis.monte_carlo.active) {
+                    steady_reset(&app->steady);
                     // Initialize MC analysis
                     analysis_monte_carlo_init(&app->analysis, app->ui.monte_carlo_runs,
                                              true, app->ui.monte_carlo_tolerance);
@@ -1939,6 +1965,8 @@ void app_handle_events(App *app) {
     for (int i = 0; !changed && i < old_count; i++)
         changed = old_nodes[i] != app->circuit->probes[i].node_id;
     if (changed) {
+        if (steady_is_locked(&app->steady) && !app->circuit->topology_dirty && !app->simulation->has_error)
+            steady_wake(&app->steady, app->circuit, app->simulation, false);
         simulation_clear_preview(app->simulation);
         app->simulation->history_count = app->simulation->history_start = 0;
         clear_scope_record(app);
@@ -2021,10 +2049,16 @@ void app_update(App *app) {
        new number up on the next step, so turning a knob while it runs is the whole point of a
        simulator and used to stop it dead (and lose the operating point with it).
        Exception: a sweep changes values during the run by design. */
-    if (app->simulation->state == SIM_RUNNING && app->circuit->topology_dirty &&
-        !circuit_has_active_sweep(app->circuit)) {
-        simulation_pause(app->simulation);
-        ui_set_status(&app->ui, "Circuit changed - simulation paused");
+    if (app->circuit->topology_dirty && !circuit_has_active_sweep(app->circuit)) {
+        steady_reset(&app->steady);
+        if (app->simulation->state == SIM_RUNNING) {
+            simulation_pause(app->simulation);
+            ui_set_status(&app->ui, "Circuit changed - simulation paused");
+        }
+    } else if (steady_is_locked(&app->steady) && app->simulation->state != SIM_RUNNING &&
+               steady_fingerprint(app->circuit, app->simulation) != app->steady.fingerprint) {
+        bool topo = !app->simulation->solution || app->simulation->has_error;
+        steady_wake(&app->steady, app->circuit, app->simulation, topo);
     }
 
     // Check for frequency sweep thread completion
@@ -2213,55 +2247,88 @@ void app_update(App *app) {
         bool show_flow = app->render->show_current;
         long span = app->flow_frame_steps;
         if (span < 1 || span > target) span = target;
-        /* Where the thermal model already recovers every current, sample
-           both halves of a burst. This catches narrow rectifier pulses
-           without re-stamping a device. Otherwise use one interior step. */
-        bool pair = span >= 16 && app->simulation->step_has_currents;
+        /* Sample both halves of a burst when enough steps run per frame so narrow rectifier pulses
+           are caught without needing terminal currents on every sub-step. */
+        bool pair = span >= 16 && (app->simulation->step_has_currents || app->simulation->lean_currents);
         long sample = flow_sample_step(&app->flow_phase, pair ? span/2 : span);
         double display_dt = scripted ? 1.0/60.0 : delta_time;
         long sampled = 0;
         double observed = 0;
         long done = 0;
         unsigned long limited = app->simulation->accuracy_limited_steps;
-        while (done < target) {
-            if (!simulation_step_part(app->simulation)) {
-                simulation_pause(app->simulation);
-                ui_set_status(&app->ui, simulation_get_error(app->simulation));
-                break;
-            }
-            /* Interactive runs give up when the frame's time is gone, and a sample that takes many steps goes on
-               in the next frame. Scripted ones cannot: a wall-clock budget makes the result depend on how busy
-               the machine is, and a screenshot nobody can reproduce cannot be compared with anything. They take
-               a fixed number of samples a frame instead - bounded above, so a nanosecond-scale template still
-               finishes, and identical from one run to the next. */
-            bool late = !scripted && SDL_GetPerformanceCounter() - t0 > budget;
-            if (app->simulation->mid_sample) {
+        bool allow_steady = (!scripted || app->cli_allow_steady)
+            && !app->ui.scope_auto_vdiv_pending
+            && app->ui.trigger_mode != TRIG_SINGLE
+            && !app->circuit->topology_dirty
+            && !circuit_has_active_sweep(app->circuit)
+            && !app->simulation->has_error;
+        bool replayed = false;
+        if (steady_prepare_frame(&app->steady, app->circuit, app->simulation, allow_steady)) {
+            done = steady_replay(&app->steady, app->circuit, app->simulation,
+                                 target, show_flow, display_dt, &app->flow_phase);
+            if (done > 0) replayed = true;
+        }
+        if (!replayed) {
+            simulation_hold_parts(app->simulation, true);
+            while (done < target) {
+                if (!simulation_step_part(app->simulation)) {
+                    simulation_pause(app->simulation);
+                    ui_set_status(&app->ui, simulation_get_error(app->simulation));
+                    break;
+                }
+                /* Interactive runs give up when the frame's time is gone, and a sample that takes many steps goes on
+                   in the next frame. Scripted ones cannot: a wall-clock budget makes the result depend on how busy
+                   the machine is, and a screenshot nobody can reproduce cannot be compared with anything. They take
+                   a fixed number of samples a frame instead - bounded above, so a nanosecond-scale template still
+                   finishes, and identical from one run to the next. */
+                bool late = !scripted && SDL_GetPerformanceCounter() - t0 > budget;
+                if (app->simulation->mid_sample) {
+                    if (late) break;
+                    continue;
+                }
+                done++;
+                if (allow_steady && app->steady.status == STEADY_OBSERVING) {
+                    steady_observe_sample(&app->steady, app->circuit, app->simulation);
+                    if (steady_is_locked(&app->steady)) {
+                        if (done < target) {
+                            double rem_dt = display_dt > observed ? display_dt - observed : 0.0;
+                            long extra = steady_replay(&app->steady, app->circuit, app->simulation,
+                                                       target - done, show_flow, rem_dt, &app->flow_phase);
+                            if (extra > 0) {
+                                done += extra;
+                                sampled = done;
+                                observed = display_dt;
+                                break;
+                            }
+                        } else {
+                            break;
+                        }
+                    }
+                }
+                if (show_flow && done == sample && done < target) {
+                    if (!app->simulation->step_has_currents) simulation_compute_terminal_currents(app->simulation);
+                    circuit_update_wire_currents(app->circuit);
+                    double interval = pair ? display_dt*.5 : display_dt;
+                    circuit_observe_flow(app->circuit, interval);
+                    observed += interval;
+                    sampled = done;
+                    if (pair && sample <= span/2) sample += span/2;
+                }
+                // A whole burst can enter and leave the recorder between two draws.
+                // Yield as soon as the renderer can capture the first complete sweep.
+                if (app->ui.trigger_mode == TRIG_SINGLE && !app->ui.triggered &&
+                    (done & 127) == 0 && app->ui.scope_num_channels > 0) {
+                    static double t[MAX_HISTORY], v[MAX_HISTORY];
+                    int ch = app->ui.trigger_channel;
+                    if (ch < 0 || ch >= app->ui.scope_num_channels) ch = 0;
+                    int n = simulation_get_history(app->simulation, app->ui.scope_channels[ch].probe_idx,
+                                                   t, v, MAX_HISTORY);
+                    if (ui_scope_find_trigger(&app->ui, t, v, n, 10 * app->ui.scope_time_div,
+                                              app->ui.trigger_level) >= 0) break;
+                }
                 if (late) break;
-                continue;
             }
-            done++;
-            if (show_flow && done == sample && done < target) {
-                if (!app->simulation->step_has_currents) simulation_compute_terminal_currents(app->simulation);
-                circuit_update_wire_currents(app->circuit);
-                double interval = pair ? display_dt*.5 : display_dt;
-                circuit_observe_flow(app->circuit, interval);
-                observed += interval;
-                sampled = done;
-                if (pair && sample <= span/2) sample += span/2;
-            }
-            // A whole burst can enter and leave the recorder between two draws.
-            // Yield as soon as the renderer can capture the first complete sweep.
-            if (app->ui.trigger_mode == TRIG_SINGLE && !app->ui.triggered &&
-                (done & 127) == 0 && app->ui.scope_num_channels > 0) {
-                static double t[MAX_HISTORY], v[MAX_HISTORY];
-                int ch = app->ui.trigger_channel;
-                if (ch < 0 || ch >= app->ui.scope_num_channels) ch = 0;
-                int n = simulation_get_history(app->simulation, app->ui.scope_channels[ch].probe_idx,
-                                               t, v, MAX_HISTORY);
-                if (ui_scope_find_trigger(&app->ui, t, v, n, 10 * app->ui.scope_time_div,
-                                          app->ui.trigger_level) >= 0) break;
-            }
-            if (late) break;
+            simulation_hold_parts(app->simulation, false);
         }
         if (!limited && app->simulation->accuracy_limited_steps && !app->simulation->has_error)
             ui_set_status(&app->ui, "Step size limit reached. Use a shorter time step to see fast detail.");
@@ -2269,7 +2336,7 @@ void app_update(App *app) {
         app->flow_frame_steps = done;
         /* Preserve instantaneous readings for inspectors and probes even
            with the overlay off. The wire graph is display-only. */
-        if (done != sampled) {
+        if (!replayed && done != sampled) {
             if (!app->simulation->step_has_currents) simulation_compute_terminal_currents(app->simulation);
             if (show_flow) {
                 circuit_update_wire_currents(app->circuit);
@@ -2282,6 +2349,7 @@ void app_update(App *app) {
     // Update input state with simulation running status
     app->input.sim_running = (app->simulation->state == SIM_RUNNING);
     app->input.sim_paused = (app->simulation->state == SIM_PAUSED);
+    app->ui.sim_steady = (app->simulation->state == SIM_RUNNING) && steady_is_locked(&app->steady);
 
     // Update UI state
     ui_update(&app->ui, app->circuit, app->simulation);
@@ -2863,9 +2931,11 @@ static void app_cli_capture(App *app) {
             SDL_PushEvent(&ev);
         } else {
             SDL_Event ev; memset(&ev, 0, sizeof ev);
-            /* A real space bar sends a key press as well as its text. */
-            if (ch == ' ') {
-                ev.type = SDL_KEYDOWN; ev.key.keysym.sym = SDLK_SPACE; ev.key.keysym.scancode = SDL_SCANCODE_SPACE;
+            /* A real key sends a key press as well as its text (letters drive single-key shortcuts). */
+            if (ch == ' ' || (ch >= 'a' && ch <= 'z')) {
+                ev.type = SDL_KEYDOWN;
+                ev.key.keysym.sym = (SDL_Keycode)ch;
+                ev.key.keysym.scancode = (ch == ' ') ? SDL_SCANCODE_SPACE : (SDL_Scancode)(SDL_SCANCODE_A + (ch - 'a'));
                 SDL_PushEvent(&ev);
                 memset(&ev, 0, sizeof ev);
             }
@@ -3069,6 +3139,7 @@ void app_render(App *app) {
     SDL_RenderSetClipRect(r, NULL);
 
     // Render UI elements
+    app->ui.btn_flow.toggled = app->render->show_current;
     ui_render_toolbar(&app->ui, r);
     ui_render_palette(&app->ui, r);
     {   /* the properties panel names probes as well as components */
@@ -3169,14 +3240,16 @@ void app_write_state(App *app, const char *path) {
                "\"selected_count\": %d, \"tool\": %d, \"sim_running\": %d, "
                "\"undo_depth\": %d, \"redo_depth\": %d, \"modified\": %d, "
                "\"time_div\": %.6g, \"volt_div\": %.6g, \"trigger_channel\": %d, "
-               "\"trigger_level\": %.6g}",
+               "\"trigger_level\": %.6g, \"show_current\": %d, \"flow_toggled\": %d}",
             c->num_components, c->num_wires, c->num_probes, c->num_nodes,
             sel ? sel->id : -1, sel ? (int)sel->type : -1, sel ? sel->rotation : -1,
             app->input.multi_selected_count, (int)app->input.current_tool,
             (app->simulation && app->simulation->state == SIM_RUNNING) ? 1 : 0,
             c->undo_count, c->redo_count, c->modified ? 1 : 0,
             app->ui.scope_time_div, app->ui.scope_volt_div,
-            app->ui.trigger_channel, app->ui.trigger_level);
+            app->ui.trigger_channel, app->ui.trigger_level,
+            app->render && app->render->show_current ? 1 : 0,
+            app->ui.btn_flow.toggled ? 1 : 0);
     /* Where each part is on the screen, through the same transform it is drawn with. The checks
        that drive the app used to click hardcoded pixels ("the resistor is at 300,300"), which
        held only until anything about placement moved - widening the fit-on-place margin by 40 px
@@ -3208,6 +3281,7 @@ void app_write_state(App *app, const char *path) {
             { "step",  app->ui.btn_step.bounds },
             { "reset", app->ui.btn_reset.bounds },
             { "clear", app->ui.btn_clear.bounds },
+            { "flow",  app->ui.btn_flow.bounds },
         };
         fprintf(f, ", \"buttons\": {");
         for (int i = 0; i < (int)(sizeof tb / sizeof tb[0]); i++)
@@ -3231,8 +3305,10 @@ void app_write_state(App *app, const char *path) {
                     m.channel, m.near_trace ? "true" : "false", m.has_sample ? "true" : "false",
                     m.time, m.pointer_volts, m.has_sample ? m.trace_volts : 0.0, m.time_div, m.volt_div);
         else fprintf(f, "null");
-        fprintf(f, ", \"sim_time\": %.12g, \"time_step\": %.9g, \"unconverged_steps\": %lu",
-                app->simulation->time, app->simulation->time_step, app->simulation->unconverged_steps);
+        fprintf(f, ", \"sim_time\": %.12g, \"time_step\": %.9g, \"unconverged_steps\": %lu, \"steady_locked\": %s, \"sim_steady\": %s",
+                app->simulation->time, app->simulation->time_step, app->simulation->unconverged_steps,
+                steady_is_locked(&app->steady) ? "true" : "false",
+                app->ui.sim_steady ? "true" : "false");
         fprintf(f, ", \"adaptive\": %s, \"integration_steps\": %lu, \"step_retries\": %d, \"accuracy_limited_steps\": %lu",
                 app->simulation->adaptive_enabled ? "true" : "false", app->simulation->integration_steps,
                 app->simulation->total_step_rejections, app->simulation->accuracy_limited_steps);
@@ -3595,9 +3671,12 @@ void app_step_simulation(App *app) {
     // Rebuild the node map after editing a paused circuit. A step must never
     // run against a solution with the old connections or matrix dimensions.
     if (!sim->solution || app->circuit->topology_dirty || sim->has_error) {
+        steady_reset(&app->steady);
         app_run_simulation(app);
         if (sim->state != SIM_RUNNING) return;
         app_sync_time_step_to_scope(app);
+    } else if (steady_is_locked(&app->steady)) {
+        steady_wake(&app->steady, app->circuit, sim, false);
     }
     simulation_pause(sim);
     if (simulation_step(sim)) {
@@ -3610,6 +3689,7 @@ void app_step_simulation(App *app) {
 }
 
 void app_reset_simulation(App *app) {
+    steady_reset(&app->steady);
     simulation_reset(app->simulation);
     clear_scope_record(app);
     ui_set_status(&app->ui, "Simulation reset");

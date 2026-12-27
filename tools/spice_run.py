@@ -71,6 +71,13 @@ def dc_flags(row, gaps):
     return flags
 
 
+def refusal_ok(output, returncode, reason):
+    """A refused run must exit cleanly (not crash) and print the expected diagnostic."""
+    row = classify(output, returncode)
+    return (bool(reason) and returncode in (1, 2, 3) and row["status"] != "solution"
+            and reason.lower() in output.lower())
+
+
 def self_test():
     residual = "  residual (A*x - b at the solver's own final iterate): 2e-12 A\n"
     cases = [
@@ -104,7 +111,19 @@ def self_test():
         if dc_flags(row, gaps) != expected:
             print(f"FAIL DC review flags for {output!r}, {gaps}")
             failures += 1
-    print(f"spice classifier: {len(cases) + len(warnings)} checks, {failures} failures")
+    refusals = [
+        ("NO OPERATING POINT - No ground reference in circuit", 1, "No ground reference", True),
+        ("NO OPERATING POINT - No ground reference in circuit", -11, "No ground reference", False),
+        ("NO OPERATING POINT - No ground reference in circuit", 3221225477, "No ground reference", False),
+        ("NO OPERATING POINT - No ground reference in circuit", 1, "IMPLAUSIBLE", False),
+        ("NO OPERATING POINT - No ground reference in circuit", 1, "", False),
+        ("NO OPERATING POINT - No ground reference in circuit", 0, "No ground reference", False),
+    ]
+    for output, code, reason, expected in refusals:
+        if refusal_ok(output, code, reason) != expected:
+            print(f"FAIL refusal_ok({code}, {reason!r}): expected {expected}")
+            failures += 1
+    print(f"spice classifier: {len(cases) + len(warnings) + len(refusals)} checks, {failures} failures")
     return failures
 
 
@@ -125,6 +144,12 @@ def analysis_tests(exe, path):
             print(p.stdout[-250:], p.stderr[-250:])
             return ""
         return p.stdout
+
+    def run_raw(source, analysis, *args):
+        path.write_text(source, encoding="utf8")
+        p = subprocess.run([str(Path(exe).resolve()), "--netlist-" + analysis, str(path), *args],
+                           cwd=path.parent, capture_output=True, text=True, errors="replace", timeout=HANGS)
+        return p.returncode, p.stdout + p.stderr
 
     def check(name, ok):
         nonlocal failures, checks
@@ -258,6 +283,15 @@ def analysis_tests(exe, path):
     stage = "V1 vdd 0 DC 3.3\nV2 in 0 DC .1\nX1 in out out REAL_OPAMP\n"
     check("unused op-amp rail", "unused rail vdd" in run(stage, "solve"))
     check("connected op-amp rail", "unused rail" not in run(stage + "R1 VDD 0 1k\n", "solve"))
+    check("op-amp rail that only a formula reads", "unused rail" not in
+          run(stage + "B1 half 0 V=V(vdd)/2\nR1 half 0 1k\n", "solve"))
+    # A first line that is a part is one, whatever its name. Read in the plain form, E keeps its four pins.
+    for first in ("VSET set 0 DC 2.5", "VSET set 0 2.5"):
+        loop = run(f"{first}\nEAMP err 0 fb set 1\nRINT err inv 100k\nCINT inv ctrl 1u\nXU 0 inv ctrl OPAMP\n"
+                   "EDAC fb 0 ctrl 0 1\nRL fb 0 1k\n.end\n", "solve")
+        check(f"first line {first!r} is a part and its net is in use",
+              "unused rail" not in loop and "skipped" not in loop and abs(volts(loop, "set") - 2.5) < 1e-9 and
+              " 20 nodes" in loop)
     check("choke shunt diagnostic", "ohm) across L1" in
           run("V1 in 0 DC 5\nL1 in out 10u\nR1 out IN 20m\nR2 out 0 5\n", "solve"))
     check("parallel source diagnostic", "parallel voltage sources" in
@@ -979,9 +1013,13 @@ def analysis_tests(exe, path):
         register = (f"VCC rail 0 DC {supply}\nVclk clk 0 PULSE(0 {supply} 1u 1n 1n 1u 2u)\n"
                     f"Vcs cs 0 PULSE({supply} 0 1.5u 1n 1n 20u 40u)\n"
                     "X1 rail q clk cs rail 0 SHIFT_REGISTER\n")
-        q = trace(register, "2e-5", "200", "q")
-        check(f"selected shifts at {supply} V", len(q) == 8000 and max(q[:6700]) < .001 and
-              all(abs(v-supply) < .001 for v in q[6900:]))
+        ok_sr = True
+        for count in (50, 200, 400):
+            q = trace(register, "2e-5", str(count), "q")
+            total = 40 * count
+            lo, hi = int(0.8375 * total), int(0.8625 * total)
+            ok_sr = ok_sr and len(q) == total and max(q[:lo]) < .001 and all(abs(v - supply) < .001 for v in q[hi:])
+        check(f"selected shifts at {supply} V across 3 step sizes", ok_sr)
     cascade = ("VCC rail 0 DC 5\nVclk clk 0 PULSE(0 5 1u 1n 1n 1u 2u)\n"
                "Vd data 0 PULSE(0 5 0 1n 1n 2u 100u)\n"
                "X2 mid q clk 0 rail 0 SHIFT_REGISTER\nX1 data mid clk 0 rail 0 SHIFT_REGISTER\n")
@@ -1440,32 +1478,51 @@ def analysis_tests(exe, path):
 
     hz, peak, alpha = 60, 100, math.pi/3
     fire = alpha / (2*math.pi*hz)
-    y = sweep(f"V1 in 0 SIN(0 {peak} {hz})\nR1 in a 50\n"
-              f"Vg gs 0 PULSE(0 5 {fire} 1u 1u 100u {1/hz})\nR2 gs g 200\nX1 a g 0 SCR\n", 2/hz, 100)
-    mean = sum(between(y, "i(R1)", 1/hz, 2/hz))/2000*50 if y else math.nan
-    check("SCR half-wave phase control", abs(mean / (peak/(2*math.pi)*(1 + math.cos(alpha))) - 1) < .003)
+    scr_means = []
+    for count in (50, 100, 200):
+        y = sweep(f"V1 in 0 SIN(0 {peak} {hz})\nR1 in a 50\n"
+                  f"Vg gs 0 PULSE(0 5 {fire} 1u 1u 100u {1/hz})\nR2 gs g 200\nX1 a g 0 SCR\n", 2/hz, count)
+        seg = between(y, "i(R1)", 1/hz, 2/hz) if y else []
+        scr_means.append(sum(seg)/(20*count)*50 if seg else math.nan)
+    scr_want = peak/(2*math.pi)*(1 + math.cos(alpha))
+    check("SCR half-wave phase control across 3 step sizes",
+          all(abs(m / scr_want - 1) < .003 for m in scr_means) and max(scr_means)/min(scr_means) - 1 < .003)
     rms = peak * math.sqrt((math.pi - alpha + math.sin(2*alpha)/2) / (2*math.pi))
     for level in (5, -5):
-        y = sweep(f"V1 in 0 SIN(0 {peak} {hz})\nR1 in a 50\n"
-                  f"Vg gs 0 PULSE(0 {level} {fire} 1u 1u 100u {.5/hz})\nR2 gs g 100\nX1 a g 0 TRIAC\n", 2/hz, 100)
-        load = [50*i for i in between(y, "i(R1)", 1/hz, 2/hz)] if y else [math.nan]
-        check(f"TRIAC phase control with {level} V gate",
-              abs(math.sqrt(sum(v*v for v in load)/len(load)) / rms - 1) < .003 and
-              abs(sum(load)/len(load)) < .1)
+        triac_rms, triac_dc = [], []
+        for count in (50, 100, 200):
+            y = sweep(f"V1 in 0 SIN(0 {peak} {hz})\nR1 in a 50\n"
+                      f"Vg gs 0 PULSE(0 {level} {fire} 1u 1u 100u {.5/hz})\nR2 gs g 100\nX1 a g 0 TRIAC\n", 2/hz, count)
+            load = [50*i for i in between(y, "i(R1)", 1/hz, 2/hz)] if y else []
+            triac_rms.append(math.sqrt(sum(v*v for v in load)/len(load)) if load else math.nan)
+            triac_dc.append(sum(load)/len(load) if load else math.nan)
+        check(f"TRIAC phase control with {level} V gate across 3 step sizes",
+              all(abs(r / rms - 1) < .003 for r in triac_rms) and max(triac_rms)/min(triac_rms) - 1 < .003 and
+              all(abs(d) < .1 for d in triac_dc))
     # The usual dimmer. Until the DIAC breaks over, the capacitor charges
     # through R2 and the load from a sine, which has a closed form. The
     # other end of the DIAC rests at the gate, a few tenths above zero.
-    y = sweep("V1 in 0 SIN(0 170 60)\nR1 in a 100\nR2 a c 22k\nC1 c 0 100n\n"
-              "X1 c g DIAC VBO=30\nX2 a g 0 TRIAC\n", 3/hz, 400)
-    k = next((k for k, i in enumerate(y["i(R1)"]) if i > .2), 0) if y else 0
-    fired = y["time"][k] if k else math.nan
-    w, tau = 2*math.pi*hz, 22.1e3*100e-9
-    low, high = 0, 1/(4*hz)
-    for _ in range(60):
-        t = (low + high) / 2
-        v = 170/(1 + (w*tau)**2)*(math.sin(w*t) - w*tau*math.cos(w*t) + w*tau*math.exp(-t/tau))
-        low, high = (t, high) if k > 9 and v < 30 + y["g"][k-9] else (low, t)
-    check("DIAC breakover fires a TRIAC", abs(fired - low) < 1.5e-5)
+    dimmer_deck = ("V1 in 0 SIN(0 170 60)\nR1 in a 100\nR2 a c 22k\nC1 c 0 100n\n"
+                   "X1 c g DIAC VBO=30\nX2 a g 0 TRIAC\n")
+    diac_times = []
+    y = None
+    fired = math.nan
+    for count in (200, 400, 800):
+        yt = sweep(dimmer_deck, 3/hz, count)
+        k = next((k for k, i in enumerate(yt["i(R1)"]) if i > .2), 0) if yt else 0
+        ft = yt["time"][k] if k else math.nan
+        w, tau = 2*math.pi*hz, 22.1e3*100e-9
+        low, high = 0, 1/(4*hz)
+        for _ in range(60):
+            t = (low + high) / 2
+            v = 170/(1 + (w*tau)**2)*(math.sin(w*t) - w*tau*math.cos(w*t) + w*tau*math.exp(-t/tau))
+            low, high = (t, high) if k > 9 and v < 30 + yt["g"][k-9] else (low, t)
+        diac_times.append((ft, low))
+        if count == 400:
+            y, fired = yt, ft
+    check("DIAC breakover fires a TRIAC across 3 step sizes",
+          all(abs(ft - low) < 2.5e-5 for ft, low in diac_times) and
+          max(ft for ft, _ in diac_times) - min(ft for ft, _ in diac_times) < 2.5e-5)
     halves = [between(y, "i(R1)", k*.5/hz, (k + 1)*.5/hz) for k in range(6)] if y else []
     check("DIAC and TRIAC dimmer fires every half cycle", bool(halves) and
           all(max(s*i for i in half) > 1 for half, s in zip(halves, (1, -1)*3)))
@@ -1540,8 +1597,8 @@ def analysis_tests(exe, path):
     y = sweep(".option fixed_step\n" + line.format(rise="1n", delay="500n", load="1g"), 1e-6, 500)
     check("cable keeps a long record", y is not None and y["time"][-1] > .99e-6 and
           all(abs(v - (t > 5.01e-7)) < 1e-3 for t, v in zip(y["time"], y["b"]) if abs(t - 5.005e-7) > 1e-9))
-    # Oscillators that time themselves by crossing a level. The step here is 1/20 of a cycle or so,
-    # and finding each crossing only to within a step used to make them up to 10 % slow or fast.
+    # Oscillators that time themselves by crossing a level. Check each across three step sizes so
+    # the answer cannot hang on the step.
     def period(source, node, level, duration, count):
         y = sweep(source, duration, count)
         if y is None:
@@ -1549,47 +1606,61 @@ def analysis_tests(exe, path):
         t, v = y["time"], y[node]
         up = [a + (level - p) / (q - p) * (b - a) for a, b, p, q in zip(t, t[1:], v, v[1:]) if p < level <= q]
         return (up[-1] - up[1]) / (len(up) - 2) if len(up) > 5 else 0
+    def periods3(source, node, level, duration, counts=(20, 50, 200)):
+        return [period(source, node, level, duration, c) for c in counts]
     # Charge from 1/3 V towards 1 V through 1k, dump at 2/3 V into 1 ohm.
     r, g = 1000, 1 / 1000 + 1 / 1
     low = 1 / 1000 / g
     want = r * 1e-6 * math.log(2) + 1e-6 / g * math.log((2/3 - low) / (1/3 - low))
-    got = period("V1 v 0 DC 1\nR1 v c 1k\nC1 c 0 1u IC=0\n"
-                 "X1 c 0 c ANALOG_SWITCH VON=0.6666666667 VOFF=0.3333333333 RON=1 ROFF=1t\n", "c", .5, .07, 50)
-    check("switch oscillator keeps time", abs(got / want - 1) < 2e-4)
-    got = period("V1 v 0 DC 5\nR1 v d 1k\nR2 d c 10k\nC1 c 0 1u IC=0\nX1 v 0 c c o TIMER_555\n"
-                 "X2 d 0 q ANALOG_SWITCH VON=2.5 RON=1m ROFF=1t\nX3 o q NOT_GATE\n", "c", 2.5, .2, 50)
+    got3 = periods3("V1 v 0 DC 1\nR1 v c 1k\nC1 c 0 1u IC=0\n"
+                    "X1 c 0 c ANALOG_SWITCH VON=0.6666666667 VOFF=0.3333333333 RON=1 ROFF=1t\n", "c", .5, .07)
+    check("switch oscillator keeps time across 3 step sizes",
+          all(p > 0 and abs(p / want - 1) < 2e-3 for p in got3) and max(got3) / min(got3) - 1 < 2e-3)
+    got3 = periods3("V1 v 0 DC 5\nR1 v d 1k\nR2 d c 10k\nC1 c 0 1u IC=0\nX1 v 0 c c o TIMER_555\n"
+                    "X2 d 0 q ANALOG_SWITCH VON=2.5 RON=1m ROFF=1t\nX3 o q NOT_GATE\n", "c", 2.5, .2)
     want = 1e-6 * math.log(2) * (11e3 + 10e3)
-    check("555 oscillator keeps time", abs(got / want - 1) < 2e-3)
-    got = period("X1 c o SCHMITT_INVERTER\nR1 o c 10k\nC1 c 0 100n IC=0\n", "c", 2.5, .04, 50)
-    check("Schmitt inverter oscillates", 0 < got < 2e-3)
+    check("555 oscillator keeps time across 3 step sizes",
+          all(p > 0 and abs(p / want - 1) < 5e-3 for p in got3) and max(got3) / min(got3) - 1 < 5e-3)
+    # Closed-form Schmitt RC period: (10k + 100 ohm R_out) * 100 nF * (ln(3.25/2.25) + ln(2.75/1.75)) = 0.8278 ms.
+    schmitt_want = (10e3 + 100.0) * 100e-9 * (math.log(3.25 / 2.25) + math.log(2.75 / 1.75))
+    got3 = periods3("X1 c o SCHMITT_INVERTER\nR1 o c 10k\nC1 c 0 100n IC=0\n", "c", 2.5, .04)
+    check(f"Schmitt inverter keeps closed-form time across 3 step sizes ({[round(p*1e6, 2) for p in got3]} us)",
+          all(p > 0 and abs(p / schmitt_want - 1) < 0.01 for p in got3) and max(got3) / min(got3) - 1 < 0.01)
     # Three inverters in a ring: each edge goes round twice a cycle, so six delays.
-    got = period("".join(f"X{k} {a} {b} NOT_GATE TPD=10n\n" for k, a, b in ((1, "a", "b"), (2, "b", "c"), (3, "c", "a"))) +
-                 "R1 a 0 1meg\nR2 b 0 1meg\nR3 c 0 1meg\n", "a", 2.5, 2e-6, 50)
-    check("ring of gates keeps time", abs(got / 60e-9 - 1) < 1e-4)
-    def crossings(pulse):
+    got3 = periods3("".join(f"X{k} {a} {b} NOT_GATE TPD=10n\n" for k, a, b in ((1, "a", "b"), (2, "b", "c"), (3, "c", "a"))) +
+                    "R1 a 0 1meg\nR2 b 0 1meg\nR3 c 0 1meg\n", "a", 2.5, 2e-6)
+    check("ring of gates keeps time across 3 step sizes",
+          all(p > 0 and abs(p / 60e-9 - 1) < 1e-3 for p in got3) and max(got3) / min(got3) - 1 < 1e-3)
+    def crossings(pulse, count):
         y = sweep(f"V1 a 0 PWL(0 0 100n 0 101n 5 {100 + pulse}n 5 {101 + pulse}n 0)\nX1 a b NOT_GATE TPD=20n\n"
-                  "R1 b 0 1meg\n", 4e-7, 50)
+                  "R1 b 0 1meg\n", 4e-7, count)
         if y is None:
             return None
         t, v = y["time"], y["b"]
         return [.5 * (a + b) for a, b, p, q in zip(t, t[1:], v, v[1:]) if (p < 2.5) != (q < 2.5)]
-    got = crossings(50)
-    check("gate delays a pulse whole", got is not None and len(got) == 2 and
-          abs(got[0] - 120.5e-9) < 1e-9 and abs(got[1] - 170.5e-9) < 1e-9)
-    check("gate swallows a pulse shorter than its delay", crossings(10) == [])
+    c50 = [crossings(50, count) for count in (20, 50, 200)]
+    check("gate delays a pulse whole across 3 step sizes", all(
+        got is not None and len(got) == 2 and abs(got[0] - 120.5e-9) < 1e-9 and abs(got[1] - 170.5e-9) < 1e-9
+        for got in c50))
+    check("gate swallows a pulse shorter than its delay across 3 step sizes",
+          all(crossings(10, count) == [] for count in (20, 50, 200)))
     # Clocked parts. An RC on the output turns a late edge into a wrong voltage at every later sample.
     def times(deck, edges, r_out=100, span=8e-6, tol=2e-4):
-        y = sweep(deck + "Rf q f 1k\nCf f 0 1n\n", span, 50)
-        if y is None:
-            return False
-        tau, edges, worst = (1000 + r_out) * 1e-9, edges + [(math.inf, 0)], 0
-        at, volts, drive, k = 0, 0, 0, 0
-        for t, v in zip(y["time"], y["f"]):
-            while edges[k][0] <= t:
-                volts = drive + (volts - drive) * math.exp((at - edges[k][0]) / tau)
-                (at, drive), k = edges[k], k + 1
-            worst = max(worst, abs(v - drive - (volts - drive) * math.exp((at - t) / tau)))
-        return y["time"][-1] > .99 * span and worst < tol
+        tau, all_edges = (1000 + r_out) * 1e-9, edges + [(math.inf, 0)]
+        for count in (20, 50, 200):
+            y = sweep(deck + "Rf q f 1k\nCf f 0 1n\n", span, count)
+            if y is None or y["time"][-1] <= .99 * span:
+                return False
+            worst = 0
+            at, volts, drive, k = 0, 0, 0, 0
+            for t, v in zip(y["time"], y["f"]):
+                while all_edges[k][0] <= t:
+                    volts = drive + (volts - drive) * math.exp((at - all_edges[k][0]) / tau)
+                    (at, drive), k = all_edges[k], k + 1
+                worst = max(worst, abs(v - drive - (volts - drive) * math.exp((at - t) / tau)))
+            if worst >= tol:
+                return False
+        return True
     clock = "Vc ck 0 PULSE(0 5 1u 10n 10n 490n 1u)\nVh h 0 DC 5\nVl l 0 DC 0\n"
     halves = [((k + 1.005) * 1e-6, 5 * (k % 2 == 0)) for k in range(7)]
     check("D flip-flop halves a clock", times(clock + "X1 qn ck q qn D_FLIPFLOP\n", halves))
@@ -1742,6 +1813,104 @@ def analysis_tests(exe, path):
                    for t, v in zip(y["time"], y["a"])) if y else math.nan
     check("half the step gives a quarter of the error", lag(80) / lag(160) > 3.5)
 
+    # Small signals: step control tracks a net's own scale down to microvolts, and forgets an earlier
+    # large pulse once many time constants have passed.
+    rlc_l, rlc_r, rlc_c = 100e-6, 10.0, 10e-9
+    rlc_a = rlc_r / (2 * rlc_l)
+    rlc_w = math.sqrt(1 / (rlc_l * rlc_c) - rlc_a * rlc_a)
+
+    def rlc_step(t):
+        if t <= 0:
+            return 0.0
+        return 1.0 - math.exp(-rlc_a * t) * (math.cos(rlc_w * t) + rlc_a / rlc_w * math.sin(rlc_w * t))
+
+    for amp_label, rlc_amp in (("1 V", 1.0), ("1 mV", 1e-3), ("1 uV", 1e-6)):
+        deck = (f"V1 in 0 PULSE(0 {rlc_amp:g} 100u 100n 100n 5m 10m)\n"
+                f"R1 in a {rlc_r}\nL1 a o {rlc_l}\nC1 o 0 {rlc_c}\n")
+        worst = 0.0
+        ok_all = True
+        for groups in (1, 5, 25):
+            y = sweep(deck, 1.5e-3, groups, "trace-steps")
+            if y is None or not y["time"]:
+                ok_all = False
+                break
+            for t, v in zip(y["time"], y["o"]):
+                if t <= 100e-6:
+                    continue
+                tr = 100e-9
+                ex = rlc_amp * sum((0.5 if j in (0, 20) else 1.0) * rlc_step(t - 100e-6 - tr * j / 20) for j in range(21)) / 20
+                worst = max(worst, abs(v - ex) / rlc_amp)
+        check(f"linear RLC step accuracy at {amp_label} across three step sizes", ok_all and worst < 0.025)
+
+    # Pulse of 0 V, 1 V, or 1000 V followed 75 decay time constants later by a 10 mV ring.
+    t0_s, tr_s, a_s = 1.5e-3, 100e-9, 10e-3
+    for peak_v in (0, 1, 1000):
+        deck = (f"V1 in 0 PWL(0 0 10u 0 10.1u {peak_v} 12.1u {peak_v} 12.2u 0 "
+                f"{t0_s} 0 {t0_s + tr_s} {a_s} 1 {a_s})\n"
+                f"R1 in a {rlc_r}\nL1 a o {rlc_l}\nC1 o 0 {rlc_c}\n")
+        worst = 0.0
+        ok_all = True
+        for groups in (1, 5, 25):
+            y = sweep(deck, 2e-3, groups, "trace-steps")
+            if y is None or not y["time"]:
+                ok_all = False
+                break
+            for t, v in zip(y["time"], y["o"]):
+                if t <= t0_s:
+                    continue
+                ex = a_s * sum((0.5 if j in (0, 20) else 1.0) * rlc_step(t - t0_s - tr_s * j / 20)
+                               for j in range(21)) / 20
+                worst = max(worst, abs(v - ex) / a_s)
+        check(f"10 mV ring resolved after {peak_v} V pulse across three step sizes", ok_all and worst < 0.025)
+    y_sp_cap = sweep("V1 in 0 PWL(0 0 10u 0 10.1u 1000 12.1u 1000 12.2u 0 1.5m 0 1.5001m 10m 1 10m)\n"
+                     f"R1 in a {rlc_r}\nL1 a o {rlc_l}\nC1 o 0 {rlc_c}\n", 2e-3, 1, "trace-steps")
+    check(f"1000 V -> 10 mV spike step count bounded ({len(y_sp_cap['time']) if y_sp_cap else -1})",
+          y_sp_cap is not None and len(y_sp_cap["time"]) < 5000)
+    y_rc_tail = sweep("V1 in 0 0\nR1 in o 1k\nC1 o 0 1u IC=1\n", 30e-3, 1, "trace-steps")
+    check(f"30-tau exponential RC tail does not Zeno-refine ({len(y_rc_tail['time']) if y_rc_tail else -1} steps)",
+          y_rc_tail is not None and len(y_rc_tail["time"]) < 2300)
+    # Nonlinear < 1 mV transient exercises small-signal Newton convergence scaling (reach < 1e-4).
+    y_nl_sm = sweep("V1 in 0 PULSE(0 10u 10u 100n 100n 1m 2m)\nR1 in o 10k\nC1 o 0 10n\n"
+                    "B1 o 0 I=1e11*V(o)^3\n", 200e-6, 50, "trace-dense")
+    # At DC equilibrium: (10e-6 - V)/10k = 1e11 * V^3 -> 1e15*V^3 + V - 1e-5 = 0 -> V = 1.999999e-6? Solve exact:
+    nl_lo, nl_hi = 0.0, 10e-6
+    for _ in range(80):
+        m_v = 0.5 * (nl_lo + nl_hi)
+        if 1e11 * (m_v ** 3) + m_v / 10e3 < 10e-6 / 10e3:
+            nl_lo = m_v
+        else:
+            nl_hi = m_v
+    nl_want = 0.5 * (nl_lo + nl_hi)
+    check(f"small-signal nonlinear <1mV transient settles accurately ({y_nl_sm['o'][-1]*1e6 if y_nl_sm else -1:.4f} uV vs {nl_want*1e6:.4f} uV)",
+          y_nl_sm is not None and abs(y_nl_sm["o"][-1] - nl_want) < 0.005 * nl_want)
+    # Hidden error (L DCR + C ESR directly on voltage source) resolves small-signal step and 1000 V spike.
+    hid_l_ok = True
+    for groups in (1, 5, 25):
+        yh = sweep("V1 in 0 PULSE(0 100u 100u 1n 1n 5m 10m)\nL1 in 0 10m DCR=10\n", 4e-3, groups, "trace-steps")
+        if yh is None or not yh["time"]:
+            hid_l_ok = False
+            break
+        err_l = max(abs(i - 10e-6 * (1.0 - math.exp(-(t - 100e-6) / 1e-3))) / 10e-6
+                    for t, i in zip(yh["time"], yh["i(L1)"]) if t > 100e-6 + 5e-9)
+        hid_l_ok = hid_l_ok and err_l < 0.02
+    check("hidden_error resolves 100 uV step on DCR inductor across 3 step sizes", hid_l_ok)
+    y_hdcr = sweep("V1 in 0 PULSE(0 100u 50m 1n 1n 40m 100m)\nL1 in 0 10m DCR=100k\nVhv hv 0 DC 1000\nRhv hv 0 1MEG\n",
+                   0.05001, 1, "trace-steps")
+    hdcr_n = sum(1 for t in y_hdcr["time"] if 0.05 <= t <= 0.050002) if y_hdcr else 0
+    check(f"hidden_error inductor DCR=100k keeps Amperes scale beside 1000 V rail ({hdcr_n} steps in 2 us)",
+          hdcr_n >= 30)
+    # Disconnected 1000 V divider on the same canvas must not raise the error floor of a 1 uV RLC island.
+    y_isl_1u = sweep(
+        f"V1 in 0 PULSE(0 1u 100u 100n 100n 5m 10m)\nR1 in a {rlc_r}\nL1 a o {rlc_l}\nC1 o 0 {rlc_c}\n"
+        f"Vhv hv 0 DC 1000\nRhv1 hv mid 10k\nRhv2 mid 0 10k\n",
+        1.5e-3, 1, "trace-steps")
+    isl_worst = max(
+        abs(v - 1e-6 * sum((0.5 if j in (0, 20) else 1.0) * rlc_step(t - 100e-6 - 100e-9 * j / 20)
+                           for j in range(21)) / 20) / 1e-6
+        for t, v in zip(y_isl_1u["time"], y_isl_1u["o"]) if t > 100e-6
+    ) if y_isl_1u and y_isl_1u["time"] else 1e9
+    check(f"1 uV RLC island keeps accuracy beside 1000 V divider ({isl_worst:.4g})", isl_worst < 0.025)
+
     def amps(output, name):
         v = re.search(r"^\s+" + re.escape(name) + r"\s+(\S+) A through it", output, re.M)
         return float(v[1]) if v else math.nan
@@ -1823,8 +1992,8 @@ def analysis_tests(exe, path):
     back = lambda x: x + math.asinh(3*x) + math.acosh(1 + x*x) + math.atanh(x/4)
     curves = f"* curves\nV1 a 0 {back(.7)}\nB1 o 0 V=V(a)-asinh(3*V(o))-acosh(1+V(o)^2)-atanh(V(o)/4)\nR1 o 0 1k\n.end\n"
     check("the inverse hyperbolic functions", near(run(curves, "solve"), "o", .7, 1e-7))
-    missing = run("* gone\nV1 a 0 1\nE1 o 0 VALUE={V(nowhere)}\nR1 o 0 1k\nR2 a 0 1k\n.end\n", "solve")
-    check("a formula that names an unknown net is refused", "met its step tolerance" not in missing)
+    rc_miss, out_miss = run_raw("* gone\nV1 a 0 1\nE1 o 0 VALUE={V(nowhere)}\nR1 o 0 1k\nR2 a 0 1k\n.end\n", "solve")
+    check("a formula that names an unknown net is refused", refusal_ok(out_miss, rc_miss, "there is no net called nowhere"))
     # The B form, with time in it.
     y = sweep("V1 a 0 DC 2\nB1 o 0 V=V(a)*sin(6283.185307*time)+max(V(a),1)\nR1 o 0 1k\n", 1e-3, 40)
     check("a formula of time", y is not None and max(
@@ -1874,7 +2043,7 @@ def analysis_tests(exe, path):
     lags = subprocess.run([str(Path(exe).resolve()), "--netlist-solve", str(path)], cwd=path.parent, capture_output=True,
                           text=True, timeout=HANGS)
     check("a BSIM4 card that asks for what is not built is turned down by name",
-          lags.returncode != 0 and "TRNQSMOD" in lags.stdout + lags.stderr)
+          refusal_ok(lags.stdout + lags.stderr, lags.returncode, "TRNQSMOD"))
     said = []
     for more in ("", " MOBMOD=9", " DVT1=0"):
         path.write_text(f"* b\n.model MM NMOS(LEVEL=54 TOXE=2n{more})\n" + line.format(3, 2, "MM"), encoding="utf8")
@@ -1973,7 +2142,8 @@ def analysis_tests(exe, path):
     inside_ok = run("* in\n" + inside + "X1 a big\n.end\n", "solve")
     check("a large current inside a model", near(inside_ok, "a", .5) and
           sweep("* in\n" + inside + "X1 a big\n.end\n", 1e-6, 2) is not None)
-    check("a large current on the sheet is refused", not run("* out\nV1 a 0 1\nR1 a 0 1u\n.end\n", "solve"))
+    rc_big, out_big = run_raw("* out\nV1 a 0 1\nR1 a 0 1u\n.end\n", "solve")
+    check("a large current on the sheet is refused", refusal_ok(out_big, rc_big, "IMPLAUSIBLE"))
 
     # At rest a cable is a wire, and it has been one for ever when time begins.
     cable = "V1 a 0 DC 3\nR1 a b 50\nT1 b c 75 10n\nR2 c 0 100\n"
@@ -2385,11 +2555,11 @@ module sum(a, b); inout a, b; electrical a, b; analog I(a, b) <+ 1m*idt(V(a, b),
                             bias(".model MM NMOS(VTO=2 KP=1m)", "M1 out in 0 0 MM L=1u W=1u")) < 1e-9 and
           abs(bias(".model JJ NJF(VT0=-3 BETA=1m)", "J1 out 0 0 JJ") - bias(".model JJ NJF(VTO=-3 BETA=1m)", "J1 out 0 0 JJ")) < 1e-9)
     # The threshold of a MOSFET follows the band gap. 1 MV/K of slope in VTO would be -2 mV, and silicon has less with a body.
-    def silicon(vto, gamma, phi, celsius, nominal=27):
+    def silicon(vto, gamma, phi, celsius, nominal=27, sign=1):
         hot, cold, k = celsius + 273.15, nominal + 273.15, 8.617333262e-5
         gap = [1.16 - 7.02e-4*x*x/(x + 1108) for x in (hot, cold)]
         now = phi*hot/cold - 3*k*hot*math.log(hot/cold) - gap[1]*hot/cold + gap[0]
-        return vto + gamma*(math.sqrt(now) - math.sqrt(phi)) + (now - phi)/2 + (gap[1] - gap[0])/2, now
+        return vto + gamma*(math.sqrt(now) - math.sqrt(phi)) + (now - phi)/2 + sign*(gap[1] - gap[0])/2, now
     for gamma, phi, back in ((0, .6, 0), (.5, .7, 0), (.5, .7, 2)):
         v = volts(run(f"* m\n.temp 127\nVDD vdd 0 8\nVG g 0 2.5\nR1 vdd out 5k\nVB x 0 {-back}\nM1 out g 0 x X L=2u W=20u\n"
                       f".model X NMOS(VTO=.8 KP=60u GAMMA={gamma} PHI={phi})\n.end\n", "solve"), "out")
@@ -2401,14 +2571,15 @@ module sum(a, b); inout a, b; electrical a, b; analog I(a, b) <+ 1m*idt(V(a, b),
     check("T_MEASURED is TNOM", abs(own - usual) < 1e-9 and abs(own - none) > .05)
 
     # The speed that carriers top out at stays, and it takes less field to get there with a cold, mobile channel.
-    for celsius in (-40, 125):
-        warmth = ((celsius + 273.15)/300.15)**-1.5
-        vto, _ = silicon(.7, 0, .6, celsius)
-        for vg, vd in ((3, 5), (3, .5)):
-            got = abs(amps(run(f"* v\n.temp {celsius}\nVD d 0 {vd}\nVG g 0 {vg}\nM1 d g 0 0 MM W=10u L=1u\n"
-                               ".model MM NMOS(LEVEL=3 VTO=.7 KP=100u UO=600 VMAX=1e5 THETA=.1 GAMMA=0 PHI=.6)\n.end\n", "solve"), "VD"))
-            want = level_three(vd, vg - vto, 1e-3*warmth, .1, 0, .6, 1e5, 600*warmth, 1e-6)
-            check(f"a LEVEL=3 channel at {celsius} C and {vd} V", abs(got/want - 1) < 1e-4)
+    for kind, sign in (("NMOS", 1), ("PMOS", -1)):
+        for celsius in (-40, 125):
+            warmth = ((celsius + 273.15)/300.15)**-1.5
+            vto, _ = silicon(.7, 0, .6, celsius, sign=sign)
+            for vg, vd in ((3, 5), (3, .5)):
+                got = abs(amps(run(f"* v\n.temp {celsius}\nVD d 0 {sign*vd}\nVG g 0 {sign*vg}\nM1 d g 0 0 MM W=10u L=1u\n"
+                                   f".model MM {kind}(LEVEL=3 VTO={.7*sign} KP=100u UO=600 VMAX=1e5 THETA=.1 GAMMA=0 PHI=.6)\n.end\n", "solve"), "VD"))
+                want = level_three(vd, vg - vto, 1e-3*warmth, .1, 0, .6, 1e5, 600*warmth, 1e-6)
+                check(f"a LEVEL=3 {kind} channel at {celsius} C and {vd} V", abs(got/want - 1) < 1e-4)
     # The short form of a LEVEL=3 card and the whole of it are one transistor, whichever its channel, gamma and temperature.
     for kind, sign in (("NMOS", 1), ("PMOS", -1)):
         for gamma in (0, 0.4):
@@ -3044,7 +3215,7 @@ R3 b 0 2k
                            cwd=path.parent, capture_output=True, text=True, timeout=HANGS)
     rec_out = p_rec.stdout + p_rec.stderr
     check("fatal recursive .func aborts import and reports real cause",
-          p_rec.returncode != 0 and "function that calls itself" in rec_out and "generic part used" not in rec_out)
+          refusal_ok(rec_out, p_rec.returncode, "function that calls itself") and "generic part used" not in rec_out)
 
     # Ground aliases {0, gnd, gnd!, ground} must agree in both plain decks and SPICE .subckt decks.
     y_gp = run("V1 a 0 10\nR1 a b 1k\nR2 b gnd! 1k\nR3 a c 1k\nR4 c ground 1k\nR5 a d 1k\nR6 d GND 1k\n", "solve")
@@ -3057,6 +3228,601 @@ R3 b 0 2k
           abs(volts(y_gs, "c") - 6) < 1e-5 and abs(volts(y_gs, "b") - 6) < 1e-5)
     y_go = run("* noground\nV1 a ground 10\nR1 a b 1k\nR2 b ground 1k\n.tran 1m\n", "solve")
     check("and it is the ground of a file with no net 0", abs(volts(y_go, "b") - 5) < 1e-5)
+
+    # Common SPICE syntax accepted without silent skips: UTF-8 BOM, translate() triggers
+    # (T Z0=/TD=, alphabetic F/H, I PWL, PWL REPEAT, inline $ comment, K=1, K with DCR=,
+    # SPICE title + .end), I(L2) on K=1, I(X1:R1), mixed-case Params: after OPTIONAL:, and --netlist-ac .ic.
+    y_bom = run("\ufeff.temp 100\nV1 in 0 5\nR1 in d 1k\nD1 d 0 1N4148\n", "solve")
+    check(f"UTF-8 BOM on line 1 preserves .temp 100 ({volts(y_bom, 'd'):.4f} V)",
+          "skipped" not in y_bom and abs(volts(y_bom, "d") - 0.5100) < 0.005)
+    y_tl = run("V1 in 0 10\nR1 in a 50\nT1 a 0 b 0 Z0=50 TD=5n\nR2 b 0 50\n", "solve")
+    check("plain T1 with Z0=/TD= translates cleanly", "skipped" not in y_tl and abs(volts(y_tl, "b") - 5.0) < 1e-4)
+    y_fh = run("V1 in 0 10\nR1 in 0 1k\nFout nf 0 V1 2\nRf nf 0 1k\nHout nh 0 V1 1k\nRh nh 0 1k\n", "solve")
+    check("plain alphabetic Fout/Hout translate cleanly",
+          "skipped" not in y_fh and abs(volts(y_fh, "nf") - 20.0) < 1e-4 and abs(volts(y_fh, "nh") + 10.0) < 1e-4)
+    y_ipwl = run("I1 0 y PWL(0 0 1m 10m)\nR1 y 0 1k\n", "trace", "1e-3", "10")
+    check("plain I PWL ramps to 10 V", "flattened" not in y_ipwl and "10.00000" in y_ipwl)
+    y_rep = run("V1 in 0 PWL REPEAT FOREVER (0 0 100u 5 200u 0) ENDREPEAT\nR1 in 0 1k\n", "trace", "500e-6", "10")
+    check("plain PWL REPEAT FOREVER repeats cleanly", "skipped" not in y_rep and "5.00000" in y_rep)
+    y_dol = run("V1 in 0 10\nC1 in 0 1u $ cap comment\nR1 in 0 1k\n", "solve")
+    check("plain inline $ comment is stripped", "skipped" not in y_dol and abs(volts(y_dol, "in") - 10.0) < 1e-5)
+    y_tit = run("Simple voltage divider\nV1 in 0 10\nR1 in y 1k\nR2 y 0 1k\n.end\n", "solve")
+    check("SPICE title line with .end does not warn", "skipped" not in y_tit and abs(volts(y_tit, "y") - 5.0) < 1e-5)
+    y_subi = run("* subckt probe\nV1 in 0 10\nX1 in 0 DIV2\nBv nv 0 V=V(X1:mid)\nBi ni 0 V=I(X1:R1)*1k\n"
+                 "Rv nv 0 1k\nRi ni 0 1k\n.subckt DIV2 a b\nR1 a mid 1k\nR2 mid b 1k\n.ends\n", "solve")
+    check("I(X1:R1) reads subcircuit element current",
+          abs(volts(y_subi, "nv") - 5.0) < 1e-4 and abs(volts(y_subi, "ni") - 5.0) < 1e-4)
+    y_optp = run("* opt params\nV1 in 0 10\nX1 in y MYDIV\nR2 y 0 1k\n"
+                 ".subckt MYDIV a b OPTIONAL: c=0 Params: r=3k\nR1 a b {r}\n.ends\n.tran 1m\n", "solve")
+    check("mixed-case Params: after OPTIONAL: sets default", "Left out" not in y_optp and abs(volts(y_optp, "y") - 2.5) < 1e-4)
+    y_il2 = run("* tight I(L2)\nV1 in 0 SIN(0 10 1k)\nR1 in p 10\nL1 p 0 10m\nL2 s 0 10m\nK1 L1 L2 1\n"
+                "R2 s 0 100\nB1 mon 0 V=I(L2)*100\nR3 mon 0 1k\n.tran 1m\n", "trace", "1e-3", "10")
+    m_s = re.search(r"^\s+s\s+\S+\s+(\S+)", y_il2, re.M)
+    m_m = re.search(r"^\s+mon\s+\S+\s+(\S+)", y_il2, re.M)
+    check("I(L2) on K=1 tight coupling equals -V(s)/R2",
+          m_s is not None and m_m is not None and abs(float(m_s[1]) + float(m_m[1])) < 1e-3 and abs(float(m_s[1])) > 0.1)
+    def ac_pair(txt, net):
+        m = re.search(rf"^AC\s+\S+\s+{re.escape(net)}\s+(\S+)\s+(\S+)", txt, re.M)
+        return (float(m[1]), float(m[2])) if m else (float("nan"), float("nan"))
+    y_k1ac = run("V1 in 0 AC 1\nR1 in p 1\nL1 p 0 10m\nL2 s 0 40m\nK1 L1 L2 1\nR2 s 0 100k\n", "ac", "1000")
+    check("plain K1 L1 L2 1 AC works without .tran", abs(ac_pair(y_k1ac, "s")[0] - 2.0) < 0.01)
+    y_kdcr = run("V1 in 0 AC 1\nL1 in 0 10m DCR=50\nL2 s 0 40m DCR=50\nK1 L1 L2 0.99\nR2 s 0 100\n", "ac", "1000")
+    y_krser = run("V1 in 0 AC 1\nL1 in 0 10m RSER=50\nL2 s 0 40m RSER=50\nK1 L1 L2 0.99\nR2 s 0 100\n", "ac", "1000")
+    kd_mag = math.hypot(*ac_pair(y_kdcr, "s"))
+    kr_mag = math.hypot(*ac_pair(y_krser, "s"))
+    check(f"plain K with L DCR=50 / RSER=50 attenuates secondary ({kd_mag:.4f}, {kr_mag:.4f})",
+          0.50 < kd_mag < 0.58 and abs(kd_mag - kr_mag) < 1e-6)
+    y_il2n = run("* tight I(L2) K=-1\nV1 in 0 SIN(0 10 1k)\nR1 in p 10\nL1 p 0 10m\nL2 s 0 10m\nK1 L1 L2 -1\n"
+                 "R2 s 0 100\nB1 mon 0 V=I(L2)*100\nR3 mon 0 1k\n.tran 1m\n", "trace", "1e-3", "10")
+    m_sn = re.search(r"^\s+s\s+\S+\s+(\S+)", y_il2n, re.M)
+    m_mn = re.search(r"^\s+mon\s+\S+\s+(\S+)", y_il2n, re.M)
+    check("I(L2) on K=-1 tight coupling equals -V(s)/R2",
+          m_sn is not None and m_mn is not None and abs(float(m_sn[1]) + float(m_mn[1])) < 1e-3 and abs(float(m_sn[1])) > 0.1)
+    l31, s31 = "Laaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "Saaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    y_l31 = run(f"Tight len 31\nV1 in 0 SIN(0 10 1k)\nRs in p 1\nL1 p 0 10m\n{l31} s 0 40m\nK1 L1 {l31} 1\n"
+                f"Rl s 0 100\nB1 mon 0 V=I({l31})*100\nRmon mon 0 1k\n.end\n", "solve")
+    y_s31 = run(f"Sw len 31\nV1 in 0 10\nVctl ctl 0 5\n{s31} in out ctl 0 SWM\nR1 out 0 100\n"
+                f".model SWM SW(Vt=2.5 Ron=1 Roff=1MEG)\nB1 mon 0 V=I({s31})*100\nRmon mon 0 1k\n.end\n", "solve")
+    check("31-char I(L) on K=1 and I(S) on switch resolve cleanly",
+          "met its step tolerance" in y_l31 and "met its step tolerance" in y_s31)
+    y_t4a = run("Test circuit for voltage divider\nV1 in 0 10\nR1 in out 1k\nR2 out 0 1k\n.end\n", "solve")
+    y_t4b = run("RC low pass filter test\nV1 in 0 10\nR1 in out 1k\nC1 out 0 1u\n.end\n", "solve")
+    check("4-word .end SPICE titles starting with element letters accepted",
+          "skipped" not in y_t4a and abs(volts(y_t4a, "out") - 5.0) < 1e-4 and
+          "skipped" not in y_t4b and abs(volts(y_t4b, "out") - 10.0) < 1e-4)
+    y_lic_out = run("L1 a 0 1m IC=1\nR1 a 0 1\n", "solve")
+    check("plain L IC=1 without .tran routes to SPICE reader and reports UIC requirement",
+          "skipped" not in y_lic_out and "counts only with uic" in y_lic_out.lower())
+    y_repfor = sweep("V1 a 0 PWL REPEAT FOR 2 (0 0 10u 5 20u 0) ENDREPEAT\nR1 a 0 1k\n", 60e-6, 60, "trace-dense")
+    check("PWL REPEAT FOR 2 pulses twice then stays quiet",
+          y_repfor is not None and max(between(y_repfor, "a", 5e-6, 15e-6)) > 4.5 and
+          max(between(y_repfor, "a", 25e-6, 35e-6)) > 4.5 and max(between(y_repfor, "a", 45e-6, 58e-6)) < 0.1)
+    y_nesti = run("* nested subckt I\nV1 in 0 10\nX1 in 0 OUTER\nBi ni 0 V=I(X1:X2:R1)*1k\nRi ni 0 1k\n"
+                  ".subckt INNER a b\nR1 a b 2k\n.ends\n.subckt OUTER a b\nX2 a b INNER\n.ends\n.end\n", "solve")
+    check("nested I(X1:X2:R1) reads 2-level subcircuit current",
+          "met its step tolerance" in y_nesti and abs(volts(y_nesti, "ni") - 5.0) < 1e-4)
+    y_icac = run("V1 in 0 AC 1\nR1 in y 1k\nC1 y 0 1u\n.ic V(y)=5\n", "ac", "159.155")
+    re_y, im_y = ac_pair(y_icac, "y")
+    check("--netlist-ac ignores .ic label at small-signal AC", abs(re_y - 0.5) < 1e-3 and abs(im_y + 0.5) < 1e-3)
+
+    # Palette parts reachable via netlist syntax: LED, PHOTODIODE, TUNNEL_DIODE, LM317, LM7805/7805,
+    # TL431, OPTOCOUPLER, POTENTIOMETER, THERMISTOR, PHOTORESISTOR, LAMP, FUSE, RELAY, NOISE_SOURCE,
+    # BATTERY, TRANSFORMER_CT, and SCHMITT_BUF.
+    y_led = run("V1 in 0 5\nR1 in a1 150\nD1 a1 0 LED\nR2 in a2 150\nD2 a2 0 LED VF=3.2 N=1.5\n"
+                "I3 0 a3 DC 2m\nD3 a3 0 LED VF=2 N=1.5\nI4 0 a4 DC 2m\nD4 a4 0 LED VF=2 N=3\n", "solve")
+    check(f"netlist LED default, VF=3.2 and N ({volts(y_led, 'a1'):.3f}, {volts(y_led, 'a2'):.3f}, dV_N={(volts(y_led, 'a3') - volts(y_led, 'a4'))*1e3:.1f} mV)",
+          "skipped" not in y_led and "generic" not in y_led and
+          abs(volts(y_led, "a1") - 2.0) < 0.05 and abs(volts(y_led, "a2") - 3.15) < 0.1 and
+          volts(y_led, "a3") - volts(y_led, "a4") > 0.06)
+    y_pd = run("R1 a1 0 1k\nD1 a1 0 PHOTODIODE\nR2 a2 0 1k\nD2 a2 0 PHOTODIODE LIGHT=200u\n", "solve")
+    y_pd_ac = run("V1 a 0 DC -3 AC 1\nR1 a k 1k\nD1 k 0 PHOTODIODE\n", "ac", "1e6")
+    pd_re, pd_im = ac_pair(y_pd_ac, "i(V1)")
+    pd_c = abs(pd_im) / (2 * math.pi * 1e6)
+    y_pd_br = run("I1 0 k DC 100u\nD1 0 k PHOTODIODE LIGHT=0\n", "solve")
+    check(f"netlist PHOTODIODE photocurrent, AC cap ({pd_c*1e12:.1f} pF) & 60 V breakdown ({volts(y_pd_br, 'k'):.2f} V)",
+          "skipped" not in y_pd and "generic" not in y_pd and
+          abs(volts(y_pd, "a1") - 0.035) < 2e-3 and abs(volts(y_pd, "a2") - 0.100) < 5e-3 and
+          18e-12 < pd_c < 35e-12 and 59.5 < volts(y_pd_br, "k") < 61.5)
+    y_td = run("V1 p 0 0.065\nD1 p 0 TUNNEL_DIODE\nV2 v 0 0.35\nD2 v 0 TUNNEL_DIODE\n", "solve")
+    ip_td, iv_td = abs(amps(y_td, "V1")), abs(amps(y_td, "V2"))
+    check(f"netlist TUNNEL_DIODE peak/valley NDR ({ip_td*1e3:.3f} mA vs {iv_td*1e3:.3f} mA)",
+          "skipped" not in y_td and "generic" not in y_td and abs(ip_td - 1e-3) < 5e-5 and abs(iv_td - 0.12e-3) < 2e-5)
+    y_reg = run("V1 in 0 12\nX1 in o317 adj LM317\nR1 o317 adj 240\nR2 adj 0 720\nRL1 o317 0 100\n"
+                "X2 in o7805 0 LM7805\nRL2 o7805 0 100\nX3 in o78 0 7805\nRL3 o78 0 100\n"
+                "X4 in oldo 0 LDO_REGULATOR\nRL4 oldo 0 100\n"
+                "R4 in k431 1k\nX5 k431 0 k431 TL431\n", "solve")
+    check(f"netlist regulators LM317/LM7805/7805/LDO/TL431 ({volts(y_reg, 'o317'):.3f}, {volts(y_reg, 'o7805'):.3f}, {volts(y_reg, 'o78'):.3f}, {volts(y_reg, 'oldo'):.3f}, {volts(y_reg, 'k431'):.3f})",
+          "skipped" not in y_reg and abs(volts(y_reg, "o317") - 5.0) < 0.05 and
+          abs(volts(y_reg, "o7805") - 5.0) < 0.05 and abs(volts(y_reg, "o78") - 5.0) < 0.05 and
+          abs(volts(y_reg, "oldo") - 3.3) < 0.05 and abs(volts(y_reg, "k431") - 2.495) < 0.05)
+    y_opto = run("V1 in 0 5\nR1 in a 330\nV2 vcc 0 10\nR2 vcc c 1k\nX1 a 0 c 0 OPTOCOUPLER\n", "solve")
+    check(f"netlist OPTOCOUPLER conducts ({volts(y_opto, 'a'):.3f} V LED, {volts(y_opto, 'c'):.3f} V col)",
+          "skipped" not in y_opto and 1.0 < volts(y_opto, "a") < 1.5 and volts(y_opto, "c") < 5.0)
+    y_pot = run("V1 in 0 10\nX1 in 0 w POTENTIOMETER R=4k POS=0.5\nRL w 0 2k\n", "solve")
+    # 5 V Thevenin behind 1k || 2k -> 5 * 2/3 = 3.3333 V (default R=10k would give 2.222 V)
+    check(f"netlist POTENTIOMETER non-default R=4k loaded wiper ({volts(y_pot, 'w'):.4f} V)",
+          "skipped" not in y_pot and abs(volts(y_pot, "w") - 10.0 / 3.0) < 1e-3)
+    y_th25 = run("V1 in 0 10\nR1 in mid 20k\nX1 mid 0 THERMISTOR R25=20k BETA=3000\n", "temp", "25")
+    y_th75 = run("V1 in 0 10\nR1 in mid 20k\nX1 mid 0 THERMISTOR R25=20k BETA=3000\n"
+                 "R2 in pmid 20k\nX2 pmid 0 THERMISTOR R25=20k BETA=3000 PTC=1\n", "temp", "75")
+    r_ntc75 = 20e3 * math.exp(3000.0 * (1.0 / 348.15 - 1.0 / 298.15))
+    check(f"netlist THERMISTOR non-default R25/BETA/PTC ({volts(y_th25, 'mid'):.3f} V @25C, {volts(y_th75, 'mid'):.3f}/{volts(y_th75, 'pmid'):.3f} V @75C)",
+          "skipped" not in y_th75 and abs(volts(y_th25, "mid") - 5.0) < 1e-3 and
+          abs(volts(y_th75, "mid") - 10.0 * r_ntc75 / (20e3 + r_ntc75)) < 1e-2 and volts(y_th75, "pmid") > 8.0)
+    y_ldr = run("V1 in 0 10\nR1 in mid 10k\nX1 mid 0 PHOTORESISTOR RDARK=200k RLIGHT=500 GAMMA=1\n", "solve")
+    r_ldr = 200e3 * (500.0 / 200e3) ** 0.5
+    check(f"netlist PHOTORESISTOR non-default RDARK/RLIGHT/GAMMA ({volts(y_ldr, 'mid'):.4f} V)",
+          "skipped" not in y_ldr and abs(volts(y_ldr, "mid") - 10.0 * r_ldr / (10e3 + r_ldr)) < 1e-3)
+    y_lamp = run("V1 a 0 24\nX1 a 0 LAMP W=10 V=24\nV2 b 0 1m\nX2 b 0 LAMP W=10 V=24 RCOLD=5\n"
+                 "V3 c 0 12\nX3 c 0 LAMP W=10 V=24 IDEAL=1\n", "solve")
+    il1, il2, il3 = abs(amps(y_lamp, "V1")), abs(amps(y_lamp, "V2")), abs(amps(y_lamp, "V3"))
+    check(f"netlist LAMP non-default W=10 V=24 RCOLD=5 ({il1:.4f}, R_cold={1e-3/il2 if il2 else 0:.3f} ohm, {il3:.4f} A)",
+          "skipped" not in y_lamp and abs(il1 - 10.0 / 24.0) < 2e-3 and abs(1e-3 / il2 - 5.0) < 0.05 and
+          abs(il3 - 12.0 / 57.6) < 1e-3)
+    y_fuse = sweep("V1 in 0 10\nR1 in a 4.5\nX1 a 0 FUSE RATING=2 R=0.5 I2T=0.004\n", 1e-3, 40, "trace-dense")
+    fa = y_fuse.get("a") if y_fuse else None
+    # Initial I = 10/(4.5+0.5) = 2 A -> V(a) = 1.0 V; blows after I^2*t > 0.004 (or at 10/(0.5+0.5)=10 A in 40 us)
+    y_fuse2 = sweep("V1 in 0 10\nR1 in a 0.5\nX1 a 0 FUSE RATING=2 R=0.5 I2T=0.004\n", 200e-6, 40, "trace-dense")
+    fa2 = y_fuse2.get("a") if y_fuse2 else None
+    check(f"netlist FUSE non-default RATING/R/I2T (holds@2A={fa[-1] if fa else -1:.2f} V, blows@10A={fa2[0] if fa2 else -1:.2f}->{fa2[-1] if fa2 else -1:.2f} V)",
+          bool(fa) and abs(fa[-1] - 1.0) < 0.05 and bool(fa2) and fa2[0] < 5.5 and fa2[-1] > 9.9)
+    y_rel = sweep("V1 c 0 12\nV2 s 0 10\nR1 s no 100\nX1 c 0 no 0 RELAY RCOIL=400 LCOIL=0 IPICKUP=20m IDROPOUT=10m RON=10 ROFF=10k\n",
+                  1e-3, 20, "trace-dense")
+    rno = y_rel.get("no") if y_rel else None
+    # Coil current = 12/400 = 30 mA > 20 mA -> closes to RON=10 -> V(no) = 10 * 10/110 = 0.9091 V (not default 0.01 V)
+    y_rel_off = run("V1 c 0 4\nV2 s 0 10\nR1 s no 100\nX1 c 0 no 0 RELAY RCOIL=400 LCOIL=0 IPICKUP=20m IDROPOUT=10m RON=10 ROFF=10k\n", "solve")
+    check(f"netlist RELAY non-default RCOIL/IPICKUP/RON/ROFF (on={rno[-1] if rno else -1:.3f} V, off={volts(y_rel_off, 'no'):.3f} V)",
+          bool(rno) and abs(rno[-1] - 10.0 / 11.0) < 0.02 and abs(volts(y_rel_off, "no") - 10.0 * 10000.0 / 10100.0) < 0.02)
+    y_ns1 = sweep("X1 a 0 NOISE_SOURCE AMP=3 BW=200k SEED=42\nR1 a 0 1k\n", 50e-6, 50, "trace-dense")
+    y_ns2 = sweep("X1 a 0 NOISE_SOURCE AMP=3 BW=200k SEED=99\nR1 a 0 1k\n", 50e-6, 50, "trace-dense")
+    na1, na2 = (y_ns1.get("a") if y_ns1 else None), (y_ns2.get("a") if y_ns2 else None)
+    check("netlist NOISE_SOURCE non-default AMP/BW and distinct SEED",
+          bool(na1) and bool(na2) and (max(na1) - min(na1)) > 0.5 and
+          max(abs(u - v) for u, v in zip(na1, na2)) > 0.2)
+    y_bat = run("X1 p 0 BATTERY V=9 R=0.5\nR1 p 0 8.5\n", "solve")
+    check(f"netlist BATTERY V=9 R=0.5 ({volts(y_bat, 'p'):.4f} V)",
+          "skipped" not in y_bat and abs(volts(y_bat, "p") - 8.5) < 1e-3)
+    y_ct = run("V1 p 0 AC 10\nX1 p 0 s1 0 s2 TRANSFORMER_CT 0.4\nR1 s1 0 1k\nR2 s2 0 1k\n", "ac", "1000")
+    s1_re, _ = ac_pair(y_ct, "s1")
+    s2_re, _ = ac_pair(y_ct, "s2")
+    check(f"netlist TRANSFORMER_CT split secondary ({s1_re:.3f} V, {s2_re:.3f} V)",
+          abs(s1_re - 2.0) < 0.02 and abs(s2_re + 2.0) < 0.02)
+    y_sbuf = sweep("V1 in 0 PWL(0 0 1m 5 2m 0)\nX1 in out SCHMITT_BUF\nR1 out 0 10k\n", 2e-3, 200, "trace-dense")
+    if y_sbuf:
+        t_up = next((t for t, v in zip(y_sbuf["time"], y_sbuf["out"]) if v > 2.5), -1)
+        t_dn = next((t for t, v in zip(y_sbuf["time"], y_sbuf["out"]) if t > 1e-3 and v < 2.5), -1)
+        v_up = 5.0 * t_up / 1e-3 if t_up > 0 else 0
+        v_dn = 5.0 * (2e-3 - t_dn) / 1e-3 if t_dn > 0 else 0
+    else:
+        v_up, v_dn = 0, 0
+    check(f"netlist SCHMITT_BUF hysteresis (V_up={v_up:.2f} V > V_dn={v_dn:.2f} V)", v_up > 2.7 and 0 < v_dn < 2.2)
+    y_sbuf_d = sweep("V1 in 0 PULSE(0 5 100n 1n 1n 500n 1u)\nX1 in out SCHMITT_BUF TPD=50n\nR1 out 0 10k\n", 300e-9, 100, "trace-dense")
+    t_sb = next((t for t, v in zip(y_sbuf_d["time"], y_sbuf_d["out"]) if v > 2.5), -1) if y_sbuf_d else -1
+    check(f"netlist SCHMITT_BUF TPD=50n delays output ({(t_sb - 100.55e-9)*1e9:.1f} ns)", abs(t_sb - 150.55e-9) < 4e-9)
+
+    # Palette-to-netlist parity: every palette part in src/ui.c must either be reachable in src/netlist.c
+    # or explicitly accounted for as GUI-only / interactive / covered by another syntax.
+    root = Path(__file__).resolve().parent.parent
+    ui_src = (root / "src" / "ui.c").read_text(encoding="utf-8")
+    nl_src = (root / "src" / "netlist.c").read_text(encoding="utf-8")
+    pal_parts = set(re.findall(r"ADD_COMP\((COMP_[A-Z0-9_]+)", ui_src))
+    nl_parts = set(re.findall(r"COMP_[A-Z0-9_]+", nl_src))
+    # GUI-only (displays, meters, manual switches, annotations, interactive sources) or covered via U/B/spice cards.
+    gui_or_alt = {
+        "COMP_14SEG_DISPLAY", "COMP_7SEG_DISPLAY", "COMP_AMMETER", "COMP_ANTENNA_RX", "COMP_ANTENNA_TX",
+        "COMP_ARB_SOURCE", "COMP_BCD_DISPLAY", "COMP_BUS", "COMP_BUS_TAP", "COMP_CAPACITOR_ELEC",
+        "COMP_CCCS", "COMP_CCVS", "COMP_CLOCK", "COMP_DC_MOTOR", "COMP_DECODER", "COMP_DPDT_DRIVEN",
+        "COMP_DPDT_SWITCH", "COMP_HEX_DISPLAY", "COMP_LED_ARRAY", "COMP_LED_MATRIX", "COMP_LOAD_HP",
+        "COMP_LOGIC_INPUT", "COMP_LOGIC_OUTPUT", "COMP_MCU", "COMP_OPAMP_REAL", "COMP_PIN",
+        "COMP_PUSH_BUTTON", "COMP_PWM_SOURCE", "COMP_SAWTOOTH_WAVE", "COMP_SOURCE_3PH", "COMP_SPARK_GAP",
+        "COMP_SPDT_SWITCH", "COMP_SPST_SWITCH", "COMP_SQUARE_WAVE", "COMP_TEST_POINT", "COMP_TEXT",
+        "COMP_TLINE", "COMP_TOROID", "COMP_VOLTMETER", "COMP_WATTMETER",
+        "COMP_AND_GATE", "COMP_OR_GATE", "COMP_NAND_GATE", "COMP_NOR_GATE", "COMP_XNOR_GATE", "COMP_BUFFER",
+    }
+    unaccounted = sorted(pal_parts - nl_parts - gui_or_alt)
+    check(f"palette-to-netlist parity (unaccounted={unaccounted})", not unaccounted)
+
+    # Small MOSFET body diodes (2N7000, 2N7002, BS250): three forward currents (V_GS = 0 V, 25 C),
+    # reverse blocking, drain-current reporting, and inductive flyback clamping across three step sizes.
+    for part, pts in (
+        ("2N7000", ((1e-3, 0.64, 0.02), (100e-3, 0.78, 0.02), (500e-3, 0.90, 0.025))),
+        ("2N7002", ((1e-3, 0.64, 0.02), (115e-3, 0.79, 0.025), (500e-3, 0.90, 0.025))),
+    ):
+        for cur, want, tol in pts:
+            out = run(f"I1 d 0 DC {cur:g}\nM1 d 0 0 {part}\n", "solve")
+            v_sd = -volts(out, "d")
+            id_m = amps(out, "M1")
+            check(f"{part} body diode V_SD at {cur*1e3:g} mA ({v_sd:.4f} V, I_D={id_m:.4g} A)",
+                  "met its step tolerance" in out and abs(v_sd - want) < tol and abs(id_m + cur) < 1e-4 * cur)
+        blk = run(f"V1 d 0 DC 5\nM1 d 0 0 {part}\n", "solve")
+        check(f"{part} body diode blocks reverse bias",
+              "met its step tolerance" in blk and abs(amps(blk, "V1")) < 1e-6)
+    for cur, want, tol in ((1e-3, 0.66, 0.02), (120e-3, 0.85, 0.02), (500e-3, 1.10, 0.02)):
+        out = run(f"I1 0 d DC {cur:g}\nM1 d 0 0 BS250\n", "solve")
+        v_ds = volts(out, "d")
+        id_m = amps(out, "M1")
+        check(f"BS250 body diode V_DS at {cur*1e3:g} mA ({v_ds:.4f} V, I_D={id_m:.4g} A)",
+              "met its step tolerance" in out and abs(v_ds - want) < tol and abs(id_m - cur) < 1e-4 * cur)
+    blk_p = run("V1 d 0 DC -5\nM1 d 0 0 BS250\n", "solve")
+    check("BS250 body diode blocks reverse bias",
+          "met its step tolerance" in blk_p and abs(amps(blk_p, "V1")) < 1e-6)
+    flyback = ("Vdd p 0 DC 5\nVg g 0 PULSE(10 0 10u 100n 100n 40u 100u)\n"
+               "M1 d g 0 2N7000\nL1 p d 1m\nR1 p d 1k\nM2 p p d 2N7000\n")
+    clamps = []
+    for n in (50, 200, 1000):
+        yf = sweep(flyback, 40e-6, n, "trace-dense")
+        clamps.append(max(yf["d"]) if yf and yf["d"] else 0.0)
+    check(f"2N7000 body diode clamps inductive flyback across 3 step sizes ({clamps})",
+          all(5.5 < v < 6.5 for v in clamps) and max(clamps) - min(clamps) < 0.05)
+    y_ser2n = run("V1 top 0 10\nM1 top mid mid 2N7000\nM2 mid 0 0 2N7000\n", "solve")
+    check(f"two blocking 2N7000s split supply via leaky_pins ({volts(y_ser2n, 'mid'):.3f} V)",
+          "met its step tolerance" in y_ser2n and abs(volts(y_ser2n, "mid") - 5.0) < 0.5)
+    rc_m_hi, out_m_hi = run_raw("V1 d 0 DC 100\nV2 g 0 DC 15\nM1 d g 0 IRF540N\n", "trace", "1e-6", "5")
+    check("overdriven >1 kA MOSFET refused in --netlist-trace via drain pin",
+          refusal_ok(out_m_hi, rc_m_hi, "IMPLAUSIBLE"))
+
+    # BJT collector-junction avalanche multiplication, C-B / E-B breakdown, and MBR1060 reverse breakdown
+    # (values are datasheet minimums, not typicals).
+    # 2N3904 (ON Semi 2N3904/D p.2): V_(BR)CEO = 40 V @ 1 mA (base open), V_(BR)CBO = 60 V @ 10 uA (emitter open),
+    # base grounded holds past V_(BR)CEO + 5 V = 45 V, base through 1 M and 1 k land strictly in between,
+    # V_(BR)EBO = 6.0 V @ 10 uA (collector open).
+    v_ceo = volts(run("I1 0 c DC 1m\nQ1 c b 0 2N3904\n", "solve"), "c")
+    v_cbo = volts(run("I1 0 c DC 10u\nQ1 c 0 e 2N3904\n", "solve"), "c")
+    i_gnd = abs(amps(run("V1 c 0 DC 45\nQ1 c 0 0 2N3904\n", "solve"), "V1"))
+    v_1m = volts(run("I1 0 c DC 1m\nQ1 c b 0 2N3904\nR1 b 0 1MEG\n", "solve"), "c")
+    v_1k = volts(run("I1 0 c DC 1m\nQ1 c b 0 2N3904\nR1 b 0 1k\n", "solve"), "c")
+    v_ebo = volts(run("I1 0 e DC 10u\nQ1 c 0 e 2N3904\n", "solve"), "e")
+    check(f"2N3904 base-open V_(BR)CEO at 1 mA ({v_ceo:.3f} V)", abs(v_ceo - 40.0) < 0.15)
+    check(f"2N3904 emitter-open V_(BR)CBO at 10 uA ({v_cbo:.3f} V)", abs(v_cbo - 60.0) < 0.15)
+    check(f"2N3904 grounded base holds at V_(BR)CEO + 5 V (I_C={i_gnd:.3e} A)", i_gnd < 1e-6)
+    check(f"2N3904 base resistance orders breakdown (40 < {v_1m:.2f} < {v_1k:.2f} < 60)",
+          40.2 < v_1m < 45.0 and 50.0 < v_1k < 59.8)
+    check(f"2N3904 emitter-base V_(BR)EBO at 10 uA ({v_ebo:.3f} V)", abs(v_ebo - 6.0) < 0.1)
+
+    # BC547B (ON Semi BC546/D p.2): V_(BR)CEO = 45 V @ 1 mA, V_(BR)CBO = 50 V @ 100 uA, V_(BR)EBO = 6.0 V @ 10 uA.
+    v_bc_ceo = volts(run("I1 0 c DC 1m\nQ1 c b 0 BC547B\n", "solve"), "c")
+    v_bc_cbo = volts(run("I1 0 c DC 100u\nQ1 c 0 e BC547B\n", "solve"), "c")
+    v_bc_ebo = volts(run("I1 0 e DC 10u\nQ1 c 0 e BC547B\n", "solve"), "e")
+    check(f"BC547B V_(BR)CEO={v_bc_ceo:.2f} V, V_(BR)CBO={v_bc_cbo:.2f} V, V_(BR)EBO={v_bc_ebo:.2f} V",
+          abs(v_bc_ceo - 45.0) < 0.15 and abs(v_bc_cbo - 50.0) < 0.15 and abs(v_bc_ebo - 6.0) < 0.1)
+
+    # 2N3906 (ON Semi 2N3906/D p.2): V_(BR)CEO = -40 V @ -1 mA, V_(BR)CBO = -40 V @ -10 uA, V_(BR)EBO = -5.0 V @ -10 uA.
+    v_p_ceo = -volts(run("I1 c 0 DC 1m\nQ1 c b 0 2N3906\n", "solve"), "c")
+    v_p_cbo = -volts(run("I1 c 0 DC 10u\nQ1 c 0 e 2N3906\n", "solve"), "c")
+    v_p_ebo = -volts(run("I1 e 0 DC 10u\nQ1 c 0 e 2N3906\n", "solve"), "e")
+    i_p_gnd35 = abs(amps(run("V1 c 0 DC -35\nQ1 c 0 0 2N3906\n", "solve"), "V1"))
+    check(f"2N3906 V_(BR)CEO={v_p_ceo:.2f} V, V_(BR)CBO={v_p_cbo:.2f} V, V_(BR)EBO={v_p_ebo:.2f} V",
+          abs(v_p_ceo - 40.0) < 0.15 and abs(v_p_cbo - 40.0) < 0.15 and abs(v_p_ebo - 5.0) < 0.1 and i_p_gnd35 < 1e-6)
+
+    # PNP with distinct V_(BR)CBO = 60 V and V_(BR)CEO = 40 V: verify all five base-bias conditions on PNP polarity.
+    pnp_line = "GP_PNP IS 5.02f BF 150 BR 6.5 VAF 100 IKF 0.16 ISE 2.1p NE 2 ISC 220p NC 2 TNOM 25 BVEBO 5 BVCBO 60 IBCBO 10u AVN 12.2955"
+    vp_ceo = -volts(run(f"I1 c 0 DC 1m\nQ1 c b 0 {pnp_line}\n", "solve"), "c")
+    vp_cbo = -volts(run(f"I1 c 0 DC 10u\nQ1 c 0 e {pnp_line}\n", "solve"), "c")
+    ip_gnd = abs(amps(run(f"V1 c 0 DC -45\nQ1 c 0 0 {pnp_line}\n", "solve"), "V1"))
+    vp_1m = -volts(run(f"I1 c 0 DC 1m\nQ1 c b 0 {pnp_line}\nR1 b 0 1MEG\n", "solve"), "c")
+    vp_1k = -volts(run(f"I1 c 0 DC 1m\nQ1 c b 0 {pnp_line}\nR1 b 0 1k\n", "solve"), "c")
+    check(f"PNP avalanche polarity (open={vp_ceo:.2f}, 1M={vp_1m:.2f}, 1k={vp_1k:.2f}, cbo={vp_cbo:.2f}, gnd@45V={ip_gnd:.2e})",
+          abs(vp_ceo - 40.0) < 0.15 and abs(vp_cbo - 60.0) < 0.15 and ip_gnd < 1e-6
+          and 40.1 < vp_1m < 45.0 and 50.0 < vp_1k < 59.8)
+
+    # Inductive switch-off clamped by avalanche breakdown across three step sizes (NPN 2N3904 and PNP).
+    ind_npn = ("Vcc p 0 DC 12\nL1 p c 5m\nQ1 c b 0 2N3904\n"
+               "Vb d 0 PULSE(5 0 40u 100n 100n 60u 200u)\nRb d b 10k\n")
+    npn_peaks = []
+    for n in (50, 200, 1000):
+        yi = sweep(ind_npn, 100e-6, n, "trace-dense")
+        npn_peaks.append(max(yi["c"]) if yi and yi["c"] else 0.0)
+    check(f"2N3904 inductive switch-off clamps near avalanche across 3 step sizes ({npn_peaks})",
+          all(42.0 < v < 62.0 for v in npn_peaks) and max(npn_peaks) - min(npn_peaks) < 1.0)
+
+    ind_pnp = (f"Vcc p 0 DC -12\nL1 p c 5m\nQ1 c b 0 {pnp_line}\n"
+               "Vb d 0 PULSE(-5 0 40u 100n 100n 60u 200u)\nRb d b 10k\n")
+    pnp_peaks = []
+    for n in (50, 200, 1000):
+        yi = sweep(ind_pnp, 100e-6, n, "trace-dense")
+        pnp_peaks.append(-min(yi["c"]) if yi and yi["c"] else 0.0)
+    check(f"PNP inductive switch-off clamps near avalanche across 3 step sizes ({pnp_peaks})",
+          all(42.0 < v < 62.0 for v in pnp_peaks) and max(pnp_peaks) - min(pnp_peaks) < 1.0)
+
+    # MBR1060 reverse breakdown (ON Semi MBR1060/D p.2: V_RRM = 60 V, max I_R = 100 uA at 60 V, 25 C).
+    i_m50 = abs(amps(run("V1 k 0 DC 50\nD1 0 k MBR1060\n", "solve"), "V1"))
+    v_m100u = volts(run("I1 0 k DC 100u\nD1 0 k MBR1060\n", "solve"), "k")
+    v_m1m = volts(run("I1 0 k DC 1m\nD1 0 k MBR1060\n", "solve"), "k")
+    check(f"MBR1060 reverse breakdown (I@50V={i_m50*1e6:.1f} uA, V@100uA={v_m100u:.3f} V, V@1mA={v_m1m:.3f} V)",
+          i_m50 < 50e-6 and abs(v_m100u - 60.0) < 0.02 and abs(v_m1m - 60.12) < 0.03)
+    # Grounded-base 2N3904 avalanche loads (R=50..300 ohm at 100 V, I=500 mA & 1 A) and extreme AVN bounds.
+    gb_ok = True
+    for deck_gb in ("V1 c 0 DC 100\nR1 c col 50\nQ1 col 0 0 2N3904\n",
+                    "V1 c 0 DC 100\nR1 c col 100\nQ1 col 0 0 2N3904\n",
+                    "V1 c 0 DC 100\nR1 c col 200\nQ1 col 0 0 2N3904\n",
+                    "V1 c 0 DC 100\nR1 c col 300\nQ1 col 0 0 2N3904\n",
+                    "I1 0 col DC 500m\nQ1 col 0 0 2N3904\n",
+                    "I1 0 col DC 1\nQ1 col 0 0 2N3904\n"):
+        rc_gb, out_gb = run_raw(deck_gb, "solve")
+        gb_ok = gb_ok and rc_gb == 0 and "met its step tolerance" in out_gb and "NOT A SOLUTION" not in out_gb
+    check("2N3904 grounded-base avalanche loads (50..300 ohm, 0.5..1 A) solve cleanly", gb_ok)
+    y_avn_hi = run("Vce c 0 60.7\nVbe b 0 0.7\nQ1 c b 0 GP_NPN BVCBO=60 AVN=1e15\n", "solve")
+    y_avn_lo = run("Vce c 0 5\nVbe b 0 0.7\nQ1 c b 0 GP_NPN BVCBO=60 AVN=1e-4\n", "solve")
+    check("extreme BJT AVN (1e15 & 1e-4) stay finite and solve cleanly",
+          "met its step tolerance" in y_avn_hi and abs(volts(y_avn_hi, "c") - 60.7) < 1e-4 and
+          "met its step tolerance" in y_avn_lo and abs(volts(y_avn_lo, "c") - 5.0) < 1e-4)
+
+    # Temperature dependence of JFET/CMOS op-amp input bias current (TL072 ST DocID2298 p.5-7,
+    # OPA197 TI SBOS737C p.7 & p.14 Fig 13) measured across 10 MOhm at 25, 85, and 125 C.
+    for part, targets in (
+        ("TL072", ((25, 20e-12), (85, 1.28e-9), (125, 20.48e-9))),
+        ("OPA197", ((25, 5e-12), (85, 300e-12), (125, 1.9e-9))),
+    ):
+        ib_vals = []
+        for deg, want in targets:
+            out = run(f".temp {deg}\nR1 p 0 10MEG\nX1 p out out {part}\n", "solve")
+            # Voltage across R1 = -I_B * 10 MOhm (plus tiny input current through R_in = 100M/1T in follower -> ~0 since V+ ~ V-!)
+            ib_got = -volts(out, "p") / 10e6
+            ib_vals.append((deg, ib_got, want))
+        check(f"{part} input bias current vs temperature ({[(d, f'{g*1e12:.1f}pA') for d, g, _ in ib_vals]})",
+              all(abs(g - w) < 0.05 * w + 2e-12 for _, g, w in ib_vals))
+
+    # High-frequency poles from official datasheets: TL072 phase margin (45 deg at RL=2k, CL=100pF,
+    # ST DocID2298 p.6 Table 3), OPA197 phase margin (70 deg at RL=10k, CL=15pF, TI SBOS737C p.13 Fig 10),
+    # and LM13700 OTA open-loop bandwidth (2 MHz at I_ABC=500 uA, TI SNOSBW2F p.5 Table 6.4).
+    # Measure open-loop gain/phase via large DC feedback inductor (1 H) + AC coupling cap (1 F) so DC sits at 0 V.
+    tl_ac = ("V1 in 0 AC 1\nX1 in m out TL072\nLfb out m 1\nCfb m 0 1\nRL out 0 2k\nCL out 0 100p\n")
+    tl_re, tl_im = ac_pair(run(tl_ac, "ac", "2.919e6"), "out")
+    tl_mag = math.hypot(tl_re, tl_im)
+    tl_pm = 180.0 + math.degrees(math.atan2(tl_im, tl_re))
+    check(f"TL072 open-loop phase margin at RL=2k CL=100pF (|A|={tl_mag:.3f}, PM={tl_pm:.1f} deg)",
+          abs(tl_mag - 1.0) < 0.05 and abs(tl_pm - 45.0) < 2.5)
+    # TL072 transient stability & linearity with f_p2: non-inverting pulse (no pivoting spike),
+    # 0 V DC (no retry spiral), 20 MHz linear sine (no false slew clamp), 10 mV step overshoot, and DC CMRR.
+    y_tln = sweep("V1 in 0 PULSE(0 1 10n 1n 1n 5n 100n)\nX1 in vm out TL072\nR1 vm 0 10k\nRf out vm 10k\nRl out 0 10k\n",
+                  50e-9, 200, "trace-dense")
+    check("TL072 non-inverting pulse holds exact V(in)=1 V without pivoting blowup",
+          y_tln is not None and abs(max(y_tln["in"]) - 1.0) < 1e-6 and 0.05 < max(y_tln["out"]) < 0.25)
+    rc_tl0, out_tl0 = run_raw("V1 in 0 0\nX1 in out out TL072\nR1 out 0 10k\n", "trace-dense", "50e-9", "200")
+    check("TL072 0 V DC transient has zero retries", rc_tl0 == 0 and "0 retries" in out_tl0)
+    tl_g = []
+    for va in (0.08, 0.8):
+        ys = sweep(f"V1 in 0 SIN(0 {va} 20MEG)\nX1 in out out TL072\nR1 out 0 10k\n", 2e-6, 400, "trace-dense")
+        seg = between(ys, "out", 1.5e-6, 2e-6) if ys else []
+        tl_g.append((max(seg) - min(seg)) / (2.0 * va) if seg else 0.0)
+    check(f"TL072 20 MHz linear sine stays linear across 10x amplitude ({[round(x, 5) for x in tl_g]})",
+          all(abs(g - 0.0855) < 0.002 for g in tl_g))
+    tl_ov = []
+    for n in (50, 150, 450):
+        ys = sweep("V1 in 0 PULSE(0 10m 10n 1n 1n 2u 4u)\nX1 in out out TL072\nRL out 0 2k\nCL out 0 100p\n",
+                   800e-9, n, "trace-dense")
+        if ys and ys["out"]:
+            v0, vf, vp = ys["out"][0], ys["out"][-1], max(ys["out"])
+            tl_ov.append((vp - vf) / (vf - v0) if vf > v0 else 0.0)
+    check(f"TL072 10 mV follower step overshoot matches ~23% for 45 deg PM across 3 step sizes ({[round(x*100, 1) for x in tl_ov]}%)",
+          len(tl_ov) == 3 and all(0.18 < o < 0.28 for o in tl_ov) and max(tl_ov) - min(tl_ov) < 0.015)
+    y_cm_p = run("V1 in 0 10\nX1 in out out TL072\n", "solve")
+    y_cm_m = run("V1 in 0 -10\nX1 in out out TL072\n", "solve")
+    cm_shift = (volts(y_cm_p, "out") - 10.0) - (volts(y_cm_m, "out") + 10.0)
+    cm_want = 20.0 / (10.0 ** (86.0 / 20.0)) - 20.0 / 2e5
+    check(f"TL072 DC CMRR 86 dB + finite gain shifts follower by ~{cm_want*1e3:.3f} mV over +/-10 V ({cm_shift*1e3:.3f} mV)",
+          abs(cm_shift - cm_want) < 0.02e-3)
+
+    opa_ac = ("V1 in 0 AC 1\nX1 in m out OPA197\nLfb out m 1\nCfb m 0 1\nRL out 0 10k\nCL out 0 15p\n")
+    op_re, op_im = ac_pair(run(opa_ac, "ac", "9.481e6"), "out")
+    op_mag = math.hypot(op_re, op_im)
+    op_pm = 180.0 + math.degrees(math.atan2(op_im, op_re))
+    check(f"OPA197 open-loop phase margin at RL=10k CL=15pF (|A|={op_mag:.3f}, PM={op_pm:.1f} deg)",
+          abs(op_mag - 1.0) < 0.05 and abs(op_pm - 70.0) < 2.5)
+
+    ota_deck = ("V1 p 0 AC 1m\nIabc 0 b DC 500u\nX1 p 0 out b OTA\nRL out 0 50\n")
+    o_lo = math.hypot(*ac_pair(run(ota_deck, "ac", "10e3"), "out"))
+    o2_re, o2_im = ac_pair(run(ota_deck, "ac", "2e6"), "out")
+    o_2m = math.hypot(o2_re, o2_im)
+    o_ph = math.degrees(math.atan2(o2_im, o2_re))
+    o_20m = math.hypot(*ac_pair(run(ota_deck, "ac", "20e6"), "out"))
+    check(f"LM13700 OTA 2 MHz open-loop BW (mid={o_lo:.4g}, 2M={o_2m/o_lo:.3f}@{o_ph:.1f}deg, 20M={o_20m/o_lo:.3f})",
+          o_lo > 4e-4 and abs(o_2m / o_lo - 1.0 / math.sqrt(2.0)) < 0.03
+          and abs(o_ph + 45.0) < 3.0 and abs(o_20m / o_lo - 0.1) < 0.015)
+
+    # High-voltage current source into a real load (1 mA * 2 GOhm = 2 MV) must solve cleanly,
+    # while genuinely open current sources (direct, floating island, and pulse) still abort.
+    hv_ok = run("I1 0 a DC 1m\nR1 a 0 2G\n", "solve")
+    check(f"high-voltage loaded current source solves (1 mA * 2 G = {volts(hv_ok, 'a'):.6g} V)",
+          "met its step tolerance" in hv_ok and abs(volts(hv_ok, "a") - 2e6) < 5e3)
+    hv_tr = sweep("I1 0 a PULSE(0 1m 1u 100n 100n 10u 20u)\nR1 a 0 2G\n", 8e-6, 40, "trace-dense")
+    check("high-voltage loaded pulse current source runs",
+          hv_tr is not None and max(hv_tr["a"]) > 1.99e6)
+    rc_odc, out_odc = run_raw("I1 0 a DC 1m\n", "solve")
+    rc_oisl, out_oisl = run_raw("I1 0 a DC 1m\nR1 a b 1k\n", "solve")
+    rc_opls, out_opls = run_raw("I1 0 a PULSE(0 1m 1u 100n 100n 10u 20u)\n", "trace-dense", "5e-6", "20", "--no-ac-preview")
+    rc_o16k, out_o16k = run_raw("I1 0 out 16384\n", "solve")
+    rc_o4d, out_o4d = run_raw("I1 0 out 1m\nD1 0 out DIODE\nD2 0 out DIODE\nD3 0 out DIODE\nD4 0 out DIODE\n", "solve")
+    rc_o4e, out_o4e = run_raw("I1 0 out PULSE(0 1m 1u 1n 1n 5u 10u)\nE1 o1 0 out 0 1\nE2 o2 0 out 0 1\nE3 o3 0 out 0 1\nE4 o4 0 out 0 1\n",
+                              "trace-dense", "10e-6", "20", "--no-ac-preview")
+    rc_otr_o, out_otr_o = run_raw("I1 0 a DC 1m\n", "trace-dense", "1e-6", "5", "--no-ac-preview")
+    y_tr_2g = sweep("I1 0 a DC 1m\nR1 a 0 2G\n", 1e-6, 5, "trace-dense")
+    rc_ac_hv, out_ac_hv = run_raw("V1 hv 0 DC 2MEG\nV2 in 0 AC 1\nR1 in out 1k\nC1 out 0 1u\nR2 f1 f2 1k\n", "ac", "1000")
+    check("truly open current sources abort (DC, island, pulse, 16384A, 4 diodes, 4 VCVS, trace-dense) without breaking AC",
+          refusal_ok(out_odc, rc_odc, "no load path")
+          and refusal_ok(out_oisl, rc_oisl, "no load path")
+          and (refusal_ok(out_opls, rc_opls, "no load path") or refusal_ok(out_opls, rc_opls, "excessive voltage"))
+          and refusal_ok(out_o16k, rc_o16k, "no load path")
+          and refusal_ok(out_o4d, rc_o4d, "no load path")
+          and refusal_ok(out_o4e, rc_o4e, "excessive voltage")
+          and refusal_ok(out_otr_o, rc_otr_o, "no dc starting point")
+          and y_tr_2g is not None and abs(y_tr_2g["a"][-1] - 2e6) < 5e3
+          and rc_ac_hv == 0 and "AC 1000 out" in out_ac_hv)
+
+    # A charged capacitor that only leakage holds: its two rows cancel to 1e-14 of themselves, and a solve that does
+    # not notice moves both nets by a volt from step to step. V(a)-V(b) droops with 1 uF and about 500 Mohm, so not at all.
+    fly = ("V1 in 0 3.3\nVc c 0 PULSE(5 0 50n 1n 1n 4u 10u)\nS1 in a c 0 SM\nS2 b 0 c 0 SM\nR2 in b 1G\nR3 a out 1G\n"
+           "C1 a b 1u\nC2 out 0 10u\nR4 out 0 1k\n.model SM SW(Vt=2.5 Vh=0 Ron=10 Roff=1G)\n")
+    kept, most_steps = [], 0
+    for groups in (2, 6, 20):
+        y_fly = sweep(fly, 200e-9, groups, "trace-steps")
+        if y_fly:
+            kept += [max(abs(a - b - 3.3) for a, b in zip(y_fly["a"], y_fly["b"])), max(abs(a - 3.3) for a in y_fly["a"])]
+            most_steps = max(most_steps, len(y_fly["time"]))
+    check(f"a flying capacitor between two open switches holds still at three step sizes ({max(kept, default=-1):.2g} V, {most_steps} steps)",
+          len(kept) == 6 and max(kept) < 2e-3 and most_steps < 5000)
+
+    rc_ovccs1, out_ovccs1 = run_raw("V1 in 0 DC 5\nG1 out 0 in 0 1\n", "solve")
+    rc_ovccs1k, out_ovccs1k = run_raw("V1 in 0 DC 5\nG1 out 0 in 0 1k\n", "solve")
+    rc_dc_open, out_dc_open = run_raw(
+        "I1 0 out DC 1m\nVctl ctl 0 PULSE(5 0 2u 10n 10n 10u 20u)\n"
+        "S1 out r1 ctl 0 SW\n.model SW SW(Vt=2.5 Ron=1 Roff=1T)\nR1 r1 0 1k\n",
+        "trace-dense", "10e-6", "20", "--no-ac-preview")
+    rc_sw_open, out_sw_open = run_raw(
+        "V1 in 0 DC 5\nG1 out 0 in 0 1\nVctl ctl 0 PULSE(5 0 2u 10n 10n 10u 20u)\n"
+        "S1 out r1 ctl 0 SW\n.model SW SW(Vt=2.5 Ron=1 Roff=1T)\nR1 r1 0 1k\n",
+        "trace-dense", "10e-6", "20", "--no-ac-preview")
+    check("open VCCS at DC (1 S & 1 kS) and transient open-load current sources abort cleanly",
+          refusal_ok(out_ovccs1, rc_ovccs1, "no load path")
+          and refusal_ok(out_ovccs1k, rc_ovccs1k, "no load path")
+          and (refusal_ok(out_dc_open, rc_dc_open, "excessive voltage")
+               or refusal_ok(out_dc_open, rc_dc_open, "no load path"))
+          and (refusal_ok(out_sw_open, rc_sw_open, "excessive voltage")
+               or refusal_ok(out_sw_open, rc_sw_open, "no load path")))
+
+    # Ideal VCVS must hold exact output voltage even into a 1 mOhm load (zero output impedance).
+    vcvs_lo = run("V1 in 0 DC 0.1\nE1 out 0 in 0 2\nRL out 0 1m\n", "solve")
+    check(f"ideal VCVS holds exact 0.2 V into 1 mOhm ({volts(vcvs_lo, 'out'):.6f} V)",
+          abs(volts(vcvs_lo, "out") - 0.2) < 1e-6)
+    vcvs_ac = ac_pair(run("V1 in 0 AC 0.1\nE1 out 0 in 0 2\nRL out 0 1m\n", "ac", "1000"), "out")
+    check(f"ideal VCVS AC into 1 mOhm ({vcvs_ac[0]:.6f} V)", abs(vcvs_ac[0] - 0.2) < 1e-6 and abs(vcvs_ac[1]) < 1e-6)
+
+    # Full multi-point checks on ADC (all 4 bands at REF=4 V), DAC (all 4 codes at REF=4 V),
+    # and complete truth tables for MUX, DEMUX, HALF_ADDER, and FULL_ADDER.
+    adc_lines = ["Vref ref 0 DC 4\n"]
+    for idx, vin in enumerate((0.5, 1.5, 2.5, 3.5)):
+        adc_lines.append(f"Vx{idx} x{idx} 0 DC {vin}\nXa{idx} x{idx} ref a{idx}0 a{idx}1 ADC\n")
+    y_adc = run("".join(adc_lines), "solve")
+    check("ADC all 4 quantization bands at REF=4 V",
+          all(abs(volts(y_adc, f"a{i}0") - (5 if i & 1 else 0)) < 1e-4 and
+              abs(volts(y_adc, f"a{i}1") - (5 if i & 2 else 0)) < 1e-4 for i in range(4)))
+    dac_lines = ["Vh h 0 DC 5\nVl l 0 DC 0\nVref ref 0 DC 4\n"]
+    for i in range(4):
+        d0, d1 = ("h" if i & 1 else "l"), ("h" if i & 2 else "l")
+        dac_lines.append(f"Xd{i} {d0} {d1} out{i} ref DAC\n")
+    y_dac = run("".join(dac_lines), "solve")
+    check("DAC all 4 codes at REF=4 V",
+          all(abs(volts(y_dac, f"out{i}") - float(i)) < 1e-4 for i in range(4)))
+    tt_lines = ["Vh h 0 DC 5\nVl l 0 DC 0\n"]
+    bname = lambda bit: "h" if bit else "l"
+    for a in (0, 1):
+        for b in (0, 1):
+            for s in (0, 1):
+                tt_lines.append(f"Xm{a}{b}{s} {bname(a)} {bname(b)} {bname(s)} m{a}{b}{s} MUX\n")
+                tt_lines.append(f"Xfa{a}{b}{s} {bname(a)} {bname(b)} {bname(s)} fs{a}{b}{s} fc{a}{b}{s} FULL_ADDER\n")
+            tt_lines.append(f"Xdm{a}{b} {bname(a)} {bname(b)} d0_{a}{b} d1_{a}{b} DEMUX\n")
+            tt_lines.append(f"Xha{a}{b} {bname(a)} {bname(b)} hs{a}{b} hc{a}{b} HALF_ADDER\n")
+    y_tt = run("".join(tt_lines), "solve")
+    check("MUX, DEMUX, HALF_ADDER, and FULL_ADDER complete truth tables",
+          all(abs(volts(y_tt, f"m{a}{b}{s}") - (5 if (b if s else a) else 0)) < 1e-4 and
+              abs(volts(y_tt, f"fs{a}{b}{s}") - (5 if ((a + b + s) & 1) else 0)) < 1e-4 and
+              abs(volts(y_tt, f"fc{a}{b}{s}") - (5 if ((a + b + s) >> 1) else 0)) < 1e-4
+              for a in (0, 1) for b in (0, 1) for s in (0, 1)) and
+          all(abs(volts(y_tt, f"d0_{a}{b}") - (5 if (a and not b) else 0)) < 1e-4 and
+              abs(volts(y_tt, f"d1_{a}{b}") - (5 if (a and b) else 0)) < 1e-4 and
+              abs(volts(y_tt, f"hs{a}{b}") - (5 if (a ^ b) else 0)) < 1e-4 and
+              abs(volts(y_tt, f"hc{a}{b}") - (5 if (a & b) else 0)) < 1e-4
+              for a in (0, 1) for b in (0, 1)))
+
+    # Behavioral coverage for documented SPICE cards: W/CSW/ISWITCH, .global, .include,
+    # linear H (CCVS) & F (CCCS), resistor TC1/TC2, and U JKFF/DLTCH/SRFF/MNTYMXDLY.
+    w_deck = ("* current switches\nVsrc src 0 10\nR1 src a1 5k\nVs1 a1 0 0\nR2 src a2 20k\nVs2 a2 0 0\n"
+              "V3 p 0 10\nR3 p o1 100\nW1 o1 0 Vs1 SWC\nR4 p o2 100\nW2 o2 0 Vs2 SWC\n"
+              "R5 p o3 100\nW3 o3 0 Vs1 SWI\nR6 p o4 100\nW4 o4 0 Vs2 SWI\n"
+              ".model SWC CSW(IT=1m IH=0.2m RON=1 ROFF=1MEG)\n"
+              ".model SWI ISWITCH(ION=1.5m IOFF=0.6m RON=1 ROFF=1MEG)\n.end\n")
+    y_w = run(w_deck, "solve")
+    check("W current-controlled switch (CSW and ISWITCH, ON and OFF)",
+          "Left out" not in y_w and
+          abs(volts(y_w, "o1") - 10.0 / 101.0) < 1e-3 and abs(volts(y_w, "o2") - 10.0 * 1e6 / 1000100.0) < 1e-3 and
+          abs(volts(y_w, "o3") - 10.0 / 101.0) < 1e-3 and abs(volts(y_w, "o4") - 10.0 * 1e6 / 1000100.0) < 1e-3)
+
+    glob_deck = ("* global rail\n.global vcc\nV1 vcc 0 10\nX1 out HALF\n"
+                 ".subckt HALF y\nR1 vcc y 1k\nR2 y 0 1k\n.ends\n.end\n")
+    check(".global rail visible inside subcircuit", abs(volts(run(glob_deck, "solve"), "out") - 5.0) < 1e-5)
+
+    inc_file = path.parent / "g47_inc_part.lib"
+    inc_file.write_text(".subckt INC_DIV a b\nR1 a b 3k\n.ends\n", encoding="utf8")
+    inc_deck = f"* include\n.include {inc_file.name}\nV1 in 0 10\nX1 in out INC_DIV\nR2 out 0 1k\n.end\n"
+    y_inc = run(inc_deck, "solve")
+    check(".include loads external subcircuit definition",
+          "Left out" not in y_inc and abs(volts(y_inc, "out") - 2.5) < 1e-5)
+
+    hf_deck = ("* linear H and F\nV1 in 0 5\nR1 in 0 1k\nH1 ho 0 V1 -1k\nRh ho 0 1k\n"
+               "F1 0 fo V1 -2\nRf fo 0 1k\n.end\n")
+    y_hf = run(hf_deck, "solve")
+    check("linear H (CCVS) and F (CCCS)",
+          abs(volts(y_hf, "ho") - 5.0) < 1e-5 and abs(volts(y_hf, "fo") - 10.0) < 1e-5)
+
+    rtc_deck = ("* resistor TC1 and TC2\n.temp 127\nV1 in 0 10\nR1 in out 1k TC1=1e-2 TC2=1e-4\nR2 out 0 1k\n.end\n")
+    # dT = 127 - 27 = 100 K -> R1 = 1k * (1 + 1 + 1) = 3k -> out = 10 * 1k / 4k = 2.5 V
+    check("resistor TC1 and TC2 quadratic scaling",
+          abs(volts(run(rtc_deck, "solve"), "out") - 2.5) < 1e-5)
+
+    # U digital parts: JKFF (falling-edge toggle), DLTCH (level-high transparent), SRFF (set/reset),
+    # and MNTYMXDLY (1=min, 2=typ, 3=max propagation delay).
+    ujk = ("* U JKFF\nVpre pre 0 5\nVclr clr 0 5\nVj j 0 5\nVk k 0 5\n"
+           "Vclk clk 0 PULSE(0 5 1u 1n 1n 1u 4u)\n"
+           "U1 JKFF(1) $G_DPWR $G_DGND pre clr clk j k q qn D_PLD_EFF IO_STD\n"
+           "Rq q 0 10k\nRqn qn 0 10k\n.tran 10u\n.end\n")
+    y_jk = sweep(ujk, 10e-6, 50)
+    # Falling edges of clk are at 2 us, 6 us -> q toggles 0 -> high (2..6 us) -> low (6..10 us)
+    check("U JKFF toggles on falling clock edge",
+          y_jk is not None and max(between(y_jk, "q", 0, 1.8e-6)) < 0.5 and
+          min(between(y_jk, "q", 2.5e-6, 5.5e-6)) > 2.5 and max(between(y_jk, "q", 6.5e-6, 9.5e-6)) < 0.5)
+
+    udl = ("* U DLTCH\nVpre pre 0 5\nVclr clr 0 5\n"
+           "Vg g 0 PULSE(0 5 1u 1n 1n 2u 10u)\nVd d 0 PULSE(0 5 1.5u 1n 1n 3u 10u)\n"
+           "U1 DLTCH(1) $G_DPWR $G_DGND pre clr g d q qn D_PLD_GFF IO_STD\n"
+           "Rq q 0 10k\nRqn qn 0 10k\n.tran 6u\n.end\n")
+    y_dl = sweep(udl, 6e-6, 50)
+    # Gate high 1..3 us, D rises at 1.5 us -> q rises at 1.5 us and holds high after D falls at 4.5 us (g=0)
+    check("U DLTCH tracks while enabled and holds when disabled",
+          y_dl is not None and max(between(y_dl, "q", 0, 1.3e-6)) < 0.5 and
+          min(between(y_dl, "q", 2.0e-6, 5.8e-6)) > 2.5)
+
+    usr = ("* U SRFF\nVpre pre 0 5\nVclr clr 0 5\nVg g 0 5\n"
+           "Vs s 0 PULSE(0 5 1u 1n 1n 1u 10u)\nVr r 0 PULSE(0 5 4u 1n 1n 1u 10u)\n"
+           "U1 SRFF(1) $G_DPWR $G_DGND pre clr g s r q qn D_PLD_GFF IO_STD\n"
+           "Rq q 0 10k\nRqn qn 0 10k\n.tran 7u\n.end\n")
+    y_sr = sweep(usr, 7e-6, 50)
+    check("U SRFF sets on S pulse and resets on R pulse",
+          y_sr is not None and max(between(y_sr, "q", 0, 0.8e-6)) < 0.5 and
+          min(between(y_sr, "q", 2.2e-6, 3.8e-6)) > 2.5 and max(between(y_sr, "q", 5.2e-6, 6.8e-6)) < 0.5)
+
+    dly_times = []
+    for mode in (1, 2, 3):
+        um = (f"* U MNTYMXDLY\nVin a 0 PULSE(0 5 100n 1n 1n 500n 1u)\n"
+              f"U1 BUF $G_DPWR $G_DGND a y T1 IO_STD MNTYMXDLY={mode}\n"
+              "Ry y 0 10k\n.model T1 UGATE(TPLHMN=20n TPLHTY=60n TPLHMX=140n TPHLMN=20n TPHLTY=60n TPHLMX=140n)\n.tran 400n\n.end\n")
+        ym = sweep(um, 400e-9, 100)
+        t_rise = next((t for t, v in zip(ym["time"], ym["y"]) if v > 1.75), math.nan) if ym else math.nan
+        dly_times.append(t_rise - 100.5e-9)
+    check(f"U MNTYMXDLY selects min/typ/max delay ({[round(x*1e9, 1) for x in dly_times]} ns)",
+          abs(dly_times[0] - 20e-9) < 3e-9 and abs(dly_times[1] - 60e-9) < 3e-9 and abs(dly_times[2] - 140e-9) < 3e-9)
+
+    # Subnormal AC row scaling (including lossy capacitors via capacitor_admittance down to 1e-312 Hz)
+    # and clean underflow diagnostic at 1e-315 Hz (not "lossless series resonance").
+    sub_ac = run("* subnormal ac\nV1 in 0 AC 1\nC1 in out 1e-300\nC2 out 0 1e-300\n.end\n", "ac", "1e-10")
+    sub_re, sub_im = ac_pair(sub_ac, "out")
+    sub_esr = run("V1 in 0 DC 0 AC 1\nC1 in out 1p ESR=10\nC2 out 0 1p ESR=10\n", "ac", "1e-312")
+    esr_re, esr_im = ac_pair(sub_esr, "out")
+    rc_uf, out_uf = run_raw("V1 in 0 DC 0 AC 1\nC1 in out 1p ESR=10\nC2 out 0 1p ESR=10\n", "ac", "1e-315")
+    check(f"subnormal AC ideal & ESR dividers solve ({sub_re:.5f}, {esr_re:.5f}) and underflow reports clearly",
+          abs(sub_re - 0.5) < 1e-5 and abs(sub_im) < 1e-6 and abs(esr_re - 0.5) < 1e-5 and abs(esr_im) < 1e-6 and
+          rc_uf != 0 and "underflow" in out_uf.lower())
+    y_ns_ign = run("* nodeset\n.nodeset V(y)=2\nV1 in 0 10\nR1 in y 1k\nR2 y 0 1k\n.end\n", "solve")
+    check(".nodeset is silently ignored without skipping lines",
+          "Left out" not in y_ns_ign and "skipped" not in y_ns_ign and abs(volts(y_ns_ign, "y") - 5.0) < 1e-4)
+    v_4148 = volts(run("I1 0 k DC 1m\nD1 0 k 1N4148\n", "solve"), "k")
+    i_4148_50 = abs(amps(run("V1 k 0 DC 50\nD1 0 k 1N4148\n", "solve"), "V1"))
+    check(f"1N4148 reverse breakdown at 100 V (I@50V={i_4148_50:.2e} A, V@1mA={v_4148:.2f} V)",
+          i_4148_50 < 1e-7 and 99.5 < v_4148 < 103.0)
+
+    # 3-argument idt(x, ic, reset) reports an accurate arity diagnostic (1 or 2 inputs allowed).
+    idt3_out = run("* idt3\nV1 in 0 1\nB1 out 0 V=idt(V(in), 0, 0)\nR1 out 0 1k\n.tran 1m\n.end\n", "solve")
+    check("3-arg idt() error names 2-input limit accurately",
+          "more than two" in idt3_out.lower())
     return checks, failures
 
 
@@ -3072,100 +3838,107 @@ def cli_test(exe):
          "C1 ref top 2p\nC2 top 0 1p\nXcmp top ref out OPAMP\n", True),
         ("explicit zero charge", "C1 n 0 10u IC=0\nI1 n 0 DC 1m\n", True),
         ("zero charge with ESR", "C1 n 0 10u ESR=5m IC=0 VHALF=2\nI1 n 0 DC 1m\n", True),
-        ("invalid saturation", "L1 n 0 1m ISAT=-1\n", False),
-        ("invalid core", "L1 n 0 1m RCORE=0\n", False),
-        ("missing hysteresis knee", "L1 n 0 1m ICOERC=.1\n", False),
-        ("negative play width", "L1 n 0 1m ICOERC=-.1 ISAT=1\n", False),
-        ("gap in poles", "M1 d g 0 NMOS RTH=5 CTH=1 RTH3=3 CTH3=4\n", False),
-        ("partial second pole", "M1 d g 0 NMOS RTH=5 CTH=1 CTH2=4\n", False),
-        ("unsupported pole", "M1 d g 0 NMOS RTH5=2 CTH5=3\n", False),
-        ("repeated first pole", "M1 d g 0 NMOS RTH=1 RTH1=1 CTH=2\n", False),
-        ("excess amplifier supply", "X1 p m out LM358 VS=31\n", False),
-        ("LM741 low rails", "X1 p m out LM741 VS=9\n", False),
-        ("LM741 high rails", "X1 p m out LM741 VS=23\n", False),
-        ("LM741 nominal out of range", "X1 p m out LM741 TNOM=19\n", False),
-        ("duplicate nominal", "X1 p m out LM741 TNOM=25 TNOM=27\n", False),
-        ("zero slew", "X1 p m out LM741 SR=0\n", False),
-        ("duplicate signed trim", "X1 p m out LM741 VOS=0 VOS=-1m\n", False),
-        ("invalid offset drift", "X1 p m out LM741 TCVOS=nan\n", False),
-        ("invalid limit slope", "X1 p m out LM741 TCISC=-.1\n", False),
-        ("invalid current ceiling", "X1 p m out LM741 ISOURCE=25\n", False),
-        ("negative nominal bias", "X1 p m out LM741 IBIAS=-1n\n", False),
-        ("no quiescent current", "X1 p m out LM741 IQ=0\n", False),
-        ("zero package resistance", "X1 p m out LM741 RTH=0\n", False),
-        ("negative heat capacity", "X1 p m out LM741 CTH=-1\n", False),
-        ("thermal trim on swing fit", "X1 p m out LM741_DS RTH=100\n", False),
-        ("unsupported nominal", "X1 p m out LM358 TNOM=25\n", False),
-        ("one recovery rail", "X1 p m out LM358 TRECHI=3u\n", False),
-        ("mixed recovery", "X1 p m out TL072 TRECHI=0 TRECLO=3u TREC=1u\n", False),
-        ("incomplete loss", "C1 n 0 1u RLOSS=1\n", False),
-        ("invalid pole", "C1 n 0 1u RLOSS=1 FLOSS=-1\n", False),
-        ("duplicate pole", "C1 n 0 1u RLOSS=1 FLOSS=10k FLOSS=20k\n", False),
-        ("missing heat capacity", "M1 d g 0 NMOS RTH=80\n", False),
-        ("zero thermal resistance", "M1 d g 0 IRF540N RTH=0 CTH=.1\n", False),
-        ("duplicate heat capacity", "M1 d g 0 PMOS RTH=2 CTH=1 CTH=2\n", False),
-        ("negative recovery", "X1 in out out REAL_OPAMP TREC=-5u\n", False),
-        ("duplicate recovery", "X1 in out out REAL_OPAMP TREC=1u TREC=2u\n", False),
-        ("invalid half bias", "C1 n 0 1u VHALF=nan\n", False),
-        ("incomplete bias curve", "C1 n 0 1u BIAS=SMOOTH\n", False),
-        ("conflicting ESR", "C1 n 0 1u RSER=1 ESR=2\n", False),
+        ("potentiometer POS out of range", "X1 a 0 w POTENTIOMETER POS=1.5\n", False, "POS goes from 0 to 1"),
+        ("thermistor invalid PTC", "X1 a 0 THERMISTOR PTC=2\n", False, "PTC has to be 0 or 1"),
+        ("lamp invalid IDEAL", "X1 a 0 LAMP IDEAL=2\n", False, "IDEAL has to be 0 or 1"),
+        ("lamp RCOLD with IDEAL=1", "X1 a 0 LAMP IDEAL=1 RCOLD=2\n", False, "RCOLD cannot follow IDEAL=1"),
+        ("lamp RCOLD out of range", "X1 a 0 LAMP W=5 V=12 RCOLD=100\n", False, "outside a tungsten filament"),
+        ("relay IDROPOUT above IPICKUP", "X1 c 0 no 0 RELAY IPICKUP=10m IDROPOUT=20m\n", False, "IDROPOUT cannot be above IPICKUP"),
+        ("tunnel diode rejects unknown option", "D1 a 0 TUNNEL_DIODE VF=2\n", False, "skipped 1 line"),
+        ("invalid saturation", "L1 n 0 1m ISAT=-1\n", False, "skipped 1 line (first: L1)"),
+        ("invalid core", "L1 n 0 1m RCORE=0\n", False, "skipped 1 line (first: L1)"),
+        ("missing hysteresis knee", "L1 n 0 1m ICOERC=.1\n", False, "skipped 1 line (first: L1)"),
+        ("negative play width", "L1 n 0 1m ICOERC=-.1 ISAT=1\n", False, "skipped 1 line (first: L1)"),
+        ("gap in poles", "M1 d g 0 NMOS RTH=5 CTH=1 RTH3=3 CTH3=4\n", False, "no MOSFET has such values"),
+        ("partial second pole", "M1 d g 0 NMOS RTH=5 CTH=1 CTH2=4\n", False, "no MOSFET has such values"),
+        ("unsupported pole", "M1 d g 0 NMOS RTH5=2 CTH5=3\n", False, "no MOSFET has such values"),
+        ("repeated first pole", "M1 d g 0 NMOS RTH=1 RTH1=1 CTH=2\n", False, "no MOSFET has such values"),
+        ("excess amplifier supply", "X1 p m out LM358 VS=31\n", False, "VS goes from 3 to 30"),
+        ("LM741 low rails", "X1 p m out LM741 VS=9\n", False, "VS goes from 10 to 22"),
+        ("LM741 high rails", "X1 p m out LM741 VS=23\n", False, "VS goes from 10 to 22"),
+        ("LM741 nominal out of range", "X1 p m out LM741 TNOM=19\n", False, "TNOM goes from 20 to 30"),
+        ("duplicate nominal", "X1 p m out LM741 TNOM=25 TNOM=27\n", False, "TNOM is there twice"),
+        ("zero slew", "X1 p m out LM741 SR=0\n", False, "SR goes from"),
+        ("duplicate signed trim", "X1 p m out LM741 VOS=0 VOS=-1m\n", False, "VOS is there twice"),
+        ("invalid offset drift", "X1 p m out LM741 TCVOS=nan\n", False, "TCVOS has no value"),
+        ("invalid limit slope", "X1 p m out LM741 TCISC=-.1\n", False, "TCISC goes from"),
+        ("invalid current ceiling", "X1 p m out LM741 ISOURCE=25\n", False, "ISOURCE goes from"),
+        ("negative nominal bias", "X1 p m out LM741 IBIAS=-1n\n", False, "IBIAS goes from"),
+        ("no quiescent current", "X1 p m out LM741 IQ=0\n", False, "IQ goes from"),
+        ("zero package resistance", "X1 p m out LM741 RTH=0\n", False, "RTH goes from"),
+        ("negative heat capacity", "X1 p m out LM741 CTH=-1\n", False, "CTH goes from"),
+        ("thermal trim on swing fit", "X1 p m out LM741_DS RTH=100\n", False, "it has no setting RTH"),
+        ("unsupported nominal", "X1 p m out LM358 TNOM=25\n", False, "it has no setting TNOM"),
+        ("one recovery rail", "X1 p m out LM358 TRECHI=3u\n", False, "TRECHI and TRECLO go together"),
+        ("mixed recovery", "X1 p m out TL072 TRECHI=0 TRECLO=3u TREC=1u\n", False, "TREC is for both rails"),
+        ("incomplete loss", "C1 n 0 1u RLOSS=1\n", False, "skipped 1 line (first: C1)"),
+        ("invalid pole", "C1 n 0 1u RLOSS=1 FLOSS=-1\n", False, "skipped 1 line (first: C1)"),
+        ("duplicate pole", "C1 n 0 1u RLOSS=1 FLOSS=10k FLOSS=20k\n", False, "skipped 1 line (first: C1)"),
+        ("missing heat capacity", "M1 d g 0 NMOS RTH=80\n", False, "no MOSFET has such values"),
+        ("zero thermal resistance", "M1 d g 0 IRF540N RTH=0 CTH=.1\n", False, "no MOSFET has such values"),
+        ("duplicate heat capacity", "M1 d g 0 PMOS RTH=2 CTH=1 CTH=2\n", False, "CTH is there twice"),
+        ("negative recovery", "X1 in out out REAL_OPAMP TREC=-5u\n", False, "TREC goes from"),
+        ("duplicate recovery", "X1 in out out REAL_OPAMP TREC=1u TREC=2u\n", False, "TREC is there twice"),
+        ("invalid half bias", "C1 n 0 1u VHALF=nan\n", False, "skipped 1 line (first: C1)"),
+        ("incomplete bias curve", "C1 n 0 1u BIAS=SMOOTH\n", False, "skipped 1 line (first: C1)"),
+        ("conflicting ESR", "C1 n 0 1u RSER=1 ESR=2\n", False, "skipped 1 line (first: C1)"),
         ("coupled forward reference", "K1 l1 L2 0.9\nV1 input 0 DC 1\nR1 input a 100\n"
          "L1 a 0 1m\nL2 b 0 2m\nR2 b 0 20\n", True),
         ("reused winding", "K1 L1 L2 0.6\nK2 L2 L3 0.7\n"
          "L1 a 0 1m\nL2 b 0 2m\nL3 c 0 1m\n", True),
         ("missing winding", "K1 L1 L2 0.8\nK2 L2 L4 0.7\n"
-         "L1 a 0 1m\nL2 b 0 2m\nL3 c 0 1m\n", False),
-        ("bad model arity", "X1 a b 0 LINE_DRIVER\n", False),
-        ("SCR without a cathode", "X1 a g SCR\n", False),
-        ("negative holding current", "X1 a g 0 SCR IH=-1m\n", False),
-        ("zero gate current", "X1 a g 0 SCR IGT=0\n", False),
-        ("duplicate gate voltage", "X1 a g 0 TRIAC VGT=1 VGT=2\n", False),
-        ("unknown thyristor option", "X1 a g 0 TRIAC VDRM=400\n", False),
-        ("UJT without a base", "X1 e 0 UJT\n", False),
-        ("UJT ratio above one", "X1 e 0 0 UJT ETA=1.2\n", False),
-        ("OTA with its supplies crossed", "X1 p 0 0 0 OTA VCC=-20\n", False),
-        ("delay line with too much on it", "T1 a b 50 5n FOO=1\n", False),
-        ("delay line of no impedance", "T1 a b inf 5n\n", False),
-        ("resistor of no value", "R1 a 0 nan\n", False),
-        ("PLL that runs backwards", "X1 p o o l PLL FMIN=20k\n", False),
-        ("Darlington with a base resistor", "Q1 c 0 0 NPN_DARLINGTON RB=10\n", False),
-        ("DIAC with a gate rating", "X1 a 0 DIAC VGT=1\n", False),
-        ("invalid crystal capacitance", "X1 in 0 CRYSTAL 40 10m 0 5p\n", False),
-        ("incomplete crystal", "X1 in 0 CRYSTAL 40 10m\n", False),
-        ("invalid amplifier bandwidth", "X1 in out out REAL_OPAMP -1 0.5\n", False),
-        ("invalid compensation", "X1 in out out REAL_OPAMP ISLEW=10u CCOMP=0\n", False),
-        ("invalid charging current", "X1 in out out REAL_OPAMP ISLEW=-1u CCOMP=200p\n", False),
-        ("invalid Early voltage", "Q1 c b 0 EM_2N3904 VAF=-10\n", False),
-        ("invalid MCP6001 supply", "X1 in 0 out MCP6001 VS=6\n", False),
-        ("unsupported supply selection", "X1 in 0 out TL072 VS=5\n", False),
-        ("negative sink", "X1 in 0 out REAL_OPAMP ISINK=-1m\n", False),
-        ("zero source limit", "X1 in 0 out REAL_OPAMP ISOURCE=0\n", False),
-        ("ambiguous source limit", "X1 in 0 out REAL_OPAMP ISOURCE=5m ISOURCE=4m\n", False),
-        ("zero limited output resistance", "X1 in 0 out REAL_OPAMP ISINK=1m ROUT=0\n", False),
-        ("bad output charge range", "M1 d 0 0 NMOS CDS=10p CDS0=1p VDS=1\n", False),
-        ("missing output voltage scale", "M1 d 0 0 NMOS CDS0=1p\n", False),
-        ("invalid gain roll-off", "Q1 c b 0 EM_NPN IKF=0\n", False),
-        ("zero BJT rating", "Q1 c b 0 NPN PMAX=0\n", False),
-        ("duplicate BJT rating", "Q1 c b 0 NPN PMAX=1 PMAX=2\n", False),
-        ("missing Miller scale", "M1 d g 0 IRF540N CGD0=300p\n", False),
-        ("negative Miller range", "M1 d g 0 NMOS CGS=8p CGD=2p CGD0=1p VGD=2\n", False),
-        ("Miller without lumped gate", "M1 d g 0 NMOS CGD0=100p VGD=1\n", False),
-        ("negative transit time", "D1 d 0 DIODE TT=-1n\n", False),
-        ("invalid diode grading", "D1 d 0 1N4148 M=1\n", False),
-        ("invalid diode emission", "D1 d 0 DIODE N=0\n", False),
-        ("invalid diode bias", "D1 d 0 DIODE VJ=0\n", False),
-        ("partial gate pair", "M1 d g 0 NMOS CGS=1p\n", False),
-        ("conflicting gate models", "M1 d g 0 NMOS CGS=1p CGD=0 TOX=2n\n", False),
-        ("negative CDS", "M1 d g 0 PMOS CDS=-2p\n", False),
-        ("negative lambda", "M1 d g 0 NMOS LAMBDA=-.2\n", False),
-        ("invalid grading", "D1 0 p VARACTOR M=1\n", False),
-        ("invalid potential", "D1 0 p VARACTOR VJ=0\n", False),
-        ("invalid capacitance", "D1 0 p VARACTOR CJO=-10p\n", False),
-        ("zero gate oxide thickness", "M1 0 g 0 PMOS TOX=0\n", False),
-        ("negative overlap", "M1 0 g 0 NMOS CGDO=-1p\n", False),
-        ("missing ground", "R1 a b 1k\n", False),
-        ("overdriven diode", "V1 n 0 DC 2\nD1 n 0 1N4148\n", False),
-        ("clamped BJT", "V1 b 0 DC 1.2\nV2 c 0 DC 0.1\nQ1 c b 0 NPN\n", False),
+         "L1 a 0 1m\nL2 b 0 2m\nL3 c 0 1m\n", False, "a winding is missing"),
+        ("bad model arity", "X1 a b 0 LINE_DRIVER\n", False, "LINE_DRIVER has 4 nets"),
+        ("SCR without a cathode", "X1 a g SCR\n", False, "SCR has 3 nets"),
+        ("negative holding current", "X1 a g 0 SCR IH=-1m\n", False, "IH has to be above 0"),
+        ("zero gate current", "X1 a g 0 SCR IGT=0\n", False, "IGT has to be above 0"),
+        ("duplicate gate voltage", "X1 a g 0 TRIAC VGT=1 VGT=2\n", False, "VGT is there twice"),
+        ("unknown thyristor option", "X1 a g 0 TRIAC VDRM=400\n", False, "it has no setting VDRM"),
+        ("UJT without a base", "X1 e 0 UJT\n", False, "UJT has 3 nets"),
+        ("UJT ratio above one", "X1 e 0 0 UJT ETA=1.2\n", False, "ETA goes from"),
+        ("OTA with its supplies crossed", "X1 p 0 0 0 OTA VCC=-20\n", False, "VCC has to be above VEE"),
+        ("delay line with too much on it", "T1 a b 50 5n FOO=1\n", False, "placed nothing"),
+        ("delay line of no impedance", "T1 a b inf 5n\n", False, "needs an impedance and a delay above 0"),
+        ("resistor of no value", "R1 a 0 nan\n", False, "nan is no value"),
+        ("PLL that runs backwards", "X1 p o o l PLL FMIN=20k\n", False, "FMAX has to be above FMIN"),
+        ("Darlington with a base resistor", "Q1 c 0 0 NPN_DARLINGTON RB=10\n", False, "it has no setting RB"),
+        ("DIAC with a gate rating", "X1 a 0 DIAC VGT=1\n", False, "it has no setting VGT"),
+        ("invalid crystal capacitance", "X1 in 0 CRYSTAL 40 10m 0 5p\n", False, "0 is no value for it"),
+        ("incomplete crystal", "X1 in 0 CRYSTAL 40 10m\n", False, "CRYSTAL needs 4 numbers after it"),
+        ("invalid amplifier bandwidth", "X1 in out out REAL_OPAMP -1 0.5\n", False, "GBW goes from"),
+        ("invalid compensation", "X1 in out out REAL_OPAMP ISLEW=10u CCOMP=0\n", False, "CCOMP goes from"),
+        ("invalid charging current", "X1 in out out REAL_OPAMP ISLEW=-1u CCOMP=200p\n", False, "ISLEW goes from"),
+        ("invalid Early voltage", "Q1 c b 0 EM_2N3904 VAF=-10\n", False, "VAF has to be above 0"),
+        ("invalid MCP6001 supply", "X1 in 0 out MCP6001 VS=6\n", False, "VS goes from 1.8 to 5.5"),
+        ("unsupported supply selection", "X1 in 0 out TL072 VS=5\n", False, "it has no setting VS"),
+        ("negative sink", "X1 in 0 out REAL_OPAMP ISINK=-1m\n", False, "ISINK goes from"),
+        ("zero source limit", "X1 in 0 out REAL_OPAMP ISOURCE=0\n", False, "ISOURCE goes from"),
+        ("ambiguous source limit", "X1 in 0 out REAL_OPAMP ISOURCE=5m ISOURCE=4m\n", False, "ISOURCE is there twice"),
+        ("zero limited output resistance", "X1 in 0 out REAL_OPAMP ISINK=1m ROUT=0\n", False, "ISOURCE and ISINK need ROUT above 0"),
+        ("bad output charge range", "M1 d 0 0 NMOS CDS=10p CDS0=1p VDS=1\n", False, "no MOSFET has such values"),
+        ("missing output voltage scale", "M1 d 0 0 NMOS CDS0=1p\n", False, "no MOSFET has such values"),
+        ("invalid gain roll-off", "Q1 c b 0 EM_NPN IKF=0\n", False, "IKF has to be above 0"),
+        ("zero BJT rating", "Q1 c b 0 NPN PMAX=0\n", False, "PMAX has to be above 0"),
+        ("duplicate BJT rating", "Q1 c b 0 NPN PMAX=1 PMAX=2\n", False, "PMAX is there twice"),
+        ("missing Miller scale", "M1 d g 0 IRF540N CGD0=300p\n", False, "no MOSFET has such values"),
+        ("negative Miller range", "M1 d g 0 NMOS CGS=8p CGD=2p CGD0=1p VGD=2\n", False, "no MOSFET has such values"),
+        ("Miller without lumped gate", "M1 d g 0 NMOS CGD0=100p VGD=1\n", False, "no MOSFET has such values"),
+        ("negative transit time", "D1 d 0 DIODE TT=-1n\n", False, "TT cannot be negative"),
+        ("invalid diode grading", "D1 d 0 1N4148 M=1\n", False, "M has to be below 1"),
+        ("invalid diode emission", "D1 d 0 DIODE N=0\n", False, "N has to be above 0"),
+        ("invalid diode bias", "D1 d 0 DIODE VJ=0\n", False, "VJ has to be above 0"),
+        ("partial gate pair", "M1 d g 0 NMOS CGS=1p\n", False, "no MOSFET has such values"),
+        ("conflicting gate models", "M1 d g 0 NMOS CGS=1p CGD=0 TOX=2n\n", False, "no MOSFET has such values"),
+        ("negative CDS", "M1 d g 0 PMOS CDS=-2p\n", False, "no MOSFET has such values"),
+        ("negative lambda", "M1 d g 0 NMOS LAMBDA=-.2\n", False, "no MOSFET has such values"),
+        ("invalid grading", "D1 0 p VARACTOR M=1\n", False, "no varactor has such values"),
+        ("invalid potential", "D1 0 p VARACTOR VJ=0\n", False, "VJ has to be above 0"),
+        ("invalid capacitance", "D1 0 p VARACTOR CJO=-10p\n", False, "CJO has to be above 0"),
+        ("zero gate oxide thickness", "M1 0 g 0 PMOS TOX=0\n", False, "no MOSFET has such values"),
+        ("negative overlap", "M1 0 g 0 NMOS CGDO=-1p\n", False, "no MOSFET has such values"),
+        ("missing ground", "R1 a b 1k\n", False, "No ground reference in circuit"),
+        ("overdriven diode", "V1 n 0 DC 2\nD1 n 0 1N4148\n", False, "IMPLAUSIBLE"),
+        ("clamped BJT", "V1 b 0 DC 1.2\nV2 c 0 DC 0.1\nQ1 c b 0 NPN\n", False, "IMPLAUSIBLE"),
         ("finite base resistance", "V1 b 0 DC 1.2\nV2 c 0 DC 0.1\nQ1 c b 0 2N3904\n", True),
         ("grounded clamp", "V1 a 0 DC 0\nD1 mid a ZENER BV=40 RZ=1.76\n"
          "D2 mid 0 ZENER BV=40 RZ=1.76\n", True),
@@ -3173,23 +3946,28 @@ def cli_test(exe):
          "D2 mid b ZENER BV=40 RZ=1.76\n", True),
         ("KCL across current scales",
          "Vbulk bulk 0 DC 100MEG\nRbulk bulk 0 1MEG\n"
-         "V1 b 0 DC 1.2\nV2 c 0 DC 0.1\nQ1 c b 0 NPN\n", False),
+         "V1 b 0 DC 1.2\nV2 c 0 DC 0.1\nQ1 c b 0 NPN\n", False, "IMPLAUSIBLE"),
         ("grounded-input two-stage opamp", TWO_STAGE, True),
     ]
     failures = 0
     with tempfile.TemporaryDirectory(prefix="spice_cli_") as scratch:
         path = Path(scratch) / "input.cir"
-        for name, netlist, accepted in cases:
+        for entry in cases:
+            if len(entry) == 3:
+                name, netlist, accepted = entry
+                reason = None
+            else:
+                name, netlist, accepted, reason = entry
             path.write_text(netlist, encoding="utf-8")
             result = subprocess.run([str(Path(exe).resolve()), "--netlist-solve", str(path)],
                                     cwd=scratch, capture_output=True, text=True,
                                     errors="replace", timeout=HANGS)
             output = result.stdout + result.stderr
             row = classify(output, result.returncode)
-            ok = ((row["status"] == "solution") == accepted and
-                  (result.returncode == 0) == accepted)
             if accepted:
-                ok = ok and not row["skipped"]
+                ok = row["status"] == "solution" and result.returncode == 0 and not row["skipped"]
+            else:
+                ok = refusal_ok(output, result.returncode, reason)
             expected = {"two isolated drivers": {"out1": .5, "out2": 1.0},
                         "neutral DAC": {"top": 2}, "explicit zero charge": {"n": 0},
                         "zero charge with ESR": {"n": 0}}

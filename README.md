@@ -13,23 +13,13 @@ A free circuit simulator for Windows. Draw a schematic, put probes on it and wat
 
 ![Circuit Playground running a Wien bridge oscillator with its clipped sine wave on the oscilloscope](screenshot.png)
 
-## Dark screen or white paper
-
-Click **BW** in the toolbar, or run `--style schematic`, to switch the schematic and oscilloscope from the dark default to black on white for printing and reports. Both views save as BMP screenshots or SVG schematics.
-
-<table>
-<tr>
-<td width="50%"><img src="screenshots/auto/damping_ladder.png" alt="Three series RLC damping circuits and scope waveforms in dark view"><br>Dark view (default)</td>
-<td width="50%"><img src="screenshots/auto/damping_ladder_schematic.png" alt="Three series RLC damping circuits and scope waveforms in black-on-white print view"><br>White print view (<code>BW</code> / <code>--style schematic</code>)</td>
-</tr>
-</table>
-
 ## What you can do
 
 - **Start from a working circuit.** Pick one from the **Circuits** tab. It loads running, with probes in place and a note (most with a typeset equation) explaining how it works.
 - **Measure it.** The scope has 8 channels, triggering, cursors, FFT and an X-Y mode. It also pops out into its own window.
-- **Use real parts.** Choose a 2N3904, IRF540N, LM741 or LM317 and get its gain, limits and speed. Parts overheat when you overload them.
+- **Use real parts.** Choose a 2N3904, IRF540N, LM741 or TL072 and get its gain, limits and speed. Parts overheat and burn out when overloaded.
 - **Analyze it.** Run Bode plots and Monte Carlo tolerance checks, or change the temperature and light level.
+- **Print or export.** Click **BW** (or run `--style schematic`) for black-on-white print view, and save BMP screenshots or SVG schematics.
 - **Bring in a netlist.** Load a SPICE `.cir` file, or import a vendor's model as a block you can place and save with the circuit. Compact models in Verilog-A work [from their source](docs/NETLISTS.md#verilog-a-models), and **Convert** [rewrites a file](docs/NETLISTS.md#convert-a-file) for ngspice, LTspice or PSpice.
 - **Undo anything.** Ctrl+Z takes back any edit, including replacing the whole circuit.
 
@@ -48,9 +38,9 @@ These circuits look simple and are hard to simulate. Press **Load** and pick one
 They need a build from `main`, which is newer than the v3.35.0 download. Some other things to try:
 
 - **Exact switching.** Gates, the 555 and driven switches flip [when their input crosses the level](docs/NETLISTS.md#how-the-solver-steps), not at the next time step.
-- **Heat.** Power MOSFETs and the LM741 warm up as they work, and [their behavior shifts with it](docs/DEVICE_MODELS.md#mosfet-self-heating). Overloaded parts burn out.
+- **Heat.** [Power MOSFETs](docs/DEVICE_MODELS.md#mosfet-self-heating) and the [LM741](docs/DEVICE_MODELS.md#lm741-variation-and-self-heating) warm up under load, and their curves shift with temperature.
 - **Magnetic memory.** An inductor core can follow a full [hysteresis loop](docs/DEVICE_MODELS.md#magnetic-hysteresis), minor loops included.
-- **Code in the circuit.** A programmable block runs Arduino-style code and drives its pins from it. Open **Blink**.
+- **Code in the circuit.** A programmable block runs Arduino-style code to drive its pins. Open **Blink**.
 - **Power grids.** 345 and 765 kV lines, three-phase plants and [the relays that protect them](docs/CIRCUITS.md).
 
 ## Quick start
@@ -83,16 +73,16 @@ The [editor and scope guide](docs/EDITOR_AND_SCOPE.md#keyboard-and-mouse) has th
 
 <table>
 <tr>
-<td width="50%"><img src="screenshots/auto/power_plant.png" alt="Three-phase power plant stepping 18 kV up to 345 kV with its sine waves on the scope in dark view"><br>Three-phase power plant, 18 kV to 345 kV</td>
-<td width="50%"><img src="screenshots/auto/relay_overcurrent_schematic.png" alt="50/51 overcurrent protection relay tripping on a feeder fault in white print view"><br>Overcurrent protection relay (50/51)</td>
+<td width="50%" valign="top"><img src="screenshots/auto/power_plant.png" alt="Three-phase power plant stepping 18 kV up to 345 kV with its sine waves on the scope"><br>Three-phase power plant, 18 kV to 345 kV</td>
+<td width="50%" valign="top"><img src="screenshots/auto/relay_overcurrent_schematic.png" alt="50/51 overcurrent protection relay tripping on a feeder fault in black-on-white print view"><br>Overcurrent protection relay (50/51), white print view (<code>BW</code> / <code>--style schematic</code>)</td>
 </tr>
 <tr>
-<td width="50%"><img src="screenshots/auto/tesla_coil_schematic.png" alt="Spark-gap Tesla coil with damped 186 kHz high-voltage ring burst in white print view"><br>Spark-gap Tesla coil</td>
-<td width="50%"><img src="screenshots/auto/buck_converter.png" alt="Buck converter stepping 12 V down to 6 V in dark view with 5 V switch drive and output ripple"><br>Buck converter, 12 V down to 6 V</td>
+<td width="50%" valign="top"><img src="screenshots/auto/tesla_coil.png" alt="Spark-gap Tesla coil with damped 186 kHz high-voltage ring burst"><br>Spark-gap Tesla coil</td>
+<td width="50%" valign="top"><img src="screenshots/auto/buck_converter.png" alt="Buck converter stepping 12 V down to 6 V with 5 V switch drive and output ripple"><br>Buck converter, 12 V down to 6 V</td>
 </tr>
 <tr>
-<td width="50%"><img src="screenshots/auto/colpitts.png" alt="MOSFET Colpitts oscillator running at 712 kHz in dark view"><br>Colpitts oscillator (MOSFET)</td>
-<td width="50%"><img src="screenshots/auto/six_pulse_rectifier_schematic.png" alt="Six-pulse three-phase diode rectifier in white print view showing V+ and V- buses"><br>Six-pulse three-phase rectifier</td>
+<td width="50%" valign="top"><img src="screenshots/auto/colpitts.png" alt="MOSFET Colpitts oscillator running at 712 kHz with AC-coupled scope"><br>Colpitts oscillator (MOSFET)</td>
+<td width="50%" valign="top"><img src="screenshots/auto/six_pulse_rectifier.png" alt="Six-pulse three-phase diode rectifier showing V+ and V- buses on the scope"><br>Six-pulse three-phase rectifier</td>
 </tr>
 </table>
 
@@ -125,7 +115,7 @@ Windows x64 is the main platform and the one CI tests. Linux and macOS build fro
 | [EE Review circuits](docs/EE_DIRECT.md) | Running the [EE Review](https://github.com/jfalvarez1/EE_Review) course circuits |
 | [Building and testing](docs/TESTING.md) | Linux and macOS builds, the test suite, scripting the app |
 
-These pages describe the `main` branch. Some features, such as SVG export and the newest device models, are not in the v3.35.0 download yet. Build from source to use them.
+These pages describe the `main` branch. Some features, such as the white print view and the newest device models, are not in the v3.35.0 download yet. Build from source to use them.
 
 ## Known limits
 
