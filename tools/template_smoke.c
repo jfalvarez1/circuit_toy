@@ -379,8 +379,17 @@ static void circuit_compare_ex(Circuit *a, Circuit *b, bool strict, char *why, s
        what the scope is looking at, which makes them part of the circuit as much as any wire. */
     else if (b->num_probes != a->num_probes)
         snprintf(why, whyn, "%d probes saved, %d came back", a->num_probes, b->num_probes);
+    /* What a netlist asked of the solver belongs to the circuit too. */
+    else if (a->adaptive_capture != b->adaptive_capture || a->adaptive_asked != b->adaptive_asked ||
+             a->fixed_steps != b->fixed_steps || a->step_tolerance != b->step_tolerance ||
+             a->zero_junctions != b->zero_junctions || a->resolve_startup != b->resolve_startup)
+        snprintf(why, whyn, "solver settings: adaptive %d%d, fixed %d, tolerance %g, junctions %d, start %d came back as "
+                 "%d%d, %d, %g, %d, %d", a->adaptive_capture, a->adaptive_asked, a->fixed_steps, a->step_tolerance,
+                 a->zero_junctions, a->resolve_startup, b->adaptive_capture, b->adaptive_asked, b->fixed_steps,
+                 b->step_tolerance, b->zero_junctions, b->resolve_startup);
     else {
-        /* Paired by id, not by position. A save and a load keep the order; an undo does not -
+        /* A save and a load keep the order, and give the parts numbers of their own, so there the
+           fifth goes with the fifth. An undo is paired by id: it does not keep the order -
            removing a part shifts the rest down and putting it back appends it - and comparing
            the fifth of one against the fifth of the other then reports every part after the
            edit as changed. The id is what follows a part through all of it. */
@@ -393,8 +402,8 @@ static void circuit_compare_ex(Circuit *a, Circuit *b, bool strict, char *why, s
                so the same part can be id 1 on one side and id 400 on the other. Each part on
                the other side can only be claimed once, or two identical parts would both match
                the same one and a missing part would go unnoticed. */
-            Component *ca = a->components[i], *cb = NULL;
-            for (int j = 0; j < b->num_components; j++)
+            Component *ca = a->components[i], *cb = strict ? b->components[i] : NULL;
+            for (int j = 0; j < b->num_components && !cb; j++)
                 if (!claimed[j] && b->components[j]->id == ca->id) { cb = b->components[j]; claimed[j] = true; break; }
             if (!cb) {
                 for (int j = 0; j < b->num_components; j++) {
@@ -411,6 +420,9 @@ static void circuit_compare_ex(Circuit *a, Circuit *b, bool strict, char *why, s
             }
             if (ca->type != cb->type)
                 snprintf(why, whyn, "part %d is type %d, came back %d", i, ca->type, cb->type);
+            else if ((ca->thermal.max_temperature > 0) != (cb->thermal.max_temperature > 0))
+                snprintf(why, whyn, "%s has %s heat limit and came back with%s", ca->label,
+                         ca->thermal.max_temperature > 0 ? "a" : "no", cb->thermal.max_temperature > 0 ? " one" : "out");
             else if (fabsf(ca->x - cb->x) > 0.5f || fabsf(ca->y - cb->y) > 0.5f)
                 snprintf(why, whyn, "%s moved (%g,%g) -> (%g,%g)", ca->label, ca->x, ca->y, cb->x, cb->y);
             else if (ca->rotation != cb->rotation)
@@ -1518,11 +1530,20 @@ static int numbers_in(const char *s) {
     return n;
 }
 
-/* Raw ASCII math markup that should not appear visibly in a note: sqrt(, ^, or _. */
+/* Raw ASCII math markup that should not appear visibly in a note: sqrt(, ^, or _, and a symbol
+   made equal to something, like r = 200 or R/X = 0.09. "count = 0 to 9" is words and may stay. */
 static const char *raw_math_token(const char *s) {
     if (strstr(s, "sqrt(")) return "sqrt(";
     if (strchr(s, '^')) return "^";
     if (strchr(s, '_')) return "_";
+    for (const char *eq = strchr(s, '='); eq; eq = strchr(eq + 1, '=')) {
+        const char *end = eq;
+        while (end > s && end[-1] == ' ') end--;
+        const char *from = end;
+        while (from > s && (isalnum((unsigned char)from[-1]) || from[-1] == '/')) from--;
+        bool word = end - from == 3 && islower((unsigned char)from[0]) && islower((unsigned char)from[1]) && islower((unsigned char)from[2]);
+        if (end - from >= 1 && end - from <= 3 && isalpha((unsigned char)*from) && !word) return "=";
+    }
     return NULL;
 }
 
@@ -2775,6 +2796,21 @@ static const char *const frozen_type_keys[] = {
     "hex_display", "bcd_display", "14seg_display",
 };
 
+#include "released_layout.h"
+
+/* A saved part is its values as bytes, so what a released version called byte 88 still has to be that. */
+static int released_layout_test(void) {
+    int moved = 0, n = (int)(sizeof released_layout / sizeof released_layout[0]);
+    for (int i = 0; i < n; i++)
+        if (released_layout[i].now != released_layout[i].then) {
+            if (moved++ < 5) printf("        %s was at %d and is at %d\n", released_layout[i].field, released_layout[i].then, released_layout[i].now);
+        }
+    bool size = sizeof(ComponentProps) == RELEASED_PROPS_SIZE;
+    if (!size) printf("        a part's values took %d bytes and take %d, so no old file's are read\n", RELEASED_PROPS_SIZE, (int)sizeof(ComponentProps));
+    printf("[%s] parts-file  %d values stand where v3.35.0 saved them, %d moved\n", moved || !size ? "FAIL" : " OK ", n - moved, moved);
+    return moved || !size;
+}
+
 static char *slurp(const char *path) {
     FILE *f = fopen(path, "rb");
     if (!f) return NULL;
@@ -2789,13 +2825,16 @@ static char *slurp(const char *path) {
 }
 
 /* Rewrite a file the current writer produced into what an older one would have written:
-   the given version, no "kind" lines, and - for the numbering before 2026-09-03 - every type
-   number at or past the insertion one lower. */
+   the given version, no "kind" lines, no settings at the end, and - for the numbering before
+   2026-09-03 - every type number at or past the insertion one lower. */
 static int write_legacy(const char *src, const char *dst, int version, int old_numbers) {
     char *in = slurp(src);
     if (!in) return 0;
     FILE *f = fopen(dst, "wb");
     if (!f) { free(in); return 0; }
+    char *settings = strstr(in, ",\n  \"settings\": [");
+    if (!settings) settings = strstr(in, ",\r\n  \"settings\": [");
+    if (settings) snprintf(settings, strlen(settings), "\n}\n");
     for (char *line = in; line && *line; ) {
         char *nl = strchr(line, '\n');
         size_t len = nl ? (size_t)(nl - line + 1) : strlen(line);
@@ -2840,9 +2879,57 @@ static int legacy_leg(const char *what, const char *path, const ComponentType *w
     return bad;
 }
 
+/* Lowest and highest voltage at a resistor's first pin over a run */
+static bool swing_at_load(Circuit *c, double t_end, double dt, double *low, double *high) {
+    const Component *load = NULL;
+    for (int i = 0; i < c->num_components; i++) if (c->components[i]->type == COMP_RESISTOR) load = c->components[i];
+    Simulation *sim = simulation_create(c);
+    bool ok = load && simulation_dc_analysis(sim);
+    simulation_set_time_step(sim, dt);
+    simulation_start(sim);
+    *low = 1e300, *high = -1e300;
+    while (ok && sim->time < t_end) {
+        ok = simulation_step(sim);
+        double v = ok ? node_v(c, load->node_ids[0]) : 0;
+        *low = smaller(*low, v), *high = larger(*high, v);
+    }
+    simulation_free(sim);
+    return ok;
+}
+
+/* Up to v3.35.0 a diode's breakdown voltage was a number in Properties and did nothing. Its 100 V is in every diode
+   saved then, a rectifier's on the mains too, and one that breaks down there is not the circuit that was saved. A diode
+   saved by this version means what it says, and so does a 1N4148 of any version. */
+static int old_breakdown_test(void) {
+    int fails = 0;
+    for (int k = 0; k < 4; k++) {
+        static const char *const what[] = {"an old file's plain diodes block 340 V", "today's 100 V diodes do not",
+                                           "nor do an old file's with 90 V set", "nor an old file's 1N4148"};
+        Circuit *a = circuit_create(), *b = circuit_create();
+        circuit_place_template(a, CIRCUIT_3PH_RECTIFIER, 0, 0);
+        for (int i = 0; i < a->num_components; i++) {
+            Component *d = a->components[i];
+            if (d->type != COMP_DIODE) continue;
+            if (k == 3) component_apply_part(d, "1N4148");
+            else component_set_breakdown(d, k == 2 ? 90 : 100);
+        }
+        double low = 0, high = 0;
+        bool ok = file_export_json(a, "old_diode_new.json") && write_legacy("old_diode_new.json", "old_diode.json", 4, 0) &&
+                  file_import_json(b, k == 1 ? "old_diode_new.json" : "old_diode.json") && swing_at_load(b, 0.05, 1e-4, &low, &high);
+        bool blocks = low > 80 && high > 165;
+        ok = ok && blocks == (k == 0);
+        printf("[%s] parts-file  %-44s (+ rail %.4g to %.4g V)\n", ok ? " OK " : "FAIL", what[k], low, high);
+        fails += !ok;
+        circuit_free(a); circuit_free(b);
+    }
+    remove("old_diode_new.json");
+    remove("old_diode.json");
+    return fails;
+}
+
 /* Saved circuits have to open as the parts that were saved, whichever release wrote them. */
 static int type_identity_test(void) {
-    int fails = 0;
+    int fails = released_layout_test() + old_breakdown_test();
 
     /* 1. Every type has a name, the names are distinct, and each one leads back to its type. */
     int unnamed = 0, dup = 0, astray = 0;
@@ -3113,6 +3200,40 @@ static int parts_file_test(void) {
     return fails;
 }
 
+/* A circuit and the copies of it that came back from a file, one step of each at a time. Comparing what is stored
+   says nothing of what is left out: a resistor that came back with a heat limit it never had burned through, 0.4 s
+   into a run, in a circuit whose parts had all compared equal. They have to agree at every step, to the last bit but
+   for rounding. */
+#define SAME_RUN_COPIES 3
+static void same_run(Circuit *const c[SAME_RUN_COPIES], double dt, int steps, char *why, size_t whyn) {
+    static const char *const from[SAME_RUN_COPIES] = {"", "binary", "json"};
+    Simulation *sim[SAME_RUN_COPIES];
+    bool ok[SAME_RUN_COPIES];
+    for (int k = 0; k < SAME_RUN_COPIES; k++) {
+        sim[k] = simulation_create(c[k]);
+        ok[k] = simulation_dc_analysis(sim[k]);
+        simulation_set_time_step(sim[k], dt);
+        simulation_start(sim[k]);
+    }
+    for (int n = 0; n <= steps && !why[0]; n++) {
+        for (int k = 0; k < SAME_RUN_COPIES; k++) {
+            if (n && ok[k]) ok[k] = simulation_step(sim[k]);
+            if (ok[k] != ok[0]) snprintf(why, whyn, "%s: runs %s at step %d, the original %s", from[k], ok[k] ? "on" : "no further", n, ok[0] ? "does" : "does not");
+        }
+        if (!ok[0]) break;
+        for (int i = 0; i < c[0]->num_nodes && !why[0]; i++) {
+            int id = c[0]->nodes[i].id;
+            double v = node_v(c[0], id);
+            for (int k = 1; k < SAME_RUN_COPIES && !why[0]; k++) {
+                double w = node_v(c[k], id);
+                if (!(fabs(w - v) <= 1e-9 * (1 + fabs(v))))
+                    snprintf(why, whyn, "%s: %.9g V at node %d and not %.9g after %d steps", from[k], w, id, v, n);
+            }
+        }
+    }
+    for (int k = 0; k < SAME_RUN_COPIES; k++) simulation_free(sim[k]);
+}
+
 static int file_test(const char *filter) {
     int fails = 0, total = 0;
     char path[600];
@@ -3137,6 +3258,17 @@ static int file_test(const char *filter) {
         roundtrip_leg(a, path, file_export_json, file_import_json, why_json, sizeof why_json);
         if (why_bin[0])       snprintf(why, sizeof why, "binary: %s", why_bin);
         else if (why_json[0]) snprintf(why, sizeof why, "json: %s", why_json);
+        else {
+            /* The one above has been solved, so three that have not */
+            Circuit *c[SAME_RUN_COPIES] = {circuit_create(), circuit_create(), circuit_create()};
+            circuit_place_template(c[0], (CircuitTemplateType)t, 0, 0);
+            double td = circuit_template_scope_time_div((CircuitTemplateType)t);
+            if (file_save_circuit(c[0], path) && file_load_circuit(c[1], path) &&
+                file_export_json(c[0], path) && file_import_json(c[2], path))
+                same_run(c, td > 0 ? td / 20 : 1e-5, 400, why, sizeof why);
+            else snprintf(why, sizeof why, "could not be saved and opened");
+            for (int k = 0; k < SAME_RUN_COPIES; k++) circuit_free(c[k]);
+        }
 
         printf("[%s] file  %-28s parts=%-3d wires=%-3d %s\n", why[0] ? "FAIL" : " OK ",
                name, a->num_components, a->num_wires, why);
@@ -3164,6 +3296,26 @@ static int file_test(const char *filter) {
                err, why_bin, why_json);
         if (bad) fails++;
         circuit_free(a);
+        /* And what a netlist can ask of the solver, each on its own and all at once */
+        static const char *const asked[] = {"electrical_only", "adaptive", "adaptive=0", "fixed_step", "reltol=1e-5",
+                                            "zero_junctions", "cold_start", "electrical_only adaptive reltol=1e-4 cold_start"};
+        for (int k = 0; k < (int)(sizeof asked / sizeof asked[0]); k++) {
+            char deck[300];
+            snprintf(deck, sizeof deck, "* deck\n.option %s\nV1 a 0 PULSE(0 5 0 1u 1u 1m 2m)\nR1 a b 1k\nC1 b 0 1u IC=1\n"
+                                        "D1 b 0 DM\n.model DM D(IS=1e-14 CJO=3p TT=1n)\n.end\n", asked[k]);
+            a = circuit_create();
+            why_bin[0] = why_json[0] = err[0] = 0;
+            placed = netlist_build(a, deck, err, sizeof err);
+            total++;
+            if (placed > 0) {
+                roundtrip_leg(a, path, file_save_circuit, file_load_circuit, why_bin, sizeof why_bin);
+                roundtrip_leg(a, path, file_export_json, file_import_json, why_json, sizeof why_json);
+            }
+            bad = placed <= 0 || strstr(err, "Left out") || why_bin[0] || why_json[0];
+            printf("[%s] file  .option %s %s %s | %s\n", bad ? "FAIL" : " OK ", asked[k], err, why_bin, why_json);
+            if (bad) fails++;
+            circuit_free(a);
+        }
     }
     remove(path);
     printf("\nfile-test: %d templates saved and loaded back, %d failed\n", total, fails);
@@ -4520,6 +4672,92 @@ static int sketch_test(void) {
           0.2, 0.001, 4, 45.0 / 255.0, 0.01, 0, 0.0,
           "0 through 9 sums to 45, with ++ and += doing the work" },
 
+        { "int / int is a whole number",
+          "void setup() { }\n"
+          "void loop() { analogWrite(4, 7 / 2 * 10); delay(10); }\n",
+          0.05, 0.001, 4, 30.0 / 255.0, 1e-9, 1, 0.0,
+          "7 / 2 is 3 between two int" },
+
+        { "it rounds towards zero",
+          "void setup() { }\n"
+          "void loop() { analogWrite(4, 100 + -7 / 2 * 10); delay(10); }\n",
+          0.05, 0.001, 4, 70.0 / 255.0, 1e-9, 1, 0.0,
+          "-7 / 2 is -3, not -4" },
+
+        { "one float makes it a fraction",
+          "void setup() { }\n"
+          "void loop() { float x = 7 / 2.0; analogWrite(4, x * 10); delay(10); }\n",
+          0.05, 0.001, 4, 35.0 / 255.0, 1e-9, 1, 0.0,
+          "7 / 2.0 is 3.5" },
+
+        { "a float given int / int",
+          "void setup() { }\n"
+          "void loop() { float x = 7 / 2; analogWrite(4, x * 10); delay(10); }\n",
+          0.05, 0.001, 4, 30.0 / 255.0, 1e-9, 1, 0.0,
+          "the division is over before the float gets its value" },
+
+        { "an int drops the fraction",
+          "void setup() { }\n"
+          "void loop() { int x = 2.9; x *= 1.5; x += 0.9; analogWrite(4, x * 10); delay(10); }\n",
+          0.05, 0.001, 4, 30.0 / 255.0, 1e-9, 1, 0.0,
+          "2, then 3 from 3.0, then 3 from 3.9" },
+
+        { "a byte starts again at 256",
+          "void setup() { }\n"
+          "void loop() { byte x = 250; x += 5; x++; x++; analogWrite(4, x + 40); delay(10); }\n",
+          0.05, 0.001, 4, 41.0 / 255.0, 1e-9, 1, 0.0,
+          "250, 255, 0, 1: an unsigned type wraps round" },
+
+        { "a bool is 0 or 1",
+          "void setup() { }\n"
+          "void loop() { bool x = 5; analogWrite(4, x * 10 + (3 && 7) + (6 || 0)); delay(10); }\n",
+          0.05, 0.001, 4, 12.0 / 255.0, 1e-9, 1, 0.0,
+          "and so is what && and || give" },
+
+        { "casts, both ways of writing them",
+          "void setup() { }\n"
+          "void loop() { analogWrite(4, (float)7 / 2 * 10 + int(2.9) + (int)3.9 * 2); delay(10); }\n",
+          0.05, 0.001, 4, 43.0 / 255.0, 1e-9, 1, 0.0,
+          "35, 2 and 6" },
+
+        { "? : picks one of two",
+          "void setup() { }\n"
+          "void loop() { int x = 5; analogWrite(4, x < 3 ? 10 : x < 6 ? 20 : 30); delay(10); }\n",
+          0.05, 0.001, 4, 20.0 / 255.0, 1e-9, 1, 0.0,
+          "and one inside another belongs to the second half" },
+
+        { "? : runs one half only",
+          "void setup() { }\n"
+          "void loop() { int n = 0; true ? n += 1 : (n += 10); analogWrite(4, n); delay(10); }\n",
+          0.05, 0.001, 4, 1.0 / 255.0, 1e-9, 1, 0.0,
+          "the other half must not have happened" },
+
+        { "map works in whole numbers",
+          "void setup() { }\n"
+          "void loop() { analogWrite(4, map(512, 0, 1023, 0, 255)); delay(10); }\n",
+          0.05, 0.001, 4, 127.0 / 255.0, 1e-9, 1, 0.0,
+          "512 * 255 / 1023 is 127.6, and map() returns a long" },
+
+        { "min, max and constrain keep fractions",
+          "void setup() { }\n"
+          "void loop() { analogWrite(4, (min(2.5, 3) + max(1, 1.5) + constrain(0.5, 0, 1)) * 10); delay(10); }\n",
+          0.05, 0.001, 4, 45.0 / 255.0, 1e-9, 1, 0.0,
+          "2.5 + 1.5 + 0.5" },
+
+        { "a function's types count",
+          "int half(int x) { return x / 2.0; }\n"
+          "float third(float x) { return x / 3; }\n"
+          "void setup() { }\n"
+          "void loop() { analogWrite(4, half(7.9) * 10 + third(3)); delay(10); }\n",
+          0.05, 0.001, 4, 31.0 / 255.0, 1e-9, 1, 0.0,
+          "7 / 2 is 3, and 3 / 3 is 1" },
+
+        { "delay() counts whole milliseconds",
+          "void setup() { pinMode(4, OUTPUT); }\n"
+          "void loop() { digitalWrite(4, HIGH); delay(1.9); digitalWrite(4, LOW); delay(1.9); }\n",
+          0.2, 0.00001, 4, 200.0, 4.0, 2, 0.0,
+          "delay() takes an unsigned long, so 1.9 is 1: 200 edges in 0.2 s and not 105" },
+
         { "millis drives the blink instead of delay",
           "unsigned long last = 0;\n"
           "int state = 0;\n"
@@ -4582,6 +4820,7 @@ static int sketch_test(void) {
         { "int f(int a) { return a; }\nvoid loop() { f(1, 2); }", "the wrong number of arguments" },
         { "void loop() { String s = \"hi\"; }", "a type this does not support" },
         { "void loop() { break; }", "break outside a loop" },
+        { "void loop() { int x = 1 ? 2; }", "a ? without its :" },
     };
     for (int i = 0; i < (int)(sizeof bad / sizeof bad[0]); i++) {
         char err[160] = "";
@@ -5200,6 +5439,57 @@ static int thermal_test(void) {
 
 /* ---- battery packs -------------------------------------------------------------------- */
 
+/* Ohms that a load of 1 A has met `t` seconds after it began, in the 850 mAh polymer lithium-ion cell measured by Chen and
+   Rincon-Mora, IEEE Trans. Energy Conversion 21(2), 504-511 (2006). Their equations (3) to (6) at a state of charge s. */
+static double measured_cell(double s, double t) {
+    double series = .1562 * exp(-24.37 * s) + .07446;
+    double r1 = .3208 * exp(-29.14 * s) + .04669, c1 = -752.9 * exp(-13.51 * s) + 703.6;
+    double r2 = 6.603 * exp(-155.2 * s) + .04984, c2 = -6056 * exp(-27.12 * s) + 4475;
+    return t < 0 ? 0 : series + r1 * (1 - exp(-t / (r1 * c1))) + r2 * (1 - exp(-t / (r2 * c2)));
+}
+
+/* A load of 0.64 A for 300 s, and the recovery after it. The cell is made too large to run down meanwhile, so that what
+   moves is its resistance and nothing else. */
+static int battery_sag_test(void) {
+    static const double charge[] = {.5, .2, .1, .05}, steps[] = {.05, .5, 2};
+    static const double at[] = {.1, 10, 33, 100, 299, 301, 330, 500};      /* s after the load comes on; it goes at 300 */
+    int fails = 0;
+    for (int k = 0; k < 4; k++) for (int j = 0; j < 3; j++) {
+        char err[200];
+        Circuit *c = circuit_create();
+        Component *cell = NULL;
+        if (netlist_build(c, "* cell\nI1 a 0 PULSE(0 .64 10 1m 1m 300 1e6)\nX1 a 0 BATTERY\n.end\n", err, sizeof err) > 0)
+            for (int i = 0; i < c->num_components && !cell; i++) if (c->components[i]->type == COMP_BATTERY) cell = c->components[i];
+        double worst = 0, rest = 0;
+        bool ok = cell && component_apply_part(cell, "18650");
+        Simulation *sim = simulation_create(c);
+        if (ok) {
+            cell->props.battery.internal_r = measured_cell(.5, 1e9);
+            cell->props.battery.capacity_mah = 1e12;
+            cell->props.battery.initial_depth = 1 - charge[k];
+            simulation_reset(sim);
+            ok = simulation_dc_analysis(sim);
+            rest = node_v(c, cell->node_ids[0]);
+            simulation_start(sim);
+            sim->time_step = steps[j];
+            sim->retune_done = 2;
+        }
+        for (int i = 0; ok && i < 8; i++) {
+            while (ok && sim->time < 10 + at[i]) ok = simulation_step(sim);
+            double t = sim->time - 10.001, now = (rest - node_v(c, cell->node_ids[0])) / .64;
+            double want = measured_cell(charge[k], t) - measured_cell(charge[k], t - 300.001);
+            worst = larger(worst, fabs(now - want) / measured_cell(charge[k], 300));
+        }
+        ok = ok && worst < (charge[k] < .15 ? .06 : .01);
+        fails += !ok;
+        printf("%s batt  a cell at %2.0f %% under a pulse, steps of %.2f s: at most %.2f %% of the sag away from the measured cell\n",
+               ok ? " OK " : "[FAIL]", 100 * charge[k], steps[j], 100 * worst);
+        simulation_free(sim);
+        circuit_free(c);
+    }
+    return fails;
+}
+
 /* Every pack preset, against arithmetic that needs no simulator: cells in series multiply the
    voltage, cells in parallel multiply the capacity, and the C rating times the capacity is the
    current it will give. Then the part is put in a circuit and made to deliver that current, and
@@ -5314,6 +5604,9 @@ static int battery_test(void) {
         else printf(" OK  batt  %-18s 25C sags to %.3f V, 100C holds %.3f V into the same load\n",
                     "sag: 25C vs 100C", v[0], v[1]);
     }
+
+    total += 12;
+    fails += battery_sag_test();
 
     /* And the curves really are different shapes, which is the whole reason chemistry is a
        property. A LiFePO4 is nearly flat across the middle; an alkaline is not. */
@@ -7139,6 +7432,97 @@ static double source_scale(Circuit *c) {
     return m;
 }
 
+/* A capacitor charged through a resistor fires a gap over and over, and the time between is known exactly: the
+   discharge down to the holding current, the quench time, and the charge back up to the breakdown voltage. */
+static int gap_oscillator_test(void) {
+    int fails = 0;
+    const double V = 5000, R = 1e6, C = 1e-9, r = 1e4, hold = .01, quench = 2e-6, breakdown = 3000;
+    const double tau = C * R * r / (R + r), rest = V * r / (R + r);
+    const double out = rest + (hold * r - rest) * exp(-quench / tau);
+    const double exact = tau * log((breakdown - rest) / (hold * r - rest)) + quench + R * C * log((V - out) / (V - breakdown));
+    for (int k = 0; k < 4; k++) {
+        const double dt = (const double[]){.5e-6, 1e-6, 2e-6, 5e-6}[k];
+        Circuit *c = circuit_create();
+        Component *part[5];
+        const ComponentType type[5] = {COMP_DC_VOLTAGE, COMP_RESISTOR, COMP_CAPACITOR, COMP_SPARK_GAP, COMP_GROUND};
+        for (int i = 0; i < 5; i++) circuit_add_component(c, part[i] = component_create(type[i], 200.0f * i, 0));
+        part[0]->props.dc_voltage.voltage = V;
+        part[1]->props.resistor.resistance = R;
+        part[2]->props.capacitor.capacitance = C;
+        part[3]->props.spark_gap.r_on = r;
+        part[3]->props.spark_gap.hold_current = hold;
+        part[3]->props.spark_gap.quench_time = quench;
+        part[1]->node_ids[0] = part[0]->node_ids[0];
+        part[2]->node_ids[0] = part[3]->node_ids[0] = part[1]->node_ids[1];
+        part[0]->node_ids[1] = part[2]->node_ids[1] = part[3]->node_ids[1] = part[4]->node_ids[0];
+        Simulation *sim = simulation_create(c);
+        bool ok = simulation_dc_analysis(sim), was = false;
+        simulation_set_time_step(sim, dt);
+        simulation_start(sim);
+        int fires = 0;
+        double second = 0, last = 0;
+        while (ok && sim->time < 9e-3) {
+            ok = simulation_step(sim);
+            bool on = part[3]->props.spark_gap.conducting;
+            if (on && !was) {
+                /* It fired inside this step. How far the capacitor has emptied since says when. */
+                double v = node_v(c, part[3]->node_ids[0]);
+                last = sim->time - tau * log((breakdown - rest) / (v - rest));
+                if (++fires == 2) second = last;
+            }
+            was = on;
+        }
+        double period = fires > 2 ? (last - second) / (fires - 2) : 0;
+        ok = ok && fabs(period / exact - 1) < 2e-4;
+        printf("[%s] tesla gap oscillator, %.1f us steps: every %.3f us (exactly %.3f, %+.3f %%)\n",
+               ok ? " OK " : "FAIL", dt * 1e6, period * 1e6, exact * 1e6, 100 * (period / exact - 1));
+        fails += !ok;
+        simulation_free(sim); circuit_free(c);
+    }
+    return fails;
+}
+
+/* Neither the top voltage of the first ring nor the time the arc lasts hangs on where the steps fall. The gap stands
+   in a coil's loop, so it goes out where its current passes through zero: 5 % of the holding current is all that a
+   100 ns step may see before it. */
+static int tesla_step_test(void) {
+    double peak[3] = {0}, fired[3] = {0}, lasted[3] = {0}, amps[3] = {0}, low = 1e300, high = 0;
+    for (int k = 0; k < 3; k++) {
+        Circuit *c = circuit_create();
+        circuit_place_template(c, CIRCUIT_TESLA_COIL_BIG, 0, 0);
+        Component *gap = NULL, *top = NULL;
+        for (int i = 0; i < c->num_components; i++) {
+            if (c->components[i]->type == COMP_SPARK_GAP && !gap) gap = c->components[i];
+            if (c->components[i]->type == COMP_TOROID) top = c->components[i];
+        }
+        Simulation *sim = simulation_create(c);
+        bool ok = gap && top && simulation_dc_analysis(sim);
+        simulation_set_time_step(sim, (const double[]){100e-9, 83e-9, 40e-9}[k]);
+        simulation_start(sim);
+        double a = 0, b = 0;            /* the two samples before */
+        while (ok && sim->time < .02 && (!fired[k] || sim->time < fired[k] + 60e-6)) {
+            double before = sim->time, was = gap->terminal_current[0];
+            ok = simulation_step(sim);
+            if (!fired[k] && gap->props.spark_gap.conducting) fired[k] = sim->time;
+            if (fired[k] && !lasted[k] && !gap->props.spark_gap.conducting) lasted[k] = .5 * (before + sim->time) - fired[k], amps[k] = fabs(was);
+            double v = fabs(top->props.toroid.voltage);
+            if (b >= a && b > v) peak[k] = larger(peak[k], b + (a - v) * (a - v) / (8 * (2 * b - a - v)));     /* of the parabola through them */
+            a = b, b = v;
+        }
+        if (!ok) peak[k] = 0;
+        low = smaller(low, peak[k]), high = larger(high, peak[k]);
+        simulation_free(sim); circuit_free(c);
+    }
+    double longest = larger(lasted[0], larger(lasted[1], lasted[2])), shortest = smaller(lasted[0], smaller(lasted[1], lasted[2]));
+    bool same = shortest > 0 && longest - shortest < 150e-9 && amps[2] < 1;
+    printf("[%s] tesla first arc at 100, 83 and 40 ns steps: %.2f, %.2f, %.2f us, with %.2g, %.2g, %.2g A just before its end\n",
+           same ? " OK " : "FAIL", lasted[0] * 1e6, lasted[1] * 1e6, lasted[2] * 1e6, amps[0], amps[1], amps[2]);
+    bool good = low > 0 && high / low - 1 < 5e-4;
+    printf("[%s] tesla first ring at 100, 83 and 40 ns steps: %.3f, %.3f, %.3f kV\n", good ? " OK " : "FAIL",
+           peak[0] / 1e3, peak[1] / 1e3, peak[2] / 1e3);
+    return !good + !same;
+}
+
 /* Tesla coil check: run 20 ms at 100 ns, count primary-gap firings, streamer firings, the
  * toroid peak and the ring frequency right after the first firing. */
 static int tesla_test(void) {
@@ -7147,7 +7531,7 @@ static int tesla_test(void) {
         { CIRCUIT_TESLA_COIL_BIG,     152e3, 130e3, 1 },
         { CIRCUIT_TESLA_COIL_DETUNED, 152e3, 0,     0 },
     };
-    int fails = 0; double vtop_tuned = 0, vtop_detuned = 0;
+    int fails = gap_oscillator_test() + tesla_step_test(); double vtop_tuned = 0, vtop_detuned = 0;
     for (unsigned k = 0; k < sizeof cases / sizeof cases[0]; k++) {
         const CircuitTemplateInfo *ti = circuit_template_get_info(cases[k].t);
         Circuit *c = circuit_create();
@@ -7422,8 +7806,55 @@ static int param_test(void) {
     return fails;
 }
 
-/* --trace NAME T: run a template for T seconds at the app dt and print, for every node,
- * min / max voltage and the components attached, plus the final state of switches. */
+/* Run a circuit for t_end seconds and print, for every node, min / max voltage and the pins there, then the wires. */
+static int trace_circuit(Circuit *c, const char *name, double dt, double t_end) {
+    Simulation *sim = simulation_create(c);
+    static double vmin[4096], vmax[4096];
+    for (int i = 0; i < 4096; i++) { vmin[i] = 1e300; vmax[i] = -1e300; }
+    int ok = simulation_dc_analysis(sim);
+    simulation_set_time_step(sim, dt);
+    simulation_start(sim);
+    long steps = 0;
+    while (ok && sim->time < t_end && steps < 5000000) {
+        if (!simulation_step(sim)) { ok = 0; break; }
+        steps++;
+        for (int i = 0; i < c->num_nodes; i++) {
+            int id = c->nodes[i].id;
+            double v = c->nodes[i].voltage;
+            if (id >= 4096) continue;
+            if (v < vmin[id]) vmin[id] = v;
+            if (v > vmax[id]) vmax[id] = v;
+        }
+    }
+    printf("%s: %ld steps, dt %.3g, %s\n", name, steps, sim->time_step, ok ? "ok" : simulation_get_error(sim));
+    for (int i = 0; i < c->num_nodes; i++) {
+        int id = c->nodes[i].id; char owners[80] = "";
+        for (int j = 0; j < c->num_components && strlen(owners) < 66; j++) for (int k = 0; k < c->components[j]->num_terminals; k++)
+            if (c->components[j]->node_ids[k] == id) snprintf(owners + strlen(owners), sizeof owners - strlen(owners), "%s[%d] ", c->components[j]->label, k);
+        printf("  n%-4d (%6.0f,%6.0f) %12.4g .. %-12.4g %s\n", id, c->nodes[i].x, c->nodes[i].y, id < 4096 ? vmin[id] : 0.0, id < 4096 ? vmax[id] : 0.0, owners);
+    }
+    for (int w = 0; w < c->num_wires; w++) {
+        Node *a = circuit_get_node(c, c->wires[w].start_node_id), *b = circuit_get_node(c, c->wires[w].end_node_id);
+        if (!a || !b) continue;
+        const char *tag = (fabsf(a->x - b->x) > 0.5f && fabsf(a->y - b->y) > 0.5f) ? "  <-- DIAGONAL" : "";
+        printf("  wire n%d (%.0f,%.0f) -> n%d (%.0f,%.0f)%s\n", a->id, a->x, a->y, b->id, b->x, b->y, tag);
+    }
+    simulation_free(sim);
+    return ok;
+}
+
+/* --trace-file FILE T DT: the same for a saved circuit, of any version and in either format. */
+static int trace_file(const char *path, double t_end, double dt) {
+    Circuit *c = circuit_create();
+    bool json = strlen(path) > 5 && !strcmp(path + strlen(path) - 5, ".json");
+    bool opened = c && (json ? file_import_json(c, path) : file_load_circuit(c, path));
+    if (!opened) printf("%s: %s\n", path, file_get_error());
+    int ok = opened && trace_circuit(c, path, dt, t_end);
+    if (c) circuit_free(c);
+    return ok ? 0 : 1;
+}
+
+/* --trace NAME T: the same for a template, at the app dt. */
 static int trace_template(const char *filter, double t_end) {
     for (int t = CIRCUIT_NONE + 1; t < CIRCUIT_TYPE_COUNT; t++) {
         if (shard_skip(t)) continue;
@@ -7431,33 +7862,9 @@ static int trace_template(const char *filter, double t_end) {
         if (!ti || !strstr(ti->name, filter)) continue;
         Circuit *c = circuit_create();
         circuit_place_template(c, (CircuitTemplateType)t, 0, 0);
-        Simulation *sim = simulation_create(c);
-        static double vmin[4096], vmax[4096];
-        for (int i = 0; i < 4096; i++) { vmin[i] = 1e300; vmax[i] = -1e300; }
-        int ok = simulation_dc_analysis(sim);
         double td = circuit_template_scope_time_div((CircuitTemplateType)t);
-        simulation_set_time_step(sim, td > 0 ? td / 20 : 1e-5);
-        simulation_start(sim);
-        long steps = 0;
-        while (ok && sim->time < t_end && steps < 5000000) {
-            if (!simulation_step(sim)) { ok = 0; break; }
-            steps++;
-            for (int i = 0; i < c->num_nodes; i++) { int id = c->nodes[i].id; if (id < 4096) { double v = c->nodes[i].voltage; if (v < vmin[id]) vmin[id] = v; if (v > vmax[id]) vmax[id] = v; } }
-        }
-        printf("%s: %ld steps, dt %.3g, %s\n", ti->name, steps, sim->time_step, ok ? "ok" : simulation_get_error(sim));
-        for (int i = 0; i < c->num_nodes; i++) {
-            int id = c->nodes[i].id; char owners[80] = "";
-            for (int j = 0; j < c->num_components && strlen(owners) < 66; j++) for (int k = 0; k < c->components[j]->num_terminals; k++)
-                if (c->components[j]->node_ids[k] == id) snprintf(owners + strlen(owners), sizeof owners - strlen(owners), "%s[%d] ", c->components[j]->label, k);
-            printf("  n%-4d (%6.0f,%6.0f) %12.4g .. %-12.4g %s\n", id, c->nodes[i].x, c->nodes[i].y, id < 4096 ? vmin[id] : 0.0, id < 4096 ? vmax[id] : 0.0, owners);
-        }
-        for (int w = 0; w < c->num_wires; w++) {
-            Node *a = circuit_get_node(c, c->wires[w].start_node_id), *b = circuit_get_node(c, c->wires[w].end_node_id);
-            if (!a || !b) continue;
-            const char *tag = (fabsf(a->x - b->x) > 0.5f && fabsf(a->y - b->y) > 0.5f) ? "  <-- DIAGONAL" : "";
-            printf("  wire n%d (%.0f,%.0f) -> n%d (%.0f,%.0f)%s\n", a->id, a->x, a->y, b->id, b->x, b->y, tag);
-        }
-        simulation_free(sim); circuit_free(c);
+        trace_circuit(c, ti->name, td > 0 ? td / 20 : 1e-5, t_end);
+        circuit_free(c);
     }
     return 0;
 }
@@ -7769,6 +8176,32 @@ static int probe_audit(const char *filter) {
 }
 
 
+/* A load of any size takes what it gets, and a quarter watt resistor on the same 170 V does not. */
+static int load_burn_test(void) {
+    int fails = 0;
+    static const struct { ComponentType type; bool burns; const char *what; } made[] = {
+        {COMP_LOAD_HP, false, "a load of any size, 2.9 kW for 5 s"}, {COMP_RESISTOR, true, "a quarter watt resistor there"}};
+    for (int k = 0; k < 2; k++) {
+        Circuit *c = circuit_create();
+        Component *v = component_create(COMP_DC_VOLTAGE, 0, 0), *r = component_create(made[k].type, 200, 0), *g = component_create(COMP_GROUND, 0, 200);
+        circuit_add_component(c, v); circuit_add_component(c, r); circuit_add_component(c, g);
+        v->props.dc_voltage.voltage = 170;
+        r->props.resistor.resistance = 10;
+        r->node_ids[0] = v->node_ids[0];
+        r->node_ids[1] = v->node_ids[1] = g->node_ids[0];
+        Simulation *sim = simulation_create(c);
+        bool ok = simulation_dc_analysis(sim);
+        simulation_set_time_step(sim, 1e-3);
+        simulation_start(sim);
+        while (ok && sim->time < 5) ok = simulation_step(sim);
+        bool good = ok && r->thermal.failed == made[k].burns;
+        printf("[%s] burn  %-44s %s\n", good ? " OK " : "FAIL", made[k].what, !ok ? simulation_get_error(sim) : r->thermal.failed ? "burned" : "holds");
+        fails += !good;
+        simulation_free(sim); circuit_free(c);
+    }
+    return fails;
+}
+
 /* --burn-test: run every template for 10 scope divisions and report any resistor whose peak
    dissipation exceeds its rating (the canvas warning icon) or LED over its max current.
    Non-zero exit if a power-system / high-voltage / Tesla template would show a warning. */
@@ -7884,6 +8317,7 @@ static int burn_test(void) {
      * that fix is available to any template that trips this. If a template ever genuinely wants
      * to show something failing, it should say so here in one line with its reason, rather than
      * a whole category being waved through for containing one. */
+    if (!shard_skip(0)) flagged += load_burn_test();
     return flagged ? 1 : 0;
 }
 
@@ -8553,6 +8987,8 @@ static long tank_run(const char *option, int periods, double *worst, double *tol
 
 #include "netlist_parts_test.h"
 #include "slope_test.h"
+#include "swing_test.h"
+#include "bms_test.h"
 #include "shortcut_test.h"
 
 static int netlist_test(void) {
@@ -18425,6 +18861,8 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--gallery-test")) return gallery_test();
         else if (!strcmp(argv[i], "--restamp-test")) return restamp_test();
         else if (!strcmp(argv[i], "--slope-test")) return slope_test(name_after(argc, argv, i));
+        else if (!strcmp(argv[i], "--swing-test")) return swing_test();
+        else if (!strcmp(argv[i], "--bms-test")) return bms_test();
         else if (!strcmp(argv[i], "--shortcut-test")) return shortcut_test(name_after(argc, argv, i));
         else if (!strcmp(argv[i], "--settled-test")) return settled_test(name_after(argc, argv, i));
         else if (!strcmp(argv[i], "--class-test"))
@@ -18545,6 +18983,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--knob-test")) return knob_test(name_after(argc, argv, i));
         else if (!strcmp(argv[i], "--probe-audit")) return probe_audit(name_after(argc, argv, i));
         else if (!strcmp(argv[i], "--series") && i + 3 < argc) { const char *nm = argv[++i]; double tt = atof(argv[++i]); return series_template(nm, tt, atoi(argv[++i])); }
+        else if (!strcmp(argv[i], "--trace-file") && i + 3 < argc) { const char *at = argv[++i]; double tt = atof(argv[++i]); return trace_file(at, tt, atof(argv[++i])); }
         else if (!strcmp(argv[i], "--trace") && i + 2 < argc) { const char *nm = argv[++i]; return trace_template(nm, atof(argv[++i])); }
         else if (!strcmp(argv[i], "--response") && i + 1 < argc) return response_explore(argv[++i]);
         else if (!strcmp(argv[i], "--sim-time") && i + 1 < argc) sim_time = atof(argv[++i]);

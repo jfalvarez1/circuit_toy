@@ -102,6 +102,7 @@ SHOTS = [
     ("facility_rating", "FacRt", 200, "circuits"),
     ("rx_ratio", "R/X", 200, "circuits"),
     ("temp_derate", "Derate", 200, "circuits"),
+    ("bms", "BMS", 200, "circuits"),
     # single white (schematic / print) look showcase for the README gallery
     ("relay_overcurrent_schematic", "50/51", 130, "circuits", "schematic"),
 ]

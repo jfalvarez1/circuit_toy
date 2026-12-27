@@ -269,6 +269,7 @@ typedef enum {
        one every course teaches first. Values are the lesson's table exactly. */
     CIRCUIT_EE_EMITTER_FOLLOWER,
     CIRCUIT_HEX_COUNTER,
+    CIRCUIT_BMI_BMS,
     CIRCUIT_TYPE_COUNT
 } CircuitTemplateType;
 

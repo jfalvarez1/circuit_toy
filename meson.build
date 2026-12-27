@@ -99,6 +99,13 @@ if host_machine.system() == 'windows'
   src_files += win_resources
 endif
 
+# The commit, shown beside the version. Outside a git checkout it stays empty.
+src_files += vcs_tag(
+  command : ['git', 'describe', '--always', '--abbrev=7', '--dirty=+', '--exclude=*'],
+  input : 'include/build_id.h.in',
+  output : 'build_id.h',
+  fallback : '')
+
 # Include directories
 inc_dirs = include_directories('include')
 

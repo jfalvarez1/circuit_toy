@@ -2173,6 +2173,7 @@ static void mos_caps_pf(Component *c, double ciss, double coss, double crss) {
     c->props.mosfet.cds0 = c->props.mosfet.vds = 0;
     c->props.mosfet.rd = c->props.mosfet.rd_tc = 0;
     c->props.mosfet.body_rs = c->props.mosfet.body_tt = c->props.mosfet.body_is = 0;
+    c->props.mosfet.bv = c->props.mosfet.bv_tc = 0;
     memset(c->props.mosfet.poles, 0, sizeof c->props.mosfet.poles);
 }
 
@@ -2195,6 +2196,14 @@ static void power_mos(Component *c, double gd1, double gd_knee, double ds1, doub
     c->props.mosfet.rd_tc = tc;
     c->props.mosfet.body_rs = rs;
     c->props.mosfet.body_tt = tt;
+}
+
+/* A part that is rated for avalanche. The rating is the least it withstands. Vishay AN-1005 takes 1.3 times that for
+   what it holds while it takes a coil's current. By then it is warm: 1.2 times at 25 C and the sheet's coefficient
+   get there some 90 K up. */
+static void power_breakdown(Component *c, double rated, double per_kelvin) {
+    c->props.mosfet.bv = 1.2 * rated;
+    c->props.mosfet.bv_tc = per_kelvin;
 }
 
 /* Approximate the single-pulse ZthJC curves (Fig. 11) with three
@@ -2239,6 +2248,7 @@ static void part_2n7002(Component *c) {
 static void part_irlz44n(Component *c) {
     mos_caps_pf(c, 1700, 400, 150);
     power_mos(c, 730, 5.6, 870, 8.2, .014, .0058, .005, 65.5e-9);
+    power_breakdown(c, 55, 0.07);
     power_thermal(c, .034, 11.6e-6, .284, .693e-3, 1.082, 9.62e-3);
     c->props.mosfet.vth = 1.99;
     c->props.mosfet.kp = 34;
@@ -2250,6 +2260,7 @@ static void part_irlz44n(Component *c) {
 static void part_irf540n(Component *c) {
     mos_caps_pf(c, 1960, 250, 40);
     power_mos(c, 780, 4.9, 970, 10.7, .033, .0078, .004, 111.3e-9);
+    power_breakdown(c, 100, 0.12);
     power_thermal(c, .024, 11.5e-6, .210, .348e-3, .916, 4.39e-3);
     c->props.mosfet.vth = 3.3;
     c->props.mosfet.kp = 14;
@@ -2272,6 +2283,7 @@ static void part_bs250(Component *c) {
 static void part_irf9540n(Component *c) {
     mos_caps_pf(c, 1300, 400, 240);
     power_mos(c, 1550, 8.1, 650, 9.9, .060, .006, .007, 171.6e-9);
+    power_breakdown(c, 100, 0.11);
     power_thermal(c, .030, 14.3e-6, .223, .566e-3, .847, 11.38e-3);
     c->props.mosfet.vth = -3.5;
     c->props.mosfet.kp = 3;
@@ -2582,6 +2594,7 @@ static void batt_set(Component *c, int chem, int S, int P, double mah, double cr
     c->props.battery.charge_state = 1.0;
     c->props.battery.discharged = false;
     c->props.battery.ideal = false;
+    c->props.battery.sag_chem = 0;
     component_battery_refresh(c);
     c->props.battery.charge_coulombs = c->props.battery.capacity_mah * 3.6;
 }
@@ -2793,6 +2806,79 @@ double component_battery_float_voltage(int chem) {
     return g_batt_chem[chem].v_float;
 }
 
+/* The resistance of a lithium cell comes in three parts: one at once, one within half a minute and one within minutes. The
+   figures are those of the 850 mAh polymer cell measured by Chen and Rincon-Mora, IEEE Trans. Energy Conversion 21(2),
+   504-511 (2006): 74.5, 46.7 and 49.8 mohm, with 703.6 and 4475 F beside the last two. Each part also grows as the cell
+   runs empty, by 1 + more exp(-fade x charge). The pack's own internal_r is all three together at half charge, so a steady
+   load sees what it always did. No such figures were found for the other chemistries, so those have no slow part of
+   their own. It can be typed in. */
+#define SAG_SHARE .5645             /* of the whole */
+#define SAG_TIME 32.85              /* s */
+#define SAG_SOON .4837              /* what the faster of the two slow parts has of both */
+#define SAG_LATER 6.789             /* how many times longer the slower one takes */
+static const struct { double more, fade; } g_low_charge[3] = {{2.098, 24.37}, {6.871, 29.14}, {132.5, 155.2}};
+
+static bool battery_is_lithium_ion(int chem) { return chem == BATT_LIION || chem == BATT_LIPO; }
+
+/* Ohms of the three parts, and seconds of the last two */
+static void battery_parts(const Component *c, double r[3], double tau[3]) {
+    double share = CLAMP(c->props.battery.sag_share, 0.0, 1.0), all = c->props.battery.internal_r;
+    if (!(c->props.battery.sag_time > 0)) share = 0;
+    r[0] = all * (1 - share);
+    r[1] = all * share * SAG_SOON;
+    r[2] = all * share * (1 - SAG_SOON);
+    tau[0] = 0;
+    tau[1] = c->props.battery.sag_time;
+    tau[2] = tau[1] * SAG_LATER;
+    if (share > 0 && battery_is_lithium_ion(c->props.battery.chemistry))
+        for (int k = 0; k < 3; k++) r[k] *= 1 + g_low_charge[k].more * exp(-g_low_charge[k].fade * c->props.battery.charge_state);
+}
+
+/* A resistor and a capacitor side by side, r and tau, whose current goes in a straight line from i0 to i1 within h, end at
+   keep v + r ((1 - mean) i1 + (mean - keep) i0) exactly, with keep = exp(-h/tau) and mean its average over the step. */
+static void battery_slow(double h, double tau, double *keep, double *mean) {
+    double x = h / tau;
+    *keep = exp(-x);
+    *mean = x > 0 ? -expm1(-x) / x : 1;
+}
+
+double component_battery_companion(const Component *c, double dt, double *held) {
+    double r[3], tau[3];
+    battery_parts(c, r, tau);
+    double now = r[0];
+    *held = 0;
+    for (int k = 1; k < 3; k++) if (r[k] > 0) {
+        double keep, mean;
+        battery_slow(dt, tau[k], &keep, &mean);
+        now += r[k] * (1 - mean);
+        *held += keep * c->props.battery.sag_v[k - 1] + r[k] * (mean - keep) * c->props.battery.current_draw;
+    }
+    return now;
+}
+
+void component_battery_sag(Component *c, double dt, double amps) {
+    double r[3], tau[3];
+    battery_parts(c, r, tau);
+    for (int k = 1; k < 3; k++) {
+        double keep, mean, *v = &c->props.battery.sag_v[k - 1];
+        if (!(r[k] > 0)) { *v = 0; continue; }
+        battery_slow(dt, tau[k], &keep, &mean);
+        *v = keep * *v + r[k] * ((1 - mean) * amps + (mean - keep) * c->props.battery.current_draw);
+    }
+}
+
+void component_battery_impedance(const Component *c, double w, double *r, double *x) {
+    double part[3], tau[3];
+    battery_parts(c, part, tau);
+    *r = part[0];
+    *x = 0;
+    for (int k = 1; k < 3; k++) if (part[k] > 0) {
+        double a = w * tau[k], z = part[k] / (1 + a * a);
+        *r += z;
+        *x -= z * a;
+    }
+}
+
 /* Recompute everything a pack derives from its chemistry and its arrangement. Called whenever
    any of chemistry, S, P, C or the per-cell capacity changes, so the panel cannot show a 3S
    LiPo sitting at 1.5 V.
@@ -2816,6 +2902,11 @@ void component_battery_refresh(Component *c) {
     c->props.battery.capacity_mah = c->props.battery.cell_capacity_mah * P;
     c->props.battery.nominal_voltage = g_batt_chem[chem].v_nominal * S;
     c->props.battery.v_cutoff = g_batt_chem[chem].v_cell[0] * S;
+    if (c->props.battery.sag_chem != chem + 1) {
+        c->props.battery.sag_chem = chem + 1;
+        c->props.battery.sag_share = battery_is_lithium_ion(chem) ? SAG_SHARE : 0;
+        c->props.battery.sag_time = SAG_TIME;
+    }
 
     double r_cell = g_batt_chem[chem].r_k / (c->props.battery.c_rating * cell_ah);
     if (!(r_cell > 0) || !isfinite(r_cell)) r_cell = 0.05;
@@ -3444,7 +3535,7 @@ Component *component_create(ComponentType type, float x, float y) {
     comp->thermal.num_smoke = 0;
 
     // Component-specific thermal parameters
-    switch (type) {
+    switch (comp->type) {       // not `type`: a load of any size is a resistor by now
         case COMP_RESISTOR:
             comp->thermal.max_temperature = comp->props.resistor.high_power ? 0.0 : 155.0;   // HP loads: no thermal limit
             comp->thermal.thermal_mass = 0.1;        // Small thermal mass
@@ -3599,6 +3690,10 @@ void component_adopt_props(Component *comp, const ComponentProps *p) {
         if (comp->props.inductor.i_sat == 1.0) comp->props.inductor.i_sat = 0;
         comp->props.inductor.sat_floor = 0.1;
     }
+    /* Older files did not say which parts have no heat limit. A resistor that is wire, or a load of any size, does by
+       its rating, and one that got the limit of a quarter watt back burned through. */
+    if (comp->type == COMP_RESISTOR && (comp->props.resistor.high_power || comp->props.resistor.power_rating >= 1e11))
+        comp->thermal.max_temperature = 0;
     if (comp->type == COMP_VARACTOR) {
         /* Older files have Cjo but no junction potential or grading.
            A valid Vj distinguishes an intentional m=0 from those files. */
@@ -4926,7 +5021,7 @@ bool component_thyristor_accept(Component *c, const Vector *solution, const int 
 static bool switches(const Component *c) {
     switch (c->type) {
         case COMP_ANALOG_SWITCH: return !c->props.analog_switch.manual;
-        case COMP_SPDT_DRIVEN: case COMP_DPDT_DRIVEN: case COMP_555_TIMER:
+        case COMP_SPDT_DRIVEN: case COMP_DPDT_DRIVEN: case COMP_555_TIMER: case COMP_SPARK_GAP:
         case COMP_NOT_GATE: case COMP_BUFFER: case COMP_SCHMITT_INV: case COMP_SCHMITT_BUF:
         case COMP_AND_GATE: case COMP_NAND_GATE: case COMP_OR_GATE: case COMP_NOR_GATE:
         case COMP_XOR_GATE: case COMP_XNOR_GATE: return true;
@@ -4938,8 +5033,15 @@ static double switch_delay(const Component *c) {
     return component_is_logic_gate(c->type) && !c->props.logic_gate.ideal ? larger(0, c->props.logic_gate.prop_delay) : 0;
 }
 
-/* What the inputs last asked for. The output is still to follow while a change is due. */
+/* A coil's current cannot be cut. A gap that tries to go out with one in it is lit again at once, and goes out where
+   that current next passes through zero. Its switch_due then says which way the current flows. */
+#define ARC_TILL_ZERO_DOWN (-1.0)
+#define ARC_TILL_ZERO_UP   (-2.0)
+
+/* What the inputs last asked for. The output is still to follow while a change is due. An arc that is due to go out
+   was not asked to: see component_arc_accept(). */
 static bool switch_aim(const Component *c) {
+    if (c->type == COMP_SPARK_GAP) return c->switched;
     return c->switched != (c->switch_due > 0);
 }
 
@@ -4953,6 +5055,9 @@ static double switch_level(const Component *c, const double *v) {
             return v[2] - (switch_aim(c) && off < on ? off : on);
         }
         case COMP_SPDT_DRIVEN: return v[3] - c->props.dpdt_driven.v_on;
+        case COMP_SPARK_GAP:
+            if (!c->switched) return fabs(v[0] - v[1]) - spark_gap_breakdown(c);
+            return c->switch_due == ARC_TILL_ZERO_DOWN ? v[0] - v[1] : c->switch_due == ARC_TILL_ZERO_UP ? v[1] - v[0] : 1;
         case COMP_DPDT_DRIVEN: return v[6] - c->props.dpdt_driven.v_on;
         case COMP_555_TIMER: {
             /* Set below a third of the supply, reset above two thirds. Reset wins.
@@ -5019,8 +5124,9 @@ static LogicMemory logic_held(const Component *c, const Vector *x, const int *n)
     return m;
 }
 
-/* The counter's face reads its count from here. */
+/* The counter's face reads its count from here, and a gap's whether it arcs. */
 static void logic_show(Component *c) {
+    if (c->type == COMP_SPARK_GAP) c->props.spark_gap.conducting = c->switched;
     if (c->type != COMP_COUNTER) return;
     c->props.counter.count = c->logic.bits;
     c->props.counter.wrapped = c->logic.wrapped;
@@ -5138,8 +5244,36 @@ bool component_switch_throw(Component *c, const Vector *solution, const int *map
     else {
         c->switched = on;
         c->switch_due = 0;
+        if (c->type == COMP_SPARK_GAP) {
+            if (on && now > 0 && now == c->props.spark_gap.last_conduct_time) {
+                double v[MAX_TERMINALS];
+                pin_volts(c, solution, map, v);
+                c->switch_due = v[0] > v[1] ? ARC_TILL_ZERO_DOWN : ARC_TILL_ZERO_UP;
+            }
+            c->props.spark_gap.last_conduct_time = larger(now, 0);
+            logic_show(c);
+        }
     }
     return true;
+}
+
+void component_arc_accept(Component *c, const Vector *before, const Vector *after, const int *map, double now, double dt) {
+    if (c->type != COMP_SPARK_GAP || !c->switched) return;
+    double v[MAX_TERMINALS], r = larger(c->props.spark_gap.r_on, 1e-3), hold = c->props.spark_gap.hold_current;
+    pin_volts(c, after, map, v);
+    double i = (v[0] - v[1]) / r;
+    if (fabs(i) >= hold) {
+        c->props.spark_gap.last_conduct_time = now;
+        c->switch_due = 0;
+    } else if (c->switch_due == 0) {
+        /* Where it fell below on the way from one end of the step to the other. An arc lit by less than it takes to
+           hold it was below from the start. */
+        pin_volts(c, before, map, v);
+        double was = (v[0] - v[1]) / r;
+        if (was < 0) was = -was, i = -i;
+        if (was > hold) c->props.spark_gap.last_conduct_time = now - dt * (hold - i) / (was - i);
+        c->switch_due = c->props.spark_gap.last_conduct_time + larger(c->props.spark_gap.quench_time, 0);
+    }
 }
 
 double component_switch_due(Component *c) {
@@ -5153,6 +5287,10 @@ bool component_switch_follow(Component *c, double now, double tol) {
     if (c->type == COMP_MONOSTABLE) c->logic.bits = 0;
     else c->switched = !c->switched;
     c->switch_due = 0;
+    if (c->type == COMP_SPARK_GAP) {
+        c->props.spark_gap.last_conduct_time = now;
+        logic_show(c);
+    }
     return true;
 }
 
@@ -5875,7 +6013,23 @@ static double ceramic_delta_q(const Component *comp, double v, double prev) {
    At the operating point there is no history, so K = 0 and v_C,prev is the terminal voltage:
    the expression collapses to the plain companion. */
 static double storage_theta(const Component *comp) {
-    return comp->storage.theta >= .5 ? comp->storage.theta : 1;
+    const StorageRule *s = &comp->storage;
+    return s->theta < .5 ? 1 : s->tune > 1 ? s->theta * s->tune : s->theta;
+}
+
+/* What the history adds to the companion for the rate at the start of the step, K times that rate. The tuned rule is
+   M (x1 - x0) = h (k (r0 + r1)/2 - (k - 1) still), so there it is r0 less 2 (k - 1)/k of what does not swing. */
+static double storage_carry(const Component *comp, double rate) {
+    const StorageRule *s = &comp->storage;
+    if (s->tune > 1) return rate - 2 * (s->tune - 1) / s->tune * s->still;
+    double theta = storage_theta(comp);
+    return (1 - theta) / theta * rate;
+}
+
+/* The average of a rate over the step, as the rule takes it: what has moved in the step, divided by its length */
+static double storage_average(const StorageRule *s, int i, double rate) {
+    if (s->tune > 1 && !i) return s->tune * (rate + s->rate[i][0]) / 2 - (s->tune - 1) * s->still;
+    return s->theta * rate + (1 - s->theta) * s->rate[i][0];
 }
 
 /* The voltage on a parasitic inductance, R_L (i - i_prev) - B, from the slope at the end of a parabola through the
@@ -5931,6 +6085,7 @@ CapCompanion component_cap_companion(const Component *comp, double dt, bool tran
     double st_i  = g_stamp_read_only ? comp->trap_i_solve : comp->trap_i_prev;
     double st_vc = g_stamp_read_only ? comp->cap_vc_solve : comp->cap_vc;
     double i_prev = trans ? st_i : 0.0;
+    double carry = trans ? storage_carry(comp, i_prev) : 0;
     double vc_prev = trans ? st_vc : v_prev;
     cc.G_leak = (leak > 0) ? 1.0 / leak : 0.0;
     /* A series chain of passive R || C sections. Eliminate each internal
@@ -5956,7 +6111,7 @@ CapCompanion component_cap_companion(const Component *comp, double dt, bool tran
            dVc + R dQ/(theta dt) = drive without changing accepted history.
            Its root lies between zero and drive, even on polarity reversal. */
         double r = esr + R_L, step = THETA * dt;
-        double drive = (v_trial - vc_prev) - loss + (R_L + r * cc.K) * i_prev + given;
+        double drive = (v_trial - vc_prev) - loss + R_L * i_prev + r * carry + given;
         double lo = smaller(0, drive), hi = larger(0, drive);
         double d = drive / (1 + r * component_incremental_capacitance(comp, vc_prev) / step);
         for (int iter = 0; r > 0 && iter < 48; ++iter) {
@@ -5973,7 +6128,7 @@ CapCompanion component_cap_companion(const Component *comp, double dt, bool tran
         /* Use the better conditioned side of the series equation. */
         double current = r * cc.Geq > 1
             ? ((v_trial - vc_prev) - loss - d + R_L * i_prev + given) / r
-            : ceramic_delta_q(comp, cc.vc, vc_prev) / step - cc.K * i_prev;
+            : ceramic_delta_q(comp, cc.vc, vc_prev) / step - carry;
         cc.Ieq = cc.G * v_trial - current;
         return cc;
     }
@@ -5982,8 +6137,8 @@ CapCompanion component_cap_companion(const Component *comp, double dt, bool tran
     double denom = 1.0 + r * cc.Geq;
     double E0 = vc_prev + loss - R_L * i_prev - given;
     cc.G = cc.Geq / denom;
-    cc.Ieq = cc.G * E0 + (cc.K * i_prev) / denom;
-    cc.vc = vc_prev + (v_trial - E0 + r * cc.K * i_prev) / denom;
+    cc.Ieq = cc.G * E0 + carry / denom;
+    cc.vc = vc_prev + (v_trial - E0 + r * carry) / denom;
     return cc;
 }
 
@@ -6149,7 +6304,10 @@ bool component_storage_damp(Component *comp, const int *map, int nn, const Vecto
     /* Half of it or less dies out by itself. */
     for (int i = 0; i < STORAGE_RATES && !damped; i++)
         damped = s->jump[i] != 0 && !(response && storage_echo(comp, i, map, nn, NULL, response) / s->jump[i] > -.5);
-    if (damped) s->theta = 1;
+    if (damped) {
+        s->theta = 1;
+        s->tune = 0;
+    }
     return damped;
 }
 
@@ -6162,8 +6320,50 @@ void component_storage_begin(Component *comp, double dt, double last_dt, bool re
     StorageRule *s = &comp->storage;
     s->theta = restart ? 1 : s->mean && last_dt > 0 ? (last_dt + dt) / (last_dt + 2 * dt) : .5;
     if (storage_lossless(comp)) s->theta = .5;
+    s->tune = 0;
     if (comp->type == COMP_VA && va_rates(comp) > STORAGE_RATES) s->theta = 1;     /* nobody watches them */
     s->broken = false;
+}
+
+double component_storage_weight(const Component *comp) {
+    double m = comp->type == COMP_CAPACITOR ? comp->props.capacitor.capacitance
+             : comp->type == COMP_CAPACITOR_ELEC ? comp->props.capacitor_elec.capacitance
+             : comp->type == COMP_TOROID ? toroid_capacitance(comp)
+             : comp->type == COMP_INDUCTOR && (comp->props.inductor.ideal || !(comp->props.inductor.i_coerc > 0))
+                   ? comp->props.inductor.inductance : 0;
+    return m > 0 ? 1 / m : 0;
+}
+
+/* The trapezoidal rule takes a swing of p radians a step for one that is p^2/12 slower. A step longer by
+   k = tan(p/2) / (p/2) puts that right exactly, but only for the part of the rate that swings: a ramp would become
+   k times as steep. So the rest, s, is held apart,
+
+       M (x1 - x0) = h (m + (k - 1)(m - s)),    m = (r0 + r1)/2.
+
+   Working out s from the last few rates and carrying it forward feeds the seesaw of a stiff part back into itself and
+   grows. A filter does not: m - s = p^2 / (p^2 + a p + c) m, by the same trapezoidal rule, turning over at a
+   twentieth of the swing. With it a capacitor is itself in series with a small resistor, capacitor and winding side by
+   side, all of them passive, and a circuit of passive parts cannot grow by this rule, however long the step.
+
+   The resistor takes p^2/12 of a neper from the ring for each neper that it takes from the filter's own start, 10 % of
+   a lossless ring in a thousand cycles. It is needed only until that start has died away, so it fades. */
+#define DRIFT_BELOW 20
+#define DRIFT_DAMPING .7
+void component_storage_tune(Component *comp, double dt, double w, double fade) {
+    StorageRule *s = &comp->storage;
+    if (!(component_storage_weight(comp) > 0)) return;
+    double a = fade * DRIFT_DAMPING * w / DRIFT_BELOW, c = w * w / (DRIFT_BELOW * DRIFT_BELOW), half = smaller(.25, w * dt / 2);
+    s->drift_d = 1 + a * dt / 2 + c * dt * dt / 4;
+    s->still = (a + c * dt / 2) * s->drift[0] + c * s->drift[1];
+    if (s->theta == .5) s->tune = 1 + (tan(half) / half - 1) / s->drift_d;
+}
+
+void component_storage_drift(Component *comp, double dt, double slower) {
+    StorageRule *s = &comp->storage;
+    if (!(s->drift_d > 0)) return;
+    double swings = (s->average[0] - s->still) / s->drift_d;
+    s->drift[1] = (s->drift[1] + dt * (s->drift[0] + dt * swings / 2)) * slower * slower;
+    s->drift[0] = (s->drift[0] + dt * swings) * slower;
 }
 
 int component_storage_jumped(Component *comp, const Vector *now, const Vector *prev, const int *map, int nn,
@@ -6215,7 +6415,7 @@ int component_storage_jumped(Component *comp, const Vector *now, const Vector *p
                The average over a step, which is the charge that moved, does not swing. Where that went the way
                the last two were going, nothing jumped. */
             if (known > 2) {
-                double mean = s->theta * rate[i] + (1 - s->theta) * r[0];
+                double mean = storage_average(s, i, rate[i]);
                 double ahead = (dt + last_dt) / (last_dt + before_dt);
                 double off = fabs(mean - (s->avg[i][0] + (s->avg[i][0] - s->avg[i][1]) * ahead));
                 if (!(off > .5 * allowed * peak && off > noise[i] * (1 + 2 * ahead))) continue;
@@ -6237,7 +6437,14 @@ void component_storage_accept(Component *comp, const Vector *now, const int *map
     int n = storage_rates(comp, now, NULL, map, nn, 1, rate, unused[0], unused[1], unused[2]);
     for (int i = 0; i < n; i++) {
         s->avg[i][1] = s->avg[i][0];
-        s->avg[i][0] = s->theta * rate[i] + (1 - s->theta) * s->rate[i][0];
+        s->avg[i][0] = storage_average(s, i, rate[i]);
+        if (!i) {
+            s->average[2] = s->average[1];
+            s->average[1] = s->average[0];
+            s->average[0] = s->theta * rate[0] + (1 - s->theta) * s->rate[0][0];
+            /* Before the first step the rate was never written down, so that step's average is not known. */
+            s->averages = s->broken || s->theta == 1 || !s->most[0] ? 0 : s->averages < 3 ? s->averages + 1 : 3;
+        }
         s->rate[i][2] = s->rate[i][1];
         s->rate[i][1] = s->rate[i][0];
         s->rate[i][0] = rate[i];
@@ -6415,8 +6622,11 @@ static double mos_temperature(const Component *c) {
     return g_environment.temperature + smaller(rise, 300);  /* bound the fit beyond failure */
 }
 
+#define MOS_AVALANCHE_AMPS 250e-6       /* where a sheet reads the breakdown voltage */
+
 /* Separate body junction and contact. With positive normalized Vds
-   this branch blocks. Its stored charge is a function of the solved
+   this branch blocks, up to the breakdown voltage if the part has
+   one. Its stored charge is a function of the solved
    junction voltage, so rejected steps cannot advance recovery. */
 static double mos_body_stamp(Component *c, Matrix *A, Vector *b, Vector *trial,
                              int src, int drain, int contact, double sign, double dt) {
@@ -6426,13 +6636,20 @@ static double mos_body_stamp(Component *c, Matrix *A, Vector *b, Vector *trial,
     double is = is0 * pow(temp / 298.15, 3) * exp(1.11 / vt * (temp / 298.15 - 1));
     double vs = trial && src > 0 ? vector_get(trial, src-1) : 0;
     double vc = trial ? vector_get(trial, contact-1) : 0;
-    double raw = sign * (vs - vc);
-    double v = g_stamp_read_only ? raw : pn_limit(raw, c->mos_body_lin, vt, is);
+    double raw = sign * (vs - vc), v = raw;
+    double bv = c->props.mosfet.bv > 0 ? larger(1, c->props.mosfet.bv + c->props.mosfet.bv_tc * (temp - 298.15)) : 0;
     if (!g_stamp_read_only) {
+        if (bv > 0 && raw < -bv + 10 * vt) v = -bv - pn_limit(-bv - raw, -bv - c->mos_body_lin, vt, MOS_AVALANCHE_AMPS);
+        else v = pn_limit(raw, c->mos_body_lin, vt, is);
         if (raw != v) g_junction_limited = true;
         c->mos_body_lin = v;
     }
     double g, amps = junction_current(is, vt, v, &g);
+    if (bv > 0 && v < -bv + 40 * vt) {
+        double back = MOS_AVALANCHE_AMPS * exp(smaller(-(v + bv) / vt, 40));
+        amps -= back;
+        g += back / vt;
+    }
     double rhs = sign * (g*v - amps);
     STAMP_CONDUCTANCE(contact, drain, 1 / c->props.mosfet.body_rs);
     STAMP_CONDUCTANCE(src, contact, g);
@@ -6593,11 +6810,33 @@ double component_light_current(const Component *c) {
     return c && c->type == COMP_PHOTODIODE ? c->props.diode.light * CLAMP(g_environment.light_level, 0, 1) : 0;
 }
 
+/* How far a Zener's voltage moves with its temperature, % per K. Up to about 5 V it is tunnelling, which gets easier as
+   the part warms, and above that avalanche, which gets harder. The points lie between the lowest and the highest
+   figure of both the BZX55 and the BZX85 series (Vishay 85604 and 85607). */
+static double zener_percent(double volts) {
+    static const double at[][2] = {{2.4, -.075}, {3.3, -.065}, {3.9, -.055}, {4.3, -.035}, {4.7, -.01}, {5.1, .01}, {5.6, .025},
+                                   {6.2, .04}, {6.8, .048}, {8.2, .055}, {10, .063}, {12, .069}, {24, .078}};
+    int last = sizeof at / sizeof *at - 1, k = 0;
+    if (volts <= at[0][0]) return at[0][1];
+    if (volts >= at[last][0]) return at[last][1];
+    while (volts > at[k + 1][0]) k++;
+    return at[k][1] + (at[k + 1][1] - at[k][1]) * (volts - at[k][0]) / (at[k + 1][0] - at[k][0]);
+}
+
+/* A Zener's voltage now. What is typed on it holds at 25 C. The [Ideal] one does not move, nor does one of a netlist. */
+double component_zener_volts(const Component *c) {
+    double volts = c->props.zener.vz;
+    if (c->props.zener.ideal || c->props.zener.series_breakdown) return volts;
+    return volts * (1 + .01 * zener_percent(volts) * (g_environment.temperature - 25));
+}
+
 double component_breakdown_volts(const Component *c) {
+    if (c->type == COMP_NMOS || c->type == COMP_PMOS) return c->props.mosfet.bv;
     return c->props.diode.tnom > 0 ? c->props.diode.vbr : c->props.diode.bv;
 }
 
 void component_set_breakdown(Component *c, double volts) {
+    if (c->type == COMP_NMOS || c->type == COMP_PMOS) { c->props.mosfet.bv = volts; return; }
     if (!(c->props.diode.tnom > 0)) { c->props.diode.bv = volts; return; }
     c->props.diode.vbr = volts;
     if (!(c->props.diode.ibr > 0)) c->props.diode.ibr = 1e-10;
@@ -7798,7 +8037,6 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                A one-sided difference avoids ringing on these jumps. */
             bool play = !comp->props.inductor.ideal && comp->props.inductor.i_coerc > 0;
             const double TH = play ? 1 : storage_theta(comp);
-            const double K = (1.0 - TH) / TH;
             Vector *mem = g_stamp_prev_step ? g_stamp_prev_step : prev_solution;
             bool trans = (mem != NULL) && curr_idx < (int)mem->size;
             double Req = trans ? L / (TH * dt) : L / dt;
@@ -7824,7 +8062,8 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 /* The auxiliary row measures total winding current. Only
                    magnetizing current contributes to flux and saturation. */
                 if (rp > 0) Iprev -= vm / rp;
-                Veq = -K * vm - Req * Iprev;
+                double carry = play ? 0 : storage_carry(comp, vm);
+                Veq = -carry - Req * Iprev;
                 if (g_stamp_prev_step && prev_solution && !comp->props.inductor.ideal &&
                     comp->props.inductor.i_sat > 0) {
                     /* Integrate winding flux, then linearize at the trial
@@ -7847,7 +8086,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                         flux = L * storage_change(trial, Iprev, knee, base);
                         Req *= storage_slope(trial, knee, base);
                     }
-                    Veq = -K * vm + flux / (TH * dt) - Req * trial;
+                    Veq = -carry + flux / (TH * dt) - Req * trial;
                 }
                 if (rp > 0) {
                     /* Vm = Req (I - Vm/Rcore) + Veq */
@@ -7980,7 +8219,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             double Is = comp->props.zener.is * junction_warm(nn, 3, 1.11);
             // Calculate thermal voltage from global environment temperature
             double Vt = 8.617e-5 * (g_environment.temperature + 273.15);
-            double Vz = comp->props.zener.vz;
+            double Vz = component_zener_volts(comp);
             double nVt = nn * Vt;
 
             double Vd = 0.6;
@@ -8950,9 +9189,9 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
         }
 
         case COMP_SPARK_GAP: {
-            // Hysteretic arc: open (1 pS) until breakdown, then r_on. The state is only
-            // switched between accepted steps so Newton always sees a fixed conductance.
-            double G = comp->props.spark_gap.conducting ? 1.0 / larger(comp->props.spark_gap.r_on, 1e-3) : 1e-12;
+            // Open (1 pS) until breakdown, then r_on. It switches between steps, as the parts of switches() do,
+            // so Newton always sees a fixed conductance.
+            double G = (g_stamp_read_only ? comp->switched_solve : comp->switched) ? 1.0 / larger(comp->props.spark_gap.r_on, 1e-3) : 1e-12;
             STAMP_CONDUCTANCE(n[0], n[1], G);
             break;
         }
@@ -9022,7 +9261,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             // where f(SoC) is a voltage curve based on state of charge
 
             double V_nom = comp->props.battery.nominal_voltage;
-            double R_int = comp->props.battery.internal_r;
+            double held, R_int = component_battery_companion(comp, dt, &held);
             double SoC = comp->props.battery.charge_state;
             double V_cutoff = comp->props.battery.v_cutoff;
             bool discharged = comp->props.battery.discharged;
@@ -9092,7 +9331,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                    still consistent with itself when its terminal current is recovered by
                    re-stamping it alone; --sign-test measures it against the divider instead. */
                 matrix_add(A, volt_idx, volt_idx, -R_int);
-                vector_add(b, volt_idx, V_oc);
+                vector_add(b, volt_idx, V_oc - held);
             }
 
             /* The coulomb count used to live here, and a stamp is the wrong place for an
@@ -10229,7 +10468,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
         case COMP_DC_MOTOR: {
             // DC Motor: R_a + L_a in series with back-EMF voltage source
             // V = I*R_a + L_a*dI/dt + V_bemf where V_bemf = kv * omega
-            // Motor dynamics: J*d(omega)/dt = kt*I - b*omega - T_load
+            // Motor dynamics: J*d(omega)/dt = kt*I - b*omega - T_load, with T_load against the motion
             double R_a = comp->props.dc_motor.r_armature;
             double L_a = comp->props.dc_motor.l_armature;
             double kv = comp->props.dc_motor.kv;

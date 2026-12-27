@@ -41,13 +41,14 @@ typedef enum { TK_EOF, TK_NUM, TK_ID, TK_STR, TK_PUNCT } TokKind;
 typedef struct {
     TokKind kind;
     double num;
+    bool real;                       /* written with a point, an exponent or an f */
     char text[SK_NAME];
     int line;
 } Token;
 
 typedef enum {
     OP_CONST, OP_LOADG, OP_STOREG, OP_LOADL, OP_STOREL,
-    OP_ADD, OP_SUB, OP_MUL, OP_DIV, OP_MOD, OP_NEG, OP_NOT,
+    OP_ADD, OP_SUB, OP_MUL, OP_DIV, OP_WHOLE_DIV, OP_MOD, OP_NEG, OP_NOT, OP_AS,
     OP_EQ, OP_NE, OP_LT, OP_LE, OP_GT, OP_GE,
     OP_JMP, OP_JZ, OP_JZ_KEEP, OP_JNZ_KEEP,
     OP_POP, OP_DUP,
@@ -55,6 +56,11 @@ typedef enum {
 } Op;
 
 typedef struct { unsigned char op; int a; double d; } Instr;
+
+/* What a variable can hold. Every value is a double here; the type says what is left of one when
+   it is stored, and whether a division has a fraction. An int holds whole numbers of any size:
+   where it overflows differs from board to board. */
+typedef enum { AS_INT, AS_REAL, AS_BOOL, AS_BYTE } SkType;
 
 typedef enum {
     B_PINMODE, B_DIGITALWRITE, B_DIGITALREAD, B_ANALOGWRITE, B_ANALOGREAD,
@@ -92,6 +98,7 @@ typedef struct {
     int nparams;
     int nlocals;
     bool defined;
+    unsigned char type, ptype[SK_MAX_PARAMS];
 } SkFunc;
 
 typedef struct { int ret_pc, base, func; } Frame;
@@ -103,6 +110,7 @@ struct Sketch {
     int ncode;
 
     char gname[SK_MAX_GLOBALS][SK_NAME];
+    unsigned char gtype[SK_MAX_GLOBALS];
     double globals[SK_MAX_GLOBALS];
     int nglobals;
 
@@ -157,6 +165,7 @@ typedef struct {
 
     /* the function being compiled */
     char lname[SK_MAX_PARAMS + 32][SK_NAME];
+    unsigned char ltype[SK_MAX_PARAMS + 32];
     int nlocals;
     int cur_func;
 
@@ -194,11 +203,14 @@ static int sk_lex(const char *src, Token *out, int max, char *err, size_t err_si
         Token *t = &out[n];
         t->line = line;
         t->text[0] = 0;
+        t->real = false;
         if (isdigit((unsigned char)*p) || (*p == '.' && isdigit((unsigned char)p[1]))) {
             char *end = NULL;
             /* 0x.. as well as decimal: a pin mask written in hex is common enough. */
-            t->num = (p[0] == '0' && (p[1] == 'x' || p[1] == 'X'))
-                     ? (double)strtol(p, &end, 16) : strtod(p, &end);
+            bool hex = p[0] == '0' && (p[1] == 'x' || p[1] == 'X');
+            t->num = hex ? (double)strtol(p, &end, 16) : strtod(p, &end);
+            t->real = !hex && (memchr(p, '.', (size_t)(end - p)) || memchr(p, 'e', (size_t)(end - p)) ||
+                               memchr(p, 'E', (size_t)(end - p)) || *end == 'f' || *end == 'F');
             p = end;
             /* an integer suffix says nothing this interpreter needs */
             while (*p == 'U' || *p == 'u' || *p == 'L' || *p == 'l' || *p == 'F' || *p == 'f') p++;
@@ -347,7 +359,17 @@ static bool named_constant(const char *w, double *out) {
 
 /* ---------------------------------------------------------------- expressions */
 
-static void expr(Comp *c);
+/* Each of these compiles one level of an expression, and says whether its value is a real number
+   and not a whole one. */
+static bool expr(Comp *c);
+
+/* Store the top of the stack as this type would. A real number needs nothing. */
+static void emit_as(Comp *c, SkType type) { if (type != AS_REAL) emit(c, OP_AS, type, 0); }
+
+static SkType type_of(Comp *c, const char *name) {
+    int l = local_slot(c, name, false), g = l < 0 ? global_slot(c, name, false) : -1;
+    return l >= 0 ? (SkType)c->ltype[l] : g >= 0 ? (SkType)c->s->gtype[g] : AS_INT;
+}
 
 static void emit_load(Comp *c, const char *name, int line) {
     int l = local_slot(c, name, false);
@@ -380,15 +402,17 @@ static int builtin_by_name(const char *name) {
 }
 
 /* A call whose arguments are already known to be an argument list. Emits them left to right,
-   which is the order the VM pops them back off in. */
-static int call_args(Comp *c) {
+   which is the order the VM pops them back off in. Each is stored as the type its parameter has,
+   where that is known, and real says if any of them was a real number. */
+static int call_args(Comp *c, const unsigned char *types, int most, bool *real) {
     int n = 0;
     expect_punct(c, "(");
     if (!is_punct(c, ")")) {
         do {
             /* Serial.print("text") is the one place a string can appear, and it is handled by
                the caller; anything else here is a number. */
-            expr(c);
+            if (expr(c)) *real = true;
+            if (types && n < most) emit_as(c, (SkType)types[n]);
             n++;
         } while (accept_punct(c, ","));
     }
@@ -396,25 +420,60 @@ static int call_args(Comp *c) {
     return n;
 }
 
-static void primary(Comp *c) {
+/* The words of a type, and what they come to */
+static SkType type_words(Comp *c) {
+    SkType type = AS_INT;
+    bool is_unsigned = false;
+    for (; cur(c)->kind == TK_ID && is_type_word(cur(c)->text); c->p++) {
+        const char *w = cur(c)->text;
+        if (!strcmp(w, "float") || !strcmp(w, "double")) type = AS_REAL;
+        else if (!strcmp(w, "bool") || !strcmp(w, "boolean")) type = AS_BOOL;
+        else if (!strcmp(w, "byte") || !strcmp(w, "uint8_t") || (is_unsigned && !strcmp(w, "char"))) type = AS_BYTE;
+        else if (!strcmp(w, "unsigned")) is_unsigned = true;
+    }
+    return type;
+}
+
+static bool primary(Comp *c) {
     Token *t = cur(c);
-    if (t->kind == TK_NUM) { c->p++; emit(c, OP_CONST, 0, t->num); return; }
-    if (accept_punct(c, "(")) { expr(c); expect_punct(c, ")"); return; }
-    if (accept_punct(c, "-")) { primary(c); emit(c, OP_NEG, 0, 0); return; }
-    if (accept_punct(c, "+")) { primary(c); return; }
-    if (accept_punct(c, "!")) { primary(c); emit(c, OP_NOT, 0, 0); return; }
+    if (t->kind == TK_NUM) { c->p++; emit(c, OP_CONST, 0, t->num); return t->real; }
+    if (accept_punct(c, "(")) {
+        if (cur(c)->kind == TK_ID && is_type_word(cur(c)->text)) {      /* (float)x */
+            SkType as = type_words(c);
+            expect_punct(c, ")");
+            primary(c);
+            emit_as(c, as);
+            return as == AS_REAL;
+        }
+        bool real = expr(c);
+        expect_punct(c, ")");
+        return real;
+    }
+    if (accept_punct(c, "-")) { bool real = primary(c); emit(c, OP_NEG, 0, 0); return real; }
+    if (accept_punct(c, "+")) return primary(c);
+    if (accept_punct(c, "!")) { primary(c); emit(c, OP_NOT, 0, 0); return false; }
     if (is_punct(c, "++") || is_punct(c, "--")) {
         bool inc = is_punct(c, "++");
         c->p++;
         Token *v = cur(c);
-        if (v->kind != TK_ID) { sk_fail(c, v->line, "expected a variable after ++"); return; }
+        if (v->kind != TK_ID) { sk_fail(c, v->line, "expected a variable after ++"); return false; }
         c->p++;
         emit_load(c, v->text, v->line);
         emit(c, OP_CONST, 0, 1);
         emit(c, inc ? OP_ADD : OP_SUB, 0, 0);
+        emit_as(c, type_of(c, v->text));
         emit(c, OP_DUP, 0, 0);
         emit_store(c, v->text, v->line);
-        return;
+        return type_of(c, v->text) == AS_REAL;
+    }
+    if (t->kind == TK_ID && is_type_word(t->text) && c->tok[c->p + 1].kind == TK_PUNCT &&
+        !strcmp(c->tok[c->p + 1].text, "(")) {                          /* float(x) */
+        SkType as = type_words(c);
+        expect_punct(c, "(");
+        expr(c);
+        expect_punct(c, ")");
+        emit_as(c, as);
+        return as == AS_REAL;
     }
     if (t->kind == TK_ID) {
         char name[SK_NAME];
@@ -427,22 +486,23 @@ static void primary(Comp *c) {
         if (strcmp(name, "Serial") == 0 && is_punct(c, ".")) {
             c->p++;
             Token *m = cur(c);
-            if (m->kind != TK_ID) { sk_fail(c, m->line, "expected a Serial method"); return; }
+            if (m->kind != TK_ID) { sk_fail(c, m->line, "expected a Serial method"); return false; }
             char method[SK_NAME];
             snprintf(method, sizeof method, "%s", m->text);
             c->p++;
             if (strcmp(method, "begin") == 0 || strcmp(method, "flush") == 0 ||
                 strcmp(method, "end") == 0 || strcmp(method, "available") == 0) {
-                (void)call_args(c);
+                bool any = false;
+                (void)call_args(c, NULL, 0, &any);
                 emit(c, OP_CONST, 0, 0);
-                return;
+                return false;
             }
             bool ln = (strcmp(method, "println") == 0);
             if (!ln && strcmp(method, "print") != 0) {
                 char msg[64];
                 snprintf(msg, sizeof msg, "Serial.%s is not supported", method);
                 sk_fail(c, line, msg);
-                return;
+                return false;
             }
             expect_punct(c, "(");
             if (cur(c)->kind == TK_STR) {
@@ -463,13 +523,19 @@ static void primary(Comp *c) {
                 emit(c, OP_BUILTIN, ln ? B_PRINTLN : B_PRINT, 0);
             }
             expect_punct(c, ")");
-            return;
+            return false;
         }
 
         if (is_punct(c, "(")) {
+            bool real = false;
             int b = builtin_by_name(name);
             if (b >= 0 && b != B_NOP) {
-                int n = call_args(c);
+                /* What sets or reads a pin or a time takes whole numbers. min(), max(), constrain()
+                   and abs() are macros: they give back what they were given. */
+                static const unsigned char whole[5] = { AS_INT, AS_INT, AS_INT, AS_INT, AS_INT };
+                bool any = b == B_MIN || b == B_MAX || b == B_CONSTRAIN || b == B_ABS;
+                bool maths = b == B_SQRT || b == B_POW;
+                int n = call_args(c, any || maths || b == B_PRINT || b == B_PRINTLN ? NULL : whole, 5, &real);
                 if (sk_builtins[b].argc >= 0 && n != sk_builtins[b].argc) {
                     char msg[80];
                     snprintf(msg, sizeof msg, "%s takes %d argument%s, not %d",
@@ -477,18 +543,18 @@ static void primary(Comp *c) {
                     sk_fail(c, line, msg);
                 }
                 emit(c, OP_BUILTIN, b, 0);
-                return;
+                return maths || (any && real);
             }
             int f = func_index(c, name);
             if (f < 0) {
                 char msg[64];
                 snprintf(msg, sizeof msg, "'%s' is not defined", name);
                 sk_fail(c, line, msg);
-                (void)call_args(c);
+                (void)call_args(c, NULL, 0, &real);
                 emit(c, OP_CONST, 0, 0);
-                return;
+                return false;
             }
-            int n = call_args(c);
+            int n = call_args(c, c->s->funcs[f].ptype, SK_MAX_PARAMS, &real);
             if (n != c->s->funcs[f].nparams) {
                 char msg[80];
                 snprintf(msg, sizeof msg, "%s takes %d argument%s, not %d", name,
@@ -496,7 +562,7 @@ static void primary(Comp *c) {
                 sk_fail(c, line, msg);
             }
             emit(c, OP_CALL, f, 0);
-            return;
+            return c->s->funcs[f].type == AS_REAL;
         }
 
         /* postfix ++/--: the value before the change is what the expression is worth */
@@ -507,85 +573,90 @@ static void primary(Comp *c) {
             emit(c, OP_DUP, 0, 0);
             emit(c, OP_CONST, 0, 1);
             emit(c, inc ? OP_ADD : OP_SUB, 0, 0);
+            emit_as(c, type_of(c, name));
             emit_store(c, name, line);
-            return;
+            return type_of(c, name) == AS_REAL;
         }
 
         emit_load(c, name, line);
-        return;
+        return type_of(c, name) == AS_REAL;
     }
     if (t->kind == TK_STR) {
         sk_fail(c, t->line, "text is only understood inside Serial.print");
         c->p++;
         emit(c, OP_CONST, 0, 0);
-        return;
+        return false;
     }
-    {
-        char m[64];
-        snprintf(m, sizeof m, "unexpected '%s'", t->kind == TK_EOF ? "end of sketch" : t->text);
-        sk_fail(c, t->line, m);
-        if (t->kind != TK_EOF) c->p++;
-        emit(c, OP_CONST, 0, 0);
-    }
+    char m[64];
+    snprintf(m, sizeof m, "unexpected '%s'", t->kind == TK_EOF ? "end of sketch" : t->text);
+    sk_fail(c, t->line, m);
+    if (t->kind != TK_EOF) c->p++;
+    emit(c, OP_CONST, 0, 0);
+    return false;
 }
 
-static void mul_expr(Comp *c) {
-    primary(c);
+static bool mul_expr(Comp *c) {
+    bool real = primary(c);
     for (;;) {
-        if (accept_punct(c, "*"))      { primary(c); emit(c, OP_MUL, 0, 0); }
-        else if (accept_punct(c, "/")) { primary(c); emit(c, OP_DIV, 0, 0); }
-        else if (accept_punct(c, "%")) { primary(c); emit(c, OP_MOD, 0, 0); }
-        else break;
+        if (accept_punct(c, "*"))      { real |= primary(c); emit(c, OP_MUL, 0, 0); }
+        else if (accept_punct(c, "/")) { real |= primary(c); emit(c, real ? OP_DIV : OP_WHOLE_DIV, 0, 0); }
+        else if (accept_punct(c, "%")) { primary(c); emit(c, OP_MOD, 0, 0); real = false; }
+        else return real;
     }
 }
-static void add_expr(Comp *c) {
-    mul_expr(c);
+static bool add_expr(Comp *c) {
+    bool real = mul_expr(c);
     for (;;) {
-        if (accept_punct(c, "+"))      { mul_expr(c); emit(c, OP_ADD, 0, 0); }
-        else if (accept_punct(c, "-")) { mul_expr(c); emit(c, OP_SUB, 0, 0); }
-        else break;
+        if (accept_punct(c, "+"))      { real |= mul_expr(c); emit(c, OP_ADD, 0, 0); }
+        else if (accept_punct(c, "-")) { real |= mul_expr(c); emit(c, OP_SUB, 0, 0); }
+        else return real;
     }
 }
-static void rel_expr(Comp *c) {
-    add_expr(c);
-    for (;;) {
+static bool rel_expr(Comp *c) {
+    bool real = add_expr(c);
+    for (;; real = false) {
         if (accept_punct(c, "<"))       { add_expr(c); emit(c, OP_LT, 0, 0); }
         else if (accept_punct(c, "<=")) { add_expr(c); emit(c, OP_LE, 0, 0); }
         else if (accept_punct(c, ">"))  { add_expr(c); emit(c, OP_GT, 0, 0); }
         else if (accept_punct(c, ">=")) { add_expr(c); emit(c, OP_GE, 0, 0); }
-        else break;
+        else return real;
     }
 }
-static void eq_expr(Comp *c) {
-    rel_expr(c);
-    for (;;) {
+static bool eq_expr(Comp *c) {
+    bool real = rel_expr(c);
+    for (;; real = false) {
         if (accept_punct(c, "=="))      { rel_expr(c); emit(c, OP_EQ, 0, 0); }
         else if (accept_punct(c, "!=")) { rel_expr(c); emit(c, OP_NE, 0, 0); }
-        else break;
+        else return real;
     }
 }
-/* && and || short-circuit, because `if (i < n && a[i])` is the shape people write and the
-   right-hand side of one of these can call digitalRead. */
-static void and_expr(Comp *c) {
-    eq_expr(c);
-    while (accept_punct(c, "&&")) {
+/* && and || short-circuit, because `if (i < n && digitalRead(i))` is the shape people write and the
+   right-hand side of one of these can read a pin. What is left on the stack is the value that
+   settled it, which two OP_NOT make the 0 or 1 it is in C. */
+static bool and_expr(Comp *c) {
+    bool real = eq_expr(c), any = false;
+    for (; accept_punct(c, "&&"); any = true) {
         int j = emit(c, OP_JZ_KEEP, 0, 0);
         emit(c, OP_POP, 0, 0);
         eq_expr(c);
         patch(c, j, here(c));
     }
+    if (any) { emit(c, OP_NOT, 0, 0); emit(c, OP_NOT, 0, 0); }
+    return real && !any;
 }
-static void or_expr(Comp *c) {
-    and_expr(c);
-    while (accept_punct(c, "||")) {
+static bool or_expr(Comp *c) {
+    bool real = and_expr(c), any = false;
+    for (; accept_punct(c, "||"); any = true) {
         int j = emit(c, OP_JNZ_KEEP, 0, 0);
         emit(c, OP_POP, 0, 0);
         and_expr(c);
         patch(c, j, here(c));
     }
+    if (any) { emit(c, OP_NOT, 0, 0); emit(c, OP_NOT, 0, 0); }
+    return real && !any;
 }
 
-static void expr(Comp *c) {
+static bool expr(Comp *c) {
     /* assignment, right associative: look ahead for `name =` before committing to a value */
     if (cur(c)->kind == TK_ID && c->p + 1 < c->ntok) {
         Token *nx = &c->tok[c->p + 1];
@@ -598,27 +669,39 @@ static void expr(Comp *c) {
                 char name[SK_NAME];
                 snprintf(name, sizeof name, "%s", cur(c)->text);
                 int line = cur(c)->line;
+                SkType type = type_of(c, name);
                 c->p += 2;
                 if (compound) emit_load(c, name, line);
-                expr(c);
+                bool real = expr(c) || type == AS_REAL;
                 if (compound) {
                     emit(c, o[0] == '+' ? OP_ADD : o[0] == '-' ? OP_SUB :
-                            o[0] == '*' ? OP_MUL : OP_DIV, 0, 0);
+                            o[0] == '*' ? OP_MUL : real ? OP_DIV : OP_WHOLE_DIV, 0, 0);
                 }
+                emit_as(c, type);
                 emit(c, OP_DUP, 0, 0);          /* an assignment is worth what it stored */
                 emit_store(c, name, line);
-                return;
+                return type == AS_REAL;
             }
         }
     }
-    or_expr(c);
+    bool real = or_expr(c);
+    if (accept_punct(c, "?")) {
+        int no = emit(c, OP_JZ, 0, 0);
+        real = expr(c);
+        int end = emit(c, OP_JMP, 0, 0);
+        expect_punct(c, ":");
+        patch(c, no, here(c));
+        real |= expr(c);
+        patch(c, end, here(c));
+    }
+    return real;
 }
 
 /* ---------------------------------------------------------------- statements */
 
 static void statement(Comp *c);
 
-static void declaration(Comp *c, bool global) {
+static void declaration(Comp *c, bool global, SkType type) {
     /* the type words have already been consumed by the caller */
     do {
         Token *nt = cur(c);
@@ -633,8 +716,10 @@ static void declaration(Comp *c, bool global) {
             return;
         }
         int slot = global ? global_slot(c, name, true) : local_slot(c, name, true);
+        if (global) c->s->gtype[slot] = (unsigned char)type; else c->ltype[slot] = (unsigned char)type;
         if (accept_punct(c, "=")) {
             expr(c);
+            emit_as(c, type);
             emit(c, global ? OP_STOREG : OP_STOREL, slot, 0);
         } else {
             emit(c, OP_CONST, 0, 0);
@@ -646,10 +731,6 @@ static void declaration(Comp *c, bool global) {
 
 static bool starts_declaration(Comp *c) {
     return cur(c)->kind == TK_ID && is_type_word(cur(c)->text);
-}
-
-static void skip_type_words(Comp *c) {
-    while (starts_declaration(c)) c->p++;
 }
 
 static void block(Comp *c) {
@@ -704,7 +785,7 @@ static void statement(Comp *c) {
         expect_punct(c, "(");
         /* init */
         if (!is_punct(c, ";")) {
-            if (starts_declaration(c)) { skip_type_words(c); declaration(c, false); }
+            if (starts_declaration(c)) { SkType type = type_words(c); declaration(c, false, type); }
             else { expr(c); emit(c, OP_POP, 0, 0); expect_punct(c, ";"); }
         } else c->p++;
         /* condition */
@@ -769,15 +850,15 @@ static void statement(Comp *c) {
     }
     if (is_id(c, "return")) {
         c->p++;
-        if (!is_punct(c, ";")) expr(c);
+        if (!is_punct(c, ";")) { expr(c); emit_as(c, (SkType)c->s->funcs[c->cur_func].type); }
         else emit(c, OP_CONST, 0, 0);
         expect_punct(c, ";");
         emit(c, OP_RET, 0, 0);
         return;
     }
     if (starts_declaration(c)) {
-        skip_type_words(c);
-        declaration(c, false);
+        SkType type = type_words(c);
+        declaration(c, false, type);
         return;
     }
     expr(c);
@@ -799,18 +880,33 @@ static void scan_functions(Comp *c) {
                 strcmp(c->tok[q + 1].text, "(") == 0) {
                 /* a definition has a body; a prototype ends in a semicolon */
                 int r = q + 2, depth = 1, nparams = 0, seen_name = 0;
+                unsigned char ptype[SK_MAX_PARAMS] = { 0 };
+                SkType type = type_words(c);
+                c->p = q;
                 while (c->tok[r].kind != TK_EOF && depth > 0) {
                     if (c->tok[r].kind == TK_PUNCT) {
                         if (!strcmp(c->tok[r].text, "(")) depth++;
                         else if (!strcmp(c->tok[r].text, ")")) depth--;
                         else if (!strcmp(c->tok[r].text, ",") && depth == 1) { nparams++; seen_name = 0; }
-                    } else if (depth == 1 && c->tok[r].kind == TK_ID && !seen_name &&
-                               !is_type_word(c->tok[r].text)) {
+                    } else if (depth == 1 && c->tok[r].kind == TK_ID && !seen_name) {
+                        if (is_type_word(c->tok[r].text)) {
+                            c->p = r;
+                            SkType is = type_words(c);
+                            r = c->p;
+                            if (nparams < SK_MAX_PARAMS) ptype[nparams] = (unsigned char)is;
+                            c->p = q;
+                            continue;
+                        }
                         seen_name = 1;
                     }
                     r++;
                 }
                 if (seen_name) nparams++;
+                if (nparams > SK_MAX_PARAMS) {
+                    sk_fail(c, c->tok[q].line, "too many parameters");
+                    c->p = save;
+                    return;
+                }
                 if (c->tok[r].kind == TK_PUNCT && !strcmp(c->tok[r].text, "{")) {
                     if (func_index(c, c->tok[q].text) < 0) {
                         if (c->s->nfuncs >= SK_MAX_FUNCS) {
@@ -821,6 +917,8 @@ static void scan_functions(Comp *c) {
                         SkFunc *f = &c->s->funcs[c->s->nfuncs++];
                         snprintf(f->name, SK_NAME, "%s", c->tok[q].text);
                         f->nparams = nparams;
+                        f->type = (unsigned char)type;
+                        memcpy(f->ptype, ptype, sizeof ptype);
                         f->entry = -1;
                         f->nlocals = 0;
                         f->defined = false;
@@ -843,8 +941,8 @@ static void function_body(Comp *c, int fidx) {
     expect_punct(c, "(");
     if (!is_punct(c, ")")) {
         do {
-            skip_type_words(c);
-            if (cur(c)->kind == TK_ID) { local_slot(c, cur(c)->text, true); c->p++; }
+            SkType type = type_words(c);
+            if (cur(c)->kind == TK_ID) { c->ltype[local_slot(c, cur(c)->text, true)] = (unsigned char)type; c->p++; }
             else if (!is_punct(c, ")")) { sk_fail(c, cur(c)->line, "expected a parameter name"); break; }
         } while (accept_punct(c, ","));
     }
@@ -920,10 +1018,10 @@ static void top_level_pass(Comp *c, bool compile_funcs) {
                 skip_balanced(c, "{", "}");
             }
         } else {
-            skip_type_words(c);
+            SkType type = type_words(c);
             c->nlocals = 0;
             c->emit_off = compile_funcs;
-            declaration(c, true);
+            declaration(c, true, type);
             c->emit_off = false;
         }
     }
@@ -1168,7 +1266,7 @@ static void do_builtin(Sketch *s, int b) {
         }
         case B_MAP: {
             double oh = pop(s), ol = pop(s), ih = pop(s), il = pop(s), x = pop(s);
-            push(s, (ih == il) ? ol : (x - il) * (oh - ol) / (ih - il) + ol);
+            push(s, (ih == il) ? ol : trunc((x - il) * (oh - ol) / (ih - il)) + ol);
             break;
         }
         case B_CONSTRAIN: {
@@ -1225,6 +1323,17 @@ void sketch_advance(Sketch *s, double t) {
                 double b = pop(s), a = pop(s);
                 if (b == 0) { sk_fault(s, "divide by zero"); return; }
                 push(s, a / b);
+                break;
+            }
+            case OP_WHOLE_DIV: {
+                double b = pop(s), a = pop(s);
+                if (b == 0) { sk_fault(s, "divide by zero"); return; }
+                push(s, trunc(a / b));
+                break;
+            }
+            case OP_AS: {
+                double v = pop(s);
+                push(s, i->a == AS_BOOL ? v != 0 : i->a == AS_BYTE ? trunc(v) - 256 * floor(trunc(v) / 256) : trunc(v));
                 break;
             }
             case OP_MOD: {

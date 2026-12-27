@@ -207,7 +207,7 @@
 <path d="M-65.000 12.000 L-55.000 12.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-60.000" cy="-20.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-860" y="-269.77" fill="#ffffff" font-size="15.18" textLength="180.0" lengthAdjust="spacingAndGlyphs" font-weight="500">code 1010 = 10 of 16</text>
-<text x="-860" y="210.23" fill="#ffffff" font-size="15.18" textLength="198.0" lengthAdjust="spacingAndGlyphs" font-weight="500">b0=0  b1=5  b2=0  b3=5</text>
+<text x="-860" y="210.23" fill="#ffffff" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">b0 0 V, b1 5 V, b2 0 V, b3 5 V</text>
 <text x="-115" y="-259.77" fill="#ffffff" font-size="15.18" textLength="108.0" lengthAdjust="spacingAndGlyphs" font-weight="500">unity buffer</text>
 <text x="-870" y="291.23" fill="#ffffff" font-size="15.18" textLength="135.0" lengthAdjust="spacingAndGlyphs" font-weight="500">R-2R ladder DAC</text>
 <g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">

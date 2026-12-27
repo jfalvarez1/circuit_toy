@@ -72,7 +72,7 @@
 <path d="M-370.000 246.000 L-350.000 246.000" stroke="#ffffff" opacity="1"/>
 <path d="M-365.000 252.000 L-355.000 252.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-360.000" cy="220.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-300" y="110.23" fill="#ffffff" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">r = 200 ohm, 1k load: 4.17 V</text>
+<text x="-300" y="110.23" fill="#ffffff" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">200 ohm source, 1k load: 4.17 V</text>
 <circle cx="-500.000" cy="360.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 342.000 L-500.000 320.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 378.000 L-500.000 400.000" stroke="#ffffff" opacity="1"/>
@@ -102,7 +102,7 @@
 <path d="M-370.000 466.000 L-350.000 466.000" stroke="#ffffff" opacity="1"/>
 <path d="M-365.000 472.000 L-355.000 472.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-360.000" cy="440.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-300" y="330.23" fill="#ffffff" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">r = 200 ohm, 100 ohm load: 1.67 V</text>
+<text x="-300" y="330.23" fill="#ffffff" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">200 ohm source, 100 ohm load: 1.67 V</text>
 <text x="-263" y="376.23" fill="#ffffff" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Ideal and real voltage source</text>
 <g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
 <text x="-262.30" y="410.63" font-size="17.50" font-style="italic">V</text>

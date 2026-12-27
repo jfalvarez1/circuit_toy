@@ -64,6 +64,70 @@ static void fade_peak(Simulation *sim, double *peak, double *tau, double now, do
     }
 }
 
+/* How fast the circuit swings, for component_storage_tune. With r the rates of all that stores energy, capacitor
+   currents and winding voltages, and |r|^2 the sum of r^2/C and r^2/L, an undamped swing of any shape has
+   w^2 = |r''|^2 / |r'|^2. In a decay r'' lies along r' and in a swing at right angles to it, and that is taken off.
+   An edge has a curvature too, and one that says nothing about what follows. Only a swing keeps to its frequency, so
+   the rule is left alone until one has held, measured in every step, for a whole cycle. */
+#define SWING_HOLDS .05             /* how far it may wander from where it was, as a part */
+#define SWING_RETUNE .005           /* and before the rule is changed, which means a new matrix */
+#define SWING_LEAST .01             /* rad in a step: below this the plain rule is right to 1e-5 */
+
+/* What is left of the damping in the filter that finds the drift. It goes in steps, a quarter each time that the swing has
+   lasted twice as long, because every change means a new matrix. All of it together stays finite. */
+static double swing_fade(const Swing *s) {
+    double fade = 1;
+    for (double turned = 20; s->turned > turned && fade > 1e-12; turned *= 2) fade /= 4;
+    return fade;
+}
+
+static void follow_swing(Simulation *sim, double dt, double last_dt, double before_dt) {
+    Swing *s = &sim->swing;
+    double bend = 0, slope = 0, both = 0, noise = 0;
+    double off = larger(sim->solved_to[0], larger(sim->solved_to[1], sim->solved_to[2]));
+    double lately = (dt + last_dt) / 2, before = (last_dt + before_dt) / 2;     /* between the middles of the steps */
+    bool seen = last_dt > 0 && before_dt > 0;
+    for (int si = 0; si < sim->num_storage && seen; si++) {
+        const Component *c = sim->parts[sim->storage_idx[si]].part;
+        double weight = component_storage_weight(c);
+        if (!(weight > 0)) continue;
+        seen = c->storage.averages == 3;
+        const double *r = c->storage.average;
+        double a = (r[0] - r[1]) / lately, b = (r[1] - r[2]) / before;
+        double r2 = 2 * (a - b) / (lately + before), r1 = (a * before + b * lately) / (lately + before);
+        bend += weight * r2 * r2;
+        slope += weight * r1 * r1;
+        both += weight * r1 * r2;
+        /* What the solver may be off by does to a rate: all of it to a winding's, 2C/dt of it to a capacitor's */
+        noise += c->type == COMP_INDUCTOR ? weight * off * off : 4 * off * off / (weight * dt * dt);
+    }
+    seen = seen && slope > 0 && bend * lately * lately * before * before > 100 * noise;
+    if (seen) {
+        /* After an edge the averages are about the edge for a long time, and their ratio stands still like a swing's. */
+        if (!(slope > .01 * s->slope)) *s = (Swing){.tuned = s->tuned};
+        double part = s->slope > 0 ? CLAMP(.16 * s->w * dt, .02, 1) : 1;
+        s->bend += part * (bend - s->bend);
+        s->slope += part * (slope - s->slope);
+        s->both += part * (both - s->both);
+        double w2 = (s->bend - 2 * s->both * s->both / s->slope) / s->slope, h = sqrt(lately * before);
+        s->w = w2 > 0 ? 2 * atan(h * sqrt(w2) / 2) / h : 0;     /* from differences back to slopes */
+    }
+    if (!seen || !(s->w > 0) || !(fabs(s->w - s->kept) <= SWING_HOLDS * s->kept)) {
+        s->kept = seen ? s->w : 0;
+        s->turned = 0;
+    } else s->turned += s->w * dt;
+
+    double was = s->tuned, p = s->w * dt;
+    s->tuned = s->turned > 2 * M_PI && p > SWING_LEAST && p < 1 ? s->w : 0;
+    if (s->tuned > 0 && fabs(s->tuned - was) <= SWING_RETUNE * was) s->tuned = was;
+    if (!(s->tuned > 0)) return;
+    for (int si = 0; si < sim->num_storage; si++) {
+        Component *c = sim->parts[sim->storage_idx[si]].part;
+        if (was > 0) component_storage_drift(c, dt, was / s->tuned);
+        else c->storage.drift[0] = c->storage.drift[1] = c->storage.drift_d = 0;
+    }
+}
+
 /* Commit storage once, after acceptance. */
 static void advance_capacitor(Simulation *sim, Component *comp, const Vector *now, const Vector *prev,
                               int n0, int n1, double dt) {
@@ -149,7 +213,7 @@ static bool part_switches(const Component *c) {
     if (logic_inputs(c) > 0) return true;
     switch (c->type) {
         case COMP_ANALOG_SWITCH: return !c->props.analog_switch.manual;
-        case COMP_SPDT_DRIVEN: case COMP_DPDT_DRIVEN: case COMP_555_TIMER:
+        case COMP_SPDT_DRIVEN: case COMP_DPDT_DRIVEN: case COMP_555_TIMER: case COMP_SPARK_GAP:
         case COMP_MONOSTABLE: case COMP_VCO:
         case COMP_NOT_GATE: case COMP_BUFFER: case COMP_SCHMITT_INV: case COMP_SCHMITT_BUF:
         case COMP_AND_GATE: case COMP_NAND_GATE: case COMP_OR_GATE: case COMP_NOR_GATE:
@@ -1255,9 +1319,6 @@ static void rest(Component *comp) {
         case COMP_555_TIMER:
             comp->props.timer_555.output = false;
             break;
-        case COMP_SPARK_GAP:
-            comp->props.spark_gap.conducting = false;
-            break;
         case COMP_SCR:
         case COMP_TRIAC:
         case COMP_DIAC:
@@ -1299,6 +1360,7 @@ static void rest(Component *comp) {
             comp->props.battery.charge_coulombs = comp->props.battery.capacity_mah * 3.6 *
                                                  comp->props.battery.charge_state;
             comp->props.battery.current_draw = 0.0;
+            comp->props.battery.sag_v[0] = comp->props.battery.sag_v[1] = 0;
             comp->props.battery.discharged = false;
             break;
 
@@ -1364,6 +1426,7 @@ void simulation_reset(Simulation *sim) {
     forget_steps(sim);
     forget_peaks(sim);
     sim->last_step_dt = 0;
+    sim->swing = (Swing){0};
     sim->restart_storage = sim->mid_sample = sim->settle_switches = sim->settle_corner = false;
     sim->switch_by = sim->jump_by = sim->events_from = sim->events = 0;
     sim->jump_taken = false;
@@ -2718,6 +2781,7 @@ bool simulation_dc_analysis(Simulation *sim) {
     forget_peaks(sim);
     remember_peaks(sim, 0);
     sim->last_step_dt = 0;
+    sim->swing = (Swing){0};
     sim->restart_storage = sim->mid_sample = sim->settle_switches = sim->settle_corner = false;
     sim->switch_by = sim->jump_by = sim->events_from = sim->events = 0;
     sim->jump_taken = false;
@@ -2779,7 +2843,7 @@ bool simulation_dc_analysis(Simulation *sim) {
     // Capacitors carry no current at the operating point; swept sources restart their phase
     for (int i = 0; i < sim->num_parts; i++) {
         Component *cc_ = sim->parts[i].part;
-        for (int clocked = 0; clocked < 2; clocked++)
+        for (int clocked = 0; clocked < 2; clocked++)       /* no arc at an operating point: that has it open */
             component_switch_throw(cc_, sim->solution, circuit->node_map, clocked, false, -1);
         component_switch_move(cc_, SWITCH_ACCEPT);
         if (cc_->type == COMP_CAPACITOR || cc_->type == COMP_CAPACITOR_ELEC ||
@@ -2797,6 +2861,10 @@ bool simulation_dc_analysis(Simulation *sim) {
                         : ((a_ > 0) ? vector_get(solution, a_ - 1) : 0) - ((b_ > 0) ? vector_get(solution, b_ - 1) : 0);
             cc_->cap_vc_solve = cc_->cap_vc;
         }
+        if (cc_->type == COMP_BATTERY && !cc_->props.battery.ideal) {       /* it has had this load for ever */
+            cc_->props.battery.current_draw = -vector_get(solution, num_nodes + cc_->voltage_var_idx);
+            component_battery_sag(cc_, 1e30, cc_->props.battery.current_draw);
+        }
         sim->parts[i].part->trap_i_prev = 0.0;
         sim->parts[i].part->storage = (StorageRule){ .known = 1 };
         sim->parts[i].part->tline_ic_prev[0] = sim->parts[i].part->tline_ic_prev[1] = 0.0;
@@ -2804,7 +2872,7 @@ bool simulation_dc_analysis(Simulation *sim) {
         component_opamp_accept(cc_, solution, circuit->node_map, circuit->num_matrix_nodes, 0);
         component_core_accept(cc_, solution, circuit->node_map, circuit->num_matrix_nodes, 0);
         component_lamp_accept(cc_, solution, circuit->node_map, circuit->num_matrix_nodes, 0);
-        if (sim->parts[i].part->type == COMP_SPARK_GAP) sim->parts[i].part->props.spark_gap.conducting = false;
+        if (cc_->type == COMP_SPARK_GAP) component_switch_move(cc_, SWITCH_OFF);
         if (cc_->type == COMP_DELAY_LINE) {
             int a_ = circuit->node_map[cc_->node_ids[0]], b_ = circuit->node_map[cc_->node_ids[1]];
             delay_line_start(cc_, a_ > 0 ? vector_get(solution, a_ - 1) : 0, b_ > 0 ? vector_get(solution, b_ - 1) : 0);
@@ -4663,6 +4731,9 @@ static bool step_on(Simulation *sim, double deadline) {
             bool rst = sim->restart_storage || settle || damped;
             for (int si = 0; si < sim->num_storage; si++)
                 component_storage_begin(sim->parts[sim->storage_idx[si]].part, dt, last_dt, rst);
+            if (sim->swing.tuned > 0)
+                for (int si = 0; si < sim->num_storage; si++)
+                    component_storage_tune(sim->parts[sim->storage_idx[si]].part, dt, sim->swing.tuned, swing_fade(&sim->swing));
             move_switches(sim, SWITCH_RESTORE);
             begun = dt;
             jumps = rounds = 0;
@@ -4877,8 +4948,12 @@ static bool step_on(Simulation *sim, double deadline) {
                 overflowed. Using I_new closes half the loop inside the step, and backward Euler
                 on the friction term removes the dt < 2J/b limit outright. Both reduce to the
                 same equations as dt goes to zero, so nothing that was already converged moves. */
-            double omega_new = (J * omega_prev + dt * (kt * I_new - T_load)) / (J + dt * b_f);
-            if (omega_new < 0) omega_new = 0;
+            /* The load is a drag: it works against the motion, whichever way that is, and holds the rotor until the
+               motor's torque exceeds it. Below 0 it is something that drives the shaft forwards. */
+            double push = J * omega_prev + dt * kt * I_new, drag = dt * T_load;
+            if (drag > 0) push = push > drag ? push - drag : push < -drag ? push + drag : 0;
+            else push -= drag;
+            double omega_new = push / (J + dt * b_f);
             comp->props.dc_motor.omega = omega_new;
             comp->props.dc_motor.current = I_new;
         }
@@ -4890,14 +4965,15 @@ static bool step_on(Simulation *sim, double deadline) {
             Component *comp = sim->parts[i].part;
             if (!comp || comp->type != COMP_BATTERY) continue;
             if (comp->props.battery.ideal) continue;
-            double cap_mah = comp->props.battery.capacity_mah;
-            if (!(cap_mah > 0) || !(dt > 0)) continue;
             int vi = circuit->num_matrix_nodes + comp->voltage_var_idx;
-            if (vi < 0 || vi >= sim->solution_size) continue;
+            if (vi < 0 || vi >= sim->solution_size || !(dt > 0)) continue;
             // The auxiliary current enters the positive terminal. A charging
             // rail supplies positive current, a load draws negative current.
             double into_pack = vector_get(sim->solution, vi);
+            component_battery_sag(comp, dt, -into_pack);
             comp->props.battery.current_draw = -into_pack;
+            double cap_mah = comp->props.battery.capacity_mah;
+            if (!(cap_mah > 0)) continue;
             if (into_pack > 0 && !(component_battery_charge_voltage(comp->props.battery.chemistry) > 0)) continue;
             if (into_pack <= 0 && comp->props.battery.discharged) continue;
             double capacity = cap_mah * 3.6;
@@ -4945,30 +5021,11 @@ static bool step_on(Simulation *sim, double deadline) {
             }
         }
 
-        /* The programmable blocks, for exactly the same reason as the spark gap below: from the
-           accepted solution, never inside Newton. A sketch must see each step once - it counts
+        /* The programmable blocks: from the accepted solution, never inside Newton. A sketch must see each step once - it counts
            milliseconds and toggles pins, and running it per Newton iterate would make delay(500)
            mean whatever the solver's convergence happened to cost that step. */
         if (sim->caps & CAP_MCU) mcu_advance(sim, sim->time);
 
-        // Spark gaps: switch state from the accepted solution (never inside Newton)
-        if (sim->caps & CAP_SPARK_GAP) EACH_PART(sim, i, PART_KEEPS) {
-            Component *comp = sim->parts[i].part;
-            if (comp->type != COMP_SPARK_GAP) continue;
-            int n0 = circuit->node_map[comp->node_ids[0]], n1 = circuit->node_map[comp->node_ids[1]];
-            double v = ((n0 > 0) ? vector_get(sim->solution, n0 - 1) : 0) - ((n1 > 0) ? vector_get(sim->solution, n1 - 1) : 0);
-            if (!comp->props.spark_gap.conducting) {
-                if (fabs(v) > spark_gap_breakdown(comp)) {
-                    comp->props.spark_gap.conducting = true;
-                    comp->props.spark_gap.last_conduct_time = sim->time;
-                }
-            } else {
-                double i_arc = v / larger(comp->props.spark_gap.r_on, 1e-3);
-                if (fabs(i_arc) > comp->props.spark_gap.hold_current) comp->props.spark_gap.last_conduct_time = sim->time;
-                else if (sim->time - comp->props.spark_gap.last_conduct_time > comp->props.spark_gap.quench_time)
-                    comp->props.spark_gap.conducting = false;
-            }
-        }
         if (sim->caps & CAP_TOROID) EACH_PART(sim, i, PART_KEEPS) {
             Component *comp = sim->parts[i].part;
             if (comp->type != COMP_TOROID) continue;
@@ -5014,6 +5071,8 @@ static bool step_on(Simulation *sim, double deadline) {
         move_switches(sim, SWITCH_ACCEPT);
         if (sim->caps & CAP_PHASE) EACH_PART(sim, i, PART_KEEPS)
             component_phase_accept(sim->parts[i].part, sim->prev_step_solution, sim->solution, circuit->node_map, dt);
+        if (sim->caps & CAP_SPARK_GAP) EACH_PART(sim, i, PART_KEEPS)
+            component_arc_accept(sim->parts[i].part, sim->prev_step_solution, sim->solution, circuit->node_map, sim->time + dt, dt);
         bool followed = false;
         for (int si = 0; si < sim->num_switch; si++)
             followed |= component_switch_follow(sim->parts[sim->switch_idx[si]].part, sim->time + dt, width);
@@ -5107,6 +5166,7 @@ static bool step_on(Simulation *sim, double deadline) {
         for (int si = 0; si < sim->num_storage; si++)
             component_storage_accept(sim->parts[sim->storage_idx[si]].part, sim->solution, circuit->node_map,
                                      circuit->num_matrix_nodes);
+        follow_swing(sim, dt, sim->last_step_dt, sim->before_last_dt);
         sim->before_last_dt = sim->last_step_dt;
 
         // Apply post-solve clamping as safety net (valid approach for educational simulators)
@@ -5779,6 +5839,7 @@ typedef struct {
     double sweep_phase, varactor_cap;
     double terminal_current[MAX_TERMINALS];
     ThermalState thermal;
+    double battery[3];
 } SweepPartState;
 
 static void sweep_part_save(SweepPartState *s, const Component *p) {
@@ -5809,6 +5870,10 @@ static void sweep_part_save(SweepPartState *s, const Component *p) {
     s->sweep_phase = p->sweep_phase; s->varactor_cap = p->varactor_cap;
     memcpy(s->terminal_current, p->terminal_current, sizeof p->terminal_current);
     s->thermal = p->thermal;
+    if (p->type == COMP_BATTERY) {
+        s->battery[0] = p->props.battery.current_draw;
+        memcpy(s->battery + 1, p->props.battery.sag_v, sizeof p->props.battery.sag_v);
+    }
 }
 
 static void sweep_part_restore(Component *p, const SweepPartState *s) {
@@ -5839,6 +5904,10 @@ static void sweep_part_restore(Component *p, const SweepPartState *s) {
     p->sweep_phase = s->sweep_phase; p->varactor_cap = s->varactor_cap;
     memcpy(p->terminal_current, s->terminal_current, sizeof p->terminal_current);
     p->thermal = s->thermal;
+    if (p->type == COMP_BATTERY) {
+        p->props.battery.current_draw = s->battery[0];
+        memcpy(p->props.battery.sag_v, s->battery + 1, sizeof p->props.battery.sag_v);
+    }
 }
 
 // Frequency response / Bode plot implementation
@@ -5879,6 +5948,7 @@ bool simulation_freq_sweep(Simulation *sim, double start_freq, double stop_freq,
     double orig_dt_actual = sim->dt_actual;
     double orig_last_step_dt = sim->last_step_dt;
     double orig_before_last_dt = sim->before_last_dt;
+    Swing orig_swing = sim->swing;
     int orig_smooth_steps = sim->smooth_steps;
     bool orig_restart_storage = sim->restart_storage;
     bool orig_mid_sample = sim->mid_sample;
@@ -5987,6 +6057,7 @@ bool simulation_freq_sweep(Simulation *sim, double start_freq, double stop_freq,
         sim->dt_actual = dt;
         sim->last_step_dt = 0;
         sim->before_last_dt = 0;
+        sim->swing = (Swing){0};
         sim->smooth_steps = 0;
         sim->restart_storage = false;
         sim->mid_sample = false;
@@ -6129,6 +6200,7 @@ bool simulation_freq_sweep(Simulation *sim, double start_freq, double stop_freq,
     sim->dt_actual = orig_dt_actual;
     sim->last_step_dt = orig_last_step_dt;
     sim->before_last_dt = orig_before_last_dt;
+    sim->swing = orig_swing;
     sim->smooth_steps = orig_smooth_steps;
     sim->restart_storage = orig_restart_storage;
     sim->mid_sample = orig_mid_sample;

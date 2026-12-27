@@ -40,6 +40,7 @@ typedef struct {
     double dt_actual;
     double last_step_dt;
     double before_last_dt;
+    Swing swing;
     int smooth_steps;
     double solved_to[4];
     bool settle_switches;
@@ -346,6 +347,7 @@ static uint64_t hash_component_config(uint64_t h, const Component *c) {
             h = fnv_double(h, c->props.mosfet.feedback);
             h = fnv_bool(h, c->props.mosfet.depletes);
             h = fnv_double(h, c->props.mosfet.body_is);
+            h = fnv_double(h, c->props.mosfet.bv);    h = fnv_double(h, c->props.mosfet.bv_tc);
             break;
         case COMP_MOS_BSIM3:
             h = fnv_double(h, c->props.bsim3.w);      h = fnv_double(h, c->props.bsim3.l);
@@ -656,6 +658,8 @@ static uint64_t hash_component_config(uint64_t h, const Component *c) {
             h = fnv_double(h, c->props.battery.nominal_voltage);
             h = fnv_double(h, c->props.battery.capacity_mah);
             h = fnv_double(h, c->props.battery.internal_r);
+            h = fnv_double(h, c->props.battery.sag_share);
+            h = fnv_double(h, c->props.battery.sag_time);
             h = fnv_double(h, c->props.battery.v_cutoff);
             h = fnv_bool(h, c->props.battery.ideal);
             h = fnv_int(h, c->props.battery.chemistry);
@@ -1583,6 +1587,7 @@ static void restore_slot_wake(const SteadyCache *sc, Simulation *sim, int slot) 
     sim->dt_actual       = (sim->time_step != sc->dt) ? sim->time_step : ss->dt_actual;
     sim->last_step_dt    = ss->last_step_dt;
     sim->before_last_dt  = ss->before_last_dt;
+    sim->swing           = ss->swing;
     sim->smooth_steps    = ss->smooth_steps;
     memcpy(sim->solved_to, ss->solved_to, sizeof sim->solved_to);
     simulation_sync_islands(sim);
@@ -1792,6 +1797,7 @@ static void record_display_frame(SteadyCache *sc, Circuit *c, Simulation *sim, i
     ss->dt_actual        = sim->dt_actual;
     ss->last_step_dt     = sim->last_step_dt;
     ss->before_last_dt   = sim->before_last_dt;
+    ss->swing            = sim->swing;
     ss->smooth_steps     = sim->smooth_steps;
     memcpy(ss->solved_to, sim->solved_to, sizeof ss->solved_to);
     ss->settle_switches  = sim->settle_switches;

@@ -1607,6 +1607,8 @@ void app_handle_events(App *app) {
                         else if (prop_type == PROP_VP)          { snprintf(current_value, sizeof(current_value), "%.4g", c->props.jfet.gain > 0 ? c->props.jfet.turn_on : c->props.jfet.vp); }
                         else if (prop_type == PROP_JFET_LAMBDA) { snprintf(current_value, sizeof(current_value), "%.4g", c->props.jfet.lambda); }
                         else if (prop_type == PROP_BATT_CAPACITY) { snprintf(current_value, sizeof(current_value), "%.6g", c->props.battery.capacity_mah); }
+                        else if (prop_type == PROP_BATT_SAG)    { snprintf(current_value, sizeof(current_value), "%.4g", 100 * c->props.battery.sag_share); }
+                        else if (prop_type == PROP_BATT_SAG_TIME) { snprintf(current_value, sizeof(current_value), "%.4g", c->props.battery.sag_time); }
                         else if (prop_type == PROP_BATT_R)      { snprintf(current_value, sizeof(current_value), "%.6g", c->props.battery.internal_r); }
                         else if (prop_type == PROP_R_ON || prop_type == PROP_R_OFF) {
                             bool on = prop_type == PROP_R_ON;
@@ -1670,7 +1672,7 @@ void app_handle_events(App *app) {
                         }
                         // Diode breakdown voltage
                         else if (prop_type == PROP_BV) {
-                            if (c->type == COMP_DIODE || c->type == COMP_PHOTODIODE) {
+                            if (c->type == COMP_DIODE || c->type == COMP_PHOTODIODE || c->type == COMP_NMOS || c->type == COMP_PMOS) {
                                 snprintf(current_value, sizeof(current_value), "%.1f", component_breakdown_volts(c));
                             }
                         }

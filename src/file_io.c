@@ -25,6 +25,58 @@ static void set_error(const char *msg) {
 #define FILE_TERMINALS 16
 #define BLOCKS_MARK "BLKS"
 #define PINS_MARK "PINS"
+#define SETTINGS_MARK "SETS"
+
+/* What belongs to a circuit and is neither a part's value nor a connection, a line of text to each thing that is not
+   as a new circuit has it:
+       models N                                                  which models its values were chosen for, see below
+       solver CAPTURE ASKED FIXED TOLERANCE JUNCTIONS STARTUP     what a netlist's .option lines asked for
+       unrated N                                                 part N, counted from 0, has no heat limit
+   Both formats carry the same text, at the end, where versions that know nothing of it do not look.
+
+   The models are 1 since a diode's breakdown voltage does something. Up to v3.35.0 it was a number in Properties, and
+   every diode had 100 V. A file without the line is from then, and its plain diodes go on as they were, with none. */
+#define FILE_MODELS 1
+static char *settings_save(const Circuit *circuit) {
+    char *text = malloc(200 + 24 * (size_t)circuit->num_components);
+    size_t n = 0;
+    if (!text) return NULL;
+    n += (size_t)sprintf(text, "models %d\n", FILE_MODELS);
+    if (!circuit->adaptive_capture || circuit->adaptive_asked || circuit->fixed_steps || circuit->step_tolerance != 0 ||
+        circuit->zero_junctions || circuit->resolve_startup)
+        n += (size_t)sprintf(text + n, "solver %d %d %d %.17g %d %d\n", circuit->adaptive_capture, circuit->adaptive_asked,
+                             circuit->fixed_steps, circuit->step_tolerance, circuit->zero_junctions, circuit->resolve_startup);
+    for (int i = 0; i < circuit->num_components; i++)
+        if (!(circuit->components[i]->thermal.max_temperature > 0)) n += (size_t)sprintf(text + n, "unrated %d\n", i);
+    return text;
+}
+
+static void settings_load(Circuit *circuit, const char *text) {
+    int models = 0;
+    while (text && *text) {
+        int capture, asked, fixed, junctions, startup, part;
+        double tolerance;
+        if (sscanf(text, "models %d", &models) == 1) {
+            /* used below */
+        } else if (sscanf(text, "solver %d %d %d %lf %d %d", &capture, &asked, &fixed, &tolerance, &junctions, &startup) == 6) {
+            circuit->adaptive_capture = capture != 0;
+            circuit->adaptive_asked = asked != 0;
+            circuit->fixed_steps = fixed != 0;
+            /* As the netlist reader allows: 1e-7 to 1e-2 over the usual 1e-3 */
+            circuit->step_tolerance = tolerance > .99e-4 && tolerance < 10.1 ? tolerance : 0;
+            circuit->zero_junctions = junctions != 0;
+            circuit->resolve_startup = startup != 0;
+        } else if (sscanf(text, "unrated %d", &part) == 1 && part >= 0 && part < circuit->num_components) {
+            circuit->components[part]->thermal.max_temperature = 0;
+        }
+        text = strchr(text, '\n');
+        if (text) text++;
+    }
+    for (int i = 0; i < circuit->num_components && models < 1; i++) {
+        Component *d = circuit->components[i];
+        if (d->type == COMP_DIODE && !d->part[0] && !(d->props.diode.tnom > 0) && d->props.diode.bv == 100) d->props.diode.bv = 0;
+    }
+}
 
 bool file_save_circuit(Circuit *circuit, const char *filename) {
     if (!circuit || !filename) {
@@ -117,6 +169,14 @@ bool file_save_circuit(Circuit *circuit, const char *filename) {
         const Component *comp = circuit->components[i];
         if (comp->num_terminals > FILE_TERMINALS)
             fwrite(comp->node_ids + FILE_TERMINALS, sizeof(int), (size_t)(comp->num_terminals - FILE_TERMINALS), f);
+    }
+    char *settings = settings_save(circuit);
+    if (settings) {
+        uint32_t size = (uint32_t)strlen(settings);
+        fwrite(SETTINGS_MARK, 1, 4, f);
+        fwrite(&size, sizeof size, 1, f);
+        fwrite(settings, 1, size, f);
+        free(settings);
     }
 
     fclose(f);
@@ -325,6 +385,12 @@ bool file_load_circuit(Circuit *circuit, const char *filename) {
         fclose(f);
         return false;
     }
+    char *settings = NULL;
+    if (more && fread(mark, 1, 4, f) == 4 && !memcmp(mark, SETTINGS_MARK, 4) && fread(&size, sizeof size, 1, f) == 1 &&
+        size < 16u * 1024 * 1024 && (settings = malloc((size_t)size + 1)) != NULL)
+        settings[fread(settings, 1, size, f)] = 0;
+    settings_load(circuit, settings);
+    free(settings);
 
     fclose(f);
 
@@ -530,15 +596,18 @@ bool file_export_json(Circuit *circuit, const char *filename) {
 
     /* What is inside its blocks, a string to a line. They come last and hold no "key": of their own, since
        older versions look for those from the top of the file to its end. */
-    char *blocks = blocks_save(circuit);
-    if (blocks) fprintf(f, ",\n  \"blocks\": [\n");
-    for (char *line = blocks, *end; line && *line; line = end + 1) {
-        end = strchr(line, '\n');
-        *end = 0;
-        fprintf(f, "    \"%s\"%s\n", line, end[1] ? "," : "");
+    char *text[2] = {blocks_save(circuit), settings_save(circuit)};
+    static const char *const key[2] = {"blocks", "settings"};
+    for (int k = 0; k < 2; k++) {
+        if (text[k]) fprintf(f, ",\n  \"%s\": [\n", key[k]);
+        for (char *line = text[k], *end; line && *line; line = end + 1) {
+            end = strchr(line, '\n');
+            *end = 0;
+            fprintf(f, "    \"%s\"%s\n", line, end[1] ? "," : "");
+        }
+        if (text[k]) fprintf(f, "  ]");
+        free(text[k]);
     }
-    if (blocks) fprintf(f, "  ]");
-    free(blocks);
     fprintf(f, "\n");
 
     fprintf(f, "}\n");
@@ -602,6 +671,19 @@ static bool json_uses_old_numbering(const char *buffer, int version) {
         else if (pins == pins_now) votes_new++;
     }
     return votes_old > votes_new;
+}
+
+/* The strings of a list, turned into lines where they stand. NULL if there is no such list. */
+static char *json_lines(char *buffer, const char *key) {
+    char *text = strstr(buffer, key);
+    if (!text) return NULL;
+    char *from = text + strlen(key), *to = text;
+    for (bool inside = false; *from && (inside || *from != ']'); from++) {
+        if (*from == '"') { if (inside) *to++ = '\n'; inside = !inside; }
+        else if (inside) *to++ = *from;
+    }
+    *to = 0;
+    return text;
 }
 
 bool file_import_json(Circuit *circuit, const char *filename) {
@@ -1038,17 +1120,9 @@ bool file_import_json(Circuit *circuit, const char *filename) {
         }
     }
 
-    /* The strings of the list, turned back into lines where they stand */
-    char *blocks = strstr(buffer, "\"blocks\": [");
-    if (blocks) {
-        char *from = blocks + strlen("\"blocks\": ["), *to = blocks;
-        for (bool inside = false; *from && (inside || *from != ']'); from++) {
-            if (*from == '"') { if (inside) *to++ = '\n'; inside = !inside; }
-            else if (inside) *to++ = *from;
-        }
-        *to = 0;
-    }
-    blocks_load(circuit, blocks);
+    /* From the end of the file forward, since a list turned into lines ends the text there */
+    settings_load(circuit, json_lines(buffer, "\"settings\": ["));
+    blocks_load(circuit, json_lines(buffer, "\"blocks\": ["));
 
     free(buffer);
 

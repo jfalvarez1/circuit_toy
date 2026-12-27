@@ -1,0 +1,2 @@
+/* Which commit this program was built from. A + follows if the source had changes of its own. Meson fills it in. */
+#define APP_BUILD "@VCS_TAG@"

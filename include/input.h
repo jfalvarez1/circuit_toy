@@ -162,6 +162,8 @@ typedef enum {
     PROP_BATT_SERIES,             // S: cells stacked for voltage
     PROP_BATT_PARALLEL,           // P: cells alongside for capacity and current
     PROP_BATT_CRATE,              // continuous discharge, in C
+    PROP_BATT_SAG,                // how much of the internal resistance comes slowly, in percent
+    PROP_BATT_SAG_TIME,           // s
 
     // JFET
     PROP_JFET_LAMBDA,             // channel-length modulation

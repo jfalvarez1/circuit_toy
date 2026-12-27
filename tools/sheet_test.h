@@ -2,8 +2,9 @@
  * --sheet-test: parts with a data sheet that are more than one junction or one gate, as they
  * come out of the palette, each against the figures of its sheet at three points or more.
  *
- * MPSA14 and MMBTA64 (onsemi), 2N2646, LM13700, CD4046B, and a BSIM3 card. What oscillates or times is run at
- * several step sizes, and the answers have to agree with each other as well as with the sheet.
+ * MPSA14 and MMBTA64 (onsemi), 2N2646, LM13700, CD4046B, a BSIM3 card, a small motor, Zener diodes
+ * and power MOSFETs. What oscillates or times is run at several step sizes, and the answers have to
+ * agree with each other as well as with the sheet.
  * ------------------------------------------------------------------------------------- */
 
 /* What holds a pin: 'v' a voltage, behind some ohms if there are any, 'i' a current into the pin, 0 nothing */
@@ -674,6 +675,205 @@ static void sheet_shown(void) {
     }
 }
 
+/* The Mabuchi RE-260RA-18130 at 3 V: 6900 r/min and 0.095 A without a load, 4.70 mNm and 1.40 A when it is held, and
+   5470 r/min, 0.36 A and 0.97 mNm at its best efficiency. The first two settle the winding, both constants and the
+   friction of its brushes. The third is what the model has to find by itself. */
+static void small_motor(Component *m) {
+    m->props.dc_motor.r_armature = 3 / 1.40;
+    m->props.dc_motor.l_armature = 1e-4;
+    m->props.dc_motor.kt = 4.70e-3 / (1.40 - .095);
+    m->props.dc_motor.kv = (3 - .095 * 3 / 1.40) / (6900 * 2 * SWING_PI / 60);
+    m->props.dc_motor.j_rotor = 1e-7;
+    m->props.dc_motor.b_friction = 1e-12;
+    m->props.dc_motor.torque_load = 4.70e-3 / (1.40 - .095) * .095;
+}
+
+/* Speed (r/min) and amps after `until` seconds at `volts`, with a load beside the friction */
+static bool motor_run(double volts, double load, double dt, double until, double *rpm, double *amps) {
+    SheetRig r;
+    PinHold hold[4] = {{'v', volts}, {'v', 0}};
+    bool ok = sheet_open(&r, COMP_DC_MOTOR, hold, small_motor);
+    if (ok) {
+        r.part->props.dc_motor.torque_load += load;
+        r.sim = simulation_create(r.c);
+        ok = r.sim && simulation_dc_analysis(r.sim);
+        simulation_start(r.sim);
+        simulation_set_time_step(r.sim, dt);
+        r.sim->retune_done = 2;
+        while (ok && r.sim->time < until) ok = simulation_step(r.sim);
+        *rpm = r.part->props.dc_motor.omega * 60 / (2 * SWING_PI);
+        *amps = r.part->props.dc_motor.current;
+    }
+    sheet_close(&r);
+    return ok;
+}
+
+static void sheet_motor(void) {
+    double rpm, amps;
+    char why[100];
+    static const double steps[] = {2e-5, 2e-4, 1e-3};
+    for (int j = 0; j < 3; j++) for (int way = 1; way >= -1; way -= 2) {
+        bool ok = motor_run(3 * way, 0, steps[j], .5, &rpm, &amps);
+        snprintf(why, sizeof why, "r/min at %d V without a load, steps of %g ms", 3 * way, 1e3 * steps[j]);
+        sheet_say("DC Motor", ok ? rpm : NAN, 6900 * way, 35, why);
+        ok = motor_run(3 * way, .97e-3, steps[j], .5, &rpm, &amps);
+        snprintf(why, sizeof why, "r/min at %d V and 0.97 mNm", 3 * way);
+        sheet_say("DC Motor", ok ? rpm : NAN, 5470 * way, 82, why);
+        sheet_say("DC Motor", ok ? amps : NAN, .36 * way, .011, "A there");
+        ok = motor_run(3 * way, 4.75e-3, steps[j], .5, &rpm, &amps);
+        sheet_say("DC Motor", ok && rpm == 0 ? amps : NAN, 1.40 * way, .014, "A when it is held, and it stands still");
+    }
+    /* the friction is 0.095 A's worth, which takes 0.20 V */
+    bool ok = motor_run(.18, 0, 2e-4, .5, &rpm, &amps);
+    sheet_say("DC Motor", ok ? rpm : NAN, 0, 0, "r/min at 0.18 V: too little to start it");
+    ok = motor_run(-.25, 0, 2e-4, .5, &rpm, &amps);
+    sheet_say("DC Motor", ok && rpm < -50 && rpm > -200, 1, 0, "at -0.25 V it turns");
+
+    /* Let go, it slows by J dw/dt = -b w - T and stops after (J/b) ln(1 + b w0 / T). It does not turn back. */
+    for (int j = 0; j < 3; j++) {
+        SheetRig r;
+        PinHold hold[4] = {{'i', 0}, {'v', 0}};
+        double stop = NAN;
+        ok = sheet_open(&r, COMP_DC_MOTOR, hold, small_motor);
+        if (ok) {
+            r.part->props.dc_motor.b_friction = 1e-7;
+            r.sim = simulation_create(r.c);
+            ok = r.sim && simulation_dc_analysis(r.sim);
+            simulation_start(r.sim);
+            simulation_set_time_step(r.sim, steps[j]);
+            r.sim->retune_done = 2;
+            r.part->props.dc_motor.omega = j == 1 ? -700 : 700;
+            while (ok && r.sim->time < .5) {
+                ok = simulation_step(r.sim);
+                if (r.part->props.dc_motor.omega == 0) { if (isnan(stop)) stop = r.sim->time; }
+                else if (!isnan(stop)) { stop = NAN; break; }
+            }
+        }
+        double friction = 4.70e-3 / (1.40 - .095) * .095, want = log(1 + 1e-7 * 700 / friction);
+        snprintf(why, sizeof why, "s until it stands, let go at %d rad/s, steps of %g ms", j == 1 ? -700 : 700, 1e3 * steps[j]);
+        sheet_say("DC Motor", ok ? stop : NAN, want, .02 * want, why);
+        sheet_close(&r);
+    }
+}
+
+/* Volts across a Zener that carries `amps` at `celsius` */
+static double zener_volts_at(const char *part, double vz, double amps, double celsius) {
+    SheetRig r;
+    PinHold hold[4] = {{'v', 0}, {'i', amps}};
+    bool ok = sheet_open(&r, COMP_ZENER, hold, NULL);
+    double v = NAN;
+    if (ok) {
+        if (part) component_apply_part(r.part, part);
+        else r.part->props.zener.vz = vz;
+        g_environment.temperature = celsius;
+        r.sim = simulation_create(r.c);
+        if (r.sim && simulation_dc_analysis(r.sim)) v = sheet_volts(&r, 1);
+        g_environment.temperature = 25;
+    }
+    sheet_close(&r);
+    return v;
+}
+
+static void sheet_zeners(void) {
+    /* the lowest and the highest temperature coefficient of each type, % per K (Vishay BZX55 at 5 mA, BZX85 at 45 mA) */
+    static const struct { const char *part; double vz, amps, low, high; } types[] = {
+        {NULL, 2.4, 5e-3, -.09, -.06}, {NULL, 3.3, 5e-3, -.08, -.05}, {NULL, 3.9, 5e-3, -.08, -.05}, {NULL, 4.7, 5e-3, -.05, .02},
+        {NULL, 5.1, 5e-3, -.02, .02}, {NULL, 6.2, 5e-3, .03, .06}, {NULL, 8.2, 5e-3, .03, .08}, {NULL, 12, 5e-3, .03, .11},
+        {NULL, 24, 5e-3, .04, .12}, {NULL, 51, 2.5e-3, .04, .12}, {"1N4733A", 5.1, 49e-3, -.01, .04},
+    };
+    static const double celsius[] = {0, 75, 125};
+    char why[100];
+    for (size_t k = 0; k < sizeof types / sizeof *types; k++) for (int t = 0; t < 3; t++) {
+        double from = zener_volts_at(types[k].part, types[k].vz, types[k].amps, 25), to = zener_volts_at(types[k].part, types[k].vz, types[k].amps, celsius[t]);
+        snprintf(why, sizeof why, "%% per K of %.4g V, from 25 to %g C", types[k].vz, celsius[t]);
+        sheet_say(types[k].part ? types[k].part : "Zener Diode", 100 * (to / from - 1) / (celsius[t] - 25), (types[k].low + types[k].high) / 2,
+                  (types[k].high - types[k].low) / 2, why);
+    }
+}
+
+/* A coil that is let go through a power MOSFET with its gate at the source. The drain goes up until the part breaks
+   down, and holds there until the coil is empty. */
+static void sheet_avalanche(void) {
+    /* the rating and its temperature coefficient (V, V/K), of the Infineon sheets */
+    static const struct { const char *part; ComponentType type; double volts, tc; } types[] = {
+        {"IRF540N", COMP_NMOS, 100, .12}, {"IRLZ44N", COMP_NMOS, 55, .070}, {"IRF9540N", COMP_PMOS, 100, .11},
+    };
+    static const struct { double henry, amps, dt; } coils[] = {
+        {1.5e-3, 11, 2e-7}, {1.5e-3, 11, 1e-6}, {1.5e-3, 11, 5e-6}, {.5e-3, 8, 1e-6}, {5e-3, 4, 1e-6},
+    };
+    char why[120], deck[400], err[200];
+    for (int typed = 40; typed <= 160; typed *= 2) {
+        SheetRig r;
+        PinHold hold[4] = {{'v', 0}, {'i', 250e-6}, {'v', 0}};
+        bool ok = sheet_open(&r, COMP_NMOS, hold, NULL) && component_apply_part(r.part, "IRF540N");
+        if (ok) component_set_breakdown(r.part, typed);
+        if (ok) r.sim = simulation_create(r.c);
+        ok = ok && r.sim && simulation_dc_analysis(r.sim);
+        sheet_say("IRF540N", ok ? sheet_volts(&r, 1) : NAN, typed, .01, "V at 250 uA with that typed on it");
+        sheet_close(&r);
+    }
+    for (int k = 0; k < 3; k++) {
+        double way = types[k].type == COMP_PMOS ? -1 : 1, at[3];
+        for (int t = 0; t < 3; t++) {
+            SheetRig r;
+            PinHold hold[4] = {{'v', 0}, {'i', way * 250e-6}, {'v', 0}};
+            bool ok = sheet_open(&r, types[k].type, hold, NULL) && component_apply_part(r.part, types[k].part);
+            g_environment.temperature = 25 + 50 * t;
+            if (ok) r.sim = simulation_create(r.c);
+            at[t] = ok && r.sim && simulation_dc_analysis(r.sim) ? way * sheet_volts(&r, 1) : NAN;
+            g_environment.temperature = 25;
+            sheet_close(&r);
+        }
+        sheet_say(types[k].part, at[0] >= types[k].volts && at[0] < 1.3 * types[k].volts, 1, 0, "at 250 uA it holds more than its rating");
+        for (int t = 1; t < 3; t++) {
+            snprintf(why, sizeof why, "V/K, from 25 to %d C", 25 + 50 * t);
+            sheet_say(types[k].part, (at[t] - at[0]) / (50 * t), types[k].tc, .002, why);
+        }
+        for (size_t j = 0; j < sizeof coils / sizeof *coils; j++) {
+            Circuit *c = circuit_create();
+            Component *m = NULL;
+            snprintf(deck, sizeof deck, "* coil\nV1 dd 0 %g\nL1 dd d %g IC=%g\nVG g 0 0\nM1 d g 0 0 X\n.model X %s\n.tran 1u 1 UIC\n.end\n",
+                     25 * way, coils[j].henry, coils[j].amps * way, way > 0 ? "NMOS" : "PMOS");
+            if (netlist_build(c, deck, err, sizeof err) > 0)
+                for (int i = 0; i < c->num_components && !m; i++) if (c->components[i]->type == types[k].type) m = c->components[i];
+            bool ok = m && component_apply_part(m, types[k].part);
+            Simulation *sim = simulation_create(c);
+            ok = ok && simulation_dc_analysis(sim);
+            simulation_start(sim);
+            simulation_set_time_step(sim, coils[j].dt);
+            sim->retune_done = 2;
+            double volts = 0, held = 0, last = 0, hot = 0;
+            while (ok && sim->time < 5e-3) {
+                ok = simulation_step(sim);
+                double v = way * node_v(c, m->node_ids[1]);
+                if (v < 1.05 * types[k].volts) { if (held > 0) break; }
+                else { volts += v * (sim->time - last); held += sim->time - last; }
+                hot = larger(hot, m->thermal.temperature - 25);
+                last = sim->time;
+            }
+            volts = held > 0 ? volts / held : 0;
+            /* the part takes the coil's energy as a falling ramp of heat, V I (1 - t / T), through each pole of its sheet */
+            double rise = 0;
+            for (int i = 1; ok && held > 0 && i <= 50; i++) {
+                double t = held * i / 50, now = 0;
+                for (int p = 0; p < THERMAL_POLES; p++) {
+                    ThermalPole q = m->props.mosfet.poles[p];
+                    double tau = q.r * q.c;
+                    if (tau > 0) now += q.r * volts * coils[j].amps * (-expm1(-t / tau) * (1 + tau / held) - t / held);
+                }
+                rise = larger(rise, now);
+            }
+            snprintf(why, sizeof why, "%g mH at %g A: V held, of the rating, steps of %g us", 1e3 * coils[j].henry, coils[j].amps, 1e6 * coils[j].dt);
+            sheet_say(types[k].part, ok ? volts / types[k].volts : NAN, 1.3, .1, why);
+            double want = coils[j].henry * coils[j].amps / (volts - 25);
+            sheet_say(types[k].part, ok ? 1e6 * held : NAN, 1e6 * want, 1e6 * larger(.02 * want, 2 * coils[j].dt), "us until the coil is empty");
+            sheet_say(types[k].part, ok ? hot : NAN, rise, .1 * rise, "K hotter at the most");
+            simulation_free(sim);
+            circuit_free(c);
+        }
+    }
+}
+
 static int sheet_test(void) {
     const EnvironmentState was = g_environment;
     g_environment.temperature = 25;
@@ -694,6 +894,9 @@ static int sheet_test(void) {
     sheet_amplifiers();
     sheet_loop();
     sheet_bsim3();
+    sheet_motor();
+    sheet_zeners();
+    sheet_avalanche();
     sheet_shown();
     g_environment = was;
     printf("\nsheet-test: %d checks, %d failed\n", g_sheet_total, g_sheet_fails);

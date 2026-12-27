@@ -354,6 +354,8 @@ static const CircuitTemplateInfo template_info[] = {
     [CIRCUIT_BMI_CHARGER_CC] = {"LiPo Charger: CC Stage", "ChgCC", "1.1 A into the cell, high-side PMOS, sensed in the return", TG_BMI},
     [CIRCUIT_BMI_CHARGER_CV] = {"LiPo Charger: CV Stage", "ChgCV", "4.2 V from two cascaded LM317s, 200 mA", TG_BMI},
     [CIRCUIT_BMI_INSTRUMENT] = {"BMI: Full Instrument", "BMI", "The window comparator, the enable and the pass device", TG_BMI},
+    [CIRCUIT_BMI_BMS] = {"Battery Management System (3 cells)", "BMS",
+        "Watches three cells, evens them out and cuts off what harms them", TG_BMI},
     [CIRCUIT_BMI_CC_OUTPUT] = {"BMI: CC Output (LM317 current source)", "CCout", "One resistor round an LM317 makes a current source", TG_BMI},
     [CIRCUIT_BMI_OCP] = {"BMI: Over-current Trip", "OCP", "Sense, threshold, relay - and the load goes away", TG_BMI},
     [CIRCUIT_BATT_PACKS] = {"Battery Packs: 1S to 4S", "Packs",
@@ -2420,16 +2422,17 @@ static int place_comparator(Circuit *circuit, float x, float y) {
 //      |        |  |     |       |       |
 //      +--[D2]--+--[D4]--+       |       |
 //                                GND    GND
-/* A wire along the corners given as x, y pairs */
-static void run_wire(Circuit *circuit, const float *at, int corners) {
-    int last = circuit_find_or_create_node(circuit, at[0], at[1], 5.0f);
+/* A wire along the corners given as x, y pairs, measured from (x, y). It joins others only at its corners. */
+static void run_wire(Circuit *circuit, float x, float y, const float *at, int corners) {
+    int last = circuit_find_or_create_node(circuit, x + at[0], y + at[1], 5.0f);
     for (int k = 1; k < corners; k++) {
-        int next = circuit_find_or_create_node(circuit, at[2 * k], at[2 * k + 1], 5.0f);
+        int next = circuit_find_or_create_node(circuit, x + at[2 * k], y + at[2 * k + 1], 5.0f);
         circuit_add_wire(circuit, last, next);
         last = next;
     }
 }
-#define RUN(...) run_wire(circuit, (const float[]){ __VA_ARGS__ }, (int)(sizeof((const float[]){ __VA_ARGS__ }) / sizeof(float) / 2))
+#define RUN_FROM(x, y, ...) run_wire(circuit, x, y, (const float[]){ __VA_ARGS__ }, (int)(sizeof((const float[]){ __VA_ARGS__ }) / sizeof(float) / 2))
+#define RUN(...) RUN_FROM(0, 0, __VA_ARGS__)
 
 /* The bridge as a diamond, 60 from (x, y) to each corner: AC on the top and the bottom one, plus on the
    right, minus on the left. All four diodes point to the right. Added in the order D1, D3, D2, D4. */
@@ -5346,6 +5349,7 @@ static double std_power_rating(double watts) {
 static int place_bmi_charger_cc(Circuit *circuit, float x, float y);
 static int place_bmi_charger_cv(Circuit *circuit, float x, float y);
 static int place_bmi_instrument(Circuit *circuit, float x, float y);
+static int place_bmi_bms(Circuit *circuit, float px, float py);
 static int place_bmi_cc_output(Circuit *circuit, float x, float y);
 static int place_bmi_ocp(Circuit *circuit, float x, float y);
 static int place_bmi_rail(Circuit *circuit, float x, float y);
@@ -5713,6 +5717,7 @@ static int place_template_body(Circuit *circuit, CircuitTemplateType type, float
         case CIRCUIT_BMI_INSTRUMENT:     return place_bmi_instrument(circuit, x, y);
         case CIRCUIT_BMI_CC_OUTPUT:      return place_bmi_cc_output(circuit, x, y);
         case CIRCUIT_BMI_OCP:            return place_bmi_ocp(circuit, x, y);
+        case CIRCUIT_BMI_BMS:            return place_bmi_bms(circuit, x, y);
         case CIRCUIT_MCU_BLINK:          return place_mcu_blink(circuit, x, y);
         case CIRCUIT_BATT_PACKS:         return place_batt_packs(circuit, x, y);
         case CIRCUIT_BATT_CRATE:         return place_batt_crate(circuit, x, y);
@@ -5992,7 +5997,7 @@ static const TemplateNote template_notes[CIRCUIT_TYPE_COUNT] = {
         "Try: lower Rf. Below a gain of 29 the oscillation dies out."},
     [CIRCUIT_RC_BANDPASS] = {
         "RC band-pass", "$f_0 = \\sqrt{f_1 f_2} = 1.6\\,\\text{kHz}$",
-        "C1 and R1 remove what is below f1 = 800 Hz. R2 and C2 remove what is above f2 = 3.2 kHz. The band "
+        "C1 and R1 remove what is below f1, 800 Hz. R2 and C2 remove what is above f2, 3.2 kHz. The band "
         "between them passes.",
         "Watch: the output rises, peaks near f0 and falls again as the source sweeps upward."},
     [CIRCUIT_LC_LOWPASS] = {
@@ -6081,7 +6086,7 @@ static const TemplateNote template_notes[CIRCUIT_TYPE_COUNT] = {
         "80% of the line, so a small error cannot make it trip for a fault beyond the far end.",
         "Watch: the fault at 40% of the line trips. The one at 100% does not."},
     [CIRCUIT_PC_BREAKER_FAIL] = {
-        "Breaker failure relay (50BF)", "BFT = TRIP and current still flowing after 150 ms",
+        "Breaker failure relay (50BF)", "$\\text{BFT} = \\text{TRIP, and current still flowing after }150\\,\\text{ms}$",
         "After a trip the current should stop within a few cycles. If it does not, the breaker is stuck. The "
         "timer capacitor runs out and the relay trips the breakers around it.",
         "Try: shorten the 50BF pulse to 83 ms, a healthy breaker. BFT stays low."},
@@ -6159,7 +6164,7 @@ static const TemplateNote template_notes[CIRCUIT_TYPE_COUNT] = {
         "Thevenin equivalent", "$V_L = V_\\text{th}\\,\\frac{R_L}{R_L + R_\\text{th}} = 3\\,\\text{V}$",
         "Any network of sources and resistors behaves like one source Vth behind one resistor Rth. Vth is the "
         "voltage with the load removed. Rth is what you measure with the sources turned off.",
-        "Try: remove the load to see Vth = 6 V. RL = Rth gets the most power."},
+        "Try: remove the load to see Vth, 6 V. A load as large as Rth gets the most power."},
     [CIRCUIT_SUPERPOSITION] = {
         "Superposition", "$V = 4\\,\\text{V} + 2\\,\\text{V} + 1.33\\,\\text{V} = 7.33\\,\\text{V}$",
         "In a linear circuit each source adds its own share. Take one at a time, with the other voltage sources "
@@ -6728,6 +6733,11 @@ static const TemplateNote template_notes[CIRCUIT_TYPE_COUNT] = {
         "Three resistors set the two limits, and a comparator checks each one. The MOSFET connects the load only "
         "if both agree and the controller has enabled it.",
         "Try: set the cell to 2.7 V or 3.3 V. The load switches off."},
+    [CIRCUIT_BMI_BMS] = {
+        "Battery management system", "$V_\\text{cell} = V_\\text{tap above} - V_\\text{tap below}$",
+        "The controller reads the current and each cell in turn, drains the fuller cells until all match, and "
+        "cuts off the charger or the load at a limit.",
+        "Try: close the load's switch, or drag Tmp above 45 C to stop the charge."},
     [CIRCUIT_BMI_CC_OUTPUT] = {
         "LM317 as a current source", "$I = \\frac{1.25\\,\\text{V}}{R} = 617\\,\\mu\\text{A}$",
         "The LM317 keeps 1.25 V between its OUT and ADJ pins. With only one resistor there, the current through "
@@ -9328,8 +9338,8 @@ static int place_gs_rx(Circuit *circuit, float x, float y) {
     int s2l = TN(x + 440, y + 300), s2r = TN(x + 520, y + 300); TW(bd, s2l);
     sw2->node_ids[0] = s2l; sw2->node_ids[1] = s2r;
     rl_load(circuit, x + 580, y + 300, s2r, 0.1, 32.0e-3);
-    add_label(circuit, x - 40, y - 60, "transmission line: R/X = 0.09");
-    add_label(circuit, x + 60, y - 20, "distribution feeder: R/X = 1.5");
+    add_label(circuit, x - 40, y - 60, "transmission line: R/X is 0.09");
+    add_label(circuit, x + 60, y - 20, "distribution feeder: R/X is 1.5");
     return 24;
 }
 
@@ -10454,8 +10464,8 @@ static int place_id_source(Circuit *circuit, float x, float y) {
     static const double rl[3] = { 1000.0, 1000.0, 100.0 };
     static const int idl[3] = { 1, 0, 0 };
     static const char *nm[3] = { "ideal source, 1k load: 5.00 V",
-                                 "r = 200 ohm, 1k load: 4.17 V",
-                                 "r = 200 ohm, 100 ohm load: 1.67 V" };
+                                 "200 ohm source, 1k load: 4.17 V",
+                                 "200 ohm source, 100 ohm load: 1.67 V" };
     for (int k = 0; k < 3; k++) {
         float py = y + k * 220;
         Component *v = add_comp(circuit, COMP_DC_VOLTAGE, x, py + 60, 0);       // +(x,py+20) -(x,py+100)
@@ -10767,7 +10777,7 @@ static int place_id_opamp_err(Circuit *circuit, float x, float y) {
             int swt = TN(x + 40, py + 100), swb = TN(x + 40, py + 180);
             TW(ptop, swt); TW(swb, mid);
             sw->node_ids[0] = swt; sw->node_ids[1] = swb;
-            add_label(circuit, x + 360, py + 100, "close: Rs = 1k");
+            add_label(circuit, x + 360, py + 100, "close, Rs 1k");
         }
         add_label(circuit, x + 360, py + 40,
                   real ? "real: -0.89 V"
@@ -12644,6 +12654,189 @@ static int place_bmi_charger_cv(Circuit *circuit, float x, float y) {
     return 20;
 }
 
+/* A part with every pin on the node where it is drawn. */
+static Component *wired_part(Circuit *circuit, ComponentType type, float x, float y, int rotation) {
+    Component *c = add_comp(circuit, type, x, y, rotation);
+    for (int k = 0; c && k < c->num_terminals; k++) {
+        float tx, ty;
+        component_get_terminal_pos(c, k, &tx, &ty);
+        c->node_ids[k] = TN(tx, ty);
+    }
+    return c;
+}
+
+static Component *wired_resistor(Circuit *circuit, float x, float y, int rotation, double ohms, double watts) {
+    Component *r = wired_part(circuit, COMP_RESISTOR, x, y, rotation);
+    if (r) { r->props.resistor.resistance = ohms; r->props.resistor.power_rating = watts; }
+    return r;
+}
+
+/* A battery management system: it measures every cell, the temperature and the current, evens the
+   cells out, and disconnects the charger or the load when one of the readings leaves its range.
+   A cell that is being drained reads low by what its own resistance drops, so the program lets go of
+   all three while it measures.
+
+   Ground is the pack's minus terminal, where the load and the charger return. Between it and the
+   lowest cell lies 10 mohm, and the amplifier makes 5 V + 1.5 V/A of the voltage across that, so
+   it can show both directions. D8 and A1 pick what A0 sees: this, or the tap above cell 1, 2 or 3,
+   each through 200k over 100k, which brings up to 15 V down to the 5 V the input takes. A cell is
+   the difference of two neighbouring taps.
+
+   D13 feeds the two dividers with 5 V. The thermistor over 4.3k passes half of that at 45 C, which
+   is where D12 changes from low to high.
+
+   The cells hold 40 mAh, about what fits in a pair of earbuds, so a charge takes minutes and not
+   hours. They start at 62, 50 and 56 %. The charge switch is drawn as one switch; in a real pack it
+   is a MOSFET with a driver. */
+static int place_bmi_bms(Circuit *circuit, float px, float py) {
+    const float x = px + 380, y = py + 620;          /* the middle of the programmable block */
+    Component *mcu = wired_part(circuit, COMP_MCU, x, y, 0);
+    if (!mcu) return 0;
+    snprintf(mcu->props.mcu.source, MCU_SRC_MAX, "%s",
+             "float q = -1, t0, wait;\n"
+             "bool chg, dsg;\n"
+             "void out(int p, bool v) { digitalWrite(p, v); }\n"
+             "float rd(int n) {\n"
+             "  out(8, n % 2);\n"
+             "  out(A1, n > 1);\n"
+             "  delay(5);\n"
+             "  return analogRead(A0) * 15.0 / 1023;\n"
+             "}\n"
+             "void setup() {\n"
+             "  for (int p = 2; p < 16; p++)\n"
+             "    pinMode(p, p == 12 || p == A0 ? INPUT : OUTPUT);\n"
+             "  out(13, 1);\n"
+             "}\n"
+             "void loop() {\n"
+             "  for (int p = 9; p < 12; p++) out(p, 0);\n"
+             "  float i = (rd(0) - 5) / 1.5;\n"
+             "  float a = rd(1), b = rd(2), c = rd(3);\n"
+             "  c -= b; b -= a; a += i / 100;\n"
+             "  float hi = max(a, max(b, c)), lo = min(a, min(b, c));\n"
+             "  if (q < 0) q = (a + b + c) * 44.4 - 453;\n"
+             "  q -= i * (millis() - t0) / 1440;\n"
+             "  t0 = millis();\n"
+             "  if (hi > 4.2 || digitalRead(12)) chg = 0;\n"
+             "  else if (hi < 4.15) chg = 1;\n"
+             "  if (lo < 3.2) dsg = 0;\n"
+             "  else if (lo > 3.5) dsg = 1;\n"
+             "  if (i > 3) wait = t0 + 2000;\n"
+             "  out(6, chg);\n"
+             "  out(7, dsg && t0 >= wait);\n"
+             "  lo += i < 0.1 ? 0.03 : 9;\n"
+             "  out(11, a > lo);\n"
+             "  out(10, b > lo);\n"
+             "  out(9, c > lo);\n"
+             "  int d = constrain(q / 10, 0, 9);\n"
+             "  for (int p = 5; p > 1; p--) { out(p, d % 2); d /= 2; }\n"
+             "  delay(20);\n"
+             "}\n");
+    wired_part(circuit, COMP_GROUND, x + 20, y + 160, 270);
+
+    /* the charge left, in tens of percent */
+    wired_part(circuit, COMP_BCD_DISPLAY, x, y - 260, 0);
+    wired_part(circuit, COMP_GROUND, x + 60, y - 200, 270);
+    RUN_FROM(x, y, -70, -120, -100, -120, -100, -200, -40, -200);
+    RUN_FROM(x, y, -70, -80, -120, -80, -120, -240, -40, -240);
+    RUN_FROM(x, y, -70, -40, -140, -40, -140, -280, -40, -280);
+    RUN_FROM(x, y, -70, 0, -160, 0, -160, -320, -40, -320);
+
+    /* three cells, each with a resistor its switch puts across it */
+    static const double charge[3] = { 0.62, 0.50, 0.56 };
+    for (int k = 0; k < 3; k++) {
+        float low = y - 120 - 160.0f * k;            /* the tap below the cell */
+        Component *cell = wired_part(circuit, COMP_BATTERY, x + 260, low - 80, 0);
+        cell->props.battery.chemistry = BATT_LIPO;
+        cell->props.battery.cells_series = cell->props.battery.cells_parallel = 1;
+        cell->props.battery.cell_capacity_mah = 40;
+        cell->props.battery.c_rating = 150;
+        cell->props.battery.charge_state = charge[k];
+        cell->props.battery.initial_depth = 1.0 - charge[k];
+        component_battery_refresh(cell);
+        cell->props.battery.charge_coulombs = cell->props.battery.capacity_mah * 3.6 * charge[k];
+        wired_resistor(circuit, x + 180, low - 120, 90, 4.7, 3.0);
+        Component *sw = wired_part(circuit, COMP_ANALOG_SWITCH, x + 180, low - 40, 90);
+        sw->props.analog_switch.r_on = 0.5;
+        TW(TN(x + 260, low), TN(x + 260, low - 40));
+        TW(TN(x + 260, low - 120), TN(x + 260, low - 160));
+        TW(TN(x + 180, low), TN(x + 260, low));
+    }
+    RUN_FROM(x, y, 180, -600, 260, -600);
+    RUN_FROM(x, y, 70, -120, 90, -120, 90, -480, 160, -480);
+    RUN_FROM(x, y, 70, -80, 105, -80, 105, -320, 160, -320);
+    RUN_FROM(x, y, 70, -40, 120, -40, 120, -160, 160, -160);
+
+    /* the shunt below the lowest cell, and the amplifier that makes 5 V + 1.5 V/A of it */
+    wired_resistor(circuit, x + 300, y - 80, 90, 0.01, 3.0);
+    wired_part(circuit, COMP_GROUND, x + 300, y - 20, 0);
+    Component *amp = wired_part(circuit, COMP_OPAMP, x + 440, y - 60, 0);
+    amp->props.opamp.gain = 1e5;
+    amp->props.opamp.vmax = 11.0;
+    amp->props.opamp.vmin = 0.0;
+    wired_resistor(circuit, x + 360, y - 120, 0, 1e3, 0.25);
+    wired_resistor(circuit, x + 440, y - 120, 0, 150e3, 0.25);
+    wired_resistor(circuit, x + 340, y + 40, 0, 150e3, 0.25);
+    wired_resistor(circuit, x + 440, y + 40, 0, 1e3, 0.25);
+    wired_part(circuit, COMP_GROUND, x + 500, y + 40, 270);
+    RUN_FROM(x, y, 260, -120, 300, -120, 320, -120);
+    RUN_FROM(x, y, 400, -120, 400, -80);
+    RUN_FROM(x, y, 400, -40, 400, 40, 380, 40);
+    RUN_FROM(x, y, 480, -60, 480, -120, 480, -160, 500, -160, 500, -140);
+
+    /* 5 V from D13, for that amplifier and for the thermistor D12 watches */
+    Component *ntc = wired_part(circuit, COMP_THERMISTOR, x + 160, y, 90);
+    ntc->props.thermistor.r_25 = 10e3;
+    ntc->props.thermistor.beta = 3950.0;
+    ntc->props.thermistor.type = 0;
+    wired_resistor(circuit, x + 200, y - 40, 0, 4.3e3, 0.25);
+    wired_part(circuit, COMP_GROUND, x + 260, y - 40, 270);
+    RUN_FROM(x, y, 70, 40, 160, 40, 300, 40);
+    RUN_FROM(x, y, 70, 0, 135, 0, 135, -40, 160, -40);
+
+    /* the four readings, the switches that pick one, and the divider in front of A0 */
+    wired_part(circuit, COMP_DPDT_DRIVEN, x + 560, y - 90, 270);
+    wired_part(circuit, COMP_SPDT_DRIVEN, x + 560, y + 30, 270);
+    RUN_FROM(x, y, 260, -280, 540, -280, 540, -140);
+    RUN_FROM(x, y, 260, -440, 580, -440, 580, -140);
+    RUN_FROM(x, y, 260, -600, 620, -600, 620, -140);
+    RUN_FROM(x, y, 520, -40, 520, -20, 540, -20);
+    RUN_FROM(x, y, 600, -40, 600, -20, 580, -20);
+    wired_resistor(circuit, x + 240, y + 80, 0, 200e3, 0.25);
+    wired_resistor(circuit, x + 160, y + 110, 0, 100e3, 0.25);
+    wired_part(circuit, COMP_GROUND, x + 220, y + 110, 270);
+    RUN_FROM(x, y, 560, 80, 280, 80);
+    RUN_FROM(x, y, 200, 80, 120, 80, 70, 80);
+    RUN_FROM(x, y, 120, 80, 120, 110);
+    RUN_FROM(x, y, 70, 120, 80, 120, 80, 145, 620, 145, 620, 30, 600, 30);
+    RUN_FROM(x, y, -70, 120, -90, 120, -90, 180, 650, 180, 650, -90, 640, -90);
+
+    /* the load and the charger, each behind the switch that can disconnect it */
+    Component *on = wired_part(circuit, COMP_SPST_SWITCH, x - 300, y - 560, 90);
+    on->props.switch_spst.closed = false;
+    wired_resistor(circuit, x - 300, y - 480, 90, 10.0, 50.0);
+    Component *q1 = wired_part(circuit, COMP_NMOS, x - 320, y - 400, 0);
+    component_apply_part(q1, "IRLZ44N");
+    wired_part(circuit, COMP_GROUND, x - 300, y - 360, 0);
+    Component *hold = wired_part(circuit, COMP_ANALOG_SWITCH, x - 200, y - 400, 270);
+    hold->props.analog_switch.r_on = 0.05;
+    Component *charger = wired_part(circuit, COMP_DC_VOLTAGE, x - 200, y - 560, 0);
+    charger->props.dc_voltage.voltage = 12.6;
+    charger->props.dc_voltage.r_series = 1.0;
+    charger->props.dc_voltage.ideal = false;
+    Component *plug = wired_part(circuit, COMP_SPST_SWITCH, x - 200, y - 480, 270);
+    plug->props.switch_spst.closed = true;
+    wired_part(circuit, COMP_GROUND, x - 200, y - 340, 0);
+    RUN_FROM(x, y, 180, -600, -200, -600, -300, -600);
+    RUN_FROM(x, y, -300, -440, -300, -420);
+    RUN_FROM(x, y, -70, 40, -180, 40, -180, -400);
+    RUN_FROM(x, y, -70, 80, -360, 80, -360, -400, -340, -400);
+    add_label(circuit, x - 352, y - 484, "load");
+    add_label(circuit, x - 178, y - 540, "charger");
+    for (int k = 0; k < 3; k++) add_label(circuit, x + 280, y - 196 - 160.0f * k, k == 0 ? "cell 1" : k == 1 ? "cell 2" : "cell 3");
+    add_label(circuit, x - 58, y - 358, "charge x10 %");
+    return 51;
+}
+
 static int place_bmi_instrument(Circuit *circuit, float x, float y) {
     /* The battery instrument's decision path, transcribed from its schematic: the threshold
        divider, the two comparators that bracket the cell, the AND with the microcontroller's
@@ -13645,7 +13838,7 @@ static int place_ee_dac_r2r(Circuit *circuit, float x, float y) {
     }
 
     add_label(circuit, x - 360, y - 140, "code 1010 = 10 of 16");
-    add_label(circuit, x - 360, y + 340, "b0=0  b1=5  b2=0  b3=5");
+    add_label(circuit, x - 360, y + 340, "b0 0 V, b1 5 V, b2 0 V, b3 5 V");
     add_label(circuit, x + 385, y - 130, "unity buffer");
 
     probe_named(circuit, r0, 0, "n0");
@@ -14557,6 +14750,7 @@ static const TemplateProbeSpec template_output[CIRCUIT_TYPE_COUNT] = {
     [CIRCUIT_BMI_CHARGER_CV]   = { COMP_RESISTOR, 4, 0 },     /* the regulated 4.2 V at the load */
     [CIRCUIT_BMI_INSTRUMENT]   = { COMP_RESISTOR, 3, 0 },     /* across the load: on when the cell is in range */
     [CIRCUIT_BMI_CC_OUTPUT]    = { COMP_RESISTOR, 2, 0 },     /* the load the current source is driving */
+    [CIRCUIT_BMI_BMS]          = { COMP_MCU, 0, 12, "A0" },   /* four readings in turn: the current and the taps */
     [CIRCUIT_BMI_OCP]          = { COMP_RESISTOR, 1, 0 },     /* the load: live until the trip takes it away */
     [CIRCUIT_BATT_PACKS]       = { COMP_RESISTOR, 0, 0 },    /* the 1S column: 3.7 V */
     [CIRCUIT_BATT_CRATE]       = { COMP_RESISTOR, 0, 0 },    /* the 25C pack under load: the one that sags */
@@ -14675,6 +14869,7 @@ static const TemplateProbeSpec template_extra_probes[CIRCUIT_TYPE_COUNT][3] = {
     [CIRCUIT_BCD_COUNTER]      = { { COMP_CLOCK, 0, 0, "CLK" } },
     [CIRCUIT_DIGITAL_CLOCK]    = { { COMP_CLOCK, 0, 0, "CLK" } },                                // SCLK at load
     [CIRCUIT_HEX_COUNTER]      = { { COMP_CLOCK, 0, 0, "CLK" } },
+    [CIRCUIT_BMI_BMS]          = { { COMP_BATTERY, 2, 0, "PACK" } },
     [CIRCUIT_TX_LADDER]        = { { COMP_RESISTOR, 1, 0, "138KV" }, { COMP_RESISTOR, 2, 0, "69KV" }, { COMP_RESISTOR, 3, 0, "12KV" } },   // 138 / 69 / 12.47 kV buses
     [CIRCUIT_TX_WIND]          = { { COMP_TLINE, 1, 0, "345KV" }, { COMP_TLINE, 1, 1, "POI" } },               // 345 kV sending end, POI
     [CIRCUIT_TX_PLANT]         = { { COMP_RESISTOR, 1, 0, "4160V" } },                                 // 4.16 kV motor bus
@@ -14786,6 +14981,7 @@ static const double template_time_div[CIRCUIT_TYPE_COUNT] = {
     [CIRCUIT_IV_CAP_ENERGY] = 5e-3, [CIRCUIT_IV_MILLER] = 200e-9,
     [CIRCUIT_IV_SWITCH_CHOICE] = 1e-3, [CIRCUIT_IV_INRUSH] = 5e-3, [CIRCUIT_TLINE_REAL] = 20e-9,
     [CIRCUIT_SEVENSEG_TEST] = 1e-3, [CIRCUIT_WIRELESS_LINK] = 200e-6, [CIRCUIT_BCD_COUNTER] = 0.1, [CIRCUIT_DIGITAL_CLOCK] = 1.0, [CIRCUIT_HEX_COUNTER] = 0.2,
+    [CIRCUIT_BMI_BMS] = 5e-3,       /* ten divisions are two and a half rounds of the four readings */
 };
 
 // Scope volts/div preset (0 = leave as is)
@@ -14846,7 +15042,7 @@ static const double template_volt_div[CIRCUIT_TYPE_COUNT] = {
     [CIRCUIT_IV_GROUND_BOUNCE] = 0.5, [CIRCUIT_IV_CROSSTALK] = 0.5, [CIRCUIT_IV_ESD_CLAMP] = 1.0,
     [CIRCUIT_IV_CAP_ENERGY] = 2.0, [CIRCUIT_IV_MILLER] = 0.5,
     [CIRCUIT_IV_SWITCH_CHOICE] = 2.0, [CIRCUIT_IV_INRUSH] = 5, [CIRCUIT_TLINE_REAL] = 0.5,
-    [CIRCUIT_SEVENSEG_TEST] = 1.0, [CIRCUIT_WIRELESS_LINK] = 0.5, [CIRCUIT_BCD_COUNTER] = 2.0, [CIRCUIT_DIGITAL_CLOCK] = 2.0, [CIRCUIT_HEX_COUNTER] = 2.0,
+    [CIRCUIT_SEVENSEG_TEST] = 1.0, [CIRCUIT_WIRELESS_LINK] = 0.5, [CIRCUIT_BCD_COUNTER] = 2.0, [CIRCUIT_DIGITAL_CLOCK] = 2.0, [CIRCUIT_HEX_COUNTER] = 2.0, [CIRCUIT_BMI_BMS] = 2.0,
 };
 
 // Demonstration contract per template (see DemoKind in circuits.h)
@@ -15064,6 +15260,7 @@ static const TemplateDemo template_demo[CIRCUIT_TYPE_COUNT] = {
     [CIRCUIT_BCD_COUNTER]      = { DEMO_WAVEFORM, 2 },
     [CIRCUIT_DIGITAL_CLOCK]    = { DEMO_WAVEFORM, 1 },
     [CIRCUIT_HEX_COUNTER]      = { DEMO_WAVEFORM, 2 },
+    [CIRCUIT_BMI_BMS]          = { DEMO_WAVEFORM, 50 },
 };
 
 const TemplateDemo *circuit_template_demo(CircuitTemplateType type) {
@@ -15158,6 +15355,7 @@ static const int template_scope_flags[CIRCUIT_TYPE_COUNT] = {
     [CIRCUIT_3PH_UNBALANCED] = SCOPE_FLAG_STACK | SCOPE_FLAG_FIT,
     [CIRCUIT_SEVENSEG_TEST] = SCOPE_FLAG_FIT, [CIRCUIT_WIRELESS_LINK] = SCOPE_FLAG_FIT,
     [CIRCUIT_BCD_COUNTER] = SCOPE_FLAG_FIT, [CIRCUIT_DIGITAL_CLOCK] = SCOPE_FLAG_FIT, [CIRCUIT_HEX_COUNTER] = SCOPE_FLAG_FIT,
+    [CIRCUIT_BMI_BMS] = SCOPE_FLAG_STACK | SCOPE_FLAG_FIT,
     /* LC oscillators swing about a 12 V rail: AC-couple them so the tank waveform is centred */
     [CIRCUIT_COLPITTS] = SCOPE_FLAG_AC, [CIRCUIT_HARTLEY] = SCOPE_FLAG_AC, [CIRCUIT_CLAPP] = SCOPE_FLAG_AC,
     /* The switching rail's whole subject is a 7 mV ripple sitting on 3.36 V. At any volts/div
@@ -15664,7 +15862,8 @@ int circuit_place_template(Circuit *circuit, CircuitTemplateType type, float x, 
         Component *out = spec->ct ? nth_of_type(circuit, first, spec->ct, spec->ord) : NULL;
         const TemplateDemo *dm = &template_demo[type];
         bool osc = (dm->kind == DEMO_OSC);   // oscillators: the only 'source' is a start-up kick - do not probe it
-        if (src && !osc) {
+        bool fed = type != CIRCUIT_BMI_BMS;  // its cells feed it: the 5 V its dividers hang on says nothing
+        if (src && !osc && fed) {
             /* Probe the source terminal that is not ground (a rotated current source has its '+'
                on ground). Which terminal that is has to be asked of the NET, not of the node id:
                the old test looked for a COMP_GROUND whose own node id equalled the source's, and a

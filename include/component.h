@@ -317,6 +317,7 @@ typedef union {
         double feedback;        // SIGMA - VTH falls by this per volt of V_DS
         bool depletes;          // GAMMA was given - below threshold the gate charges the depletion layer it stands for
         double body_is;         // Body diode saturation current at 25 C (A), zero keeps the 1e-13 A power-device default
+        double bv, bv_tc;       // The body diode breaks down with this from drain to source at 25 C (V), and by this more for each K; zero: never
     } mosfet;
 
     // MOSFET with a BSIM3 model card
@@ -857,6 +858,12 @@ typedef union {
         double c_rating;
         double cell_capacity_mah; // per cell; capacity_mah is this times P
         double initial_depth;     // Initial fraction discharged. Zero also means full in older files.
+        /* A cell's voltage goes on sinking for minutes after a load comes on, and takes as long to come back. So a part
+           of internal_r acts slowly. 0, as in older files, is a plain resistance. */
+        double sag_share;         // That part, 0 to 1
+        double sag_time;          // s, the shorter of its two time constants
+        int sag_chem;             // 1 + the chemistry that the two were last set for, 0 for none
+        double sag_v[2];          // V lost across the slow parts now
     } battery;
 
     // Speaker/Buzzer (audio output)
@@ -974,14 +981,15 @@ typedef union {
     } subcircuit;
     // Spark gap: open until |V| exceeds the breakdown of the air gap (3 kV/mm), then a low
     // resistance arc that persists until the current has stayed below hold_current for
-    // quench_time. State changes only between accepted steps (see simulation.c).
+    // quench_time. One that a coil keeps alight goes out at the next zero of its current.
+    // All of these moments are found inside a step, as a comparator's are.
     struct {
         double gap_mm;          // Electrode spacing (mm); breakdown = 3000 V/mm * gap_mm
         double r_on;            // Arc resistance while conducting (Ohm)
         double hold_current;    // Arc extinguishes below this current (A) ...
         double quench_time;     // ... after this long (s)
         bool conducting;        // Current state (runtime)
-        double last_conduct_time;  // Last time |I| > hold_current (runtime)
+        double last_conduct_time;  // Last time |I| > hold_current, or that it was lit or went out (runtime)
     } spark_gap;
 
     // Toroid topload: capacitance to ground from the toroid dimensions (Bert Pool formula)
@@ -1113,6 +1121,12 @@ typedef struct {
     bool broken;           // A rate jumped in the trial step, whether or not that needed damping
     double jump[STORAGE_RATES];        // How far each rate landed from where it was heading, 0 if close
     double most[STORAGE_RATES];     /* how large the rate has been lately */
+    /* For the first rate of a capacitor or a winding, see component_storage_tune */
+    double tune;           // How much further the rule goes in this step than the plain one, 0 if it is not tuned
+    double still;          // The part of the rate that does not swing
+    double drift[2], drift_d;          // What finds that part: a filter's state, and its divisor in this step
+    double average[3];     // The rate's average over the last three steps, newest first
+    int averages;          // How many of them belong to the present smooth stretch
     double feed[STORAGE_RATES], hold[STORAGE_RATES];    // How the companion passes an error in its
                                                         // history on, see storage_echo
 } StorageRule;
@@ -1402,6 +1416,12 @@ static inline bool component_has_logic_levels(ComponentType t) {
 void   component_battery_set_open_circuit(Component *c, double v_target);
 double component_battery_charge_voltage(int chem);
 double component_battery_float_voltage(int chem);
+/* Over a step of dt a battery loses (the result) x (the current it delivers at the end of the step) + *held volts. */
+double component_battery_companion(const Component *c, double dt, double *held);
+/* After such a step, or with a dt without end for a steady current: the slow parts move on, with `amps` at its end */
+void component_battery_sag(Component *c, double dt, double amps);
+/* Its resistance and reactance to a small signal of w rad/s */
+void component_battery_impedance(const Component *c, double w, double *r, double *x);
 void   component_battery_refresh(Component *c);
 double component_battery_max_current(const Component *c);
 bool component_apply_part_idx(Component *c, int idx);
@@ -1447,6 +1467,7 @@ bool component_tunnel_set(Component *comp, int which, double value);
 /* What the light of the Lux slider drives through a photodiode at present (A) */
 double component_light_current(const Component *comp);
 /* A diode's reverse breakdown voltage, wherever its model keeps it: read, and typed in. */
+double component_zener_volts(const Component *comp);
 double component_breakdown_volts(const Component *comp);
 void component_set_breakdown(Component *comp, double volts);
 /* A Schottky diode's forward voltage at 1 mA and 25 C: read, and typed in. */
@@ -1461,6 +1482,12 @@ void component_thyristor_reset(Component *comp);
 /* Choose the integration rule for a trial step of dt, given the accepted step before it. restart
    means the circuit has just switched, so nothing carries over from the last rate. */
 void component_storage_begin(Component *comp, double dt, double last_dt, bool restart);
+/* 1/C or 1/L of a part whose rule can be tuned, 0 for any other */
+double component_storage_weight(const Component *comp);
+/* After component_storage_begin: tune the rule to a swing of w rad/s, `fade` as swing_fade has it. And after the step has been accepted, before
+   the next: carry on what tells the swing from the rest. The swing is `slower` times slower than it was. */
+void component_storage_tune(Component *comp, double dt, double w, double fade);
+void component_storage_drift(Component *comp, double dt, double slower);
 /* Did a rate jump inside the trial step? WAS_SMOOTH means three steps had led up to it smoothly, LOUD
    that they were nowhere near predicting it. last_dt and before_dt are the two accepted steps before. */
 int component_storage_jumped(Component *comp, const Vector *now, const Vector *prev, const int *map, int nn,
@@ -1494,6 +1521,8 @@ int component_switch_crossings(Component *comp, const Vector *from, const Vector
 bool component_switch_throw(Component *comp, const Vector *solution, const int *map, bool clocked, bool one, double now);
 /* When the first delayed gate is due, or INFINITY. */
 double component_switch_due(Component *comp);
+/* After a step to `now`: whether the current in a lit gap still holds its arc, and if not, when it goes out. */
+void component_arc_accept(Component *comp, const Vector *before, const Vector *after, const int *map, double now, double dt);
 /* A logic cell whose output is among cells holds it at 0 V or 1 V behind this many siemens. */
 #define CELL_DRIVE 1.0
 /* Such a cell adds the same to the matrix in every iteration of a step, whatever the answer so far, so the

@@ -3382,6 +3382,13 @@ R3 b 0 2k
     y_bat = run("X1 p 0 BATTERY V=9 R=0.5\nR1 p 0 8.5\n", "solve")
     check(f"netlist BATTERY V=9 R=0.5 ({volts(y_bat, 'p'):.4f} V)",
           "skipped" not in y_bat and abs(volts(y_bat, "p") - 8.5) < 1e-3)
+    # A tenth of an ohm at once, .3 x .4837 with 20 s and the rest with 6.789 times as long
+    for hz in (1e-3, 8e-3, .1, 100):
+        wave = run("I1 0 p DC 0 AC 1\nX1 p 0 BATTERY V=1.6 R=0.4 SLOW=0.75 TAU=20\n", "ac", repr(hz))
+        w = 2j*math.pi*hz
+        want = .1 + .3*(.4837/(1 + 20*w) + .5163/(1 + 20*6.789*w))
+        check(f"netlist BATTERY with a slow part at {hz:g} Hz", abs(complex(*ac_pair(wave, "p")) - want) < 1e-6)
+    check("netlist BATTERY SLOW has to be a share", "SLOW" in run("X1 p 0 BATTERY SLOW=1.5\nR1 p 0 1\n", "solve"))
     y_ct = run("V1 p 0 AC 10\nX1 p 0 s1 0 s2 TRANSFORMER_CT 0.4\nR1 s1 0 1k\nR2 s2 0 1k\n", "ac", "1000")
     s1_re, _ = ac_pair(y_ct, "s1")
     s2_re, _ = ac_pair(y_ct, "s2")

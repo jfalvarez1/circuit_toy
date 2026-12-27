@@ -2696,6 +2696,19 @@ bool input_apply_property_edit(InputState *input, Component *comp) {
                 applied = true;
             }
             break;
+        case PROP_BATT_SAG:
+            if (comp->type == COMP_BATTERY && value >= 0 && value <= 100) {
+                comp->props.battery.sag_share = value / 100;
+                if (!(comp->props.battery.sag_time > 0)) comp->props.battery.sag_time = 30;
+                applied = true;
+            }
+            break;
+        case PROP_BATT_SAG_TIME:
+            if (comp->type == COMP_BATTERY && value >= 1e-3 && value <= 1e6) {
+                comp->props.battery.sag_time = value;
+                applied = true;
+            }
+            break;
         case PROP_BATT_R:
             if (comp->type == COMP_BATTERY && value >= 0 && value <= 1e6) {
                 comp->props.battery.internal_r = value; applied = true;
@@ -2966,7 +2979,8 @@ bool input_apply_property_edit(InputState *input, Component *comp) {
 
         // Diode breakdown voltage
         case PROP_BV:
-            if ((comp->type == COMP_DIODE || comp->type == COMP_PHOTODIODE) && value > 0 && value <= 10000) {
+            if ((comp->type == COMP_DIODE || comp->type == COMP_PHOTODIODE || comp->type == COMP_NMOS || comp->type == COMP_PMOS) &&
+                value >= 0 && value <= 10000) {      // 0 for none
                 component_set_breakdown(comp, value);
                 applied = true;
             }

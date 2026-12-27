@@ -85,13 +85,15 @@ The map needs Windows and a Visual Studio prompt, and takes about as long as the
 |---|---|
 | `--part-test` | Named parts at their data sheet conditions |
 | `--stock-test` | Plain parts as placed, each against its equation: resistors, switches, controlled sources, gates, meters |
-| `--sheet-test` | Darlingtons, UJT, OTA, PLL, Real Op-Amp and BSIM3 as placed, against data sheets and published equations, at rest and at several step sizes |
+| `--sheet-test` | Darlingtons, UJT, OTA, PLL, Real Op-Amp, BSIM3, a DC motor, Zeners over temperature and power MOSFETs that take a coil's energy, against data sheets and published equations, at rest and at several step sizes |
 | `--op-test` | Operating points shown in **Properties** |
 | `--netlist-test` | Netlist parsing and device options |
 | `--dvdt-test` | Stored charge against `C dv/dt` worked out outside the solver |
 | `--flow-test`, `--direction-test` | Current balances at every node, and passive parts never generate power |
 | `--restamp-test` | Reading a current does not change the circuit |
 | `--slope-test` | The slopes each part gives the solver are the slopes of its own currents, in every built-in circuit and at points around |
+| `--bms-test` | The battery management system: balancing, the charge shown, and each of its limits, at three step sizes |
+| `--swing-test` | Rings against their exact solutions at four step sizes, and circuits that do not swing left alone |
 | `--param-test` | Spark gap, line and transformer limits, and scope presets |
 | `--thermal-test`, `--battery-test` | Overload damage, battery packs and sag |
 | `--xtal-test`, `--ic-test`, `--line-test` | Crystal impedance, pre-charged capacitors and transmission line delay |
@@ -149,6 +151,7 @@ python tools/edge_gui.py build/circuit-playground.exe
 ```bash
 build/tools/template_smoke.exe --nodes "Wien"        # node numbers for one template
 build/tools/template_smoke.exe --trace "87 " 0.3     # each node's range over a run
+build/tools/template_smoke.exe --trace-file my.ckt 0.3 1e-5   # the same for a saved circuit, at a step you choose
 build/tools/template_smoke.exe --response "RC BP"    # amplitude against frequency
 NEWTON_TRACE=1 build/tools/template_smoke.exe --netlist-solve x.cir   # each solver pass
 ```

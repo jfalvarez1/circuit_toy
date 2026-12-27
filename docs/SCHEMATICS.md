@@ -1,6 +1,6 @@
 # Circuit Toy schematics
 
-Open any of the 212 vector drawings below. In the [Windows app](../README.md), choose **Circuits** and look for the same name to run it. A labeled test point marks where the scope connects. The drawing includes the circuit notes and component values. [The recordings](CIRCUITS.md#screenshots) show the live outputs.
+Open any of the 213 vector drawings below. In the [Windows app](../README.md), choose **Circuits** and look for the same name to run it. A labeled test point marks where the scope connects. The drawing includes the circuit notes and component values. [The recordings](CIRCUITS.md#screenshots) show the live outputs.
 
 **Start here** · [RC low pass](schematics/001-rc-low-pass.svg) · [Wien oscillator](schematics/033-wien-oscillator.svg) · [Tesla coil](schematics/061-tesla-coil.svg) · [Three-phase Y](schematics/073-3-phase-y-balanced.svg) · [SPI lines](schematics/105-spi-lines.svg)
 
@@ -45,6 +45,7 @@ Open any of the 212 vector drawings below. In the [Windows app](../README.md), c
 ## B
 
 - [Battery Chemistries Compared](schematics/205-battery-chemistries-compared.svg)
+- [Battery Management System (3 cells)](schematics/213-battery-management-system-3-cells.svg)
 - [Battery Packs: 1S to 4S](schematics/201-battery-packs-1s-to-4s.svg)
 - [Battery: 25C vs 100C](schematics/202-battery-25c-vs-100c.svg)
 - [BCD Counter to 7-Segment](schematics/187-bcd-counter-to-7-segment.svg)

@@ -132,10 +132,12 @@ static void va_rest_test(void) {
 }
 
 static void va_move_test(void) {
+    /* The charges of a Verilog-A part follow the plain trapezoidal rule, as a transistor's do. A built-in tank does so,
+       too, in steps of less than 0.01 rad (SWING_LEAST), and the tanks are compared there. */
     static const struct { const char *what, *net; double step, allowed; int samples; } M[] = {
         {"a capacitor", "V1 in 0 PULSE(0 5 1u 10n 10n 5u 10u)\nR1 in a 1k\nC1 a 0 1n\nR2 in b 1k\nN1 b 0 VA va_cap C 1n\n", 1e-7, 1e-6, 400},
         {"a coil", "V1 in 0 PULSE(0 5 1u 10n 10n 5u 10u)\nR1 in a 1k\nL1 a 0 1m\nR2 in b 1k\nN1 b 0 VA va_coil L 1m\n", 1e-7, 1e-6, 400},
-        {"a tank of both", "I1 0 a PULSE(0 1m 0 10n 10n 1u 1)\nC1 a 0 1n\nL1 a 0 1m\nI2 0 b PULSE(0 1m 0 10n 10n 1u 1)\nN1 b 0 VA va_cap C 1n\nN2 b 0 VA va_coil L 1m\n", 1e-7, 1e-4, 2000},
+        {"a tank of both", "I1 0 a PULSE(0 1m 0 10n 10n 1u 1)\nC1 a 0 1n\nL1 a 0 1m\nI2 0 b PULSE(0 1m 0 10n 10n 1u 1)\nN1 b 0 VA va_cap C 1n\nN2 b 0 VA va_coil L 1m\n", 5e-9, 1e-4, 20000},
     };
     VaBench b;
     for (int k = 0; k < 3; k++) {

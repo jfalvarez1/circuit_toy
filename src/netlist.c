@@ -615,9 +615,11 @@ static bool nl_extra_x(Component *p, char **tok, int nt, char *why, size_t size)
             return nl_fields(tok, nt, first, field, 3, why, size);
         }
         case COMP_BATTERY: {
-            double v = 0, r = p->props.battery.internal_r;
-            NlField field[] = {{"V", &v}, {"R", &r, NL_ZERO}};
-            if (!nl_fields(tok, nt, first, field, 2, why, size)) return false;
+            double v = 0, r = p->props.battery.internal_r, slow = p->props.battery.sag_share, tau = p->props.battery.sag_time;
+            NlField field[] = {{"V", &v}, {"R", &r, NL_ZERO}, {"SLOW", &slow, NL_ZERO}, {"TAU", &tau}};
+            if (!nl_fields(tok, nt, first, field, 4, why, size) || !nl_within("SLOW", slow, 0, 1, why, size)) return false;
+            p->props.battery.sag_share = slow;
+            p->props.battery.sag_time = tau > 0 ? tau : 30;
             if (field[0].seen) {
                 double old_nom = p->props.battery.nominal_voltage;
                 component_battery_set_open_circuit(p, v);

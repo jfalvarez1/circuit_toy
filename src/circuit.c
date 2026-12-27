@@ -1059,7 +1059,7 @@ static double calculate_component_current(Component *comp, double v1, double v2)
             if (v_diff > vf) {
                 return (v_diff - vf) / 50.0;  // ~50 ohm dynamic resistance
             } else if (v_diff < -5.0 && comp->type == COMP_ZENER) {
-                return (v_diff + comp->props.zener.vz) / comp->props.zener.rz;
+                return (v_diff + component_zener_volts(comp)) / comp->props.zener.rz;
             }
             return 0;
         }

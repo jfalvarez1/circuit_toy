@@ -107,7 +107,8 @@ static Vector *ac_point(Simulation *sim, double hz, int noise_node) {
             }
             continue;
         }
-        if (p->type == COMP_CRYSTAL || p->type == COMP_INDUCTOR) {
+        bool cell = p->type == COMP_BATTERY && !p->props.battery.ideal;
+        if (p->type == COMP_CRYSTAL || p->type == COMP_INDUCTOR || cell) {
             /* The series arm has both omega and 1/omega terms. Stamp
                its exact phasor impedance instead of differencing time
                steps. The ordinary AC block below reads B = dynamic - G. */
@@ -116,6 +117,8 @@ static Vector *ac_point(Simulation *sim, double hz, int noise_node) {
             double r, x, cp = 0;
             if (p->type == COMP_INDUCTOR) {
                 winding_impedance(p, vector_get(sim->solution, branch), omega, &r, &x);
+            } else if (cell) {
+                component_battery_impedance(p, omega, &r, &x);
             } else {
                 r = p->props.crystal.ideal ? 0 : p->props.crystal.rs;
                 x = omega*p->props.crystal.ls - 1/(omega*p->props.crystal.cs);

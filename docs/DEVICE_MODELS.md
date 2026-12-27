@@ -192,6 +192,32 @@ or `L1 sw out 10u DCR=.43 ISAT=1.5`. Omit `BIAS=SMOOTH` for the original recipro
 bias curve. Omitted parasitics are disabled. AC analysis uses the slope at the DC
 operating point. Noise analysis includes the resistive losses at the requested frequency.
 
+### Programmable block
+
+The block runs one sketch with `setup()` and `loop()`. `int`, `long`, `byte`, `bool`, `float`, functions, `if`, `for`, `while` and `a ? b : c` work as in C: `7 / 2` is 3, an `int` drops fractions and a `byte` wraps at 256. Arrays, strings and bit operators are not supported. A sketch can be up to 1023 characters long. A pin drives through 25 ohm and `analogRead` returns 0 to 1023 for 0 to 5 V.
+
+### DC motor
+
+A winding in series with the voltage the turning rotor makes:
+
+`V = I R + L dI/dt + Kv w` and `J dw/dt = Kt I - b w - T`
+
+**Load torque** `T` works against the motion whichever way it goes, so a reversed supply reverses the motor, too small a voltage does not start it, and a motor left alone slows to a stop. The friction of small brushes belongs in it as well: it is `Kt` times the no-load current. With the no-load and stall figures of a small 3 V hobby motor, the model finds the sheet's third point (5470 r/min and 0.36 A at 0.97 mNm) to about 1 %.
+
+### Avalanche in power MOSFETs
+
+The IRF540N, IRLZ44N and IRF9540N hold a coil that is switched off without a flyback diode. Their body diode breaks down at 1.2 times the rated voltage at 25 °C and rises with the data sheet's coefficient, which comes to [Vishay's 1.3 times](https://www.vishay.com/docs/90160/an1005.pdf) once the part is hot. The coil's energy heats the junction through the part's thermal model. Change it with **BV** in Properties, or type 0 for none.
+
+### Batteries
+
+A battery follows the open-circuit curve of its chemistry as it runs down. Its internal resistance has three parts. One acts at once. The other two are what you see when a load comes on and the voltage keeps sinking for minutes, then takes minutes to recover:
+
+`V = OCV(charge) - I R0 - V1 - V2`, with `dV1/dt = (I R1 - V1) / T1` and the same for `V2`
+
+**Slow part** is the share of **Internal R** that belongs to `R1` and `R2`, and **Slow time** is `T1`. `T2` is 6.8 times as long. After a long steady load the battery has lost `I x Internal R` whatever the two are set to.
+
+Li-ion and LiPo cells start with a slow part of 56 % and 33 s, and all three resistances rise as the cell runs empty. These figures come from one measured 850 mAh lithium-ion polymer cell ([Chen and Rincon-Mora, 2006](https://rincon-mora.gatech.edu/publicat/jrnls/tec05_batt_mdl.pdf), equations 2 to 6). Other cells differ. The other chemistries start with no slow part, because no measured figures were at hand for them, and take one if you type it in. The part does not model temperature, aging or the capacity lost at high current. Files from older versions keep a plain resistance.
+
 ### Frequency-dependent losses
 
 - `C1 out 0 1u ESR=.1 RLOSS=3 FLOSS=50k` adds a 3 Ω resistor bypassed by a capacitor with a 50 kHz corner. The pair sits in series with the main capacitor. Its impedance is `RLOSS / (1 + j f/FLOSS)`. The X5R soft preset uses three such sections to approximate room-temperature losses from 1 kHz to 1 MHz. The transient solver tracks the voltage of each section through charge and discharge.
@@ -265,7 +291,7 @@ Supply one to four consecutive pairs to replace the **entire** preset network. F
 | IRLZ44N | 4 / 5 / 10 V | 21 / 25 / 25 A | 35 / 25 / 22 mΩ | 210 nC at 25 A |
 | IRF9540N | 10 V | 11 A | 117 mΩ | 830 nC |
 
-The fits do not predict avalanche, internal temperature gradients, process spread or the full gate-charge plateau. Saved binary schematics keep their stored parameters. Reselect the named part to load a revised fit.
+The fits do not predict internal temperature gradients, process spread or the full gate-charge plateau. Saved binary schematics keep their stored parameters. Reselect the named part to load a revised fit.
 
 ## Named op-amps
 
@@ -341,7 +367,7 @@ The solver uses modified nodal analysis. Each part adds its terms to one matrix,
 |---|---|
 | **Diode** | Shockley: $I = I_s \left( e^{V / nV_t} - 1 \right)$, with [reverse breakdown](#reverse-breakdown) |
 | **LED** | Diode fitted to its forward voltage at 20 mA and 25 °C, which falls as the room warms. See [LEDs, Schottky and Zener diodes](#leds-schottky-and-zener-diodes) |
-| **Zener** | Reverse breakdown that grows exponentially. The voltage is $V_z$ at the test current and moves by $R_z$ for each ampere there: 5 mA as placed, 49 mA for the 1N4733A. $R_z$ counts up to $V_z / 10$ at the test current |
+| **Zener** | Reverse breakdown that grows exponentially. The voltage is $V_z$ at the test current and moves by $R_z$ for each ampere there: 5 mA as placed, 49 mA for the 1N4733A. It follows the room's temperature the way data sheets show: a 3.3 V part loses 2 mV/°C, a 12 V part gains 8 mV/°C, and one near 5 V hardly moves. $R_z$ counts up to $V_z / 10$ at the test current |
 | **BJT** | Gummel-Poon transport with Early effect, high-current roll-off, leakage, junction charge and series base and collector resistance |
 | **MOSFET** | Square law with cutoff, triode and saturation regions |
 | **MOSFET (BSIM3)** | BSIM3 version 3 with its charge model. See [BSIM3 transistors](#bsim3-transistors) |

@@ -1,6 +1,6 @@
 # Built-in circuits
 
-There are 212 circuits in the **Circuits** tab, grouped by topic. Type in the filter box to find one. Each loads running, with probes on its input and output and a note that gives the main equation, why the circuit works and one thing to try. [Schematics](SCHEMATICS.md) has a drawing of every one.
+There are 213 circuits in the **Circuits** tab, grouped by topic. Type in the filter box to find one. Each loads running, with probes on its input and output and a note that gives the main equation, why the circuit works and one thing to try. [Schematics](SCHEMATICS.md) has a drawing of every one.
 
 **The list:** [all circuits by group](#all-circuits)
 
@@ -490,7 +490,9 @@ The circuit is fine, and the reading is wrong because of how it was taken.
 
 ## Battery instruments and loads
 
-The stages of a battery tester: the load that discharges a cell, the two stages that charge it, the sensor that stops the charge when it gets hot, and a stand-in for the cell.
+<img src="../screenshots/auto/bms.png" alt="Battery management system" width="50%">
+
+The battery management system above runs on its own program: it measures, balances and protects three cells. The rest are the stages of a battery tester: the load that discharges a cell, the two stages that charge it, the sensor that stops the charge when it gets hot, and a stand-in for the cell.
 
 - **E-Load: Constant Current Sink** (`ELoad`) - the circuit an electronic load is built round.
   An op-amp holds the sense resistor at a reference, so the current is V_ref / R_sense and the
@@ -518,6 +520,11 @@ The stages of a battery tester: the load that discharges a cell, the two stages 
 - **BMI: Over-current Trip** (`OCP`) - sense, threshold and relay: the load is disconnected
 - **BMI: Switching Rail (MC34063)** (`Rail`) - a divider sets the output voltage
 - **BMI: Full Instrument** (`BMI`) - the window comparator, the enable and the pass device
+- **Battery Management System (3 cells)** (`BMS`) - a programmable block reads the current and
+  each cell in turn. It drains the fuller cells through 4.7 ohm until all three match, stops the
+  charger at 4.20 V per cell or above 45 C, and disconnects the load at 3.2 V per cell or 3 A.
+  The digit is the charge left, in tens of percent. The cells hold 40 mAh, so a charge takes
+  minutes
 - **Battery Packs: 1S to 4S** (`Packs`) - the same LiPo cell wired one to four deep
 - **Battery: 25C vs 100C** (`C-rate`) - two packs with the same label into the same load
 - **Battery Chemistries Compared** (`Chem`) - alkaline, NiMH, LiFePO4 and Li-ion into one load

@@ -20,6 +20,7 @@ static PropertyField *ui_prop_slot(UIState *ui);
 #include "label.h"
 #include "logic.h"
 #include "version.h"   /* the version shown under the title */
+#include "build_id.h"  /* and the commit it was built from */
 /* Last, because it redefines the two SDL colour calls everything draws through. */
 #include "style.h"
 
@@ -898,7 +899,9 @@ void ui_render_toolbar(UIState *ui, SDL_Renderer *renderer) {
     bool compact = ui->btn_run.bounds.y < 10;
     ui_draw_text(renderer, "Circuit Playground", 10, compact ? 34 : 15);
     SDL_SetRenderDrawColor(renderer, SYNTH_TEXT_DIM, 0xff);
-    ui_draw_text(renderer, "v" APP_VERSION, compact ? 162 : 10, compact ? 34 : 28);
+    /* Two builds of one version look alike, and an old copy behind a pinned shortcut passes for the new one. The
+       lower row of a small window has no room for it. */
+    ui_draw_text(renderer, compact || !APP_BUILD[0] ? "v" APP_VERSION : "v" APP_VERSION " " APP_BUILD, compact ? 162 : 10, compact ? 34 : 28);
 
     // Buttons
     draw_button(renderer, &ui->btn_run);
@@ -2739,6 +2742,19 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                     ui->num_properties++;
                     prop_y += 18;
                 }
+                /* How much of it comes slowly, and how slowly. An ideal battery has none of it. */
+                for (int k = 0; k < 2 && !selected->props.battery.ideal; k++) {
+                    if (k && !(selected->props.battery.sag_share > 0)) break;
+                    PropertyType row = k ? PROP_BATT_SAG_TIME : PROP_BATT_SAG;
+                    bool ed = input && input->editing_property && input->editing_prop_type == row;
+                    if (k) format_engineering(selected->props.battery.sag_time, "s", buf, sizeof(buf));
+                    else snprintf(buf, sizeof(buf), "%.3g %%", 100 * selected->props.battery.sag_share);
+                    draw_property_field(renderer, x + 10, prop_y, prop_w, k ? "Slow time:" : "Slow part:", buf, ed, edit_buf, cursor);
+                    (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
+                    (*ui_prop_slot(ui)).prop_type = row;
+                    ui->num_properties++;
+                    prop_y += 18;
+                }
                 break;
             }
 
@@ -3461,7 +3477,8 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
 
                     // Breakdown voltage (editable)
                     bool edit_bv = input && input->editing_property && input->editing_prop_type == PROP_BV;
-                    snprintf(buf, sizeof(buf), "%.1f V", component_breakdown_volts(selected));
+                    if (component_breakdown_volts(selected) > 0) snprintf(buf, sizeof(buf), "%.1f V", component_breakdown_volts(selected));
+                    else snprintf(buf, sizeof(buf), "none");
                     draw_property_field(renderer, x + 10, prop_y, prop_w, "BV:", buf, edit_bv, edit_buf, cursor);
                     (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
                     (*ui_prop_slot(ui)).prop_type = PROP_BV;
@@ -4264,6 +4281,18 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                     ui_draw_text(renderer, buf, x + 10, prop_y + 2); prop_y += 14;
                     snprintf(buf, sizeof(buf), "u   %s", c2);
                     ui_draw_text(renderer, buf, x + 10, prop_y + 2); prop_y += 16;
+                }
+
+                /* Only a part with a body diode of its own can break down there. */
+                if (selected->props.mosfet.body_rs > 0 && !selected->props.mosfet.ideal) {
+                    bool ed = input && input->editing_property && input->editing_prop_type == PROP_BV;
+                    if (component_breakdown_volts(selected) > 0) snprintf(buf, sizeof(buf), "%.1f V", component_breakdown_volts(selected));
+                    else snprintf(buf, sizeof(buf), "none");
+                    draw_property_field(renderer, x + 10, prop_y, prop_w, "BV:", buf, ed, edit_buf, cursor);
+                    (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
+                    (*ui_prop_slot(ui)).prop_type = PROP_BV;
+                    ui->num_properties++;
+                    prop_y += 18;
                 }
 
                 // Enhancement or depletion mode: click to flip the sign of Vth

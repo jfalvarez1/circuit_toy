@@ -162,7 +162,7 @@
 <circle cx="-520.000" cy="340.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-520.000" cy="420.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-501" y="385.23" fill="#a0b4c8" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OPEN</text>
-<text x="-200" y="350.23" fill="#ffffff" font-size="15.18" textLength="126.0" lengthAdjust="spacingAndGlyphs" font-weight="500">close: Rs = 1k</text>
+<text x="-200" y="350.23" fill="#ffffff" font-size="15.18" textLength="108.0" lengthAdjust="spacingAndGlyphs" font-weight="500">close, Rs 1k</text>
 <text x="-200" y="290.23" fill="#ffffff" font-size="15.18" textLength="117.0" lengthAdjust="spacingAndGlyphs" font-weight="500">real: -0.89 V</text>
 <text x="-353" y="0.23" fill="#ffffff" font-size="15.18" textLength="144.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Op-amp DC errors</text>
 <g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">

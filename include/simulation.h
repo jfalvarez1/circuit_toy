@@ -41,6 +41,14 @@ typedef struct {
 #define MAX_INTERVAL_STEPS 4096  // Bound the work for one requested sample
 #define EASY_INTERVAL_STEPS 3200 // The same where nobody asked for adaptive steps. The rest goes in one step
 
+/* What the energy that goes to and fro in a circuit says about how fast it swings */
+typedef struct {
+    double bend, slope, both;       // Averages over about a cycle of |r''|^2, |r'|^2 and r'.r''
+    double w;                       // rad/s, as they have it
+    double kept, turned;            // The frequency that has held since, and for how many radians
+    double tuned;                   // What the rule of every part that stores is tuned to, 0 for none
+} Swing;
+
 // Simulation engine
 typedef struct Simulation {
     Circuit *circuit;
@@ -57,6 +65,7 @@ typedef struct Simulation {
     double dt_actual;               // Step proposed for the next solve
     double last_step_dt;            // Accepted step that produced the displayed solution
     double before_last_dt;          // The accepted step before that one
+    Swing swing;                    // How fast the circuit swings by itself, see follow_swing
     bool restart_storage;           // A thyristor has just switched, see component_storage_begin
     bool mid_sample;                // The last accepted step stopped short of the sample it was asked for
     bool settle_switches;           // A part switched at the end of the last step, so the next one is an instant

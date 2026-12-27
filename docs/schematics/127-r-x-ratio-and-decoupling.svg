@@ -388,8 +388,8 @@
 <path d="M70.000 346.000 L90.000 346.000" stroke="#ffffff" opacity="1"/>
 <path d="M75.000 352.000 L85.000 352.000" stroke="#ffffff" opacity="1"/>
 <circle cx="80.000" cy="320.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-540" y="-189.77" fill="#ffffff" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">transmission line: R/X = 0.09</text>
-<text x="-440" y="-149.77" fill="#ffffff" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">distribution feeder: R/X = 1.5</text>
+<text x="-540" y="-189.77" fill="#ffffff" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">transmission line: R/X is 0.09</text>
+<text x="-440" y="-149.77" fill="#ffffff" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">distribution feeder: R/X is 1.5</text>
 <text x="-605" y="330.23" fill="#ffffff" font-size="15.18" textLength="162.0" lengthAdjust="spacingAndGlyphs" font-weight="500">R/X ratio of lines</text>
 <g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
 <text x="-604.30" y="364.07" font-size="17.50" font-style="italic">V</text>
