@@ -984,12 +984,12 @@ typedef union {
         int inst_count;
         int inst_def_id;        // which definition inst_data was built from
     } subcircuit;
-    // Spark gap: open until |V| exceeds the breakdown of the air gap (3 kV/mm), then a low
+    // Spark gap: open until |V| exceeds what the air between smooth electrodes holds, then a low
     // resistance arc that persists until the current has stayed below hold_current for
     // quench_time. One that a coil keeps alight goes out at the next zero of its current.
     // All of these moments are found inside a step, as a comparator's are.
     struct {
-        double gap_mm;          // Electrode spacing (mm); breakdown = 3000 V/mm * gap_mm
+        double gap_mm;          // Electrode spacing (mm); see spark_gap_breakdown()
         double r_on;            // Arc resistance while conducting (Ohm)
         double hold_current;    // Arc extinguishes below this current (A) ...
         double quench_time;     // ... after this long (s)
@@ -1329,6 +1329,7 @@ double toroid_capacitance(const Component *comp);      // Farads, from props.tor
 #define SUBCIRCUIT_MAX_DEPTH 8   /* blocks inside blocks: deep enough for real hierarchy, and a
                                     stop for a definition that manages to contain itself */
 SubCircuitDef *subcircuit_find_def(int def_id);        // NULL if the id is not in the library
+bool subcircuit_size(const Component *block, float *w, float *h);       // of its body, upright; false for other parts
 void subcircuit_release_instance(Component *comp);     // free a block's live copies, not the block
 void component_disown(Component *copy);                // a byte copy of a part must not free or use the original's memory
 /* Give a placed block live copies of its definition's parts, unless it has them. Their state (capacitor
@@ -1588,7 +1589,8 @@ double component_next_edge(Component *comp, double now, double dt, double tol);
 void component_lm741_set_nominal(Component *comp, double nominal_c);
 // v_prev and v_trial are the previous and trial terminal voltages, including series drops.
 CapCompanion component_cap_companion(const Component *comp, double dt, bool trans, double v_prev, double v_trial);
-double spark_gap_breakdown(const Component *comp);     // Volts, from props.spark_gap.gap_mm
+double spark_gap_breakdown(const Component *comp);     // Volts, from props.spark_gap.gap_mm and the room's temperature
+double spark_gap_length(double volts, double celsius); // The other way round: mm of air that fire at that many volts
 void tline_params(const Component *comp, double *R, double *L, double *C_end);   // lumped values from the per-mile data
 int component_aux_count(const Component *comp);        // number of MNA auxiliary (current) variables the component needs
 

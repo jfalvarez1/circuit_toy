@@ -2,8 +2,8 @@
  * --sheet-test: parts with a data sheet that are more than one junction or one gate, as they
  * come out of the palette, each against the figures of its sheet at three points or more.
  *
- * MPSA14 and MMBTA64 (onsemi), 2N2646, LM13700, CD4046B, a BSIM3 card, a small motor, Zener diodes
- * and power MOSFETs. What oscillates or times is run at several step sizes, and the answers have to
+ * MPSA14 and MMBTA64 (onsemi), 2N2646, LM13700, CD4046B, a BSIM3 card, a small motor, Zener diodes,
+ * power MOSFETs, the NE555's output and a spark gap in air. What oscillates or times is run at several step sizes, and the answers have to
  * agree with each other as well as with the sheet.
  * ------------------------------------------------------------------------------------- */
 
@@ -12,8 +12,8 @@ typedef struct { char kind; double value, ohm; } PinHold;
 typedef struct {
     Circuit *c;
     Simulation *sim;
-    Component *part, *hold[4];
-    int node[4], zero;
+    Component *part, *hold[5];
+    int node[5], zero;
 } SheetRig;
 
 static double sheet_volts(const SheetRig *r, int pin) {
@@ -86,8 +86,8 @@ static void sheet_say(const char *what, double got, double want, double within, 
 /* ---- At rest ---- */
 typedef struct {
     ComponentType type;
-    PinHold hold[4];
-    char read;                      /* 'v' the volts from pin a to pin b, 'i' the current into pin a, 'h' the one into a over the one into b */
+    PinHold hold[5];
+    char read;                      /* 'v' the volts from pin a to pin b, or to ground from past its pins, 'i' the current into pin a, 'h' the one into a over the one into b */
     int a, b;
     double want, within;
     const char *why;
@@ -102,8 +102,35 @@ enum { DB, DC, DE };                /* a Darlington's pins */
 
 enum { UE, UB2, UB1 };              /* a unijunction's */
 enum { OM, OP, OO, OB };            /* an OTA's: -, +, out, bias */
+enum { TV, TG, TT, TH, TO };        /* a 555's: supply, ground, trigger, threshold, out */
+#define TIMER_HIGH(volts, amps) {{'v', volts}, {'v', 0}, {'v', 0}, {'v', 0}, {'i', -(amps)}}
+#define TIMER_LOW(volts, amps)  {{'v', volts}, {'v', 0}, {'v', volts}, {'v', volts}, {'i', amps}}
 
 static const SheetCheck sheet_checks[] = {
+    /* NE555 (TI, SLFS022): figure 5-4 and the table for the output that is high, figures 5-1 to 5-3 for the one that is
+       low. Where the table and the figures differ, on the low side, these are the figures. */
+    {COMP_555_TIMER, TIMER_HIGH(15, 1e-3),  'v', TV, TO, 1.30, .03, "NE555: supply to output that is high, 1 mA"},
+    {COMP_555_TIMER, TIMER_HIGH(5, 10e-3),  'v', TV, TO, 1.40, .03, "at 10 mA, on 5 V"},
+    {COMP_555_TIMER, TIMER_HIGH(15, 10e-3), 'v', TV, TO, 1.40, .03, "at 10 mA, on 15 V"},
+    {COMP_555_TIMER, TIMER_HIGH(15, 50e-3), 'v', TV, TO, 1.51, .03, "at 50 mA"},
+    {COMP_555_TIMER, TIMER_HIGH(5, .1),     'v', TV, TO, 1.65, .06, "at 100 mA, 1.61 in the figure and 1.7 in the table"},
+    {COMP_555_TIMER, TIMER_HIGH(15, .2),    'v', TV, TO, 2.5,  .1,  "at 200 mA (table)"},
+    {COMP_555_TIMER, TIMER_HIGH(15, 10e-3), 'v', TV, TO, 1.69, .05, "at 10 mA, -55 C", -55},
+    {COMP_555_TIMER, TIMER_HIGH(15, .1),    'v', TV, TO, 1.83, .05, "at 100 mA, -55 C", -55},
+    {COMP_555_TIMER, TIMER_HIGH(15, 10e-3), 'v', TV, TO, 1.01, .03, "at 10 mA, 125 C", 125},
+    {COMP_555_TIMER, TIMER_HIGH(15, .1),    'v', TV, TO, 1.33, .04, "at 100 mA, 125 C", 125},
+    {COMP_555_TIMER, TIMER_LOW(5, 5e-3),    'v', TO, TG, .028, .006, "NE555: output that is low, 5 mA on 5 V"},
+    {COMP_555_TIMER, TIMER_LOW(5, 20e-3),   'v', TO, TG, .100, .02, "at 20 mA"},
+    {COMP_555_TIMER, TIMER_LOW(5, 40e-3),   'v', TO, TG, .233, .03, "at 40 mA"},
+    {COMP_555_TIMER, TIMER_LOW(5, 80e-3),   'v', TO, TG, 1.58, .06, "at 80 mA, past what its transistor carries"},
+    {COMP_555_TIMER, TIMER_LOW(10, 10e-3),  'v', TO, TG, .041, .006, "at 10 mA on 10 V"},
+    {COMP_555_TIMER, TIMER_LOW(10, 50e-3),  'v', TO, TG, .206, .03, "at 50 mA"},
+    {COMP_555_TIMER, TIMER_LOW(15, 10e-3),  'v', TO, TG, .037, .006, "at 10 mA on 15 V"},
+    {COMP_555_TIMER, TIMER_LOW(15, 50e-3),  'v', TO, TG, .178, .03, "at 50 mA"},
+    {COMP_555_TIMER, TIMER_LOW(15, 90e-3),  'v', TO, TG, .414, .05, "at 90 mA"},
+    {COMP_555_TIMER, TIMER_LOW(15, .2),     'v', TO, TG, 2.5,  .15, "at 200 mA (table)"},
+    {COMP_555_TIMER, TIMER_LOW(5, 20e-3),   'v', TO, TG, .125, .03, "at 20 mA on 5 V, 125 C", 125},
+    {COMP_555_TIMER, TIMER_LOW(15, 50e-3),  'v', TO, TG, .225, .03, "at 50 mA on 15 V, 125 C", 125},
     /* MPSA14, figures 3 to 9 */
     {COMP_NPN_DARLINGTON, NPN_ON(1e-3),  'v', DB, DE, 1.11, 0.03, "MPSA14: base to emitter at 1 mA, 5 V"},
     {COMP_NPN_DARLINGTON, NPN_ON(10e-3), 'v', DB, DE, 1.22, 0.03, "at 10 mA"},
@@ -168,7 +195,7 @@ static void sheet_at_rest(void) {
         g_environment.temperature = s->celsius ? s->celsius : 25;
         double got = NAN;
         if (sheet_open(&r, s->type, s->hold, NULL) && sheet_solve(&r))
-            got = s->read == 'v' ? sheet_volts(&r, s->a) - (s->b < 4 ? sheet_volts(&r, s->b) : 0)
+            got = s->read == 'v' ? sheet_volts(&r, s->a) - (s->b < r.part->num_terminals ? sheet_volts(&r, s->b) : 0)
                 : s->read == 'i' ? sheet_amps(&r, s->a) : sheet_amps(&r, s->a) / sheet_amps(&r, s->b);
         sheet_say(component_get_info(s->type)->name, got, s->want, s->within, s->why);
         sheet_close(&r);
@@ -874,6 +901,93 @@ static void sheet_avalanche(void) {
     }
 }
 
+/* An NE555 on 15 V that charges and empties 1 uF through 1k from its output. The charge begins at 8.6 mA and ends at
+   3.6, where the sheet's output is 1.37 V (+- .02) under the supply, and the discharge goes from 10 mA to 5, where it
+   is 3.8 ohm above ground. So the two times are R C ln(8.63 / 3.63) and (R + 3.8) C ln 2. */
+static void sheet_timer(void) {
+    const double up = 1e-3 * log(8.63 / 3.63), down = 1.0038e-3 * log(2);
+    char why[100];
+    for (int k = 0; k < 3; k++) {
+        const double dt = (const double[]){1e-6, 5e-6, 20e-6}[k];
+        Circuit *c = circuit_create();
+        char err[200];
+        bool ok = netlist_build(c, "V1 v 0 15\nX1 v 0 c c o TIMER_555\nR1 o c 1k\nC1 c 0 1u IC=0\n.tran 1u 1 UIC\n", err, sizeof err) > 0;
+        Component *cap = NULL;
+        for (int i = 0; i < c->num_components; i++) if (c->components[i]->type == COMP_CAPACITOR) cap = c->components[i];
+        Simulation *sim = simulation_create(c);
+        ok = ok && cap && simulation_dc_analysis(sim);
+        simulation_start(sim);
+        simulation_set_time_step(sim, dt);
+        sim->retune_done = 2;
+        double was = 0, before = 0, at[2] = {0}, took[2] = {0};
+        int turns = 0;
+        while (ok && turns < 7 && sim->time < 15e-3) {
+            ok = simulation_step(sim);
+            double v = node_v(c, cap->node_ids[0]);
+            /* it passes 7.5 V, half way, going up and going down: the time from one to the next is half of each */
+            for (int way = 0; way < 2; way++) if (way ? was > 7.5 && v <= 7.5 : was < 7.5 && v >= 7.5) {
+                double now = before + (sim->time - before) * (7.5 - was) / (v - was);
+                if (at[1 - way] > 0) took[way] = now - at[1 - way];
+                at[way] = now;
+                turns++;
+            }
+            was = v; before = sim->time;
+        }
+        /* from 7.5 V up to 10 and back down to 7.5, and the other half */
+        const double over = 1e-3 * log((13.63 - 7.5) / 3.63) + 1.0038e-3 * log(10 / 7.5);
+        snprintf(why, sizeof why, "us above half the supply, 1k and 1 uF from the output, %g us steps", 1e6 * dt);
+        sheet_say("555 Timer", 1e6 * took[1], 1e6 * over, 1e6 * .008 * over, why);
+        snprintf(why, sizeof why, "us below it, %g us steps", 1e6 * dt);
+        sheet_say("555 Timer", 1e6 * took[0], 1e6 * (up + down - over), 1e6 * .008 * (up + down - over), why);
+        simulation_free(sim);
+        circuit_free(c);
+    }
+}
+
+/* The volts at which a gap that is raised slowly fires */
+static double gap_fires(double mm, double celsius, double most) {
+    SheetRig r;
+    PinHold hold[5] = {{'v', 0, 1e6}, {'v', 0}};
+    bool ok = sheet_open(&r, COMP_SPARK_GAP, hold, NULL);
+    double at = NAN;
+    if (ok) {
+        g_environment.temperature = celsius;
+        r.part->props.spark_gap.gap_mm = mm;
+        r.sim = simulation_create(r.c);
+        ok = simulation_dc_analysis(r.sim);
+        simulation_start(r.sim);
+        simulation_set_time_step(r.sim, 1e-6);
+        for (int k = 1; ok && k <= 1000 && isnan(at); k++) {
+            r.hold[0]->props.dc_voltage.voltage = most * k / 1000;
+            ok = simulation_step(r.sim);
+            if (r.part->props.spark_gap.conducting) at = most * k / 1000;
+        }
+        g_environment.temperature = 25;
+    }
+    sheet_close(&r);
+    return at;
+}
+
+/* IEC 60052, table 2: the peak voltage at which a gap between spheres fires in air of 20 C and 101.3 kPa, for the
+   spheres that are large beside it. The standard gives it to 3 %, and has it go with the density of the air. */
+static void sheet_gap(void) {
+    static const struct { double mm, kv; } table[] = {
+        {.5, 2.8}, {1, 4.7}, {2, 8.0}, {3, 11.2}, {5, 17.4}, {10, 31.7}, {20, 59.0}, {50, 138}, {100, 266}, {200, 510},
+    };
+    char why[100];
+    for (size_t k = 0; k < sizeof table / sizeof *table; k++) {
+        snprintf(why, sizeof why, "kV fire %g mm of air at 20 C (IEC 60052)", table[k].mm);
+        sheet_say("Spark Gap", gap_fires(table[k].mm, 20, 1.3e3 * table[k].kv) / 1e3, table[k].kv, .03 * table[k].kv, why);
+    }
+    for (int k = 0; k < 3; k++) {
+        const double celsius = (const double[]){0, 40, 60}[k], want = 31.7 * 293.15 / (273.15 + celsius);
+        snprintf(why, sizeof why, "kV fire 10 mm of it at %g C", celsius);
+        sheet_say("Spark Gap", gap_fires(10, celsius, 1.3e3 * want) / 1e3, want, .03 * want, why);
+    }
+    /* No distance is short enough to break down at less than the 327 V of air's Paschen curve. */
+    sheet_say("Spark Gap", gap_fires(.005, 20, 500), 327, 2, "V fire 5 um, the least there is for air");
+}
+
 static int sheet_test(void) {
     const EnvironmentState was = g_environment;
     g_environment.temperature = 25;
@@ -897,6 +1011,8 @@ static int sheet_test(void) {
     sheet_motor();
     sheet_zeners();
     sheet_avalanche();
+    sheet_timer();
+    sheet_gap();
     sheet_shown();
     g_environment = was;
     printf("\nsheet-test: %d checks, %d failed\n", g_sheet_total, g_sheet_fails);

@@ -218,6 +218,11 @@ void circuit_remove_probe(Circuit *circuit, int probe_id);
 // Build node map for simulation (handles wire connections)
 void circuit_build_node_map(Circuit *circuit);
 
+/* Attach every pin of the parts from `first` on to the wire end that lies on it. A pin may have been given another
+   node of its net, further along the wire: the circuit is the same, but the wrong end would follow when the part is
+   moved, and the wire between the two would show no current. */
+void circuit_seat_pins(Circuit *circuit, int first);
+
 // Update node voltages from solution
 void circuit_update_voltages(Circuit *circuit, Vector *solution);
 

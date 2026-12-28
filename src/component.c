@@ -646,7 +646,7 @@ static const ComponentTypeInfo component_info[COMP_TYPE_COUNT] = {
         {{ -40, 0, "1" }, { 40, 0, "2" }},
         80, 30,
         { .spark_gap = {
-            .gap_mm = 1.0,              // 3 kV breakdown
+            .gap_mm = 1.0,              // 4.5 kV breakdown
             .r_on = 1.0,
             .hold_current = 0.01,
             .quench_time = 2e-6,
@@ -3020,6 +3020,14 @@ void component_cycle_part(Component *c) {
 static void delay_line_alloc(Component *comp);
 static void delay_line_release(Component *comp);
 
+bool subcircuit_size(const Component *block, float *w, float *h) {
+    if (block->type != COMP_SUBCIRCUIT) return false;
+    const SubCircuitDef *def = subcircuit_find_def(block->props.subcircuit.def_id);
+    *w = def ? def->block_width : 80;
+    *h = def ? def->block_height : 60;
+    return true;
+}
+
 SubCircuitDef *subcircuit_find_def(int def_id) {
     for (int i = 0; i < g_subcircuit_library.count; i++)
         if (g_subcircuit_library.defs[i].id == def_id) return &g_subcircuit_library.defs[i];
@@ -3278,8 +3286,26 @@ double component_darlington_gain(const Component *comp) {
     return sqrt(1 + larger(0, comp->props.bjt.bf)) - 1;
 }
 
+/* Between smooth electrodes air of 20 C breaks down at 24.36 x + 6.72 sqrt(x) kV, x being the distance in cm times the
+   pressure in bar (Sohst; Schroeder). That is within 3 % of the standard's table for sphere gaps (IEC 60052) from
+   0.5 mm to 20 cm. Warm air is thinner, which counts as less distance, and nothing under the 327 V of its Paschen
+   curve breaks air down however short the way is. Points and edges fire at a good deal less. */
+#define AIR_BAR 1.01325
+#define AIR_LINEAR 24.36e3
+#define AIR_ROOT 6.72e3
+#define AIR_LEAST 327.0
+static double air_between(double celsius) {         /* x for each mm */
+    return .1 * AIR_BAR * 293.15 / larger(100, celsius + 273.15);
+}
+
 double spark_gap_breakdown(const Component *comp) {
-    return 3000.0 * comp->props.spark_gap.gap_mm;   // ~30 kV/cm in air at 1 atm
+    double x = air_between(g_environment.temperature) * larger(0, comp->props.spark_gap.gap_mm);
+    return larger(AIR_LEAST, AIR_LINEAR * x + AIR_ROOT * sqrt(x));
+}
+
+double spark_gap_length(double volts, double celsius) {
+    double root = (sqrt(AIR_ROOT * AIR_ROOT + 4 * AIR_LINEAR * larger(0, volts)) - AIR_ROOT) / (2 * AIR_LINEAR);
+    return root * root / air_between(celsius);
 }
 
 /* What gets through a cable that has settled: i0 = own v0 - through v1, and the same from the other end.
@@ -3961,6 +3987,7 @@ bool component_contains_point(Component *comp, float px, float py) {
 
     float half_w = info->width / 2 + 5;
     float half_h = info->height / 2 + 5;
+    if (subcircuit_size(comp, &half_w, &half_h)) half_w = half_w / 2 + 5, half_h = half_h / 2 + 5;
     if (comp->type == COMP_VA || comp->type == COMP_LOGIC_CELL) {
         float side, top, low;
         va_pin_place(comp->num_terminals, 0, &side, &top);
@@ -6590,6 +6617,81 @@ static void stamp_slope(Matrix *A, int a, int b, int c, int d, double g) {
     if (a > 0 && d > 0) matrix_add(A, a-1, d-1, -g);
     if (b > 0 && c > 0) matrix_add(A, b-1, c-1, -g);
     if (b > 0 && d > 0) matrix_add(A, b-1, d-1, g);
+}
+
+/* A junction with r i + k i^3 volts in series. Of the volts across both, those across the junction: found from above,
+   where Newton's method on a curve that only bends upwards never steps past the answer. */
+static double junction_behind(double across, double is, double vt, double r, double k) {
+    if (!(across > 0)) return across;
+    double v = smaller(across, vt * log1p(cbrt(across / k) / is));
+    for (int round = 0; round < 60; round++) {
+        double i = is * expm1(v / vt), slope = (i + is) / vt;
+        double step = (v + r * i + k * i * i * i - across) / (1 + (r + 3 * k * i * i) * slope);
+        v -= step;
+        if (!(fabs(step) > 1e-12)) break;
+    }
+    return v;
+}
+
+/* Its current from one net to another. `last` holds the junction's volts from one iteration to the next. */
+static void stamp_junction_behind(Matrix *A, Vector *b, int from, int to, const Vector *trial, double *last,
+                                  double is, double vt, double r, double k) {
+    const int ends[] = {from, to};
+    double v = trial ? junction_behind(volts_across(trial, ends), is, vt, r, k) : 0;
+    if (!g_stamp_read_only) {
+        double asked = v;
+        if (!trial) *last = 0;
+        v = pn_limit(asked, *last, vt, is);
+        if (v != asked) g_junction_limited = true;
+        *last = v;
+    }
+    double i = is * expm1(v / vt), slope = (i + is) / vt;
+    double g = slope / (1 + (r + 3 * k * i * i) * slope), rest = i - g * (v + r * i + k * i * i * i);
+    STAMP_CONDUCTANCE(from, to, g + 1e-9);
+    if (from > 0) vector_add(b, from-1, -rest);
+    if (to > 0) vector_add(b, to-1, rest);
+}
+
+/* The output of an NE555, off the curves of its data sheet (TI, SLFS022), which run from -55 to 125 C.
+
+   High, a pair of transistors in a row gives from the supply, 1.3 V below it at 1 mA and 1.6 V at 100 mA. It takes
+   nothing back: what lifts the output over the supply finds it open, up to about 7 V, where such transistors' emitters
+   break down. That figure is a usual one, and not from the sheet.
+
+   Low, a transistor takes to ground. It is a few ohms up to the current that its base drive can hold, which grows with
+   the supply. Past that the output rises by more than a volt, until a second way to ground opens. */
+static void stamp_timer_output(Component *comp, Matrix *A, Vector *b, const int *n, bool high, const Vector *trial) {
+    const double celsius = CLAMP(g_environment.temperature, -55.0, 125.0), warm = celsius - 25;
+    const double vt = 8.617333262e-5 * (celsius + 273.15);
+    if (high) {
+        const double at_1ma = 1.29 - 4.15e-3 * warm, emitter = 7;
+        stamp_junction_behind(A, b, n[0], n[4], trial, &comp->mos_body_lin, 1e-3 / expm1(at_1ma / (2 * vt)), 2 * vt,
+                              0, 116 * (1 + 4e-3 * warm));
+        const int ends[] = {n[4], n[0]};
+        if (trial && volts_across(trial, ends) > emitter) {
+            STAMP_CONDUCTANCE(n[4], n[0], .1);
+            if (n[4] > 0) vector_add(b, n[4]-1, .1 * emitter);
+            if (n[0] > 0) vector_add(b, n[0]-1, -.1 * emitter);
+        }
+        return;
+    }
+    const int supply[] = {n[0], n[1]}, out[] = {n[4], n[1]};
+    const double vcc = trial ? larger(.5, volts_across(trial, supply)) : 5, v = trial ? volts_across(trial, out) : 0;
+    const double r_warm = 1 + 2.4e-3 * warm, most_warm = 1 - 7.8e-6 * warm * warm;
+    const double r = (2.94 + 13.7 / vcc) * r_warm, most = (.0328 + 4.96e-3 * vcc) * most_warm;
+    double i = v / r, g = 1 / r, by_supply = i / r * r_warm * 13.7 / (vcc * vcc);     /* slopes with v and with vcc */
+    if (v > 0) {
+        double part = i / most, full = 1 + pow(part, 4), root = sqrt(sqrt(full));
+        by_supply = (by_supply + pow(part, 5) * 4.96e-3 * most_warm) / (root * full);
+        i /= root;
+        g /= root * full;
+    }
+    double rest = i - g * v - by_supply * vcc;
+    STAMP_CONDUCTANCE(n[4], n[1], g);
+    stamp_slope(A, n[4], n[1], n[0], n[1], by_supply);
+    if (n[4] > 0) vector_add(b, n[4]-1, -rest);
+    if (n[1] > 0) vector_add(b, n[1]-1, rest);
+    stamp_junction_behind(A, b, n[4], n[1], trial, &comp->mos_vds_lin, 1e-3 / expm1((1.39 - 2.9e-3 * warm) / vt), vt, 3.4, 840);
 }
 
 /* An optocoupler: an infrared LED facing a phototransistor. The numbers are a typical 4N25 at 25 C, off the curves
@@ -10253,8 +10355,6 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
         case COMP_555_TIMER: {
             // 555 Timer: functional model with trigger/threshold comparators
             // Terminals: VCC(0), GND(1), TRG(2), THR(3), OUT(4)
-            double r_out = 100.0;
-            double G_out = 1.0 / r_out;
             double G_in = 1e-7;  // High impedance inputs (10M)
 
             double v_vcc = 0, v_gnd = 0;
@@ -10269,13 +10369,9 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
 
             comp->props.timer_555.output = fed && switch_on(comp, prev_solution, n);
 
-            /* The output stage lies between the supply pins: 0.3 V below the upper one or 0.1 V above the lower, and
-               what the output gives or takes flows through that pin. When unpowered, OUT stays passively tied to GND. */
-            int from = comp->props.timer_555.output ? n[0] : n[1];
-            double above = !fed ? 0.0 : comp->props.timer_555.output ? -0.3 : 0.1;
-            STAMP_CONDUCTANCE(n[4], from, G_out);
-            if (n[4] > 0) vector_add(b, n[4]-1, G_out * above);
-            if (from > 0) vector_add(b, from-1, -G_out * above);
+            /* What the output gives or takes flows through a supply pin. Unpowered, it stays passively tied to ground. */
+            if (fed) stamp_timer_output(comp, A, b, n, comp->props.timer_555.output, prev_solution);
+            else STAMP_CONDUCTANCE(n[4], n[1], .01);
 
             // The supply and the two inputs, against the ground pin
             STAMP_CONDUCTANCE(n[0], n[1], G_in);

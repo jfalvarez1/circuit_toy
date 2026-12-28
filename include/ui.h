@@ -560,6 +560,7 @@ typedef struct {
     int inspect_def_id;                     // -1 = not looking inside anything
     Circuit *inspect_circuit;               // built from that definition; owned here
     char inspect_name[64];                  // the block's name, for the panel title
+    float inspect_box[4];                   // what its drawing takes up: left, top, right, bottom
 } UIState;
 
 

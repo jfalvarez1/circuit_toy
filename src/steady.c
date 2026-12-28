@@ -816,6 +816,7 @@ static void free_buffers(SteadyCache *sc) {
     free(sc->spread);      sc->spread = NULL;
     free(sc->low);         sc->low = NULL;
     free(sc->high);        sc->high = NULL;
+    free(sc->leap);        sc->leap = NULL;
     free(sc->state_peak);  sc->state_peak = NULL;
     free(sc->watts);       sc->watts = NULL;
     free(sc->cyc_mean);    sc->cyc_mean = NULL;
@@ -2015,7 +2016,7 @@ static bool part_can_start(const Component *p) {
 }
 
 static void clear_extent(SteadyCache *sc) {
-    for (int i = 0; i < sc->sol_size; i++) { sc->low[i] = 1e300; sc->high[i] = -1e300; }
+    for (int i = 0; i < sc->sol_size; i++) { sc->low[i] = 1e300; sc->high[i] = -1e300; sc->leap[i] = 0; }
     for (int i = 0; i < 2 * sc->ref_parts; i++) sc->state_peak[i] = 0;
 }
 
@@ -2185,6 +2186,7 @@ static void start_observing(SteadyCache *sc, Circuit *c, Simulation *sim, uint64
     sc->spread      = calloc((size_t)sc->look_size, sizeof(double));
     sc->low         = calloc(rows, sizeof(double));
     sc->high        = calloc(rows, sizeof(double));
+    sc->leap        = calloc(rows, sizeof(double));
     sc->cyc_mean    = calloc(rows, sizeof(double));
     sc->cyc_square  = calloc(rows, sizeof(double));
     sc->ref_sol     = calloc(rows, sizeof(double));
@@ -2193,7 +2195,7 @@ static void start_observing(SteadyCache *sc, Circuit *c, Simulation *sim, uint64
     sc->cycle_power = calloc(np, sizeof(double));
     sc->cycle_max_v = calloc(np, sizeof(double));
     sc->watts       = calloc(np, sizeof(double));
-    if (!sc->looks || !sc->spread || !sc->low || !sc->high || !sc->cyc_mean || !sc->cyc_square || !sc->ref_sol || !sc->ref_state ||
+    if (!sc->looks || !sc->spread || !sc->low || !sc->high || !sc->leap || !sc->cyc_mean || !sc->cyc_square || !sc->ref_sol || !sc->ref_state ||
         !sc->state_peak || !sc->cycle_power || !sc->cycle_max_v || !sc->watts) {
         steady_reset(sc);
         sc->status = STEADY_INELIGIBLE;
@@ -2440,6 +2442,9 @@ static int own_cycle_samples(const SteadyCache *sc, int slot, int now, double al
     return best;
 }
 
+/* An edge takes one sample or two, and a wave with edges does not say where in the sample they were. */
+static bool has_edges(double leap, double swing) { return leap > .25 * swing; }
+
 /* Whether each cycle of an oscillator is like the last: the mean and the effective value of every row, and its length.
  * They are taken between the crossings themselves and not between samples, or they would jitter by a sample. */
 static bool own_cycle_settled(const SteadyCache *sc) {
@@ -2447,9 +2452,14 @@ static bool own_cycle_settled(const SteadyCache *sc) {
     const int n = sc->sol_size;
     const double *last = &sc->looks[(size_t)((sc->look_count - 1) % STEADY_LOOKS) * (size_t)sc->look_size];
     const double length = last[2 * n];
+    const int w = sc->watch_row;
+    const bool timed = !has_edges(sc->leap[w], sc->high[w] - sc->low[w]);       /* to a small part of a sample */
     for (int r = 0; r < n; r++) {
-        /* An edge falls between two samples, now nearer to one and now to the other. */
-        const double tol = 2e-3 * last[n + r] + 1e-6, jitter = (sc->high[r] - sc->low[r]) / length;
+        /* An edge falls between two samples, now nearer to one and now to the other. A cycle of 208.06 samples moves it by
+           .06 of one each time, all in one direction, and its mean with it. With the cycle timed by a smooth wave that is
+           known for what it is, and the smooth waves show whether anything really drifts. */
+        const double swing = sc->high[r] - sc->low[r], tol = 2e-3 * last[n + r] + 1e-6, jitter = swing / length;
+        if (timed && has_edges(sc->leap[r], swing) && spread(sc, r) <= tol + jitter && spread(sc, n + r) <= tol + jitter) continue;
         if (!nearly_there(sc, r, tol, STEADY_CREEP * tol, jitter) ||
             !nearly_there(sc, n + r, tol, STEADY_CREEP * tol, jitter)) return false;
     }
@@ -2482,19 +2492,30 @@ static void observe_auto_osc(SteadyCache *sc, Circuit *circuit, Simulation *sim)
     /* Every so often: the row to follow, its middle, and whether anything moves at all */
     if (sc->obs_samples % 256 == 0) {
         const int window = sc->ring_count < 512 ? sc->ring_count : 512;
-        int best = 0;
-        double best_low = 0, best_high = 0, low = 0, high = 0;
+        int best = 0, smooth = -1;
+        double best_low = 0, best_high = 0, best_leap = 0, smooth_low = 0, smooth_high = 0, low = 0, high = 0, leap = 0;
         bool quiet = true;
         for (int r = 0; r < n; r++) {
-            double lo = 1e300, hi = -1e300;
+            double lo = 1e300, hi = -1e300, most = 0, after = 0;
             for (int k = 0; k < window; k++) {
                 double v = sc->ring_sol[(size_t)((slot + sc->ring_cap - k) % sc->ring_cap) * (size_t)n + (size_t)r];
                 lo = smaller(lo, v);
                 hi = larger(hi, v);
+                if (k) most = larger(most, fabs(v - after));
+                after = v;
             }
-            if (r == sc->watch_row) { low = lo; high = hi; }
-            if (hi - lo > best_high - best_low) { best = r; best_low = lo; best_high = hi; }
+            if (r == sc->watch_row) { low = lo; high = hi; leap = most; }
+            if (hi - lo > best_high - best_low) { best = r; best_low = lo; best_high = hi; best_leap = most; }
+            if (most <= .1 * (hi - lo) && hi - lo > smooth_high - smooth_low) { smooth = r; smooth_low = lo; smooth_high = hi; }
             quiet = quiet && hi - lo <= STEADY_DC_SHARE * larger(fabs(lo), fabs(hi)) + STEADY_DC_FLOOR;
+        }
+        /* The widest wave tells the cycles apart best, unless it is all edges and a smooth one can say when each one ends:
+           the ramp of the capacitor and not the output of the comparator. */
+        if (has_edges(best_leap, best_high - best_low) && smooth_high - smooth_low > larger(1e-3, .01 * (best_high - best_low))) {
+            best = smooth;
+            best_low = smooth_low;
+            best_high = smooth_high;
+            best_leap = 0;
         }
         if (quiet) {
             sc->mode = STEADY_MODE_DC;
@@ -2502,7 +2523,7 @@ static void observe_auto_osc(SteadyCache *sc, Circuit *circuit, Simulation *sim)
             forget_looks(sc);
             return;
         }
-        if (high - low < 1e-3 && best != sc->watch_row) {
+        if (best != sc->watch_row && (high - low < 1e-3 || (has_edges(leap, high - low) && !best_leap))) {
             sc->watch_row = best;
             low = best_low;
             high = best_high;
@@ -2522,6 +2543,7 @@ static void observe_auto_osc(SteadyCache *sc, Circuit *circuit, Simulation *sim)
     const double alpha = crossed ? (middle - was[w]) / (x[w] - was[w]) : 1;
     for (int r = 0; r < n; r++) {
         const double c = was[r] + alpha * (x[r] - was[r]);
+        sc->leap[r] = larger(sc->leap[r], fabs(x[r] - was[r]));
         sc->cyc_mean[r] += alpha * (was[r] + c) / 2;
         sc->cyc_square[r] += alpha * (was[r] * was[r] + was[r] * c + c * c) / 3;
     }

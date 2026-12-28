@@ -72,11 +72,11 @@
 <path d="M-410.000 266.000 L-390.000 266.000" stroke="#ffffff" opacity="1"/>
 <path d="M-405.000 272.000 L-395.000 272.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-400.000" cy="240.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<rect x="-261" y="3" width="162" height="114" fill="#2c3448" opacity="1"/>
-<path d="M-261.000 3.000 L-99.000 3.000" stroke="#8282a0" opacity="1"/>
-<path d="M-99.000 3.000 L-99.000 117.000" stroke="#8282a0" opacity="1"/>
-<path d="M-99.000 117.000 L-261.000 117.000" stroke="#8282a0" opacity="1"/>
-<path d="M-261.000 117.000 L-261.000 3.000" stroke="#8282a0" opacity="1"/>
+<rect x="-257" y="3" width="154" height="114" fill="#2c3448" opacity="1"/>
+<path d="M-257.000 3.000 L-103.000 3.000" stroke="#8282a0" opacity="1"/>
+<path d="M-103.000 3.000 L-103.000 117.000" stroke="#8282a0" opacity="1"/>
+<path d="M-103.000 117.000 L-257.000 117.000" stroke="#8282a0" opacity="1"/>
+<path d="M-257.000 117.000 L-257.000 3.000" stroke="#8282a0" opacity="1"/>
 <path d="M-186.000 3.000 L-185.543 5.296" stroke="#8282a0" opacity="1"/>
 <path d="M-185.543 5.296 L-184.243 7.243" stroke="#8282a0" opacity="1"/>
 <path d="M-184.243 7.243 L-182.296 8.543" stroke="#8282a0" opacity="1"/>
@@ -85,18 +85,18 @@
 <path d="M-177.704 8.543 L-175.757 7.243" stroke="#8282a0" opacity="1"/>
 <path d="M-175.757 7.243 L-174.457 5.296" stroke="#8282a0" opacity="1"/>
 <path d="M-174.457 5.296 L-174.000 3.000" stroke="#8282a0" opacity="1"/>
-<path d="M-144.000 -10.000 L-144.000 5.000" stroke="#b4b4b4" opacity="1"/>
-<text x="-153" y="25.23" fill="#c8c8dc" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">V+</text>
-<path d="M-144.000 115.000 L-144.000 130.000" stroke="#b4b4b4" opacity="1"/>
-<text x="-157" y="113.23" fill="#c8c8dc" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">GND</text>
-<path d="M-274.000 40.000 L-259.000 40.000" stroke="#b4b4b4" opacity="1"/>
-<text x="-256" y="45.23" fill="#c8c8dc" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">TRIG</text>
-<path d="M-274.000 60.000 L-259.000 60.000" stroke="#b4b4b4" opacity="1"/>
-<text x="-256" y="65.23" fill="#c8c8dc" font-size="15.18" textLength="45.0" lengthAdjust="spacingAndGlyphs" font-weight="500">THRES</text>
-<path d="M-101.000 40.000 L-86.000 40.000" stroke="#b4b4b4" opacity="1"/>
-<text x="-131" y="45.23" fill="#c8c8dc" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
-<path d="M-274.000 20.000 L-259.000 20.000" stroke="#b4b4b4" opacity="1"/>
-<text x="-256" y="25.23" fill="#c8c8dc" font-size="15.18" textLength="45.0" lengthAdjust="spacingAndGlyphs" font-weight="500">DISCH</text>
+<path d="M-140.000 -10.000 L-140.000 5.000" stroke="#b4b4b4" opacity="1"/>
+<text x="-149" y="25.23" fill="#c8c8dc" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">V+</text>
+<path d="M-140.000 130.000 L-140.000 115.000" stroke="#b4b4b4" opacity="1"/>
+<text x="-153" y="113.23" fill="#c8c8dc" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">GND</text>
+<path d="M-270.000 40.000 L-255.000 40.000" stroke="#b4b4b4" opacity="1"/>
+<text x="-252" y="45.23" fill="#c8c8dc" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">TRIG</text>
+<path d="M-270.000 60.000 L-255.000 60.000" stroke="#b4b4b4" opacity="1"/>
+<text x="-252" y="65.23" fill="#c8c8dc" font-size="15.18" textLength="45.0" lengthAdjust="spacingAndGlyphs" font-weight="500">THRES</text>
+<path d="M-90.000 40.000 L-105.000 40.000" stroke="#b4b4b4" opacity="1"/>
+<text x="-135" y="45.23" fill="#c8c8dc" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<path d="M-270.000 20.000 L-255.000 20.000" stroke="#b4b4b4" opacity="1"/>
+<text x="-252" y="25.23" fill="#c8c8dc" font-size="15.18" textLength="45.0" lengthAdjust="spacingAndGlyphs" font-weight="500">DISCH</text>
 <text x="-202" y="129.23" fill="#c8c8dc" font-size="15.18" textLength="45.0" lengthAdjust="spacingAndGlyphs" font-weight="500">NE555</text>
 <circle cx="-140.000" cy="-10.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-140.000" cy="130.000" r="3.000" fill="#00d9ff" opacity="1"/>

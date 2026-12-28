@@ -86,6 +86,7 @@ typedef struct SteadyCache {
     double *spread;        /* [look_size] how far the looks were apart when it first seemed settled */
     int spread_at;         /* the look that was at, 0 for none */
     double *low, *high;    /* [sol_size] extremes since the last look */
+    double *leap;          /* [sol_size] the most it moved from one sample to the next, for an oscillator */
     double *state_peak;    /* [ref_parts * 2] largest |cap_vc| and |trap_i_prev| since the last look */
     int ref_parts;
     double *cycle_power;   /* [ref_parts] accumulated power_dissipated over the current cycle */

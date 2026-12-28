@@ -774,6 +774,7 @@ static const ComponentType effect_warmed[] = {
     COMP_RESISTOR, COMP_CAPACITOR, COMP_CAPACITOR_ELEC, COMP_THERMISTOR, COMP_LAMP, COMP_DIODE, COMP_ZENER, COMP_SCHOTTKY,
     COMP_VARACTOR, COMP_PHOTODIODE, COMP_LED, COMP_LED_ARRAY, COMP_LED_MATRIX, COMP_7SEG_DISPLAY, COMP_14SEG_DISPLAY, COMP_OPTOCOUPLER, COMP_NPN_BJT, COMP_PNP_BJT,
     COMP_NMOS, COMP_PMOS, COMP_MOS_BSIM3, COMP_NJFET, COMP_PJFET, COMP_SCR, COMP_LOAD_HP, COMP_NPN_DARLINGTON, COMP_PNP_DARLINGTON, COMP_UJT, COMP_OTA,
+    COMP_555_TIMER,
 };
 
 static int effect_follows(const char *name, const char *what, ComponentType ct, const ComponentType *list, size_t n, bool does) {
@@ -1973,6 +1974,149 @@ static int digit_drawing_test(RenderContext *ctx, const SDL_Surface *surf) {
     return wrong;
 }
 
+/* What the ink of a symbol says. A lead has to leave every pin: the dot on the pin alone means the lead stops short of
+   it. And the outline of a gate, an amplifier or a package has to close: its middle cannot be reached from outside
+   without crossing a line, and the room inside is most of the body. The OR gates once had both curves of their nose
+   running through the middle, which any check for "draws something" passes. */
+enum { INK_SIDE = 1000, INK_ZOOM = 3 };
+static int ink_flood(const unsigned char *ink, unsigned char *seen, int start, int want, unsigned char mark, int *reach, int from_x, int from_y) {
+    static int queue[INK_SIDE * INK_SIDE];
+    int head = 0, tail = 0;
+    if (seen[start] || ink[start] != want) return 0;
+    seen[start] = mark;
+    queue[tail++] = start;
+    while (head < tail) {
+        int at = queue[head++], x = at % INK_SIDE, y = at / INK_SIDE;
+        int away = abs(x - from_x) > abs(y - from_y) ? abs(x - from_x) : abs(y - from_y);
+        if (reach && away > *reach) *reach = away;
+        for (int j = -1; j <= 1; j++)
+            for (int i = -1; i <= 1; i++) {
+                if ((!i && !j) || (!want && i && j)) continue;          /* a line one pixel wide holds, slanted or not */
+                int u = x + i, v = y + j, to = v * INK_SIDE + u;
+                if (u < 0 || v < 0 || u >= INK_SIDE || v >= INK_SIDE || seen[to] || ink[to] != want) continue;
+                seen[to] = mark;
+                queue[tail++] = to;
+            }
+    }
+    return tail;
+}
+
+/* The letters of a net's name have to stand clear of the edge of its tag and in the middle of it, to two rows: one for
+   the whole pixel, one for the soft edge of a letter. Capitals sit high in their cell, and once stuck to the edge. */
+static int tag_ink_test(void) {
+    static const char *name[4] = { "THRES", "OUT", "2/3 V+", "supply" };
+    static const float zoom[] = { 1, 1.3f, 1.8f, 2.4f, 3 };
+    SDL_Surface *surf = SDL_CreateRGBSurfaceWithFormat(0, INK_SIDE, INK_SIDE, 32, SDL_PIXELFORMAT_RGBA32);
+    SDL_Renderer *ren = surf ? SDL_CreateSoftwareRenderer(surf) : NULL;
+    RenderContext *view = ren ? render_create(ren) : NULL;
+    Circuit *c = circuit_create();
+    int wrong = 0, seen = 0;
+    for (int i = 0; i < 2; i++) {               /* one lying, one upright: tags on all four sides */
+        Component *p = component_create(COMP_RESISTOR, i ? 60.0f : -60.0f, 0);
+        p->rotation = 90 * i;
+        circuit_add_component(c, p);
+    }
+    for (int turn = 0; view && turn < 4 * (int)(sizeof zoom / sizeof zoom[0]); turn++) {
+        NetTag tag[8];
+        int k = turn / 4;
+        for (int i = 0; i < 4; i++) {           /* every name gets to every side */
+            Node *node = circuit_get_node(c, c->components[i / 2]->node_ids[i % 2]);
+            if (node) snprintf(node->name, sizeof node->name, "%s", name[(i + turn) % 4]);
+        }
+        view->zoom = zoom[k];
+        view->offset_x = view->offset_y = INK_SIDE / 2;
+        view->canvas_rect = (Rect){ 0, 0, INK_SIDE, INK_SIDE };
+        view->show_values = true;
+        SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
+        SDL_RenderClear(ren);
+        render_circuit(view, c);
+        SDL_RenderPresent(ren);
+        for (int i = 0, n = circuit_net_tags(c, tag, 8); i < n; i++, seen++) {
+            int x0, y0, x1, y1, sx, sy, room[2] = { 0, 0 };
+            render_world_to_screen(view, tag[i].node->x, tag[i].node->y, &sx, &sy);
+            render_world_to_screen(view, tag[i].x0, tag[i].y0, &x0, &y0);
+            render_world_to_screen(view, tag[i].x1, tag[i].y1, &x1, &y1);
+            for (int end = 0; end < 2; end++)   /* from the edge inwards: past the line, then as far as nothing is drawn */
+                for (int y = end ? y1 : y0, went = 0; went < (y1 - y0) / 2; went++, y += end ? -1 : 1) {
+                    const Uint8 *row = (const Uint8 *)surf->pixels + y * surf->pitch;
+                    int ink = 0, wide = 0;
+                    for (int x = x0 + 4; x < x1 - 3; x++) {
+                        if (tag[i].side >= 2 && abs(x - sx) <= 1 + (int)zoom[k]) continue;      /* the tip of its stem */
+                        ink += row[4 * x] + row[4 * x + 1] + row[4 * x + 2] > 230;
+                        wide++;
+                    }
+                    if (ink > wide * 9 / 10) continue;
+                    if (ink) break;
+                    room[end]++;
+                }
+            bool empty = room[0] + room[1] >= (y1 - y0) / 2 * 2;
+            if (!empty && room[0] >= 1 && room[1] >= 1 && abs(room[0] - room[1]) <= 2) continue;
+            printf("[FAIL] symbol  the name %s at zoom %.1f, side %d, has %d px over it and %d under it in its tag\n", tag[i].node->name, zoom[k], tag[i].side, room[0], room[1]);
+            wrong++;
+        }
+    }
+    printf("symbol-test: %d names in their tags looked at, %d wrong\n", seen, wrong);
+    circuit_free(c);
+    if (view) render_free(view);
+    if (ren) destroy_test_renderer(ren);
+    if (surf) SDL_FreeSurface(surf);
+    return wrong + !seen;
+}
+
+static int symbol_ink_test(void) {
+    static unsigned char ink[INK_SIDE * INK_SIDE], seen[INK_SIDE * INK_SIDE];
+    static const struct { ComponentType type; int least; } closed[] = {        /* square units inside */
+        {COMP_AND_GATE, 1200}, {COMP_NAND_GATE, 1200}, {COMP_OR_GATE, 1200}, {COMP_NOR_GATE, 1200}, {COMP_XOR_GATE, 1100}, {COMP_XNOR_GATE, 1100},
+        {COMP_NOT_GATE, 350}, {COMP_BUFFER, 400} };
+    SDL_Surface *surf = SDL_CreateRGBSurfaceWithFormat(0, INK_SIDE, INK_SIDE, 32, SDL_PIXELFORMAT_RGBA32);
+    SDL_Renderer *ren = surf ? SDL_CreateSoftwareRenderer(surf) : NULL;
+    if (!ren) { printf("[FAIL] symbol  no renderer for the ink check\n"); if (surf) SDL_FreeSurface(surf); return 1; }
+    RenderContext ctx = { .renderer = ren, .zoom = INK_ZOOM, .offset_x = INK_SIDE / 2, .offset_y = INK_SIDE / 2, .canvas_rect = { 0, 0, INK_SIDE, INK_SIDE } };
+    int wrong = 0, pins = 0, bodies = 0;
+    for (int t = COMP_NONE + 1; t < COMP_TYPE_COUNT; t++) {
+        const ComponentTypeInfo *info = component_get_info((ComponentType)t);
+        if (!info || !info->name || !info->name[0] || t == COMP_SUBCIRCUIT || t == COMP_TEXT || t == COMP_LABEL) continue;
+        Component *c = component_create((ComponentType)t, 0, 0);
+        if (!c) continue;
+        SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
+        SDL_RenderClear(ren);
+        render_component(&ctx, c);
+        SDL_RenderPresent(ren);
+        for (int y = 0; y < INK_SIDE; y++) {
+            const Uint8 *row = (const Uint8 *)surf->pixels + y * surf->pitch;
+            for (int x = 0; x < INK_SIDE; x++) ink[y * INK_SIDE + x] = row[4 * x] + row[4 * x + 1] + row[4 * x + 2] > 60;
+        }
+        for (int k = 0; k < c->num_terminals; k++, pins++) {
+            float x, y;
+            component_get_terminal_pos(c, k, &x, &y);
+            int px = INK_SIDE / 2 + (int)lroundf(INK_ZOOM * x), py = INK_SIDE / 2 + (int)lroundf(INK_ZOOM * y), reach = 0;
+            if (px < 0 || py < 0 || px >= INK_SIDE || py >= INK_SIDE) continue;
+            memset(seen, 0, sizeof seen);
+            ink_flood(ink, seen, py * INK_SIDE + px, 1, 1, &reach, px, py);
+            if (reach > 5 * INK_ZOOM) continue;          /* the dot has a radius of 3 */
+            printf("[FAIL] symbol  %s: nothing is drawn to its pin %d (%s) at (%g, %g)\n", info->name, k, k < info->num_terminals ? info->terminals[k].name : "", x, y);
+            wrong++;
+        }
+        for (size_t k = 0; k < sizeof closed / sizeof closed[0]; k++) {
+            if (closed[k].type != (ComponentType)t) continue;
+            bodies++;
+            memset(seen, 0, sizeof seen);
+            ink_flood(ink, seen, 0, 0, 1, NULL, 0, 0);
+            int middle = INK_SIDE / 2 * INK_SIDE + INK_SIDE / 2 - 4 * INK_ZOOM;
+            bool open = seen[middle];
+            int room = open ? 0 : ink_flood(ink, seen, middle, 0, 2, NULL, 0, 0) / (INK_ZOOM * INK_ZOOM);
+            if (!open && room >= closed[k].least) continue;
+            printf("[FAIL] symbol  %s: %s\n", info->name, open ? "its outline is open" : "lines run through its middle");
+            wrong++;
+        }
+        component_free(c);
+    }
+    destroy_test_renderer(ren);
+    SDL_FreeSurface(surf);
+    printf("symbol-test: %d pins and %d outlines looked at, %d wrong\n", pins, bodies, wrong);
+    return wrong;
+}
+
 static int symbol_test(void) {
     if (SDL_Init(SDL_INIT_VIDEO) != 0) {
         printf("[FAIL] symbol  SDL_Init: %s\n", SDL_GetError());
@@ -2012,6 +2156,7 @@ static int symbol_test(void) {
         component_free(c);
     }
     missing += digit_drawing_test(&ctx, surf);
+    missing += symbol_ink_test() + tag_ink_test();
     destroy_test_renderer(ren);
     SDL_FreeSurface(surf);
     SDL_Quit();
@@ -4170,6 +4315,7 @@ int main(int argc, char *argv[]) {
         for (int i = 0; i < g_subcircuit_library.count; i++)
             if (!_stricmp(g_subcircuit_library.defs[i].name, cli_inspect))
                 id = g_subcircuit_library.defs[i].id;
+        if (!id) id = circuits_builtin_block(cli_inspect);
         if (id) ui_open_subcircuit_view(&app.ui, id);
         else fprintf(stderr, "No block called %s in My Circuits\n", cli_inspect);
     }

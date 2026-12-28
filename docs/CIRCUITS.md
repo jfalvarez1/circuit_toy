@@ -309,7 +309,7 @@ These use real per-mile conductor data and Texas voltage levels. The sources are
 
 - **Transmission line** (`TLine`): length in miles with per-mile R, X and B. Model 0 is resistance only, 1 is series R-L and 2 is a nominal pi.
 - **Transformer**: reflects current as well as voltage, so currents agree at every voltage level. The grid circuits use ideal ones.
-- **Spark gap**: breaks down at 3 kV/mm, conducts through `R arc`, and stops when the current falls below its hold level.
+- **Spark gap**: breaks down at the [voltage measured for air](DEVICE_MODELS.md#spark-gap), 4.5 kV for 1 mm, conducts through `R arc`, and stops when the current falls below its hold level.
 - **Toroid**: a Tesla coil topload whose capacitance follows its two diameters. Corona appears above about 50 kV.
 - **HP load** (`R_HP`): a resistor with no thermal limit, for loads and faults that take kilowatts to megawatts. Its label shows the power, for example `198 Ohm 221 MW`.
 - **3-phase source**: A, B and C at 0, −120 and +120 degrees with a common neutral, and series R and L in each phase.

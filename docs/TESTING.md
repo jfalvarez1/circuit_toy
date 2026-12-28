@@ -85,7 +85,7 @@ The map needs Windows and a Visual Studio prompt, and takes about as long as the
 |---|---|
 | `--part-test` | Named parts at their data sheet conditions |
 | `--stock-test` | Plain parts as placed, each against its equation: resistors, switches, controlled sources, gates, meters |
-| `--sheet-test` | Darlingtons, UJT, OTA, PLL, Real Op-Amp, BSIM3, a DC motor, Zeners over temperature and power MOSFETs that take a coil's energy, against data sheets and published equations, at rest and at several step sizes |
+| `--sheet-test` | Darlingtons, UJT, OTA, PLL, 555, spark gap, Real Op-Amp, BSIM3, a DC motor, Zeners over temperature and power MOSFETs that take a coil's energy, against data sheets and published equations, at rest and at several step sizes |
 | `--op-test` | Operating points shown in **Properties** |
 | `--netlist-test` | Netlist parsing and device options |
 | `--dvdt-test` | Stored charge against `C dv/dt` worked out outside the solver |
@@ -105,7 +105,7 @@ The map needs Windows and a Visual Studio prompt, and takes about as long as the
 | `--sketch-test`, `--mcu-test` | The Arduino-style interpreter and the programmable block |
 | `--pair-test` | Two circuits on one sheet do not affect each other |
 | `--shortcut-test` | The parts a step skips had nothing to do in it: every built-in circuit and every part, the app's way and with every part asked, agree to the last bit |
-| `--steady-test`, `--steady-audit` | A circuit that has settled is shown from one recorded cycle: it matches the solver, wakes in the middle of a cycle when something is changed, and never hides a part that is about to burn out |
+| `--steady-test`, `--steady-audit` | A circuit that has settled is shown from one recorded cycle: it matches the solver, an oscillator settles at three step sizes with the same period, it wakes in the middle of a cycle when something is changed, and never hides a part that is about to burn out |
 | `--settled-test [NAME]` | It stops being solved only when it has nothing left to do: every built-in circuit, and one bench for each way to be slow, runs as the app shows it and solved all the way, and both are compared long after, the heat of the parts included |
 
 ### Scope, drawing and files
@@ -117,11 +117,11 @@ The map needs Windows and a Visual Studio prompt, and takes about as long as the
 | `template_smoke --text-test` | Every note and equation in the built-in circuits is well formed and can be drawn |
 | `template_smoke --state-test` | Parts that hold a state, such as batteries, counters and capacitors, and regulators from a short circuit to almost no load |
 | `template_smoke --bode-test` | Frequency sweeps against the exact response, with nothing carried over from one frequency to the next |
-| `template_smoke --geom-test`, `--wire-test`, `--label-test` | Wiring, crossings, wires through a symbol, stray junction dots and probe names |
+| `template_smoke --geom-test`, `--wire-test`, `--label-test` | Wiring, crossings, wires through a symbol, pins beside their wire, stray junction dots, probe names and text that touches. Also inside the built-in blocks, on pasted netlists, and with every part turned four ways. A block of 1,000 parts has to open and draw without a wait |
 | `template_smoke --undo-test`, `--parts-file-test` | Undo on every template, and every part type through both file formats |
 | `circuit-playground --layout-test` | No overlapping controls, and the filter box finds what is typed |
 | `circuit-playground --legible-test` | Every circuit opens readable, stays whole in twelve window sizes once it has run, and nothing is drawn over a text. Leads reach their pins, also on a diagonal |
-| `circuit-playground --symbol-test` | Every part has a symbol, and each display lights the right strokes, turned any way |
+| `circuit-playground --symbol-test` | Every part has a symbol with a lead at each pin, the outline of each gate closes, each display lights the right strokes, turned any way, and the name of a net stands in the middle of its tag |
 | `circuit-playground --flowdir-test` | Current arrows with slow reversals, fast AC, DC bias and ripple |
 | `circuit-playground --autoset-test`, `--trig-test`, `--bounce-test` | Autoset, triggering and a steady trace |
 | `circuit-playground --place-test`, `--prop-test`, `--value-sweep` | Placing circuits and editing every property |

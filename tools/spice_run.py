@@ -2723,7 +2723,8 @@ module sum(a, b); inout a, b; electrical a, b; analog I(a, b) <+ 1m*idt(V(a, b),
         flows = abs(out)/1e3 if name == "high" else (9 - out)/1e3
         check(f"a 555 that is {name} is fed by its supply", flows > 5e-3 and abs(abs(amps(y, pin)) - flows) < 1e-5)
     y = run("V1 a 0 9\nV2 b 0 4\nX1 a b b b out TIMER_555\nR1 out b 1k\n", "solve")
-    check("a 555 on a raised ground pin", abs(volts(y, "out") - 4 - 4.7*1e3/1.1e3) < 1e-3 and abs(abs(amps(y, "V1")) - 4.7/1.1e3) < 1e-5)
+    # 1.35 V under its supply at 3.6 mA, figure 5-4 of TI's sheet
+    check("a 555 on a raised ground pin", abs(volts(y, "out") - 4 - 3.65) < .03 and abs(abs(amps(y, "V1")) - (volts(y, "out") - 4)/1e3) < 1e-5)
     y = run("V1 in 0 5\nR1 in a 1meg\nX1 a 0 CRYSTAL 40 12m 20f 5p\n", "solve")
     check("a crystal passes nothing at rest", abs(volts(y, "a") - 5) < 1e-3)
     # Two equal capacitors share a volt at any frequency.

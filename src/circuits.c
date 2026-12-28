@@ -1594,14 +1594,14 @@ static int place_multistage_amp(Circuit *circuit, float x, float y) {
     rc2->node_ids[0] = vcc_node;
 
     // === STAGE 1 BASE NODE ===
-    int base1_node = circuit_find_or_create_node(circuit, r1a_bot_x, r1a_bot_y, 5.0f);
-    r1a->node_ids[1] = base1_node;
+    int base1_node = circuit_find_or_create_node(circuit, r2a_top_x, r2a_top_y, 5.0f);      /* as high as the base */
     r2a->node_ids[0] = base1_node;
-    wire_ortho(circuit, base1_node, circuit_find_or_create_node(circuit, r2a_top_x, r2a_top_y, 5.0f));
+    r1a->node_ids[1] = circuit_find_or_create_node(circuit, r1a_bot_x, r1a_bot_y, 5.0f);
+    wire_ortho(circuit, r1a->node_ids[1], base1_node);
 
     // C1 out to base node (horizontal)
-    wire_ortho(circuit, circuit_find_or_create_node(circuit, c1_out_x, c1_out_y, 5.0f), base1_node);
-    c1->node_ids[1] = base1_node;
+    c1->node_ids[1] = circuit_find_or_create_node(circuit, c1_out_x, c1_out_y, 5.0f);
+    wire_ortho(circuit, c1->node_ids[1], circuit_find_or_create_node(circuit, r2a_top_x, c1_out_y, 5.0f));
 
     // Base node to Q1 base (horizontal)
     wire_ortho(circuit, base1_node, circuit_find_or_create_node(circuit, base1_x, base1_y, 5.0f));
@@ -1628,14 +1628,14 @@ static int place_multistage_amp(Circuit *circuit, float x, float y) {
     re1->node_ids[0] = emit1_node;
 
     // === STAGE 2 BASE NODE ===
-    int base2_node = circuit_find_or_create_node(circuit, r1b_bot_x, r1b_bot_y, 5.0f);
-    r1b->node_ids[1] = base2_node;
+    int base2_node = circuit_find_or_create_node(circuit, r2b_top_x, r2b_top_y, 5.0f);      /* as high as the base */
     r2b->node_ids[0] = base2_node;
-    wire_ortho(circuit, base2_node, circuit_find_or_create_node(circuit, r2b_top_x, r2b_top_y, 5.0f));
+    r1b->node_ids[1] = circuit_find_or_create_node(circuit, r1b_bot_x, r1b_bot_y, 5.0f);
+    wire_ortho(circuit, r1b->node_ids[1], base2_node);
 
     // C2 out to base node (horizontal)
-    wire_ortho(circuit, circuit_find_or_create_node(circuit, c2_out_x, c2_out_y, 5.0f), base2_node);
-    c2->node_ids[1] = base2_node;
+    c2->node_ids[1] = circuit_find_or_create_node(circuit, c2_out_x, c2_out_y, 5.0f);
+    wire_ortho(circuit, c2->node_ids[1], circuit_find_or_create_node(circuit, r2b_top_x, c2_out_y, 5.0f));
 
     // Base node to Q2 base (horizontal)
     wire_ortho(circuit, base2_node, circuit_find_or_create_node(circuit, base2_x, base2_y, 5.0f));
@@ -7334,7 +7334,7 @@ static int place_tesla(Circuit *circuit, float x, float y, double c1, double tor
     Component *gp = add_comp(circuit, COMP_GROUND, x + 100, y + 80, 0);
     Component *gs = add_comp(circuit, COMP_GROUND, x + 200, y + 80, 0);
     Component *gap = add_comp(circuit, COMP_SPARK_GAP, x + 240, y + 40, 90);     // (240,0)-(240,80)
-    gap->props.spark_gap.gap_mm = 3.2; gap->props.spark_gap.r_on = 1.0; gap->props.spark_gap.hold_current = 20.0; gap->props.spark_gap.quench_time = 1e-6;
+    gap->props.spark_gap.gap_mm = 2.56; gap->props.spark_gap.r_on = 1.0; gap->props.spark_gap.hold_current = 20.0; gap->props.spark_gap.quench_time = 1e-6;
     Component *ggap = add_comp(circuit, COMP_GROUND, x + 240, y + 100, 0);
     Component *c1c = add_comp(circuit, COMP_CAPACITOR, x + 300, y, 0);           // (260,0)-(340,0)
     c1c->props.capacitor.capacitance = c1;
@@ -7390,9 +7390,9 @@ static int place_tesla(Circuit *circuit, float x, float y, double c1, double tor
     top->node_ids[0] = topt; rod->node_ids[0] = rodt;
     return 25;
 }
-static int place_tesla_coil(Circuit *circuit, float x, float y)         { return place_tesla(circuit, x, y, 25e-9, 13.0, 4.0, 40.0); }
-static int place_tesla_coil_big(Circuit *circuit, float x, float y)     { return place_tesla(circuit, x, y, 38e-9, 24.0, 8.0, 45.0); }
-static int place_tesla_coil_detuned(Circuit *circuit, float x, float y) { return place_tesla(circuit, x, y, 18e-9, 24.0, 8.0, 40.0); }
+static int place_tesla_coil(Circuit *circuit, float x, float y)         { return place_tesla(circuit, x, y, 25e-9, 13.0, 4.0, 43.7); }
+static int place_tesla_coil_big(Circuit *circuit, float x, float y)     { return place_tesla(circuit, x, y, 38e-9, 24.0, 8.0, 49.5); }
+static int place_tesla_coil_detuned(Circuit *circuit, float x, float y) { return place_tesla(circuit, x, y, 18e-9, 24.0, 8.0, 43.7); }
 #undef TN
 #undef TW
 
@@ -10926,23 +10926,32 @@ static int place_cap_dcbias(Circuit *circuit, float x, float y) {
 /* ======================= The 555, as a subcircuit =======================
    The block placed by the 555 template is a real definition: three 5k resistors setting 1/3
    and 2/3 of the supply, two comparators watching TRIGGER and THRESHOLD against them, the NOR
-   latch they drive, and the discharge transistor. It is registered once and reused, so it
+   latch they drive, the discharge transistor, and the output stage: two transistors in a row that
+   give from the supply, 1.29 V below it at 1 mA as on TI's data sheet, and one that takes to
+   ground. It is registered once and reused, so it
    behaves like any block a user builds with Ctrl+G - including being visible in the library.
 
    Internal node ids: 1 VCC, 2 TRIG, 3 THRES, 5 DISCH, 6 GND, 7 = 2/3 V+, 8 = 1/3 V+,
-   9 SET, 10 RESET, 11 Q (this is the OUT pin), 12 QBAR (drives the discharge transistor). */
+   9 SET, 10 RESET, 11 Q, 12 QBAR (drives the discharge transistor), 13 between the two upper
+   transistors of the output, 14 the base of its lower one, 15 OUT. */
 static int ne555_def_id(void) {
-    static const struct { ComponentType t; float x, y; int a, b, c2; } spec[8] = {
+    /* Left to right as it works: the divider, the comparators, the latch, the output. What leads straight on is on one
+       height, so that opening the block shows few corners. */
+    static const struct { ComponentType t; float x, y; int a, b, c2; } spec[12] = {
         { COMP_RESISTOR, 100, 60,  1, 7, -1 },      /* R1  V+ -> 2/3 */
         { COMP_RESISTOR, 100, 180, 7, 8, -1 },      /* R2  2/3 -> 1/3 */
         { COMP_RESISTOR, 100, 300, 8, 6, -1 },      /* R3  1/3 -> GND */
-        { COMP_OPAMP,    300, 100, 7, 3, 10 },      /* comparator A: -=2/3, +=THRES, out=RESET */
+        { COMP_OPAMP,    300, 120, 7, 3, 10 },      /* comparator A: -=2/3, +=THRES, out=RESET */
         { COMP_OPAMP,    300, 240, 2, 8, 9  },      /* comparator B: -=TRIG, +=1/3, out=SET */
-        { COMP_NOR_GATE, 480, 120, 9, 11, 12 },     /* QBAR = NOR(SET, Q) */
-        { COMP_NOR_GATE, 480, 240, 12, 10, 11 },    /* Q    = NOR(QBAR, RESET) */
-        { COMP_NMOS,     660, 240, 12, 5, 6 },      /* discharge: gate QBAR, drain DISCH */
+        { COMP_NOR_GATE, 500, 220, 11, 9, 12 },     /* QBAR = NOR(Q, SET) */
+        { COMP_NOR_GATE, 500, 140, 10, 12, 11 },    /* Q    = NOR(RESET, QBAR) */
+        { COMP_NMOS,     700, 320, 12, 5, 6 },      /* discharge: gate QBAR, drain DISCH */
+        { COMP_NPN_BJT,  700, 60,  11, 1, 13 },     /* output, high: base Q */
+        { COMP_NPN_BJT,  800, 100, 13, 1, 15 },
+        { COMP_RESISTOR, 700, 220, 12, 14, -1 },    /* output, low: from QBAR */
+        { COMP_NPN_BJT,  800, 220, 14, 15, 6 },
     };
-    const int NPARTS = 8;
+    const int NPARTS = 12;
 
     SubCircuitDef one = {0}, *def = &one;
     def->component_data = calloc((size_t)NPARTS, sizeof(Component));
@@ -10955,7 +10964,9 @@ static int ne555_def_id(void) {
         parts[i] = *proto;
         free(proto);
         Component *p = &parts[i];
-        if (spec[i].t == COMP_RESISTOR) { p->props.resistor.resistance = 5000.0; p->props.resistor.power_rating = 1.0; }
+        if (i < 3) p->rotation = 90;
+        if (spec[i].t == COMP_RESISTOR) { p->props.resistor.resistance = i < 3 ? 5000.0 : 4700.0; p->props.resistor.power_rating = 1.0; }
+        if (spec[i].t == COMP_NPN_BJT) p->props.bjt.is = 1.26e-15;
         if (spec[i].t == COMP_OPAMP) {
             /* a comparator, and its rails are the logic levels the gates expect */
             p->props.opamp.ideal = true; p->props.opamp.gain = 1e5;
@@ -10970,7 +10981,7 @@ static int ne555_def_id(void) {
         if (spec[i].c2 >= 0) p->node_ids[2] = spec[i].c2;
         snprintf(p->label, sizeof p->label, "%c%d",
                  (spec[i].t == COMP_RESISTOR) ? 'R' : (spec[i].t == COMP_OPAMP) ? 'U' :
-                 (spec[i].t == COMP_NOR_GATE) ? 'G' : 'M', i + 1);
+                 (spec[i].t == COMP_NOR_GATE) ? 'G' : (spec[i].t == COMP_NPN_BJT) ? 'Q' : 'M', i + 1);
     }
 
     snprintf(def->name, sizeof def->name, "NE555");
@@ -10993,7 +11004,7 @@ static int ne555_def_id(void) {
         { "GND",   6, 3, 5 },   /* bottom */
         { "TRIG",  2, 0, 1 },
         { "THRES", 3, 0, 2 },
-        { "OUT",  11, 1, 1 },   /* right  */
+        { "OUT",  15, 1, 1 },   /* right  */
         { "DISCH", 5, 0, 0 },
     };
     def->num_pins = 6;
@@ -11003,13 +11014,18 @@ static int ne555_def_id(void) {
         def->pins[i].side = pins[i].side;
         def->pins[i].position = pins[i].pos;
     }
-    def->internal_width = 760; def->internal_height = 400;
+    def->internal_width = 860; def->internal_height = 460;
     /* Wide enough for its own pin names. THRES and DISCH are five characters each and the label
        text is a fixed size on SCREEN, so it does not shrink with the block: at the zoom this
        template opens at, a 120-wide block left TRIG and DISCH meeting in the middle and reading
        as one word. Nothing is drawn to these pins - the template assigns the block's node_ids
        directly - so the width is free to follow the labels. */
-    def->block_width = 168; def->block_height = 120;
+    def->block_width = 160; def->block_height = 120;     /* its pins on the grid, like the wires */
+    static const char *const inside[] = { [7] = "2/3 V+", [8] = "1/3 V+", [9] = "SET", [10] = "RESET", [11] = "Q", [12] = "QBAR" };
+    def->num_nets = (int)(sizeof inside / sizeof inside[0]);
+    def->net_names = calloc((size_t)def->num_nets, sizeof *def->net_names);
+    if (!def->net_names) def->num_nets = 0;
+    for (int i = 0; i < def->num_nets; i++) if (inside[i]) snprintf(def->net_names[i], sizeof def->net_names[i], "%s", inside[i]);
     return block_keep(def);
 }
 
@@ -11032,10 +11048,10 @@ static int ne555_def_id(void) {
  * =================================================================================== */
 int circuits_register_bmi_block(void) {
     static const struct { ComponentType t; float x, y; int a, b, c2; } spec[4] = {
-        { COMP_OPAMP,    260, 120,  4, 3, 5 },   /* -(sense) +(vref) out - as drawn */
-        { COMP_RESISTOR, 440, 120,  5, 6, -1 },  /* R1, 1k into the gate */
-        { COMP_PMOS,     600, 220,  6, 4, 1 },   /* G, D(sense), S(cell) */
-        { COMP_RESISTOR, 600, 380,  4, 2, -1 },  /* R_Sense to ground */
+        { COMP_OPAMP,    260, 220,  4, 3, 5 },   /* -(sense) +(vref) out - as drawn */
+        { COMP_RESISTOR, 400, 220,  5, 6, -1 },  /* R1, 1k into the gate */
+        { COMP_PMOS,     540, 220,  6, 4, 1 },   /* G, D(sense), S(cell) */
+        { COMP_RESISTOR, 560, 320,  4, 2, -1 },  /* R_Sense to ground */
     };
     const int NPARTS = 4;
 
@@ -11054,7 +11070,9 @@ int circuits_register_bmi_block(void) {
         if (spec[i].t == COMP_PMOS) {
             component_apply_part(p, "IRF9540N");   /* the part the project specified */
             p->props.mosfet.external_gate_caps = true;
+            p->props.mosfet.source_on_top = true;       /* the cell above, the current runs down */
         }
+        if (i == 3) p->rotation = 90;
         if (spec[i].t == COMP_RESISTOR) {
             p->props.resistor.resistance = (i == 1) ? 1000.0 : 3.2;   /* gate stopper, then sense */
             p->props.resistor.power_rating = 10.0;
@@ -11655,12 +11673,12 @@ static int place_iv_ldo_vs_buck(Circuit *circuit, float x, float y) {
     int si = TN(x + 200, by), so = TN(x + 280, by); TW(s2r, si);
     sw->node_ids[0] = si; sw->node_ids[1] = so;
     int node_sw = TN(x + 340, by); TW(so, node_sw);
-    Component *d = add_comp(circuit, COMP_SCHOTTKY, x + 340, by + 80, 90);
-    int da = TN(x + 340, by + 40), dk = TN(x + 340, by + 120);
-    TW(node_sw, da);
-    d->node_ids[0] = dk; d->node_ids[1] = da;
+    Component *d = add_comp(circuit, COMP_SCHOTTKY, x + 340, by + 80, 270);     /* carries the current up from ground */
+    int dk = TN(x + 340, by + 40), da = TN(x + 340, by + 120);
+    TW(node_sw, dk);
+    d->node_ids[0] = da; d->node_ids[1] = dk;
     Component *gd = add_comp(circuit, COMP_GROUND, x + 340, by + 180, 0);
-    gd->node_ids[0] = TN(x + 340, by + 160); TW(dk, TN(x + 340, by + 160));
+    gd->node_ids[0] = TN(x + 340, by + 160); TW(da, TN(x + 340, by + 160));
     Component *l = hind(circuit, x + 440, by, 47e-6);
     int ll = TN(x + 400, by), lr = TN(x + 480, by); TW(node_sw, ll);
     l->node_ids[0] = ll; l->node_ids[1] = lr;
@@ -14935,7 +14953,7 @@ static const TemplateProbeSpec template_extra_probes[CIRCUIT_TYPE_COUNT][3] = {
     [CIRCUIT_IV_GROUND_BOUNCE] = { { COMP_RESISTOR,  1, 0, "QUIET" } },
     [CIRCUIT_IV_CROSSTALK]     = { { COMP_CAPACITOR, 4, 1, "DRIVEN" } },
     [CIRCUIT_IV_INRUSH]        = { { COMP_CAPACITOR, 1, 0, "LIMITED" } }, /* the 4.7 ohm copy charging */
-    [CIRCUIT_IV_SWITCH_CHOICE] = { { COMP_RESISTOR, 2, 1, "MOSFET" } },   /* the 2N7000's drop, beside the BJT's */
+    [CIRCUIT_IV_SWITCH_CHOICE] = { { COMP_RESISTOR, 2, 1, "FET" } },   /* the 2N7000's drop, beside the BJT's */
     [CIRCUIT_IV_ESD_CLAMP]     = { { COMP_RESISTOR, 2, 0, "220k" } }, /* the same 6 V through 220 k */
     [CIRCUIT_IV_MILLER]        = { { COMP_RESISTOR, 7, 1, "C_gd" } },     /* the stage that has the 10 pF */
     /* the digit templates: the clock that drives them, so the scope shows the input that makes
@@ -15902,6 +15920,7 @@ int circuit_place_template(Circuit *circuit, CircuitTemplateType type, float x, 
        The star-to-one-node idiom is all over the builders and is invisible until something
        counts it: --geom-test found 114 overlaps across 39 templates. */
     circuit_tidy_collinear_wires(circuit);
+    circuit_seat_pins(circuit, first);
     if (count <= 0 || type <= CIRCUIT_NONE || type >= CIRCUIT_TYPE_COUNT) return count;
     if (!template_notes[type].title) return count;
 

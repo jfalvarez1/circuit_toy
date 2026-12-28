@@ -12,17 +12,9 @@
 <path d="M-260.000 -140.000 L-260.000 -120.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-260.000 -40.000 L-260.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-260.000 -20.000 L-460.000 -20.000" stroke="#00d9ff" opacity="1"/>
-<circle cx="-660.000" cy="-140.000" r="3.500" fill="#00d9ff" opacity="1"/>
-<circle cx="-660.000" cy="-60.000" r="3.500" fill="#00d9ff" opacity="1"/>
-<circle cx="-580.000" cy="-140.000" r="3.500" fill="#00d9ff" opacity="1"/>
-<circle cx="-500.000" cy="-140.000" r="3.500" fill="#00d9ff" opacity="1"/>
-<circle cx="-420.000" cy="-140.000" r="3.500" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="-120.000" r="3.500" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="-40.000" r="3.500" fill="#00d9ff" opacity="1"/>
 <circle cx="-660.000" cy="-20.000" r="3.500" fill="#00d9ff" opacity="1"/>
 <circle cx="-500.000" cy="-20.000" r="3.500" fill="#00d9ff" opacity="1"/>
 <circle cx="-460.000" cy="-20.000" r="3.500" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="-140.000" r="3.500" fill="#00d9ff" opacity="1"/>
 <circle cx="-660.000" cy="-100.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-660.000 -118.000 L-660.000 -140.000" stroke="#ffffff" opacity="1"/>
 <path d="M-660.000 -82.000 L-660.000 -60.000" stroke="#ffffff" opacity="1"/>
@@ -161,9 +153,9 @@
 <path d="M-660.000 -140.000 L-685.000 -175.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-685.000" cy="-175.000" r="4.000" stroke="#ffffff" opacity="1"/>
 <text x="-703" y="-183.77" fill="#ffff00" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
-<circle cx="-260.000" cy="-140.000" r="2.500" fill="#ffffff" opacity="1"/>
-<path d="M-260.000 -140.000 L-285.000 -175.000" stroke="#ffffff" opacity="1"/>
-<circle cx="-285.000" cy="-175.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-303" y="-183.77" fill="#00ffff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<circle cx="-260.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
+<path d="M-260.000 -120.000 L-285.000 -155.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-285.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
+<text x="-303" y="-163.77" fill="#00ffff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
 </g>
 </svg>

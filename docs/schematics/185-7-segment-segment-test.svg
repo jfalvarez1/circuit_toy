@@ -54,7 +54,6 @@
 <path d="M-1040.000 -180.000 L-1040.000 -220.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-1040.000 -100.000 L-1040.000 -60.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-1040.000 -60.000 L-600.000 -60.000" stroke="#00d9ff" opacity="1"/>
-<circle cx="-600.000" cy="-120.000" r="3.500" fill="#00d9ff" opacity="1"/>
 <circle cx="-600.000" cy="-60.000" r="3.500" fill="#00d9ff" opacity="1"/>
 <circle cx="-1040.000" cy="-340.000" r="3.500" fill="#00d9ff" opacity="1"/>
 <circle cx="-1040.000" cy="-300.000" r="3.500" fill="#00d9ff" opacity="1"/>
@@ -63,7 +62,6 @@
 <circle cx="-140.000" cy="-340.000" r="3.500" fill="#00d9ff" opacity="1"/>
 <circle cx="-140.000" cy="-300.000" r="3.500" fill="#00d9ff" opacity="1"/>
 <circle cx="-140.000" cy="-260.000" r="3.500" fill="#00d9ff" opacity="1"/>
-<circle cx="-1040.000" cy="-100.000" r="3.500" fill="#00d9ff" opacity="1"/>
 <path d="M-590.000 -205.000 L-530.000 -205.000" stroke="#ffffff" opacity="1"/>
 <path d="M-530.000 -205.000 L-530.000 -115.000" stroke="#ffffff" opacity="1"/>
 <path d="M-530.000 -115.000 L-590.000 -115.000" stroke="#ffffff" opacity="1"/>

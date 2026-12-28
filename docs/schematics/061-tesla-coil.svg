@@ -205,7 +205,7 @@
 <path d="M-270.000 -92.000 L-260.000 -95.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-260.000" cy="-140.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-260.000" cy="-60.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-241" y="-94.77" fill="#a0b4c8" font-size="15.18" textLength="45.0" lengthAdjust="spacingAndGlyphs" font-weight="500">9.6kV</text>
+<text x="-241" y="-94.77" fill="#a0b4c8" font-size="15.18" textLength="54.0" lengthAdjust="spacingAndGlyphs" font-weight="500">9.61kV</text>
 <path d="M-260.000 -60.000 L-260.000 -40.000" stroke="#ffffff" opacity="1"/>
 <path d="M-275.000 -40.000 L-245.000 -40.000" stroke="#ffffff" opacity="1"/>
 <path d="M-270.000 -34.000 L-250.000 -34.000" stroke="#ffffff" opacity="1"/>

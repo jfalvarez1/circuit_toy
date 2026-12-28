@@ -12,35 +12,22 @@
 <path d="M-240.000 -280.000 L-240.000 -220.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-240.000 -280.000 L-160.000 -280.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-160.000 -280.000 L-160.000 -220.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-440.000 -140.000 L-440.000 -120.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-460.000 -120.000 L-440.000 -120.000" stroke="#00d9ff" opacity="1"/>
-<path d="M-440.000 -140.000 L-400.000 -140.000" stroke="#00d9ff" opacity="1"/>
-<path d="M-400.000 -140.000 L-400.000 -120.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-440.000 -120.000 L-400.000 -120.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-360.000 -140.000 L-340.000 -140.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-240.000 -140.000 L-240.000 -120.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-260.000 -140.000 L-240.000 -140.000" stroke="#00d9ff" opacity="1"/>
-<path d="M-240.000 -140.000 L-200.000 -140.000" stroke="#00d9ff" opacity="1"/>
-<path d="M-200.000 -140.000 L-200.000 -120.000" stroke="#00d9ff" opacity="1"/>
+<path d="M-240.000 -120.000 L-200.000 -120.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-160.000 -140.000 L-140.000 -140.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-60.000 -140.000 L0.000 -140.000" stroke="#00d9ff" opacity="1"/>
 <path d="M0.000 -140.000 L0.000 -120.000" stroke="#00d9ff" opacity="1"/>
 <path d="M0.000 -40.000 L0.000 0.000" stroke="#00d9ff" opacity="1"/>
-<path d="M-440.000 -140.000 L-440.000 -120.000" stroke="#00d9ff" opacity="1"/>
-<circle cx="-580.000" cy="-280.000" r="3.500" fill="#00d9ff" opacity="1"/>
-<circle cx="-460.000" cy="-120.000" r="3.500" fill="#00d9ff" opacity="1"/>
-<circle cx="-440.000" cy="-220.000" r="3.500" fill="#00d9ff" opacity="1"/>
-<circle cx="-440.000" cy="-140.000" r="3.500" fill="#00d9ff" opacity="1"/>
-<circle cx="-400.000" cy="-120.000" r="3.500" fill="#00d9ff" opacity="1"/>
+<circle cx="-440.000" cy="-120.000" r="3.500" fill="#00d9ff" opacity="1"/>
 <circle cx="-360.000" cy="-140.000" r="3.500" fill="#00d9ff" opacity="1"/>
-<circle cx="-360.000" cy="-220.000" r="3.500" fill="#00d9ff" opacity="1"/>
-<circle cx="-340.000" cy="-140.000" r="3.500" fill="#00d9ff" opacity="1"/>
-<circle cx="-260.000" cy="-140.000" r="3.500" fill="#00d9ff" opacity="1"/>
-<circle cx="-240.000" cy="-220.000" r="3.500" fill="#00d9ff" opacity="1"/>
 <circle cx="-240.000" cy="-140.000" r="3.500" fill="#00d9ff" opacity="1"/>
 <circle cx="-240.000" cy="-120.000" r="3.500" fill="#00d9ff" opacity="1"/>
-<circle cx="-200.000" cy="-120.000" r="3.500" fill="#00d9ff" opacity="1"/>
 <circle cx="-160.000" cy="-140.000" r="3.500" fill="#00d9ff" opacity="1"/>
-<circle cx="-160.000" cy="-220.000" r="3.500" fill="#00d9ff" opacity="1"/>
-<circle cx="-140.000" cy="-140.000" r="3.500" fill="#00d9ff" opacity="1"/>
 <circle cx="-440.000" cy="-280.000" r="3.500" fill="#00d9ff" opacity="1"/>
 <circle cx="-360.000" cy="-280.000" r="3.500" fill="#00d9ff" opacity="1"/>
 <circle cx="-240.000" cy="-280.000" r="3.500" fill="#00d9ff" opacity="1"/>

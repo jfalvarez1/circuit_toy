@@ -193,6 +193,16 @@ or `L1 sw out 10u DCR=.43 ISAT=1.5`. Omit `BIAS=SMOOTH` for the original recipro
 bias curve. Omitted parasitics are disabled. AC analysis uses the slope at the DC
 operating point. Noise analysis includes the resistive losses at the requested frequency.
 
+### Spark gap
+
+A gap fires at the breakdown voltage of air, V = 24.36 d + 6.72 √d in kV with d in cm (Sohst and Schröder). A longer gap needs less for each millimeter: 1 mm holds 4.5 kV and 10 mm holds 31 kV, not ten times as much.
+
+- It is within 3 % of the sphere-gap table of [IEC 60052](https://archive.org/details/gov.in.is.1876.2005) from 0.5 to 200 mm.
+- d counts the air in the gap, so warm air breaks down sooner: 10 mm holds 33.5 kV at 0 °C and 28.1 kV at 60 °C.
+- No gap fires below 327 V, the least there is for air.
+- The electrodes are taken as smooth and round. A sharp point fires at much less.
+- Circuits saved before this law keep the voltage they fired at. Their gap length is converted when they open.
+
 ### Transformers
 
 A transformer is either **Ideal**, which is turns and nothing else, or **Real**. A real one magnetizes, leaks, warms up and saturates. You set:
@@ -463,7 +473,22 @@ It follows the frequency of **IN**, like a [CD4046B](https://www.ti.com/lit/gpn/
 
 <img src="../screenshots/auto/ne555.png" alt="A 555 astable circuit and its waveforms" width="480">
 
-The 555 block contains the actual circuit: three 5 kΩ resistors, two comparators, a latch and a discharge transistor. With the default parts it runs at 4818 Hz, against 4800 Hz from 1.44/((R_A + 2 R_B) C).
+The NE555 block contains the actual circuit: three 5 kΩ resistors, two comparators, a latch of two NOR gates, a discharge transistor and the output stage. Double-click it to see them. With the default parts it runs at 4803 Hz, against 4800 Hz from 1.44/((R_A + 2 R_B) C).
+
+The output does not reach the supply. Both the block and the **555 Timer** part follow the figures of [TI's data sheet](https://www.ti.com/lit/ds/symlink/ne555.pdf):
+
+| Output | Load | Model | Data sheet |
+|---|---|---|---|
+| High, below the supply | 1 mA | 1.29 V | 1.3 V |
+| | 100 mA | 1.64 V | 1.65 V |
+| | 200 mA | 2.49 V | 2.5 V |
+| Low, on 5 V | 5 mA | 0.028 V | 0.028 V |
+| | 40 mA | 0.24 V | 0.23 V |
+| Low, on 15 V | 90 mA | 0.41 V | 0.41 V |
+
+- So on 5 V the output is high at about 3.7 V. An oscillator that charges its capacitor from the output spends longer above half the supply than below it.
+- The drop shrinks as the chip warms, from -55 to 125 °C as in the figures.
+- The supply current of the chip itself is not modelled.
 
 ### Segment displays
 

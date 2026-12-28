@@ -8,16 +8,8 @@
 <path d="M-400.000 -140.000 L-360.000 -140.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-360.000 -140.000 L-360.000 -180.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-280.000 -180.000 L-280.000 -120.000" stroke="#00d9ff" opacity="1"/>
-<circle cx="-540.000" cy="-140.000" r="3.500" fill="#00d9ff" opacity="1"/>
-<circle cx="-540.000" cy="-60.000" r="3.500" fill="#00d9ff" opacity="1"/>
 <circle cx="-540.000" cy="-40.000" r="3.500" fill="#00d9ff" opacity="1"/>
-<circle cx="-480.000" cy="-140.000" r="3.500" fill="#00d9ff" opacity="1"/>
-<circle cx="-400.000" cy="-140.000" r="3.500" fill="#00d9ff" opacity="1"/>
 <circle cx="-360.000" cy="-140.000" r="3.500" fill="#00d9ff" opacity="1"/>
-<circle cx="-360.000" cy="-100.000" r="3.500" fill="#00d9ff" opacity="1"/>
-<circle cx="-280.000" cy="-120.000" r="3.500" fill="#00d9ff" opacity="1"/>
-<circle cx="-360.000" cy="-180.000" r="3.500" fill="#00d9ff" opacity="1"/>
-<circle cx="-280.000" cy="-180.000" r="3.500" fill="#00d9ff" opacity="1"/>
 <circle cx="-540.000" cy="-100.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-540.000 -118.000 L-540.000 -140.000" stroke="#ffffff" opacity="1"/>
 <path d="M-540.000 -82.000 L-540.000 -60.000" stroke="#ffffff" opacity="1"/>

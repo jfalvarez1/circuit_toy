@@ -85,6 +85,8 @@ bool component_title(const Component *part, char *text, size_t cap, float box[4]
 /* The straight lead from this pin to the drawing, if the pin has one */
 bool component_lead(const Component *part, int terminal, float *ax, float *ay, float *bx, float *by);
 bool component_drawn_box(const Component *part, float *x0, float *y0, float *x1, float *y1);
+/* The same and everything a symbol draws past it, such as the arrows of an LED: left, top, right, bottom */
+bool component_symbol_box(const Component *part, float box[4]);
 
 /* A probe reaches this far from its tip, to the left or the right and up or down, and is about this wide on either side. */
 #define PROBE_BODY_X 25.0f
@@ -99,6 +101,12 @@ void circuit_probe_places(const Circuit *c, ProbePlace out[MAX_PROBES]);
 /* The cable that leaves its cap, from the tip: where it bends and where it ends, clear of the name over the cap */
 void probe_cable(const ProbePlace *at, float bend[2], float end[2]);
 float probe_depth(const Probe *p, const ProbePlace *at, float x0, float y0, float x1, float y1);
+/* The flag with the name of a net, at a pin or a wire end that wears one: the node, the side of it that the flag is
+   on (0 left, 1 right, 2 above, 3 below) and its box. A stem leads from the node to the box. A pin on the ground that
+   has no wire gets the sign for the ground instead. Returns how many. */
+typedef struct { const Node *node; float x0, y0, x1, y1; int side; bool ground; } NetTag;
+int circuit_net_tags(const Circuit *c, NetTag *out, int max);
+
 /* The probe drawn over this point, or -1. */
 int circuit_probe_at(const Circuit *c, float wx, float wy);
 

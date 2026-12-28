@@ -180,7 +180,7 @@
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
+<text x="-543" y="-125.77" fill="#ffff00" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
 <circle cx="-180.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-180.000 -120.000 L-155.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-155.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

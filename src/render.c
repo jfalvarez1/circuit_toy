@@ -337,6 +337,7 @@ typedef struct {
     SDL_Texture *levels[FONT_LEVELS];
     int level;
     bool outline;
+    Uint8 ink_top[FONT_GLYPHS], ink_end[FONT_GLYPHS];   /* the rows of its cell that a letter covers */
 } FontAtlas;
 
 /* Main window and detached scope each own their GPU resources. */
@@ -351,6 +352,17 @@ static void font_atlas_build(FontAtlas *atlas) {
     atlas->outline = font_outline(rgba);
 #endif
     if (!atlas->outline) font_bitmap(rgba);
+    for (int i = 0; i < FONT_GLYPHS; ++i) {
+        const Uint8 *cell = rgba + 4 * ((i / FONT_COLS) * FONT_CELL_H * FONT_WIDTH + (i % FONT_COLS) * FONT_CELL_W) + 3;
+        atlas->ink_top[i] = atlas->ink_end[i] = 0;
+        for (int y = 0; y < FONT_CELL_H; ++y)
+            for (int x = 0; x < FONT_CELL_W; ++x) {
+                if (cell[4 * (y * FONT_WIDTH + x)] < 128) continue;
+                if (!atlas->ink_end[i]) atlas->ink_top[i] = (Uint8)y;
+                atlas->ink_end[i] = (Uint8)(y + 1);
+                break;
+            }
+    }
     /* SDL's linear filter only sees four texels. Average the coverage
        first so a narrow diagonal survives reduction to toolbar size.
        Each cell stays an integral number of pixels at every level. */
@@ -1114,6 +1126,25 @@ static int text_half(const RenderContext *ctx, const char *text, float size) {
     float letters = (float)strlen(text);
     if (ctx->svg) return (int)roundf(letters * ctx->zoom * size * CANVAS_TEXT_STEP / CANVAS_TEXT_PX / 2);
     return (int)letters * text_step(ctx, size) / 2;
+}
+
+/* The rows that the letters of a text cover, from the y it is drawn at. A cell has room below for a g and above for
+   an accent, so a word in capitals is not in the middle of it. False if there is nothing to measure. */
+static bool text_ink(RenderContext *ctx, const char *text, int px, int *top, int *end) {
+    FontAtlas *atlas = ctx->svg ? NULL : renderer_font(ctx->renderer, px, false);
+    int first = FONT_CELL_H, last = 0;
+    for (; atlas && *text; text++) {
+        int i = ((unsigned char)*text >= 32 && (unsigned char)*text <= 126 ? *text : '?') - 32;
+        if (!atlas->ink_end[i]) continue;
+        first = MIN(first, atlas->ink_top[i]);
+        last = MAX(last, atlas->ink_end[i]);
+    }
+    if (last <= first) return false;
+    int height = atlas->outline ? (px * 3 + 1) / 2 : px;
+    float row = (float)height / FONT_CELL_H, from = -(float)((height - px) / 2);
+    *top = (int)floorf(from + (float)first * row + .5f);
+    *end = (int)ceilf(from + (float)last * row - .5f);
+    return true;
 }
 
 /* How far render_draw_text_small gets with this text, in pixels */
@@ -2554,7 +2585,7 @@ void render_wire(RenderContext *ctx, Wire *wire, Circuit *circuit) {
                        start->x, start->y, end->x, end->y, false);
 }
 
-void render_node(RenderContext *ctx, Node *node, bool show_voltage, int side, int ends) {
+void render_node(RenderContext *ctx, Node *node, bool show_voltage, int ends) {
     if (!node) return;
 
     if (node->is_ground) {
@@ -2569,45 +2600,40 @@ void render_node(RenderContext *ctx, Node *node, bool show_voltage, int side, in
     if (ends != 2) render_fill_circle(ctx, node->x, node->y, 3.5f);
     else if (!paper) render_fill_circle(ctx, node->x, node->y, 1.75f);
 
-    /* A named net says so on the drawing, because in a circuit that came from a table the names
-       ARE the wires and a wire you cannot see is indistinguishable from one that is not there.
+}
 
-       Not the reference, though. Naming the ground net "0" next to a ground symbol says nothing
-       the symbol has not already said, and it says it once per terminal - which on a circuit
-       with a dozen grounded parts is a dozen labels carrying no information at all. Dimmed and
-       tied to the same F2 that hides component values, so a drawing can be read without them. */
-    if (node->name[0] && !node->is_ground && strcmp(node->name, "0") != 0 && ctx->show_values) {
-        int sx, sy;
-        render_world_to_screen(ctx, node->x, node->y, &sx, &sy);
-        /* A tag on a stub, not a word floating in space. A terminal joined by name has no wire
-           drawn to it - that is what a net label MEANS - and a bare dot with text beside it
-           reads as a loose end instead. Drawn as a flag it reads as what it is: this pin is on
-           that net, and so is every other pin wearing the same flag.
-
-           Above the terminal rather than beside it. Beside puts it straight through the body of
-           anything lying horizontally, which is most things - the label for a resistor's left
-           end landed across its own zigzag. The pins of a block stand close below each other, so
-           there the tags point away from the block. */
-        int px = render_text_px(ctx, 1);
-        int tw = text_wide(ctx, node->name);
-        int h = side < 2 ? px + 3 : px + 5;
-        int y1 = sy - 9, x0 = sx - tw / 2 - 4;
-        if (side == 3) y1 = sy + 9 + h;
-        if (side < 2) {
-            y1 = sy + h / 2;
-            x0 = side ? sx + 9 : sx - 9 - tw - 8;
+/* A named net says so on the drawing, because in a circuit that came from a table the names ARE the wires. A tag on a
+   stem, not a word floating in space: a bare dot with text beside it reads as a loose end, a flag as what it is: this
+   pin is on that net, and so is every other pin wearing the same flag. */
+static void render_net_tag(RenderContext *ctx, const NetTag *t) {
+    Color c = { 0xc8, 0x9a, 0x50, 0xff };
+    int x0, y0, x1, y1, sx, sy, px = render_text_px(ctx, 1);
+    render_world_to_screen(ctx, t->x0, t->y0, &x0, &y0);
+    render_world_to_screen(ctx, t->x1, t->y1, &x1, &y1);
+    render_world_to_screen(ctx, t->node->x, t->node->y, &sx, &sy);
+    if (t->ground) {            /* three bars, each shorter than the one before */
+        float out_x = t->side == 0 ? -1.0f : t->side == 1, out_y = t->side == 2 ? -1.0f : t->side == 3;
+        float x = t->side == 0 ? t->x1 : t->side == 1 ? t->x0 : t->node->x, y = t->side == 2 ? t->y1 : t->side == 3 ? t->y0 : t->node->y;
+        render_set_color(ctx, COLOR_TEXT);
+        render_draw_line(ctx, t->node->x, t->node->y, x, y);
+        for (int k = 0; k < 3; k++) {
+            float half = 8.0f - 3 * (float)k, along = 4 * (float)k;
+            render_draw_line(ctx, x + out_x * along - out_y * half, y + out_y * along - out_x * half,
+                             x + out_x * along + out_y * half, y + out_y * along + out_x * half);
         }
-        int y0 = y1 - h, x1 = x0 + tw + 8;
-        Color c = { 0xc8, 0x9a, 0x50, 0xff };
-        render_set_color(ctx, c);
-        render_line_dev(ctx, (float)sx, (float)sy, (float)(side == 0 ? x1 : side == 1 ? x0 : sx),
-                        (float)(side < 2 ? sy : side == 3 ? y0 : y1));
-        render_line_dev(ctx, (float)x0, (float)y0, (float)x1, (float)y0);
-        render_line_dev(ctx, (float)x0, (float)y1, (float)x1, (float)y1);
-        render_line_dev(ctx, (float)x0, (float)y0, (float)x0, (float)y1);
-        render_line_dev(ctx, (float)x1, (float)y0, (float)x1, (float)y1);
-        render_draw_text_small(ctx, node->name, x0 + 4, y0 + (h - px + 1) / 2, c);
+        return;
     }
+    render_set_color(ctx, c);
+    render_line_dev(ctx, (float)sx, (float)sy, (float)(t->side == 0 ? x1 : t->side == 1 ? x0 : sx),
+                    (float)(t->side < 2 ? sy : t->side == 3 ? y0 : y1));
+    render_line_dev(ctx, (float)x0, (float)y0, (float)x1, (float)y0);
+    render_line_dev(ctx, (float)x0, (float)y1, (float)x1, (float)y1);
+    render_line_dev(ctx, (float)x0, (float)y0, (float)x0, (float)y1);
+    render_line_dev(ctx, (float)x1, (float)y0, (float)x1, (float)y1);
+    int y = y0 + (y1 - y0 - px + 1) / 2, top, end;
+    /* A line lies half a pixel above its coordinate, so there are y1 - y0 - 1 rows inside, the first of them y0. */
+    if (text_ink(ctx, t->node->name, px, &top, &end)) y = y0 + (y1 - y0 - (end - top)) / 2 - top;
+    render_draw_text_small(ctx, t->node->name, (x0 + x1 - text_wide(ctx, t->node->name)) / 2, y, c);
 }
 
 void render_probe(RenderContext *ctx, Probe *probe, int index, const ProbePlace *at) {
@@ -2844,10 +2870,7 @@ void render_circuit(RenderContext *ctx, Circuit *circuit) {
     }
 
     // Draw nodes
-    /* Which side of a block a node is on. 2, above, is where the tags of all other nodes go. */
-    static unsigned char side[MAX_NODES];
     static int ends[MAX_NODES];         /* how many pins and wire ends meet at it */
-    memset(side, 2, sizeof side);
     memset(ends, 0, sizeof ends);
     for (int i = 0; i < circuit->num_wires; i++) {
         int a = circuit->wires[i].start_node_id, b = circuit->wires[i].end_node_id;
@@ -2859,28 +2882,13 @@ void render_circuit(RenderContext *ctx, Circuit *circuit) {
             int id = circuit->components[i]->node_ids[t];
             if (id > 0 && id < MAX_NODES) ends[id]++;
         }
-    for (int i = 0; i < circuit->num_components; i++) {
-        const Component *block = circuit->components[i];
-        const SubCircuitDef *def = block->type == COMP_SUBCIRCUIT ? subcircuit_find_def(block->props.subcircuit.def_id) : NULL;
-        for (int t = 0; def && t < block->num_terminals && t < def->num_pins; t++)
-            if (block->node_ids[t] > 0 && block->node_ids[t] < MAX_NODES) side[block->node_ids[t]] = (unsigned char)def->pins[t].side;
-        for (int t = 0; block->type == COMP_VA && t < block->num_terminals; t++) {
-            static const unsigned char around[4] = {0, 2, 1, 3};
-            int turns = (t < (block->num_terminals + 1) / 2 ? 0 : 2) + block->rotation / 90 % 4 + 4;
-            if (block->node_ids[t] > 0 && block->node_ids[t] < MAX_NODES) side[block->node_ids[t]] = around[turns % 4];
-        }
-        if (block->type == COMP_MOS_BSIM3) {
-            /* Its body pin is right below its drain. Clockwise from the left, and the quarter turns of each pin. */
-            static const unsigned char around[4] = {0, 2, 1, 3}, turns[4] = {0, 1, 3, 2};
-            for (int t = 0; t < 4; t++)
-                if (block->node_ids[t] > 0 && block->node_ids[t] < MAX_NODES)
-                    side[block->node_ids[t]] = around[(turns[t] + (block->rotation / 90 % 4 + 4)) % 4];
-        }
-    }
     for (int i = 0; i < circuit->num_nodes; i++) {
         int id = circuit->nodes[i].id;
-        render_node(ctx, &circuit->nodes[i], ctx->show_voltages, id > 0 && id < MAX_NODES ? side[id] : 2, id > 0 && id < MAX_NODES ? ends[id] : 0);
+        render_node(ctx, &circuit->nodes[i], ctx->show_voltages, id > 0 && id < MAX_NODES ? ends[id] : 0);
     }
+    /* Dimmed with the values, which F2 hides, so a drawing can be read without them. */
+    static NetTag tags[MAX_NODES];
+    for (int i = 0, n = ctx->show_values ? circuit_net_tags(circuit, tags, MAX_NODES) : 0; i < n; i++) render_net_tag(ctx, &tags[i]);
 
     // Draw components
     for (int i = 0; i < circuit->num_components; i++) {
@@ -4866,15 +4874,16 @@ void render_ammeter(RenderContext *ctx, float x, float y, int rotation) {
 
 // Wattmeter - circle with W
 void render_wattmeter(RenderContext *ctx, float x, float y, int rotation) {
-    // Terminals at (-40, 0) and (40, 0)
-    render_draw_line_rotated(ctx, x, y, -40, 0, -18, 0, rotation);
-    render_draw_line_rotated(ctx, x, y, 18, 0, 40, 0, rotation);
-    render_draw_circle(ctx, x, y, 18);
+    // Four pins: the voltage pair on the left, the current pair on the right
+    static const signed char corner[4][2] = { {-1, -1}, {-1, 1}, {1, -1}, {1, 1} };
+    for (int k = 0; k < 4; k++)         /* to the edge of a circle of radius 26 */
+        render_draw_line_rotated(ctx, x, y, 40.0f * corner[k][0], 20.0f * corner[k][1], 16.6f * corner[k][0], 20.0f * corner[k][1], rotation);
+    render_draw_circle(ctx, x, y, 26);
     // W inside
-    render_draw_line_rotated(ctx, x, y, -10, -8, -5, 8, rotation);
-    render_draw_line_rotated(ctx, x, y, -5, 8, 0, -2, rotation);
-    render_draw_line_rotated(ctx, x, y, 0, -2, 5, 8, rotation);
-    render_draw_line_rotated(ctx, x, y, 5, 8, 10, -8, rotation);
+    render_draw_line_rotated(ctx, x, y, -12, -10, -6, 10, rotation);
+    render_draw_line_rotated(ctx, x, y, -6, 10, 0, -4, rotation);
+    render_draw_line_rotated(ctx, x, y, 0, -4, 6, 10, rotation);
+    render_draw_line_rotated(ctx, x, y, 6, 10, 12, -10, rotation);
 }
 
 // AC Current Source
@@ -4944,10 +4953,11 @@ void render_pwm_source(RenderContext *ctx, float x, float y, int rotation) {
 // Logic gate helper - draw gate body outline
 // Logic gates. Inputs A/B are at (-40, -20) / (-40, +20) and the output at (40, 0) - all on the
 // 20 px grid, and the drawn stubs end exactly on those terminals.
-static void gate_arc(RenderContext *ctx, float x, float y, int rotation, float cx, float cy, float r, int a0, int a1) {
-    for (int a = a0; a < a1; a += 10) {
-        float r1 = a * M_PI / 180, r2 = (a + 10) * M_PI / 180;
-        render_draw_line_rotated(ctx, x, y, cx + r * cos(r1), cy + r * sin(r1), cx + r * cos(r2), cy + r * sin(r2), rotation);
+static void gate_arc(RenderContext *ctx, float x, float y, int rotation, float cx, float cy, float r, float a0, float a1) {
+    const int steps = 1 + (int)((a1 - a0) / 10);
+    for (int k = 0; k < steps; k++) {
+        float r1 = (a0 + (a1 - a0) * (float)k / (float)steps) * (float)M_PI / 180, r2 = (a0 + (a1 - a0) * (float)(k + 1) / (float)steps) * (float)M_PI / 180;
+        render_draw_line_rotated(ctx, x, y, cx + r * cosf(r1), cy + r * sinf(r1), cx + r * cosf(r2), cy + r * sinf(r2), rotation);
     }
 }
 static void gate_inputs(RenderContext *ctx, float x, float y, int rotation, float body_left) {
@@ -4964,14 +4974,15 @@ static void gate_and_body(RenderContext *ctx, float x, float y, int rotation) {
     render_draw_line_rotated(ctx, x, y, -20, 20, 0, 20, rotation);
     gate_arc(ctx, x, y, rotation, 0, 0, 20, -90, 90);
 }
-// OR body: concave back through x = -20 at the centre, two arcs meeting at the point (20, 0)
+// OR body: concave back through (bx, +/-20) and (bx + 6, 0), and two arcs of radius 50 that leave the
+// straight top and bottom at x = -20 and meet at the point (20, 0)
 static void gate_or_body(RenderContext *ctx, float x, float y, int rotation, float back_shift) {
     float bx = -30 + back_shift;
-    gate_arc(ctx, x, y, rotation, bx - 30, 0, 36.06f, -34, 34);          // back: passes through (bx, +/-20) and (bx+6, 0)
-    gate_arc(ctx, x, y, rotation, 0, -34, 40.4f, 32, 90);                 // top from (34,-... ) approximates (0,-20) .. (20,0)
-    gate_arc(ctx, x, y, rotation, 0, 34, 40.4f, -90, -32);
-    render_draw_line_rotated(ctx, x, y, bx, -20, 0, -20, rotation);
-    render_draw_line_rotated(ctx, x, y, bx, 20, 0, 20, rotation);
+    gate_arc(ctx, x, y, rotation, bx - 30, 0, 36.06f, -33.69f, 33.69f);
+    gate_arc(ctx, x, y, rotation, -20, 30, 50, -90, -36.87f);
+    gate_arc(ctx, x, y, rotation, -20, -30, 50, 36.87f, 90);
+    render_draw_line_rotated(ctx, x, y, bx, -20, -20, -20, rotation);
+    render_draw_line_rotated(ctx, x, y, bx, 20, -20, 20, rotation);
 }
 static void render_gate_body(RenderContext *ctx, float x, float y, int rotation) { gate_and_body(ctx, x, y, rotation); }
 
@@ -4993,7 +5004,7 @@ void render_and_gate(RenderContext *ctx, float x, float y, int rotation) {
 
 void render_or_gate(RenderContext *ctx, float x, float y, int rotation) {
     gate_or_body(ctx, x, y, rotation, 0);
-    gate_inputs(ctx, x, y, rotation, -27);
+    gate_inputs(ctx, x, y, rotation, -30);
     gate_output(ctx, x, y, rotation, 20);
 }
 
@@ -5007,20 +5018,20 @@ void render_nand_gate(RenderContext *ctx, float x, float y, int rotation) {
 void render_nor_gate(RenderContext *ctx, float x, float y, int rotation) {
     gate_or_body(ctx, x, y, rotation, 0);
     render_draw_circle_rotated(ctx, x, y, 25, 0, 5, rotation);
-    gate_inputs(ctx, x, y, rotation, -27);
+    gate_inputs(ctx, x, y, rotation, -30);
     gate_output(ctx, x, y, rotation, 30);
 }
 
 void render_xor_gate(RenderContext *ctx, float x, float y, int rotation) {
     gate_or_body(ctx, x, y, rotation, 4);
-    gate_arc(ctx, x, y, rotation, -62, 0, 36.06f, -34, 34);               // extra back line
+    gate_arc(ctx, x, y, rotation, -62, 0, 36.06f, -33.69f, 33.69f);               // extra back line
     gate_inputs(ctx, x, y, rotation, -32);
     gate_output(ctx, x, y, rotation, 20);
 }
 
 void render_xnor_gate(RenderContext *ctx, float x, float y, int rotation) {
     gate_or_body(ctx, x, y, rotation, 4);
-    gate_arc(ctx, x, y, rotation, -62, 0, 36.06f, -34, 34);
+    gate_arc(ctx, x, y, rotation, -62, 0, 36.06f, -33.69f, 33.69f);
     render_draw_circle_rotated(ctx, x, y, 25, 0, 5, rotation);
     gate_inputs(ctx, x, y, rotation, -32);
     gate_output(ctx, x, y, rotation, 30);
@@ -5044,17 +5055,10 @@ void render_555_timer(RenderContext *ctx, float x, float y, int rotation) {
     render_draw_line_rotated(ctx, x, y, -30, 30, 30, 30, rotation);
     render_draw_line_rotated(ctx, x, y, -30, -30, -30, 30, rotation);
     render_draw_line_rotated(ctx, x, y, 30, -30, 30, 30, rotation);
-    // Pin 1 notch
-    render_draw_circle_rotated(ctx, x, y, -25, -25, 3, rotation);
-    // Terminals (8-pin DIP style)
-    render_draw_line_rotated(ctx, x, y, -40, -20, -30, -20, rotation);  // Pin 1 GND
-    render_draw_line_rotated(ctx, x, y, -40, -7, -30, -7, rotation);    // Pin 2 TRIG
-    render_draw_line_rotated(ctx, x, y, -40, 7, -30, 7, rotation);      // Pin 3 OUT
-    render_draw_line_rotated(ctx, x, y, -40, 20, -30, 20, rotation);    // Pin 4 RESET
-    render_draw_line_rotated(ctx, x, y, 30, -20, 40, -20, rotation);    // Pin 8 VCC
-    render_draw_line_rotated(ctx, x, y, 30, -7, 40, -7, rotation);      // Pin 7 DIS
-    render_draw_line_rotated(ctx, x, y, 30, 7, 40, 7, rotation);        // Pin 6 THR
-    render_draw_line_rotated(ctx, x, y, 30, 20, 40, 20, rotation);      // Pin 5 CV
+    // Five pins: the discharge transistor and its resistors are inside. TRG and THR are on the edge itself.
+    render_draw_line_rotated(ctx, x, y, -40, -20, -30, -20, rotation);  // VCC
+    render_draw_line_rotated(ctx, x, y, -40, 20, -30, 20, rotation);    // GND
+    render_draw_line_rotated(ctx, x, y, 30, 0, 40, 0, rotation);        // OUT
     // "555" label inside
     symbol_text(ctx, x, y, rotation, 0, 0, 0, 0, "555", COLOR_TEXT);
 }
@@ -5209,27 +5213,32 @@ void render_optocoupler(RenderContext *ctx, float x, float y, int rotation) {
     render_draw_line_rotated(ctx, x, y, -30, 25, 30, 25, rotation);
     render_draw_line_rotated(ctx, x, y, -30, -25, -30, 25, rotation);
     render_draw_line_rotated(ctx, x, y, 30, -25, 30, 25, rotation);
-    // LED on left (simplified diode)
-    render_draw_line_rotated(ctx, x, y, -40, -15, -20, -15, rotation);
-    render_draw_line_rotated(ctx, x, y, -40, 15, -20, 15, rotation);
-    render_draw_line_rotated(ctx, x, y, -20, -10, -20, 10, rotation);
-    render_draw_line_rotated(ctx, x, y, -20, -10, -10, 0, rotation);
-    render_draw_line_rotated(ctx, x, y, -20, 10, -10, 0, rotation);
-    render_draw_line_rotated(ctx, x, y, -10, -10, -10, 10, rotation);
-    // Light arrows
-    render_draw_line_rotated(ctx, x, y, -5, -5, 5, -5, rotation);
-    render_draw_line_rotated(ctx, x, y, 2, -8, 5, -5, rotation);
-    render_draw_line_rotated(ctx, x, y, 2, -2, 5, -5, rotation);
-    render_draw_line_rotated(ctx, x, y, -5, 5, 5, 5, rotation);
-    render_draw_line_rotated(ctx, x, y, 2, 2, 5, 5, rotation);
-    render_draw_line_rotated(ctx, x, y, 2, 8, 5, 8, rotation);
-    // Phototransistor on right (simplified)
-    render_draw_line_rotated(ctx, x, y, 10, 0, 10, -10, rotation);
-    render_draw_line_rotated(ctx, x, y, 10, 0, 10, 10, rotation);
-    render_draw_line_rotated(ctx, x, y, 10, -5, 20, -15, rotation);
-    render_draw_line_rotated(ctx, x, y, 10, 5, 20, 15, rotation);
-    render_draw_line_rotated(ctx, x, y, 20, -15, 40, -15, rotation);
-    render_draw_line_rotated(ctx, x, y, 20, 15, 40, 15, rotation);
+    // LED on the left, anode on top
+    render_draw_line_rotated(ctx, x, y, -40, -20, -20, -20, rotation);
+    render_draw_line_rotated(ctx, x, y, -20, -20, -20, -6, rotation);
+    render_draw_line_rotated(ctx, x, y, -27, -6, -13, -6, rotation);
+    render_draw_line_rotated(ctx, x, y, -27, -6, -20, 6, rotation);
+    render_draw_line_rotated(ctx, x, y, -13, -6, -20, 6, rotation);
+    render_draw_line_rotated(ctx, x, y, -27, 6, -13, 6, rotation);
+    render_draw_line_rotated(ctx, x, y, -20, 6, -20, 20, rotation);
+    render_draw_line_rotated(ctx, x, y, -20, 20, -40, 20, rotation);
+    // Its light
+    for (int k = 0; k < 2; k++) {
+        float at = k ? 4.0f : -4.0f;
+        render_draw_line_rotated(ctx, x, y, -8, at, 4, at, rotation);
+        render_draw_line_rotated(ctx, x, y, 1, at - 3, 4, at, rotation);
+        render_draw_line_rotated(ctx, x, y, 1, at + 3, 4, at, rotation);
+    }
+    // Phototransistor on the right: collector on top, the arrow on the emitter
+    render_draw_line_rotated(ctx, x, y, 10, -10, 10, 10, rotation);
+    render_draw_line_rotated(ctx, x, y, 10, -4, 20, -12, rotation);
+    render_draw_line_rotated(ctx, x, y, 20, -12, 20, -20, rotation);
+    render_draw_line_rotated(ctx, x, y, 20, -20, 40, -20, rotation);
+    render_draw_line_rotated(ctx, x, y, 10, 4, 20, 12, rotation);
+    render_draw_line_rotated(ctx, x, y, 20, 12, 15, 11.5f, rotation);
+    render_draw_line_rotated(ctx, x, y, 20, 12, 18, 7, rotation);
+    render_draw_line_rotated(ctx, x, y, 20, 12, 20, 20, rotation);
+    render_draw_line_rotated(ctx, x, y, 20, 20, 40, 20, rotation);
 }
 
 // Test point marker
@@ -5505,8 +5514,6 @@ void render_bcd_decoder(RenderContext *ctx, float x, float y, int rotation, int 
 // User-defined sub-circuit / IC block
 // Renders a DIP-style IC with dynamic pins based on the definition
 void render_subcircuit(RenderContext *ctx, float x, float y, int rotation, int def_id, const char *name) {
-    (void)rotation;  // TODO: Support rotation
-
     // Look up the subcircuit definition
     SubCircuitDef *def = NULL;
     for (int i = 0; i < g_subcircuit_library.count; i++) {
@@ -5519,6 +5526,8 @@ void render_subcircuit(RenderContext *ctx, float x, float y, int rotation, int d
     // Default dimensions if no definition found
     float width = def ? def->block_width : 80.0f;
     float height = def ? def->block_height : 60.0f;
+    int turns = (rotation / 90 % 4 + 4) % 4;
+    if (turns % 2) { float across = width; width = height; height = across; }
     float half_w = width / 2.0f;
     float half_h = height / 2.0f;
 
@@ -5561,77 +5570,28 @@ void render_subcircuit(RenderContext *ctx, float x, float y, int rotation, int d
         render_draw_line(ctx, x1, y1, x2, y2);
     }
 
-    // Draw pins if definition exists
-    if (def) {
-        render_set_color(ctx, pin_color);
-        int sx, sy;
-        /* The names grow and shrink with the sheet, so what they keep clear of the edge does too. */
-        int half = render_text_px(ctx, 1) / 2, pad = 2 + (int)(6 * ctx->zoom);
+    render_set_color(ctx, pin_color);
+    int sx, sy;
+    /* The names grow and shrink with the sheet, so what they keep clear of the edge does too. */
+    int half = render_text_px(ctx, 1) / 2, pad = 2 + (int)(6 * ctx->zoom);
 
-        for (int i = 0; i < def->num_pins; i++) {
-            SubCircuitPin *pin = &def->pins[i];
-            float px, py;
-
-            switch (pin->side) {
-                case 0:  // Left
-                    px = x - half_w;
-                    py = y - half_h + 20 + pin->position * 20;
-                    render_draw_line(ctx, px - 10, py, px + 5, py);
-                    render_world_to_screen(ctx, px, py, &sx, &sy);
-                    render_draw_text_small(ctx, pin->name, sx + pad, sy - half, label_color);
-                    break;
-                case 1:  // Right
-                    px = x + half_w;
-                    py = y - half_h + 20 + pin->position * 20;
-                    render_draw_line(ctx, px - 5, py, px + 10, py);
-                    /* Right-hand labels are RIGHT-ALIGNED against the inside of the body. The
-                       offset used to be a flat -16 whatever the text was, so anything past two
-                       characters ran out through the edge of the block - THRES and DISCH on the
-                       555 both did. */
-                    render_world_to_screen(ctx, px, py, &sx, &sy);
-                    render_draw_text_small(ctx, pin->name,
-                                           sx - text_wide(ctx, pin->name) - pad, sy - half, label_color);
-                    break;
-                case 2:  // Top
-                    px = x - half_w + 20 + pin->position * 20;
-                    py = y - half_h;
-                    render_draw_line(ctx, px, py - 10, px, py + 5);
-                    /* Text is drawn 4 px above its anchor, so a 12-unit drop left the top row
-                       straddling the border - V+ sat half in and half out of the block. */
-                    render_world_to_screen(ctx, px, py + 20, &sx, &sy);
-                    render_draw_text_small(ctx, pin->name,
-                                           sx - text_wide(ctx, pin->name) / 2, sy - half, label_color);
-                    break;
-                case 3:  // Bottom
-                    px = x - half_w + 20 + pin->position * 20;
-                    py = y + half_h;
-                    render_draw_line(ctx, px, py - 5, px, py + 10);
-                    // Draw label inside the body (above pin), centred on the pin
-                    render_world_to_screen(ctx, px, py - 12, &sx, &sy);
-                    render_draw_text_small(ctx, pin->name,
-                                           sx - text_wide(ctx, pin->name) / 2, sy - half, label_color);
-                    break;
-            }
-        }
-    } else {
-        // Draw default 4-pin configuration when no definition
-        render_set_color(ctx, pin_color);
-
-        // Left pins with labels (inside body)
-        render_draw_line(ctx, x - half_w - 10, y - 20, x - half_w + 5, y - 20);
-        symbol_text(ctx, x, y, 0, -half_w + 5, -20, 1, 0, "1", label_color);
-
-        render_draw_line(ctx, x - half_w - 10, y + 20, x - half_w + 5, y + 20);
-        symbol_text(ctx, x, y, 0, -half_w + 5, 20, 1, 0, "2", label_color);
-
-        // Right pins with labels (inside body)
-        render_draw_line(ctx, x + half_w - 5, y - 20, x + half_w + 10, y - 20);
-        symbol_text(ctx, x, y, 0, half_w - 5, -20, -1, 0, "3", label_color);
-
-        render_draw_line(ctx, x + half_w - 5, y + 20, x + half_w + 10, y + 20);
-        symbol_text(ctx, x, y, 0, half_w - 5, 20, -1, 0, "4", label_color);
+    /* A lead goes from where the pin is, for the wires, straight to the body. Every name stands inside. A block that
+       nothing defines yet has two pins on the left and two on the right. */
+    const ComponentTypeInfo *plain = component_get_info(COMP_SUBCIRCUIT);
+    Component block = { .type = COMP_SUBCIRCUIT, .x = x, .y = y, .rotation = rotation, .num_terminals = def ? def->num_pins : plain->num_terminals };
+    block.props.subcircuit.def_id = def_id;
+    for (int i = 0; i < block.num_terminals && i < MAX_TERMINALS; i++) {
+        static const unsigned char around[4] = {0, 2, 1, 3}, quarter[4] = {0, 2, 1, 3};        /* clockwise from the left */
+        const char *pin = def ? def->pins[i].name : plain->terminals[i].name;
+        int side = around[(quarter[def ? def->pins[i].side & 3 : i / 2] + turns) % 4], wide = text_wide(ctx, pin);
+        float px, py;
+        component_get_terminal_pos(&block, i, &px, &py);
+        render_draw_line(ctx, px, py, side == 0 ? x - half_w + 5 : side == 1 ? x + half_w - 5 : px,
+                         side == 2 ? y - half_h + 5 : side == 3 ? y + half_h - 5 : py);
+        render_world_to_screen(ctx, side == 0 ? x - half_w : side == 1 ? x + half_w : px,
+                               side == 2 ? y - half_h + 20 : side == 3 ? y + half_h - 12 : py, &sx, &sy);
+        render_draw_text_small(ctx, pin, side == 0 ? sx + pad : side == 1 ? sx - wide - pad : sx - wide / 2, sy - half, label_color);
     }
-
 }
 
 // Convert temperature to heatmap color (blue -> cyan -> green -> yellow -> red)

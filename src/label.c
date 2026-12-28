@@ -136,6 +136,7 @@ bool label_part_shows_pin_names(ComponentType type) {
     switch (type) {
         case COMP_VCVS: case COMP_VCCS: case COMP_CCVS: case COMP_CCCS:
         case COMP_OTA: case COMP_UJT: case COMP_7SEG_DISPLAY: case COMP_SOURCE_3PH:
+        case COMP_555_TIMER: case COMP_WATTMETER:
             return true;
         default:
             return false;
@@ -177,7 +178,7 @@ bool label_pin_name_box(Component *comp, int terminal, const char **name,
         /* Outboard of the pin and one line below it - the same rule render_pin_labels draws by.
            Beside a middle pin, whose wire leaves straight on. */
         lx = dx < 0 ? tx - w - 4 : dx > 0 ? tx + 4 : tx + 6;
-        bool upright = dx == 0 || (comp->type == COMP_7SEG_DISPLAY && comp->rotation % 180);        /* its wire leaves up or down */
+        bool upright = dx == 0 || ((comp->type == COMP_7SEG_DISPLAY || comp->type == COMP_555_TIMER) && comp->rotation % 180);     /* its wire leaves up or down */
         ly = upright && ty < comp->y ? ty - 4 - CANVAS_TEXT_PX : ty + 4;     /* over the part, the other way */
     }
     if (name) *name = nm;
@@ -304,15 +305,13 @@ bool component_title(const Component *p, char *text, size_t cap, float box[4]) {
         case COMP_BCD_DECODER:
             snprintf(text, cap, "%s", !p->props.bcd_decoder.bcd ? "HEX 7SEG" : p->props.bcd_decoder.active_low ? "74LS247" : "74LS248");
             break;
-        case COMP_SUBCIRCUIT: {     /* drawn upright whichever way it is turned */
-            const char *name = p->props.subcircuit.name;
-            ly = 60.0f / 2 - 4;
-            for (int i = 0; i < g_subcircuit_library.count; i++)
-                if (g_subcircuit_library.defs[i].id == p->props.subcircuit.def_id) {
-                    ly = g_subcircuit_library.defs[i].block_height / 2.0f - 4;
-                    if (g_subcircuit_library.defs[i].name[0]) name = g_subcircuit_library.defs[i].name;
-                    break;
-                }
+        case COMP_SUBCIRCUIT: {     /* its name is under it whichever way it is turned */
+            const SubCircuitDef *def = subcircuit_find_def(p->props.subcircuit.def_id);
+            const char *name = def && def->name[0] ? def->name : p->props.subcircuit.name;
+            float w, h;
+            subcircuit_size(p, &w, &h);
+            as_turned(p->rotation / 90 * 90, &w, &h);
+            ly = h / 2 - 4;
             snprintf(text, cap, "%s", name[0] ? name : "IC");
             turn = 0;
             break;
@@ -381,7 +380,16 @@ bool component_drawn_box(const Component *part, float *x0, float *y0, float *x1,
     const ComponentTypeInfo *shape = component_symbol_info((Component *)part);
     if (!shape) return false;
     float w = shape->width * .325f, h = shape->height * .425f;      /* the leads take the rest of the box */
+    if (subcircuit_size(part, &w, &h)) {
+        w = w / 2 - 3; h = h / 2 - 3;           /* where its edge is drawn */
+        as_turned(part->rotation / 90 * 90, &w, &h);
+        *x0 = part->x - w; *x1 = part->x + w;
+        *y0 = part->y - h; *y1 = part->y + h;
+        return true;
+    }
     if (part->type == COMP_CAPACITOR || part->type == COMP_CAPACITOR_ELEC) h = 14;
+    if (part->type == COMP_555_TIMER) w = h = 30;
+    if (part->type == COMP_LED_ARRAY) { w = 78; h = 22; }
     if (part->type == COMP_OPAMP || part->type == COMP_OPAMP_FLIPPED || part->type == COMP_OPAMP_REAL) h = shape->height * .5f;
     if (part->num_terminals == 2 && shape->terminals[0].dx == 0 && shape->terminals[1].dx == 0) {   /* upright: over and under */
         w = shape->width * .45f;
@@ -598,6 +606,7 @@ static float text_cost(const Surroundings *s, const CanvasTextBox *b, int n, flo
     for (int i = 0; i < n + s->parts; i++) {
         const CanvasTextBox *o = i < n ? &b[i] : &s->part[i - n];
         float slack = i < n ? .5f : 1.f, side = i < n ? 2.f : 0.f;
+        if (i < n && o->x0 < x1 && x < o->x1 && o->y0 < y1 + 2 && y < o->y1 + 2) cost += 3;         /* lines that touch */
         if (o->y0 >= y1 - slack || y >= o->y1 - slack) continue;
         if (o->x0 < x1 - side && x < o->x1 - side) cost += i < n ? 40 : 12;
         else if (i < n && o->x0 < x1 + 4 && x < o->x1 + 4) cost += 4;       /* two values that read as one */
@@ -760,7 +769,9 @@ void circuit_probe_places(const Circuit *c, ProbePlace out[MAX_PROBES]) {
     enum { MAX_B = 512 };
     static CanvasTextBox b[MAX_B];
     static Surroundings around[MAX_PROBES];
+    static NetTag tag[MAX_NODES];
     int n = canvas_static_boxes(c, b, MAX_B, 1), probes = c->num_probes < MAX_PROBES ? c->num_probes : MAX_PROBES;
+    for (int i = 0, tags = probes ? circuit_net_tags(c, tag, MAX_NODES) : 0; i < tags; i++) add_box(b, &n, MAX_B, tag[i].x0, tag[i].y0, tag[i].x1, tag[i].y1);
 
     /* Each one placed is in the way of the next, so two probes on a node do not step into the same space. */
     for (int i = 0; i < probes; i++) {
@@ -851,6 +862,215 @@ static void reach(float box[4], float x0, float y0, float x1, float y1) {
     box[2] = fmaxf(box[2], x1); box[3] = fmaxf(box[3], y1);
 }
 
+/* ---- the names of nets ---- */
+
+#define TAG_STEM 9.0f
+#define TAG_PAD 4.0f            /* from the edge of the flag to its letters */
+
+/* Where the flag may hang: the side, how much longer the stem is, and over or under a pin whether the flag starts or
+   ends there instead of being centred on it. */
+static void hang_tag(NetTag *t, int side, float longer, int along) {
+    float w = t->ground ? 16.0f : (float)CANVAS_TEXT_STEP * (float)strlen(t->node->name) + 2 * TAG_PAD;
+    float h = t->ground ? 9.0f : CANVAS_TEXT_PX + 6.0f, stem = TAG_STEM + longer;
+    if (t->ground && side < 2) { float turned = w; w = h; h = turned; }
+    float x = t->node->x, y = t->node->y;
+    t->side = side;
+    t->x0 = side == 0 ? x - stem - w : side == 1 ? x + stem : along < 0 ? x - w + 6 : along > 0 ? x - 6 : x - w / 2;
+    t->y0 = side == 2 ? y - stem - h : side == 3 ? y + stem : y - h / 2;
+    t->x1 = t->x0 + w;
+    t->y1 = t->y0 + h;
+}
+
+/* What the flag and its stem would cover: text and other flags are worst, then a part, then a wire. */
+static float tag_cost(const NetTag *t, const Surroundings *s, const CanvasTextBox *text, int texts, const NetTag *other, int others) {
+    float cost = 0, x = t->node->x, y = t->node->y;
+    float ex = t->side == 0 ? t->x1 : t->side == 1 ? t->x0 : x, ey = t->side == 2 ? t->y1 : t->side == 3 ? t->y0 : y;
+    x += (ex - x) * .15f; y += (ey - y) * .15f;         /* it may touch what its pin is on */
+    for (int i = 0; i < texts; i++)
+        if (text[i].x0 < t->x1 + 2 && t->x0 < text[i].x1 + 2 && text[i].y0 < t->y1 + 1 && t->y0 < text[i].y1 + 1) cost += 40;
+    for (int i = 0; i < others; i++) {
+        const NetTag *o = &other[i];
+        if (o->x0 < t->x1 + 2 && t->x0 < o->x1 + 2 && o->y0 < t->y1 + 2 && t->y0 < o->y1 + 2) cost += 40;
+        if (segment_in_box(x, y, ex, ey, o->x0 + 1, o->y0 + 1, o->x1 - 1, o->y1 - 1)) cost += 20;
+    }
+    for (int i = 0; i < s->parts; i++) {
+        const CanvasTextBox *o = &s->part[i];
+        if (o->x0 < t->x1 && t->x0 < o->x1 && o->y0 < t->y1 && t->y0 < o->y1) cost += 12;
+        if (segment_in_box(x, y, ex, ey, o->x0 + 1, o->y0 + 1, o->x1 - 1, o->y1 - 1)) cost += 8;
+    }
+    for (int i = 0; i < s->wires; i++) {
+        if (segment_in_box(s->wire[i].ax, s->wire[i].ay, s->wire[i].bx, s->wire[i].by, t->x0 - 1, t->y0 - 1, t->x1 + 1, t->y1 + 1)) cost += 6;
+        if (segment_in_box(s->wire[i].ax, s->wire[i].ay, s->wire[i].bx, s->wire[i].by, fminf(x, ex) - .5f, fminf(y, ey) - .5f, fmaxf(x, ex) + .5f, fmaxf(y, ey) + .5f)) cost += 5;
+    }
+    return cost;
+}
+
+/* The pins beside it have tags as well. It keeps off them, and leaves the ones whose tags are still to come, the first
+   `waiting` of them, a way out. */
+static float pins_cost(const NetTag *t, const Node *const *pin, int pins, int waiting) {
+    float cost = 0, x = t->node->x, y = t->node->y;
+    for (int i = 0; i < pins; i++) {
+        float px = pin[i]->x, py = pin[i]->y;
+        bool on_box = px > t->x0 - 4 && px < t->x1 + 4 && py > t->y0 - 4 && py < t->y1 + 4;
+        bool on_stem = t->side < 2 ? fabsf(py - y) < 4 && (px - x) * (t->x0 - x) > 0 && fabsf(px - x) < fminf(fabsf(t->x0 - x), fabsf(t->x1 - x))
+                                   : fabsf(px - x) < 4 && (py - y) * (t->y0 - y) > 0 && fabsf(py - y) < fminf(fabsf(t->y0 - y), fabsf(t->y1 - y));
+        if (on_box || on_stem) cost += 10;
+        else if (i < waiting && t->side >= 2 && fabsf(py - y) < 4 && px > t->x0 + 1 && px < t->x1 - 1) cost += 3;
+    }
+    return cost;
+}
+
+static unsigned long long mix(unsigned long long key, const void *data, size_t size) {
+    const unsigned char *at = data;
+    for (size_t i = 0; i < size; i++) key = (key ^ at[i]) * 1099511628211ull;
+    return key;
+}
+
+/* Everything the places of the names hang on: where parts, wires and points are, and how long the texts of the parts are.
+   Where those texts go takes far longer to find out, and follows from this. */
+static unsigned long long tags_key(const Circuit *c, int max) {
+    const int sizes[4] = { c->num_nodes, c->num_wires, c->num_components, max };
+    unsigned long long key = mix(14695981039346656037ull, sizes, sizeof sizes);
+    for (int i = 0; i < c->num_nodes; i++) {
+        const Node *node = &c->nodes[i];
+        const float at[4] = { (float)node->id, node->x, node->y, node->is_ground ? 1.0f : 0.0f };
+        key = mix(mix(key, at, sizeof at), node->name, strlen(node->name) + 1);
+    }
+    for (int i = 0; i < c->num_wires; i++) {
+        const int ends[2] = { c->wires[i].start_node_id, c->wires[i].end_node_id };
+        key = mix(key, ends, sizeof ends);
+    }
+    for (int i = 0; i < c->num_components; i++) {
+        const Component *p = c->components[i];
+        const int kind[4] = { p->type, p->rotation, p->num_terminals, p->type == COMP_SUBCIRCUIT ? p->props.subcircuit.def_id : 0 };
+        const float at[2] = { p->x, p->y };
+        key = mix(mix(mix(key, kind, sizeof kind), at, sizeof at), p->node_ids, sizeof p->node_ids[0] * (size_t)p->num_terminals);
+        char text[96];
+        float box[4] = { 0 }, x = 0, y = 0;
+        SweepReading now[2];
+        int room[3] = { 0, 0, 0 };
+        if (p->type == COMP_TEXT) note_box(p, &box[0], &box[1], &box[2], &box[3]);
+        else {
+            if (component_title(p, text, sizeof text, box)) room[0] = (int)strlen(text);
+            if (render_component_value_label(p, text, sizeof text, &x, &y)) room[1] = value_room(p, text);
+            room[2] = circuit_sweep_readings(c, p, 0, now);
+        }
+        key = mix(mix(mix(key, box, sizeof box), room, sizeof room), p->part, strlen(p->part) + 1);
+        key = mix(key, p->label, strlen(p->label) + 1);
+    }
+    return key;
+}
+
+int circuit_net_tags(const Circuit *c, NetTag *out, int max) {
+    enum { TEXTS = 4096, NEAR_BY = 64, MANY = 2048 };
+    static unsigned char side[MAX_NODES], joined[MAX_NODES];
+    static CanvasTextBox text[TEXTS], close_by[NEAR_BY];
+    static Surroundings around;
+    int n = 0;
+    for (int i = 0; i < c->num_nodes && n < max; i++) {
+        const Node *node = &c->nodes[i];
+        if (node->name[0]) out[n++] = (NetTag){ .node = node, .ground = !strcmp(node->name, "0") };
+    }
+    if (!n) return 0;
+
+    /* Every frame asks, and the answer changes only when something was moved, joined or named. */
+    static struct { const Node *nodes; unsigned long long key; int count; NetTag tag[MAX_NODES]; } known[2];    /* the sheet, and a block that is open over it */
+    static int latest;
+    const int slot = known[0].nodes == c->nodes ? 0 : known[1].nodes == c->nodes ? 1 : !latest;
+    const unsigned long long key = tags_key(c, max);
+    latest = slot;
+    if (known[slot].nodes == c->nodes && known[slot].key == key) {
+        memcpy(out, known[slot].tag, sizeof *out * (size_t)known[slot].count);
+        return known[slot].count;
+    }
+    const int texts = canvas_static_boxes(c, text, TEXTS, 1);
+
+    /* Away from its part, as far as that is one way: the ends of a resistor, the pins of a block, which stand close
+       below each other. Above for the rest. */
+    memset(side, 2, sizeof side);
+    memset(joined, 0, sizeof joined);
+    for (int i = 0; i < c->num_wires; i++) {
+        int a = c->wires[i].start_node_id, b = c->wires[i].end_node_id;
+        if (a > 0 && a < MAX_NODES) joined[a] = 1;
+        if (b > 0 && b < MAX_NODES) joined[b] = 1;
+    }
+    for (int i = 0; i < c->num_components; i++) {
+        /* Clockwise from the left, and the quarter turns of each pin. */
+        static const unsigned char around_it[4] = {0, 2, 1, 3}, quarter[4] = {0, 2, 1, 3}, bsim3[4] = {0, 1, 3, 2};
+        const Component *p = c->components[i];
+        const SubCircuitDef *def = p->type == COMP_SUBCIRCUIT ? subcircuit_find_def(p->props.subcircuit.def_id) : NULL;
+        int turned = p->rotation / 90 % 4 + 4;
+        for (int t = 0; t < p->num_terminals; t++) {
+            int id = p->node_ids[t], from_left;
+            if (id <= 0 || id >= MAX_NODES) continue;
+            if (p->type == COMP_GROUND) joined[id] = 1;
+            if (def && t < def->num_pins) from_left = quarter[def->pins[t].side & 3];
+            else if (p->type == COMP_VA || p->type == COMP_LOGIC_CELL) from_left = t < (p->num_terminals + 1) / 2 ? 0 : 2;
+            else if (p->type == COMP_MOS_BSIM3 && t < 4) from_left = bsim3[t];          /* its body pin is right below its drain */
+            else {
+                float x, y, box[4];
+                component_get_terminal_pos((Component *)p, t, &x, &y);
+                if (!component_drawn_box(p, &box[0], &box[1], &box[2], &box[3])) continue;
+                side[id] = fmaxf(box[0] - x, x - box[2]) > fmaxf(box[1] - y, y - box[3]) ? (x < p->x ? 0 : 1) : y > p->y ? 3 : 2;
+                continue;
+            }
+            side[id] = around_it[(from_left + turned) % 4];
+        }
+    }
+    int kept = 0;
+    for (int i = 0; i < n; i++) {
+        /* The ground's own symbol says it already, and so does the wire that leads there. */
+        const Node *node = out[i].node;
+        int id = node->id;
+        if (id <= 0 || id >= MAX_NODES || (out[i].ground && joined[id]) || (!out[i].ground && node->is_ground)) continue;
+        NetTag t = out[i], best = t;
+        if (n > MANY) {         /* nobody reads thousands at a time, and a look at what is around each takes seconds */
+            hang_tag(&t, t.ground ? 3 : side[id], 0, 0);
+            out[kept++] = t;
+            continue;
+        }
+        float least = 1e30f, far = 175 + (float)CANVAS_TEXT_STEP * (float)strlen(node->name);
+        int texts_near = 0, pins_near = 0, waiting = 0;
+        const Node *pin[NEAR_BY];
+        for (int k = i + 1; k < n && pins_near < NEAR_BY; k++)
+            if (fabsf(out[k].node->x - node->x) < far && fabsf(out[k].node->y - node->y) < far) pin[pins_near++] = out[k].node;
+        waiting = pins_near;
+        for (int k = 0; k < kept && pins_near < NEAR_BY; k++)
+            if (fabsf(out[k].node->x - node->x) < far && fabsf(out[k].node->y - node->y) < far) pin[pins_near++] = out[k].node;
+        look_around(c, node->x, node->y, far, NULL, &around);
+        for (int k = 0; k < texts && texts_near < NEAR_BY; k++)
+            if (text[k].x0 < node->x + far && text[k].x1 > node->x - far && text[k].y0 < node->y + far && text[k].y1 > node->y - far) close_by[texts_near++] = text[k];
+        static const struct { signed char side, longer, along; } way[] = {
+            {2, 0, 0}, {0, 0, 0}, {1, 0, 0}, {3, 0, 0}, {2, 0, -1}, {2, 0, 1}, {3, 0, -1}, {3, 0, 1}, {0, 10, 0}, {1, 10, 0}, {2, 12, 0}, {3, 12, 0},
+            {2, 12, -1}, {2, 12, 1}, {3, 12, -1}, {3, 12, 1}, {0, 24, 0}, {1, 24, 0}, {2, 24, 0}, {3, 24, 0}, {0, 40, 0}, {1, 40, 0}, {2, 40, 0}, {3, 40, 0},
+            {0, 56, 0}, {1, 56, 0}, {2, 56, 0}, {3, 56, 0}, {0, 72, 0}, {1, 72, 0}, {2, 72, 0}, {3, 72, 0} };
+        enum { WAYS = sizeof way / sizeof way[0], STAIRS = 8 };
+        int first = t.ground ? 3 : side[id];
+        for (int k = 0; k < WAYS + 4 * STAIRS; k++) {
+            /* The last ones are stairs, for a row of pins that stand closer than their names are wide. */
+            int stair = k - WAYS, to = stair < 0 ? way[k].side : 2 + stair % 2, along = stair < 0 ? way[k].along : stair / 2 % 2 ? 1 : -1;
+            float cost = .02f * (float)k + (to == first ? 0 : t.ground && to == 2 ? 4 : .5f);
+            if (cost >= least) continue;
+            hang_tag(&t, to, stair < 0 ? way[k].longer : 18.0f * (float)(stair / 4 + 1), along);
+            cost += tag_cost(&t, &around, close_by, texts_near, out, kept);
+            cost += pins_cost(&t, pin, pins_near, waiting);
+            if (cost < least) { least = cost; best = t; }
+        }
+        out[kept++] = best;
+    }
+    memcpy(known[slot].tag, out, sizeof *out * (size_t)kept);
+    known[slot].count = kept;
+    known[slot].key = key;
+    known[slot].nodes = c->nodes;
+    return kept;
+}
+
+bool component_symbol_box(const Component *part, float box[4]) {
+    if (!component_drawn_box(part, &box[0], &box[1], &box[2], &box[3])) return false;
+    reach_symbol(box, part);
+    return true;
+}
+
 /* Symbols that are drawn past component_drawn_box, and how far they go from their middle as placed: the arrows of an
    LED, a gate's lead, the body of a block. --legible-test draws every part and holds it to what is fitted. */
 static void reach_symbol(float box[4], const Component *p) {
@@ -863,12 +1083,12 @@ static void reach_symbol(float box[4], const Component *p) {
         { COMP_COUNTER, -40, -70, 40, 70 },         { COMP_BCD_DECODER, -40, -70, 40, 65 },
         { COMP_HEX_DISPLAY, -40, -70, 40, 65 },     { COMP_BCD_DISPLAY, -40, -70, 40, 65 },
         { COMP_14SEG_DISPLAY, -60, -93, 60, 88 },   { COMP_TLINE, -40, -22, 40, 33 },
-        { COMP_MCU, -70, -140, 70, 160 },           { COMP_SUBCIRCUIT, -50, -27, 50, 27 },
+        { COMP_MCU, -70, -140, 70, 160 },
     };
     for (size_t i = 0; i < sizeof far / sizeof far[0]; i++) {
         if (far[i].type != p->type) continue;
         float x0 = far[i].x0, y0 = far[i].y0, x1 = far[i].x1, y1 = far[i].y1;
-        bool upright = p->type == COMP_MCU || p->type == COMP_SUBCIRCUIT;       /* drawn the same way however it is turned */
+        bool upright = p->type == COMP_MCU;     /* drawn the same way however it is turned */
         switch (upright ? 0 : (p->rotation % 360 + 360) % 360) {
             case 90:  reach(box, p->x - y1, p->y + x0, p->x - y0, p->y + x1); break;
             case 180: reach(box, p->x - x1, p->y - y1, p->x - x0, p->y - y0); break;
@@ -928,6 +1148,12 @@ bool circuit_drawn_extent(const Circuit *c, int first, float box[4]) {
         if (!b->owner || b->owner->type != COMP_RESISTOR || !render_component_value_label(b->owner, value, sizeof value, NULL, NULL)) continue;
         float more = (float)((value_room(b->owner, value) - (int)strlen(value)) * CANVAS_TEXT_STEP);
         if (more > 0) reach(box, b->x0 < b->owner->x ? b->x0 - more : b->x0, b->y0, b->x0 < b->owner->x ? b->x1 : b->x1 + more, b->y1);
+    }
+    static NetTag tag[MAX_NODES];
+    for (int i = 0, tags = circuit_net_tags(c, tag, MAX_NODES); i < tags; i++) {
+        const Node *at = tag[i].node;
+        if (first == 0 || (at->x > drawn[0] - 1 && at->x < drawn[2] + 1 && at->y > drawn[1] - 1 && at->y < drawn[3] + 1))
+            reach(box, tag[i].x0, tag[i].y0, tag[i].x1, tag[i].y1);
     }
     ProbePlace at[MAX_PROBES];
     circuit_probe_places(c, at);
@@ -991,7 +1217,8 @@ bool render_component_value_label(const Component *comp, char *out, size_t outn,
             break;
         }
         case COMP_SOURCE_3PH:
-            snprintf(buf, sizeof buf, "%.4gkV 3ph", comp->props.source_3ph.v_peak / 1.41421356 * 1.7320508 / 1e3);
+            compact_eng(comp->props.source_3ph.v_peak / 1.41421356 * 1.7320508, "V", buf, sizeof buf - 4);
+            strcat(buf, " 3ph");
             break;
         case COMP_AC_VOLTAGE:
             /* "170V 60Hz", not "170.0 Vpk 60Hz": three-phase templates put these sources 100 px

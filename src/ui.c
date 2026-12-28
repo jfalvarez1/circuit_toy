@@ -75,6 +75,7 @@ void ui_open_subcircuit_view(UIState *ui, int def_id) {
     ui_close_subcircuit_view(ui);
     ui->inspect_circuit = circuit_from_subcircuit_def(def_id, ui->inspect_name,
                                                       sizeof ui->inspect_name);
+    if (ui->inspect_circuit && !circuit_drawn_extent(ui->inspect_circuit, 0, ui->inspect_box)) memset(ui->inspect_box, 0, sizeof ui->inspect_box);
     ui->inspect_def_id = ui->inspect_circuit ? def_id : -1;
     if (!ui->inspect_circuit) ui_set_status(ui, "That block has nothing in it to show");
 }
@@ -109,9 +110,8 @@ void ui_render_subcircuit_view(UIState *ui, RenderContext *ctx) {
     SDL_RenderDrawRect(r, &panel);
 
     char title[128];
-    snprintf(title, sizeof title, "Inside  %s  -  %d parts, %d wires",
-             ui->inspect_name[0] ? ui->inspect_name : "block",
-             ui->inspect_circuit->num_components, ui->inspect_circuit->num_wires);
+    snprintf(title, sizeof title, "Inside  %s  -  %d part%s", ui->inspect_name[0] ? ui->inspect_name : "block",
+             ui->inspect_circuit->num_components, ui->inspect_circuit->num_components == 1 ? "" : "s");
     SDL_SetRenderDrawColor(r, SYNTH_CYAN, 0xff);
     ui_draw_text(r, title, panel.x + 12, panel.y + 10);
     SDL_SetRenderDrawColor(r, SYNTH_TEXT_DIM, 0xff);
@@ -124,29 +124,24 @@ void ui_render_subcircuit_view(UIState *ui, RenderContext *ctx) {
     bool save_current = ctx->show_current, save_volt = ctx->show_voltages;
 
     Rect inner = { panel.x + 10, panel.y + 32, panel.w - 20, panel.h - 64 };
-    float minx = 1e9f, miny = 1e9f, maxx = -1e9f, maxy = -1e9f;
-    for (int i = 0; i < ui->inspect_circuit->num_components; i++) {
-        Component *c = ui->inspect_circuit->components[i];
-        if (c->x - 40 < minx) minx = c->x - 40;
-        if (c->y - 40 < miny) miny = c->y - 40;
-        if (c->x + 40 > maxx) maxx = c->x + 40;
-        if (c->y + 40 > maxy) maxy = c->y + 40;
-    }
-    if (maxx > minx && maxy > miny) {
-        float bw = maxx - minx + 60.0f, bh = maxy - miny + 60.0f;
-        float z = fminf(inner.w / bw, inner.h / bh);
-        if (z > 2.0f) z = 2.0f;
-        if (z < 0.1f) z = 0.1f;
+    const float *box = ui->inspect_box;
+    if (box[2] > box[0] || box[3] > box[1]) {
+        float z = fminf(2.0f, fminf(inner.w / (box[2] - box[0] + 60), inner.h / (box[3] - box[1] + 60)));
         ctx->canvas_rect = inner;
         ctx->zoom = z;
-        ctx->offset_x = inner.w * 0.5f - (minx + maxx) * 0.5f * z;
-        ctx->offset_y = inner.h * 0.5f - (miny + maxy) * 0.5f * z;
+        ctx->offset_x = inner.w * 0.5f - (box[0] + box[2]) * 0.5f * z;
+        ctx->offset_y = inner.h * 0.5f - (box[1] + box[3]) * 0.5f * z;
         /* no flow dots and no node voltages: nothing here is being solved */
         ctx->show_current = false;
         ctx->show_voltages = false;
         SDL_Rect clip = { inner.x, inner.y, inner.w, inner.h };
         SDL_RenderSetClipRect(r, &clip);
+        int styled = g_style_in_canvas;
+        g_style_in_canvas = 1;
+        SDL_SetRenderDrawColor(r, COLOR_BG.r, COLOR_BG.g, COLOR_BG.b, 255);
+        SDL_RenderFillRect(r, &clip);
         render_circuit(ctx, ui->inspect_circuit);
+        g_style_in_canvas = styled;
         SDL_RenderSetClipRect(r, NULL);
     }
 

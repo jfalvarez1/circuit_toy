@@ -189,18 +189,18 @@
 <path d="M-270.000 306.000 L-250.000 306.000" stroke="#ffffff" opacity="1"/>
 <path d="M-265.000 312.000 L-255.000 312.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-260.000" cy="280.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<path d="M-160.000 160.000 L-160.000 190.000" stroke="#ffffff" opacity="1"/>
-<path d="M-148.000 190.000 L-172.000 190.000" stroke="#ffffff" opacity="1"/>
-<path d="M-148.000 190.000 L-160.000 210.000" stroke="#ffffff" opacity="1"/>
-<path d="M-172.000 190.000 L-160.000 210.000" stroke="#ffffff" opacity="1"/>
-<path d="M-148.000 210.000 L-172.000 210.000" stroke="#ffffff" opacity="1"/>
-<path d="M-148.000 210.000 L-148.000 206.000" stroke="#ffffff" opacity="1"/>
-<path d="M-148.000 206.000 L-152.000 206.000" stroke="#ffffff" opacity="1"/>
-<path d="M-172.000 210.000 L-172.000 214.000" stroke="#ffffff" opacity="1"/>
-<path d="M-172.000 214.000 L-168.000 214.000" stroke="#ffffff" opacity="1"/>
-<path d="M-160.000 210.000 L-160.000 240.000" stroke="#ffffff" opacity="1"/>
-<circle cx="-160.000" cy="160.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<path d="M-160.000 240.000 L-160.000 210.000" stroke="#ffffff" opacity="1"/>
+<path d="M-172.000 210.000 L-148.000 210.000" stroke="#ffffff" opacity="1"/>
+<path d="M-172.000 210.000 L-160.000 190.000" stroke="#ffffff" opacity="1"/>
+<path d="M-148.000 210.000 L-160.000 190.000" stroke="#ffffff" opacity="1"/>
+<path d="M-172.000 190.000 L-148.000 190.000" stroke="#ffffff" opacity="1"/>
+<path d="M-172.000 190.000 L-172.000 194.000" stroke="#ffffff" opacity="1"/>
+<path d="M-172.000 194.000 L-168.000 194.000" stroke="#ffffff" opacity="1"/>
+<path d="M-148.000 190.000 L-148.000 186.000" stroke="#ffffff" opacity="1"/>
+<path d="M-148.000 186.000 L-152.000 186.000" stroke="#ffffff" opacity="1"/>
+<path d="M-160.000 190.000 L-160.000 160.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-160.000" cy="240.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<circle cx="-160.000" cy="160.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <path d="M-160.000 280.000 L-160.000 300.000" stroke="#ffffff" opacity="1"/>
 <path d="M-175.000 300.000 L-145.000 300.000" stroke="#ffffff" opacity="1"/>
 <path d="M-170.000 306.000 L-150.000 306.000" stroke="#ffffff" opacity="1"/>

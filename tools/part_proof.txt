@@ -25,7 +25,7 @@ COMP_POTENTIOMETER      | --stock-test   | potentiometer: its wiper halfway alon
 COMP_CRYSTAL            | --check-cli    | crystal series resonance
 COMP_FUSE               | --thermal-test | FAIL fuse energy %.8g A^2 s at %.8g s
 COMP_THERMISTOR         | --stock-test   | thermistor: 10k at 25 C
-COMP_SPARK_GAP          | --stock-test   | spark gap: 1 mm of air holds 2.9 kV
+COMP_SPARK_GAP          | --sheet-test   | mm of air at 20 C (IEC 60052)
 COMP_TOROID             | --tesla-test   | ring f=%.0f kHz (expect ~%.0f)
 COMP_TLINE              | --probe-test   | row 1 (R only): 112.7 * 211.6 / 215.5
 COMP_DELAY_LINE         | --line-test    | short to ground
@@ -85,7 +85,7 @@ COMP_D_FLIPFLOP         | --check-cli    | D flip-flop halves a clock
 COMP_JK_FLIPFLOP        | --check-cli    | JK flip-flop toggles, then sets
 COMP_T_FLIPFLOP         | --check-cli    | T flip-flop halves a clock
 COMP_SR_LATCH           | --check-cli    | SR latch answers at the crossing
-COMP_555_TIMER          | --check-cli    | 555 oscillator keeps time
+COMP_555_TIMER          | --sheet-test   | NE555: supply to output that is high
 COMP_COUNTER            | --check-cli    | counter counts
 COMP_SHIFT_REG          | --stock-test   | one pulse moves along a stage at each edge
 COMP_SHIFT8             | --check-cli    | reversed stage order and one-bit input

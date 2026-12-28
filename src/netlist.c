@@ -1279,6 +1279,10 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
     /* Blocks come in all sizes, and stand one below the other to the left of the rest. */
     float block_y = base_y + 60.0f;
     NlNetTable nets = {0};
+    /* Eight to a row, and more when there would be more rows than a window has room for beside them. */
+    int lines = 0, in_row = 8;
+    for (const char *at = text; at && *at; at = strchr(at, '\n'), at += at != NULL) lines += isalpha((unsigned char)*at) != 0;
+    while (in_row * in_row * 220 < lines * 200 * 3 / 2) in_row++;
 
     const char *cur = text;
     if ((unsigned char)cur[0] == 0xEF && (unsigned char)cur[1] == 0xBB && (unsigned char)cur[2] == 0xBF) cur += 3;
@@ -1298,8 +1302,8 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                 memcpy(line, start, len);
                 line[len] = 0;
                 Component *p = sscanf(line + 4, "%127s %lf %c", net, &at, &extra) == 2 && isfinite(at) && !nl_is_ground(net)
-                             ? component_create(COMP_LABEL, 160.0f + 220.0f * (float)(placed % 8),
-                                                base_y + 160.0f + 200.0f * (float)(placed / 8)) : NULL;
+                             ? component_create(COMP_LABEL, 160.0f + 220.0f * (float)(placed % in_row),
+                                                base_y + 160.0f + 200.0f * (float)(placed / in_row)) : NULL;
                 if (p && circuit_add_component(circuit, p) >= 0) {
                     const char *fitted = nl_net_fit(circuit, &nets, net);
                     snprintf(p->props.text.text, sizeof p->props.text.text, "%s", fitted);
@@ -1352,9 +1356,9 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         memcpy(line, start, len);
         line[len] = 0;
 
-        /* one cell per part, eight to a row */
-        float px = 160.0f + 220.0f * (float)(placed % 8);
-        float py = base_y + 160.0f + 200.0f * (float)(placed / 8);
+        /* one cell per part */
+        float px = 160.0f + 220.0f * (float)(placed % in_row);
+        float py = base_y + 160.0f + 200.0f * (float)(placed / in_row);
 
         char word[3][64];
         bool amps;

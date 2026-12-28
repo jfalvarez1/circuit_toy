@@ -16,6 +16,7 @@
 #include "blocks.h"
 #include "circuits.h"
 #include "component.h"
+#include "label.h"
 #include "types.h"
 #include "va_part.h"
 
@@ -138,6 +139,256 @@ void block_lay_out(SubCircuitDef *def) {
     }
     def->block_width = (float)width;
     def->block_height = rows < 2 ? 60.0f : 20.0f * (float)(rows + 1);
+}
+
+/* ---- its inside, drawn ---------------------------------------------------------------------- */
+
+/* The sheet as squares of the grid. A wire goes from the middle of one to the middle of the next. */
+typedef struct {
+    int net;                    /* whose wire or pin is here; 0 nobody's */
+    int tree;                   /* which connected piece of that net */
+    int next;                   /* the next square of that net, or -1 */
+    unsigned char ways;         /* the wires that leave it: 1 right, 2 down, 4 left, 8 up */
+    bool shut, pin;             /* under a part; a pin */
+} Square;
+typedef struct { int state, next; } Entry;
+typedef struct {
+    Square *at;
+    int wide, high;
+    float left, top;
+    int *first;                 /* of each net's squares, or -1 */
+    int *own;                   /* room for the squares of one net */
+    int *cost;                  /* of each square and the way it is entered, during a search */
+    unsigned char *from;
+    Entry *entry;
+    int room;
+    long effort;                /* entries made in all searches so far */
+} Board;
+
+enum { BEND = 4, WAY_MAX = 110, NAMED_MAX = 70 };       /* a corner costs as much as four squares; a wire dearer than this is a
+                                                           name instead, and the second is for a net that has a name of its own */
+static const int go_x[4] = {1, 0, -1, 0}, go_y[4] = {0, 1, 0, -1};
+
+static Square *square_at(const Board *b, float x, float y) {
+    int i = (int)((x - b->left) / GRID_SIZE + .5f), j = (int)((y - b->top) / GRID_SIZE + .5f);
+    return i < 0 || j < 0 || i >= b->wide || j >= b->high ? NULL : &b->at[j * b->wide + i];
+}
+
+static void take_square(Board *b, int square, int net) {
+    b->at[square].net = net;
+    if (net <= 0) return;
+    b->at[square].next = b->first[net];
+    b->first[net] = square;
+}
+
+static int by_number(const void *a, const void *b) { return *(const int *)a - *(const int *)b; }
+
+/* The squares of a net, or of one piece of it, or only its pins, from the top down */
+static int squares_of(const Board *b, int net, int tree, bool pins, int *out) {
+    int n = 0;
+    for (int k = b->first[net]; k >= 0; k = b->at[k].next)
+        if ((!tree || b->at[k].tree == tree) && (!pins || b->at[k].pin)) out[n++] = k;
+    qsort(out, (size_t)n, sizeof *out, by_number);
+    return n;
+}
+
+static bool add_entry(Board *b, int *used, int *head, int state) {
+    if (*used == b->room) {
+        int room = b->room ? 2 * b->room : 4096;
+        Entry *more = realloc(b->entry, (size_t)room * sizeof *more);
+        if (!more) return false;
+        b->entry = more;
+        b->room = room;
+    }
+    b->entry[*used] = (Entry){state, *head};
+    *head = (*used)++;
+    return true;
+}
+
+/* The cheapest way from one piece of a net to another pin or piece of it. False if there is none. */
+static bool lead_wire(Board *b, int net, int tree, int most) {
+    enum { FROM_TREE = 4, UNSEEN = 5, EFFORT = 4000000, SHORT_WAY = 14 };
+    int used = 0, head[WAY_MAX + 1], found = -1, *cost = b->cost;
+    unsigned char *from = b->from;
+    if (b->effort > EFFORT) most = SHORT_WAY;       /* hundreds of parts: names do for all but the nearest pins */
+    for (int k = 0; k <= WAY_MAX; k++) head[k] = -1;
+    for (int k = 0, n = squares_of(b, net, tree, false, b->own); k < n; k++)
+        for (int s = 4 * b->own[k]; s < 4 * b->own[k] + 4; s++) {
+            if (!add_entry(b, &used, &head[0], s)) break;
+            cost[s] = 0;
+            from[s] = FROM_TREE;
+        }
+    for (int now = 0; now <= most && found < 0; now++)
+        while (head[now] >= 0 && found < 0) {
+            int s = b->entry[head[now]].state, sq = s / 4, x = sq % b->wide, y = sq / b->wide;
+            head[now] = b->entry[head[now]].next;
+            if (cost[s] != now) continue;       /* reached for less already */
+            if (from[s] != FROM_TREE && b->at[sq].net == net) { found = s; break; }
+            for (int d = 0; d < 4; d++) {
+                int nx = x + go_x[d], ny = y + go_y[d];
+                if (nx < 0 || ny < 0 || nx >= b->wide || ny >= b->high || d == (s % 4 + 2) % 4 || (from[s] == FROM_TREE && d != s % 4)) continue;
+                const Square *to = &b->at[ny * b->wide + nx];
+                if ((to->net && to->net != net) || (to->net == net && to->tree == tree) || (to->shut && !to->pin)) continue;
+                int more = now + 1 + (d == s % 4 ? 0 : BEND), t = 4 * (ny * b->wide + nx) + d;
+                for (int k = 0; k < 4; k++) {           /* not right beside a part or somebody else's wire */
+                    int bx = nx + go_x[k], by = ny + go_y[k];
+                    if (bx < 0 || by < 0 || bx >= b->wide || by >= b->high) continue;
+                    const Square *beside = &b->at[by * b->wide + bx];
+                    if (beside->shut || (beside->net && beside->net != net)) { more++; break; }
+                }
+                if (more > most || more >= cost[t] || !add_entry(b, &used, &head[more], t)) continue;
+                cost[t] = more;
+                from[t] = (unsigned char)(s % 4);
+            }
+        }
+    for (int s = found; s >= 0 && from[s] != FROM_TREE;) {
+        int d = s % 4, sq = s / 4, before = sq - go_x[d] - go_y[d] * b->wide;
+        b->at[sq].ways |= (unsigned char)(1 << (d + 2) % 4);
+        b->at[before].ways |= (unsigned char)(1 << d);
+        if (!b->at[before].net) take_square(b, before, net);
+        b->at[before].tree = tree;
+        s = 4 * before + from[s];
+        if (from[s] == FROM_TREE || from[s] == UNSEEN) break;
+    }
+    if (found >= 0) {           /* the two pieces are one now */
+        int other = b->at[found / 4].tree;
+        for (int k = b->first[net]; k >= 0; k = b->at[k].next) if (b->at[k].tree == other) b->at[k].tree = tree;
+    }
+    for (int k = 0; k < used; k++) { cost[b->entry[k].state] = WAY_MAX + 1; from[b->entry[k].state] = UNSEEN; }
+    b->effort += used;
+    return found >= 0;
+}
+
+typedef struct { int net, pins, span; } NetToDraw;
+static int shorter_first(const void *a, const void *b) {
+    const NetToDraw *p = a, *q = b;
+    return p->span != q->span ? (p->span > q->span) - (p->span < q->span) : (p->net > q->net) - (p->net < q->net);
+}
+
+static const char *net_word(const SubCircuitDef *def, int net) {
+    if (net > 0 && net < def->num_nets && def->net_names[net][0]) return def->net_names[net];
+    for (int p = 0; net > 0 && p < def->num_pins; p++) if (def->pins[p].internal_node_id == net) return def->pins[p].name;
+    return "";
+}
+
+void block_draw_wires(Circuit *c, const SubCircuitDef *def, int (*net)[MAX_TERMINALS]) {
+    enum { ROUND = 80 };        /* room to go round the outermost parts */
+    float left = 1e9f, top = 1e9f, right = -1e9f, bottom = -1e9f, x, y;
+    int nets = 1, pins = 0;
+    for (int i = 0; i < c->num_components; i++)
+        for (int t = 0; t < c->components[i]->num_terminals; t++, pins++) {
+            component_get_terminal_pos(c->components[i], t, &x, &y);
+            left = x < left ? x : left; right = x > right ? x : right;
+            top = y < top ? y : top; bottom = y > bottom ? y : bottom;
+            if (net[i][t] >= nets) nets = net[i][t] + 1;
+        }
+    if (!pins) return;
+    Board b = {.left = left - ROUND, .top = top - ROUND, .wide = (int)(right - left + 2 * ROUND) / GRID_SIZE + 1, .high = (int)(bottom - top + 2 * ROUND) / GRID_SIZE + 1};
+    const size_t squares = (size_t)b.wide * (size_t)b.high;
+    b.at = calloc(squares, sizeof *b.at);
+    b.first = malloc((size_t)nets * sizeof *b.first);
+    b.own = malloc(squares * sizeof *b.own);
+    b.cost = malloc(4 * squares * sizeof *b.cost);
+    b.from = malloc(4 * squares);
+    NetToDraw *todo = calloc((size_t)nets, sizeof *todo);
+    float (*box)[4] = calloc((size_t)nets, sizeof *box);
+    int *pin = malloc((size_t)pins * sizeof *pin);
+    if (!b.at || !b.first || !b.own || !b.cost || !b.from || !todo || !box || !pin) goto done;
+    for (int k = 0; k < nets; k++) b.first[k] = -1;
+    for (size_t k = 0; k < 4 * squares; k++) { b.cost[k] = WAY_MAX + 1; b.from[k] = 5; }
+
+    /* What is in the way: the parts, and the leads out to their pins */
+    for (int i = 0; i < c->num_components; i++) {
+        const Component *p = c->components[i];
+        float edge[4];
+        if (!component_symbol_box(p, edge)) continue;
+        for (int j = (int)((edge[1] - 4 - b.top) / GRID_SIZE); j <= (int)((edge[3] + 4 - b.top) / GRID_SIZE); j++)
+            for (int k = (int)((edge[0] - 4 - b.left) / GRID_SIZE); k <= (int)((edge[2] + 4 - b.left) / GRID_SIZE); k++) {
+                float u = b.left + (float)k * GRID_SIZE, v = b.top + (float)j * GRID_SIZE;
+                Square *s = u > edge[0] - 4 && u < edge[2] + 4 && v > edge[1] - 4 && v < edge[3] + 4 ? square_at(&b, u, v) : NULL;
+                if (s) s->shut = true;
+            }
+        for (int t = 0; t < p->num_terminals; t++) {
+            component_get_terminal_pos((Component *)p, t, &x, &y);
+            float to_x = x < edge[0] ? edge[0] : x > edge[2] ? edge[2] : x, to_y = y < edge[1] ? edge[1] : y > edge[3] ? edge[3] : y;
+            for (float u = x < to_x ? x : to_x; u <= (x < to_x ? to_x : x); u += GRID_SIZE)
+                for (float v = y < to_y ? y : to_y; v <= (y < to_y ? to_y : y); v += GRID_SIZE) {
+                    Square *s = square_at(&b, u, v);
+                    if (s) s->shut = true;
+                }
+        }
+    }
+    int tree = 0;
+    for (int k = 0; k < nets; k++) { todo[k].net = k; box[k][0] = box[k][1] = 1e9f; box[k][2] = box[k][3] = -1e9f; }
+    for (int i = 0; i < c->num_components; i++)
+        for (int t = 0; t < c->components[i]->num_terminals; t++) {
+            int n = net[i][t];
+            component_get_terminal_pos(c->components[i], t, &x, &y);
+            Square *s = square_at(&b, x, y);
+            if (!s) continue;
+            s->pin = true;
+            if (s->net) continue;
+            take_square(&b, (int)(s - b.at), n > 0 ? n : -1);       /* the ground and pins that go nowhere take no wire, but nobody crosses them */
+            s->tree = ++tree;
+            if (n <= 0) continue;
+            todo[n].pins++;
+            box[n][0] = x < box[n][0] ? x : box[n][0]; box[n][2] = x > box[n][2] ? x : box[n][2];
+            box[n][1] = y < box[n][1] ? y : box[n][1]; box[n][3] = y > box[n][3] ? y : box[n][3];
+        }
+    for (int k = 0; k < nets; k++) todo[k].span = todo[k].pins > 1 ? (int)(box[k][2] - box[k][0] + box[k][3] - box[k][1]) : 0;
+    qsort(todo, (size_t)nets, sizeof *todo, shorter_first);
+
+    for (int k = 0; k < nets; k++) {
+        const int n = todo[k].pins > 1 ? squares_of(&b, todo[k].net, 0, true, pin) : 0;
+        for (int i = 0; i < n; i++) while (lead_wire(&b, todo[k].net, b.at[pin[i]].tree, net_word(def, todo[k].net)[0] ? NAMED_MAX : WAY_MAX)) { }
+    }
+
+    /* As wires, from pin, corner or branch to the next */
+    for (int i = 0; i < b.wide * b.high; i++)
+        for (int d = 0; d < 2; d++) {
+            #define ENDS_HERE(s) ((s)->pin || ((s)->ways != 5 && (s)->ways != 10))
+            if (!(b.at[i].ways & (1 << d)) || !ENDS_HERE(&b.at[i])) continue;
+            int step = d ? b.wide : 1, to = i + step;
+            while (!ENDS_HERE(&b.at[to])) to += step;
+            #undef ENDS_HERE
+            int from_node = circuit_find_or_create_node(c, b.left + GRID_SIZE * (float)(i % b.wide), b.top + GRID_SIZE * (float)(i / b.wide), .5f);
+            int to_node = circuit_find_or_create_node(c, b.left + GRID_SIZE * (float)(to % b.wide), b.top + GRID_SIZE * (float)(to / b.wide), .5f);
+            circuit_add_wire(c, from_node, to_node);
+        }
+
+    /* A name on each piece of a net that is in pieces, and once on a net that has a pin or a name of its own */
+    for (int k = 0; k < nets; k++) {
+        const int n = todo[k].net;
+        bool pieces = false;
+        const char *name = net_word(def, n);
+        if (n <= 0 || !todo[k].pins) continue;
+        const int count = squares_of(&b, n, 0, true, pin);
+        for (int i = 1; i < count; i++) pieces = pieces || b.at[pin[i]].tree != b.at[pin[0]].tree;
+        if (!pieces && !name[0]) continue;
+        for (int i = 0; i < count; i++) {
+            const int piece = b.at[pin[i]].tree;
+            if (piece < 0) continue;            /* named already */
+            int best = pin[i], least = 9;
+            for (int j = i; j < count; j++) {   /* where fewest wires leave */
+                if (b.at[pin[j]].tree != piece) continue;
+                int leave = 0;
+                for (int d = 0; d < 4; d++) leave += b.at[pin[j]].ways >> d & 1;
+                if (leave < least) { least = leave; best = pin[j]; }
+            }
+            Node *node = circuit_get_node(c, circuit_find_or_create_node(c, b.left + GRID_SIZE * (float)(best % b.wide), b.top + GRID_SIZE * (float)(best / b.wide), .5f));
+            if (node && name[0]) snprintf(node->name, sizeof node->name, "%s", name);
+            else if (node) snprintf(node->name, sizeof node->name, "n%d", n);
+            for (int j = i; j < count; j++) if (b.at[pin[j]].tree == piece) b.at[pin[j]].tree = -piece;
+        }
+    }
+    for (int i = 0; i < c->num_components; i++)         /* the ground of the whole circuit */
+        for (int t = 0; t < c->components[i]->num_terminals; t++) {
+            Node *node = net[i][t] == 0 && c->components[i]->type != COMP_GROUND ? circuit_get_node(c, c->components[i]->node_ids[t]) : NULL;
+            if (node) snprintf(node->name, sizeof node->name, "0");
+        }
+    c->topology_dirty = true;
+done:
+    free(b.at); free(b.first); free(b.own); free(b.cost); free(b.from); free(b.entry); free(todo); free(box); free(pin);
 }
 
 /* ---- as text ------------------------------------------------------------------------------- */

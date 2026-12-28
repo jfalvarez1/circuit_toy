@@ -12,6 +12,7 @@
 #include <unistd.h>        /* getpid, likewise */
 #endif
 #include "circuit.h"
+#include "blocks.h"
 #include "matrix.h"
 #include "logic.h"
 #include "component.h"  // For COMP_GROUND type
@@ -2293,6 +2294,28 @@ void circuit_tidy_collinear_wires(Circuit *circuit) {
     circuit->topology_dirty = true;
 }
 
+void circuit_seat_pins(Circuit *circuit, int first) {
+    bool mapped = false;
+    for (int i = first; i < circuit->num_components; i++) {
+        Component *p = circuit->components[i];
+        for (int t = 0; t < p->num_terminals && t < MAX_TERMINALS; t++) {
+            const Node *held = circuit_get_node(circuit, p->node_ids[t]);
+            float x, y;
+            component_get_terminal_pos(p, t, &x, &y);
+            if (!held || (fabsf(held->x - x) < .5f && fabsf(held->y - y) < .5f)) continue;
+            if (!mapped) circuit_build_node_map(circuit);
+            mapped = true;
+            for (int k = 0; k < circuit->num_nodes; k++) {
+                const Node *here = &circuit->nodes[k];
+                if (fabsf(here->x - x) >= .5f || fabsf(here->y - y) >= .5f || circuit->node_map[here->id] != circuit->node_map[held->id]) continue;
+                p->node_ids[t] = here->id;
+                break;
+            }
+        }
+    }
+    if (mapped) circuit->topology_dirty = true;
+}
+
 Circuit *circuit_from_subcircuit_def(int def_id, char *name_out, size_t name_size) {
     SubCircuitDef *def = subcircuit_find_def(def_id);
     if (!def || def->num_components <= 0 || !def->component_data) return NULL;
@@ -2301,12 +2324,8 @@ Circuit *circuit_from_subcircuit_def(int def_id, char *name_out, size_t name_siz
     if (name_out && name_size) snprintf(name_out, name_size, "%s", def->name);
 
     const Component *src = (const Component *)def->component_data;
-    /* The last terminal seen on each net, so a net of three parts is drawn as a chain of short
-       hops rather than as three long ones back to whichever terminal happened to come first. */
-    static int last_node[MAX_NODES];
-    static float last_x[MAX_NODES], last_y[MAX_NODES];
-    memset(last_node, 0, sizeof last_node);
-
+    int (*net)[MAX_TERMINALS] = calloc((size_t)def->num_components, sizeof *net);
+    if (!net) { circuit_free(c); return NULL; }
     for (int i = 0; i < def->num_components; i++) {
         Component *p = component_create(src[i].type, src[i].x, src[i].y);
         if (!p) continue;
@@ -2318,41 +2337,16 @@ Circuit *circuit_from_subcircuit_def(int def_id, char *name_out, size_t name_siz
         p->num_terminals = src[i].num_terminals;
         snprintf(p->label, sizeof p->label, "%s", src[i].label);
         snprintf(p->part, sizeof p->part, "%s", src[i].part);
+        int at = c->num_components;
         if (circuit_add_component(c, p) < 0) { free(p); continue; }
         for (int t = 0; t < p->num_terminals && t < MAX_TERMINALS; t++) {
-            int internal = src[i].node_ids[t];
-            if (internal >= MAX_NODES) continue;
-            int nid = p->node_ids[t];
-            /* A net with a name came from a written-down circuit, and is drawn the way those are. */
-            const char *called = internal <= 0 ? "0" : internal < def->num_nets ? def->net_names[internal] : "";
-            Node *node = circuit_get_node(c, nid);
-            if (node && called[0]) { snprintf(node->name, sizeof node->name, "%s", called); continue; }
-            if (internal <= 0) continue;
-            for (int k = 0; node && !last_node[internal] && k < def->num_pins; k++)
-                if (def->pins[k].internal_node_id == internal)
-                    snprintf(node->name, sizeof node->name, "%s", def->pins[k].name);
-            float tx, ty;
-            component_get_terminal_pos(p, t, &tx, &ty);
-            if (last_node[internal] == 0) {
-                last_node[internal] = nid; last_x[internal] = tx; last_y[internal] = ty;
-                continue;
-            }
-            if (last_node[internal] != nid) {
-                /* An elbow rather than a straight line between the two terminals. A definition
-                   stores no wires, so these are invented - and a schematic drawn with diagonals
-                   reads as a pile of string. Across, then down: two segments when the terminals
-                   do not already share a row or a column, one when they do. */
-                float ax = last_x[internal], ay = last_y[internal];
-                if (fabsf(ax - tx) > 0.5f && fabsf(ay - ty) > 0.5f) {
-                    int elbow = circuit_find_or_create_node(c, tx, ay, 5.0f);
-                    circuit_add_wire(c, last_node[internal], elbow);
-                    circuit_add_wire(c, elbow, nid);
-                } else {
-                    circuit_add_wire(c, last_node[internal], nid);
-                }
-            }
-            last_node[internal] = nid; last_x[internal] = tx; last_y[internal] = ty;
+            float x, y;
+            component_get_terminal_pos(p, t, &x, &y);
+            p->node_ids[t] = circuit_find_or_create_node(c, x, y, .5f);         /* its own, however close the next pin is */
+            net[at][t] = src[i].node_ids[t];
         }
     }
+    block_draw_wires(c, def, net);
+    free(net);
     return c;
 }

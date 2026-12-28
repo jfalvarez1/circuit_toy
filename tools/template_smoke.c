@@ -2967,9 +2967,74 @@ static int old_transformer_test(void) {
     return fails;
 }
 
+/* A gap was 3 kV for each millimetre, whatever its length. One out of an older file still fires at the volts it did,
+   so it is now as long as air needs for that. */
+static int old_gap_test(void) {
+    static const double mm[] = {.2, 1, 3.2, 45};
+    int fails = 0;
+    for (int k = 0; k < 4; k++) for (int old = 0; old < 2; old++) {
+        Circuit *a = circuit_create(), *b = circuit_create();
+        Component *gap = component_create(COMP_SPARK_GAP, 200, 200);
+        gap->props.spark_gap.gap_mm = mm[k];
+        circuit_add_component(a, gap);
+        bool ok = file_export_json(a, "old_gap_new.json") && write_legacy("old_gap_new.json", "old_gap.json", 4, 0) &&
+                  file_import_json(b, old ? "old_gap.json" : "old_gap_new.json");
+        double volts = ok ? spark_gap_breakdown(b->components[0]) : 0, want = old ? 3000 * mm[k] : spark_gap_breakdown(gap);
+        ok = ok && fabs(volts / want - 1) < 1e-6 && (old || b->components[0]->props.spark_gap.gap_mm == mm[k]);
+        printf("[%s] parts-file  %s gap of %g mm fires at %.6g V (%.6g)\n", ok ? " OK " : "FAIL", old ? "an old file's" : "today's", mm[k], volts, want);
+        fails += !ok;
+        circuit_free(a); circuit_free(b);
+    }
+    remove("old_gap_new.json");
+    remove("old_gap.json");
+    return fails;
+}
+
+/* Files from before the pins were put on their wires hold some of them by another point of the same wire. */
+static int old_seat_test(void) {
+    static const CircuitTemplateType which[] = { CIRCUIT_COMMON_EMITTER, CIRCUIT_FULLWAVE_BRIDGE, CIRCUIT_IV_LDO_VS_BUCK };
+    int fails = 0;
+    for (int k = 0; k < 3; k++) for (int json = 0; json < 2; json++) {
+        Circuit *a = circuit_create(), *b = circuit_create();
+        circuit_place_template(a, which[k], 0, 0);
+        circuit_build_node_map(a);
+        int moved = 0, off = 0, other = 0;
+        for (int i = 0; i < a->num_components; i++)
+            for (int t = 0; t < a->components[i]->num_terminals; t++)
+                for (int w = 0; w < a->num_wires; w++) {
+                    if (a->wires[w].start_node_id != a->components[i]->node_ids[t]) continue;
+                    a->components[i]->node_ids[t] = a->wires[w].end_node_id;
+                    moved++;
+                    break;
+                }
+        const char *file = json ? "old_seat.json" : "old_seat.ckt";
+        bool ok = (json ? file_export_json(a, file) : file_save_circuit(a, file)) && (json ? file_import_json(b, file) : file_load_circuit(b, file)) &&
+                  a->num_components == b->num_components && moved > 0;
+        if (ok) circuit_build_node_map(b);
+        for (int i = 0; ok && i < b->num_components; i++)
+            for (int t = 0; t < b->components[i]->num_terminals; t++) {
+                const Node *node = circuit_get_node(b, b->components[i]->node_ids[t]);
+                float x, y;
+                component_get_terminal_pos(b->components[i], t, &x, &y);
+                off += !node || fabsf(node->x - x) > .5f || fabsf(node->y - y) > .5f;
+                /* Pins joined there are joined here, and the rest are not. */
+                for (int j = 0; j <= i; j++) for (int s = 0; s < b->components[j]->num_terminals; s++)
+                    other += (a->node_map[a->components[i]->node_ids[t]] == a->node_map[a->components[j]->node_ids[s]]) !=
+                             (b->node_map[b->components[i]->node_ids[t]] == b->node_map[b->components[j]->node_ids[s]]);
+            }
+        ok = ok && !off && !other;
+        printf("[%s] parts-file  %s: %d pins were held elsewhere on their wire, %d are not on it after %s, %d pairs joined otherwise\n", ok ? " OK " : "FAIL",
+               circuit_template_get_info(which[k])->name, moved, off, json ? "JSON" : "a file", other);
+        fails += !ok;
+        circuit_free(a); circuit_free(b);
+        remove(file);
+    }
+    return fails;
+}
+
 /* Saved circuits have to open as the parts that were saved, whichever release wrote them. */
 static int type_identity_test(void) {
-    int fails = released_layout_test() + old_breakdown_test() + old_transformer_test();
+    int fails = released_layout_test() + old_breakdown_test() + old_transformer_test() + old_gap_test() + old_seat_test();
 
     /* 1. Every type has a name, the names are distinct, and each one leads back to its type. */
     int unnamed = 0, dup = 0, astray = 0;
@@ -6496,7 +6561,7 @@ static const ProbeCase probe_cases[] = {
     { CIRCUIT_CAP_DCBIAS,       COMP_CAPACITOR, 0, 0, "amp", 0.03125, 0.10, 4e-3, "10 uF unbiased: I(T/2)/C = 62.5 mVpp" },
     { CIRCUIT_CAP_DCBIAS,       COMP_CAPACITOR, 1, 0, "amp", 0.0625,  0.10, 4e-3, "2 V bias halves it: twice the ripple" },
     { CIRCUIT_CAP_DCBIAS,       COMP_CAPACITOR, 2, 0, "amp", 0.1094,  0.12, 4e-3, "5 V bias leaves 2.86 uF: 3.5x the ripple" },
-    { CIRCUIT_NE555_ASTABLE,    COMP_RESISTOR,  2, 0, "amp", 2.475,   0.06, 4e-3, "the block swings its output rail to rail: 0 to ~5 V" },
+    { CIRCUIT_NE555_ASTABLE,    COMP_RESISTOR,  2, 0, "amp", 1.87,    0.03, 4e-3, "0 to 3.75 V into 10k, 1.25 V under the supply: figure 5-4 of TI's sheet drawn on to 0.4 mA" },
     { CIRCUIT_SCHMITT_BISTABLE, COMP_OPAMP,     0, 2, "max", 15.0,  0.05, 30e-3, "bistable output at the rail" },
     { CIRCUIT_TRI_SQUARE_GEN,   COMP_OPAMP,     1, 2, "amp", 7.5,   0.08, 3e-3,  "triangle peak = 15 R1/R2" },
     { CIRCUIT_FUNCTION_GEN,     COMP_RESISTOR,  3, 1, "amp", 4.9,   0.15, 3e-3,  "3-breakpoint sine ~4.9 V peak" },
@@ -6744,8 +6809,12 @@ static int geom_text_on_text(Circuit *c, char *why, size_t whyn) {
     for (int i = 0; i < n; i++) {
         for (int j = i + 1; j < n; j++) {
             /* Lines may abut, but not share pixels. On one line "16.8mW" and "23.2uH" need a gap, or they read as one word */
-            if (tb[i].x0 < tb[j].x1 + 3 && tb[j].x0 < tb[i].x1 + 3 &&
-                tb[i].y0 < tb[j].y1 - 1 && tb[j].y0 < tb[i].y1 - 1) {
+            /* A value or a probe's text has nothing to do with the line above it, so there a gap has to show, too: "OUT" right
+               under "2.2k" ran into it, and so on 16 circuits. */
+            bool touch = (tb[i].is_value || tb[j].is_value) && tb[i].x0 < tb[j].x1 - 2 && tb[j].x0 < tb[i].x1 - 2 &&
+                         tb[i].y0 < tb[j].y1 + 1.5f && tb[j].y0 < tb[i].y1 + 1.5f;
+            if (touch || (tb[i].x0 < tb[j].x1 + 3 && tb[j].x0 < tb[i].x1 + 3 &&
+                tb[i].y0 < tb[j].y1 - 1 && tb[j].y0 < tb[i].y1 - 1)) {
                 hits++;
                 if (strlen(why) < whyn - 110) {
                     snprintf(why + strlen(why), whyn - strlen(why),
@@ -6756,6 +6825,42 @@ static int geom_text_on_text(Circuit *c, char *why, size_t whyn) {
         }
     }
     return hits;
+}
+
+/* A maker's block can hold a thousand parts. Looking inside takes no wait: once the nets were led each on its own over
+   the whole sheet, which took 9 s, and every frame measured all the texts again, which took half a second. The limits are
+   far above what it takes, for a slow machine. */
+static int geom_big_block(void) {
+    enum { PARTS = 1000, NETS = 500 };
+    char *text = malloc(PARTS * 40), name[64], msg[300] = "";
+    size_t n = 0;
+    for (int i = 0; text && i < PARTS; i++)
+        n += (size_t)snprintf(text + n, 40, "R%d x%d x%d 1k\n", i, (i * 7919) % NETS, (i * 104729 + i / 7) % NETS);
+    Circuit *made = circuit_create();
+    SubCircuitDef def = {.name = "THOUSAND", .num_pins = 1};
+    int placed = text ? netlist_build(made, text, msg, sizeof msg) : 0;
+    snprintf(def.pins[0].name, sizeof def.pins[0].name, "x0");
+    def.pins[0].internal_node_id = made->num_nodes ? made->nodes[0].id : -1;
+    int id = 0;
+    if (block_define(&def, made, false)) { block_lay_out(&def); id = block_keep(&def); }
+    circuit_free(made);
+    free(text);
+
+    static NetTag tag[MAX_NODES];
+    float box[4] = {0, 0, 1, 1};
+    clock_t from = clock();
+    Circuit *view = id ? circuit_from_subcircuit_def(id, name, sizeof name) : NULL;
+    int parts = view ? view->num_components : 0, tags = view ? circuit_net_tags(view, tag, MAX_NODES) : 0;
+    if (view) circuit_drawn_extent(view, 0, box);
+    double open = (double)(clock() - from) / CLOCKS_PER_SEC;
+    from = clock();
+    for (int k = 0; view && k < 50; k++) circuit_net_tags(view, tag, MAX_NODES);
+    double frames = (double)(clock() - from) / CLOCKS_PER_SEC, shape = (box[2] - box[0]) / (box[3] - box[1]);
+    bool ok = parts == PARTS && tags > 0 && open < 4 && frames < 1 && shape > .7 && shape < 3;
+    printf("[%s] geom  a block of %d parts (%d placed) opens in %.2f s, 50 frames of its %d names take %.2f s, and it is %.2f times as wide as high\n",
+           ok ? " OK " : "FAIL", parts, placed, open, tags, frames, shape);
+    if (view) circuit_free(view);
+    return !ok;
 }
 
 /* A box that may stand at an angle: its middle, half its sides and how far it is turned. */
@@ -6941,14 +7046,63 @@ static int geom_text_on_wire(Circuit *c, char *why, size_t whyn) {
     return hits;
 }
 
-static int geom_test(void) {
-    int bad_templates = 0, hard_failures = 0, total = 0;
-    for (int t = CIRCUIT_NONE + 1; t < CIRCUIT_TYPE_COUNT; t++) {
-        if (shard_skip(t)) continue;
-        const CircuitTemplateInfo *ti = circuit_template_get_info((CircuitTemplateType)t);
-        Circuit *c = circuit_create();
-        if (circuit_place_template(c, (CircuitTemplateType)t, 0, 0) <= 0) { circuit_free(c); continue; }
-        total++;
+/* The end of a wire lies on the pin that it goes to. A pin a few units beside it is drawn with a kink, or with a gap. */
+static int geom_off_pin(Circuit *c, char *why, size_t whyn) {
+    int hits = 0;
+    for (int i = 0; i < c->num_components; i++)
+        for (int k = 0; k < c->components[i]->num_terminals; k++) {
+            const Node *node = circuit_get_node(c, c->components[i]->node_ids[k]);
+            float x, y;
+            component_get_terminal_pos(c->components[i], k, &x, &y);
+            if (!node || (fabsf(node->x - x) < .5f && fabsf(node->y - y) < .5f)) continue;
+            hits++;
+            if (strlen(why) < whyn - 80)
+                snprintf(why + strlen(why), whyn - strlen(why), " offpin:%.12s pin %d (%g,%g) wire (%g,%g)", c->components[i]->label, k, x, y, node->x, node->y);
+        }
+    return hits;
+}
+
+/* The flag with the name of a net lies on nothing: no part, lead or wire, no other text and no other flag. */
+static int geom_tag_covers(Circuit *c, char *why, size_t whyn) {
+    enum { MAX_TB = 4096 };
+    static TextBox tb[MAX_TB];
+    static NetTag tag[MAX_NODES];
+    int n = circuit_net_tags(c, tag, MAX_NODES), texts = n ? geom_text_boxes(c, tb, MAX_TB, 1) : 0, hits = 0;
+    for (int i = 0; i < n; i++) {
+        const NetTag *t = &tag[i];
+        float ax = t->x0 + 1, ay = t->y0 + 1, bx = t->x1 - 1, by = t->y1 - 1;
+        const char *over = NULL;
+        for (int j = 0; j < c->num_components && !over; j++) {
+            float x0, y0, x1, y1;
+            for (int k = 0; k < c->components[j]->num_terminals && !over; k++)
+                if (component_lead(c->components[j], k, &x0, &y0, &x1, &y1) && seg_hits_box(x0, y0, x1, y1, ax, ay, bx, by)) over = "a lead";
+            if (!over && component_drawn_box(c->components[j], &x0, &y0, &x1, &y1) && ax < x1 - 1 && x0 < bx - 1 && ay < y1 - 1 && y0 < by - 1)
+                over = c->components[j]->label;
+        }
+        for (int w = 0; w < c->num_wires && !over; w++) {
+            const Node *a = circuit_get_node(c, c->wires[w].start_node_id), *b = circuit_get_node(c, c->wires[w].end_node_id);
+            if (a && b && seg_hits_box(a->x, a->y, b->x, b->y, ax, ay, bx, by)) over = "a wire";
+        }
+        for (int j = 0; j < texts && !over; j++)
+            if (ax < tb[j].x1 && tb[j].x0 < bx && ay < tb[j].y1 && tb[j].y0 < by) over = tb[j].s;
+        for (int j = 0; j < i && !over; j++)
+            if (ax < tag[j].x1 && tag[j].x0 < bx && ay < tag[j].y1 && tag[j].y0 < by) over = tag[j].node->name;
+        if (!over && t->ground && t->side == 2) {          /* a pin that leaves its part upwards has no other way */
+            over = "nothing, but it stands on its head";
+            for (int j = 0; j < c->num_components; j++)
+                for (int k = 0; k < c->components[j]->num_terminals; k++)
+                    if (c->components[j]->node_ids[k] == t->node->id && t->node->y < c->components[j]->y - 1) over = NULL;
+        }
+        if (!over) continue;
+        hits++;
+        if (strlen(why) < whyn - 80)
+            snprintf(why + strlen(why), whyn - strlen(why), " tag:'%.14s'@(%g,%g)over:%.20s", t->node->name, t->x0, t->y0, over);
+    }
+    return hits;
+}
+
+/* 0 clean, 1 worth a look, 2 wrong. Prints a line and frees the circuit. */
+static int geom_audit(Circuit *c, const char *title) {
         int diag = 0, cross = 0, through = 0, touch = 0, colin = 0;
         char detail[400] = "";
         /* Through-body findings get their own buffer. They matter more than crossings, and
@@ -7088,18 +7242,137 @@ static int geom_test(void) {
         probeon += geom_probe_text_on_part(c, tdetail, sizeof tdetail);
         // A branch must be an explicit junction. Crossings and coincident
         // segments in a teaching template are ambiguous even if it simulates.
-        int hard = diag + cross + through + stray + colin + overlap + texton + textpair + textwire + probeon + valueon + cut;
+        int offpin = geom_off_pin(c, tdetail, sizeof tdetail), tagon = geom_tag_covers(c, tdetail, sizeof tdetail);
+        int hard = diag + cross + through + stray + colin + overlap + texton + textpair + textwire + probeon + valueon + cut + offpin + tagon;
         int ok = (hard + touch) == 0;
-        printf("[%s] geom  %-28s diag=%d cross=%d through=%d stray=%d touch=%d overlap=%d texton=%d textpair=%d textwire=%d probeon=%d valueon=%d onwire=%d cut=%d%s%s\n",
-               ok ? " OK " : (hard ? "FAIL" : "WARN"), ti ? ti->name : "?",
-               diag, cross, through, stray, touch, overlap, texton, textpair, textwire, probeon, valueon, colin, cut, tdetail, detail);
-        if (!ok) bad_templates++;
-        if (hard) hard_failures++;
+        printf("[%s] geom  %-28s diag=%d cross=%d through=%d stray=%d touch=%d overlap=%d texton=%d textpair=%d textwire=%d probeon=%d valueon=%d onwire=%d cut=%d offpin=%d tagon=%d%s%s\n",
+               ok ? " OK " : (hard ? "FAIL" : "WARN"), title,
+               diag, cross, through, stray, touch, overlap, texton, textpair, textwire, probeon, valueon, colin, cut, offpin, tagon, tdetail, detail);
         circuit_free(c);
+        return hard ? 2 : !ok;
+}
+
+/* The inside of a block shows the nets that the block has: what is joined there is joined here, and nothing else. */
+static bool geom_same_nets(Circuit *view, const SubCircuitDef *def) {
+    const Component *part = def->component_data;
+    if (view->num_components != def->num_components) return false;
+    circuit_build_node_map(view);
+    static int there[MAX_NODES], back[MAX_NODES];
+    memset(there, 0, sizeof there);
+    memset(back, 0, sizeof back);
+    for (int i = 0; i < def->num_components; i++)
+        for (int k = 0; k < part[i].num_terminals; k++) {
+            int inside = part[i].node_ids[k], shown = view->node_map[view->components[i]->node_ids[k]] + 1;     /* the ground is 0 */
+            if (inside <= 0) continue;
+            if (!there[inside] && !back[shown]) { there[inside] = shown; back[shown] = inside; }
+            if (there[inside] != shown || back[shown] != inside) return false;
+        }
+    return true;
+}
+
+static int geom_test(void) {
+    int bad_templates = 0, hard_failures = 0, total = 0;
+    for (int t = CIRCUIT_NONE + 1; t < CIRCUIT_TYPE_COUNT; t++) {
+        if (shard_skip(t)) continue;
+        const CircuitTemplateInfo *ti = circuit_template_get_info((CircuitTemplateType)t);
+        Circuit *c = circuit_create();
+        if (circuit_place_template(c, (CircuitTemplateType)t, 0, 0) <= 0) { circuit_free(c); continue; }
+        total++;
+        int found = geom_audit(c, ti ? ti->name : "?");
+        bad_templates += found > 0;
+        hard_failures += found > 1;
     }
-    printf("\n%d/%d templates geometrically clean; %d with a hard violation (diagonal, crossing or "
-           "shared wires, overlapping symbols or obstructed text)\n",
-           total - bad_templates, total, hard_failures);
+
+    /* Every part there is, turned each way, with a name on every pin and the ground on its last: what a pasted netlist
+       can ask for */
+    int before = hard_failures;
+    for (int turn = 0; turn < 360; turn += 90) {
+        if (shard_skip(CIRCUIT_TYPE_COUNT + turn / 90)) continue;
+        Circuit *c = circuit_create();
+        char title[40];
+        for (int t = COMP_NONE + 1, at = 0; t < COMP_TYPE_COUNT; t++) {
+            if (t == COMP_SUBCIRCUIT || t == COMP_TEXT || t == COMP_LABEL || t == COMP_PIN || t == COMP_GROUND) continue;
+            Component *p = component_create((ComponentType)t, (float)(500 * (at % 12)), (float)(500 * (at / 12)));
+            if (!p) continue;
+            at++;
+            p->rotation = turn;
+            if (circuit_add_component(c, p) < 0) { component_free(p); continue; }
+            for (int k = 0; k < p->num_terminals; k++) {
+                Node *n = circuit_get_node(c, p->node_ids[k]);
+                if (n && k && k == p->num_terminals - 1) snprintf(n->name, sizeof n->name, "0");
+                else if (n) snprintf(n->name, sizeof n->name, "net%d", k + 1);
+            }
+        }
+        snprintf(title, sizeof title, "every part, turned %d", turn);
+        total++;
+        int found = geom_audit(c, title);           /* frees it */
+        bad_templates += found > 0;
+        hard_failures += found > 1;
+    }
+
+    /* What the app draws by itself: the inside of a block, and a netlist */
+    static const struct { const char *name, *pin[4], *parts; } block[] = {
+        {"NE555"}, {"BMI"},
+        {"FOLLOWER", {"IN", "OUT", "VCC", "GND"}, "R1 VCC b 47k\nR2 b GND 47k\nC1 IN b 1u\nQ1 VCC b e QN\nR3 e GND 1k\nC2 e OUT 10u\n.model QN NPN\n"},
+        {"PAIR", {"A", "B", "VDD", "GND"}, "M1 x A t t MN\nM2 y B t t MN\nR1 VDD x 2k\nR2 VDD y 2k\nR3 t GND 1k\nC1 x y 10p\n.model MN NMOS\n"},
+        {"LADDER", {"IN", "OUT", "GND"}, "R1 IN a 1k\nC1 a GND 1n\nR2 a b 1k\nC2 b GND 1n\nR3 b OUT 1k\nC3 OUT GND 1n\n"},
+    };
+    static const struct { const char *name, *text; } sheet[] = {
+        {"amplifier", "VCC vcc 0 12\nVIN in 0 SIN(0 10m 1k)\nC1 in b1 1u\nR1 vcc b1 100k\nR2 b1 0 22k\nQ1 c1 b1 e1 QN\nR3 vcc c1 4.7k\nR4 e1 0 1k\nC2 c1 sig 1u\n"
+                      "R5 sig 0 10k\nM1 drain sig 0 0 MN\nR8 vcc drain 470\nD1 drain vcc DM\n.model QN NPN\n.model MN NMOS(VTO=2)\n.model DM D\n"},
+        {"every shape of part", "V1 supply 0 12\nQ1 collector base emitter QN\nQ2 low base2 high QP\nM1 drain gate source source MN\nM2 pdrain pgate psource psource MP\n"
+                      "J1 jdrain jgate jsource JN\nE1 out 0 plus minus 1e5\nG1 gout 0 plus minus 1m\nL1 supply collector 1m\nD1 emitter 0 DM\nR1 supply out 1k\n"
+                      "C1 plus minus 1u\nI1 0 base 1m\nS1 supply psource gate 0 SW\nT1 minus 0 far1 0 Z0=50 TD=1n\nK1 L1 L2 .9\nL2 second 0 1m\n"
+                      ".model QN NPN\n.model QP PNP\n.model MN NMOS\n.model MP PMOS\n.model JN NJF\n.model DM D\n.model SW SW(VT=1)\n"},
+    };
+    for (int i = 0; i < (int)(sizeof block / sizeof block[0]); i++) {
+        if (shard_skip(i)) continue;
+        char title[64], msg[300] = "", name[64];
+        int id = circuits_builtin_block(block[i].name);
+        if (!id) {
+            Circuit *made = circuit_create();
+            SubCircuitDef def = {0};
+            netlist_build(made, block[i].parts, msg, sizeof msg);
+            snprintf(def.name, sizeof def.name, "%s", block[i].name);
+            for (int k = 0; k < 4 && block[i].pin[k]; k++) {
+                SubCircuitPin *pin = &def.pins[def.num_pins++];
+                snprintf(pin->name, sizeof pin->name, "%s", block[i].pin[k]);
+                pin->internal_node_id = -1;
+                for (int j = 0; j < made->num_nodes; j++)
+                    if (!strcmp(made->nodes[j].name, pin->name)) pin->internal_node_id = made->nodes[j].id;
+            }
+            if (block_define(&def, made, false)) { block_lay_out(&def); id = block_keep(&def); }
+            circuit_free(made);
+        }
+        Circuit *view = id ? circuit_from_subcircuit_def(id, name, sizeof name) : NULL;
+        snprintf(title, sizeof title, "inside %s", block[i].name);
+        total++;
+        bool same = view && geom_same_nets(view, subcircuit_find_def(id));
+        int found = view ? geom_audit(view, title) : 2;
+        if (!same) { found = 2; printf("[FAIL] geom  %-28s %s\n", title, view ? "joins other pins than the block does" : "cannot be shown"); }
+        bad_templates += found > 0;
+        hard_failures += found > 1;
+    }
+    if (!shard_skip(0)) {
+        total++;
+        int found = geom_big_block();
+        bad_templates += found;
+        hard_failures += found;
+    }
+    for (int i = 0; i < (int)(sizeof sheet / sizeof sheet[0]); i++) {
+        if (shard_skip(i)) continue;
+        char title[64], msg[300] = "";
+        Circuit *c = circuit_create();
+        snprintf(title, sizeof title, "netlist: %s", sheet[i].name);
+        total++;
+        int found = netlist_build(c, sheet[i].text, msg, sizeof msg) > 0 ? geom_audit(c, title) : 2;
+        if (msg[0]) printf("       geom  %s: %s\n", title, msg);
+        bad_templates += found > 0;
+        hard_failures += found > 1;
+    }
+    printf("\n%d/%d drawings geometrically clean; %d with a hard violation (diagonal, crossing or shared wires, pins beside their wire, "
+           "overlapping symbols or obstructed text), %d of them inside a block, from a netlist or on the sheets of all parts\n",
+           total - bad_templates, total, hard_failures, hard_failures - before);
     return hard_failures;
 }
 
@@ -7478,7 +7751,11 @@ static double source_scale(Circuit *c) {
    discharge down to the holding current, the quench time, and the charge back up to the breakdown voltage. */
 static int gap_oscillator_test(void) {
     int fails = 0;
-    const double V = 5000, R = 1e6, C = 1e-9, r = 1e4, hold = .01, quench = 2e-6, breakdown = 3000;
+    const double V = 5000, R = 1e6, C = 1e-9, r = 1e4, hold = .01, quench = 2e-6;
+    Component *half = component_create(COMP_SPARK_GAP, 0, 0);
+    half->props.spark_gap.gap_mm = .5;
+    const double breakdown = spark_gap_breakdown(half);
+    component_free(half);
     const double tau = C * R * r / (R + r), rest = V * r / (R + r);
     const double out = rest + (hold * r - rest) * exp(-quench / tau);
     const double exact = tau * log((breakdown - rest) / (hold * r - rest)) + quench + R * C * log((V - out) / (V - breakdown));
@@ -7491,6 +7768,7 @@ static int gap_oscillator_test(void) {
         part[0]->props.dc_voltage.voltage = V;
         part[1]->props.resistor.resistance = R;
         part[2]->props.capacitor.capacitance = C;
+        part[3]->props.spark_gap.gap_mm = .5;
         part[3]->props.spark_gap.r_on = r;
         part[3]->props.spark_gap.hold_current = hold;
         part[3]->props.spark_gap.quench_time = quench;
@@ -16971,24 +17249,19 @@ static int sub_test(void) {
         Circuit *v = circuit_from_subcircuit_def(def_id, nm, sizeof nm);
         int parts = v ? v->num_components : 0;
         int wires = v ? v->num_wires : 0;
-        /* The wire count is arithmetic, not a guess. A net with k terminals needs k-1 hops, and
-           the BMI block's six nets carry 1, 1, 1, 3, 2 and 2 - BAT, GND and VREF reach one part
-           each, the sense node joins the op-amp's inverting input to the PMOS drain and the
-           sense resistor, and the two internal nets each join a pair. That is 4 hops.
-
-           Each hop is drawn with an elbow, so it is two wires unless its ends already share a
-           row or a column. Only one does: the op-amp's output and the gate resistor's left end
-           are both at y = 120. 3 hops x 2 + 1 = 7.
+        /* How the wires run is --geom-test's business, which draws this block too. Here: some are drawn, and pins are
+           joined exactly where the definition joins them, by a wire or by a name.
 
            It is NOT asked to solve. A block's insides have every pin hanging in the air and no
            ground among them; that is what makes it a block. Requiring a solve here was the
            first version of this check and it failed for exactly that reason. */
+        const SubCircuitDef *def = subcircuit_find_def(def_id);
         total++;
-        int pass = v && parts == 4 && wires == 7 && !strcmp(nm, "BMI");
+        int pass = v && def && parts == 4 && wires > 0 && geom_same_nets(v, def) && !strcmp(nm, "BMI");
         if (!pass) fails++;
         printf("%s sub  block viewed inside       name=%-6s parts=%d wires=%d  %s\n",
                pass ? " OK " : "FAIL", nm[0] ? nm : "?", parts, wires,
-               pass ? "(4 hops, 3 of them needing an elbow -> 7 wires)" : "[wrong shape]");
+               pass ? "(joins what the block joins)" : "[wrong shape]");
         if (v) circuit_free(v);
     }
 
@@ -18137,7 +18410,7 @@ static int steady_test(void) {
      *    auto-wake + re-lock after 100 s. */
     struct { CircuitTemplateType tmpl; const char *name; int max_warmup; double min_pp; bool check_kick_wake; } oscs[] = {
         { CIRCUIT_WIEN_OSCILLATOR, "Wien Oscillator",   12000, 25.0, true },
-        { CIRCUIT_NE555_ASTABLE,   "555 Astable",       12000,  4.0, false },
+        { CIRCUIT_NE555_ASTABLE,   "555 Astable",       12000,  3.6, false },
         { CIRCUIT_COLPITTS,        "Colpitts Osc",      30000, 15.0, false },
         { CIRCUIT_FUNCTION_GEN,    "Function Generator",12000, 14.5, false },
     };
@@ -18202,23 +18475,48 @@ static int steady_test(void) {
     /* 4b. Rule 4 multi-step-size agreement for auto-oscillator locked period (555 Astable at 3 dt's). */
     {
         total++;
-        double dts[3] = { 4e-6, 2e-6, 1e-6 };
+        /* What it should be, measured between crossings of the capacitor's ramp */
+        double dts[3] = { 4e-6, 2e-6, 1e-6 }, cycle = 0;
         double periods[3] = { 0, 0, 0 };
         int all_locked = 1;
+        {
+            Circuit *c = NULL; Simulation *sim = NULL;
+            if (steady_setup_template(CIRCUIT_NE555_ASTABLE, &c, &sim)) {
+                simulation_set_time_step(sim, 5e-7);
+                sim->retune_done = 2; sim->retune_looks = 2;
+                int cap = 0, count = 0;
+                for (int i = 0; i < c->num_components; i++)
+                    if (c->components[i]->type == COMP_CAPACITOR && c->components[i]->props.capacitor.capacitance > 5e-9) cap = c->components[i]->node_ids[0];
+                double was = 0, first = 0, last = 0;
+                for (int s = 0; s < 12000 && simulation_step(sim); s++) {
+                    const Node *node = circuit_get_node(c, cap);
+                    const double v = node ? node->voltage : 0;
+                    if (s > 4000 && was < 2.5 && v >= 2.5) {
+                        last = sim->time - sim->time_step * (v - 2.5) / (v - was);
+                        if (!count++) first = last;
+                    }
+                    was = v;
+                }
+                if (count > 1) cycle = (last - first) / (count - 1);
+            }
+            if (sim) simulation_free(sim);
+            if (c) circuit_free(c);
+        }
         for (int ti = 0; ti < 3; ti++) {
             Circuit *c = NULL; Simulation *sim = NULL;
             if (!steady_setup_template(CIRCUIT_NE555_ASTABLE, &c, &sim)) { all_locked = 0; continue; }
+            /* None of the steps goes into the cycle, so the edges of the output are on other samples each time. */
             simulation_set_time_step(sim, dts[ti]);
             sim->retune_done = 2; sim->retune_looks = 2; /* hold fixed dt for step-size comparison */
             SteadyCache sc; steady_init(&sc);
-            for (int s = 0; s < 12000 && !steady_is_locked(&sc); s++) {
+            for (int s = 0; s < 24000 && !steady_is_locked(&sc); s++) {
                 steady_prepare_frame(&sc, c, sim, true);
                 if (!simulation_step(sim)) break;
                 steady_observe_sample(&sc, c, sim);
             }
             if (steady_is_locked(&sc) && sc.N >= 8) {
                 /* Normalize to single-cycle period (sc.N may be 1 or more full cycles). */
-                double raw_T = (double)sc.N * dts[ti];
+                double raw_T = (double)sc.N * sim->time_step;
                 double expected = 1.0 / 4800.0;
                 int mult = (int)llround(raw_T / expected);
                 if (mult < 1) mult = 1;
@@ -18234,10 +18532,10 @@ static int steady_test(void) {
             if (periods[ti] > pmax) pmax = periods[ti];
         }
         double spread = pmax > 0 ? (pmax - pmin) / pmax : 1.0;
-        int pass = all_locked && spread < 0.03;
+        int pass = all_locked && spread < 0.003 && fabs(cycle * 4800 - 1) < 0.005;
         if (!pass) fails++;
-        printf("%s steady auto-osc 3-dt (555): T=[%.2f, %.2f, %.2f] us spread=%.2f%%\n",
-               pass ? " OK " : "FAIL", periods[0]*1e6, periods[1]*1e6, periods[2]*1e6, spread*100.0);
+        printf("%s steady auto-osc 3-dt (555): T=[%.2f, %.2f, %.2f] us spread=%.2f%%, %.2f us between crossings\n",
+               pass ? " OK " : "FAIL", periods[0]*1e6, periods[1]*1e6, periods[2]*1e6, spread*100.0, cycle*1e6);
     }
 
     /* 5. Disqualified circuits MUST NEVER lock: sweep, battery, MCU, noise, intact fuse, motor,

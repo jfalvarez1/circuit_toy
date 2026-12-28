@@ -38,8 +38,11 @@ static void set_error(const char *msg) {
    every diode had 100 V. A file without the line is from then, and its plain diodes go on as they were, with none.
 
    They are 2 since a transformer magnetizes, leaks and saturates. Until then a real one was its turns and the resistance
-   of its windings, which is what it still is out of an older file, with one difference: it does not pass DC. */
-#define FILE_MODELS 2
+   of its windings, which is what it still is out of an older file, with one difference: it does not pass DC.
+
+   They are 3 since a spark gap fires at what air breaks down at. Until then it was 3 kV for each millimetre. One out of
+   an older file is made as long as air of 25 C needs to fire at the volts it did. */
+#define FILE_MODELS 3
 static char *settings_save(const Circuit *circuit) {
     char *text = malloc(200 + 24 * (size_t)circuit->num_components);
     size_t n = 0;
@@ -90,6 +93,10 @@ static void settings_load(Circuit *circuit, const char *text) {
         t->props.transformer.r_core = ideal ? made->transformer.r_core : 0;
         t->props.transformer.i_sat = ideal ? made->transformer.i_sat : 0;
         t->props.transformer.core_mu = made->transformer.core_mu;
+    }
+    for (int i = 0; i < circuit->num_components && models < 3; i++) {
+        Component *gap = circuit->components[i];
+        if (gap->type == COMP_SPARK_GAP) gap->props.spark_gap.gap_mm = spark_gap_length(3000 * gap->props.spark_gap.gap_mm, 25);
     }
 }
 
@@ -428,6 +435,7 @@ bool file_load_circuit(Circuit *circuit, const char *filename) {
         if (circuit->nodes[i].id >= circuit->next_node_id)
             circuit->next_node_id = circuit->nodes[i].id + 1;
 
+    circuit_seat_pins(circuit, 0);
     circuit->modified = false;
     return true;
 }
@@ -1158,6 +1166,7 @@ bool file_import_json(Circuit *circuit, const char *filename) {
         if (circuit->nodes[i].id >= circuit->next_node_id)
             circuit->next_node_id = circuit->nodes[i].id + 1;
 
+    circuit_seat_pins(circuit, 0);
     circuit->modified = false;
     return true;
 }
