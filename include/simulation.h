@@ -28,6 +28,12 @@ typedef struct {
     double values[MAX_PROBES];
 } HistoryPoint;
 
+/* The lowest and the highest a probe came to at the accepted solver steps of some stretch of time, and when.
+   A sample is only where such a stretch ends. A spike that comes and goes before that is in here alone. */
+typedef struct {
+    double low, high, low_at, high_at;
+} ProbeRange;
+
 // Frequency response data point
 typedef struct {
     double frequency;           // Hz
@@ -125,12 +131,21 @@ typedef struct Simulation {
     // Finite .scope record, column-major time then probe voltages. It
     // stays uniformly sampled even when the drawing uses peak detection.
     double *preview;
+    ProbeRange *preview_range;      // A column for each probe: what it did in each of those samples
     int preview_steps, preview_probes;
     double probe_min[MAX_PROBES], probe_max[MAX_PROBES];  // Accepted steps, including between samples
     bool preview_coarse;
     HistoryPoint history[MAX_HISTORY];
+    ProbeRange history_range[MAX_HISTORY][MAX_PROBES];  // What each probe did since the point before
     int history_count;
     int history_start;  // Circular buffer start
+    ProbeRange sample_range[MAX_PROBES];    // What each probe has done in this sample
+    ProbeRange point_range[MAX_PROBES];     // and in the whole samples since the last recorded point
+    double probe_seen[MAX_PROBES];          // The last value that went into those
+    double probe_doubt[MAX_PROBES], doubt_at;   // and one the next step has to bear out before it does, see note_probes
+    bool doubt_open[MAX_PROBES];            // Whether there is one
+    bool step_picked;                       // The step just taken is as long as we chose, to get over a jump
+    bool sample_open, point_open;           // Whether there is anything in those yet
 
     // Adaptive decimation for history (ensures history covers long time spans)
     int history_decimate_counter;   // Counter for decimation
@@ -310,6 +325,7 @@ void simulation_hold_parts(Simulation *sim, bool hold);
 void simulation_set_speed(Simulation *sim, double speed);
 void simulation_set_time_step(Simulation *sim, double dt);
 double *simulation_preview_channel(const Simulation *sim, int probe);
+const ProbeRange *simulation_preview_range(const Simulation *sim, int probe);
 void simulation_clear_preview(Simulation *sim);
 
 // Display-side current flow: exact per-terminal currents for every component (from the
@@ -370,6 +386,22 @@ double simulation_get_probe_voltage(Simulation *sim, int probe_idx);
 // History access
 int simulation_get_history(Simulation *sim, int probe_idx,
                            double *times, double *values, int max_points);
+/* The same points with what the probe did before each of them. Measured extremes, the picture and the trigger use
+   it. Averages, frequencies and spectra need evenly spaced values and use the points alone. */
+int simulation_get_ranges(Simulation *sim, int probe_idx, ProbeRange *ranges, int max_points);
+/* Adds a point to the record. Without `ranges` nothing happened since the point before. */
+void simulation_record_point(Simulation *sim, double time, const double *values, const ProbeRange *ranges);
+/* What happened in the sample that has just been done, or in a few of them. The next recorded point takes it along. */
+void simulation_join_point(Simulation *sim, const ProbeRange *ranges);
+void simulation_clear_history(Simulation *sim);
+void probe_range_join(ProbeRange *range, const ProbeRange *other);
+/* The lowest and the highest of `n` points and of what happened before each of them. `ranges` may be missing. */
+ProbeRange probe_range_over(const double *times, const double *values, const ProbeRange *ranges, int n);
+/* The same for choosing a scale: without a kick that would leave no more than a flat line of all the rest. */
+ProbeRange probe_range_to_fit(const double *values, const ProbeRange *ranges, int n);
+/* The corners a line has to turn between two points to show what happened between them, in the order they came:
+   the lowest and the highest, if they lie outside the two. Returns how many, 0 to 2. */
+int probe_range_corners(const ProbeRange *range, double t0, double v0, double t1, double v1, double t[2], double v[2]);
 
 /* ---------------------------------------------------------------------------------------
  * What a probe is actually doing, measured rather than assumed.

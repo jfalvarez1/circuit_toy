@@ -799,6 +799,7 @@ static void free_frame_buffers(SteadyCache *sc) {
     free(sc->frames_older_sol);     sc->frames_older_sol = NULL;
     free(sc->frames_iterm);         sc->frames_iterm = NULL;
     free(sc->frames_flags);         sc->frames_flags = NULL;
+    free(sc->frames_range);         sc->frames_range = NULL;
     free(sc->frames_sim);           sc->frames_sim = NULL;
     free(sc->stateful_idx);         sc->stateful_idx = NULL;
     free(sc->frames_parts);         sc->frames_parts = NULL;
@@ -1711,6 +1712,7 @@ static size_t compute_per_slot_bytes(const Circuit *c, const Simulation *sim,
     return (size_t)sim->solution_size * 3 * sizeof(double)
          + (size_t)total_terms * sizeof(double)
          + (size_t)c->num_components * sizeof(uint8_t)
+         + (size_t)c->num_probes * sizeof(ProbeRange)
          + sizeof(SteadySlotSim)
          + (size_t)n_stateful * sizeof(SteadyPartSnap);
 }
@@ -1728,6 +1730,7 @@ static bool alloc_capture_frames(SteadyCache *sc, const Circuit *c, const Simula
     sc->total_terms = total_terms;
     sc->num_wake_parts = sim->num_parts;
     sc->num_stateful = n_stateful;
+    sc->num_probes = MIN(c->num_probes, MAX_PROBES);
 
     size_t sol_total = (size_t)N * (size_t)sc->sol_size;
     sc->comp_term_off        = malloc((size_t)(c->num_components > 0 ? c->num_components : 1) * sizeof(int));
@@ -1736,6 +1739,7 @@ static bool alloc_capture_frames(SteadyCache *sc, const Circuit *c, const Simula
     sc->frames_older_sol     = malloc(sol_total * sizeof(double));
     sc->frames_iterm         = total_terms > 0 ? malloc((size_t)N * (size_t)total_terms * sizeof(double)) : NULL;
     sc->frames_flags         = c->num_components > 0 ? calloc((size_t)N * (size_t)c->num_components, sizeof(uint8_t)) : NULL;
+    sc->frames_range         = sc->num_probes > 0 ? calloc((size_t)N * (size_t)sc->num_probes, sizeof(ProbeRange)) : NULL;
     sc->frames_sim           = calloc((size_t)N, sizeof(SteadySlotSim));
     sc->stateful_idx         = n_stateful > 0 ? malloc((size_t)n_stateful * sizeof(int)) : NULL;
     sc->frames_parts         = n_stateful > 0 ? calloc((size_t)N * (size_t)n_stateful, sizeof(SteadyPartSnap)) : NULL;
@@ -1745,6 +1749,7 @@ static bool alloc_capture_frames(SteadyCache *sc, const Circuit *c, const Simula
 
     if (!sc->comp_term_off || !sc->frames_sol || !sc->frames_prev_step_sol || !sc->frames_older_sol ||
         (total_terms > 0 && !sc->frames_iterm) || (c->num_components > 0 && !sc->frames_flags) ||
+        (sc->num_probes > 0 && !sc->frames_range) ||
         !sc->frames_sim || (n_stateful > 0 && (!sc->stateful_idx || !sc->frames_parts)) ||
         !sc->wake_peak || !sc->wake_peak_tau || !sc->wake_most) {
         free_frame_buffers(sc);
@@ -1819,6 +1824,13 @@ static void record_display_frame(SteadyCache *sc, Circuit *c, Simulation *sim, i
     ss->retune_countdown = sim->retune_countdown;
     ss->retune_done      = sim->retune_done;
     ss->retune_looks     = sim->retune_looks;
+
+    for (int p = 0; p < sc->num_probes; p++) {
+        ProbeRange *r = &sc->frames_range[(size_t)slot * (size_t)sc->num_probes + (size_t)p];
+        *r = sim->sample_range[p];
+        r->low_at -= sim->time;
+        r->high_at -= sim->time;
+    }
 
     if (sc->frames_parts && sc->stateful_idx && sc->num_stateful > 0) {
         SteadyPartSnap *ps = &((SteadyPartSnap *)sc->frames_parts)[(size_t)slot * (size_t)sc->num_stateful];
@@ -1962,17 +1974,33 @@ static void apply_display_frame(const SteadyCache *sc, Circuit *c, Simulation *s
 static void push_history_point(const SteadyCache *sc, const Circuit *c, Simulation *sim, int slot, double t) {
     if (!sc || !sc->frames_sol || slot < 0 || slot >= sc->N) return;
     const double *sol = &sc->frames_sol[(size_t)slot * (size_t)sc->sol_size];
-    int hist_idx = (sim->history_start + sim->history_count) % MAX_HISTORY;
-    sim->history[hist_idx].time = t;
+    double values[MAX_PROBES] = {0};
     for (int i = 0; i < c->num_probes && i < MAX_PROBES; i++) {
         int nid = c->probes[i].node_id;
         int idx = (nid >= 0 && nid < MAX_NODES) ? c->node_map[nid] : 0;
-        sim->history[hist_idx].values[i] = (idx > 0 && idx <= sc->sol_size) ? sol[idx - 1] : 0.0;
+        values[i] = (idx > 0 && idx <= sc->sol_size) ? sol[idx - 1] : 0.0;
     }
-    if (sim->history_count < MAX_HISTORY)
-        sim->history_count++;
-    else
-        sim->history_start = (sim->history_start + 1) % MAX_HISTORY;
+    simulation_record_point(sim, t, values, sim->point_range);
+}
+
+/* What the probes did in `n` samples of the cycle from slot `from` on, the last of which ends at `t`. After a whole
+ * cycle it is the same again, so no more than one is looked at. */
+static void join_slots(const SteadyCache *sc, Simulation *sim, int64_t from, int64_t n, double t) {
+    if (n <= 0 || !sc->frames_range) return;
+    ProbeRange seen[MAX_PROBES] = {{0}};
+    int64_t first = n > sc->N ? n - sc->N : 0;
+    int slot = (int)(((from + first) % sc->N + sc->N) % sc->N);
+    for (int64_t k = first; k < n; k++) {
+        const ProbeRange *r = &sc->frames_range[(size_t)slot * (size_t)sc->num_probes];
+        const double end = t - (double)(n - 1 - k) * sc->dt;
+        for (int p = 0; p < sc->num_probes; p++) {
+            const ProbeRange now = { r[p].low, r[p].high, end + r[p].low_at, end + r[p].high_at };
+            if (k == first) seen[p] = now;
+            else probe_range_join(&seen[p], &now);
+        }
+        if (++slot == sc->N) slot = 0;
+    }
+    simulation_join_point(sim, seen);
 }
 
 static void reset_cycle_power(SteadyCache *sc) {
@@ -2606,6 +2634,13 @@ void steady_observe_sample(SteadyCache *sc, Circuit *circuit, Simulation *sim) {
         if (v < sc->low[i]) sc->low[i] = v;
         if (v > sc->high[i]) sc->high[i] = v;
     }
+    /* A probe that moves between two samples and is back in time for the next is not at rest. */
+    for (int p = 0; sc->mode == STEADY_MODE_DC && p < circuit->num_probes && p < MAX_PROBES; p++) {
+        const int node = circuit->probes[p].node_id, row = node >= 0 && node < MAX_NODES ? circuit->node_map[node] - 1 : -1;
+        if (row < 0 || row >= sc->sol_size) continue;
+        sc->low[row] = smaller(sc->low[row], sim->sample_range[p].low);
+        sc->high[row] = larger(sc->high[row], sim->sample_range[p].high);
+    }
     for (int i = 0; i < sc->ref_parts; i++) {
         const Component *p = sim->parts[i].part;
         if (!p) continue;
@@ -2654,6 +2689,8 @@ long steady_replay(SteadyCache *sc, Circuit *circuit, Simulation *sim,
         p0 = (p0 + skip) % N;
         cnt = (cnt + skip) % decim;
         remain = max_keep;
+        sim->point_open = false;
+        join_slots(sc, sim, p0 - cnt, cnt, sim->time);
     }
 
     /* Emit only the decimated history points over `remain` samples in O(remain / decim) time. */
@@ -2663,11 +2700,13 @@ long steady_replay(SteadyCache *sc, Circuit *circuit, Simulation *sim,
         pos += to_first;
         double t_sample = sim->time + (double)pos * sc->dt;
         int slot = (int)((p0 + pos - 1) % N);
+        join_slots(sc, sim, p0 + pos - to_first, to_first, t_sample);
         push_history_point(sc, circuit, sim, slot, t_sample);
         to_first = decim;
     }
     sim->history_decimate_counter = (int)((cnt + remain) % decim);
     sim->time += (double)remain * sc->dt;
+    join_slots(sc, sim, p0 + pos, remain - pos, sim->time);
     sc->phase = (int)((p0 + remain) % N);
 
     /* Keep flow animation sampling identical to the live loop (two observation points per frame

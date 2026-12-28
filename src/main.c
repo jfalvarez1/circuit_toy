@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdarg.h>
 #include <SDL.h>
 #include <SDL_main.h>
 #include "app.h"
@@ -162,8 +163,11 @@ static int bounce_test(double dt_force) {
                 if (!alive) break;
                 double lo = 1e300, hi = -1e300;
                 static double th[MAX_HISTORY], tv[MAX_HISTORY];
+                static ProbeRange tr[MAX_HISTORY];
                 int hn = simulation_get_history(sim, ui->scope_channels[0].probe_idx, th, tv, MAX_HISTORY);
-                for (int i = 0; i < hn; i++) { if (tv[i] < lo) lo = tv[i]; if (tv[i] > hi) hi = tv[i]; }
+                simulation_get_ranges(sim, ui->scope_channels[0].probe_idx, tr, MAX_HISTORY);
+                const ProbeRange seen = probe_range_over(th, tv, tr, hn);
+                if (hn) { lo = seen.low; hi = seen.high; }
                 double span = hi - lo;
                 int same = (fabs(lo - last_lo) <= 1e-3 * (span + 1e-12) &&
                             fabs(hi - last_hi) <= 1e-3 * (span + 1e-12));
@@ -221,12 +225,9 @@ static int bounce_test(double dt_force) {
                 if (!ui->scope_channels[ch].enabled) continue;
                 int n = ui->scope_capture_count;
                 if (n < 2 || f_n[ch] >= FRAMES) continue;
-                double vlo = ui->scope_capture_values[ch][0], vhi = vlo;
-                for (int i = 1; i < n; i++) {
-                    double v = ui->scope_capture_values[ch][i];
-                    if (v < vlo) vlo = v;
-                    if (v > vhi) vhi = v;
-                }
+                /* as it is drawn, with what happened between the samples */
+                const ProbeRange all = probe_range_over(NULL, ui->scope_capture_values[ch], ui->scope_capture_range[ch], n);
+                const double vlo = all.low, vhi = all.high;
                 /* How many times the waveform crosses its own mid-level going up: with the top
                     and the bottom, that is enough to say two frames are showing the same thing.
                     The extremes alone are not - a curve tracer stepping its gate revisits a level
@@ -1909,12 +1910,9 @@ static int autoset_test(void) {
             ui->scope_channels[i].probe_idx = i;
             ui->scope_channels[i].enabled = i != 2;
         }
-        sim->history_count = 601;
-        for (int i = 0; i < sim->history_count; i++) {
-            sim->history[i].time = i * 1e-5;
-            sim->history[i].values[0] = i < 30 ? 12.0 : 0;
-            sim->history[i].values[1] = i % 100 < 10 ? 2.002 : 1.998;
-            sim->history[i].values[2] = i % 10 < 5 ? 100.0 : 0.0;
+        for (int i = 0; i < 601; i++) {
+            const double v[MAX_PROBES] = { i < 30 ? 12.0 : 0, i % 100 < 10 ? 2.002 : 1.998, i % 10 < 5 ? 100.0 : 0.0 };
+            simulation_record_point(sim, i * 1e-5, v, NULL);
         }
         ui->scope_time_div = 5e-5;
         ui->scope_channels[1].volt_div = 1e-3;
@@ -2687,13 +2685,15 @@ static int scope_pointer_test(void) {
         ui->scope_num_channels = 1; ui->scope_channels[0].enabled = true;
         ui->scope_channels[0].probe_idx = 0;
         ui->scope_volt_div = 0.001; ui->scope_time_div = 0.1;
-        ui->scope_capture_count = sim->history_count = 5;
+        ui->scope_capture_count = 5;
         ui->scope_capture_valid = ui->triggered = true;
         ui->trigger_mode = TRIG_SINGLE; ui->scope_last_trigger_time = 0.5;
         const double triangle[] = {0, 0.001, 0, -0.001, 0};
         for (int i = 0; i < 5; i++) {
-            ui->scope_capture_times[i] = sim->history[i].time = 0.25 * i;
-            ui->scope_capture_values[0][i] = sim->history[i].values[0] = triangle[i];
+            const double at = ui->scope_capture_times[i] = 0.25 * i, v[MAX_PROBES] = { triangle[i] };
+            ui->scope_capture_values[0][i] = triangle[i];
+            ui->scope_capture_range[0][i] = (ProbeRange){ triangle[i], triangle[i], at, at };
+            simulation_record_point(sim, at, v, NULL);
         }
         ui_render_oscilloscope(ui, ren, sim, NULL);
         SDL_RenderPresent(ren);
@@ -2957,17 +2957,22 @@ static int scope_text_test(void) {
         ui->scope_num_channels = 3;
         ui->scope_time_div = 5e-4;                      /* the widest it is written */
         ui->scope_volt_div = 0.5;
-        ui->scope_capture_count = sim->history_count = 5;
+        ui->scope_capture_count = 5;
         ui->scope_last_trigger_time = 1e-3;
         for (int ch = 0; ch < 3; ch++) {
             static const char *const name[] = { "PARALLEL", "LIMITED", "SERIES" };
             ui->scope_channels[ch].enabled = true;
             ui->scope_channels[ch].probe_idx = ch;
             snprintf(ui->scope_channels[ch].name, sizeof ui->scope_channels[ch].name, "%s", name[ch]);
-            for (int i = 0; i < 5; i++) {
-                ui->scope_capture_times[i] = sim->history[i].time = 5e-4 * i;
-                ui->scope_capture_values[ch][i] = sim->history[i].values[ch] = i % 2 ? .3 : -.3;
+        }
+        simulation_clear_history(sim);
+        for (int i = 0; i < 5; i++) {
+            const double at = ui->scope_capture_times[i] = 5e-4 * i, v = i % 2 ? .3 : -.3, all[MAX_PROBES] = { v, v, v };
+            for (int ch = 0; ch < 3; ch++) {
+                ui->scope_capture_values[ch][i] = v;
+                ui->scope_capture_range[ch][i] = (ProbeRange){ v, v, at, at };
             }
+            simulation_record_point(sim, at, all, NULL);
         }
         ui->trigger_mode = (TriggerMode)mode;
         ui->triggered = ui->scope_capture_valid = met;
@@ -2995,6 +3000,375 @@ static int scope_text_test(void) {
     SDL_FreeSurface(surface);
     printf("scope texts: %d views, %d times one text covers another\n", looks, fails);
     return fails;
+}
+
+/* --spike-view-test: a spike that falls between two samples is on the screen, at its height and where it was.
+ *
+ * --spike-test holds the record against the solver. This one holds the picture against the pulse: 10 V for 10 ns, up
+ * to five thousand times shorter than a sample. Every view is drawn twice, the second time after what happened between
+ * the samples has been struck from the record, and the difference between the two is the spike and nothing else.
+ */
+enum { SPIKE_W = 900, SPIKE_H = 620 };
+typedef struct {
+    App *app;
+    SDL_Surface *surface;
+    SDL_Renderer *ren;
+    Uint32 *with, *without;
+    int checks, fails;
+} SpikeView;
+
+static void spike_expect(SpikeView *s, bool ok, const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    printf("[%s] spike view ", ok ? " OK " : "FAIL");
+    vprintf(format, args);
+    printf("\n");
+    va_end(args);
+    s->checks++;
+    s->fails += !ok;
+}
+
+static bool spike_load(SpikeView *s, const char *deck, double time_div) {
+    App *app = s->app;
+    char err[200] = "";
+    steady_reset(&app->steady);
+    simulation_clear_preview(app->simulation);
+    circuit_clear(app->circuit);
+    if (netlist_build(app->circuit, deck, err, sizeof err) <= 0) { printf("       %s\n", err); return false; }
+    while (app->circuit->num_probes) circuit_remove_probe(app->circuit, app->circuit->probes[0].id);
+    for (int i = 0; i < app->circuit->num_nodes; i++) {
+        const Node *n = &app->circuit->nodes[i];
+        if (!strcmp(n->name, "a")) { circuit_add_probe(app->circuit, n->id, n->x, n->y); break; }
+    }
+    UIState *ui = &app->ui;
+    ui_scope_reset_for_template(ui);
+    ui_update_scope_channels(ui, app->circuit);
+    ui->scope_popped_out = ui->scope_panel_active = false;
+    ui->scope_rect = (Rect){ 200, 40, 420, 240 };
+    ui->scope_time_div = time_div;
+    ui->scope_volt_div = 5;
+    ui->trigger_mode = TRIG_AUTO;
+    ui->trigger_level = 1000;                       /* out of reach: the trace runs free */
+    ui->scope_auto_vdiv_pending = false;
+    return app->circuit->num_probes == 1;
+}
+
+/* Samples as long as they are asked to be, not as the scope or the pulse would have them */
+static void spike_pace(SpikeView *s, double look) {
+    App *app = s->app;
+    app->simulation->retune_done = 2;
+    simulation_set_time_step(app->simulation, look);
+    app->synced_time_div = app->ui.scope_time_div;
+    app->synced_longest_step = app->circuit->longest_step;
+}
+
+static void spike_forget(ProbeRange *r, double t, double v) { *r = (ProbeRange){ v, v, t, t }; }
+
+static void spike_picture(SpikeView *s, Uint32 *into) {
+    SDL_SetRenderDrawColor(s->ren, 0, 0, 0, 255);
+    SDL_RenderClear(s->ren);
+    ui_render_oscilloscope(&s->app->ui, s->ren, s->app->simulation, NULL);
+    SDL_RenderPresent(s->ren);
+    for (int y = 0; y < SPIKE_H; y++)
+        memcpy(into + y * SPIKE_W, (Uint8 *)s->surface->pixels + y * s->surface->pitch, SPIKE_W * sizeof *into);
+}
+
+/* The scope as it is, and as it would be with nothing between the samples */
+static void spike_pictures(SpikeView *s) {
+    UIState *ui = &s->app->ui;
+    Simulation *sim = s->app->simulation;
+    static ProbeRange kept[MAX_HISTORY], shown[SCOPE_CAPTURE_SIZE];
+    spike_picture(s, s->with);
+    const int captured = ui->scope_capture_count;
+    /* strike it from the record, draw again, and put it back */
+    memcpy(shown, ui->scope_capture_range[0], sizeof shown);
+    for (int i = 0; i < MAX_HISTORY; i++) {
+        kept[i] = sim->history_range[i][0];
+        spike_forget(&sim->history_range[i][0], sim->history[i].time, sim->history[i].values[0]);
+    }
+    for (int i = 0; i < captured; i++) spike_forget(&ui->scope_capture_range[0][i], ui->scope_capture_times[i], ui->scope_capture_values[0][i]);
+    ProbeRange *paused = sim->preview_range;
+    sim->preview_range = NULL;
+    spike_picture(s, s->without);
+    sim->preview_range = paused;
+    for (int i = 0; i < MAX_HISTORY; i++) sim->history_range[i][0] = kept[i];
+    memcpy(ui->scope_capture_range[0], shown, sizeof shown);
+}
+
+/* Draws the scope as it is, and checks that each spike in the view is there, 10 V high. Returns how many there were. */
+static int spike_look(SpikeView *s, double first, double period, char *why, size_t size) {
+    UIState *ui = &s->app->ui;
+    why[0] = 0;
+    spike_pictures(s);
+    const double t0 = ui->scope_view_t0, span = ui->scope_view_span;
+    const Rect r = ui->scope_rect;
+
+    const double scale = r.h / 8.0 / ui_channel_volt_div(ui, 0), offset = ui->scope_channels[0].offset + ui->scope_ch_shift[0];
+    const int top = r.y + r.h / 2 - (int)((10 + offset) * scale), foot = r.y + r.h / 2 - (int)(offset * scale);
+    int seen = 0, highest = SPIKE_H;
+    Uint32 ink = 0;                                             /* the colour of the trace, from the top of the spike */
+    for (int y = r.y + 10; y < SPIKE_H && !ink; y++) for (int x = 0; x < SPIKE_W; x++)      /* below the arrow of the trigger */
+        if (s->with[y * SPIKE_W + x] != s->without[y * SPIKE_W + x]) { highest = y; ink = s->with[y * SPIKE_W + x]; break; }
+    for (double t = first; t < t0 + span && !why[0]; t += period) {
+        if (t < t0) continue;
+        const int x = r.x + (int)((t - t0) / span * r.w);
+        if (x < r.x + 2 || x > r.x + r.w - 2) continue;
+        seen++;
+        int gaps = 0;           /* the level of the trigger is drawn across it */
+        for (int y = top + 1; y < foot && !why[0]; y++) {       /* a line from foot to top */
+            bool there = false;
+            for (int dx = -3; dx <= 3; dx++)
+                there |= s->with[y * SPIKE_W + x + dx] == ink && s->without[y * SPIKE_W + x + dx] != ink;
+            if (!there && ++gaps > 2) snprintf(why, size, "nothing drawn at %d,%d, where the spike at %.6g s has to be", x, y, t);
+        }
+    }
+    if (!why[0] && seen && abs(highest - top) > 1) snprintf(why, size, "the top is at row %d and belongs at row %d", highest, top);
+    if (!seen) snprintf(why, size, "no spike falls in the window from %.6g s", t0);
+    return seen;
+}
+
+/* Docked and popped out, in both styles */
+static void spike_everywhere(SpikeView *s, const char *what, double first, double period) {
+    UIState *ui = &s->app->ui;
+    const Rect docked = ui->scope_rect;
+    const int style = g_draw_style;
+    char why[4][160], *bad = NULL;
+    for (int k = 0; k < 4; k++) {
+        g_draw_style = k % 2 ? STYLE_SCHEMATIC : STYLE_SYNTHWAVE;
+        ui->scope_popped_out = ui->scope_panel_active = k >= 2;
+        if (k >= 2) ui_layout_popup_scope(ui, SPIKE_W, SPIKE_H);
+        else ui->scope_rect = docked;
+        spike_look(s, first, period, why[k], sizeof why[k]);
+        if (!bad && why[k][0]) bad = why[k];
+    }
+    g_draw_style = style;
+    ui->scope_popped_out = ui->scope_panel_active = false;
+    ui->scope_rect = docked;
+    spike_expect(s, !bad, "%s: 10 V high, docked and popped out, in colour and black on white%s%s", what, bad ? ". " : "", bad ? bad : "");
+}
+
+/* What the panel writes between the two cursors */
+static bool spike_gated(SpikeView *s, double from, double to, const char *want) {
+    static UiTextRecord record;
+    UIState *ui = &s->app->ui;
+    ui->scope_cursor_mode = true;
+    ui->scope_cursor_type = 1;
+    ui->cursor1_time = from;
+    ui->cursor2_time = to;
+    record.count = 0;
+    ui_record_texts(&record);
+    spike_picture(s, s->with);
+    ui_record_texts(NULL);
+    ui->scope_cursor_mode = false;
+    for (int i = 0; i < record.count; i++) if (!strcmp(record.text[i].text, want)) return true;
+    for (int i = 0; i < record.count; i++) if (strstr(record.text[i].text, "Vpp")) printf("       between the cursors:%s, not%s\n", record.text[i].text, want);
+    return false;
+}
+
+static int spike_view_test(void) {
+    SpikeView view = { .app = calloc(1, sizeof(App)) }, *s = &view;
+    s->surface = SDL_CreateRGBSurfaceWithFormat(0, SPIKE_W, SPIKE_H, 32, SDL_PIXELFORMAT_ARGB8888);
+    s->ren = s->surface ? SDL_CreateSoftwareRenderer(s->surface) : NULL;
+    s->with = calloc((size_t)SPIKE_W * SPIKE_H, sizeof *s->with);
+    s->without = calloc((size_t)SPIKE_W * SPIKE_H, sizeof *s->without);
+    App *app = s->app;
+    if (!app || !s->ren || !s->with || !s->without) { printf("[FAIL] spike view: no renderer\n"); return 1; }
+    app->render = render_create(s->ren);
+    app->circuit = circuit_create();
+    app->simulation = simulation_create(app->circuit);
+    app->simulation->lean_currents = true;
+    ui_init(&app->ui);
+    app->ui.window_width = SPIKE_W;
+    app->ui.window_height = SPIKE_H;
+    app->analysis.auto_measure = true;
+    snprintf(app->cli_shot_path, sizeof app->cli_shot_path, "none");    /* frames of a sixtieth of a second, whatever the clock says */
+    app->cli_allow_steady = true;
+    Simulation *sim = app->simulation;
+    UIState *ui = &app->ui;
+    WaveformMeasurements *m = &app->analysis.measurements[0];
+    char deck[256], what[120];
+
+    /* One pulse, at sample lengths from 1 to 50 us, and in a record that keeps one sample in seven */
+    static const struct { double look; int keep; } lives[] = { {1e-6, 1}, {3e-6, 1}, {1e-5, 1}, {5e-5, 1}, {1e-6, 7}, {3e-6, 7} };
+    for (int k = 0; k < (int)(sizeof lives / sizeof lives[0]); k++) {
+        const double look = lives[k].look, point = look * lives[k].keep, at = 200.37 * point;
+        snprintf(deck, sizeof deck, "V1 in 0 PULSE(0 10 %.10g 1n 1n 10n 100)\nR1 in a 50\nR2 a 0 1e9\n", at);
+        if (!spike_load(s, deck, 20 * point)) { spike_expect(s, false, "circuit %d", k); continue; }
+        app_run_simulation(app);
+        spike_pace(s, look);
+        simulation_set_history_span(sim, .999 * lives[k].keep * MAX_HISTORY * look);
+        for (int i = 0; i < 260 * lives[k].keep && simulation_step(sim); i++) {}
+        app_step_simulation(app);
+        snprintf(what, sizeof what, "sample %g s, one in %d kept", look, lives[k].keep);
+        spike_everywhere(s, what, at + 1e-9, 100);
+        WaveformMeasurements plain = {0};
+        static double t[MAX_HISTORY], v[MAX_HISTORY];
+        int n = simulation_get_history(sim, 0, t, v, MAX_HISTORY);
+        analysis_measure_waveform(&plain, t, v, n);
+        spike_expect(s, m->valid && fabs(m->v_max - 10) < .001 && fabs(m->v_min) < .001 && fabs(m->v_pp - 10) < .001 && fabs(plain.v_pp) < .001,
+                     "%s: maximum %.4g V, minimum %.4g V, peak to peak %.4g V, from samples that span %.2g V", what, m->v_max, m->v_min, m->v_pp, plain.v_pp);
+        plain.v_max = m->v_max; plain.v_min = m->v_min; plain.v_pp = m->v_pp;
+        spike_expect(s, !memcmp(&plain, m, sizeof plain), "%s: average, RMS and timing stay with the evenly spaced samples", what);
+        const double x = (at - ui->scope_view_t0) / ui->scope_view_span;
+        spike_expect(s, spike_gated(s, x - .1, x + .1, " Vpp 10V") && !spike_gated(s, x + .02, x + .2, " Vpp 10V"),
+                     "%s: peak to peak between the cursors counts the spike when it lies between them, and only then", what);
+    }
+
+    /* A single sweep. The app runs through many times the record between two pictures, so it has to stop by itself. */
+    if (spike_load(s, "V1 in 0 PWL(0 0 1.00013m 0 1.000131m 10 1.000141m 10 1.000142m 0)\nR1 in a 50\nR2 a 0 1e9\n", 2e-5)) {
+        app_run_simulation(app);
+        ui->trigger_mode = TRIG_SINGLE;
+        ui->trigger_edge = TRIG_EDGE_RISING;
+        ui->trigger_level = 5;
+        ui->scope_auto_vdiv_pending = false;
+        app_update(app);
+        spike_picture(s, s->with);
+        const bool caught = ui->triggered && ui->scope_capture_valid && sim->time < 2e-3;
+        const double when = ui->scope_last_trigger_time;
+        for (int k = 0; k < 3; k++) { app_update(app); spike_picture(s, s->with); }
+        spike_expect(s, caught && fabs(when - 1.00013e-3) < 2e-8 && ui->scope_last_trigger_time == when,
+                     "single sweep: triggered at %.8g s on a spike at 0.00100013 s, and held to %.3g s", when, sim->time);
+        spike_everywhere(s, "single sweep, held", 1.000131e-3, 100);
+        spike_expect(s, m->valid && fabs(m->v_pp - 10) < .001, "single sweep, held: peak to peak %.4g V", m->v_pp);
+    }
+
+    /* A paused capture, with fewer steps than the picture has room for and with many more */
+    static const int steps[] = { 400, 3000, 40000 };
+    for (int k = 0; k < 3; k++) {
+        if (!spike_load(s, "V1 in 0 PULSE(0 10 2.500033m 1n 1n 10n 100)\nR1 in a 50\nR2 a 0 1e9\n", 1e-3)) { spike_expect(s, false, "capture"); continue; }
+        char said[8] = "";
+        app_show_netlist(app, (NetlistPreview){ .span = 4e-3, .steps = steps[k] }, said, "");
+        ui->scope_rect = (Rect){ 200, 40, 420, 240 };
+        snprintf(what, sizeof what, "paused capture of %d steps", steps[k]);
+        spike_expect(s, sim->preview && sim->preview_steps == steps[k] && sim->state == SIM_PAUSED && fabs(m->v_pp - 10) < .001 &&
+                     fabs(ui->preview_summary.high[0] - 10) < .001, "%s: peak to peak %.4g V", what, m->v_pp);
+        spike_everywhere(s, what, 2.500034e-3, 100);
+        const double x = (2.500034e-3 - ui->scope_view_t0) / ui->scope_view_span;
+        spike_expect(s, spike_gated(s, x - .1, x + .1, " Vpp 10V") && !spike_gated(s, x + .02, x + .2, " Vpp 10V"), "%s: between the cursors", what);
+    }
+
+    /* A cycle that is shown again without solving */
+    if (spike_load(s, "V1 in 0 PULSE(0 10 333.3u 1n 1n 10n 1m)\nR1 in a 50\nR2 a 0 1e9\n", 2e-4)) {
+        app_run_simulation(app);
+        spike_pace(s, 1e-5);
+        int frames = 0;
+        while (frames < 600 && !ui->sim_steady && sim->state == SIM_RUNNING) { app_update(app); frames++; }
+        const bool locked = ui->sim_steady;
+        unsigned long solved = sim->integration_steps;
+        for (int k = 0; k < 5; k++) app_update(app);
+        spike_expect(s, locked && ui->sim_steady && sim->integration_steps == solved, "replay: the cycle is shown again after %d frames, without a step", frames);
+        spike_everywhere(s, "replay", 333.301e-6, 1e-3);
+        spike_expect(s, m->valid && fabs(m->v_pp - 10) < .001, "replay: peak to peak %.4g V", m->v_pp);
+
+        /* Autoset has only the spikes to go by, and the trace has to stand still on them. */
+        ui_scope_autoset(ui, sim);
+        spike_pace(s, 1e-5);
+        const double window = 10 * ui->scope_time_div, top = (10 + ui->scope_channels[0].offset) / ui->scope_volt_div;
+        spike_expect(s, ui->trigger_level > 0 && ui->trigger_level < 10 && window >= .75e-3 && window <= 2.55e-3 && top > .5 && top <= 4,
+                     "Autoset: trigger at %.4g V, %.3g s across, the spike %.3g divisions up", ui->trigger_level, window, top);
+        double least = 1, most = 0;
+        for (int k = 0; k < 6; k++) {
+            app_update(app);
+            spike_picture(s, s->with);
+            const double phase = ui->triggered ? fmod(ui->scope_last_trigger_time, 1e-3) : NAN;
+            least = fmin(least, phase);
+            most = fmax(most, phase);
+        }
+        spike_expect(s, ui->triggered && most - least < 2e-8 && fabs(least - 333.3e-6) < 2e-8, "Autoset: the trace stands still on the spike, within %.2g s", most - least);
+        spike_everywhere(s, "after Autoset", 333.301e-6, 1e-3);
+    }
+
+    /* A fitted band and an AC view make room for the spike, too. */
+    if (spike_load(s, "V1 in 0 PULSE(0 10 2.00037m 1n 1n 10n 100)\nR1 in a 50\nR2 a 0 1e9\n", 2e-4)) {
+        circuit_add_probe(app->circuit, app->circuit->probes[0].node_id, 0, 0);
+        ui_update_scope_channels(ui, app->circuit);
+        app_run_simulation(app);
+        simulation_set_time_step(sim, 1e-5);
+        for (int i = 0; i < 260 && simulation_step(sim); i++) {}
+        for (int fit = 0; fit < 2; fit++) {
+            ui->scope_stacked = ui->scope_stack_fit = fit;
+            ui->scope_ac_coupling = !fit;
+            ui->scope_volt_div = 2;
+            spike_picture(s, s->with);
+            const double top = ui->scope_ch_center[0] - (10 + ui->scope_ch_shift[0]) * ui->scope_ch_scale[0];
+            const double foot = ui->scope_ch_center[0] - ui->scope_ch_shift[0] * ui->scope_ch_scale[0];
+            spike_expect(s, top >= ui->scope_ch_top[0] && foot <= ui->scope_ch_top[0] + ui->scope_ch_height[0] && foot - top > ui->scope_ch_height[0] / 4.,
+                         "%s: the spike goes from row %.0f to %.0f, in a band from %d to %d", fit ? "fitted band" : "AC view", foot, top,
+                         ui->scope_ch_top[0], ui->scope_ch_top[0] + ui->scope_ch_height[0]);
+        }
+    }
+
+    /* An open contact of 1 Gohm makes 5 GV out of the 5 A of a coil. That is in the record and in the picture, and no
+       scale is made for it, or 300 V next to it would be a flat line. */
+    for (int sign = 1; sign >= -1; sign -= 2) {
+        char deck[300];
+        snprintf(deck, sizeof deck, "V1 in 0 %d\nR1 in b 60\nL1 b a .3\nS1 a 0 ctl 0 SM\nVC ctl 0 PULSE(5 0 2.00037m 1n 1n 10 100)\n"
+                                    ".model SM SW(VT=2.5 RON=.1 ROFF=1e9)\n", 300 * sign);
+        const char *way = sign > 0 ? "up" : "down";
+        if (!spike_load(s, deck, 2e-4)) { spike_expect(s, false, "a kick %s", way); continue; }
+        app_run_simulation(app);
+        spike_pace(s, 1e-5);
+        for (int i = 0; i < 260 && simulation_step(sim); i++) {}
+        static ProbeRange all[MAX_HISTORY];
+        ProbeRange kick = {0};
+        for (int i = simulation_get_ranges(sim, 0, all, MAX_HISTORY) - 1; i >= 0; i--) probe_range_join(&kick, &all[i]);
+        spike_expect(s, (sign > 0 ? kick.high : -kick.low) > 1e9, "a kick %s: recorded from %.3g to %.3g V", way, kick.low, kick.high);
+
+        ui->scope_auto_vdiv_pending = true;
+        for (int i = 0; i < 100 && ui->scope_auto_vdiv_pending; i++) app_update(app);
+        const double first = ui->scope_volt_div;
+        ui_scope_autoset(ui, sim);
+        const double autoset = ui->scope_volt_div;
+        circuit_add_probe(app->circuit, app->circuit->probes[0].node_id, 0, 0);
+        ui_update_scope_channels(ui, app->circuit);
+        ui->scope_time_div = 1e-3;
+        ui->scope_stacked = ui->scope_stack_fit = true;
+        spike_picture(s, s->with);
+        const double band = ui->scope_band_vdiv[0];
+        ui->scope_stacked = ui->scope_stack_fit = false;
+        char said[8] = "";
+        bool loaded = spike_load(s, deck, 2e-4);
+        if (loaded) app_show_netlist(app, (NetlistPreview){ .span = 4e-3, .steps = 400 }, said, "");
+        const double paused = ui->scope_volt_div;
+        spike_expect(s, first <= 200 && autoset <= 200 && band > 0 && band <= 200 && loaded && paused <= 200,
+                     "300 V next to a kick %s: %g V a division at first, %g after Autoset, %g in a fitted band, %g in a paused capture", way, first, autoset, band, paused);
+        spike_expect(s, fmax(fabs(m->v_max), fabs(m->v_min)) > 1e9, "a kick %s: measured from %.3g to %.3g V", way, m->v_min, m->v_max);
+    }
+
+    /* Further off the screen than a whole number of pixels can say: still a line to the edge on its own side */
+    for (int sign = 1; sign >= -1 && spike_load(s, "V1 a 0 0\nR1 a 0 1k\n", 1e-4); sign -= 2) {
+        simulation_clear_history(sim);
+        for (int i = 0; i <= 100; i++) {
+            ProbeRange some[MAX_PROBES] = {{0}};
+            if (i == 70) some[0] = sign > 0 ? (ProbeRange){ 0, 5e9, 695e-6, 695e-6 } : (ProbeRange){ -5e9, 0, 695e-6, 695e-6 };
+            simulation_record_point(sim, i * 1e-5, (double[MAX_PROBES]){0}, some);
+        }
+        ui->scope_volt_div = 1e-3;
+        spike_pictures(s);
+        const Rect r = ui->scope_rect;
+        const int middle = r.y + r.h / 2;
+        int above = 0, below = 0;
+        for (int y = r.y + 1; y < r.y + r.h; y++) {
+            bool drawn = false;
+            for (int x = r.x + 20; x < r.x + r.w - 20; x++) drawn |= s->with[y * SPIKE_W + x] != s->without[y * SPIKE_W + x];
+            if (abs(y - middle) > 3) *(y < middle ? &above : &below) += drawn;
+        }
+        spike_expect(s, (sign > 0 ? above : below) > r.h / 2 - 10 && !(sign > 0 ? below : above),
+                     "5 GV %s at 1 mV a division: a line of %d rows above the middle and %d below it", sign > 0 ? "up" : "down", above, below);
+    }
+
+    printf("\nspike-view-test: %d checks, %d failed\n", s->checks, s->fails);
+    int fails = s->fails;
+    steady_free(&app->steady);
+    simulation_free(app->simulation);
+    circuit_free(app->circuit);
+    render_free(app->render);
+    destroy_test_renderer(s->ren);
+    SDL_FreeSurface(s->surface);
+    free(s->with);
+    free(s->without);
+    free(app);
+    return fails ? 1 : 0;
 }
 
 static int readout_test(void) {
@@ -4256,6 +4630,7 @@ int main(int argc, char *argv[]) {
         else if (!strcmp(argv[i], "--autoset-test")) return autoset_test();
         else if (!strcmp(argv[i], "--place-test")) return place_test();
         else if (!strcmp(argv[i], "--trig-test")) return trig_test();
+        else if (!strcmp(argv[i], "--spike-view-test")) return spike_view_test();
         else if (!strcmp(argv[i], "--bounce-test"))
             return bounce_test((i + 1 < argc) ? atof(argv[i + 1]) : 0.0);
         else if (!strcmp(argv[i], "--prop-test")) return prop_test();

@@ -551,11 +551,12 @@ def c_netlist():
         if (scope.get("solver_samples") != 2000 or scope.get("adaptive") != (not fixed)
                 or (scope.get("integration_steps", 0) > 2000) != (not fixed)
                 or not scope.get("traces")
-                or abs(scope["traces"][0]["max"] - (0 if fixed else .101)) > .008):
+                or abs(scope["traces"][0]["sample_max"] - (0 if fixed else .101)) > .008):
             return "incorrect sub-sample pulse capture " + str(scope)
-        peak = scope["traces"][0].get("step_max", -1)
-        if abs(peak - (0 if fixed else .196)) > .012:
-            return "lost between-sample peak " + str(scope)
+        # The peak lies between the two samples, and the trace is drawn up to it.
+        for name in ("step_max", "max"):
+            if abs(scope["traces"][0].get(name, -1) - (0 if fixed else .196)) > .012:
+                return f"lost between-sample peak in {name} " + str(scope)
     # A stiff switch and a smoothing capacitor put very different
     # conductances in the same matrix. Check the accepted steps too.
     stiff = write("stiff.cir", "Vs vin 0 12\nVg gate 0 PULSE(0 12 0 1n 1n 50n 100n)\n"

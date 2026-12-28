@@ -441,6 +441,7 @@ typedef struct {
     #define SCOPE_CAPTURE_SIZE MAX_HISTORY
     double scope_capture_times[SCOPE_CAPTURE_SIZE];     // Time values of captured data
     double scope_capture_values[MAX_PROBES][SCOPE_CAPTURE_SIZE];  // Voltage values per channel
+    ProbeRange scope_capture_range[MAX_PROBES][SCOPE_CAPTURE_SIZE];  // What each did since the sample before
     int scope_capture_count;                     // Number of captured samples
     double scope_capture_time;                   // Simulation time when captured
     bool scope_capture_valid;                    // Whether we have valid captured data
@@ -449,7 +450,7 @@ typedef struct {
 
     // Summary of a paused import, available while its record exists.
     struct {
-        bool active, coarse, between_samples;
+        bool active, coarse;
         unsigned long unconverged_steps, accuracy_limited_steps;
         double low[MAX_PROBES], high[MAX_PROBES];
         int bridge_overlap_steps;
@@ -733,6 +734,10 @@ void ui_scope_volt_step(UIState *ui, int dir);
    stands still. Shared by the display and by --trig-test. */
 int ui_scope_find_trigger(const UIState *ui, const double *times, const double *values, int count,
                           double time_window, double level);
+/* The same, and if no two samples lie across the level, the edges of what happened between them. The crossing is in
+   front of the sample returned, at *when. */
+int ui_scope_find_crossing(const UIState *ui, const double *times, const double *values, const ProbeRange *ranges,
+                           int count, double time_window, double level, double *when);
 /* Point the trigger at a channel that actually swings, at the middle of its range. */
 void ui_scope_autotrigger(UIState *ui, Simulation *sim);
 
@@ -744,7 +749,7 @@ void ui_update_measurements(UIState *ui, Simulation *sim, Circuit *circuit);
 
 // Update oscilloscope channels from circuit probes
 void ui_update_scope_channels(UIState *ui, Circuit *circuit);
-double ui_scope_dc_level(const double *v, int n);
+double ui_scope_dc_level(const double *v, const ProbeRange *ranges, int n);
 
 // Oscilloscope autoset - automatically configure scope based on signal
 void ui_scope_autoset(UIState *ui, Simulation *sim);

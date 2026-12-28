@@ -1331,7 +1331,9 @@ static void mcu_advance(Simulation *sim, double t) {
 
 void simulation_clear_preview(Simulation *sim) {
     free(sim->preview);
+    free(sim->preview_range);
     sim->preview = NULL;
+    sim->preview_range = NULL;
     sim->preview_steps = sim->preview_probes = 0;
     sim->preview_coarse = false;
 }
@@ -1340,6 +1342,10 @@ double *simulation_preview_channel(const Simulation *sim, int probe) {
     if (!sim || !sim->preview || probe < 0 || probe >= sim->preview_probes ||
         !sim->circuit || sim->circuit->num_probes != sim->preview_probes) return NULL;
     return sim->preview + (probe + 1) * sim->preview_steps;
+}
+
+const ProbeRange *simulation_preview_range(const Simulation *sim, int probe) {
+    return simulation_preview_channel(sim, probe) && sim->preview_range ? sim->preview_range + probe * sim->preview_steps : NULL;
 }
 
 void simulation_free(Simulation *sim) {
@@ -1547,8 +1553,7 @@ void simulation_reset(Simulation *sim) {
     sim->integration_steps = sim->accuracy_limited_steps = 0;
     sim->min_accepted_dt = INFINITY;
 
-    sim->history_count = 0;
-    sim->history_start = 0;
+    simulation_clear_history(sim);
     sim->history_decimate_counter = 0;
     sim->history_decimate_factor = 0;  // 0 means "not yet calculated" - will be set when dt is valid
     sim->has_error = false;
@@ -4329,6 +4334,144 @@ static void simulation_clamp_opamps(Simulation *sim, double dt) {
     }
 }
 
+/* ---- What happens between two samples ----
+ *
+ * The solver steps as finely as a spike needs and the record keeps one value per sample, or one in many. So the lowest
+ * and the highest of every probe go along with it. They cost a comparison or two per probe and accepted step.
+ */
+void probe_range_join(ProbeRange *range, const ProbeRange *other) {
+    if (other->low < range->low) { range->low = other->low; range->low_at = other->low_at; }
+    if (other->high > range->high) { range->high = other->high; range->high_at = other->high_at; }
+}
+
+ProbeRange probe_range_over(const double *times, const double *values, const ProbeRange *ranges, int n) {
+    ProbeRange all = {0};
+    for (int i = 0; i < n; i++) {
+        const double at = times ? times[i] : 0;
+        const ProbeRange point = { values[i], values[i], at, at };
+        if (i) probe_range_join(&all, &point);
+        else all = point;
+        if (ranges) probe_range_join(&all, &ranges[i]);
+    }
+    return all;
+}
+
+/* A switch that cuts off a coil makes megavolts for a few picoseconds, across a contact that no arc jumps here. They are
+   recorded, drawn and measured. But a scale made for them shows nothing else, so from a kilovolt up, a peak twenty times
+   what any sample reaches is left to run off the screen: the rest could be less than a tenth of a division high. */
+ProbeRange probe_range_to_fit(const double *values, const ProbeRange *ranges, int n) {
+    ProbeRange all = probe_range_over(NULL, values, NULL, n);
+    const double most = larger(1e3, 20 * larger(fabs(all.low), fabs(all.high)));
+    for (int i = 0; ranges && i < n; i++) {
+        if (ranges[i].low >= -most) all.low = smaller(all.low, ranges[i].low);
+        if (ranges[i].high <= most) all.high = larger(all.high, ranges[i].high);
+    }
+    return all;
+}
+
+int probe_range_corners(const ProbeRange *range, double t0, double v0, double t1, double v1, double t[2], double v[2]) {
+    int n = 0;
+    if (range->low < smaller(v0, v1)) { t[n] = CLAMP(range->low_at, t0, t1); v[n++] = range->low; }
+    if (range->high > larger(v0, v1)) { t[n] = CLAMP(range->high_at, t0, t1); v[n++] = range->high; }
+    if (n == 2 && t[1] < t[0]) {
+        double at = t[0], was = v[0];
+        t[0] = t[1]; v[0] = v[1];
+        t[1] = at; v[1] = was;
+    }
+    return n;
+}
+
+static void note_value(Simulation *sim, int p, double v, double at) {
+    ProbeRange *r = &sim->sample_range[p];
+    if (v < r->low) { r->low = v; r->low_at = at; }
+    if (v > r->high) { r->high = v; r->high_at = at; }
+    if (v < sim->probe_min[p]) sim->probe_min[p] = v;
+    if (v > sim->probe_max[p]) sim->probe_max[p] = v;
+}
+
+/* Called once for every accepted step, and for no rejected one.
+   The instant in which something jumps is a step whose length we picked, not one the circuit asked for. Where a switch
+   cuts off a coil that has no other way on for its current, the voltage in that instant is L times the current over the
+   length, 40 kV in one run and 170 kV in the next. So what an instant gives counts only if the step after it bears it
+   out, by keeping at least half of the change. A kick that dies away through a resistor does. If it does not, and is
+   as short, it may hold a rest of the same impulse and has to be borne out in turn. A step that is as short because a
+   source turns a corner at its end, or because its error asked for it, counts as it is. */
+static double event_width(const Simulation *sim);
+static void note_probes(Simulation *sim) {
+    const Circuit *c = sim->circuit;
+    const bool first = sim->integration_steps == 1;
+    const bool inside = !first && sim->mid_sample, brief = sim->last_step_dt <= 2.001 * event_width(sim);
+    for (int p = 0; p < c->num_probes; ++p) {
+        const double v = c->probes[p].voltage;
+        if (!sim->sample_open) sim->sample_range[p] = (ProbeRange){ INFINITY, -INFINITY, sim->time, sim->time };
+        if (first) { sim->probe_min[p] = INFINITY; sim->probe_max[p] = -INFINITY; }
+        const bool held = sim->doubt_open[p] && fabs(sim->probe_doubt[p] - v) <= fabs(v - sim->probe_seen[p]);
+        if (held) {
+            note_value(sim, p, sim->probe_doubt[p], sim->doubt_at);
+            sim->probe_seen[p] = sim->probe_doubt[p];
+        }
+        sim->doubt_open[p] = inside && (sim->step_picked || (sim->doubt_open[p] && !held && brief));
+        if (sim->doubt_open[p]) sim->probe_doubt[p] = v;
+        else {
+            note_value(sim, p, v, sim->time);
+            sim->probe_seen[p] = v;
+        }
+    }
+    sim->sample_open = sim->mid_sample;
+    sim->doubt_at = sim->time;
+}
+
+void simulation_join_point(Simulation *sim, const ProbeRange *ranges) {
+    for (int p = 0; p < MAX_PROBES; p++) {
+        if (sim->point_open) probe_range_join(&sim->point_range[p], &ranges[p]);
+        else sim->point_range[p] = ranges[p];
+    }
+    sim->point_open = true;
+}
+
+void simulation_record_point(Simulation *sim, double time, const double *values, const ProbeRange *ranges) {
+    int at = (sim->history_start + sim->history_count) % MAX_HISTORY;
+    sim->history[at].time = time;
+    for (int p = 0; p < MAX_PROBES; p++) {
+        sim->history[at].values[p] = values[p];
+        sim->history_range[at][p] = ranges ? ranges[p] : (ProbeRange){ values[p], values[p], time, time };
+    }
+    if (sim->history_count < MAX_HISTORY) sim->history_count++;
+    else sim->history_start = (sim->history_start + 1) % MAX_HISTORY;
+    sim->point_open = false;
+}
+
+void simulation_clear_history(Simulation *sim) {
+    sim->history_count = sim->history_start = 0;
+    sim->sample_open = sim->point_open = false;
+    memset(sim->doubt_open, 0, sizeof sim->doubt_open);
+}
+
+/* Keeps one recorded point in `every`. What the others saw goes to the next one that stays, or to the one to come. */
+static bool thin_history(Simulation *sim, int every) {
+    int kept = (sim->history_count + every - 1) / every, n = 0;
+    HistoryPoint *points = malloc((size_t)kept * sizeof *points);
+    ProbeRange (*ranges)[MAX_PROBES] = malloc((size_t)kept * sizeof *ranges);
+    if (!points || !ranges) { free(points); free(ranges); return false; }
+    ProbeRange seen[MAX_PROBES];
+    for (int i = 0; i < sim->history_count; i++) {
+        int at = (sim->history_start + i) % MAX_HISTORY;
+        if (i % every == 1) memcpy(seen, sim->history_range[at], sizeof seen);
+        else if (i) for (int p = 0; p < MAX_PROBES; p++) probe_range_join(&seen[p], &sim->history_range[at][p]);
+        if (i % every) continue;
+        points[n] = sim->history[at];
+        memcpy(ranges[n++], i ? seen : sim->history_range[at], sizeof seen);
+    }
+    if ((sim->history_count - 1) % every) simulation_join_point(sim, seen);
+    memcpy(sim->history, points, (size_t)n * sizeof *points);
+    memcpy(sim->history_range, ranges, (size_t)n * sizeof *ranges);
+    free(points);
+    free(ranges);
+    sim->history_start = 0;
+    sim->history_count = n;
+    return true;
+}
+
 // Decimation factor that makes MAX_HISTORY samples cover history_target_span, limited so the
 // fastest fixed-frequency source still gets >= 20 recorded samples per cycle.
 static int simulation_compute_decimation(Simulation *sim) {
@@ -5080,6 +5223,7 @@ static bool step_on(Simulation *sim, double deadline) {
             sim->jump_taken = false;
         }
         if (leapt) sim->jump_taken = true;
+        sim->step_picked = dt <= 2.001 * width && (leapt || closing || (settle && (sim->settle_switches || sim->time + dt < corner - .1 * width)));
 
         /* An unloaded pulse or a current source whose load just burned open can push a
            floating node past 1 MV. Test the candidate before it enters the scope. */
@@ -5425,11 +5569,7 @@ static bool step_on(Simulation *sim, double deadline) {
     // Update circuit voltages and meter readings (wire flow display is refreshed per frame)
     circuit_update_voltages(circuit, sim->solution);
     if (sim->caps & CAP_METERS) circuit_update_meter_readings(circuit);
-    for (int p = 0; p < circuit->num_probes; ++p) {
-        double v = circuit->probes[p].voltage;
-        sim->probe_min[p] = sim->integration_steps == 1 ? v : smaller(v, sim->probe_min[p]);
-        sim->probe_max[p] = sim->integration_steps == 1 ? v : larger(v, sim->probe_max[p]);
-    }
+    if (!sim->freq_sweep_running) note_probes(sim);
 
     /* In lean mode (interactive UI and headless traces), refresh currents only for parts whose
        thermal model reads them (BJTs, diodes, non-ideal inductors) or parts with watch_current.
@@ -5482,28 +5622,12 @@ static bool step_on(Simulation *sim, double deadline) {
            from coarse samples, starts over. */
         int keep_every = (prev > 0 && sim->history_decimate_factor > prev)
                              ? sim->history_decimate_factor / prev : 0;
-        if (keep_every > 1 && sim->history_count > 1) {
-            int kept_n = (sim->history_count + keep_every - 1) / keep_every;
-            HistoryPoint *kept = malloc((size_t)kept_n * sizeof *kept);
-            if (kept) {
-                int w = 0;
-                for (int i = 0; i < sim->history_count && w < kept_n; i += keep_every)
-                    kept[w++] = sim->history[(sim->history_start + i) % MAX_HISTORY];
-                memcpy(sim->history, kept, (size_t)w * sizeof *kept);
-                free(kept);
-                sim->history_start = 0;
-                sim->history_count = w;
-            } else {
-                sim->history_count = 0;
-                sim->history_start = 0;
-            }
-        } else if (keep_every != 1) {
-            // Finer spacing than what is recorded: start over so all samples share one spacing
-            sim->history_count = 0;
-            sim->history_start = 0;
-        }
+        // Finer spacing than what is recorded: start over so all samples share one spacing
+        bool keep = keep_every == 1 || (keep_every > 1 && (sim->history_count < 2 || thin_history(sim, keep_every)));
+        if (!keep) simulation_clear_history(sim);
         sim->history_decimate_counter = 0;
     }
+    simulation_join_point(sim, sim->sample_range);
 
     // Skip history recording until decimation is calculated (factor > 0)
     if (sim->history_decimate_factor == 0) {
@@ -5515,18 +5639,9 @@ static bool step_on(Simulation *sim, double deadline) {
     if (sim->history_decimate_counter >= sim->history_decimate_factor) {
         sim->history_decimate_counter = 0;
 
-        int hist_idx = (sim->history_start + sim->history_count) % MAX_HISTORY;
-        sim->history[hist_idx].time = sim->time;
-
-        for (int i = 0; i < circuit->num_probes && i < MAX_PROBES; i++) {
-            sim->history[hist_idx].values[i] = circuit->probes[i].voltage;
-        }
-
-        if (sim->history_count < MAX_HISTORY) {
-            sim->history_count++;
-        } else {
-            sim->history_start = (sim->history_start + 1) % MAX_HISTORY;
-        }
+        double values[MAX_PROBES] = {0};
+        for (int i = 0; i < circuit->num_probes && i < MAX_PROBES; i++) values[i] = circuit->probes[i].voltage;
+        simulation_record_point(sim, sim->time, values, sim->point_range);
     }
 
     return true;
@@ -5667,21 +5782,6 @@ static double circuit_fastest_time_constant(Circuit *c) {
     return best;
 }
 
-/* Whether something in the circuit changes at once, by itself or by hand. */
-static bool circuit_can_jump(const Circuit *c) {
-    for (int i = 0; i < c->num_components; i++) {
-        if (!c->components[i]) continue;
-        switch (c->components[i]->type) {
-            case COMP_PULSE_SOURCE: case COMP_PULSE_CURRENT: case COMP_PWL_SOURCE: case COMP_EXPR_SOURCE: case COMP_EXPR_CURRENT:
-            case COMP_SPST_SWITCH: case COMP_SPDT_SWITCH: case COMP_DPDT_SWITCH: case COMP_PUSH_BUTTON: case COMP_ANALOG_SWITCH:
-            case COMP_RELAY: case COMP_FUSE: case COMP_SPARK_GAP: case COMP_LOGIC_INPUT: case COMP_MCU: case COMP_SUBCIRCUIT:
-                return true;
-            default: break;
-        }
-    }
-    return false;
-}
-
 /* Set by --no-rc-step. Only so the before and after can be measured on one binary; the rule is
    on in every build that ships. */
 bool g_rc_step_disabled = false;
@@ -5798,11 +5898,12 @@ double simulation_accuracy_time_step(Simulation *sim) {
            1 M bias resistor touching the tank it collapses the step to the floor and the thing
            never starts. Measured period first; this only where there is none.
 
-           With error control a step is as long as its error allows, so nothing is lost between two
-           samples but the sight of it: the 200 A of a hot-plug come and go inside one. So the rule
-           stays wherever something can jump. In a circuit where nothing can, it had a regulator at
-           rest take two million steps a second for the sake of its 100 nF. */
-        if ((!sim->adaptive_enabled || circuit_can_jump(sim->circuit)) && !g_rc_step_disabled && self_period <= 0) {
+           Only without error control. With it a step is as long as its error allows, whatever the
+           sample, and the record keeps the lowest and the highest between two samples: the 200 A
+           of a hot-plug come and go inside one and stand on the scope at their height. The rule
+           had that circuit take a million steps a second, and a regulator at rest two million for
+           the sake of its 100 nF. */
+        if (!sim->adaptive_enabled && !g_rc_step_disabled && self_period <= 0) {
             double tau = circuit_fastest_time_constant(sim->circuit);
             if (tau > 0) {
                 double dt_rc = tau / 10.0;
@@ -5814,7 +5915,10 @@ double simulation_accuracy_time_step(Simulation *sim) {
     /* Five samples across the narrowest pulse, however rare that pulse is. The relaxation
        oscillator is started by a single 20 us kick with a hundred-second period: it counts as no
        frequency at all, the step came out at 50 us, and the kick fell between two samples. It
-       only ever started because the first sample happened to land on its leading edge. */
+       only ever started because the first sample happened to land on its leading edge.
+       With error control no pulse is stepped over, and the scope shows its height whatever the
+       sample. The rule stays all the same: the average, the RMS and the duty of a pulse are read
+       from the samples, and some of those have to fall on it. */
     if (min_pulse > 0) {
         double dt_pulse = min_pulse / 5.0;
         if (dt_pulse < dt) dt = dt_pulse;
@@ -5901,6 +6005,14 @@ int simulation_get_history(Simulation *sim, int probe_idx,
         values[i] = sim->history[idx].values[probe_idx];
     }
 
+    return count;
+}
+
+int simulation_get_ranges(Simulation *sim, int probe_idx, ProbeRange *ranges, int max_points) {
+    if (!sim || probe_idx < 0 || probe_idx >= MAX_PROBES || (sim->circuit && probe_idx >= sim->circuit->num_probes)) return 0;
+    int count = MIN(sim->history_count, max_points);
+    for (int i = 0; i < count; i++)
+        ranges[i] = sim->history_range[(sim->history_start + sim->history_count - count + i) % MAX_HISTORY][probe_idx];
     return count;
 }
 

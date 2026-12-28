@@ -12724,6 +12724,12 @@ static double iv_measure(const IvCase *cs, double scale, int *ok) {
     int na = iv_node_at(c, cs->ax, cs->ay);
     int nb = (cs->kind == IV_RATIO_PP) ? iv_node_at(c, cs->bx, cs->by) : -1;
     if (na < 0 || (cs->kind == IV_RATIO_PP && nb < 0)) { circuit_free(c); return 0; }
+    /* A probe on each, because the numbers are what the scope shows: extremes from between the samples too, which is
+       where the 200 A of the hot plug are. */
+    while (c->num_probes) circuit_remove_probe(c, c->probes[0].id);
+    circuit_add_probe(c, na, 0, 0);
+    if (nb >= 0) circuit_add_probe(c, nb, 0, 0);
+    if (c->num_probes != (nb >= 0 ? 2 : 1)) { circuit_free(c); return 0; }
 
     Simulation *sim = simulation_create(c);
     if (!sim) { circuit_free(c); return 0; }
@@ -12741,13 +12747,10 @@ static double iv_measure(const IvCase *cs, double scale, int *ok) {
         if (!simulation_step(sim)) { good = 0; break; }
         steps++;
         if (!whole && sim->time < cs->run * 0.5) continue;
-        Node *a = circuit_get_node(c, na);
-        double va = a ? a->voltage : 0;
-        if (va < amn) amn = va;
-        if (va > amx) amx = va;
-        asum += va;
-        if (nb >= 0) { Node *b = circuit_get_node(c, nb); double vb = b ? b->voltage : 0;
-                       if (vb < bmn) bmn = vb; if (vb > bmx) bmx = vb; }
+        asum += c->probes[0].voltage;
+        amn = fmin(amn, sim->sample_range[0].low);
+        amx = fmax(amx, sim->sample_range[0].high);
+        if (nb >= 0) { bmn = fmin(bmn, sim->sample_range[1].low); bmx = fmax(bmx, sim->sample_range[1].high); }
         n++;
     }
     double r = 0;
@@ -18234,8 +18237,8 @@ static int steady_test(void) {
         if (locked && di == 0) {
             sa->history_decimate_factor = sb->history_decimate_factor = 3;
             sa->history_decimate_counter = sb->history_decimate_counter = 0;
-            sa->history_count = sa->history_start = 0;
-            sb->history_count = sb->history_start = 0;
+            simulation_clear_history(sa);
+            simulation_clear_history(sb);
             steady_replay(&sc, ca, sa, 65, true, 1.0/60.0, &fph);
             for (int k = 0; k < 65; k++) simulation_step(sb);
             static double ta[MAX_HISTORY], va[MAX_HISTORY], tb[MAX_HISTORY], vb[MAX_HISTORY];
@@ -18906,7 +18909,7 @@ static int steady_test(void) {
         if (steady_is_locked(&sc)) {
             sim->history_decimate_factor = 400000;
             sim->history_decimate_counter = 0;
-            sim->history_count = sim->history_start = 0;
+            simulation_clear_history(sim);
             double t0 = sim->time;
             steady_replay(&sc, c, sim, 1000000, false, 1.0/60.0, &fph);
             steady_replay(&sc, c, sim, 1000000, false, 1.0/60.0, &fph);
@@ -19160,6 +19163,7 @@ static int steady_audit_all(void) {
 #include "stock_test.h"
 #include "accuracy_test.h"
 #include "relax_test.h"
+#include "spike_test.h"
 #include "sheet_test.h"
 #include "bsim4_test.h"
 
@@ -19239,6 +19243,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--stock-test")) return stock_test();
         else if (!strcmp(argv[i], "--accuracy-test")) return accuracy_test();
         else if (!strcmp(argv[i], "--relax-test")) return relax_test();
+        else if (!strcmp(argv[i], "--spike-test")) return spike_test();
         else if (!strcmp(argv[i], "--sheet-test")) return sheet_test();
         else if (!strcmp(argv[i], "--op-test")) return op_test();
         else if (!strcmp(argv[i], "--sub-test")) return sub_test();

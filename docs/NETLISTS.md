@@ -251,8 +251,12 @@ Add `--temp 50` to any trace to start at 50 °C, or `--no-ac-preview` after the 
 ## How the solver steps
 
 - The scope keeps an even sample interval of 10 ps or more. The solver can refine inside it down to 0.1 ps, up to 4096 internal steps per interval.
-- `--state-out` reports `integration_steps`, `step_retries` and `accuracy_limited_steps`. A paused capture also reports each probe's `step_min` and `step_max` over all accepted steps.
+- `--state-out` reports `integration_steps`, `step_retries` and `accuracy_limited_steps`. For each trace on the scope, `min` and `max` are what is drawn, and `sample_min` and `sample_max` come from the samples alone. A paused capture also reports each probe's `step_min` and `step_max` over all accepted steps.
 - A paused capture keeps every sample for measurements, Autoset and triggering. On long traces the drawing keeps each channel's highs and lows aligned in time.
+- Every recorded point carries the lowest and highest value of each probe over the accepted steps since the point before. Steps the solver took back do not count. When a long recording keeps fewer points, or a settled circuit is shown from one recorded cycle, these values go along.
+- Right after something jumps, the solver takes one very short step to find the new values. If a switch cuts off a coil whose current has no other path, the voltage in that instant is an impulse, and its height depends only on how short the step was. A value from such an instant counts only if the next step keeps at least half of the change. A kick that dies away through a resistor or charges a capacitor does.
+- Autoset leaves a kick off the screen if it is above 1 kV and more than 20 times what any sample reaches. Otherwise the rest of the trace would be too flat to see. The measurements still show it.
+- A circuit without a repeating source takes its sample interval from the time/div, from the width of its pulses, and from the frequency it runs at once that is measured. A small R times C does not shorten it, because the error control finds what happens in between.
 - Rise and fall times use the first complete 10–90% or 90–10% transition. The frequency readout can ignore one long startup gap if at least four later periods agree.
 - Every step is checked against the bend in each node voltage. Where the error would be too large, the solver goes back and takes a shorter step.
 - No step is longer than a twelfth of any source's cycle, so a signal that repeats once per sample does not look like a steady level.

@@ -136,7 +136,9 @@ void analysis_sweep_step(AnalysisState *state, Circuit *circuit,
     // Get measurement from simulation history
     if (sim && probe_idx >= 0 && probe_idx < MAX_PROBES) {
         double times[MAX_HISTORY], values[MAX_HISTORY];
+        ProbeRange ranges[100];
         int count = simulation_get_history(sim, probe_idx, times, values, 100);
+        simulation_get_ranges(sim, probe_idx, ranges, 100);
 
         if (count > 0) {
             double min_v = values[0], max_v = values[0];
@@ -147,8 +149,9 @@ void analysis_sweep_step(AnalysisState *state, Circuit *circuit,
                 sum += values[i];
                 sum_sq += values[i] * values[i];
             }
-            sweep->results[sweep->current_point].output_min = min_v;
-            sweep->results[sweep->current_point].output_max = max_v;
+            const ProbeRange all = probe_range_over(times, values, ranges, count);
+            sweep->results[sweep->current_point].output_min = all.low;
+            sweep->results[sweep->current_point].output_max = all.high;
             sweep->results[sweep->current_point].output_value = (max_v + min_v) / 2;
             sweep->results[sweep->current_point].output_rms =
                 sqrt(sum_sq / count);
@@ -920,6 +923,15 @@ void analysis_measure_waveform(WaveformMeasurements *meas,
     meas->pulse_width = high_time;
 
     meas->valid = true;
+}
+
+void analysis_measure_peaks(WaveformMeasurements *meas, const ProbeRange *ranges, int count) {
+    if (!meas->valid || !ranges) return;
+    for (int i = 0; i < count; i++) {
+        if (ranges[i].low < meas->v_min) meas->v_min = ranges[i].low;
+        if (ranges[i].high > meas->v_max) meas->v_max = ranges[i].high;
+    }
+    meas->v_pp = meas->v_max - meas->v_min;
 }
 
 double analysis_measure_frequency(double *times, double *values, int count) {

@@ -54,10 +54,10 @@ def sdl_names(token):
 
 def parse_f1(ui_c):
     """The F1 dialog: a run of "KEY  - what it does" string literals."""
-    fn = ui_c.find("void ui_render_shortcuts_dialog")
-    if fn < 0:
+    head = re.search(r"^[\w \t*]+\bui_render_shortcuts_dialog\([^;{]*\{", ui_c, re.M)     # whatever it returns
+    if not head:
         return []
-    body = ui_c[fn:fn + 4000]
+    body = ui_c[head.start():head.start() + 4000]
     out = []
     for lit in re.findall(r'"([^"]*)"', body):
         m = re.match(r"\s*([A-Za-z0-9+.,/\- ]+?)\s+-\s+\S", lit)

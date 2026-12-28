@@ -71,17 +71,18 @@
 | **Stack** | Gives each channel its own band and zero line |
 | **AC** | Removes each trace's DC level |
 | **Fit** | In stacked view, scales each band to its own signal |
-| **Trigger** | Auto, Normal or Single, on a rising, falling or either edge of any channel |
+| **Trigger** | Auto, Normal or Single, on a rising, falling or either edge of any channel. A spike between two samples counts when the samples themselves never cross the level |
 | **CUR** | Cycles Off, Waveform and Screen cursors |
 | **Y-T**, **X-Y** | Switches between voltage over time and one channel against another |
 | **FFT** | Spectrum with THD, SNR and the fundamental's frequency. Those three are read from the samples themselves, by a fit of the tone and its harmonics up to the tenth, so they depend neither on the window nor on where between two bins the tone falls, and hold with as few as two periods on screen |
 
 - **Reading a point.** Move over the screen for the time, pointer voltage and signal voltage. With cursors off, click a trace to select its channel. Missing samples show as unavailable.
 - **Cursors.** Waveform cursors ride the trigger channel and read t, V, Δt, 1/Δt, ΔV and dV/dt, with peak-to-peak, mean and RMS between them. Screen cursors add two horizontal voltage bars. Drag any bar. A `*` marks the active one.
-- **Measurements.** Peak-to-peak, RMS, average, frequency, period and duty cycle.
+- **Measurements.** Peak-to-peak, RMS, average, frequency, period and duty cycle. Peak-to-peak, maximum and minimum include what lies between two samples.
 - **Math channels.** Add, subtract, multiply, divide, derivative, integral, absolute value, invert, log and square root.
 - **Persistence** leaves a fading trail so variations stay visible.
 - **Time between samples.** Changing time/div also sets **dt**, at 20 or more samples per division and never coarser than the circuit needs. The **-** and **+** buttons override it until you change time/div again, and **Auto** takes that back. An oscillator with no source is measured as it runs and tightened to about 100 samples per cycle. This is how often the scope gets a value. The solver takes its own steps in between, as described below.
+- **Spikes between samples.** The scope keeps the lowest and the highest value of every solver step between two samples, and draws them. A spike far shorter than a sample stands at its true height, also on a long recording, in a paused capture and once the app says **Steady**. One shorter than a hundred-thousandth of a sample can still be missed. RMS, average, frequency, duty cycle, rise and fall times, FFT, X-Y and the cursors read the samples only. For the shape of a spike, or a rise time shorter than **dt**, turn time/div down.
 - **Steady.** Once every value of a circuit repeats from cycle to cycle, with nothing left to settle, the app stops solving it and shows the recorded cycle. The status bar then says **Steady**. Parts go on warming up. Changing a value, a switch, a wire or the light solves it again from that moment.
 
 ## Accuracy and step size

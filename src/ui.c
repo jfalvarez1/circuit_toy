@@ -1675,8 +1675,6 @@ static int preview_properties(const UIState *ui, SDL_Renderer *r, int x, int y, 
                  ui->preview_summary.unconverged_steps);
         y = preview_lines(r, warning, x, y, width);
     }
-    if (ui->preview_summary.between_samples)
-        y = preview_lines(r, "Ranges include peaks between samples. Shorten the capture to see them.", x, y, width);
     if (ui->preview_summary.accuracy_limited_steps)
         y = preview_lines(r, "Step size limit reached. Check fast peaks.", x, y, width);
     y = preview_lines(r, ui->preview_summary.overload, x, y, width);
@@ -4954,9 +4952,12 @@ static bool scope_gated_stats(UIState *ui, Simulation *sim, int ch, double ta, d
     if (ta > tb) { double t = ta; ta = tb; tb = t; }
     double *raw = simulation_preview_channel(sim, ui->scope_channels[ch].probe_idx);
     int n = raw ? sim->preview_steps : ui->scope_capture_count, cnt = 0;
+    const ProbeRange *ranges = raw ? simulation_preview_range(sim, ui->scope_channels[ch].probe_idx) : ui->scope_capture_range[ch];
     double mn = 1e300, mx = -1e300, sum = 0, sq = 0;
     for (int i = 0; i < n; i++) {
         double t = raw ? sim->preview[i] : ui->scope_capture_times[i];
+        if (ranges && ranges[i].low < mn && ranges[i].low_at >= ta && ranges[i].low_at <= tb) mn = ranges[i].low;
+        if (ranges && ranges[i].high > mx && ranges[i].high_at >= ta && ranges[i].high_at <= tb) mx = ranges[i].high;
         if (t < ta || t > tb) continue;
         double v = raw ? raw[i] : ui->scope_capture_values[ch][i];
         if (v < mn) mn = v; if (v > mx) mx = v; sum += v; sq += v * v; cnt++;
@@ -5067,7 +5068,7 @@ static double cardinal_spline_interp(double p0, double p1, double p2, double p3,
  * the midpoint of the extremes: stable, and the centre the fitted scale already assumes, since it
  * takes its volts per division from (hi - lo) / 2.
  */
-double ui_scope_dc_level(const double *v, int n) {
+double ui_scope_dc_level(const double *v, const ProbeRange *ranges, int n) {
     /* Where a channel puts its zero line when it is AC-coupled or drawn in a fitted band: the
        midpoint of the extremes, and nothing cleverer, because stability is the property this has
        to have and the extremes are the stable thing about a captured window.
@@ -5093,15 +5094,15 @@ double ui_scope_dc_level(const double *v, int n) {
        clipped - because lo and hi do not move while the window slides across a settled waveform.
        It is also what the fitted band already assumes: it takes its volts per division from
        (hi - lo) / 2, so centring on (hi + lo) / 2 puts the waveform symmetrically in its band.
+       Both count what happened between the samples, which is drawn too.
 
        What it gives up: on an asymmetric waveform an AC-coupled view centres on the middle of the
        swing rather than on the true mean, so a 10 %% duty pulse sits centred rather than mostly
        below the line the way a coupling capacitor would put it. That is a difference in where a
        trace is drawn, not in what it says, and it buys a display that holds still. */
     if (!v || n <= 0) return 0.0;
-    double lo = v[0], hi = v[0];
-    for (int i = 1; i < n; i++) { if (v[i] < lo) lo = v[i]; if (v[i] > hi) hi = v[i]; }
-    return 0.5 * (lo + hi);
+    const ProbeRange all = probe_range_to_fit(v, ranges, n);
+    return 0.5 * (all.low + all.high);
 }
 static void scope_row(SDL_Renderer *renderer, const SDL_Rect *clip, const char *text,
                       int x, int y, Color color) {
@@ -5256,9 +5257,18 @@ static int scope_series(Simulation *sim, int p, double **t, double **v) {
     return simulation_get_history(sim, p, times, values, MAX_HISTORY);
 }
 
+/* What the probe did before each point of its series. Consume it before the next one too. */
+static const ProbeRange *scope_ranges(Simulation *sim, int p) {
+    static ProbeRange ranges[MAX_HISTORY];
+    if (simulation_preview_channel(sim, p)) return simulation_preview_range(sim, p);
+    simulation_get_ranges(sim, p, ranges, MAX_HISTORY);
+    return ranges;
+}
+
 /* Reduce only the drawing. A fixed stride could discard an entire switch
    pulse. Keep both ends and each probe's extrema in each time bucket, in
-   original time order. All channels share indices so edges stay aligned. */
+   original time order. All channels share indices so edges stay aligned.
+   What happened before a point that is left out goes to the next one kept. */
 static void scope_store_window(UIState *ui, Simulation *sim, int first, int last) {
     int count = last - first + 1;
     int channels = MIN(ui->scope_num_channels, MAX_PROBES);
@@ -5266,12 +5276,14 @@ static void scope_store_window(UIState *ui, Simulation *sim, int first, int last
         // The entire live ring fits. Use each time stamp once for all probes.
         int n = 0;
         for (int i = first; i <= last && i < sim->history_count; i++) {
-            const HistoryPoint *point = &sim->history[(sim->history_start + i) % MAX_HISTORY];
+            const int at = (sim->history_start + i) % MAX_HISTORY;
+            const HistoryPoint *point = &sim->history[at];
             ui->scope_capture_times[n] = point->time;
             for (int ch = 0; ch < channels; ch++) {
                 int p = ui->scope_channels[ch].probe_idx;
                 bool valid = p >= 0 && p < MAX_PROBES && (!sim->circuit || p < sim->circuit->num_probes);
                 ui->scope_capture_values[ch][n] = valid ? point->values[p] : 0;
+                ui->scope_capture_range[ch][n] = valid ? sim->history_range[at][p] : (ProbeRange){0};
             }
             n++;
         }
@@ -5279,11 +5291,14 @@ static void scope_store_window(UIState *ui, Simulation *sim, int first, int last
         return;
     }
     const double *values[MAX_PROBES];
-    for (int ch = 0; ch < channels; ch++)
+    const ProbeRange *ranges[MAX_PROBES];
+    for (int ch = 0; ch < channels; ch++) {
         values[ch] = simulation_preview_channel(sim, ui->scope_channels[ch].probe_idx);
+        ranges[ch] = simulation_preview_range(sim, ui->scope_channels[ch].probe_idx);
+    }
     int bins = SCOPE_CAPTURE_SIZE / (2 + 2 * channels);
     int width = count <= SCOPE_CAPTURE_SIZE ? 1 : (count + bins - 1) / bins;
-    int n = 0;
+    int n = 0, next = first;
     for (int a = first; a <= last; a += width) {
         int b = MIN(last, a + width - 1);
         int keep[2 + 2 * MAX_PROBES] = {a, b}, used = a == b ? 1 : 2;
@@ -5307,12 +5322,35 @@ static void scope_store_window(UIState *ui, Simulation *sim, int first, int last
             int i = keep[j];
             if (j && i == keep[j-1]) continue;
             ui->scope_capture_times[n] = sim->preview[i];
-            for (int ch = 0; ch < channels; ch++)
-                ui->scope_capture_values[ch][n] = values[ch] ? values[ch][i] : 0;
+            for (int ch = 0; ch < channels; ch++) {
+                double v = values[ch] ? values[ch][i] : 0;
+                ProbeRange seen = { v, v, sim->preview[i], sim->preview[i] };
+                for (int k = next; ranges[ch] && k <= i; k++) probe_range_join(&seen, &ranges[ch][k]);
+                ui->scope_capture_values[ch][n] = v;
+                ui->scope_capture_range[ch][n] = seen;
+            }
+            next = i + 1;
             n++;
         }
     }
     ui->scope_capture_count = n;
+}
+
+/* The line of a trace up to its sample `i`. On the way it goes to the lowest and the highest the solver saw since the
+   sample before, so a spike too short for a sample stands at its height and where it was. What is off the screen to
+   the left or right is left out instead of being pushed to its edge. */
+static int scope_line_to(const UIState *ui, int ch, int i, double t0, double span, double t[4], double v[4]) {
+    const double *times = ui->scope_capture_times, *values = ui->scope_capture_values[ch];
+    double ct[2], cv[2];
+    int n = 0;
+    if (i) { t[n] = times[i - 1]; v[n++] = values[i - 1]; }
+    int corners = probe_range_corners(&ui->scope_capture_range[ch][i], i ? times[i - 1] : -INFINITY, i ? values[i - 1] : values[i],
+                                      times[i], values[i], ct, cv);
+    for (int k = 0; k < corners; k++)
+        if (ct[k] >= t0 && ct[k] <= t0 + span) { t[n] = ct[k]; v[n++] = cv[k]; }
+    t[n] = times[i];
+    v[n++] = values[i];
+    return n;
 }
 
 void ui_render_oscilloscope(UIState *ui, SDL_Renderer *renderer, Simulation *sim, void *analysis_ptr) {
@@ -5551,6 +5589,7 @@ void ui_render_oscilloscope(UIState *ui, SDL_Renderer *renderer, Simulation *sim
 
             // Search for trigger point in the data
             int trigger_idx = -1;
+            double trigger_time = 0;
             // A paused record that fits in one screen has no spare time on
             // either side. Centering an early crossing crops the last part
             // of a finite .scope experiment. Keep the full time window
@@ -5583,8 +5622,8 @@ void ui_render_oscilloscope(UIState *ui, SDL_Renderer *renderer, Simulation *sim
                 // - 0.0 = left edge (all post-trigger)
                 // - 0.5 = center (50% pre, 50% post)
                 // - 1.0 = right edge (all pre-trigger)
-                trigger_idx = ui_scope_find_trigger(ui, trig_times, trig_values, trig_count,
-                                                   time_window, level);
+                trigger_idx = ui_scope_find_crossing(ui, trig_times, trig_values, scope_ranges(sim, trig_probe), trig_count,
+                                                     time_window, level, &trigger_time);
             }
 
             // Handle trigger modes
@@ -5592,19 +5631,9 @@ void ui_render_oscilloscope(UIState *ui, SDL_Renderer *renderer, Simulation *sim
 
             if (trigger_idx >= 0) {
                 // Found a trigger - capture the data CENTERED around the trigger point.
-                // Interpolate the crossing between the two straddling samples: with 15-20 samples
+                // The crossing is interpolated between the two straddling samples: with 15-20 samples
                 // per division a sample-quantised trigger point jitters the whole trace by up to
                 // one step every refresh.
-                double trigger_time = trig_times[trigger_idx];
-                {
-                    double v0 = trig_values[trigger_idx - 1], v1 = trig_values[trigger_idx];
-                    double t0 = trig_times[trigger_idx - 1], t1 = trig_times[trigger_idx];
-                    if (v1 != v0) {
-                        double fr = (ui->trigger_level - v0) / (v1 - v0);
-                        if (fr < 0) fr = 0; if (fr > 1) fr = 1;
-                        trigger_time = t0 + fr * (t1 - t0);
-                    }
-                }
                 ui->scope_last_trigger_time = trigger_time;
                 ui->scope_trigger_sample_idx = trigger_idx;
                 ui->triggered = true;
@@ -5679,6 +5708,23 @@ void ui_render_oscilloscope(UIState *ui, SDL_Renderer *renderer, Simulation *sim
             if (!use_capture && trig_count < 2 && ui->scope_capture_valid &&
                 ui->scope_capture_count >= 2)
                 use_capture = true;
+
+            // Draw trigger position line (vertical dashed, in cyan), under the traces: a spike it triggered on
+            // is a line of one pixel that stands exactly on it
+            {
+                int trig_pos_x = r->x + (int)(ui->trigger_position * r->w);
+                trig_pos_x = CLAMP(trig_pos_x, r->x, r->x + r->w);
+
+                SDL_SetRenderDrawColor(renderer, 0x00, 0xff, 0xff, 0xff);  // Cyan
+                // Draw dashed vertical line
+                for (int y = r->y; y < r->y + r->h; y += 8) {
+                    SDL_RenderDrawLine(renderer, trig_pos_x, y, trig_pos_x, MIN(y + 4, r->y + r->h));
+                }
+                // Draw trigger position indicator at bottom (down arrow)
+                SDL_RenderDrawLine(renderer, trig_pos_x, r->y + r->h - 8, trig_pos_x, r->y + r->h - 2);
+                SDL_RenderDrawLine(renderer, trig_pos_x - 3, r->y + r->h - 5, trig_pos_x, r->y + r->h - 2);
+                SDL_RenderDrawLine(renderer, trig_pos_x + 3, r->y + r->h - 5, trig_pos_x, r->y + r->h - 2);
+            }
 
             // Render the captured/current waveform
             if (use_capture && ui->scope_capture_count >= 2) {
@@ -5764,9 +5810,8 @@ void ui_render_oscilloscope(UIState *ui, SDL_Renderer *renderer, Simulation *sim
                                still centres itself on the channel's own mean, which is what
                                keeps a 5 V rail on the screen while you zoom into its ripple. */
                             double manual = ui->scope_channels[ch].volt_div;
-                            double v_lo = ui->scope_capture_values[ch][0], v_hi = v_lo;
-                            for (int i = 1; i < ui->scope_capture_count; i++) { double v = ui->scope_capture_values[ch][i]; if (v < v_lo) v_lo = v; if (v > v_hi) v_hi = v; }
-                            double amp = (v_hi - v_lo) / 2.0; if (amp < 0.01) amp = 0.01;   // DC / tiny: 10 mV floor keeps the band readable
+                            const ProbeRange all = probe_range_to_fit(ui->scope_capture_values[ch], ui->scope_capture_range[ch], ui->scope_capture_count);
+                            double amp = (all.high - all.low) / 2.0; if (amp < 0.01) amp = 0.01;   // DC / tiny: 10 mV floor keeps the band readable
                             double vd = amp / 3.0;   // ~6 of the 8 divisions
                             double dec = pow(10.0, floor(log10(vd))); double m = vd / dec;
                             vd = (m <= 1.0 ? 1.0 : m <= 2.0 ? 2.0 : m <= 5.0 ? 5.0 : 10.0) * dec;
@@ -5799,20 +5844,15 @@ void ui_render_oscilloscope(UIState *ui, SDL_Renderer *renderer, Simulation *sim
                     double offset = ui->scope_channels[ch].offset;
 
                     // Check if this is a DC signal (very low variance)
-                    double v_min = ui->scope_capture_values[ch][0];
-                    double v_max = ui->scope_capture_values[ch][0];
+                    const ProbeRange all = probe_range_over(NULL, ui->scope_capture_values[ch], ui->scope_capture_range[ch], ui->scope_capture_count);
+                    const double v_min = all.low, v_max = all.high;
                     double v_sum = 0;
-                    for (int i = 0; i < ui->scope_capture_count; i++) {
-                        double v = ui->scope_capture_values[ch][i];
-                        if (v < v_min) v_min = v;
-                        if (v > v_max) v_max = v;
-                        v_sum += v;
-                    }
+                    for (int i = 0; i < ui->scope_capture_count; i++) v_sum += ui->scope_capture_values[ch][i];
                     double v_avg = v_sum / ui->scope_capture_count;
                     /* AC view / fitted band: centre on the channel's own DC level, taken over
                        whole cycles rather than over the ragged captured window - ui_scope_dc_level. */
                     if (ui->scope_ac_coupling || fit)
-                        offset -= ui_scope_dc_level(ui->scope_capture_values[ch], ui->scope_capture_count);
+                        offset -= ui_scope_dc_level(ui->scope_capture_values[ch], ui->scope_capture_range[ch], ui->scope_capture_count);
                     else if (stacked && v_min >= -0.05 * ui->scope_volt_div) offset -= 3.0 * ui->scope_volt_div;   // unipolar (logic) signal: 0 V one division above the band bottom (negative shifts the trace down)
                     ui->scope_ch_shift[ch] = offset - ui->scope_channels[ch].offset;
                     ui->scope_ch_center[ch] = ch_center;
@@ -5832,20 +5872,28 @@ void ui_render_oscilloscope(UIState *ui, SDL_Renderer *renderer, Simulation *sim
 
                     // Draw every captured signal, including sub-10 mV ripple. The old
                     // absolute DC threshold erased real waveforms and disagreed with cursors.
-                    for (int i = 1; i < ui->scope_capture_count; i++) {
-                        double x_frac1 = (ui->scope_capture_times[i-1] - t_reference) / display_time_span;
-                        double x_frac2 = (ui->scope_capture_times[i] - t_reference) / display_time_span;
+                    double line_t[4], line_v[4];
+                    for (int i = 0; i < ui->scope_capture_count; i++)
+                    for (int k = 1, corners = scope_line_to(ui, ch, i, t_reference, display_time_span, line_t, line_v); k < corners; k++) {
+                        double x_frac1 = (line_t[k-1] - t_reference) / display_time_span;
+                        double x_frac2 = (line_t[k] - t_reference) / display_time_span;
                         if (x_frac2 < 0.0 || x_frac1 > 1.0) continue;
                         int x1 = r->x + (int)(x_frac1 * r->w);
                         int x2 = r->x + (int)(x_frac2 * r->w);
-                        int y1 = ch_center - (int)((ui->scope_capture_values[ch][i-1] + offset) * ch_scale);
-                        int y2 = ch_center - (int)((ui->scope_capture_values[ch][i] + offset) * ch_scale);
+                        /* A kick may be further off the screen than an int can count */
+                        const double far = 1e6;
+                        int y1 = ch_center - (int)CLAMP((line_v[k-1] + offset) * ch_scale, -far, far);
+                        int y2 = ch_center - (int)CLAMP((line_v[k] + offset) * ch_scale, -far, far);
                         x1 = CLAMP(x1, r->x, r->x + r->w);
                         x2 = CLAMP(x2, r->x, r->x + r->w);
                         y1 = CLAMP(y1, band_y, band_y + band_h);
                         y2 = CLAMP(y2, band_y, band_y + band_h);
                         if (x1 == x2 && y1 == y2 && i > 1) continue;
                         SDL_RenderDrawLine(renderer, x1, y1, x2, y2);
+                        /* The flank of a spike between two samples, twice as wide. Right after a trigger it stands on
+                           the middle axis, and in black on white one pixel there could not be told from the axis. */
+                        if (corners > 2 && abs(y2 - y1) > 3 + 3 * (x2 - x1) && x2 < r->x + r->w)
+                            SDL_RenderDrawLine(renderer, x1 + 1, y1, x2 + 1, y2);
                         if (!ui->scope_scale_all && ui->scope_selected_channel == ch)
                             SDL_RenderDrawLine(renderer, x1, MIN(y1 + 1, band_y + band_h),
                                                x2, MIN(y2 + 1, band_y + band_h));
@@ -5983,22 +6031,6 @@ void ui_render_oscilloscope(UIState *ui, SDL_Renderer *renderer, Simulation *sim
                     SDL_RenderDrawLine(renderer, r->x + r->w - 5, trig_y - 3, r->x + r->w - 2, trig_y);
                     SDL_RenderDrawLine(renderer, r->x + r->w - 5, trig_y + 3, r->x + r->w - 2, trig_y);
                 }
-            }
-
-            // Draw trigger position line (vertical dashed, in cyan)
-            {
-                int trig_pos_x = r->x + (int)(ui->trigger_position * r->w);
-                trig_pos_x = CLAMP(trig_pos_x, r->x, r->x + r->w);
-
-                SDL_SetRenderDrawColor(renderer, 0x00, 0xff, 0xff, 0xff);  // Cyan
-                // Draw dashed vertical line
-                for (int y = r->y; y < r->y + r->h; y += 8) {
-                    SDL_RenderDrawLine(renderer, trig_pos_x, y, trig_pos_x, MIN(y + 4, r->y + r->h));
-                }
-                // Draw trigger position indicator at bottom (down arrow)
-                SDL_RenderDrawLine(renderer, trig_pos_x, r->y + r->h - 8, trig_pos_x, r->y + r->h - 2);
-                SDL_RenderDrawLine(renderer, trig_pos_x - 3, r->y + r->h - 5, trig_pos_x, r->y + r->h - 2);
-                SDL_RenderDrawLine(renderer, trig_pos_x + 3, r->y + r->h - 5, trig_pos_x, r->y + r->h - 2);
             }
 
             // Show trigger status
@@ -9733,28 +9765,49 @@ void ui_scope_volt_step(UIState *ui, int dir) {
 }
 
 /* The most recent edge in the recorded history, or -1. This is what decides whether a trace
-   stands still or crawls, so --trig-test runs exactly this rather than its own copy. */
-static int scope_find_edge(TriggerEdge edge, double position, const double *times,
-                           const double *values, int count, double time_window, double level) {
+   stands still or crawls, so --trig-test runs exactly this rather than its own copy. With `ranges` it follows
+   the line as it is drawn, through what happened between the points. */
+static int scope_find_edge(TriggerEdge edge, double position, const double *times, const double *values,
+                           const ProbeRange *ranges, int count, double time_window, double level, double *when) {
     if (!times || !values || count <= 10 || times[count - 1] <= times[0]) return -1;
     // Recorder spacing can change. Check the actual time available after the crossing.
     double latest = times[count - 1] - time_window * (1.0 - position);
     for (int i = count - 1; i >= 1; i--) {
         if (times[i - 1] > latest) continue;
-        double a = values[i - 1], b = values[i];
-        bool rise = a < level && b >= level && edge != TRIG_EDGE_FALLING;
-        bool fall = a > level && b <= level && edge != TRIG_EDGE_RISING;
-        if (!rise && !fall) continue;
-        double t = times[i - 1] + (level - a) / (b - a) * (times[i] - times[i - 1]);
-        if (t <= latest) return i;
+        double t[4] = { times[i - 1] }, v[4] = { values[i - 1] };
+        int n = 1 + (ranges ? probe_range_corners(&ranges[i], times[i - 1], values[i - 1], times[i], values[i], t + 1, v + 1) : 0);
+        t[n] = times[i];
+        v[n] = values[i];
+        for (int k = n; k > 0; k--) {
+            double a = v[k - 1], b = v[k];
+            bool rise = a < level && b >= level && edge != TRIG_EDGE_FALLING;
+            bool fall = a > level && b <= level && edge != TRIG_EDGE_RISING;
+            if (!rise && !fall) continue;
+            /* A spike between two samples has one time that is known, that of its top. The line to it starts at a
+               sample, and halfway up that line the trace would shake by half a sample. */
+            double at = k < n ? t[k] : k > 1 ? t[k - 1] : t[k - 1] + (level - a) / (b - a) * (t[k] - t[k - 1]);
+            if (at > latest) continue;
+            if (when) *when = at;
+            return i;
+        }
     }
     return -1;
 }
 
 int ui_scope_find_trigger(const UIState *ui, const double *times, const double *values, int count,
                           double time_window, double level) {
+    return ui_scope_find_crossing(ui, times, values, NULL, count, time_window, level, NULL);
+}
+
+/* The samples come first. They are evenly spaced, so the same edge of a repeating waveform is found again at the
+   same place, whatever else goes on between two of them. Only when none of them lie across the level is the trigger
+   looked for in between: a single sweep would wait for ever for a spike that is on the screen. */
+int ui_scope_find_crossing(const UIState *ui, const double *times, const double *values, const ProbeRange *ranges,
+                           int count, double time_window, double level, double *when) {
     if (!ui) return -1;
-    return scope_find_edge(ui->trigger_edge, ui->trigger_position, times, values, count, time_window, level);
+    int i = scope_find_edge(ui->trigger_edge, ui->trigger_position, times, values, NULL, count, time_window, level, when);
+    if (i >= 0 || !ranges) return i;
+    return scope_find_edge(ui->trigger_edge, ui->trigger_position, times, values, ranges, count, time_window, level, when);
 }
 
 /* Choose timing and level together. A large switch-on excursion can cross
@@ -9766,10 +9819,39 @@ typedef struct {
     double level, period;
 } ScopeTrigger;
 
+/* The line of a series as it is drawn, with a corner wherever something happened between two points. */
+static int scope_line(const double *times, const double *values, const ProbeRange *ranges, int count, double *t, double *v) {
+    int n = 0;
+    for (int i = 0; i < count; i++) {
+        if (i) n += probe_range_corners(&ranges[i], times[i - 1], values[i - 1], times[i], values[i], t + n, v + n);
+        t[n] = times[i];
+        v[n++] = values[i];
+    }
+    return n;
+}
+
+static void scope_pick_channels(UIState *ui, Simulation *sim, bool include_dc, bool between, ScopeTrigger *found, double *found_score);
+
+/* The samples come first here too. What happened between them is looked at only if they offer no edge to show. */
 static ScopeTrigger scope_pick_trigger(UIState *ui, Simulation *sim, bool include_dc) {
-    double *times, *values;
     ScopeTrigger best = { .channel = -1 };
     double best_score = -1;
+    scope_pick_channels(ui, sim, include_dc, false, &best, &best_score);
+    if (best.quality < 4) scope_pick_channels(ui, sim, include_dc, true, &best, &best_score);
+    if (best.channel >= 0) {
+        ui->trigger_channel = best.channel;
+        ui->trigger_level = best.level;
+        ui->trigger_edge = best.edge;
+    }
+    ui->scope_capture_valid = false;
+    ui->triggered = false;
+    return best;
+}
+
+static void scope_pick_channels(UIState *ui, Simulation *sim, bool include_dc, bool between, ScopeTrigger *found, double *found_score) {
+    double *times, *values;
+    ScopeTrigger best = *found;
+    double best_score = *found_score;
     for (int ch = 0; ch < ui->scope_num_channels && ch < MAX_PROBES; ch++) {
         if (!ui->scope_channels[ch].enabled) continue;
         int p = ui->scope_channels[ch].probe_idx;
@@ -9779,6 +9861,15 @@ static ScopeTrigger scope_pick_trigger(UIState *ui, Simulation *sim, bool includ
             values[0] = simulation_get_probe_voltage(sim, p);
             times[0] = sim->time;
             n = 1;
+        }
+        const double spacing = n > 1 ? (times[n - 1] - times[0]) / (n - 1) : 0;
+        const ProbeRange *ranges = between && n > 1 ? scope_ranges(sim, p) : NULL;
+        double *line = ranges ? malloc(6 * (size_t)n * sizeof *line) : NULL;
+        if (line) {
+            const int samples = n;
+            n = scope_line(times, values, ranges, samples, line, line + 3 * samples);
+            times = line;
+            values = line + 3 * samples;
         }
         for (int pass = 0; pass < (n > 20 ? 2 : 1); pass++) {
             int start = pass ? n / 2 : 0;
@@ -9809,13 +9900,12 @@ static ScopeTrigger scope_pick_trigger(UIState *ui, Simulation *sim, bool includ
                     armed = false;
                 }
                 // A two-sample alternation cannot establish a useful time base.
-                double spacing = n > 1 ? (times[n - 1] - times[0]) / (n - 1) : 0;
                 bool repeat = count >= 2 && period >= 5 * spacing && period > 0 &&
                               times[n - 1] - last < 1.5 * period;
                 bool stable = repeat && count >= 3 && fabs(previous - period) < 0.1 * period;
                 TriggerEdge edge = dir ? TRIG_EDGE_FALLING : TRIG_EDGE_RISING;
-                int idx = moving ? scope_find_edge(edge, ui->trigger_position, times, values, n,
-                                                    10 * ui->scope_time_div, level) : -1;
+                int idx = moving ? scope_find_edge(edge, ui->trigger_position, times, values, NULL, n,
+                                                    10 * ui->scope_time_div, level, NULL) : -1;
                 int quality = (idx >= 0 ? 4 : 0) + (stable ? 3 : repeat ? 2 : count ? 1 : 0);
                 // Within a tier keep the current source if its swing is competitive.
                 double score = swing * (ch == ui->trigger_channel ? 10.0 : 1.0);
@@ -9825,15 +9915,10 @@ static ScopeTrigger scope_pick_trigger(UIState *ui, Simulation *sim, bool includ
                 }
             }
         }
+        free(line);
     }
-    if (best.channel >= 0) {
-        ui->trigger_channel = best.channel;
-        ui->trigger_level = best.level;
-        ui->trigger_edge = best.edge;
-    }
-    ui->scope_capture_valid = false;
-    ui->triggered = false;
-    return best;
+    *found = best;
+    *found_score = best_score;
 }
 
 void ui_scope_autotrigger(UIState *ui, Simulation *sim) {
@@ -9938,12 +10023,9 @@ void ui_scope_autoset(UIState *ui, Simulation *sim) {
             continue;
         }
 
-        // Find min/max
-        double ch_min = values[0], ch_max = values[0];
-        for (int i = 1; i < count; i++) {
-            if (values[i] < ch_min) ch_min = values[i];
-            if (values[i] > ch_max) ch_max = values[i];
-        }
+        // Find min/max, peaks between two samples included
+        const ProbeRange all = probe_range_to_fit(values, scope_ranges(sim, probe_idx), count);
+        const double ch_min = all.low, ch_max = all.high;
 
         if (ch_min < global_min) global_min = ch_min;
         if (ch_max > global_max) global_max = ch_max;
@@ -10012,11 +10094,12 @@ void ui_scope_autoset(UIState *ui, Simulation *sim) {
         double *t, *v;
         int p = ui->scope_channels[pick.channel].probe_idx;
         int n = scope_series(sim, p, &t, &v);
+        const ProbeRange *ranges = scope_ranges(sim, p);
         for (int i = num_time_divs - 1; i >= 0 && n > 10; i--) {
             double window = 10.0 * time_divs[i];
             if (window > 2.55 * pick.period || window > t[n - 1] - t[0]) continue;
             if (window < 0.75 * pick.period) break;
-            int idx = ui_scope_find_trigger(ui, t, v, n, window, pick.level);
+            int idx = ui_scope_find_crossing(ui, t, v, ranges, n, window, pick.level, NULL);
             if (idx > 0 && t[idx] - t[0] >= ui->trigger_position * window) {
                 ui->scope_time_div = time_divs[i];
                 break;
@@ -10042,9 +10125,7 @@ void ui_scope_autoset(UIState *ui, Simulation *sim) {
         double *times, *values;
         int n = scope_series(sim, ui->scope_channels[ch].probe_idx, &times, &values);
         if (n < 10) { ui->scope_channels[ch].offset = 0.0; continue; }
-        double lo = values[0], hi = values[0];
-        for (int i = 1; i < n; i++) { if (values[i] < lo) lo = values[i]; if (values[i] > hi) hi = values[i]; }
-        ui->scope_channels[ch].offset = -(lo + hi) / 2.0;
+        ui->scope_channels[ch].offset = -ui_scope_dc_level(values, scope_ranges(sim, ui->scope_channels[ch].probe_idx), n);
     }
 
 }

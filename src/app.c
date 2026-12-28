@@ -2009,7 +2009,7 @@ void app_handle_events(App *app) {
         if (steady_is_locked(&app->steady) && !app->circuit->topology_dirty && !app->simulation->has_error)
             steady_wake(&app->steady, app->circuit, app->simulation, false);
         simulation_clear_preview(app->simulation);
-        app->simulation->history_count = app->simulation->history_start = 0;
+        simulation_clear_history(app->simulation);
         clear_scope_record(app);
         if (!app->input.should_autostart_sim) {
             ui_scope_reset_for_template(&app->ui);
@@ -2042,6 +2042,7 @@ static void update_scope_analysis(App *app) {
     if (!app->analysis.auto_measure && !app->ui.scope_fft_mode) return;
     for (int i = 0; i < app->circuit->num_probes && i < MAX_PROBES; ++i) {
         double tbuf[MAX_HISTORY], vbuf[MAX_HISTORY];
+        static ProbeRange rbuf[MAX_HISTORY];
         double *values = simulation_preview_channel(app->simulation, i);
         double *times = values ? app->simulation->preview : tbuf;
         int count = values ? app->simulation->preview_steps :
@@ -2053,8 +2054,12 @@ static void update_scope_analysis(App *app) {
                 app->ui.triggered && app->ui.scope_capture_count > 10) {
                 analysis_measure_waveform(m, app->ui.scope_capture_times, app->ui.scope_capture_values[i],
                                           app->ui.scope_capture_count);
+                analysis_measure_peaks(m, app->ui.scope_capture_range[i], app->ui.scope_capture_count);
             } else if (count > 10) {
+                const ProbeRange *ranges = simulation_preview_range(app->simulation, i);
+                if (!app->simulation->preview && simulation_get_ranges(app->simulation, i, rbuf, MAX_HISTORY) == count) ranges = rbuf;
                 analysis_measure_waveform(m, times, values, count);
+                analysis_measure_peaks(m, ranges, count);
             } else m->valid = false;
         }
         if (app->ui.scope_fft_mode) {
@@ -2196,17 +2201,14 @@ void app_update(App *app) {
     if (app->ui.scope_auto_vdiv_pending && app->simulation->state == SIM_RUNNING &&
         app->simulation->history_count >= 200) {
         static double t_buf[MAX_HISTORY], v_buf[MAX_HISTORY];
+        static ProbeRange r_buf[MAX_HISTORY];
         double vmax = 0, span = 0;
-        double ch_min[MAX_PROBES], ch_max[MAX_PROBES]; int nprobes = 0;
         for (int pi = 0; pi < app->circuit->num_probes && pi < MAX_PROBES; pi++) {
             int n = simulation_get_history(app->simulation, pi, t_buf, v_buf, MAX_HISTORY);
-            ch_min[pi] = 1e300; ch_max[pi] = -1e300; nprobes = pi + 1;
+            simulation_get_ranges(app->simulation, pi, r_buf, MAX_HISTORY);
             if (n > 1) span = t_buf[n - 1] - t_buf[0];
-            for (int i = 0; i < n; i++) {
-                if (fabs(v_buf[i]) > vmax) vmax = fabs(v_buf[i]);
-                if (v_buf[i] < ch_min[pi]) ch_min[pi] = v_buf[i];
-                if (v_buf[i] > ch_max[pi]) ch_max[pi] = v_buf[i];
-            }
+            const ProbeRange all = probe_range_to_fit(v_buf, r_buf, n);
+            vmax = fmax(vmax, fmax(fabs(all.low), fabs(all.high)));
         }
         // Sources: never choose a scale that clips the drive signal itself
         for (int i = 0; i < app->circuit->num_components; i++) {
@@ -2363,12 +2365,17 @@ void app_update(App *app) {
                 if (app->ui.trigger_mode == TRIG_SINGLE && !app->ui.triggered &&
                     (done & 127) == 0 && app->ui.scope_num_channels > 0) {
                     static double t[MAX_HISTORY], v[MAX_HISTORY];
+                    static ProbeRange between[MAX_HISTORY];
                     int ch = app->ui.trigger_channel;
                     if (ch < 0 || ch >= app->ui.scope_num_channels) ch = 0;
-                    int n = simulation_get_history(app->simulation, app->ui.scope_channels[ch].probe_idx,
-                                                   t, v, MAX_HISTORY);
-                    if (ui_scope_find_trigger(&app->ui, t, v, n, 10 * app->ui.scope_time_div,
-                                              app->ui.trigger_level) >= 0) break;
+                    const int p = app->ui.scope_channels[ch].probe_idx;
+                    int n = simulation_get_history(app->simulation, p, t, v, MAX_HISTORY);
+                    /* Nothing to look for between the samples while no step has come to the level. */
+                    const bool reached = p >= 0 && p < MAX_PROBES && app->simulation->probe_min[p] <= app->ui.trigger_level &&
+                                         app->simulation->probe_max[p] >= app->ui.trigger_level;
+                    if (reached) simulation_get_ranges(app->simulation, p, between, MAX_HISTORY);
+                    if (ui_scope_find_crossing(&app->ui, t, v, reached ? between : NULL, n, 10 * app->ui.scope_time_div,
+                                               app->ui.trigger_level, NULL) >= 0) break;
                 }
                 if (late) break;
             }
@@ -3372,10 +3379,13 @@ void app_write_state(App *app, const char *path) {
         fprintf(f, ", \"triggered\": %s, \"traces\": [", u->triggered ? "true" : "false");
         for (int ch = 0; ch < u->scope_num_channels; ch++) {
             int samples = 0, visible = 0;
-            double lo = 0, hi = 0;
+            double lo = 0, hi = 0, hidden_lo = INFINITY, hidden_hi = -INFINITY;
             for (int i = 0; u->scope_view_valid && i < u->scope_capture_count; i++) {
-                double t = u->scope_capture_times[i];
-                if (t < u->scope_view_t0 || t > u->scope_view_t0 + u->scope_view_span) continue;
+                double t = u->scope_capture_times[i], end = u->scope_view_t0 + u->scope_view_span;
+                const ProbeRange *between = &u->scope_capture_range[ch][i];
+                if (between->low_at >= u->scope_view_t0 && between->low_at <= end) hidden_lo = fmin(hidden_lo, between->low);
+                if (between->high_at >= u->scope_view_t0 && between->high_at <= end) hidden_hi = fmax(hidden_hi, between->high);
+                if (t < u->scope_view_t0 || t > end) continue;
                 double v = u->scope_capture_values[ch][i];
                 double y = u->scope_ch_center[ch] -
                     (v + u->scope_channels[ch].offset + u->scope_ch_shift[ch]) * u->scope_ch_scale[ch];
@@ -3385,8 +3395,11 @@ void app_write_state(App *app, const char *path) {
                 if (!samples || v > hi) hi = v;
                 samples++;
             }
-            fprintf(f, "%s{\"samples\":%d,\"visible\":%d,\"min\":%.9g,\"max\":%.9g,\"pixels\":%.6g",
-                    ch ? "," : "", samples, visible, lo, hi, (hi - lo) * u->scope_ch_scale[ch]);
+            /* min and max are the trace as it is drawn, and the samples alone are reported next to it */
+            const double sample_lo = lo, sample_hi = hi;
+            if (samples) { lo = fmin(lo, hidden_lo); hi = fmax(hi, hidden_hi); }
+            fprintf(f, "%s{\"samples\":%d,\"visible\":%d,\"min\":%.9g,\"max\":%.9g,\"pixels\":%.6g,\"sample_min\":%.9g,\"sample_max\":%.9g",
+                    ch ? "," : "", samples, visible, lo, hi, (hi - lo) * u->scope_ch_scale[ch], sample_lo, sample_hi);
             if (app->simulation->preview)
                 fprintf(f, ",\"step_min\":%.9g,\"step_max\":%.9g",
                         u->preview_summary.low[ch], u->preview_summary.high[ch]);
@@ -3476,7 +3489,10 @@ static void show_capture(App *app, NetlistPreview preview, const char *import_wa
     netlist_find_bridges(app->circuit, &bridges);
     int probes = app->circuit->num_probes;
     double *record = calloc((size_t)(probes + 1) * steps, sizeof *record);
-    if (!record) {
+    ProbeRange *ranges = calloc((size_t)MAX(probes, 1) * steps, sizeof *ranges);
+    if (!record || !ranges) {
+        free(record);
+        free(ranges);
         simulation_pause(sim);
         ui_set_status(ui, "Not enough memory for this capture. Reduce steps.");
         return;
@@ -3484,41 +3500,38 @@ static void show_capture(App *app, NetlistPreview preview, const char *import_wa
     for (int i = 0; i < steps; i++) {
         if (!simulation_advance_sample(sim, (i + 1) * sim->time_step, &power)) {
             free(record);
+            free(ranges);
             simulation_pause(sim);
             ui_set_status(ui, simulation_get_error(sim));
             return;
         }
         netlist_sample_bridges(&bridges);
         record[i] = sim->time;
-        for (int p = 0; p < probes; p++)
+        for (int p = 0; p < probes; p++) {
             record[(p + 1) * steps + i] = app->circuit->probes[p].voltage;
+            ranges[p * steps + i] = sim->sample_range[p];
+        }
     }
     simulation_pause(sim);
     sim->preview = record;
+    sim->preview_range = ranges;
     sim->preview_steps = steps;
     sim->preview_probes = probes;
     simulation_update_flow_display(sim);
     app->synced_time_div = ui->scope_time_div;
-    ui->preview_summary.between_samples = false;
     for (int ch = 0; ch < ui->scope_num_channels; ch++) {
         double *t = record, *v = simulation_preview_channel(sim, ui->scope_channels[ch].probe_idx);
         int n = steps;
         if (!v) continue;
-        double lo = v[0], hi = v[0];
-        for (int i = 1; i < n; i++) {
-            lo = fmin(lo, v[i]);
-            hi = fmax(hi, v[i]);
-        }
         int p = ui->scope_channels[ch].probe_idx;
+        const ProbeRange *between = simulation_preview_range(sim, p), all = probe_range_to_fit(v, between, n);
+        const double lo = all.low, hi = all.high;
         ui->preview_summary.low[ch] = sim->probe_min[p];
         ui->preview_summary.high[ch] = sim->probe_max[p];
-        double margin = 1e-6 + .01 * (hi - lo);
-        if (sim->probe_min[p] < lo - margin || sim->probe_max[p] > hi + margin)
-            ui->preview_summary.between_samples = true;
         double peak = fmax(fabs(lo), fabs(hi));
         double scale = peak / 3;
         if (hi - lo > 1e-8) {
-            double mean = ui_scope_dc_level(v, n);
+            double mean = ui_scope_dc_level(v, between, n);
             if (!ui->scope_stacked) ui->scope_channels[ch].offset = -mean;
             scale = fmax(hi-mean, mean-lo) / 3;
         }
@@ -3527,6 +3540,7 @@ static void show_capture(App *app, NetlistPreview preview, const char *import_wa
         if (ui->scope_stacked) ui->scope_channels[ch].volt_div = vd;
         else ui->scope_volt_div = vd;
         analysis_measure_waveform(&app->analysis.measurements[ch], t, v, n);
+        analysis_measure_peaks(&app->analysis.measurements[ch], between, n);
     }
     char warning[BJT_WARNING_SIZE], edge[120], status[256];
     bool coarse = netlist_edge_warning(app->circuit, span / steps, edge, sizeof edge);

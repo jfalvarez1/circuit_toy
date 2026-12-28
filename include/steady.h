@@ -61,6 +61,8 @@ typedef struct SteadyCache {
     double *frames_older_sol;     /* [N * sol_size] */
     double *frames_iterm;         /* [N * total_terms] */
     uint8_t *frames_flags;        /* [N * num_comps] */
+    ProbeRange *frames_range;     /* [N * num_probes] what the probes did in each sample, its end being time 0 */
+    int num_probes;
     void *frames_sim;             /* SteadySlotSim[N], opaque in header */
     int num_wake_parts;           /* sim->num_parts at lock time */
     int num_stateful;             /* Count of parts in stateful_idx */

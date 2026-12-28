@@ -49,9 +49,10 @@ def types_claiming_a_limit(src):
 
 def thermal_switch_body(src):
     """The switch in thermal_update_components: {COMP_*: body-of-its-case}."""
-    start = src.find('static void thermal_update_components')
-    if start < 0:
+    head = re.search(r'^[\w \t*]+\bthermal_update_components\([^;{]*\{', src, re.M)     # whatever it returns
+    if not head:
         return None
+    start = head.start()
     end = src.find('\n}', start)
     region = src[start:end if end > 0 else len(src)]
     sw = region.find('switch (c->type)')

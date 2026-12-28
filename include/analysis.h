@@ -267,6 +267,9 @@ double analysis_calculate_thd(FFTResult *fft);
 double analysis_calculate_snr(FFTResult *fft);
 
 // Waveform measurements
+/* Minimum, maximum and peak-to-peak also count what the solver saw between the points. The rest does not:
+   an average or a frequency needs evenly spaced values. */
+void analysis_measure_peaks(WaveformMeasurements *meas, const ProbeRange *ranges, int count);
 void analysis_measure_waveform(WaveformMeasurements *meas,
                                double *times, double *values, int count);
 double analysis_measure_frequency(double *times, double *values, int count);
