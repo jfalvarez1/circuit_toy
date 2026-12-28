@@ -4,6 +4,7 @@
  * what Newton needs come out of one set of equations.
  */
 #include "bsim3.h"
+#include "crew.h"
 
 #include "types.h"
 
@@ -489,6 +490,7 @@ typedef struct {
 bool bsim3_point(const Bsim3Card *c, bool pmos, double w, double l, double kelvin,
                  double vgs, double vds, double vbs, Bsim3Point *out) {
     static Kept table[KEPT];
+    crew_only_one("the table of BSIM3 transistors");
     Kept *k = &table[((uintptr_t)c >> 4) * 2654435761u % KEPT];
     if (!k->used || k->pmos != pmos || k->w != w || k->l != l || k->kelvin != kelvin || memcmp(&k->card, c, sizeof *c)) {
         k->card = *c;

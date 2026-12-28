@@ -13,6 +13,7 @@
 #include <string.h>
 
 #include "formula.h"
+#include "crew.h"
 #include "types.h"
 
 #define STEPS 1024
@@ -697,6 +698,7 @@ bool formula_reads_time(const Formula *f) { return f->timed; }
 unsigned formula_store_age(void) { return g_shared_age; }
 
 int formula_slot(const char *text) {
+    crew_only_one("the store of formulas");
     unsigned hash = 2166136261u;
     for (const char *s = text; *s; s++) hash = (hash ^ (unsigned char)*s) * 16777619u;
     if (g_shared_count > SHARED / 2) {

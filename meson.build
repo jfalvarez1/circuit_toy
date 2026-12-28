@@ -63,6 +63,7 @@ src_files = files(
   'src/circuit.c',
   'src/circuits.c',
   'src/simulation.c',
+  'src/crew.c',
   'src/small_signal.c',
   'src/freq_sweep.c',
   'src/logic.c',

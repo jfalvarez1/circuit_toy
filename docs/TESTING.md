@@ -107,7 +107,7 @@ The map needs Windows and a Visual Studio prompt, and takes about as long as the
 | `--part-step-test` | A sample taken one solver step at a time ends where a whole sample does, and its steps are of even length |
 | `--sketch-test`, `--mcu-test` | The Arduino-style interpreter and the programmable block |
 | `--pair-test` | Two circuits on one sheet do not affect each other |
-| `--shortcut-test` | The parts a step skips had nothing to do in it, and what the solver keeps from the round before is what it would have worked out again: every built-in circuit, every part and three large circuits, the app's way, with every part asked and with all kept, agree to the last bit |
+| `--shortcut-test` | The parts a step skips had nothing to do in it, and what the solver keeps from the round before is what it would have worked out again: every built-in circuit, every part and three large circuits, the app's way, with every part asked, with all kept and with three threads that share the work, agree to the last bit. No thread touches what only one may. A circuit gives the same after itself and after another one, and so does one with more formulas than are kept |
 | `--steady-test`, `--steady-audit` | A circuit that has settled is shown from one recorded cycle: it matches the solver, an oscillator settles at three step sizes with the same period, it wakes in the middle of a cycle when something is changed, and never hides a part that is about to burn out |
 | `--settled-test [NAME]` | It stops being solved only when it has nothing left to do: every built-in circuit, and one bench for each way to be slow, runs as the app shows it and solved all the way, and both are compared long after, the heat of the parts included |
 

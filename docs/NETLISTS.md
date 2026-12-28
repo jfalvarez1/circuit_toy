@@ -231,7 +231,7 @@ The importer also flags parallel voltage sources, open inductor ends, low-resist
 | `--netlist-bode x.cir 100 5e6 31 out 0.001` | Midband gain, both −3 dB corners and phase |
 | `--netlist-noise x.cir out 100 1000` | [Noise](DEVICE_MODELS.md#noise) in V/√Hz at 100 Hz and 1 kHz, and which parts it is without |
 
-Add `--temp 50` to any trace to start at 50 °C, or `--no-ac-preview` after the sample count.
+Add `--temp 50` to any trace to start at 50 °C, or `--no-ac-preview` after the sample count. A trace runs on one processor core. `--cores 3` shares a large circuit between three, and `--cores 0` picks what is quicker. The numbers stay the same. `--save in,out` writes only those nets, which makes a long trace quicker.
 
 ### Trace columns
 

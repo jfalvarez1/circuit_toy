@@ -107,6 +107,8 @@ What the settings cost, measured on six circuits with exact solutions:
 
 A step shorter than needed only costs time. The line under the settings shows how many steps each sample takes now.
 
+In a circuit of 64 parts or more, up to three processor cores can share the work of a step. Now and then the program times a few steps with one core and a few with all of them, and keeps the quicker way. The results are the same to the last digit.
+
 ## Pop-out scope
 
 ![The scope in its own window, with knobs for each control](../screenshots/auto/scope_panel.png)

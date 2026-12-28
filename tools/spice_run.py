@@ -3645,6 +3645,16 @@ R3 b 0 2k
     rc_odc, out_odc = run_raw("I1 0 a DC 1m\n", "solve")
     rc_oisl, out_oisl = run_raw("I1 0 a DC 1m\nR1 a b 1k\n", "solve")
     rc_opls, out_opls = run_raw("I1 0 a PULSE(0 1m 1u 100n 100n 10u 20u)\n", "trace-dense", "5e-6", "20", "--no-ac-preview")
+    two = "V1 in 0 SIN(0 1 100k)\nR1 in mid 1k\nR2 mid out 1k\nC1 out 0 1n\n"
+    rows = lambda text: [r.split() for r in text.split("time (s)")[1].split("\n\n")[0].splitlines()[1:]]
+    whole, few = (run_raw(two, "trace-steps", "20e-6", "10", *more) for more in ((), ("--save", "OUT,in")))
+    head = lambda text: text.split("time (s)")[1].split("\n")[0].split()
+    at = [0] + [1 + head(whole[1]).index(n) for n in head(few[1])]
+    check("--save writes the nets it names, the same numbers, and nothing else",
+          whole[0] == few[0] == 0 and sorted(head(few[1])) == ["in", "out"] and len(head(whole[1])) > 3 and
+          len(rows(few[1])) > 100 and rows(few[1]) == [[r[k] for k in at] for r in rows(whole[1])])
+    rc_none, out_none = run_raw(two, "trace", "20e-6", "10", "--save", "out,nosuch")
+    check("--save refuses a net that is not there", rc_none == 2 and "names 2 nets, and 1 of them" in out_none)
     rc_o16k, out_o16k = run_raw("I1 0 out 16384\n", "solve")
     rc_o4d, out_o4d = run_raw("I1 0 out 1m\nD1 0 out DIODE\nD2 0 out DIODE\nD3 0 out DIODE\nD4 0 out DIODE\n", "solve")
     rc_o4e, out_o4e = run_raw("I1 0 out PULSE(0 1m 1u 1n 1n 5u 10u)\nE1 o1 0 out 0 1\nE2 o2 0 out 0 1\nE3 o3 0 out 0 1\nE4 o4 0 out 0 1\n",

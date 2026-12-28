@@ -1600,6 +1600,7 @@ bool component_formula_reads(const Component *comp, const char *net);
 
 double component_pwl_time(const Component *c, double time, double *cycle);    /* where in its points a PWL source is */
 bool component_formula_timed(const Component *c);       /* it reads the time */
+const struct Formula *component_its_formula(const Component *c);  /* put back into the store if that was emptied. NULL if it cannot be read */
 bool component_formula_paces(const Component *c);       /* it has corners or a frequency for a step to go by */
 double component_next_edge(Component *comp, double now, double dt, double tol);
 void component_lm741_set_nominal(Component *comp, double nominal_c);
@@ -1620,23 +1621,31 @@ int component_get_terminal_at(Component *comp, float px, float py, float thresho
 // Previous *time-step* solution for companion models (capacitor/inductor memory terms).
 // The solver sets this before Newton iteration; prev_solution passed to component_stamp is
 // the current Newton iterate, which must NOT be used as the storage element's memory.
-extern Vector *g_stamp_prev_step;
+extern PER_THREAD Vector *g_stamp_prev_step;
 /* Around the Newton iterations of one solve. The second returns whether the op-amps now take turns. */
 void component_solve_begin(void);
 void component_run_free(bool on);               // Op-amps go to the rail they are driven to, at once
 bool component_iteration_begin(double moved);   // by how much the last iteration moved an unknown at most
-extern bool g_stamp_zero_junctions;
+extern PER_THREAD bool g_stamp_zero_junctions;
 /* True while a stamp is being taken apart for its currents rather than to advance time: a
    stateful device must not update its memory during one. */
-extern bool g_stamp_read_only;
+extern PER_THREAD bool g_stamp_read_only;
 
 /* What the devices of a part add to the noise of a circuit: currents between two rows of the matrix, counted from 1 as
    nodes are, with 0 for ground. component_stamp writes them down where g_stamp_noise is set. */
 #define PART_NOISES 16
 typedef struct { int from, to; double white, pink, fall; } NoiseCurrent;    /* A^2/Hz: white + pink / f^fall */
 typedef struct { int count; NoiseCurrent at[PART_NOISES]; } PartNoise;
-extern PartNoise *g_stamp_noise;
-extern bool g_junction_limited;  // Newton must continue until every junction reaches its bias
+extern PER_THREAD PartNoise *g_stamp_noise;
+/* All that a stamp goes by beside its arguments. A thread that is to stamp for another one takes it over first. */
+typedef struct { Vector *prev_step; unsigned long long formulas_held; bool zero_junctions, read_only, junctions_free, run_free; } StampMood;
+StampMood component_mood(void);
+void component_take_mood(StampMood mood);
+/* Whether a part can be worked on while others are, because that touches nothing but the part itself */
+enum { SHARES_NOTHING, SHARES_BUT_FORMULA, SHARES_ALL };        /* the middle one: not where its formula is asked for */
+int component_shares(const Component *c);
+bool component_formula_known(const Component *c);       /* it was asked for in this step already, and then that can be shared too */
+extern PER_THREAD bool g_junction_limited;  // Newton must continue until every junction reaches its bias
 
 /* Delay line: what a port launched at time t, and the per-step record of both ports. */
 void delay_line_start(Component *comp, double v0, double v1);

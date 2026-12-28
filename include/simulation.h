@@ -302,7 +302,16 @@ typedef struct Simulation {
     bool no_relaxing;                       /* for tests: they are taken like any other */
     bool linear_step;                       /* every part's transient stamp is independent of Newton iterate */
     bool parts_held;                        /* inside a multi-step burst where the sheet cannot change */
-    struct PeakFade { double dt, tau, part; } fade[64];     /* the last ones worked out, by time constant */
+    int cores;                      // Threads that share the work of a step: 1, more, or 0 for as many as it is quicker with.
+                                    // The answers are the same to the last bit
+    bool share_small;               // Shared out however few the parts are. For the test
+    struct Crew *crew;                      /* those threads, or NULL */
+    bool no_crew;                           /* they could not be had */
+    int shares, hands;                      /* what the parts are cut into, and the same, or 1 while one thread does it all */
+    int rest_storage, rest_snap, rest_heat, rest_sheet;     /* parts in each list that cannot be shared */
+    struct { int turn, steps, keep; double each[2]; bool alone; } pace;   /* which is quicker, see keep_pace() */
+    int cut[33];                            /* share h is the parts from cut[h] up to cut[h+1] */
+    struct Hand *hand;                      /* what each share leaves for the others */
     /* Connected circuit islands (ground does not bridge islands) so two unrelated circuits on one
        canvas never couple through sim->top, solved_to, or Newton convergence scaling. */
     int num_islands;

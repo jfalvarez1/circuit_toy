@@ -9,21 +9,22 @@
 #include <float.h>
 #include <ctype.h>   /* toupper, in component_apply_part */
 #include "component.h"
+#include "crew.h"
 #include "logic.h"
 #include "va_part.h"
 
 // Global environment state (affects LDR and thermistor components)
-Vector *g_stamp_prev_step = NULL;
-bool g_stamp_zero_junctions = false;
+PER_THREAD Vector *g_stamp_prev_step = NULL;
+PER_THREAD bool g_stamp_zero_junctions = false;
 /* Set while a component is being stamped only to read a current back out of it, not to advance
    the simulation. A stamp that remembers something - a MOSFET's gate-capacitor charge, say -
    must not remember anything from one of these: the display recovers terminal currents by
    re-stamping every component once a frame, and that would overwrite the device's memory of the
    step that actually happened with values worked out from the linearisation. */
-bool g_stamp_read_only = false;
-PartNoise *g_stamp_noise = NULL;
-bool g_junction_limited = false;
-static bool g_junctions_free = false;   /* for one iteration no junction is held back */
+PER_THREAD bool g_stamp_read_only = false;
+PER_THREAD PartNoise *g_stamp_noise = NULL;
+PER_THREAD bool g_junction_limited = false;
+static PER_THREAD bool g_junctions_free = false;   /* for one iteration no junction is held back */
 
 EnvironmentState g_environment = {
     .light_level = 0.5,     // Default: medium light (0.0=dark to 1.0=bright)
@@ -4347,7 +4348,7 @@ static double lm741_output_tangent(double amps, double knee, double limit, doubl
     return drop - amps * slope;
 }
 
-static bool g_run_free;
+static PER_THREAD bool g_run_free;
 void component_run_free(bool on) { g_run_free = on; }
 
 /* Which way an op-amp's output goes in this step: free, or as far up or down as its slew rate and its supply let it.
@@ -4645,7 +4646,7 @@ static bool opamp_stamp_dynamic(Component *comp, Matrix *A, Vector *b, Vector *p
    problem", Opsearch 11, 1974). */
 #define RAIL_CHANGES_TOGETHER 4
 #define RAIL_CHANGES 24
-static struct { int changes; bool turns, wanted, taken; } g_rails;
+static PER_THREAD struct { int changes; bool turns, wanted, taken; } g_rails;
 
 /* The rules below, for which rail an op-amp takes, keep Newton from running back and forth between them. They also
    lead it to the balance of an op-amp that feeds itself. Where the search for the operating point lets go of such a
@@ -4668,6 +4669,7 @@ bool component_iteration_begin(double moved) {
 
 /* The rail an op-amp takes in this iteration, given the one its inputs ask for. */
 static int opamp_choose_rail(Component *comp, int rail) {
+    crew_only_one("the count of op-amps at a rail");
     int was = comp->sat_last_rail;
     if (g_rails.turns && rail != was) {
         if (g_rails.taken) rail = was;
@@ -5497,7 +5499,7 @@ bool component_set_formula(Component *comp, const char *text) {
 }
 
 /* The number of the step being solved, another for every step, and 0 outside one */
-static unsigned long long g_formulas_held;
+static PER_THREAD unsigned long long g_formulas_held;
 
 void component_hold_formulas(bool on) {
     static unsigned long long steps;
@@ -5532,6 +5534,38 @@ static const Formula *formula_of(const Component *comp) {
     keep->formula_held = g_formulas_held;
     keep->formula_held_age = formula_store_age();
     return f;
+}
+
+const Formula *component_its_formula(const Component *c) { return formula_of(c); }
+
+StampMood component_mood(void) {
+    return (StampMood){g_stamp_prev_step, g_formulas_held, g_stamp_zero_junctions, g_stamp_read_only, g_junctions_free, g_run_free};
+}
+
+void component_take_mood(StampMood mood) {
+    g_stamp_prev_step = mood.prev_step;
+    g_formulas_held = mood.formulas_held;
+    g_stamp_zero_junctions = mood.zero_junctions;
+    g_stamp_read_only = mood.read_only;
+    g_junctions_free = mood.junctions_free;
+    g_run_free = mood.run_free;
+}
+
+/* A kind of part that is not named here is never touched by another thread. */
+int component_shares(const Component *c) {
+    switch (c->type) {
+        case COMP_RESISTOR: case COMP_CAPACITOR: case COMP_CAPACITOR_ELEC: case COMP_INDUCTOR: case COMP_DC_VOLTAGE: case COMP_DC_CURRENT:
+        case COMP_DIODE: case COMP_ZENER: case COMP_SCHOTTKY: case COMP_LED:
+            return SHARES_ALL;
+        case COMP_EXPR_SOURCE: case COMP_EXPR_CURRENT:
+            return SHARES_BUT_FORMULA;
+        default: return SHARES_NOTHING;
+    }
+}
+
+/* A formula that is not known yet has to be put in the store. */
+bool component_formula_known(const Component *c) {
+    return g_formulas_held && c->formula_held == g_formulas_held && c->formula_held_age == formula_store_age();
 }
 
 int component_role(const Component *comp) {
@@ -6798,7 +6832,7 @@ static void opto_collector(double led, double vce, double vt, double *amps, doub
    also count the current the charge had when the step began, and that is all it needs to remember. The
    rest comes from voltages at accepted steps, so Newton cannot advance it once per iteration by mistake.
    k numbers the charges of one part. */
-static unsigned g_charges_met;
+static PER_THREAD unsigned g_charges_met;
 static DeviceCharge *add_charge(Component *comp, Matrix *A, Vector *b, int k, const int *n, double g, double rhs) {
     DeviceCharge *q = &comp->charge[k], unused = {0};
     if (g_stamp_read_only) q = &unused;

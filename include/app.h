@@ -158,6 +158,7 @@ void app_show_netlist(App *app, NetlistPreview preview, char *said, const char *
 
 // Simulation control
 void app_run_simulation(App *app);
+void app_start_sweep(App *app);         /* what the Bode window asks for */
 void app_pause_simulation(App *app);
 void app_step_simulation(App *app);
 void app_reset_simulation(App *app);

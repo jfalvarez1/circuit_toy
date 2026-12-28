@@ -3,7 +3,7 @@
 Source-level, so it needs no binary and no circuit that happens to exercise the part.
 
 component_create gives some types a thermal.max_temperature, which is the part saying "I can
-overheat". thermal_update_components then has a switch that works out what each of those is
+overheat". heat_share then has a switch that works out what each of those is
 dissipating. If a type is in the first list and not the second, it can never get warm; if it is
 in the second but only as `power = c->thermal.power_dissipated;`, that is worse than absent -
 the loop writes that same field at the bottom, so the value is read from itself, is zero, and
@@ -48,8 +48,8 @@ def types_claiming_a_limit(src):
 
 
 def thermal_switch_body(src):
-    """The switch in thermal_update_components: {COMP_*: body-of-its-case}."""
-    head = re.search(r'^[\w \t*]+\bthermal_update_components\([^;{]*\{', src, re.M)     # whatever it returns
+    """The switch in heat_share: {COMP_*: body-of-its-case}."""
+    head = re.search(r'^[\w \t*]+\bheat_share\([^;{]*\{', src, re.M)     # whatever it returns
     if not head:
         return None
     start = head.start()
@@ -82,7 +82,7 @@ def main():
     claims = types_claiming_a_limit(comp)
     handled = thermal_switch_body(sim)
     if handled is None:
-        print("[FAIL] thermal-wiring: could not find the switch in thermal_update_components")
+        print("[FAIL] thermal-wiring: could not find the switch in heat_share")
         return 1
 
     problems = []

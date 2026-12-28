@@ -705,6 +705,21 @@ static bool inside_model(const Component *p) { return strchr(p->label, '.') != N
  * for claiming a margin. The banner says so on every run rather than in documentation nobody
  * reads at the moment they need it.
  */
+static int g_cores = 1;         /* --cores: threads for one trace, 0 for as many as pay off */
+static const char *g_save;      /* --save: the only nets a trace writes, with commas between them */
+
+/* Whether a net is in the list, and how many names the list has */
+static bool trace_saves(const char *net, int *names) {
+    bool in = false;
+    *names = 0;
+    for (const char *at = g_save; *at; (*names)++) {
+        size_t n = strcspn(at, ",");
+        if (net && n == strlen(net) && !_strnicmp(at, net, n)) in = true;
+        at += n + (at[n] == ',');
+    }
+    return in;
+}
+
 static int netlist_trace(const char *path, double t_stop, int npoints, bool dense, bool internal,
                          const char *rser, bool external_caps, bool ac_preview) {
     if (!path || !path[0]) { printf("netlist-trace: no file given\n"); return 2; }
@@ -761,6 +776,7 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
 
     Simulation *sim = simulation_create(c);
     if (sim) sim->lean_currents = true;     /* the currents that are printed are read where they are */
+    if (sim) sim->cores = g_cores;
     if (!sim || !simulation_dc_analysis(sim)) {
         printf("netlist-trace: %s: no DC starting point; the transient would begin from nowhere\n", path);
         if (sim) simulation_free(sim);
@@ -799,16 +815,24 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
        parts land on has several Node entries carrying that name - reporting them all printed
        every column twice over. */
     enum { TRACE_COLUMNS = 64 };
-    int col[TRACE_COLUMNS], ncol = 0;
+    int col[TRACE_COLUMNS], ncol = 0, asked = 0;
+    const bool parts = dense && !g_save;    /* currents, heat and flux have columns too */
     for (int i = 0; i < c->num_nodes && ncol < TRACE_COLUMNS; i++) {
         const char *nm = c->nodes[i].name;
         if (!nm[0] || strcmp(nm, "0") == 0) continue;
+        if (g_save && !trace_saves(nm, &asked)) continue;
         bool seen = false;
         for (int k = 0; k < ncol && !seen; k++) {
             Node *p = circuit_get_node(c, col[k]);
             if (p && strcmp(p->name, nm) == 0) seen = true;
         }
         if (!seen) col[ncol++] = c->nodes[i].id;
+    }
+    if (g_save && (trace_saves(NULL, &asked), ncol != asked)) {
+        printf("netlist-trace: --save names %d nets, and %d of them are in this circuit\n", asked, ncol);
+        simulation_free(sim);
+        circuit_free(c);
+        return 2;
     }
     if (!ncol) {
         printf("  no named nets to report - name them in the netlist and they become the columns\n");
@@ -837,7 +861,7 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
     /* The coupled-pair expansion preserves winding labels on its series
        branches. Their auxiliary currents are the original port currents. */
     int currents[TRACE_COLUMNS], ni = 0;
-    if (dense) for (int i = 0; i < c->num_components && ni < TRACE_COLUMNS; i++) {
+    if (parts) for (int i = 0; i < c->num_components && ni < TRACE_COLUMNS; i++) {
         Component *p = c->components[i];
         bool winding = p->type == COMP_INDUCTOR;
         bool source = p->type == COMP_DC_VOLTAGE || p->type == COMP_AC_VOLTAGE ||
@@ -853,7 +877,7 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
        so do not label it as the current of one of those pins. */
     Component *branches[TRACE_COLUMNS];
     int nb = 0;
-    if (dense) for (int i = 0; i < c->num_components && nb < TRACE_COLUMNS; i++) {
+    if (parts) for (int i = 0; i < c->num_components && nb < TRACE_COLUMNS; i++) {
         Component *p = c->components[i];
         bool bjt = component_is_bipolar(p->type);
         bool mos = p->type == COMP_NMOS || p->type == COMP_PMOS;
@@ -874,7 +898,7 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
        reversible energy storage are excluded from these watts. */
     Component *losses[TRACE_COLUMNS];
     int nl = 0;
-    if (dense) for (int i = 0; i < c->num_components && nl < TRACE_COLUMNS; ++i) {
+    if (parts) for (int i = 0; i < c->num_components && nl < TRACE_COLUMNS; ++i) {
         Component *p = c->components[i];
         if (!p->label[0] || p->thermal.max_temperature <= 0) continue;
         bool junction = component_mos_self_heating(p) || component_lm741_self_heating(p);
@@ -890,7 +914,7 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
        runs, independently of the thermal failure model. */
     Component *cores[TRACE_COLUMNS];
     int ncore = 0;
-    if (dense) for (int i = 0; i < c->num_components && ncore < TRACE_COLUMNS; ++i) {
+    if (parts) for (int i = 0; i < c->num_components && ncore < TRACE_COLUMNS; ++i) {
         Component *p = c->components[i];
         if (p->type != COMP_INDUCTOR || !p->label[0] || p->props.inductor.ideal ||
             !(p->props.inductor.i_coerc > 0 && p->props.inductor.i_sat > 0)) continue;
@@ -9451,6 +9475,7 @@ static long tank_run(const char *option, int periods, double *worst, double *tol
 #include "swing_test.h"
 #include "bms_test.h"
 #include "transformer_test.h"
+#include "crew.h"
 #include "shortcut_test.h"
 
 static int netlist_test(void) {
@@ -19678,6 +19703,8 @@ int main(int argc, char **argv) {
             while (++i < argc) {
                 if (!strcmp(argv[i], "--external-mos-caps")) external_caps = true;
                 else if (!strcmp(argv[i], "--no-ac-preview")) ac_preview = false;
+                else if (!strcmp(argv[i], "--save") && i + 1 < argc) g_save = argv[++i];
+                else if (!strcmp(argv[i], "--cores") && i + 1 < argc) g_cores = atoi(argv[++i]);
                 else if (!strcmp(argv[i], "--temp") && i + 1 < argc) {
                     if (!set_ambient_c(argv[++i])) return 2;
                 }

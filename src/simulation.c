@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <ctype.h>
 #include "simulation.h"
+#include "crew.h"
 #include "sketch.h"
 #include "component.h"
 #include "logic.h"
@@ -47,15 +48,194 @@ static inline int drawer_of(double value) {
 }
 
 /* All peaks take the same step, and many have the same time constant. */
-static inline double peak_fade_factor(Simulation *sim, double dt, double tau) {
+static inline double peak_fade_factor(double dt, double tau) {
+    static PER_THREAD struct PeakFade { double dt, tau, part; } fade[64];
     if (!(dt > 0 && tau > 0)) return 1.0;
-    struct PeakFade *f = &sim->fade[drawer_of(tau)];
+    struct PeakFade *f = &fade[drawer_of(tau)];
     if (f->dt != dt || f->tau != tau) *f = (struct PeakFade){dt, tau, exp(-smaller(40.0, dt / (PEAK_STEPS * tau)))};
     return f->part;
 }
 
+/* ---- several cores ----
+   What is done for one part or one row and touches nothing but that is shared out. Each share is a run of parts, always
+   the same one, and what comes of it for all (a largest error, whether a junction was held back) is put together after. */
+typedef struct Hand {
+    Matrix A;                       /* the ones of the solve, with a tape of its own */
+    Vector b;
+    StampTape tape;
+    struct { int part, from, count; } *odd; /* parts whose notes need new places, and where on the tape they are */
+    int num_odd, odd_room;
+    int *left, num_left, left_room;         /* parts that cannot be shared */
+    int *touched, num_touched, touched_room;
+    int at_odd, at_left;                    /* how far next_left() has come with them */
+    unsigned long asked, again;
+    double worst;
+    int bits;
+    bool limited, lost;
+    Matrix *read_A;
+    Vector *read_b;
+    char apart[128];
+} Hand;
+
+typedef struct { Simulation *sim; void (*work)(Simulation *sim, int h, const void *with); const void *with; StampMood mood; } Shared;
+
+/* Instead of the number of a share: all there is, for one thread, or the parts that no share has taken */
+enum { SHARE_ALL = -1, SHARE_REST = -2 };
+/* Fewer parts than this are done sooner than another thread has begun. And see keep_pace() */
+enum { SHARE_FROM = 64, SHARES_EACH = 4, TRY_STEPS = 8, TRY_TURNS = 16, KEEP_PACE_FOR = 4096 };
+
+static PER_THREAD int g_who;            /* the thread at work, 0 for the one that has the simulation */
+static void do_share(void *of, int h, int who) {
+    const Shared *s = of;
+    g_who = who;
+    component_take_mood(s->mood);
+    s->work(s->sim, h, s->with);
+}
+
+static void share_out(Simulation *sim, void (*work)(Simulation *sim, int h, const void *with), const void *with) {
+    if (sim->hands < 2) {
+        work(sim, SHARE_ALL, with);
+        return;
+    }
+    Shared s = {sim, work, with, component_mood()};
+    crew_do(sim->crew, do_share, &s);
+}
+
+/* A loop over parts, of which `rest` cannot be shared */
+static void share_parts(Simulation *sim, int rest, void (*work)(Simulation *sim, int h, const void *with), const void *with) {
+    share_out(sim, work, with);
+    if (sim->hands > 1 && rest) work(sim, SHARE_REST, with);
+}
+
+static inline bool in_share(int shares, int h) { return h == SHARE_ALL || (shares != SHARES_NOTHING) == (h != SHARE_REST); }
+
+/* What a share leaves for the others, and all of those one after another */
+static Hand *hand_of(Simulation *sim, int h) { return &sim->hand[h == SHARE_REST ? CREW_SHARES : h == SHARE_ALL ? 0 : h]; }
+static Hand *each_hand(Simulation *sim, int k) {
+    return k < sim->hands ? &sim->hand[k] : k == sim->hands && k > 1 ? &sim->hand[CREW_SHARES] : NULL;
+}
+
+/* The h-th of equal shares of n */
+static void even_share(const Simulation *sim, int n, int h, int *from, int *to) {
+    *from = h < 0 ? 0 : (int)((long long)n * h / sim->hands);
+    *to = h < 0 ? n : (int)((long long)n * (h + 1) / sim->hands);
+}
+
+static int first_from(const int *list, int n, int part) {
+    int low = 0;
+    while (low < n) {
+        int mid = (low + n) / 2;
+        if (list[mid] < part) low = mid + 1;
+        else n = mid;
+    }
+    return low;
+}
+
+/* Where in a list of parts, in their order, share h begins and ends */
+static void list_share(const Simulation *sim, const int *list, int n, int h, int *from, int *to) {
+    *from = h > 0 ? first_from(list, n, sim->cut[h]) : 0;
+    *to = h >= 0 && h < sim->hands - 1 ? first_from(list, n, sim->cut[h + 1]) : n;
+}
+
+/* The same of the components on the sheet, which are all the parts there are if none is a block */
+static void sheet_share(const Simulation *sim, int h, int *from, int *to) {
+    if (h < 0 || sim->num_parts != sim->circuit->num_components) even_share(sim, sim->circuit->num_components, h, from, to);
+    else *from = sim->cut[h], *to = sim->cut[h + 1];
+}
+
+static void free_hands(Simulation *sim) {
+    crew_stop(sim->crew);
+    for (int h = 0; sim->hand && h <= CREW_SHARES; h++) {
+        Hand *hand = &sim->hand[h];
+        free(hand->tape.note);
+        free(hand->odd);
+        free(hand->left);
+        free(hand->touched);
+        matrix_free(hand->read_A);
+        vector_free(hand->read_b);
+    }
+    free(sim->hand);
+    sim->crew = NULL;
+    sim->hand = NULL;
+    sim->shares = sim->hands = 1;
+}
+
+static int rest_of(const Simulation *sim, const int *list, int n, int least) {
+    int rest = 0;
+    for (int i = 0; i < n; i++) rest += component_shares(sim->parts[list[i]].part) < least;
+    return rest;
+}
+
+/* Whether this step is for one thread: every other turn while the two ways are timed, and then what was quicker */
+static bool alone_now(const Simulation *sim) { return sim->pace.turn < TRY_TURNS ? sim->pace.turn % 2 == 0 : sim->pace.alone; }
+
+/* Whenever the parts are listed: cut them into shares of about the same work. */
+static void cut_shares(Simulation *sim) {
+    const int wanted = smaller(sim->cores ? sim->cores : crew_usual(), CREW_MOST);
+    const bool shared = wanted > 1 && !sim->no_crew && sim->hand && (sim->share_small || sim->num_parts >= SHARE_FROM);
+    if (shared && crew_hands(sim->crew) != wanted) {
+        crew_stop(sim->crew);
+        sim->crew = crew_start(wanted, smaller(CREW_SHARES, wanted * SHARES_EACH));
+        sim->no_crew = !sim->crew;
+    }
+    sim->shares = shared && sim->crew ? crew_shares(sim->crew) : 1;
+    sim->hands = !sim->cores && alone_now(sim) ? 1 : sim->shares;
+    if (sim->shares < 2) return;
+    long all = 0, so_far = 0;
+    for (int pass = 0, h = 1; pass < 2; pass++) {
+        for (int i = 0; i < sim->num_parts; i++) {
+            int weight = 2;
+            switch (sim->parts[i].part->type) {         /* in tenths of a microsecond a step, more or less */
+                case COMP_EXPR_SOURCE: case COMP_EXPR_CURRENT: weight = 12; break;
+                case COMP_DIODE: case COMP_ZENER: case COMP_SCHOTTKY: weight = 24; break;
+                case COMP_CAPACITOR: case COMP_CAPACITOR_ELEC: weight = 10; break;
+                default: break;
+            }
+            if (!pass) {
+                all += weight;
+                continue;
+            }
+            while (h < sim->shares && so_far >= all * h / sim->shares) sim->cut[h++] = i;
+            so_far += weight;
+        }
+        while (pass && h < sim->shares) sim->cut[h++] = sim->num_parts;
+    }
+    sim->cut[0] = 0;
+    sim->cut[sim->shares] = sim->num_parts;
+    sim->rest_storage = rest_of(sim, sim->storage_idx, sim->num_storage, SHARES_BUT_FORMULA);
+    sim->rest_snap = rest_of(sim, sim->snap_idx, sim->num_snap, SHARES_BUT_FORMULA);
+    sim->rest_heat = rest_of(sim, sim->heat_idx, sim->num_heat, SHARES_ALL);
+    sim->rest_sheet = 0;
+    for (int i = 0; i < sim->circuit->num_components; i++) {
+        const Component *c = sim->circuit->components[i];
+        sim->rest_sheet += c && component_shares(c) == SHARES_NOTHING;
+    }
+}
+
+/* Whether other threads are of any use hangs on the circuit, on the processor and on what else it has to do. So one
+   thread and all of them take turns of a few steps each, both are timed, and the quicker way is kept for a while. More
+   threads take more of the processor, and have to be a tenth quicker to be taken up. One time in ten a few steps
+   mislead, and the first of a run are like no others: a choice that is new is soon looked at again. Whatever comes of
+   it, the answers are the same. */
+static void keep_pace(Simulation *sim, double took, int steps) {
+    const bool trying = sim->pace.turn < TRY_TURNS;
+    if (trying) sim->pace.each[sim->pace.turn % 2] += took / TRY_STEPS;
+    sim->pace.steps += steps;
+    if (sim->pace.steps < (trying ? TRY_STEPS : sim->pace.keep)) return;
+    sim->pace.steps = 0;
+    if (++sim->pace.turn == TRY_TURNS) {
+        const bool first = !sim->pace.keep, was = first || sim->pace.alone;
+        sim->pace.alone = !(sim->pace.each[1] < (was ? .9 : 1) * sim->pace.each[0]);
+        sim->pace.keep = first || sim->pace.alone != was ? KEEP_PACE_FOR / 16 : smaller(KEEP_PACE_FOR, 2 * sim->pace.keep);
+    }
+    if (sim->pace.turn > TRY_TURNS) sim->pace.turn = 0;
+    if (!sim->pace.turn) sim->pace.each[0] = sim->pace.each[1] = 0;
+    sim->hands = alone_now(sim) ? 1 : sim->shares;
+}
+
 static void fade_peak(Simulation *sim, double *peak, double *tau, double now, double dt) {
-    double fade = peak_fade_factor(sim, dt, *tau);
+    double fade = peak_fade_factor(dt, *tau);
+    (void)sim;
     double decayed = fade * *peak;
     if (now >= decayed) {
         if (now > 2.0 * decayed || !(*tau > 0)) *tau = dt;
@@ -661,9 +841,8 @@ static void build_islands(Simulation *sim) {
                 }
             }
         }
-        if ((p->type == COMP_EXPR_SOURCE || p->type == COMP_EXPR_CURRENT) && p->formula_slot >= 0) {
-            const char *same;
-            const Formula *f = formula_in_slot(p->formula_slot, &same);
+        if (p->type == COMP_EXPR_SOURCE || p->type == COMP_EXPR_CURRENT) {
+            const Formula *f = component_its_formula(p);
             if (f) {
                 const FormulaInput *in;
                 int n = formula_inputs(f, &in);
@@ -907,6 +1086,7 @@ static bool list_parts(Simulation *sim, bool fresh) {
         build_islands(sim);
         if (!find_relaxing(sim)) return false;
     }
+    cut_shares(sim);
     return true;
 }
 
@@ -1117,6 +1297,17 @@ static void simulation_clamp_opamps(Simulation *sim, double dt);
    ringing tail is not chased after its amplitude has fallen away, while a quiet pause spanning many time constants forgets
    an earlier large pulse in a handful of long steps. Below a billionth of the most a net or any net ever carried, nothing
    is followed: a ring would otherwise be stepped until it is lost in rounding. */
+static void fade_share(Simulation *sim, int h, const void *with) {
+    const double dt = *(const double *)with;
+    int from, to;
+    even_share(sim, sim->solution->size, h, &from, &to);
+    for (int i = from; i < to; i++) {
+        double now = fabs(sim->solution->data[i]);
+        fade_peak(sim, &sim->peak->data[i], &sim->peak_tau->data[i], now, dt);
+        sim->most->data[i] = larger(sim->most->data[i], now);
+    }
+}
+
 static void remember_peaks(Simulation *sim, double dt) {
     const Vector *x = sim->solution;
     if (!x || x->size <= 0) return;
@@ -1131,10 +1322,9 @@ static void remember_peaks(Simulation *sim, double dt) {
     }
     if (!sim->peak || !sim->peak_tau || !sim->most) return;
     bool multi = sim->num_islands > 1 && sim->row_island_size == x->size;
+    share_out(sim, fade_share, &dt);
     for (int i = 0; i < x->size; i++) {
         double now = fabs(x->data[i]);
-        fade_peak(sim, &sim->peak->data[i], &sim->peak_tau->data[i], now, dt);
-        sim->most->data[i] = larger(sim->most->data[i], now);
         if (i < sim->circuit->num_matrix_nodes) {
             sim->top = larger(sim->top, now);
             if (multi) {
@@ -1170,6 +1360,12 @@ Simulation *simulation_create(Circuit *circuit) {
     if (!sim) return NULL;
 
     sim->circuit = circuit;
+    sim->cores = sim->shares = sim->hands = 1;
+    sim->hand = calloc(CREW_SHARES + 1, sizeof *sim->hand);
+    if (!sim->hand) {
+        free(sim);
+        return NULL;
+    }
     sim->state = SIM_STOPPED;
     sim->time = 0;
     sim->time_step = DEFAULT_TIME_STEP;
@@ -1364,6 +1560,7 @@ const ProbeRange *simulation_preview_range(const Simulation *sim, int probe) {
 void simulation_free(Simulation *sim) {
     if (!sim) return;
     simulation_clear_preview(sim);
+    free_hands(sim);
 
     if (sim->solution) {
         vector_free(sim->solution);
@@ -2607,6 +2804,7 @@ bool simulation_dc_analysis(Simulation *sim) {
     }
 
     Circuit *circuit = sim->circuit;
+    if (sim->freq_sweep_running) crew_mistake("the solver");        /* the sweep is at it, in a thread of its own */
 
     if (circuit->num_components == 0) {
         simulation_set_error(sim, "No components in circuit");
@@ -2637,7 +2835,9 @@ bool simulation_dc_analysis(Simulation *sim) {
     if (!open_blocks(sim)) return false;
 
     /* A latch is history. The operating point starts without any and fires what its gates fire. */
-    if (!sim->dc_thyristor_pass && !sim->dc_relay_pass && !sim->dc_mcu_pass)
+    const bool first_pass = !sim->dc_thyristor_pass && !sim->dc_relay_pass && !sim->dc_mcu_pass;
+    if (first_pass) matrix_forget_circuit();
+    if (first_pass)
         for (int i = 0; i < sim->num_parts; i++) {
             sim->parts[i].part->start_overruled = false;
             thyristor_operating_point(sim->parts[i].part, NULL, NULL);
@@ -3458,6 +3658,151 @@ static inline void add_up(Simulation *sim, Matrix *A, int sum) {
     }
 }
 
+typedef struct { const Matrix *A; const Vector *b; Vector *x; const unsigned char *moved; double dt; bool first; } AskRound;
+
+/* As set_note(), for a share */
+static inline void hand_note(Simulation *sim, Hand *hand, int n, double value) {
+    StampNote *had = &sim->notes.note[n];
+    unsigned long long now, then;
+    memcpy(&now, &value, sizeof now);
+    memcpy(&then, &had->value, sizeof then);
+    if (now == then) return;
+    had->value = value;
+    sim->sums.share[sim->sums.share_of[n]] = value;
+    hand->touched[hand->num_touched++] = sum_of(sim, had->place);
+}
+
+/* As take_notes(), for what a share has on its tape from `held` on. False if it needs other places. */
+static bool hand_notes(Simulation *sim, Hand *hand, const struct KeptStamp *k, int held) {
+    int n = k->from;
+    const int end = n + k->count;
+    for (int i = held; i < hand->tape.count; i++, n++) {
+        while (n < end && sim->notes.note[n].place != hand->tape.note[i].place) hand_note(sim, hand, n++, 0);
+        if (n == end) return false;
+        hand_note(sim, hand, n, hand->tape.note[i].value);
+    }
+    while (n < end) hand_note(sim, hand, n++, 0);
+    return true;
+}
+
+static void ask_share(Simulation *sim, int h, const void *with) {
+    const AskRound *ask = with;
+    Hand *hand = &sim->hand[h];
+    int from, to, held = 0;
+    list_share(sim, sim->stamp_idx, sim->num_stamp, h, &from, &to);
+    hand->num_odd = hand->num_left = hand->num_touched = 0;
+    hand->at_odd = hand->at_left = 0;
+    hand->limited = hand->lost = hand->tape.lost = false;
+    hand->asked = hand->again = 0;
+    hand->A = *ask->A;
+    hand->b = *ask->b;
+    hand->A.tape = hand->b.tape = &hand->tape;
+    hand->A.lent = true;
+    const Circuit *circuit = sim->circuit;
+    for (int si = from; si < to; si++) {
+        struct KeptStamp *k = &sim->kept[si];
+        if (!k->ask && (k->keeps == KEEP_STEPS || (k->keeps == KEEP_ROUNDS && !ask->first))) {
+            bool still = true;
+            for (const int *r = sim->read_row + k->reads, *end = r + k->num_reads; still && r < end; r++) still = !ask->moved[*r];
+            if (still) {
+                hand->asked++;
+                hand->again++;
+                continue;
+            }
+        }
+        Component *part = sim->parts[sim->stamp_idx[si]].part;
+        const int shares = component_shares(part);
+        if (shares == SHARES_NOTHING || (shares == SHARES_BUT_FORMULA && !component_formula_known(part))) {
+            hand->lost |= !push_index(&hand->left, &hand->num_left, &hand->left_room, si);
+            continue;
+        }
+        if (hand->touched_room < hand->num_touched + k->count) {
+            int room = 2 * (hand->num_touched + k->count) + 256;
+            int *more = realloc(hand->touched, (size_t)room * sizeof *more);
+            if (!more) {
+                hand->lost = true;
+                return;
+            }
+            hand->touched = more;
+            hand->touched_room = room;
+        }
+        hand->asked++;
+        hand->tape.count = held;
+        g_junction_limited = false;
+        component_stamp(part, &hand->A, &hand->b, (int *)circuit->node_map, circuit->num_matrix_nodes, sim->time + ask->dt, ask->x, ask->dt);
+        k->ask = g_junction_limited;
+        hand->limited |= g_junction_limited;
+        if (hand_notes(sim, hand, k, held)) continue;
+        if (hand->num_odd == hand->odd_room) {
+            int room = 2 * hand->odd_room + 16;
+            void *more = realloc(hand->odd, (size_t)room * sizeof *hand->odd);
+            if (!more) {
+                hand->lost = true;
+                return;
+            }
+            hand->odd = more;
+            hand->odd_room = room;
+        }
+        hand->odd[hand->num_odd].part = si;
+        hand->odd[hand->num_odd].from = held;
+        hand->odd[hand->num_odd++].count = hand->tape.count - held;
+        held = hand->tape.count;
+    }
+    hand->lost |= hand->tape.lost;
+}
+
+/* Put together what the shares have found. False without the memory for it. */
+static bool gather_notes(Simulation *sim, bool *limited) {
+    bool noted = true;
+    for (int h = 0; h < sim->hands; h++) {
+        Hand *hand = &sim->hand[h];
+        *limited |= hand->limited;
+        noted = noted && !hand->lost;
+        sim->stamps_asked += hand->asked;
+        sim->stamps_again += hand->again;
+        for (int i = 0; i < hand->num_touched; i++) {
+            int sum = hand->touched[i];
+            if (sim->sums.is_touched[sum]) continue;
+            sim->sums.is_touched[sum] = 1;
+            sim->sums.touched[sim->sums.num_touched++] = sum;
+        }
+    }
+    return noted;
+}
+
+/* A part whose numbers go to places that its share could not give out */
+static bool note_odd(Simulation *sim, Matrix *A, const Hand *hand, int i) {
+    const StampTape own = sim->tape_now;
+    sim->tape_now = (StampTape){hand->tape.note + hand->odd[i].from, hand->odd[i].count, hand->odd[i].count, false};
+    for (int n = 0; n < sim->tape_now.count; n++) {
+        int *place = &sim->tape_now.note[n].place;
+        if (*place < -A->rows) *place = matrix_note(A, -*place - A->rows - 1);
+    }
+    const bool noted = take_notes(sim, &sim->kept[hand->odd[i].part]);
+    sim->tape_now = own;
+    return noted;
+}
+
+/* The next part that could not be shared, and the leak at the end. Those that only lacked a place in the matrix are noted
+   on the way: places are given out in the order of the parts, as when one thread goes through them, because the order of
+   the elimination follows from it. */
+static int next_left(Simulation *sim, Matrix *A, int si, bool *noted) {
+    for (int h = 0; h < sim->hands; h++) {
+        Hand *hand = &sim->hand[h];
+        while (*noted && hand->at_odd < hand->num_odd &&
+               (hand->at_left == hand->num_left || hand->odd[hand->at_odd].part < hand->left[hand->at_left]))
+            *noted = note_odd(sim, A, hand, hand->at_odd++);
+        if (hand->at_left < hand->num_left) return hand->left[hand->at_left++];
+    }
+    return si < sim->num_kept - 1 ? sim->num_kept - 1 : sim->num_kept;
+}
+
+static void sums_share(Simulation *sim, int h, const void *with) {
+    int from, to;
+    even_share(sim, sim->sums.num_touched, h, &from, &to);
+    for (int i = from; i < to; i++) add_up(sim, (Matrix *)with, sim->sums.touched[i]);
+}
+
 /* The matrix and its right-hand side at x. False without the memory for it, and then both have to be filled anew. */
 static bool fill_changed(Simulation *sim, Matrix *A, Vector *b, Vector *x, double dt, bool first) {
     const Circuit *circuit = sim->circuit;
@@ -3470,8 +3815,14 @@ static bool fill_changed(Simulation *sim, Matrix *A, Vector *b, Vector *x, doubl
         for (int si = 0; si <= leak; si++) sim->kept[si].count = sim->kept[si].from = 0, sim->kept[si].ask = true;
     }
     bool limited = false, noted = true;
+    const bool shared = sim->hands > 1 && sim->sums.ready;
+    if (shared) {
+        AskRound ask = {A, b, x, moved, dt, first};
+        share_out(sim, ask_share, &ask);
+        noted = gather_notes(sim, &limited);
+    }
     A->tape = b->tape = &sim->tape_now;
-    for (int si = 0; si <= leak && noted; si++) {
+    for (int si = shared ? next_left(sim, A, -1, &noted) : 0; si <= leak && noted; si = shared ? next_left(sim, A, si, &noted) : si + 1) {
         struct KeptStamp *k = &sim->kept[si];
         sim->stamps_asked++;
         if (!k->ask && (k->keeps == KEEP_STEPS || (k->keeps == KEEP_ROUNDS && !first))) {
@@ -3505,9 +3856,9 @@ static bool fill_changed(Simulation *sim, Matrix *A, Vector *b, Vector *x, doubl
     }
     if (laid && A->filled && A->filled == sim->kept_fill) {
         int entries = 0;
+        share_out(sim, sums_share, A);
         for (int i = 0; i < sim->sums.num_touched; i++) {
             int sum = sim->sums.touched[i];
-            add_up(sim, A, sum);
             sim->sums.is_touched[sum] = 0;
             if (sum >= A->rows) sim->sums.touched[entries++] = sum - A->rows;
         }
@@ -3986,16 +4337,17 @@ static double hidden_error(const Simulation *sim, const StepHistory *h, const St
                                    .005 * larger(larger(fabs(cc.vc), fabs(p->cap_vc)), .2 * p->history.vc_peak)));
 }
 
-static double simulation_estimate_error(const Simulation *sim, const Vector *trial, double dt, bool damped) {
-    if (!sim->prev_step_solution || !(sim->last_step_dt > 0)) return 0;
-    StepHistory h = {dt, sim->last_step_dt, sim->before_last_dt,
-                     sim->older_solution && sim->smooth_steps >= 2 && sim->before_last_dt > 0, damped, 0};
-    StepHistory rough = h;          /* for the nets, where the solver's own error can show */
-    for (int i = 0; i < (h.smooth ? 4 : 3); i++) rough.solved_to = larger(rough.solved_to, sim->solved_to[i]);
-    /* `.option reltol` scales what a step may leave; what resolves a feature (a hysteresis loop, a crossover)
-       stays as it is. Without the option the factor is 1 and every scale below is what it was, to the bit. */
-    double worst = 0, tol = sim->circuit->step_tolerance > 0 ? sim->circuit->step_tolerance : 1;
-    for (int i = 0; i < sim->circuit->num_matrix_nodes; ++i) {
+typedef struct { const Vector *trial; StepHistory h, rough; double tol; } ErrorShare;
+
+static void error_share(Simulation *sim, int share, const void *with) {
+    const ErrorShare *s = with;
+    const Vector *trial = s->trial;
+    const StepHistory h = s->h, rough = s->rough;
+    const double tol = s->tol;
+    double worst = 0;
+    int from, to;
+    even_share(sim, sim->circuit->num_matrix_nodes, share, &from, &to);
+    for (int i = from; i < to; ++i) {
         double b = sim->solution->data[i], c = trial->data[i];
         StepHistory ri = island_rough(sim, &h, &rough, i);
         if (sim->num_relax && sim->relax[i+1].fitted) {
@@ -4017,6 +4369,20 @@ static double simulation_estimate_error(const Simulation *sim, const Vector *tri
         }
         worst = larger(worst, err);
     }
+    hand_of(sim, share)->worst = worst;
+}
+
+static double simulation_estimate_error(Simulation *sim, const Vector *trial, double dt, bool damped) {
+    if (!sim->prev_step_solution || !(sim->last_step_dt > 0)) return 0;
+    StepHistory h = {dt, sim->last_step_dt, sim->before_last_dt,
+                     sim->older_solution && sim->smooth_steps >= 2 && sim->before_last_dt > 0, damped, 0};
+    StepHistory rough = h;          /* for the nets, where the solver's own error can show */
+    for (int i = 0; i < (h.smooth ? 4 : 3); i++) rough.solved_to = larger(rough.solved_to, sim->solved_to[i]);
+    /* `.option reltol` scales what a step may leave; what resolves a feature (a hysteresis loop, a crossover)
+       stays as it is. Without the option the factor is 1 and every scale below is what it was, to the bit. */
+    double worst = 0, tol = sim->circuit->step_tolerance > 0 ? sim->circuit->step_tolerance : 1;
+    share_out(sim, error_share, &(ErrorShare){trial, h, rough, tol});
+    for (int i = 0; i < sim->hands; i++) worst = larger(worst, sim->hand[i].worst);
     const Circuit *circuit = sim->circuit;
     for (int hi = 0; hi < sim->num_hidden_err; hi++) {
         const Component *p = sim->parts[sim->hidden_err_idx[hi]].part;
@@ -4312,7 +4678,7 @@ double simulation_heat_rating(const Component *c) {
 
 /* expm1(-dt / tau). Most parts warm up at the same pace, so the last ones worked out are kept. */
 static double settled_part(double dt, double tau) {
-    static struct { double dt, tau, part; } kept[64];
+    static PER_THREAD struct { double dt, tau, part; } kept[64];
     int k = drawer_of(tau);
     if (kept[k].dt != dt || kept[k].tau != tau) {
         kept[k].dt = dt;
@@ -4366,19 +4732,21 @@ static bool warm_up(Component *c, double power, double dt) {
     return true;
 }
 
-/* Only a part that thermal_update_components() has a model for ever has a mean power. */
+/* Only a part that heat_share() has a model for ever has a mean power. */
 void simulation_replay_heat(Component *c, double watts, double dt) {
     if (c->thermal.mean_power > 0 && !c->thermal.failed && !component_mos_self_heating(c)) warm_up(c, watts, dt);
 }
 
-/* Returns whether a part has burned out in this step. */
-static bool thermal_update_components(Circuit *circuit, double dt, double sim_time) {
-    bool burned = false;
-    if (!circuit) return burned;
-
-    for (int i = 0; i < circuit->num_components; i++) {
+static void heat_share(Simulation *sim, int h, const void *with) {
+    Circuit *circuit = sim->circuit;
+    const double dt = *(const double *)with;
+    Hand *hand = hand_of(sim, h);
+    int from, to;
+    sheet_share(sim, h, &from, &to);
+    hand->num_left = 0;
+    for (int i = from; i < to; i++) {
         Component *c = circuit->components[i];
-        if (!c) continue;
+        if (!c || !in_share(component_shares(c), h)) continue;
 
         // Skip components without thermal modeling
         if (c->thermal.max_temperature <= 0) continue;
@@ -4581,24 +4949,41 @@ static bool thermal_update_components(Circuit *circuit, double dt, double sim_ti
 
             // Component fails when damage reaches 1.0
             if (c->thermal.damage >= 1.0) {
-                c->thermal.damage = 1.0;
-                c->thermal.failed = burned = true;
-                c->thermal.failure_time = sim_time;
-                c->thermal.smoke_active = true;
-
-                // Spawn initial smoke particles
-                c->thermal.num_smoke = MAX_SMOKE_PARTICLES;
-                for (int s = 0; s < MAX_SMOKE_PARTICLES; s++) {
-                    SmokeParticle *p = &c->thermal.smoke[s];
-                    p->x = (float)(rand() % 20 - 10);  // Random offset
-                    p->y = (float)(rand() % 10 - 5);
-                    p->vx = (float)(rand() % 20 - 10) * 0.5f;
-                    p->vy = (float)(rand() % 10 + 10) * -2.0f;  // Rise upward
-                    p->life = 1.0f + (float)(rand() % 50) / 100.0f;
-                    p->size = 3.0f + (float)(rand() % 5);
-                    p->alpha = 200;
-                }
+                push_index(&hand->left, &hand->num_left, &hand->left_room, i);
             }
+        }
+    }
+}
+
+/* Returns whether a part has burned out in this step. */
+static bool thermal_update_components(Simulation *sim, double dt, double sim_time) {
+    bool burned = false;
+    sim->hand[CREW_SHARES].num_left = 0;
+    share_parts(sim, sim->rest_sheet, heat_share, &dt);
+    for (int last = -1;;) {                     /* in the order of the parts, because the smoke is drawn by lot */
+        int next = sim->circuit->num_components;
+        const Hand *hand;
+        for (int k = 0; (hand = each_hand(sim, k)) != NULL; k++)
+            for (int i = 0; i < hand->num_left; i++) if (hand->left[i] > last && hand->left[i] < next) next = hand->left[i];
+        if (next == sim->circuit->num_components) break;
+        last = next;
+        Component *c = sim->circuit->components[next];
+        c->thermal.damage = 1.0;
+        c->thermal.failed = burned = true;
+        c->thermal.failure_time = sim_time;
+        c->thermal.smoke_active = true;
+
+        // Spawn initial smoke particles
+        c->thermal.num_smoke = MAX_SMOKE_PARTICLES;
+        for (int s = 0; s < MAX_SMOKE_PARTICLES; s++) {
+            SmokeParticle *p = &c->thermal.smoke[s];
+            p->x = (float)(rand() % 20 - 10);  // Random offset
+            p->y = (float)(rand() % 10 - 5);
+            p->vx = (float)(rand() % 20 - 10) * 0.5f;
+            p->vy = (float)(rand() % 10 + 10) * -2.0f;  // Rise upward
+            p->life = 1.0f + (float)(rand() % 50) / 100.0f;
+            p->size = 3.0f + (float)(rand() % 5);
+            p->alpha = 200;
         }
     }
     return burned;
@@ -4927,8 +5312,8 @@ static void junction_read_heat(const Simulation *sim, Component *c, Matrix *A, V
 // `sheet` leaves out what is inside the blocks. A model of hundreds of parts would take as long to
 // read as to solve, and nothing in it burns.
 /* Parts whose heat or recorded power comes from what the readout of their currents finds: the ones
-   thermal_update_components() has a model for, less those it heats from their voltage alone */
-/* Parts whose thermal_update_components() power depends on what read_currents() computes
+   heat_share() has a model for, less those it heats from their voltage alone */
+/* Parts whose power in heat_share() depends on what read_currents() computes
    (op_heat, thermal.conduction, or non-ideal inductor terminal_current[0]). Capacitors read
    trap_i_prev and MOSFETs already refresh op_id/op_vds/op_heat during the final Newton stamp. */
 static bool heat_reads_currents(const Component *c) {
@@ -4946,39 +5331,18 @@ static bool heat_reads_currents(const Component *c) {
     }
 }
 
-/* `listed`: the parts were listed for the step this is read after, and the sheet has not changed since. */
-static void read_currents(Simulation *sim, bool sheet, bool heated, bool listed) {
-    if (!sim || !sim->circuit || !sim->solution) return;
+typedef struct { Matrix *A; Vector *b; double time, dt; bool sheet, heated; } ReadShare;
+
+static void read_range(Simulation *sim, Matrix *A, Vector *b, const ReadShare *s, int h, int from, int to) {
     Circuit *circuit = sim->circuit;
-    int M = sim->solution_size;
-    int num_nodes = circuit->num_matrix_nodes;
-    if (M <= 0 || sim->solution->size != M || (!sheet && !listed && !sim->parts_held && !list_parts(sim, false))) return;
-
-    if (!sim->readc_A || sim->readc_A->rows != M || sim->readc_A->cols != M) {
-        matrix_free(sim->readc_A);
-        sim->readc_A = matrix_create_scratch(M, M);
-    }
-    if (!sim->readc_b || sim->readc_b->size != M) {
-        vector_free(sim->readc_b);
-        sim->readc_b = vector_create(M);
-    }
-    Matrix *A = sim->readc_A;
-    Vector *b = sim->readc_b;
-    if (!A || !b) return;
-
-    double dt = (sim->last_step_dt > 0) ? sim->last_step_dt : sim->time_step;
-    /* DC's large pseudo-step opens storage elements; it is not elapsed time. Reading
-       a sine current at time - 1e9 introduced microamps of argument-reduction error. */
-    double stamp_time = sim->prev_step_solution ? sim->time : 0.0;
-    if (!sim->prev_step_solution) dt = 1e9;      // DC operating point: storage elements idle
-    g_stamp_prev_step = sim->prev_step_solution;
-    g_stamp_zero_junctions = circuit->zero_junctions && sim->prev_step_solution && sim->integration_steps == 1;
-
-    int loop_n = heated ? sim->num_heat : sim->num_parts;
-    for (int li = 0; li < loop_n; li++) {
+    const int M = sim->solution_size, num_nodes = circuit->num_matrix_nodes;
+    const double stamp_time = s->time, dt = s->dt;
+    const bool sheet = s->sheet, heated = s->heated;
+    for (int li = from; li < to; li++) {
         int i = heated ? sim->heat_idx[li] : li;
         Component *comp = sim->parts[i].part;
         if (sheet && sim->parts[i].block) continue;
+        if (h != SHARE_ALL && (component_shares(comp) == SHARES_ALL) != (h != SHARE_REST)) continue;
         if (heated && !heat_reads_currents(comp) && !comp->watch_current) continue;
         /* The pins it has, and the two that a reader of a part with two ends takes without asking. Nothing below
            writes past a part's own pins. */
@@ -5100,6 +5464,59 @@ static void read_currents(Simulation *sim, bool sheet, bool heated, bool listed)
             if (r >= 0 && r < M) clear_row(A, b, r);
         }
     }
+
+}
+
+static void read_share(Simulation *sim, int h, const void *with) {
+    const ReadShare *s = with;
+    Hand *hand = &sim->hand[g_who];
+    int from, to;
+    list_share(sim, sim->heat_idx, sim->num_heat, h, &from, &to);
+    read_range(sim, g_who ? hand->read_A : s->A, g_who ? hand->read_b : s->b, s, h, from, to);
+}
+
+/* `listed`: the parts were listed for the step this is read after, and the sheet has not changed since. */
+static void read_currents(Simulation *sim, bool sheet, bool heated, bool listed) {
+    if (!sim || !sim->circuit || !sim->solution) return;
+    Circuit *circuit = sim->circuit;
+    int M = sim->solution_size;
+    int num_nodes = circuit->num_matrix_nodes;
+    if (M <= 0 || sim->solution->size != M || (!sheet && !listed && !sim->parts_held && !list_parts(sim, false))) return;
+
+    if (!sim->readc_A || sim->readc_A->rows != M || sim->readc_A->cols != M) {
+        matrix_free(sim->readc_A);
+        sim->readc_A = matrix_create_scratch(M, M);
+    }
+    if (!sim->readc_b || sim->readc_b->size != M) {
+        vector_free(sim->readc_b);
+        sim->readc_b = vector_create(M);
+    }
+    Matrix *A = sim->readc_A;
+    Vector *b = sim->readc_b;
+    if (!A || !b) return;
+
+    double dt = (sim->last_step_dt > 0) ? sim->last_step_dt : sim->time_step;
+    /* DC's large pseudo-step opens storage elements; it is not elapsed time. Reading
+       a sine current at time - 1e9 introduced microamps of argument-reduction error. */
+    double stamp_time = sim->prev_step_solution ? sim->time : 0.0;
+    if (!sim->prev_step_solution) dt = 1e9;      // DC operating point: storage elements idle
+    g_stamp_prev_step = sim->prev_step_solution;
+    g_stamp_zero_junctions = circuit->zero_junctions && sim->prev_step_solution && sim->integration_steps == 1;
+
+    ReadShare s = {A, b, stamp_time, dt, sheet, heated};
+    bool room = heated;
+    for (int who = 1; heated && sim->hands > 1 && who < crew_hands(sim->crew); who++) {
+        Hand *hand = &sim->hand[who];
+        if (!hand->read_A || hand->read_A->rows != M) {
+            matrix_free(hand->read_A);
+            vector_free(hand->read_b);
+            hand->read_A = matrix_create_scratch(M, M);
+            hand->read_b = vector_create(M);
+        }
+        room = room && hand->read_A && hand->read_b;
+    }
+    if (room) share_parts(sim, sim->rest_heat, read_share, &s);
+    else read_range(sim, A, b, &s, SHARE_ALL, 0, heated ? sim->num_heat : sim->num_parts);
 
     g_stamp_prev_step = NULL;
     g_stamp_zero_junctions = false;
@@ -5274,6 +5691,15 @@ void simulation_hold_parts(Simulation *sim, bool hold) {
     }
 }
 
+static bool step_at_pace(Simulation *sim, double deadline) {
+    if (sim->cores || sim->shares < 2) return step_on(sim, deadline);
+    const double began = crew_clock();
+    const unsigned long long steps = sim->integration_steps;
+    const bool ok = step_on(sim, deadline);
+    if (sim->shares > 1) keep_pace(sim, crew_clock() - began, (int)(sim->integration_steps - steps));
+    return ok;
+}
+
 bool simulation_step_toward(Simulation *sim, double deadline) {
     if (!sim || !sim->circuit || !(deadline > sim->time)) return false;
     if (sim->preview) simulation_clear_preview(sim);
@@ -5288,11 +5714,82 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
         sim->dt_actual = sim->time_step;
     }
 
-    if (sim->parts_held) return step_on(sim, deadline);
+    if (sim->parts_held) return step_at_pace(sim, deadline);
     component_hold_formulas(true);              /* listing the parts asks for the formulas as well */
-    bool ok = list_parts(sim, false) && step_on(sim, deadline);
+    bool ok = list_parts(sim, false) && step_at_pace(sim, deadline);
     component_hold_formulas(false);
     return ok;
+}
+
+typedef struct { double dt, last_dt; Vector *trial; bool restart; } StepShare;
+
+static void snapshot_share(Simulation *sim, int h, const void *with) {
+    int from, to;
+    (void)with;
+    list_share(sim, sim->snap_idx, sim->num_snap, h, &from, &to);
+    for (int si = from; si < to; si++) {
+        Component *part = sim->parts[sim->snap_idx[si]].part;
+        if (in_share(component_shares(part), h)) snapshot_companion_state(part);
+    }
+}
+
+static void storage_share(Simulation *sim, int h, const void *with) {
+    const StepShare *s = with;
+    int from, to;
+    list_share(sim, sim->storage_idx, sim->num_storage, h, &from, &to);
+    for (int si = from; si < to; si++) {
+        Component *part = sim->parts[sim->storage_idx[si]].part;
+        if (!in_share(component_shares(part), h)) continue;
+        double relaxes = relaxing(sim, part);
+        component_storage_begin(part, s->dt, s->last_dt, relaxes > 0 ? sim->relax_restart : s->restart, relaxes);
+        if (sim->swing.tuned > 0) component_storage_tune(part, s->dt, sim->swing.tuned, swing_fade(&sim->swing));
+    }
+}
+
+static void jumped_share(Simulation *sim, int h, const void *with) {
+    const StepShare *s = with;
+    int from, to, bits = 0;
+    list_share(sim, sim->storage_idx, sim->num_storage, h, &from, &to);
+    for (int si = from; si < to; si++) {
+        Component *part = sim->parts[sim->storage_idx[si]].part;
+        if (in_share(component_shares(part), h))
+            bits |= component_storage_jumped(part, s->trial, sim->solution, sim->circuit->node_map, sim->circuit->num_matrix_nodes,
+                                             s->dt, s->last_dt, sim->before_last_dt);
+    }
+    hand_of(sim, h)->bits = bits;
+}
+
+/* What is stored moves on to the end of the step, sim->solution */
+static void accept_share(Simulation *sim, int h, const void *with) {
+    const StepShare *s = with;
+    const Circuit *circuit = sim->circuit;
+    int from, to;
+    list_share(sim, sim->storage_idx, sim->num_storage, h, &from, &to);
+    if (sim->caps & CAP_CAP_ADV) for (int si = from; si < to; si++) {
+        Component *comp = sim->parts[sim->storage_idx[si]].part;
+        if (comp->type != COMP_CAPACITOR && comp->type != COMP_CAPACITOR_ELEC && comp->type != COMP_TOROID) continue;
+        if (!in_share(component_shares(comp), h)) continue;
+        int n0 = circuit->node_map[comp->node_ids[0]], n1 = (comp->type == COMP_TOROID) ? 0 : circuit->node_map[comp->node_ids[1]];
+        advance_capacitor(sim, comp, sim->solution, sim->prev_step_solution, n0, n1, s->dt);
+    }
+    for (int si = from; si < to; si++) {
+        Component *part = sim->parts[sim->storage_idx[si]].part;
+        if (in_share(component_shares(part), h)) component_storage_accept(part, sim->solution, circuit->node_map, circuit->num_matrix_nodes);
+    }
+}
+
+static void nets_share(Simulation *sim, int h, const void *with) {
+    int from, to;
+    (void)with;
+    even_share(sim, sim->circuit->num_nodes, h, &from, &to);
+    circuit_update_nets(sim->circuit, sim->solution, from, to);
+}
+
+static void shown_share(Simulation *sim, int h, const void *with) {
+    int from, to;
+    (void)with;
+    sheet_share(sim, h, &from, &to);
+    circuit_update_shown(sim->circuit, from, to);
 }
 
 /* The parts on the sheet are those of the last step. */
@@ -5302,8 +5799,7 @@ static bool step_on(Simulation *sim, double deadline) {
 
     /* Readback and rejection re-stamp using the start of this step.
        Snapshot after DC has seeded all storage, before the first trial. */
-    for (int si = 0; si < sim->num_snap; si++)
-        snapshot_companion_state(sim->parts[sim->snap_idx[si]].part);
+    share_parts(sim, sim->rest_snap, snapshot_share, NULL);
     if (sim->cells.any) cells_begin(sim);
 
     double remaining = deadline - sim->time;
@@ -5420,14 +5916,7 @@ static bool step_on(Simulation *sim, double deadline) {
             /* Before the first step of a run no rate is known, and a capacitor given a voltage does have one. */
             sim->relax_restart = rst || !(last_dt > 0);
             if (sim->num_relax) choose_relaxing(sim, sim->relax_restart);
-            for (int si = 0; si < sim->num_storage; si++) {
-                Component *part = sim->parts[sim->storage_idx[si]].part;
-                double relaxes = relaxing(sim, part);
-                component_storage_begin(part, dt, last_dt, relaxes > 0 ? sim->relax_restart : rst, relaxes);
-            }
-            if (sim->swing.tuned > 0)
-                for (int si = 0; si < sim->num_storage; si++)
-                    component_storage_tune(sim->parts[sim->storage_idx[si]].part, dt, sim->swing.tuned, swing_fade(&sim->swing));
+            share_parts(sim, sim->rest_storage, storage_share, &(StepShare){dt, last_dt, NULL, rst});
             move_switches(sim, SWITCH_RESTORE);
             begun = dt;
             jumps = rounds = 0;
@@ -5480,10 +5969,10 @@ static bool step_on(Simulation *sim, double deadline) {
            swing, take that step damped. */
         if (trial_solution && sim->converged && jumps < 4 && sim->num_storage > 0) {
             int jumped = 0;
-            for (int si = 0; si < sim->num_storage; si++)
-                jumped |= component_storage_jumped(sim->parts[sim->storage_idx[si]].part, trial_solution, sim->solution,
-                                                   circuit->node_map, circuit->num_matrix_nodes,
-                                                   dt, last_dt, sim->before_last_dt);
+            const Hand *hand;
+            sim->hand[CREW_SHARES].bits = 0;
+            share_parts(sim, sim->rest_storage, jumped_share, &(StepShare){dt, last_dt, trial_solution, false});
+            for (int k = 0; (hand = each_hand(sim, k)) != NULL; k++) jumped |= hand->bits;
             bool narrow = split && dt > sim->time_step / 8 && dt >= 8 * MIN_INTERNAL_STEP;
             /* With one step a sample, only for a jump that no coarsely drawn waveform could be. */
             bool closer = narrow && (jumped & (sim->adaptive_enabled ? STORAGE_WAS_SMOOTH : STORAGE_LOUD));
@@ -5850,17 +6339,7 @@ static bool step_on(Simulation *sim, double deadline) {
                 comp->trap_i_prev = (Cp / (th * dt)) * (vn - vp) - (1 - th) / th * comp->trap_i_prev;
             }
         }
-        if (sim->caps & CAP_CAP_ADV) {
-            for (int si = 0; si < sim->num_storage; si++) {
-                Component *comp = sim->parts[sim->storage_idx[si]].part;
-                if (comp->type != COMP_CAPACITOR && comp->type != COMP_CAPACITOR_ELEC && comp->type != COMP_TOROID) continue;
-                int n0 = circuit->node_map[comp->node_ids[0]], n1 = (comp->type == COMP_TOROID) ? 0 : circuit->node_map[comp->node_ids[1]];
-                advance_capacitor(sim, comp, sim->solution, sim->prev_step_solution, n0, n1, dt);
-            }
-        }
-        for (int si = 0; si < sim->num_storage; si++)
-            component_storage_accept(sim->parts[sim->storage_idx[si]].part, sim->solution, circuit->node_map,
-                                     circuit->num_matrix_nodes);
+        share_parts(sim, sim->rest_storage, accept_share, &(StepShare){dt, 0, NULL, false});
         follow_swing(sim, dt, sim->last_step_dt, sim->before_last_dt);
         sim->before_last_dt = sim->last_step_dt;
 
@@ -5898,7 +6377,9 @@ static bool step_on(Simulation *sim, double deadline) {
     sim->mid_sample = inside;
 
     // Update circuit voltages and meter readings (wire flow display is refreshed per frame)
-    circuit_update_voltages(circuit, sim->solution);
+    share_out(sim, nets_share, NULL);
+    circuit_update_probes(circuit);
+    share_out(sim, shown_share, NULL);
     if (sim->caps & CAP_METERS) circuit_update_meter_readings(circuit);
     if (!sim->freq_sweep_running) note_probes(sim);
 
@@ -5927,7 +6408,7 @@ static bool step_on(Simulation *sim, double deadline) {
     // Update thermal state for all components (magic smoke simulation)
     /* A part that burns out jumps like one that switches. The list of parts may be held, and what it says of the nets that
        relax is no longer so. */
-    if ((sim->caps & CAP_THERMAL) && thermal_update_components(circuit, dt, sim->time)) {
+    if ((sim->caps & CAP_THERMAL) && thermal_update_components(sim, dt, sim->time)) {
         sim->restart_storage = true;
         if (!find_relaxing(sim)) sim->num_relax = 0;
         sim->kept_listed = false;

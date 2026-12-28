@@ -21,6 +21,7 @@ static Matrix *g_scratch;       /* the one of matrix_create_scratch() */
 int matrix_note(Matrix *m, int k) {
     if (!m->used) return k;
     if (m->slot[k]) return m->slot[k] - 1;
+    if (m->lent) return -m->rows - 1 - k;        /* for the one who has it, see gather_notes() */
     if (m->uses == m->room) {
         int room = 2 * m->room;
         int *more = realloc(m->used, (size_t)room * sizeof *more);
@@ -140,6 +141,15 @@ Matrix *matrix_create_scratch(int rows, int cols) {
     return m;
 }
 
+static void give_back(Matrix *m) {
+    if (!m) return;
+    free(m->used);
+    free(m->slot);
+    free(m->col_pivot);
+    free(m->cell);
+    free(m);
+}
+
 void matrix_free(Matrix *m) {
     if (!m) return;
     if (m->scratch) {
@@ -159,11 +169,17 @@ void matrix_free(Matrix *m) {
             break;
         }
     }
-    free(m->used);
-    free(m->slot);
-    free(m->col_pivot);
-    free(m->cell);
-    free(m);
+    give_back(m);
+}
+
+/* The places go into the order in which a circuit is solved, and that into the last digit. With those of the circuit before,
+   the same circuit would not give the same twice. Nor with as many put aside as another one left, or with its order. */
+static void plan_drop(void);
+void matrix_forget_circuit(void) {
+    plan_drop();
+    for (int i = 0; i < 4; i++) give_back(g_spare[i]), g_spare[i] = NULL;
+    give_back(g_scratch);
+    g_scratch = NULL;
 }
 
 void matrix_zero(Matrix *m) {

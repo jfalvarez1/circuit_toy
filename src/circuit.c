@@ -773,8 +773,13 @@ static double get_mapped_voltage_internal(Circuit *circuit, int node_id, Vector 
 
 void circuit_update_voltages(Circuit *circuit, Vector *solution) {
     if (!circuit || !solution) return;
+    circuit_update_nets(circuit, solution, 0, circuit->num_nodes);
+    circuit_update_probes(circuit);
+    circuit_update_shown(circuit, 0, circuit->num_components);
+}
 
-    for (int i = 0; i < circuit->num_nodes; i++) {
+void circuit_update_nets(Circuit *circuit, const Vector *solution, int from, int to) {
+    for (int i = from; i < to; i++) {
         Node *node = &circuit->nodes[i];
         int idx = circuit->node_map[node->id];
 
@@ -785,14 +790,18 @@ void circuit_update_voltages(Circuit *circuit, Vector *solution) {
         }
     }
 
-    // Update probes
+}
+
+void circuit_update_probes(Circuit *circuit) {
     for (int i = 0; i < circuit->num_probes; i++) {
         Node *node = circuit_get_node(circuit, circuit->probes[i].node_id);
         circuit->probes[i].voltage = node ? node->voltage : 0;
     }
+}
 
+void circuit_update_shown(Circuit *circuit, int from, int to) {
     // Calculate power dissipation for components and LED currents
-    for (int i = 0; i < circuit->num_components; i++) {
+    for (int i = from; i < to; i++) {
         Component *comp = circuit->components[i];
         if (comp->type == COMP_RESISTOR && comp->num_terminals >= 2) {
             Node *n1 = circuit_get_node(circuit, comp->node_ids[0]);

@@ -48,6 +48,7 @@ typedef struct {
     unsigned laid;      // a number no other matrix has, and a new one when the entries give up their places
     bool whole;         // solved from end to end, with nothing taken over from the last solve. For the test
     StampTape *tape;    // where additions are written down and not added, or NULL
+    bool lent;          // a copy of this struct for another thread, which must not give out places
     /* For a matrix that is not emptied between solves, and 0 for any other: a number for what it holds, the number
        of what it held before, and the entries in which the two may differ */
     unsigned filled, follows;
@@ -92,6 +93,7 @@ Matrix *matrix_create(int rows, int cols);
    kept apart from those of the solves, whose entries keep their places. */
 Matrix *matrix_create_scratch(int rows, int cols);
 void matrix_free(Matrix *m);
+void matrix_forget_circuit(void);       /* those put aside are given back, as they have the places of another circuit */
 void matrix_zero(Matrix *m);
 /* Clear entries for another solve of the same circuit, keeping sparse slot places. */
 void matrix_reset(Matrix *m);

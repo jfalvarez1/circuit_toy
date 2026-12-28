@@ -13,6 +13,13 @@
 #include <stddef.h>
 #include <math.h>
 
+/* A variable of which every thread has its own */
+#ifdef _MSC_VER
+#define PER_THREAD __declspec(thread)
+#else
+#define PER_THREAD __thread
+#endif
+
 // Define M_PI if not available (MSVC)
 #ifndef M_PI
 #define M_PI 3.14159265358979323846

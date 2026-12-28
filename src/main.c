@@ -10,6 +10,7 @@
 #include <SDL.h>
 #include <SDL_main.h>
 #include "app.h"
+#include "crew.h"
 #include "logic.h"
 #include "va_part.h"
 #include "file_io.h"
@@ -3303,6 +3304,27 @@ static int bode_view_test(void) {
     /* the range is around the frequency of the source, whatever makes the wave */
     bode_place(s, "V1 in 0 PULSE 0 1 0 1n 1n 39n 80n\nR1 in out 50\nC1 out 0 100p\n");
     bode_expect(s, ui->bode_freq_start < 12.5e6 && ui->bode_freq_stop > 12.5e6, "a pulse of 12.5 MHz: from %g to %g Hz", ui->bode_freq_start, ui->bode_freq_stop);
+
+    /* What solves shares memory with the sweep, which has a thread of its own. So the sweep stops for it. */
+    for (int k = 0; k < 2; k++) {
+        bode_place(s, low_pass);
+        ui->bode_method = SWEEP_STEPPED;
+        ui->bode_points[SWEEP_STEPPED] = 400;
+        app_start_sweep(app);
+        const bool met = app->freq_sweep_thread_running && sim->freq_sweep_running;
+        const int before = crew_mistakes(NULL);
+        if (k) {
+            analysis_monte_carlo_init(&app->analysis, 5, true, 10);
+            app_update(app);
+        } else app_run_simulation(app);
+        bode_expect(s, met && crew_mistakes(NULL) == before && !(app->freq_sweep_thread_running && sim->freq_sweep_running),
+                    "%s while a sweep is running%s: the sweep stops first", k ? "Monte Carlo" : "Run", met ? "" : ", which it was not");
+        app->analysis.monte_carlo.active = false;
+        simulation_pause(sim);
+        for (int i = 0; i < 2000 && app->freq_sweep_thread_running; i++) { SDL_Delay(5); app_update(app); }
+    }
+    ui->bode_points[SWEEP_STEPPED] = 30;
+    ui->bode_method = SWEEP_SMALL;
 
     /* every built-in circuit with a source and a probe */
     int looks = 0, bad = 0;

@@ -251,6 +251,10 @@ void circuit_seat_pins(Circuit *circuit, int first);
 
 // Update node voltages from solution
 void circuit_update_voltages(Circuit *circuit, Vector *solution);
+/* The same in parts: the nets first, all of them, then the probes, then what the components from `from` up to `to` show */
+void circuit_update_nets(Circuit *circuit, const Vector *solution, int from, int to);
+void circuit_update_probes(Circuit *circuit);
+void circuit_update_shown(Circuit *circuit, int from, int to);
 
 // Update wire currents based on connected components
 void circuit_update_wire_currents(Circuit *circuit);

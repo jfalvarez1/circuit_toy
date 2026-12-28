@@ -87,6 +87,13 @@ static void bode_stop(App *app) {
     bode_finish(app);
 }
 
+/* Something else is about to solve or to change the circuit. The curves come again when it is done. */
+static void bode_make_way(App *app) {
+    if (!app->freq_sweep_thread_running) return;
+    bode_stop(app);
+    g_bode.key = 0;
+}
+
 /* What the answer hangs on: the circuit and what the window asks */
 static uint64_t bode_key(const App *app) {
     const UIState *ui = &app->ui;
@@ -123,6 +130,8 @@ static void bode_start(App *app, bool only_small) {
     for (int i = 0; i < 12 && sim->freq_sweep_running; i++) SDL_Delay(1);
     if (!sim->freq_sweep_running) bode_finish(app);
 }
+
+void app_start_sweep(App *app) { bode_start(app, false); }
 
 /* The curves follow the circuit as it is edited, as long as that is quick. Stepping through time waits for Update. */
 static void bode_follow(App *app) {
@@ -236,6 +245,7 @@ bool app_init(App *app) {
     }
     /* The UI samples terminal currents once or twice a frame for display rather than every sub-step. */
     app->simulation->lean_currents = true;
+    app->simulation->cores = 0;             /* as many as it is quicker with */
 
     // Initialize UI
     ui_init(&app->ui);
@@ -784,13 +794,13 @@ void app_handle_events(App *app) {
 
             case UI_ACTION_BODE_PLOT:
                 app->ui.show_bode_plot = !app->ui.show_bode_plot;
-                if (app->ui.show_bode_plot) bode_start(app, false);
+                if (app->ui.show_bode_plot) app_start_sweep(app);
                 else bode_stop(app);
                 break;
 
             case UI_ACTION_BODE_RECALC:
                 if (app->freq_sweep_thread_running) bode_stop(app);
-                else bode_start(app, false);
+                else app_start_sweep(app);
                 break;
 
             case UI_ACTION_CURSOR_TOGGLE:
@@ -2105,10 +2115,12 @@ void app_update(App *app) {
         steady_wake(&app->steady, app->circuit, app->simulation, topo);
     }
 
-    bode_follow(app);
+    const bool monte_carlo = app->analysis.monte_carlo.active && !app->analysis.monte_carlo.complete;
+    if (!monte_carlo) bode_follow(app);
 
     // Run Monte Carlo analysis if active
-    if (app->analysis.monte_carlo.active && !app->analysis.monte_carlo.complete) {
+    if (monte_carlo) {
+        bode_make_way(app);
         // Run a few MC iterations per frame to keep UI responsive
         for (int i = 0; i < 5; i++) {
             bool done = analysis_monte_carlo_step(&app->analysis, app->circuit,
@@ -3743,6 +3755,7 @@ void app_step_simulation(App *app) {
 }
 
 void app_reset_simulation(App *app) {
+    bode_make_way(app);
     steady_reset(&app->steady);
     simulation_reset(app->simulation);
     clear_scope_record(app);
