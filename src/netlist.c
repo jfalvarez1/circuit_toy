@@ -447,13 +447,13 @@ static ComponentType nl_settings_named(const char *name) {
         if (!_stricmp(name, NL_SETTINGS[k].name)) return NL_SETTINGS[k].type;
     return COMP_NONE;
 }
-/* False, with the reason in `why`, for a name the part does not have and a value it cannot have */
-static bool nl_settings(Component *p, char **tok, int nt, char *why, size_t size) {
+/* False, with the reason in `why`, for a name the part does not have and a value it cannot have. The names begin at `from`. */
+static bool nl_settings(Component *p, char **tok, int nt, int from, char *why, size_t size) {
     const PartSetting *s = NULL;
     double value[PART_SETTINGS] = {0};
     bool given[PART_SETTINGS] = {false}, moved = true;
     int count = component_settings(p->type, &s), left = 0;
-    for (int k = p->num_terminals + 2; k < nt; k += 2) {
+    for (int k = from; k < nt; k += 2) {
         int j = 0;
         while (j < count && _stricmp(tok[k], s[j].word)) j++;
         if (j == count) { snprintf(why, size, "it has no setting %.20s", tok[k]); return false; }
@@ -470,6 +470,26 @@ static bool nl_settings(Component *p, char **tok, int nt, char *why, size_t size
     }
     if (left) snprintf(why, size, p->type == COMP_PLL ? "FMAX has to be above FMIN" : "VCC has to be above VEE");
     return !left;
+}
+
+/* X1 p1 p2 s1 s2 TRANSFORMER 0.1 is turns and nothing else. LP, the inductance of the primary, makes it a real one, with as
+   much of LLK, RP, RS, RCORE and ISAT as is written and none of the rest. MU is 10 if ISAT has none beside it, as for a
+   winding on its own. X1 p1 p2 s1 s2 ZD2024-AE is that part, and what is written after it is changed. */
+static bool nl_transformer(Component *p, char **tok, int nt, char *why, size_t size) {
+    if (component_apply_part(p, tok[p->num_terminals + 1])) return nl_settings(p, tok, nt, p->num_terminals + 2, why, size);
+    const int from = p->num_terminals + 3;
+    p->props.transformer.ideal = nt <= from;
+    if (p->props.transformer.ideal) return true;
+    p->props.transformer.l_primary = p->props.transformer.l_leak = p->props.transformer.r_primary = 0;
+    p->props.transformer.r_secondary = p->props.transformer.r_core = p->props.transformer.i_sat = 0;
+    p->props.transformer.core_mu = 10;
+    if (!nl_settings(p, tok, nt, from, why, size)) return false;
+    bool mu = false;
+    for (int k = from; k < nt; k += 2) mu |= !_stricmp(tok[k], "MU");
+    if (!(p->props.transformer.l_primary > 0)) snprintf(why, size, "it needs LP, the inductance of its primary");
+    else if (mu && !(p->props.transformer.i_sat > 0)) snprintf(why, size, "MU does nothing without ISAT");
+    else return true;
+    return false;
 }
 
 /* X1 a b ctl ANALOG_SWITCH, then any of VON, VOFF, RON, ROFF and ATZERO. Without VOFF it opens at the level
@@ -1027,7 +1047,7 @@ static ComponentType nl_named(char kind, const char *name) {
         ComponentType t = m->type;
         bool fits = kind == 'D' ? t == COMP_DIODE || t == COMP_ZENER || t == COMP_SCHOTTKY || t == COMP_VARACTOR :
                     kind == 'Q' ? t == COMP_NPN_BJT || t == COMP_PNP_BJT :
-                    kind == 'M' ? t == COMP_NMOS || t == COMP_PMOS : kind == 'X' && t == COMP_OPAMP;
+                    kind == 'M' ? t == COMP_NMOS || t == COMP_PMOS : kind == 'X' && (t == COMP_OPAMP || component_is_transformer(t));
         if (fits && !_stricmp(m->part, name)) return t;
     }
     return COMP_NONE;
@@ -1040,7 +1060,8 @@ static ComponentType nl_named(char kind, const char *name) {
    An op-amp has three nets, (+in, -in, out), which is the order the course writes them in. Its rails come from the
    part, +/-15 V, because the netlist does not say. A bare VCVS of gain 100k in its place has no rails, so a stage
    whose feedback is broken reports -165 kV instead of sitting on a rail. */
-enum { NL_NOTHING, NL_NAMES, NL_OR_NONE };      /* after the name: nothing, settings by name, or no number at all, too */
+/* After the name: nothing, settings by name, no number at all, too, or the numbers and then settings by name */
+enum { NL_NOTHING, NL_NAMES, NL_OR_NONE, NL_THEN_NAMES };
 static const struct { const char *name; ComponentType type; int nets, bare, takes; } NL_BLOCK[] = {
     {"OPAMP", COMP_OPAMP, 3}, {"OPAMP_5V", COMP_OPAMP, 3}, {"REAL_OPAMP", COMP_OPAMP, 3, 0, NL_NAMES},
     {"SCR", COMP_SCR, 3, 0, NL_NAMES}, {"TRIAC", COMP_TRIAC, 3, 0, NL_NAMES}, {"DIAC", COMP_DIAC, 2, 0, NL_NAMES},
@@ -1048,7 +1069,7 @@ static const struct { const char *name; ComponentType type; int nets, bare, take
     {"SCHMITT_BUF", COMP_SCHMITT_BUF, 2, 0, NL_NAMES},
     {"XOR_GATE", COMP_XOR_GATE, 3, 1, NL_OR_NONE}, {"SR_LATCH", COMP_SR_LATCH, 3},
     {"SHIFT_REGISTER", COMP_SHIFT8, 6}, {"SHIFT2", COMP_SHIFT_REG, 4, 1},
-    {"TRANSFORMER", COMP_TRANSFORMER, 4, 1}, {"TRANSFORMER_CT", COMP_TRANSFORMER_CT, 5, 1, NL_OR_NONE},
+    {"TRANSFORMER", COMP_TRANSFORMER, 4, 1, NL_THEN_NAMES}, {"TRANSFORMER_CT", COMP_TRANSFORMER_CT, 5, 1, NL_THEN_NAMES},
     {"VCO", COMP_VCO, 3, 2},
     /* Optional series Rs, Ls, Cs and parallel holder Cp. The two-pin shorthand is the crystal of the parts panel. */
     {"CRYSTAL", COMP_CRYSTAL, 2, 4, NL_OR_NONE},
@@ -1081,7 +1102,8 @@ static int nl_nets_of(const char *name) {
     if (type == COMP_NONE) type = nl_settings_named(name);
     if (type != COMP_NONE) return component_get_info(type)->num_terminals;
     for (size_t j = 0; j < sizeof net_models / sizeof *net_models; j++) if (!_stricmp(name, net_models[j].model)) return net_models[j].pins;
-    return nl_named('X', name) == COMP_OPAMP ? 3 : 0;
+    type = nl_named('X', name);
+    return type == COMP_NONE ? 0 : type == COMP_OPAMP ? 3 : component_get_info(type)->num_terminals;
 }
 
 bool netlist_own_name(char kind, const char *name) {
@@ -1450,9 +1472,10 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                     open_drain = !_stricmp(name, "OPEN_DRAIN_DRIVER");
                     power_switch = nnodes == 4 && ty == COMP_ANALOG_SWITCH;
                     if (!bare && takes == NL_NOTHING && after) snprintf(why, sizeof why, "nothing can follow %s", NL_BLOCK[row].name);
-                    if (bare && after != bare && !(takes == NL_OR_NONE && !after))
+                    if (bare && after != bare && !(takes == NL_OR_NONE && !after) && !(takes == NL_THEN_NAMES && after > bare) &&
+                        !(ty == COMP_TRANSFORMER_CT && !after))
                         snprintf(why, sizeof why, "%s needs %d number%s after it", NL_BLOCK[row].name, bare, bare == 1 ? "" : "s");
-                    for (int k = 0; bare && k < after && !why[0]; k++) {
+                    for (int k = 0; k < bare && k < after && !why[0]; k++) {
                         const char *word = tok[at + 1 + k];
                         bool any = ty == COMP_VCO && k == 1, zero = ty == COMP_CRYSTAL && k % 3 == 0;
                         if (!nl_value(word, &number[k]) || (!any && (zero ? number[k] < 0 : number[k] <= 0)))
@@ -1468,7 +1491,8 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                     amp = true;
                     for (int j = 0; j < component_part_count(); j++)
                         if (component_part_at(j)->type == COMP_OPAMP && !_stricmp(name, component_part_at(j)->part)) amp_part = j;
-                } else if (at) snprintf(why, sizeof why, "nothing can follow %.30s", name);     /* see netlist_models.h */
+                } else if (at && component_is_transformer(nl_named('X', name))) ty = nl_named('X', name);
+                else if (at) snprintf(why, sizeof why, "nothing can follow %.30s", name);     /* see netlist_models.h */
                 else nl_no_part(tok, nt, why, sizeof why);
                 if (ty != COMP_NONE && !why[0] && (!amp || nl_amp(tok, nt, of_amp, why, sizeof why))) break;
                 skipped++;
@@ -1587,7 +1611,12 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
             amplitude = ac_preview ? ac_magnitude : 0;
             ty = kind == 'I' ? COMP_AC_CURRENT : COMP_AC_VOLTAGE;
         }
-        double pulse_ac = 0;
+        double pulse_ac = 0, every;
+        if ((kind == 'V' || kind == 'I') && model && !_stricmp(model, "PULSE") && nt > 10 && nl_value(tok[10], &every) && every < 0) {
+            skipped++;
+            if (!first_bad[0]) snprintf(first_bad, sizeof first_bad, "%.40s, its period cannot be negative", tok[0]);
+            continue;
+        }
         if (kind == 'V' && model && !_stricmp(model, "PULSE") && nt > 11 &&
             (nt != 13 || _stricmp(tok[11], "AC") || !nl_value(tok[12], &pulse_ac) ||
              !isfinite(pulse_ac) || pulse_ac < 0)) {
@@ -1602,8 +1631,8 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
             for (int k = 0; valid && k < narg; k++)
                 valid = nl_value(tok[4 + k], &pulse[k]) && isfinite(pulse[k]) &&
                         (k < 2 || pulse[k] >= 0);
-            if (valid && narg == 6) pulse[6] = 1e6 + pulse[5];
-            if (!valid || pulse[6] <= 0) {
+            if (valid && (narg == 6 || !pulse[6])) pulse[6] = 1e6 + pulse[5];
+            if (!valid) {
                 skipped++;
                 if (!first_bad[0]) snprintf(first_bad, sizeof first_bad, "%s", tok[0]);
                 continue;
@@ -1621,7 +1650,8 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         }
         if (((kind == 'C' || kind == 'L') && !nl_passive(p, tok, nt)) ||
             ((gummel || pair >= 0) && !nl_gummel(p, tok, nt, why, sizeof why)) ||
-            (settings && !nl_settings(p, tok, nt, why, sizeof why)) || (kind == 'J' && !nl_jfet(p, tok, nt, why, sizeof why)) ||
+            (settings && !nl_settings(p, tok, nt, p->num_terminals + 2, why, sizeof why)) ||
+            (component_is_transformer(ty) && !nl_transformer(p, tok, nt, why, sizeof why)) || (kind == 'J' && !nl_jfet(p, tok, nt, why, sizeof why)) ||
             (ty == COMP_MOS_BSIM3 && !nl_bsim3(p, tok, nt)) ||
             (ty == COMP_VA && !nl_va(p, tok, nt, module_at, module_in, module)) ||
             (ty == COMP_LOGIC_CELL && !nl_cell(p, tok, nt, cell_at)) ||
@@ -1665,8 +1695,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         } else if (ty == COMP_XOR_GATE && number[0] > 0) {
             p->props.logic_gate.v_high = number[0];
             p->props.logic_gate.v_threshold = number[0] / 2;
-        } else if (ty == COMP_TRANSFORMER || ty == COMP_TRANSFORMER_CT) {
-            p->props.transformer.ideal = true;
+        } else if (component_is_transformer(ty)) {
             if (number[0] > 0) p->props.transformer.turns_ratio = number[0];
         } else if (ty == COMP_SHIFT_REG) {
             p->props.logic_gate.v_high = number[0];
@@ -2097,7 +2126,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                     double a[7] = { 0, 5, 0, 1e-9, 1e-9, 1e6, 2e6 };
                     int na = 0;
                     for (int k = 0; k < 7 && 4 + k < nt && nl_value(tok[4 + k], &a[k]); k++) na++;
-                    if (na < 7) a[6] = 1e6 + a[5];
+                    if (na < 7 || !a[6]) a[6] = 1e6 + a[5];      /* no period, or one of 0: it comes once */
                     p->props.pulse_source.v_low = a[0];
                     p->props.pulse_source.v_high = a[1];
                     p->props.pulse_source.delay = a[2];
@@ -2322,7 +2351,7 @@ static int nl_build(Circuit *circuit, const char *text, char *err, size_t err_si
         snprintf(warm, sizeof warm, "%.4g", deck->celsius);
         nl_remark(err, err_size, ", written for %s C", warm);
     }
-    if (plain && n > 0 && deck->lefts && err) {
+    if (plain && deck->lefts && err) {         /* and most of all if that left nothing */
         nl_remark(err, err_size, "%s", ". Left out: ");
         size_t used = strlen(err);
         spice_deck_left(deck, err + used, err_size - used);

@@ -128,8 +128,6 @@ typedef enum {
     PROP_SWEEP_FREQ_REPEAT,       // Repeat sweep
 
     // Transformer parameters
-    PROP_TRANS_R_PRIMARY,         // Primary winding resistance
-    PROP_TRANS_R_SECONDARY,       // Secondary winding resistance
     PROP_TRANS_L_PRIMARY,         // Primary inductance (H): the magnetising inductance
     PROP_TRANS_COUPLING,          // Coupling coefficient k (0..1): leakage is 1 - k
 
@@ -272,6 +270,7 @@ typedef enum {
     PROP_SETTING_4,
     PROP_SETTING_5,
     PROP_SETTING_6,
+    PROP_SETTING_7,
     PROP_TYPE_COUNT               /* so an audit can walk every property's action code */
 } PropertyType;
 

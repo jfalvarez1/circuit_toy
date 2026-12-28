@@ -35,8 +35,11 @@ static void set_error(const char *msg) {
    Both formats carry the same text, at the end, where versions that know nothing of it do not look.
 
    The models are 1 since a diode's breakdown voltage does something. Up to v3.35.0 it was a number in Properties, and
-   every diode had 100 V. A file without the line is from then, and its plain diodes go on as they were, with none. */
-#define FILE_MODELS 1
+   every diode had 100 V. A file without the line is from then, and its plain diodes go on as they were, with none.
+
+   They are 2 since a transformer magnetizes, leaks and saturates. Until then a real one was its turns and the resistance
+   of its windings, which is what it still is out of an older file, with one difference: it does not pass DC. */
+#define FILE_MODELS 2
 static char *settings_save(const Circuit *circuit) {
     char *text = malloc(200 + 24 * (size_t)circuit->num_components);
     size_t n = 0;
@@ -75,6 +78,18 @@ static void settings_load(Circuit *circuit, const char *text) {
     for (int i = 0; i < circuit->num_components && models < 1; i++) {
         Component *d = circuit->components[i];
         if (d->type == COMP_DIODE && !d->part[0] && !(d->props.diode.tnom > 0) && d->props.diode.bv == 100) d->props.diode.bv = 0;
+    }
+    for (int i = 0; i < circuit->num_components && models < 2; i++) {
+        Component *t = circuit->components[i];
+        if (!component_is_transformer(t->type)) continue;
+        const ComponentProps *made = &component_get_info(t->type)->default_props;
+        bool ideal = t->props.transformer.ideal || t->type == COMP_TRANSFORMER_CT;    /* the tapped one had no other model */
+        t->props.transformer.ideal = ideal;
+        t->props.transformer.l_primary = ideal ? made->transformer.l_primary : 1e6;
+        t->props.transformer.l_leak = ideal ? made->transformer.l_leak : 0;
+        t->props.transformer.r_core = ideal ? made->transformer.r_core : 0;
+        t->props.transformer.i_sat = ideal ? made->transformer.i_sat : 0;
+        t->props.transformer.core_mu = made->transformer.core_mu;
     }
 }
 

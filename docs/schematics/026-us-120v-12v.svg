@@ -267,7 +267,7 @@
 <text x="-510.65" y="122.27" font-size="17.50">=</text>
 <text x="-492.97" y="122.27" font-size="17.50">0</text>
 <text x="-483.35" y="122.27" font-size="17.50">.</text>
-<text x="-479.67" y="122.27" font-size="17.50">6</text>
+<text x="-479.67" y="122.27" font-size="17.50">5</text>
 <text x="-467.07" y="122.27" font-size="17.50">V</text>
 </g>
 <text x="-605" y="155.23" fill="#d0d7e2" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A transformer steps the wall voltage down, a bridge</text>

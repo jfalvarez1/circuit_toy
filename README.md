@@ -1,6 +1,6 @@
 # Circuit Playground
 
-A free circuit simulator for Windows. Draw a schematic, put probes on it and watch the signals on a live oscilloscope. It comes with 213 ready-made circuits, from an RC filter to a Tesla coil.
+A free circuit simulator for Windows. Draw a schematic, put probes on it and watch the signals on a live oscilloscope. It comes with 214 ready-made circuits, from an RC filter to a Tesla coil.
 
 **[Download for Windows](https://github.com/jfalvarez1/circuit_toy/releases/latest/download/circuit-playground-windows.zip)** · unzip and run `circuit-playground.exe`. There is no installer. The app [updates itself](docs/EDITOR_AND_SCOPE.md#files-and-updates) when a new release comes out.
 
@@ -39,6 +39,7 @@ They need a build from `main`, which is newer than the v3.35.0 download. Some ot
 
 - **Exact switching.** Gates, the 555 and driven switches flip [when their input crosses the level](docs/NETLISTS.md#how-the-solver-steps), not at the next time step.
 - **Heat.** [Power MOSFETs](docs/DEVICE_MODELS.md#mosfet-self-heating) and the [LM741](docs/DEVICE_MODELS.md#lm741-variation-and-self-heating) warm up under load, and their curves shift with temperature.
+- **Transformers that saturate.** Switched on at a zero of the mains, one draws [250 A where it normally takes 0.5 A](docs/DEVICE_MODELS.md#transformers). Open **Transformer Inrush**.
 - **Magnetic memory.** An inductor core can follow a full [hysteresis loop](docs/DEVICE_MODELS.md#magnetic-hysteresis), minor loops included.
 - **Code in the circuit.** A programmable block runs Arduino-style code to drive its pins. Open **Blink**, or **Battery Management System (3 cells)**, where the code balances the cells and cuts off the charger or the load.
 - **Power grids.** 345 and 765 kV lines, three-phase plants and [the relays that protect them](docs/CIRCUITS.md).
@@ -109,7 +110,7 @@ Windows x64 is the main platform and the one CI tests. Linux and macOS build fro
 | User guide | The full manual. It comes with the download: open `guide.html` in a browser |
 | [Editor and scope](docs/EDITOR_AND_SCOPE.md) | Tools, shortcuts, measurements, Bode plots, subcircuits |
 | [Circuits](docs/CIRCUITS.md) | Every built-in circuit, with notes on the power, interview and battery sets |
-| [Schematics](docs/SCHEMATICS.md) | All 213 circuits as vector drawings |
+| [Schematics](docs/SCHEMATICS.md) | All 214 circuits as vector drawings |
 | [Device models](docs/DEVICE_MODELS.md) | What each part simulates, data sheet sources and known limits |
 | [Netlists](docs/NETLISTS.md) | SPICE syntax, Verilog-A, file conversion, solver options and command-line traces |
 | [EE Review circuits](docs/EE_DIRECT.md) | Running the [EE Review](https://github.com/jfalvarez1/EE_Review) course circuits |

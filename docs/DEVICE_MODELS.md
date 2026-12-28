@@ -43,6 +43,7 @@ Pick a device from the **Part** row to load its model and label the symbol.
 | **Diodes** | 1N4148, 1N4001, 1N4733A (5.1 V zener) |
 | **Capacitors** | X5R 10uF, X5R soft, C0G 10nF, Alu 100uF |
 | **Inductors** | Power 10uH, XAL1080-103, Loop 100uH |
+| **Transformers** | TA7608-AL, ZD2024-AE, ZC1649-AE |
 | **Op-amps** | LM358, LM741, LM741_DS, TL072, MCP6001, OPA197 |
 | **Regulators** | LM317, LM7805, TL431 |
 
@@ -191,6 +192,38 @@ or `L1 sw out Power_10uH`. To specify values directly, use `C1 rail 0 8.2u VHALF
 or `L1 sw out 10u DCR=.43 ISAT=1.5`. Omit `BIAS=SMOOTH` for the original reciprocal
 bias curve. Omitted parasitics are disabled. AC analysis uses the slope at the DC
 operating point. Noise analysis includes the resistive losses at the requested frequency.
+
+### Transformers
+
+A transformer is either **Ideal**, which is turns and nothing else, or **Real**. A real one magnetizes, leaks, warms up and saturates. You set:
+
+| Row | Netlist | What it does |
+|---|---|---|
+| **L primary** | `LP` | Magnetizing inductance. It is what draws current with nothing connected, and it stops DC |
+| **Leakage** | `LLK` | Flux that misses the other winding, seen from the primary. It limits a short circuit |
+| **R primary**, **R secondary** | `RP`, `RS` | Winding resistance. With a tap, `RS` is both halves together |
+| **Core loss** | `RCORE` | The resistance that would take the core's watts at the primary's voltage |
+| **Saturates** | `ISAT` | Magnetizing current at which the inductance has dropped by 30 %, the number data sheets print |
+| **Core mu** | `MU` | How many times more the core does than air. It sets the inductance left in saturation, `LP / MU` |
+
+The part as you place it is a 1 kVA, 120 V, 1:1 toroid that was [measured open, shorted and switched on](https://doi.org/10.1109/TPWRD.2012.2208229). Three units from that paper against the model:
+
+| Unit | No load, measured | Model | First peak when switched on, measured | Model |
+|---|---|---|---|---|
+| Toroid | 0.309 A, 10.2 W | 0.309 A, 10.2 W | 254.5 A | 254.0 A |
+| Toroid wound in sectors | 0.255 A, 13.4 W | 0.255 A, 13.4 W | 201.4 A | 180.0 A |
+| Standard core | 5.33 A, 39.1 W | 5.33 A, 38.9 W | 123.7 A | 140.0 A |
+
+The no-load numbers set the model. The peaks are predictions. **Transformer Inrush** in the Circuits tab shows the first one.
+
+The three named parts are flyback transformers: the [TA7608-AL](https://www.coilcraft.com/getmedia/b3d3ef9d-159f-4787-b616-2d155f7145b6/ta7608.pdf), [ZD2024-AE](https://www.coilcraft.com/getmedia/4e04ec4f-c459-4f98-a2e7-005ccd1b3247/zd2024.pdf) (one of its four secondaries) and [ZC1649-AE](https://www.coilcraft.com/getmedia/c3bdab4a-6d0a-4d30-9351-c273006ee8e6/zc1570.pdf). Their inductance follows the published saturation curves to within 7 % of its full value. Winding resistance and leakage are the sheets' maximum values, the core loss is not published and is left out, and the core mu is our estimate.
+
+Known limits:
+
+- The core loses watts as a resistor would. That is right at one frequency and one voltage.
+- The core starts demagnetized and keeps no magnetism of its own.
+- A transformer shows its watts but does not burn out.
+- Files saved by an older version keep what they did: turns, and winding resistance where it was set.
 
 ### Programmable block
 
@@ -473,7 +506,7 @@ Known limits: the Hex and BCD displays only read their pins and draw no current.
 - Photoresistor (light-dependent resistance)
 - Thermistor (NTC with beta model)
 - Fuse (with current rating, blow state)
-- Transformer (primary/secondary turns ratio). It has no magnetizing inductance, so it passes DC as well. Coupled inductors, `L` and `K` in a netlist, make one that does not
+- Transformer, with or without a center tap: [ideal, or with a core that magnetizes, leaks and saturates](#transformers). An ideal one passes DC as well
 
 ### Diodes
 

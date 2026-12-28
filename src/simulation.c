@@ -234,6 +234,8 @@ static bool part_stores(const Component *c) {
         case COMP_PHOTODIODE: case COMP_VARACTOR: case COMP_TUNNEL_DIODE:
         case COMP_OPTOCOUPLER:
             return true;
+        case COMP_TRANSFORMER: case COMP_TRANSFORMER_CT:
+            return !c->props.transformer.ideal;
         default:
             return c->charges > 0;
     }
@@ -247,8 +249,7 @@ static bool part_is_linear(const Component *p) {
         case COMP_GROUND: case COMP_TEXT: case COMP_LABEL: case COMP_PIN: case COMP_TEST_POINT:
         case COMP_RESISTOR: case COMP_POTENTIOMETER: case COMP_PHOTORESISTOR: case COMP_THERMISTOR:
         case COMP_CAPACITOR_ELEC: case COMP_TOROID: case COMP_CRYSTAL: case COMP_TLINE:
-        case COMP_DELAY_LINE: case COMP_TRANSFORMER: case COMP_TRANSFORMER_CT:
-        case COMP_SPARK_GAP: case COMP_SPST_SWITCH: case COMP_SPDT_SWITCH: case COMP_PUSH_BUTTON:
+        case COMP_DELAY_LINE: case COMP_SPARK_GAP: case COMP_SPST_SWITCH: case COMP_SPDT_SWITCH: case COMP_PUSH_BUTTON:
         case COMP_SPDT_DRIVEN: case COMP_DPDT_DRIVEN:
         case COMP_DC_VOLTAGE: case COMP_AC_VOLTAGE: case COMP_PULSE_SOURCE: case COMP_PWM_SOURCE:
         case COMP_SQUARE_WAVE: case COMP_TRIANGLE_WAVE: case COMP_SAWTOOTH_WAVE: case COMP_CLOCK:
@@ -267,6 +268,8 @@ static bool part_is_linear(const Component *p) {
             return p->props.capacitor.ideal || !(p->props.capacitor.v_half > 0);
         case COMP_INDUCTOR:
             return p->props.inductor.ideal || !(p->props.inductor.i_sat > 0);
+        case COMP_TRANSFORMER: case COMP_TRANSFORMER_CT:
+            return p->props.transformer.ideal || !(p->props.transformer.i_sat > 0);
         case COMP_ANALOG_SWITCH:
             return !p->props.analog_switch.at_zero;
         default:
@@ -503,6 +506,9 @@ static bool list_part(Simulation *sim, Component *part, Component *block, Compon
                 }
             }
             break;
+        case COMP_TRANSFORMER: case COMP_TRANSFORMER_CT:
+            if (!part->props.transformer.ideal) sim->caps |= CAP_HIDDEN_ERR;
+            break;
         case COMP_FUSE: sim->caps |= CAP_FUSE; needs_snap = true; break;
         case COMP_SCR: case COMP_TRIAC: case COMP_DIAC:
             sim->caps |= CAP_THYRISTOR; needs_snap = true; break;
@@ -554,6 +560,9 @@ static bool list_part(Simulation *sim, Component *part, Component *block, Compon
     switch (part->type) {
         case COMP_INDUCTOR:
             hidden = !part->props.inductor.ideal && part->props.inductor.dcr > 0;
+            break;
+        case COMP_TRANSFORMER: case COMP_TRANSFORMER_CT:
+            hidden = !part->props.transformer.ideal;
             break;
         case COMP_CRYSTAL: case COMP_VA: case COMP_LAMP:
             hidden = true;
@@ -2154,6 +2163,13 @@ static int hold_stores(const Settling *w, Matrix *A, double g) {
                 matrix_add(A, w->nodes + p->voltage_var_idx, w->nodes + p->voltage_var_idx, -g);
                 stores++;
                 break;
+            case COMP_TRANSFORMER: case COMP_TRANSFORMER_CT:       /* the flux of either half of its core */
+                for (int half = 0; half < 2 && !p->props.transformer.ideal; half++) {
+                    int k = w->nodes + p->voltage_var_idx;
+                    matrix_add(A, k + half, k + component_aux_count(p) - 2 + half, -g);
+                    stores++;
+                }
+                break;
             default: break;
         }
     }
@@ -3459,6 +3475,17 @@ static double hidden_error(const Simulation *sim, const StepHistory *h, const St
     const Circuit *c = sim->circuit;
     const double *was = p->history.vc_was;
     int k = c->num_matrix_nodes + p->voltage_var_idx;
+    if (component_real_transformer(p)) {
+        double worst = 0;
+        for (int i = 0; i < component_aux_count(p) - 2; i++) {
+            const double ohms = component_winding_ohms(p, i);
+            StepHistory amps = island_rough(sim, h, rough_all, k + i);
+            amps.solved_to /= ohms;
+            worst = larger(worst, step_error(sim, &amps, trial->data[k + i], k + i, -1,
+                                             tol * allowed_with(sim, k + i, trial->data[k + i], SEEN_OF_ALL * island_top_of(sim, k + i) / ohms)));
+        }
+        return worst;
+    }
     if (p->type == COMP_INDUCTOR && !p->props.inductor.ideal && p->props.inductor.dcr > 0 && p->voltage_var_idx >= 0) {
         StepHistory amps = island_rough(sim, h, rough_all, k);
         amps.solved_to /= p->props.inductor.dcr;
@@ -3803,6 +3830,8 @@ double simulation_heat_rating(const Component *c) {
             return 0.1;                                     /* 100 mW, typical */
         case COMP_DIODE:
             return component_diode_watts(c);
+        case COMP_INDUCTOR: case COMP_TRANSFORMER: case COMP_TRANSFORMER_CT:
+            return 1e12;                                    /* what a winding stands depends on a frame nobody named */
         default:
             return 0.5;
     }
@@ -3943,6 +3972,17 @@ static void thermal_update_components(Circuit *circuit, double dt, double sim_ti
                 /* No winding power rating is specified. Report copper
                    and core watts without imposing a generic failure limit. */
                 c->thermal.power_dissipated = power;
+                continue;
+            }
+            case COMP_TRANSFORMER: case COMP_TRANSFORMER_CT: {      /* like a winding: watts, and no limit to them */
+                if (c->props.transformer.ideal) continue;
+                const double amps[] = {c->terminal_current[0], c->terminal_current[2], -c->terminal_current[4]};
+                double volts[4] = {0};
+                for (int t = 0; t < 4; t++) {
+                    Node *end = circuit_get_node(circuit, c->node_ids[t]);
+                    if (end) volts[t] = end->voltage;
+                }
+                c->thermal.power_dissipated = component_transformer_heat(c, amps, volts[0] - volts[1], volts[2] - volts[3]);
                 continue;
             }
             case COMP_LED: {
@@ -4273,6 +4313,8 @@ static bool heat_reads_currents(const Component *c) {
             return c->thermal.max_temperature > 0;
         case COMP_INDUCTOR:
             return !c->props.inductor.ideal && c->thermal.max_temperature > 0;
+        case COMP_TRANSFORMER: case COMP_TRANSFORMER_CT:
+            return !c->props.transformer.ideal && c->thermal.max_temperature > 0;
         default:
             return false;
     }
@@ -4332,6 +4374,16 @@ static void read_currents(Simulation *sim, bool sheet, bool heated, bool listed)
             }
             comp->terminal_current[0] = i_cap;
             comp->terminal_current[1] = -i_cap;
+            continue;
+        }
+        if (component_real_transformer(comp)) {
+            const double *amps = sim->solution->data + num_nodes + comp->voltage_var_idx;
+            const bool tap = comp->type == COMP_TRANSFORMER_CT;
+            comp->terminal_current[0] = amps[0];
+            comp->terminal_current[1] = -amps[0];
+            comp->terminal_current[2] = amps[1];
+            comp->terminal_current[3] = (tap ? amps[2] : 0) - amps[1];
+            if (tap) comp->terminal_current[4] = -amps[2];
             continue;
         }
         if (comp->type == COMP_TLINE && sim->prev_step_solution) {
@@ -5412,7 +5464,7 @@ static double circuit_fastest_time_constant(Circuit *c) {
         Component *k = c->components[i];
         if (!k) continue;
         if (k->type == COMP_INDUCTOR || k->type == COMP_CRYSTAL ||
-            k->type == COMP_TRANSFORMER) return 0;
+            component_is_transformer(k->type)) return 0;
     }
 
     double best = 0;

@@ -621,6 +621,10 @@ static uint64_t hash_component_config(uint64_t h, const Component *c) {
             h = fnv_int(h, c->props.transformer.n_secondary);
             h = fnv_bool(h, c->props.transformer.ideal);
             h = fnv_bool(h, c->props.transformer.center_tap);
+            h = fnv_double(h, c->props.transformer.l_leak);
+            h = fnv_double(h, c->props.transformer.r_core);
+            h = fnv_double(h, c->props.transformer.i_sat);
+            h = fnv_double(h, c->props.transformer.core_mu);
             break;
         case COMP_7SEG_DISPLAY:
             h = fnv_double(h, c->props.seven_seg.vf);
@@ -1140,7 +1144,7 @@ static bool part_thermal_power_safe(const Circuit *c, const Component *p, double
         }
     }
 
-    if (p->type == COMP_INDUCTOR) return true; /* inductors report copper/core watts without burnout */
+    if (p->type == COMP_INDUCTOR || component_is_transformer(p->type)) return true; /* they report watts without burning out */
     if (component_is_bipolar(p->type) && p->props.bjt.power_rating < 0) return true;
 
     bool self_heating = component_mos_self_heating(p);

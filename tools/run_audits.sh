@@ -34,7 +34,7 @@ if [ "$JOBS" -le 0 ]; then
     JOBS=$((JOBS > 2 ? JOBS - 1 : 2))
 fi
 
-SMOKE_MODES="--probe-test --probe-audit --label-test --span-test --osc-test --swing-test --bms-test --dvdt-test --state-test --meas-test --fft-test --dcm-test --iv-test --conv-test --mc-test --bode-test --sign-test --load-test --scope-test --restamp-test --slope-test
+SMOKE_MODES="--probe-test --probe-audit --label-test --span-test --osc-test --swing-test --bms-test --transformer-test --dvdt-test --state-test --meas-test --fft-test --dcm-test --iv-test --conv-test --mc-test --bode-test --sign-test --load-test --scope-test --restamp-test --slope-test
 --flow-test --pair-test --shortcut-test --ic-test --sketch-test --mcu-test --direction-test --thermal-test --battery-test --gallery-test --switch-test --part-test --stock-test --sheet-test --op-test --sub-test --spice-test --va-test --va-part-test --bsim4-test --part-step-test --xtal-test --view-test
 --conn-test --file-test --parts-file-test --undo-test --session-test --ee-test --dpdt-test --residual-test --pin-test --text-test --wire-test --bias-test --netlist-test --line-test --std-test --burn-test --geom-test --param-test --sweep-check
 --tesla-test --noise-test --steady-test --steady-audit --settled-test"

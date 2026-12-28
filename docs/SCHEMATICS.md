@@ -1,6 +1,6 @@
 # Circuit Toy schematics
 
-Open any of the 213 vector drawings below. In the [Windows app](../README.md), choose **Circuits** and look for the same name to run it. A labeled test point marks where the scope connects. The drawing includes the circuit notes and component values. [The recordings](CIRCUITS.md#screenshots) show the live outputs.
+Open any of the 214 vector drawings below. In the [Windows app](../README.md), choose **Circuits** and look for the same name to run it. A labeled test point marks where the scope connects. The drawing includes the circuit notes and component values. [The recordings](CIRCUITS.md#screenshots) show the live outputs.
 
 **Start here** · [RC low pass](schematics/001-rc-low-pass.svg) · [Wien oscillator](schematics/033-wien-oscillator.svg) · [Tesla coil](schematics/061-tesla-coil.svg) · [Three-phase Y](schematics/073-3-phase-y-balanced.svg) · [SPI lines](schematics/105-spi-lines.svg)
 
@@ -260,6 +260,7 @@ Open any of the 213 vector drawings below. In the [Windows app](../README.md), c
 - [Thermocouple: Cold Junction](schematics/209-thermocouple-cold-junction.svg)
 - [Thevenin Equivalent](schematics/084-thevenin-equivalent.svg)
 - [TL431 Reference](schematics/041-tl431-reference.svg)
+- [Transformer Inrush](schematics/214-transformer-inrush.svg)
 - [Transimpedance](schematics/028-transimpedance.svg)
 - [Transmission Gate](schematics/139-transmission-gate.svg)
 - [Transmission Line (real delay)](schematics/184-transmission-line-real-delay.svg)

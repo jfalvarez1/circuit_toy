@@ -520,15 +520,19 @@ static const ComponentTypeInfo component_info[COMP_TYPE_COUNT] = {
         {{ -50, -20, "P1" }, { -50, 20, "P2" }, { 50, -20, "S1" }, { 50, 20, "S2" }},
         100, 60,
         { .transformer = {
-            .l_primary = 10e-3,         // 10mH primary
+            .l_primary = 1.0721,        // a measured 1 kVA, 120 V toroid, see transformer_core
             .turns_ratio = 1.0,         // 1:1 ratio
-            .coupling = 0.99,           // 99% coupling
-            .r_primary = 0.1,           // 100 mOhm DCR
-            .r_secondary = 0.1,         // 100 mOhm DCR
+            .coupling = 0.99,           // read by versions before the leakage below
+            .r_primary = 0.277,
+            .r_secondary = 0.3,
             .n_primary = 100,           // 100 turns primary
             .n_secondary = 100,         // 100 turns secondary
-            .ideal = true,              // Ideal model
-            .center_tap = false
+            .ideal = false,
+            .center_tap = false,
+            .l_leak = 197e-6,
+            .r_core = 1415.5,
+            .i_sat = 0.4359,
+            .core_mu = 3393
         }}
     },
 
@@ -537,15 +541,19 @@ static const ComponentTypeInfo component_info[COMP_TYPE_COUNT] = {
         {{ -50, -20, "P1" }, { -50, 20, "P2" }, { 50, -30, "S1" }, { 50, 0, "CT" }, { 50, 30, "S2" }},
         100, 80,
         { .transformer = {
-            .l_primary = 10e-3,         // 10mH primary
+            .l_primary = 1.0721,        // a measured 1 kVA, 120 V toroid, see transformer_core
             .turns_ratio = 1.0,         // 1:1 ratio (full secondary)
-            .coupling = 0.99,           // 99% coupling
-            .r_primary = 0.1,           // 100 mOhm DCR
-            .r_secondary = 0.1,         // 100 mOhm DCR
+            .coupling = 0.99,           // read by versions before the leakage below
+            .r_primary = 0.277,
+            .r_secondary = 0.3,         // both halves
             .n_primary = 100,           // 100 turns primary
             .n_secondary = 100,         // 100 turns secondary (50+50)
-            .ideal = true,              // Ideal model
-            .center_tap = true
+            .ideal = false,
+            .center_tap = true,
+            .l_leak = 197e-6,
+            .r_core = 1415.5,
+            .i_sat = 0.4359,
+            .core_mu = 3393
         }}
     },
 
@@ -2435,6 +2443,23 @@ static void part_xal1080_103(Component *c) {
     c->props.inductor.sat_floor = 0.4;
     c->props.inductor.ideal = false;
 }
+/* Three flyback transformers of Coilcraft, from the tables of documents 1274, 1802 and 1570. The resistances and the leakage
+   are the largest that the sheets allow. What the core loses is not in them. The core mu is chosen: 50 follows the printed
+   curves of the ZD2024 and the ZC1649, and the TA7608, which has none, gets 10. */
+static void flyback(Component *c, double l, double turns, double leak, double rp, double rs, double sat, double mu) {
+    c->props.transformer.ideal = false;
+    c->props.transformer.l_primary = l;
+    c->props.transformer.turns_ratio = turns;
+    c->props.transformer.l_leak = leak;
+    c->props.transformer.r_primary = rp;
+    c->props.transformer.r_secondary = rs;
+    c->props.transformer.r_core = 0;
+    c->props.transformer.i_sat = sat;
+    c->props.transformer.core_mu = mu;
+}
+static void part_ta7608(Component *c) { flyback(c, 2e-6, 4, .06e-6, .033, .105, 4.25, 10); }
+static void part_zd2024(Component *c) { flyback(c, 40e-6, 2.5, .32e-6, .135, 1.95, 3.8, 50); }     /* with one of its four secondaries */
+static void part_zc1649(Component *c) { flyback(c, 31.4e-6, .875, .6e-6, .13, .18, 2.3, 50); }
 static void part_loop_100u(Component *c) {
     /* Illustrative winding for studying remanence and minor loops. */
     c->props.inductor.inductance = 100e-6;
@@ -2655,6 +2680,9 @@ static const PartModel g_parts[] = {
     { "Power 10uH", COMP_INDUCTOR, "10 uH, 430 mohm winding, 30% inductance loss at 1.5 A",       part_power_10u },
     { "XAL1080-103", COMP_INDUCTOR, "10 uH, 10.7 mohm winding, 30% inductance loss at 13.4 A", part_xal1080_103 },
     { "Loop 100uH", COMP_INDUCTOR, "Illustrative hysteretic core, 100 uH, 0.2 A play width", part_loop_100u },
+    { "TA7608-AL", COMP_TRANSFORMER, "2 uH flyback, 1:4, 30% inductance loss at 4.25 A",          part_ta7608 },
+    { "ZD2024-AE", COMP_TRANSFORMER, "40 uH flyback, 1:2.5, 30% inductance loss at 3.8 A",        part_zd2024 },
+    { "ZC1649-AE", COMP_TRANSFORMER, "31.4 uH flyback, 1:0.875, 30% inductance loss at 2.3 A",    part_zc1649 },
     { "Alu 100uF", COMP_CAPACITOR_ELEC, "100 uF 25 V aluminium, ESR 0.5 ohm",                    part_alum_100u },
     { "LM358",   COMP_OPAMP,   "0 to 5 V, 700 kHz, 0.3 V/us, V_os 3 mV, I_B -20 nA",         part_lm358 },
     { "LM741",   COMP_OPAMP,   "class AB output, 1 MHz, 0.5 V/us, V_os 1 mV, I_B 80 nA",    part_lm741 },
@@ -3192,6 +3220,7 @@ int component_aux_count(const Component *comp) {
         comp->props.bjt.rb > 0) return 2;
     /* one current per half-secondary: without them there is nothing to reflect into the
        primary, and the winding is a free source - see the stamp */
+    if (component_real_transformer(comp)) return comp->type == COMP_TRANSFORMER_CT ? 5 : 4;
     if (comp->type == COMP_TRANSFORMER_CT) return 2;
     if (comp->type == COMP_UJT) return 3;
     return comp->needs_voltage_var ? 1 : 0;
@@ -3208,6 +3237,16 @@ static const PartSetting SETTINGS[] = {
     {COMP_PLL, "VDD:",        "V",   "VDD",  SETTING(pll.vdd),    0.1,   100},
     {COMP_PLL, "Loop F:",     "Hz",  "FN",   SETTING(pll.fn),     1e-6,  1e9},
     {COMP_PLL, "Damping:",    "",    "ZETA", SETTING(pll.zeta),   0,     100},
+#define REAL_TRANSFORMER(type) \
+    {type, "L primary:",   "H",   "LP",    SETTING(transformer.l_primary),   1e-9, 1e6}, \
+    {type, "Leakage:",     "H",   "LLK",   SETTING(transformer.l_leak),      0,    1e6}, \
+    {type, "R primary:",   "Ohm", "RP",    SETTING(transformer.r_primary),   0,    1e6}, \
+    {type, "R secondary:", "Ohm", "RS",    SETTING(transformer.r_secondary), 0,    1e6}, \
+    {type, "Core loss:",   "Ohm", "RCORE", SETTING(transformer.r_core),      0,    1e12, "none"}, \
+    {type, "Saturates:",   "A",   "ISAT",  SETTING(transformer.i_sat),       0,    1e6,  "never"}, \
+    {type, "Core mu:",     "",    "MU",    SETTING(transformer.core_mu),     2,    1e6}
+    REAL_TRANSFORMER(COMP_TRANSFORMER),
+    REAL_TRANSFORMER(COMP_TRANSFORMER_CT),
 };
 #undef SETTING
 
@@ -5712,6 +5751,64 @@ double component_incremental_inductance(const Component *comp, double current) {
     return l * slope;
 }
 
+/* ---- The transformer ----
+   Two windings on one core, as the primary sees them:
+
+        P1 --R1--+---- leakage ----+--( 1 : N )--R2-- S1        each half of the core is a magnetizing
+                 |                 |                            inductance beside half of what the core loses
+             half the core     half the core
+                 |                 |
+        P2 ------+-----------------+--( 1 : N )------ S2
+
+   The core stands on both sides of the leakage because each winding has flux of its own next to it, and with a core in
+   saturation it matters which one is fed. A tapped secondary is two windings on the second half.
+
+   The unknowns are the winding currents and, for either half, x: its flux linkage in the amps that it would take if the
+   core never saturated. Flux and not current is what adds up from step to step, and an amp is a size that suits the solver
+   for a ferrite bead and for a substation. Then
+
+        amps(x) = x + (mu - 1) w (soft((x - knee) / w) - soft((-x - knee) / w)),     soft(u) = ln(1 + e^u).
+
+   Far above the knee this is a straight line with the inductance of the winding in air, L / mu. Its width is not a setting.
+   Measured cores turn over more sharply the more the core does for them, and one rule fits them: the inductance has halved
+   at 80 % of the knee, so w = 0.2 knee / ln(mu - 1), held at a mu of 13 for cores that do less. The knee follows from the
+   number that data sheets print, the magnetizing current that takes 30 % off the inductance.
+
+   What is not here: the core loses watts as a resistance would, which is right at one frequency and one voltage, and it has
+   no remanence, so it starts demagnetized. */
+static double soft(double u) { return larger(u, 0) + log1p(exp(-fabs(u))); }
+
+static double transformer_core(const Component *comp, double x, double *slope) {
+    const double steep = comp->props.transformer.core_mu - 1, sat = comp->props.transformer.i_sat;
+    *slope = 1;
+    if (!(sat > 0) || !(steep >= 1)) return x;
+    const double share = .2 / larger(log(steep), 2.5), s = 3. / 7 / steep;      /* at sat the slope is 1 + steep s = 10/7 */
+    const double knee = sat / (1 + share * (log(s / (1 - s)) - steep * log1p(-s))), w = share * knee;
+    const double up = (x - knee) / w, down = (-x - knee) / w;
+    *slope = 1 + steep * (1 / (1 + exp(-up)) + 1 / (1 + exp(-down)));
+    return x + steep * w * (soft(up) - soft(down));
+}
+
+/* A winding of no resistance across a source would carry any current at the operating point. */
+double component_winding_ohms(const Component *comp, int k) {
+    double r = !k ? comp->props.transformer.r_primary
+             : comp->props.transformer.r_secondary / (comp->type == COMP_TRANSFORMER_CT ? 2 : 1);
+    return larger(1e-9, r);
+}
+static double turns_per_winding(const Component *comp) {
+    return comp->props.transformer.turns_ratio / (comp->type == COMP_TRANSFORMER_CT ? 2 : 1);
+}
+
+double component_transformer_heat(const Component *comp, const double *amps, double primary, double secondary) {
+    double watts = 0, loss = comp->props.transformer.r_core;
+    const int windings = comp->type == COMP_TRANSFORMER_CT ? 3 : 2;
+    for (int k = 0; k < windings; k++) watts += amps[k] * amps[k] * component_winding_ohms(comp, k);
+    if (!(loss > 0)) return watts;
+    double a = primary - amps[0] * component_winding_ohms(comp, 0);
+    double b = (secondary - amps[1] * component_winding_ohms(comp, 1)) / turns_per_winding(comp);
+    return watts + (a * a + b * b) / (2 * loss);
+}
+
 /* Scalar play model. Each irreversible coordinate stays pinned until
    the applied current crosses its own dead band. This gives return
    point memory without retaining an unbounded stack of reversals.
@@ -6242,6 +6339,21 @@ static int storage_rates(const Component *comp, const Vector *now, const Vector 
             }
             return 3;
         }
+        case COMP_TRANSFORMER: case COMP_TRANSFORMER_CT:    /* the volts that change the flux of either half of the core */
+            if (comp->props.transformer.ideal) return 0;
+            for (int i = 0; i < 2; i++) {
+                double at[2];
+                for (int j = 0; j < 2; j++) {
+                    int row = comp->node_ids[2 * i + j];
+                    if (map) row = row >= 0 && row < MAX_NODES ? map[row] : 0;
+                    at[j] = row > 0 ? vector_get((Vector *)now, row - 1) : 0;
+                }
+                hold[i] = component_winding_ohms(comp, i);
+                rate[i] = at[0] - at[1] - hold[i] * vector_get((Vector *)now, k + i);
+                noise[i] = 1e-6 * (1 + larger(fabs(at[0]), fabs(at[1])));
+                feed[i] = 1;
+            }
+            return 2;
         default: return 0;
     }
 }
@@ -6253,14 +6365,15 @@ static bool storage_ends(const Component *comp, int i, const int *map, int *a, i
         *b = comp->charge[i].b;
         return false;
     }
-    *a = comp->node_ids[0];
-    *b = comp->type == COMP_TOROID ? 0 : comp->node_ids[1];
+    const bool two = component_is_transformer(comp->type);
+    *a = comp->node_ids[two ? 2 * i : 0];
+    *b = comp->type == COMP_TOROID ? 0 : comp->node_ids[two ? 2 * i + 1 : 1];
     if (map) {
         *a = *a >= 0 && *a < MAX_NODES ? map[*a] : 0;
         *b = *b >= 0 && *b < MAX_NODES ? map[*b] : 0;
     }
     if (comp->type == COMP_TLINE && i) { *a = i == 1 ? *a : *b; *b = 0; }        /* one end, to ground */
-    return comp->type == COMP_INDUCTOR || (comp->type == COMP_TLINE && !i);
+    return comp->type == COMP_INDUCTOR || two || (comp->type == COMP_TLINE && !i);
 }
 
 /* An error e in the remembered rate goes into this step through the companion's history term, and what
@@ -6277,7 +6390,7 @@ static double storage_echo(const Component *comp, int i, const int *map, int nn,
     }
     int a, b;
     bool winding = storage_ends(comp, i, map, &a, &b);
-    int k = nn + comp->voltage_var_idx;
+    int k = nn + comp->voltage_var_idx + (winding ? i : 0);
     double e = s->feed[i] * s->jump[i];
     if (x) {
         double v = (a > 0 ? vector_get((Vector *)x, a-1) : 0) - (b > 0 ? vector_get((Vector *)x, b-1) : 0);
@@ -7836,6 +7949,70 @@ static void stamp_darlington(Component *comp, Matrix *A, Vector *b, const int *n
     comp->props.bjt.op_gm = gm + load > 0 ? out * gm / (gm + load) : 0;
 }
 
+#define IDEAL_TRANSFORMER_LEAK 1e-9     /* S across the primary of an ideal one, for a primary that nothing else ties down */
+
+/* The rows of a real transformer, from k on, see transformer_core. i1 enters at P1 and i2 at S1. With a tap the current i2
+   is that of the upper half and i3, which enters at the tap, that of the lower. a and b are the two halves of the core.
+
+        v1 - R1 i1 - L dxa/dt = 0
+        v2 - R2 i2 - N L dxb/dt = 0
+        v3 - R2 i3 - (v2 - R2 i2) = 0                                              with a tap
+        (leakage / L) (i1 - amps(xa)/2 - (v1 - R1 i1)/2Rc) - xa + xb = 0
+        i1 + N (i2 + i3) - (amps(xa) + amps(xb))/2 - (v1 - R1 i1)/2Rc - (v2 - R2 i2)/2NRc = 0 */
+static void stamp_transformer(Component *comp, Matrix *A, Vector *b, const int *n, int k, double dt, const Vector *prev_solution) {
+    const bool tap = comp->type == COMP_TRANSFORMER_CT;
+    const double L = comp->props.transformer.l_primary, N = turns_per_winding(comp), leak = comp->props.transformer.l_leak / L;
+    const double loss = comp->props.transformer.r_core > 0 ? .5 / comp->props.transformer.r_core : 0;
+    const Vector *mem = g_stamp_prev_step ? g_stamp_prev_step : prev_solution;
+    const int core = k + 2 + tap, leaks = core, turns = core + 1;       /* the unknowns xa and xb, and the last two rows */
+    const double per = dt > 1e8 ? 0 : L / (storage_theta(comp) * dt);   /* at rest no flux changes */
+    double slope[2] = {1, 1}, less[2] = {0, 0};                         /* amps(x) = slope x - less around the trial value */
+
+    for (int i = 0; i < 2; i++) {
+        const double r = component_winding_ohms(comp, i), turn = i ? N : 1;
+        const int plus = n[2 * i], minus = n[2 * i + 1];
+        if (plus > 0) { matrix_add(A, k + i, plus - 1, 1); matrix_add(A, plus - 1, k + i, 1); }
+        if (minus > 0) { matrix_add(A, k + i, minus - 1, -1); matrix_add(A, minus - 1, k + i, -1); }
+        matrix_add(A, k + i, k + i, -r);
+        matrix_add(A, k + i, core + i, -turn * per);
+        if (per > 0 && mem && core + 1 < mem->size) {
+            double was = (plus > 0 ? vector_get(mem, plus - 1) : 0) - (minus > 0 ? vector_get(mem, minus - 1) : 0);
+            vector_add(b, k + i, -storage_carry(comp, was - r * vector_get(mem, k + i)) - turn * per * vector_get(mem, core + i));
+        }
+        /* what this half of the core loses */
+        if (loss > 0) {
+            for (int row = i ? turns : leaks; row <= turns; row++) {
+                double g = loss / turn * (row == leaks ? leak : 1);
+                if (plus > 0) matrix_add(A, row, plus - 1, -g);
+                if (minus > 0) matrix_add(A, row, minus - 1, g);
+                matrix_add(A, row, k + i, g * r);
+            }
+        }
+        if (prev_solution && core + 1 < prev_solution->size) {
+            double x = vector_get(prev_solution, core + i), amps = transformer_core(comp, x, &slope[i]);
+            less[i] = slope[i] * x - amps;
+        }
+    }
+    if (tap) {
+        const double r = component_winding_ohms(comp, 1);
+        if (n[2] > 0) matrix_add(A, k + 2, n[2] - 1, -1);
+        if (n[3] > 0) { matrix_add(A, k + 2, n[3] - 1, 2); matrix_add(A, n[3] - 1, k + 2, 1); }
+        if (n[4] > 0) { matrix_add(A, k + 2, n[4] - 1, -1); matrix_add(A, n[4] - 1, k + 2, -1); }
+        matrix_add(A, k + 2, k + 1, r);
+        matrix_add(A, k + 2, k + 2, -r);
+        matrix_add(A, turns, k + 2, N);
+    }
+    matrix_add(A, leaks, k, leak);
+    matrix_add(A, leaks, core, -leak * slope[0] / 2 - 1);
+    matrix_add(A, leaks, core + 1, 1);
+    vector_add(b, leaks, -leak * less[0] / 2);
+    matrix_add(A, turns, k, 1);
+    matrix_add(A, turns, k + 1, N);
+    matrix_add(A, turns, core, -slope[0] / 2);
+    matrix_add(A, turns, core + 1, -slope[1] / 2);
+    vector_add(b, turns, -(less[0] + less[1]) / 2);
+}
+
 void component_stamp(Component *comp, Matrix *A, Vector *b,
                      int *node_map, int num_nodes,
                      double time, Vector *prev_solution, double dt) {
@@ -8863,26 +9040,24 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
         }
 
         case COMP_TRANSFORMER: {
+            if (!comp->props.transformer.ideal) {
+                stamp_transformer(comp, A, b, n, num_nodes + comp->voltage_var_idx, dt, prev_solution);
+                break;
+            }
             // Ideal transformer with one auxiliary variable i_s (current entering S1 and
             // leaving S2 through the secondary winding):
             //   V_s1 - V_s2 = N (V_p1 - V_p2)          (aux row)
             //   I_p1 = -N i_s, I_p2 = +N i_s           (power balance: V_p I_p + V_s I_s = 0)
             // Terminals: P1 (n[0]), P2 (n[1]), S1 (n[2]), S2 (n[3]); N = N_sec / N_pri.
-            // Non-ideal mode adds the winding resistances referred to the secondary and a
-            // finite magnetizing branch; ideal mode keeps only a tiny magnetizing conductance.
             double N = comp->props.transformer.turns_ratio;
             int k = num_nodes + comp->voltage_var_idx;
-            double R_ref = 0.0, G_mag = 1e-9;
-            if (!comp->props.transformer.ideal) {
-                R_ref = comp->props.transformer.r_secondary + N * N * comp->props.transformer.r_primary;
-                G_mag = 1e-6;
-            }
-            // aux row: V_s1 - V_s2 - N V_p1 + N V_p2 - R_ref i_s = 0
+            const double G_mag = IDEAL_TRANSFORMER_LEAK;
+            // aux row: V_s1 - V_s2 - N V_p1 + N V_p2 = 0
             if (n[2] > 0) matrix_add(A, k, n[2]-1, 1.0);
             if (n[3] > 0) matrix_add(A, k, n[3]-1, -1.0);
             if (n[0] > 0) matrix_add(A, k, n[0]-1, -N);
             if (n[1] > 0) matrix_add(A, k, n[1]-1, N);
-            matrix_add(A, k, k, -R_ref - 1e-9);
+            matrix_add(A, k, k, -1e-9);
             // secondary KCL: i_s leaves S1 into the device, returns at S2
             if (n[2] > 0) matrix_add(A, n[2]-1, k, 1.0);
             if (n[3] > 0) matrix_add(A, n[3]-1, k, -1.0);
@@ -8901,39 +9076,24 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             // V(S1-CT) = N/2 * V(P1-P2)  (upper half secondary)
             // V(CT-S2) = N/2 * V(P1-P2)  (lower half secondary)
             // V(S1-S2) = N * V(P1-P2)    (full secondary)
-            //
-            // Use voltage-controlled voltage source model with source resistance:
-            // V_s = N * V_p, with small series resistance for stability
-            double N = comp->props.transformer.turns_ratio;
-            double N_half = N / 2.0;
-
-            // Source resistance for secondary windings (provides numerical stability)
-            double R_src = 1.0;  // 1 ohm series resistance
-            double G_src = 1.0 / R_src;
-
-            // Primary magnetizing inductance modeled as resistance for DC stability
-            double R_mag = 10000.0;  // High resistance (low magnetizing current)
-            double G_mag = 1.0 / R_mag;
-            STAMP_CONDUCTANCE(n[0], n[1], G_mag);
+            if (!comp->props.transformer.ideal) {
+                stamp_transformer(comp, A, b, n, num_nodes + comp->voltage_var_idx, dt, prev_solution);
+                break;
+            }
+            double N_half = comp->props.transformer.turns_ratio / 2.0;
+            STAMP_CONDUCTANCE(n[0], n[1], IDEAL_TRANSFORMER_LEAK);
 
             /* Two auxiliary currents, one per half-secondary, stamped the way COMP_TRANSFORMER
                stamps its one:
 
-                   V_s1 - V_ct - N_half (V_p1 - V_p2) - R_w i1 = 0      (aux row k)
-                   V_ct - V_s2 - N_half (V_p1 - V_p2) - R_w i2 = 0      (aux row k+1)
+                   V_s1 - V_ct - N_half (V_p1 - V_p2) = 0      (aux row k)
+                   V_ct - V_s2 - N_half (V_p1 - V_p2) = 0      (aux row k+1)
                    I_p1 = -N_half (i1 + i2),  I_p2 = +N_half (i1 + i2)
 
-               The last line is the whole point and it was missing. This part used to be stamped
-               as a pair of voltage-controlled sources with a series conductance: the secondary
-               followed the primary correctly, and nothing carried the secondary's current back.
-               A transformer that does not reflect its load is a free source, and this one was -
-               measured, the primary drew 0.012 A with a 10 k load on the secondary and 0.012 A
-               with 10 ohm, while the two-winding part next to it went up by a factor of 999.
-
-               R_w is the same referred winding resistance the two-winding part uses, and it also
-               keeps the aux row off a zero pivot when the windings are ideal. */
+               The last line is the whole point: a transformer that does not reflect its load is a
+               free source. 1e-9 ohm keeps the rows off a zero pivot. */
             int k = num_nodes + comp->voltage_var_idx;
-            double R_w = N_half * N_half * 1e-3 + 1e-3;
+            const double R_w = 1e-9;
 
             /* upper half: S1 (n[2]) to CT (n[3]) */
             if (n[2] > 0) matrix_add(A, k, n[2]-1, 1.0);
@@ -8956,8 +9116,6 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             /* and both halves reflected into the primary */
             if (n[0] > 0) { matrix_add(A, n[0]-1, k, -N_half); matrix_add(A, n[0]-1, k+1, -N_half); }
             if (n[1] > 0) { matrix_add(A, n[1]-1, k,  N_half); matrix_add(A, n[1]-1, k+1,  N_half); }
-
-            (void)G_src;
             break;
         }
 

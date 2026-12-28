@@ -1,6 +1,6 @@
 # Built-in circuits
 
-There are 213 circuits in the **Circuits** tab, grouped by topic. Type in the filter box to find one. Each loads running, with probes on its input and output and a note that gives the main equation, why the circuit works and one thing to try. [Schematics](SCHEMATICS.md) has a drawing of every one.
+There are 214 circuits in the **Circuits** tab, grouped by topic. Type in the filter box to find one. Each loads running, with probes on its input and output and a note that gives the main equation, why the circuit works and one thing to try. [Schematics](SCHEMATICS.md) has a drawing of every one.
 
 **The list:** [all circuits by group](#all-circuits)
 
@@ -215,6 +215,7 @@ The name in code style is the short name on the button. It also works with `--te
 - **Texas Voltage Ladder** (`TXLad`) - 345 / 138 / 69 / 12.47 kV and the 240 V service in one canvas
 - **CREZ Wind Collector** (`Wind`) - 34.5 kV strings -> collector -> 345 kV GSU -> ERCOT grid
 - **13.8 kV Industrial Service** (`13k8`) - 13.8/4.16 kV plant transformer, motor bus, 480 V shop
+- **Transformer Inrush** (`XfInrush`) - The same transformer switched on at the zero and at the crest of the mains
 
 ### High voltage
 
@@ -307,7 +308,7 @@ The name in code style is the short name on the button. It also works with `--te
 These use real per-mile conductor data and Texas voltage levels. The sources are in [RESEARCH_TEXAS_GRID.md](RESEARCH_TEXAS_GRID.md) and [RESEARCH_AEP_PC.md](RESEARCH_AEP_PC.md). Parts made for them:
 
 - **Transmission line** (`TLine`): length in miles with per-mile R, X and B. Model 0 is resistance only, 1 is series R-L and 2 is a nominal pi.
-- **Transformer**: reflects current as well as voltage, so currents agree at every voltage level.
+- **Transformer**: reflects current as well as voltage, so currents agree at every voltage level. The grid circuits use ideal ones.
 - **Spark gap**: breaks down at 3 kV/mm, conducts through `R arc`, and stops when the current falls below its hold level.
 - **Toroid**: a Tesla coil topload whose capacitance follows its two diameters. Corona appears above about 50 kV.
 - **HP load** (`R_HP`): a resistor with no thermal limit, for loads and faults that take kilowatts to megawatts. Its label shows the power, for example `198 Ohm 221 MW`.

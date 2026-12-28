@@ -740,8 +740,13 @@ typedef union {
         double r_secondary;     // Secondary winding resistance (Ohm), default: 0.1
         int n_primary;          // Number of primary turns (for display), default: 100
         int n_secondary;        // Number of secondary turns (for display), default: 100
-        bool ideal;             // Ideal mode (perfect coupling, no resistance)
+        bool ideal;             // Ideal mode (turns and nothing else)
         bool center_tap;        // Has center tap on secondary
+        /* Since models 2, see file_io.c. The real one is worked out in component.c, before transformer_core. */
+        double l_leak;          // Leakage inductance, as the primary sees it (H), 0 for none
+        double r_core;          // What the core loses, as a resistance across the primary (Ohm), 0 for nothing
+        double i_sat;           // Magnetizing current that takes 30 % off the inductance (A), 0 for never
+        double core_mu;         // How many times the core raises the inductance: L primary over what is left saturated
     } transformer;
 
     // 7-Segment Display (common cathode/anode)
@@ -1378,8 +1383,9 @@ typedef struct {
     const char *word;           // what a netlist calls it
     size_t at;                  // where it is in ComponentProps
     double low, high;
+    const char *none;           // what 0 is called where it is no value
 } PartSetting;
-enum { PART_SETTINGS = 6 };     /* as many as a part can have */
+enum { PART_SETTINGS = 7 };     /* as many as a part can have */
 int component_settings(ComponentType type, const PartSetting **first);
 double component_setting(const Component *comp, int k);
 /* False, and nothing changed, for a value the part cannot have. */
@@ -1394,6 +1400,11 @@ static inline bool component_is_logic_gate(ComponentType t) {
     return t == COMP_NOT_GATE || t == COMP_AND_GATE || t == COMP_OR_GATE ||
            t == COMP_NAND_GATE || t == COMP_NOR_GATE || t == COMP_XOR_GATE ||
            t == COMP_XNOR_GATE || t == COMP_BUFFER || t == COMP_SCHMITT_INV || t == COMP_SCHMITT_BUF;
+}
+static inline bool component_is_transformer(ComponentType t) { return t == COMP_TRANSFORMER || t == COMP_TRANSFORMER_CT; }
+/* One that magnetizes, leaks and saturates */
+static inline bool component_real_transformer(const Component *c) {
+    return component_is_transformer(c->type) && !c->props.transformer.ideal;
 }
 static inline bool component_is_darlington(ComponentType t) {
     return t == COMP_NPN_DARLINGTON || t == COMP_PNP_DARLINGTON;
@@ -1448,6 +1459,10 @@ typedef struct {
 
 double component_incremental_capacitance(const Component *comp, double bias);
 double component_incremental_inductance(const Component *comp, double current);
+/* What a real transformer turns into heat, given the amps into each winding and the volts across the first two of them */
+double component_transformer_heat(const Component *comp, const double *amps, double primary, double secondary);
+/* The resistance of winding k: the primary, the secondary or its upper half, and its lower half */
+double component_winding_ohms(const Component *comp, int k);
 void component_core_accept(Component *comp, const Vector *solution, const int *map, int nn, double dt);
 
 /* The lamp's filament: its temperature now and at its rating (K), its resistance now and cold (ohm), the cold

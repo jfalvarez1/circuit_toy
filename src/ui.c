@@ -47,8 +47,16 @@ static void ui_draw_char(SDL_Renderer *r, char c, int x, int y) {
     render_text_at(r, s, x, y, 8, (Color){ cr, cg, cb, ca });
 }
 
+static UiTextRecord *g_text_record = NULL;
+void ui_record_texts(UiTextRecord *record) { g_text_record = record; }
+
 static void ui_draw_text(SDL_Renderer *r, const char *text, int x, int y) {
     if (!text) return;  // Safety check for NULL
+    if (g_text_record && *text && g_text_record->count < (int)(sizeof g_text_record->text / sizeof g_text_record->text[0])) {
+        int k = g_text_record->count++;
+        g_text_record->text[k].at = (Rect){x, y, 8 * (int)strlen(text), 10};
+        snprintf(g_text_record->text[k].text, sizeof g_text_record->text[k].text, "%s", text);
+    }
     Uint8 cr, cg, cb, ca;
     SDL_GetRenderDrawColor(r, &cr, &cg, &cb, &ca);
     render_text_at(r, text, x, y, 8, (Color){ cr, cg, cb, ca });
@@ -2964,12 +2972,6 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                 ui->num_properties++;
                 prop_y += 18;
 
-                /* The centre-tapped transformer stops here: its stamp reads only the turns
-                   ratio and hardcodes its source and magnetising resistances, so the model
-                   toggle and the winding resistances below would all be inert for it. The
-                   two-winding transformer does read them. */
-                if (selected->type == COMP_TRANSFORMER_CT) break;
-
                 SDL_SetRenderDrawColor(renderer, 0xff, 0xff, 0xff, 0xff);
                 ui_draw_text(renderer, "Model:", x + 10, prop_y + 2);
                 SDL_SetRenderDrawColor(renderer, 0x00, 0xd9, 0xff, 0xff);
@@ -2979,30 +2981,6 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
                 ui->num_properties++;
                 prop_y += 18;
 
-                /* No L primary and no coupling row. The transformer model is an ideal turns
-                   ratio plus winding resistance: no stamp reads props.transformer.l_primary or
-                   .coupling. Rows for both were added on 2026-08-30 and took a value that went
-                   nowhere, which is worse than having no row - the panel said the model had a
-                   magnetising inductance when it does not. A pre-release review caught it. */
-                if (!selected->props.transformer.ideal) {
-                    bool edit_rp = input && input->editing_property && input->editing_prop_type == PROP_TRANS_R_PRIMARY;
-                    format_engineering(selected->props.transformer.r_primary, "Ohm", buf, sizeof(buf));
-                    draw_property_field(renderer, x + 10, prop_y, prop_w, "R primary:", buf,
-                                       edit_rp, edit_buf, cursor);
-                    (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
-                    (*ui_prop_slot(ui)).prop_type = PROP_TRANS_R_PRIMARY;
-                    ui->num_properties++;
-                    prop_y += 18;
-
-                    bool edit_rs = input && input->editing_property && input->editing_prop_type == PROP_TRANS_R_SECONDARY;
-                    format_engineering(selected->props.transformer.r_secondary, "Ohm", buf, sizeof(buf));
-                    draw_property_field(renderer, x + 10, prop_y, prop_w, "R secondary:", buf,
-                                       edit_rs, edit_buf, cursor);
-                    (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
-                    (*ui_prop_slot(ui)).prop_type = PROP_TRANS_R_SECONDARY;
-                    ui->num_properties++;
-                    prop_y += 18;
-                }
                 break;
             }
 
@@ -4629,9 +4607,12 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
         }
 
         const PartSetting *setting = NULL;
-        for (int k = 0, count = component_settings(selected->type, &setting); k < count && k < PART_SETTINGS; k++) {
+        bool bare = component_is_transformer(selected->type) && selected->props.transformer.ideal;    /* it has turns only */
+        for (int k = 0, count = bare ? 0 : component_settings(selected->type, &setting); k < count && k < PART_SETTINGS; k++) {
             bool edit = input && input->editing_property && input->editing_prop_type == PROP_SETTING_1 + k;
-            if (setting[k].unit[0]) format_engineering(component_setting(selected, k), setting[k].unit, buf, sizeof buf);
+            if (component_is_transformer(selected->type) && !strcmp(setting[k].word, "MU") && !(selected->props.transformer.i_sat > 0)) continue;
+            if (setting[k].none && component_setting(selected, k) == 0) snprintf(buf, sizeof buf, "%s", setting[k].none);
+            else if (setting[k].unit[0]) format_engineering(component_setting(selected, k), setting[k].unit, buf, sizeof buf);
             else snprintf(buf, sizeof buf, "%.4g", component_setting(selected, k));
             draw_property_field(renderer, x + 10, prop_y, prop_w, setting[k].name, buf, edit, edit_buf, cursor);
             PropertyField *field = ui_prop_slot(ui);
@@ -5989,8 +5970,11 @@ void ui_render_oscilloscope(UIState *ui, SDL_Renderer *renderer, Simulation *sim
             }
 
             if (trig_status) {
+                /* In the title row, behind the time scale. In the picture it stood on the name of the first trace. */
+                fmt_time_eng(buf, sizeof(buf), ui->scope_time_div);
+                int after = 55 + ((int)strlen(buf) + 5 + (ui->scope_ac_coupling ? 3 : 0)) * 8;
                 SDL_SetRenderDrawColor(renderer, 0xff, 0x80, 0x00, 0xff);
-                ui_draw_text(renderer, trig_status, r->x + r->w - 50, r->y + 5);
+                ui_draw_text(renderer, trig_status, r->x + after, r->y - 18);
             }
         } else {
             // X-Y mode: Lissajous display

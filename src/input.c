@@ -2962,21 +2962,6 @@ bool input_apply_property_edit(InputState *input, Component *comp) {
             }
             break;
 
-        // Transformer winding resistances
-        case PROP_TRANS_R_PRIMARY:
-            if ((comp->type == COMP_TRANSFORMER || comp->type == COMP_TRANSFORMER_CT) && value >= 0 && value <= 1e6) {
-                comp->props.transformer.r_primary = value;
-                applied = true;
-            }
-            break;
-
-        case PROP_TRANS_R_SECONDARY:
-            if ((comp->type == COMP_TRANSFORMER || comp->type == COMP_TRANSFORMER_CT) && value >= 0 && value <= 1e6) {
-                comp->props.transformer.r_secondary = value;
-                applied = true;
-            }
-            break;
-
         // Diode breakdown voltage
         case PROP_BV:
             if ((comp->type == COMP_DIODE || comp->type == COMP_PHOTODIODE || comp->type == COMP_NMOS || comp->type == COMP_PMOS) &&
@@ -2997,6 +2982,7 @@ bool input_apply_property_edit(InputState *input, Component *comp) {
         case PROP_SETTING_4:
         case PROP_SETTING_5:
         case PROP_SETTING_6:
+        case PROP_SETTING_7:
         {
             const int row = input->editing_prop_type - PROP_SETTING_1;
             const PartSetting *s = NULL;

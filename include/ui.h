@@ -592,6 +592,9 @@ double ui_channel_volt_div(const UIState *ui, int ch);    // manual, fitted or m
 bool ui_scope_readout_at(const UIState *ui, int x, int y, ScopeReadout *out);
 void ui_render_measurements(UIState *ui, SDL_Renderer *renderer, Simulation *sim);
 void ui_render_oscilloscope(UIState *ui, SDL_Renderer *renderer, Simulation *sim, void *analysis);
+/* Every text that the panels draw, for as long as a record is set. NULL ends it. */
+typedef struct { int count; struct { Rect at; char text[40]; } text[256]; } UiTextRecord;
+void ui_record_texts(UiTextRecord *record);
 void ui_render_bode_plot(UIState *ui, SDL_Renderer *renderer, Simulation *sim);
 void ui_render_sweep_panel(UIState *ui, SDL_Renderer *renderer, void *analysis);
 void ui_render_monte_carlo_panel(UIState *ui, SDL_Renderer *renderer, void *analysis);

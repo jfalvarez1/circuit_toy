@@ -2927,9 +2927,49 @@ static int old_breakdown_test(void) {
     return fails;
 }
 
+/* Until a transformer had a core, a real one was its turns and the resistance of its windings, and one with a tap was
+   its turns whatever its file said. What was saved then has to go on doing that. */
+static int old_transformer_test(void) {
+    static const struct { const char *what, *line; bool ideal, old; double peak; } kept[] = {
+        {"an old file's transformer keeps its turns and windings", "X1 a 0 s 0 TRANSFORMER .5 LP=1m RP=5 RS=2", false, true, 10 * .5 * 10 / (10 + 2 + .25 * 5)},
+        {"an old file's ideal one its turns", "X1 a 0 s 0 TRANSFORMER .5 LP=1m RP=5 RS=2", true, true, 5},
+        {"an old file's tapped one its turns", "X1 a 0 s t 0 TRANSFORMER_CT .5 LP=1m RP=5 RS=2", false, true, 5},
+        /* 1 mH at 1 kHz lies beside the load of (10 + 2) / 0.25 ohm, behind 5 ohm: 7.3473 of the 10 V are left */
+        {"today's has its core", "X1 a 0 s 0 TRANSFORMER .5 LP=1m RP=5 RS=2", false, false, 7.3473 * .5 * 10 / 12},
+    };
+    int fails = 0;
+    for (size_t k = 0; k < sizeof kept / sizeof kept[0]; k++) {
+        char deck[200], err[200] = "";
+        snprintf(deck, sizeof deck, "V1 a 0 SIN(0 10 1k)\n%s\nR1 s 0 10\n", kept[k].line);
+        Circuit *a = circuit_create(), *b = circuit_create();
+        bool ok = netlist_build(a, deck, err, sizeof err) > 0;
+        for (int i = 0; i < a->num_components; i++)
+            if (component_is_transformer(a->components[i]->type)) a->components[i]->props.transformer.ideal = kept[k].ideal;
+        ok = ok && file_export_json(a, "old_xfmr_new.json") && write_legacy("old_xfmr_new.json", "old_xfmr.json", 4, 0) &&
+             file_import_json(b, kept[k].old ? "old_xfmr.json" : "old_xfmr_new.json");
+        Simulation *sim = ok ? simulation_create(b) : NULL;
+        double peak = 0;
+        ok = sim && simulation_dc_analysis(sim);
+        if (ok) { simulation_start(sim); simulation_set_time_step(sim, 2e-6); }
+        while (ok && sim->time < 5e-3) {
+            ok = simulation_step(sim);
+            for (int i = 0; ok && sim->time > 3e-3 && i < b->num_components; i++)
+                if (b->components[i]->type == COMP_RESISTOR) peak = fmax(peak, circuit_get_node(b, b->components[i]->node_ids[0])->voltage);
+        }
+        ok = ok && fabs(peak / kept[k].peak - 1) < 2e-3;
+        printf("[%s] parts-file  %-55s (%.4f V, by hand %.4f V)\n", ok ? " OK " : "FAIL", kept[k].what, peak, kept[k].peak);
+        fails += !ok;
+        if (sim) simulation_free(sim);
+        circuit_free(a); circuit_free(b);
+    }
+    remove("old_xfmr_new.json");
+    remove("old_xfmr.json");
+    return fails;
+}
+
 /* Saved circuits have to open as the parts that were saved, whichever release wrote them. */
 static int type_identity_test(void) {
-    int fails = released_layout_test() + old_breakdown_test();
+    int fails = released_layout_test() + old_breakdown_test() + old_transformer_test();
 
     /* 1. Every type has a name, the names are distinct, and each one leads back to its type. */
     int unnamed = 0, dup = 0, astray = 0;
@@ -6266,8 +6306,8 @@ static const ProbeCase probe_cases[] = {
        wave measures 0.79 amp - twice, and outside this band whichever way the step falls. */
     { CIRCUIT_FULLWAVE_BRIDGE,  COMP_CAPACITOR_ELEC, 0, 0, "amp", 0.40, 0.25, 60e-3, "full-wave ripple, 120 Hz" },
     { CIRCUIT_CENTERTAP_RECT,   COMP_CAPACITOR_ELEC, 0, 0, "dc", 5.2,  0.15, 60e-3, "6 pk - 0.7" },
-    { CIRCUIT_AC_DC_SUPPLY,     COMP_CAPACITOR_ELEC, 0, 0, "dc", 15.0, 0.10, 60e-3, "17 - 1.4 - ripple/2" },
-    { CIRCUIT_AC_DC_AMERICAN,   COMP_CAPACITOR_ELEC, 0, 0, "dc", 15.3, 0.10, 60e-3, "17 - 1.4 - 0.3" },
+    { CIRCUIT_AC_DC_SUPPLY,     COMP_CAPACITOR_ELEC, 0, 0, "dc", 13.7, 0.03, 60e-3, "(17 - 1.4) cos t, where tan t - t = pi Rs/2RL and the windings are Rs = 2.28 ohm" },
+    { CIRCUIT_AC_DC_AMERICAN,   COMP_CAPACITOR_ELEC, 0, 0, "dc", 13.7, 0.03, 60e-3, "the same, with a larger capacitor" },
     { CIRCUIT_DIFFERENCE_AMP,   COMP_OPAMP,     0, 2, "amp", 1.0,   0.10, 5e-3, "V2 - V1, unity" },
     { CIRCUIT_TRANSIMPEDANCE,   COMP_OPAMP,     0, 2, "dc",  10.0,  0.03, 2e-3, "1 mA x 10k" },
     { CIRCUIT_INSTR_AMP,        COMP_OPAMP,     2, 2, "amp", 2.1,   0.15, 5e-3, "gain 21 x 0.1 Vpk" },
@@ -6451,6 +6491,8 @@ static const ProbeCase probe_cases[] = {
     { CIRCUIT_IV_SWITCH_CHOICE, COMP_NMOS,      0, 1, "dc",  0.406,  0.15, 1e-3, "2N7000 at V_GS = 5 V: I x R_DS(on), and R_DS(on) is not the data sheet's 1.2 ohm here" },
     { CIRCUIT_IV_INRUSH,        COMP_CAPACITOR, 0, 0, "max", 11.99,  0.02, 5e-2,  "straight in: it charges to the rail and stops. It read 12.65 V - an RC cannot overshoot, and that was the step stepping over the transient" },
     { CIRCUIT_IV_INRUSH,        COMP_CAPACITOR, 1, 0, "max", 11.46,  0.04, 60e-3, "through 4.7 ohm: no overshoot, and it settles at 12 x 100/104.7" },
+    { CIRCUIT_XFMR_INRUSH,      COMP_RESISTOR,  0, 0, "max", 25.45,  0.02, 44e-3, "on at a zero of the mains: 254.5 A was measured on this transformer, through 0.1 ohm here" },
+    { CIRCUIT_XFMR_INRUSH,      COMP_RESISTOR,  2, 0, "max", 0.0510, 0.02, 60e-3, "on at a crest: 0.17 A of load and 0.12 A of core loss, and a quarter of a cycle later 0.42 A to magnetize" },
     { CIRCUIT_CAP_DCBIAS,       COMP_CAPACITOR, 0, 0, "amp", 0.03125, 0.10, 4e-3, "10 uF unbiased: I(T/2)/C = 62.5 mVpp" },
     { CIRCUIT_CAP_DCBIAS,       COMP_CAPACITOR, 1, 0, "amp", 0.0625,  0.10, 4e-3, "2 V bias halves it: twice the ripple" },
     { CIRCUIT_CAP_DCBIAS,       COMP_CAPACITOR, 2, 0, "amp", 0.1094,  0.12, 4e-3, "5 V bias leaves 2.86 uF: 3.5x the ripple" },
@@ -7720,7 +7762,7 @@ static int param_test(void) {
           Circuit *c = circuit_create();
           Component *v = pt_add(c, COMP_AC_VOLTAGE, 0, 60, 0); v->props.ac_voltage.amplitude = 100; v->props.ac_voltage.frequency = 60;
           Component *g0 = pt_add(c, COMP_GROUND, 0, 140, 0);
-          Component *t = pt_add(c, COMP_TRANSFORMER, 150, 20, 0); t->props.transformer.turns_ratio = Ns[i];
+          Component *t = pt_add(c, COMP_TRANSFORMER, 150, 20, 0); t->props.transformer.turns_ratio = Ns[i]; t->props.transformer.ideal = true;
           Component *gp = pt_add(c, COMP_GROUND, 100, 80, 0), *gs = pt_add(c, COMP_GROUND, 200, 80, 0);
           Component *rl = pt_add(c, COMP_RESISTOR, 280, 60, 90); rl->props.resistor.resistance = 1e4 * Ns[i] * Ns[i] + 1.0;
           Component *gl = pt_add(c, COMP_GROUND, 280, 120, 0);
@@ -7765,7 +7807,7 @@ static int param_test(void) {
           Circuit *c = circuit_create();
           Component *v = pt_add(c, COMP_AC_VOLTAGE, 0, 60, 0); v->props.ac_voltage.amplitude = 1000; v->props.ac_voltage.frequency = 60;
           Component *g0 = pt_add(c, COMP_GROUND, 0, 140, 0);
-          Component *t = pt_add(c, COMP_TRANSFORMER, 150, 40, 0); t->props.transformer.turns_ratio = Ns[i];
+          Component *t = pt_add(c, COMP_TRANSFORMER, 150, 40, 0); t->props.transformer.turns_ratio = Ns[i]; t->props.transformer.ideal = true;
           Component *ld = pt_add(c, COMP_RESISTOR, 100, 140, 90); ld->props.resistor.resistance = 10.0;   /* primary loop: 100 A */
           Component *gl = pt_add(c, COMP_GROUND, 100, 200, 0);
           Component *rb = pt_add(c, COMP_RESISTOR, 260, 60, 90); rb->props.resistor.resistance = 1.0;
@@ -8989,6 +9031,7 @@ static long tank_run(const char *option, int periods, double *worst, double *tol
 #include "slope_test.h"
 #include "swing_test.h"
 #include "bms_test.h"
+#include "transformer_test.h"
 #include "shortcut_test.h"
 
 static int netlist_test(void) {
@@ -9426,7 +9469,7 @@ static int netlist_test(void) {
         int placed = c ? netlist_build(c,
             "I1 0 out PULSE(-1m 3m 0.0009765625 0.001953125 0.001953125 0.001953125 0.0078125)\r\n"
             "V1 vout 0 PULSE(-1 3 0.0009765625 0.001953125 0.001953125 0.001953125 0.0078125)\r\n"
-            "R1 out 0 1k\r\nIbad 0 out PULSE(0 1 0 1n 1n 1u 0)\r\n",
+            "R1 out 0 1k\r\nIbad 0 out PULSE(0 1 0 1n 1n 1u -1)\r\n",
             err, sizeof err) : 0;
         Simulation *sim = placed == 4 ? simulation_create(c) : NULL;
         bool ok = sim && strstr(err, "skipped 1 line") && !strstr(err, "flattened") &&
@@ -13251,6 +13294,7 @@ static double ct_primary_current(ComponentType tt, double rload, int *ok) {
     Component *rs = pt_add(c, COMP_RESISTOR, 100, 20, 0);      /* primary sense */
     rs->props.resistor.resistance = 0.01;
     Component *tx = pt_add(c, tt, 240, 60, 0);
+    tx->props.transformer.ideal = true;        /* a real one magnetizes as well, load or no load */
     Component *rl = pt_add(c, COMP_RESISTOR, 420, 60, 90);
     rl->props.resistor.resistance = rload;
     Component *g1 = pt_add(c, COMP_GROUND, 420, 180, 0);
@@ -18863,6 +18907,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--slope-test")) return slope_test(name_after(argc, argv, i));
         else if (!strcmp(argv[i], "--swing-test")) return swing_test();
         else if (!strcmp(argv[i], "--bms-test")) return bms_test();
+        else if (!strcmp(argv[i], "--transformer-test")) return transformer_test();
         else if (!strcmp(argv[i], "--shortcut-test")) return shortcut_test(name_after(argc, argv, i));
         else if (!strcmp(argv[i], "--settled-test")) return settled_test(name_after(argc, argv, i));
         else if (!strcmp(argv[i], "--class-test"))

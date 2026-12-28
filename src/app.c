@@ -1657,13 +1657,6 @@ void app_handle_events(App *app) {
                         // Controlled sources
                         else if (prop_type == PROP_GAIN)   { snprintf(current_value, sizeof(current_value), "%.6g", c->props.controlled_source.gain); }
                         else if (prop_type == PROP_CS_RIN) { snprintf(current_value, sizeof(current_value), "%.6g", c->props.controlled_source.r_in); }
-                        // Transformer winding resistances
-                        else if (prop_type == PROP_TRANS_R_PRIMARY) {
-                            snprintf(current_value, sizeof(current_value), "%.6g", c->props.transformer.r_primary);
-                        }
-                        else if (prop_type == PROP_TRANS_R_SECONDARY) {
-                            snprintf(current_value, sizeof(current_value), "%.6g", c->props.transformer.r_secondary);
-                        }
                         // Inductor DCR
                         else if (prop_type == PROP_DCR) {
                             if (c->type == COMP_INDUCTOR) {
@@ -1679,7 +1672,7 @@ void app_handle_events(App *app) {
                         else if (prop_type == PROP_LIGHT_CURRENT) {
                             snprintf(current_value, sizeof current_value, "%.6g", c->props.diode.light);
                         }
-                        else if (prop_type >= PROP_SETTING_1 && prop_type <= PROP_SETTING_6) {
+                        else if (prop_type >= PROP_SETTING_1 && prop_type < PROP_SETTING_1 + PART_SETTINGS) {
                             snprintf(current_value, sizeof current_value, "%.6g", component_setting(c, prop_type - PROP_SETTING_1));
                         }
                         else if (prop_type >= PROP_TUNNEL_IP && prop_type <= PROP_TUNNEL_VF) {
@@ -2698,8 +2691,8 @@ const char *app_toggle_model(Component *c) {
         case COMP_TRANSFORMER:
         case COMP_TRANSFORMER_CT:
             c->props.transformer.ideal = !c->props.transformer.ideal;
-            model_name = c->props.transformer.ideal ? "Ideal (k=1, no winding R)"
-                                                    : "Real (leakage, winding R)";
+            model_name = c->props.transformer.ideal ? "Ideal (turns only)"
+                                                    : "Real (magnetizes, leaks, saturates)";
             break;
         case COMP_DPDT_DRIVEN:
         case COMP_SPDT_DRIVEN:

@@ -77,6 +77,8 @@ Three things differ from a simulator with an unknown logic state. A flip-flop th
 | `--no-ac-preview` | Runs the transient without the preview tone described below |
 | `--external-mos-caps` | Leaves out the built-in gate capacitance of every non-ideal MOSFET |
 
+**Pulses that come once.** `PULSE` with a period of 0, or without one, fires a single time. A negative period is refused.
+
 **AC sources in a transient.** A source with only an AC magnitude plays a 60 Hz preview tone. With `--no-ac-preview`, a line such as `VIN in 0 DC 2 AC 1m` holds at 2 V and the 1 mV applies only to the AC sweep. `SIN` and `PULSE` waveforms play either way.
 
 **What could not be read.** A line that cannot be read is left out, and the message names the first one and why. A resistor or source whose value is no number is left out too: `R1 a b lots` does not become 1 kΩ. So is a part with a setting it does not have, one that is there twice, or a value it cannot take, such as `VOS=5` on an `LM741`. A transistor, MOSFET or diode whose model name is not known is placed as the generic part of its kind, and the message names it. A JFET with no model is left out.
@@ -145,6 +147,7 @@ Three-pin op-amps have internal supplies, so a supply drawn elsewhere on the she
 ### Other parts
 
 - `K1 L1 L2 -0.98` couples two windings with opposite dots, as in a flyback transformer.
+- `X1 p1 p2 s1 s2 TRANSFORMER 0.1` is an ideal transformer with its turns ratio, secondary over primary. Any setting after the ratio makes it a [real one](DEVICE_MODELS.md#transformers), as in `X1 p1 p2 s1 s2 TRANSFORMER 0.1 LP=4.5 LLK=10m RP=88 RS=1.4 RCORE=20k ISAT=0.15 MU=1000`. `LP` is required then. What you leave out is not there, and `MU` is 10. `X1 p1 p2 s1 s2 ZD2024-AE` places a named one.
 - `X1 in out CRYSTAL 40 12.665147955m 20f 5p` sets the motional resistance, inductance and capacitance, then the holder capacitance.
 - `X1 a g k SCR VGT=0.7 IGT=10m IH=10m VF=1.2` lists the anode, gate and cathode. A TRIAC is `X1 mt2 g mt1 TRIAC` with the same options, and a DIAC is `X1 a b DIAC VBO=30 VF=2`. Every option can be left out. Without `VF` the part is ideal once it conducts. [Thyristors](DEVICE_MODELS.md#thyristors) describes the model.
 - `X1 b2 e b1 UJT ETA=0.655 RBB=7k` is a [unijunction transistor](DEVICE_MODELS.md#unijunction-transistor) with its ratio and the resistance between its bases.
@@ -169,7 +172,7 @@ Three-pin op-amps have internal supplies, so a supply drawn elsewhere on the she
   | `X1 c+ c- no com RELAY RCOIL=200 LCOIL=100m IPICKUP=50m IDROPOUT=10m RON=0.1 ROFF=1G` | Relay |
   | `X1 p m NOISE_SOURCE AMP=1 BW=1MEG SEED=12345` | Noise source |
   | `X1 p m BATTERY V=1.6 R=0.5` | Battery, a fresh alkaline AA cell. `SLOW=0.56 TAU=33` lets that part of `R` act slowly, see [batteries](DEVICE_MODELS.md#batteries) |
-  | `X1 p1 p2 s1 ct s2 TRANSFORMER_CT 1` | Center-tapped transformer with its turns ratio |
+  | `X1 p1 p2 s1 ct s2 TRANSFORMER_CT 1` | Center-tapped transformer with its turns ratio over the whole secondary. It takes the same settings as `TRANSFORMER` |
 
 - `U1 vcc gnd a b y NAND TR 27n TF 19n` is a logic cell: one output that follows up to eight inputs after a rise and a fall delay. The supply and ground come first, then the inputs, the output and the kind, which is `BUF`, `INV`, `AND`, `NAND`, `OR`, `NOR`, `XOR` or `XNOR`. `DFF` and `JKFF` take preset, clear, clock and data, `LATCH` and `SR` a gate in place of the clock, and an `N` after any of the four gives the complementary output. Preset and clear act when low, with their own delays `TSR` and `TSF`. A pulse shorter than the delay does not pass. Among cells a net carries 0 V or 1 V. `VIN` names the inputs that sit on nets of volts, as a sum of 1 for the first, 2 for the second, 4 for the third and so on: `VIN 3` is the first two. They read 0 below `LOW` and 1 above `HIGH` (0.8 V and 2 V). `VOUT 1` does the same for the output, which is then a resistance to ground and one to the supply for each state: `R0L`, `R0H`, `R1L` and `R1H`.
 - `X1 d clk q qn D_FLIPFLOP VDD=5` is a clocked part. The digital parts list every pin in the order below. `VDD` sets the high output level, and the input threshold to half of it.

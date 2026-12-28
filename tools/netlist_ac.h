@@ -263,6 +263,26 @@ static double passive_noise(Simulation *sim, Vector *v, double hz) {
             variance += (re*re + im*im) * resistance;
             continue;
         }
+        if (component_real_transformer(p)) {
+            /* The rows are those of stamp_transformer. The noise of a winding stands in series with it, so whatever a row takes
+               from the voltage behind the winding it takes from the noise. That of the core is a current beside either half. */
+            const bool tap = p->type == COMP_TRANSFORMER_CT;
+            const int k = c->num_matrix_nodes + p->voltage_var_idx, leaks = k + 2 + tap, turns = leaks + 1;
+            const double turn = p->props.transformer.turns_ratio / (tap ? 2 : 1);
+            const double leak = p->props.transformer.l_leak / p->props.transformer.l_primary;
+            const double loss = p->props.transformer.r_core > 0 ? .5 / p->props.transformer.r_core : 0;
+            for (int part = 0; part < 2; part++) {
+                const int at = part * n;
+                const double core = vector_get(v, at + turns), near_leak = leak * vector_get(v, at + leaks) + core;
+                const double first = vector_get(v, at + k) - loss * near_leak;
+                const double lower = tap ? vector_get(v, at + k + 2) : 0;
+                const double second = vector_get(v, at + k + 1) - lower - loss / turn * core;
+                variance += first * first * component_winding_ohms(p, 0);
+                variance += (second * second + lower * lower) * component_winding_ohms(p, 1);
+                variance += (near_leak * near_leak + core * core) * loss;
+            }
+            continue;
+        }
         double conductance;
         if (p->type == COMP_CAPACITOR && !p->props.capacitor.ideal) {
             double susceptance;

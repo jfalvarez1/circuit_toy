@@ -2119,6 +2119,7 @@ static void source_line(const Row *r) {
             leave(d, "%s of %s", s, r->name);
         }
     }
+    if (wave && same(wave, "PULSE") && n > 6 && v[6] < 0) { refuse(r, "its period cannot be negative"); return; }
     if (!d->to && wave && has_dc) {
         double w0 = same(wave, "PWL") ? (n >= 2 ? v[1] : 0) : (n >= 1 ? v[0] : 0);
         if (fabs(dc - w0) > 1e-12) leave(d, "the DC value of %s, which differs from its waveform", r->name);

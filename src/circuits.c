@@ -356,6 +356,7 @@ static const CircuitTemplateInfo template_info[] = {
     [CIRCUIT_BMI_INSTRUMENT] = {"BMI: Full Instrument", "BMI", "The window comparator, the enable and the pass device", TG_BMI},
     [CIRCUIT_BMI_BMS] = {"Battery Management System (3 cells)", "BMS",
         "Watches three cells, evens them out and cuts off what harms them", TG_BMI},
+    [CIRCUIT_XFMR_INRUSH] = {"Transformer Inrush", "XfInrush", "The same transformer switched on at the zero and at the crest of the mains", TG_POWER_SYSTEMS},
     [CIRCUIT_BMI_CC_OUTPUT] = {"BMI: CC Output (LM317 current source)", "CCout", "One resistor round an LM317 makes a current source", TG_BMI},
     [CIRCUIT_BMI_OCP] = {"BMI: Over-current Trip", "OCP", "Sense, threshold, relay - and the load goes away", TG_BMI},
     [CIRCUIT_BATT_PACKS] = {"Battery Packs: 1S to 4S", "Packs",
@@ -2475,6 +2476,26 @@ static int place_fullwave_bridge(Circuit *circuit, float x, float y) {
     return 10;
 }
 
+/* Turns and nothing else, for the circuits whose arithmetic is about ratios */
+static void turns_only(Component *t, double n) {
+    t->props.transformer.ideal = true;
+    t->props.transformer.turns_ratio = n;
+}
+
+/* A small mains transformer. The winding resistances and the 4.5 H are those of a 7.56 W, 120 V to 12.6 V one (MCM 28-0010:
+   87.8 and 1.4 ohm, at most 70 mA of excitation at 120 V). Where it saturates is not published, and 0.15 A, half as much
+   again as the peak it magnetizes with, is a guess, as is a core that does 1000 times what air does. */
+static void small_mains(Component *t, double n) {
+    t->props.transformer.ideal = false;
+    t->props.transformer.turns_ratio = n;
+    t->props.transformer.l_primary = 4.5;
+    t->props.transformer.l_leak = t->props.transformer.r_core = 0;
+    t->props.transformer.r_primary = 87.8;
+    t->props.transformer.r_secondary = 1.4;
+    t->props.transformer.i_sat = .15;
+    t->props.transformer.core_mu = 1000;
+}
+
 // Center-Tap Transformer Rectifier with proper spacing
 static int place_centertap_rectifier(Circuit *circuit, float x, float y) {
     // The two ends of the secondary drive the diodes on alternate half cycles.
@@ -2488,7 +2509,7 @@ static int place_centertap_rectifier(Circuit *circuit, float x, float y) {
 
     // Center-tap transformer (10:1 step down)
     Component *trans = add_comp(circuit, COMP_TRANSFORMER_CT, x + 160, y + 50, 0);
-    trans->props.transformer.turns_ratio = 0.1;
+    small_mains(trans, 0.1);
 
     Component *d1 = add_comp(circuit, COMP_DIODE, x + 360, y + 20, 0);
     Component *d2 = add_comp(circuit, COMP_DIODE, x + 360, y + 80, 0);
@@ -2525,7 +2546,7 @@ static int mains_supply(Circuit *circuit, float x, float y, double farads, doubl
     vsrc->props.ac_voltage.frequency = 60.0;
     add_comp(circuit, COMP_GROUND, x, y + 130, 0);
     Component *trans = add_comp(circuit, COMP_TRANSFORMER, x + 120, y + 50, 0);
-    trans->props.transformer.turns_ratio = 0.1;
+    small_mains(trans, 0.1);
     diode_diamond(circuit, x + 310, y + 50);
     int first = circuit->num_components;
     bridge_output(circuit, x + 370, y + 50, farads, 100.0, 5.0);        // 2.5 W at 16 V
@@ -5350,6 +5371,7 @@ static int place_bmi_charger_cc(Circuit *circuit, float x, float y);
 static int place_bmi_charger_cv(Circuit *circuit, float x, float y);
 static int place_bmi_instrument(Circuit *circuit, float x, float y);
 static int place_bmi_bms(Circuit *circuit, float px, float py);
+static int place_xfmr_inrush(Circuit *circuit, float x, float y);
 static int place_bmi_cc_output(Circuit *circuit, float x, float y);
 static int place_bmi_ocp(Circuit *circuit, float x, float y);
 static int place_bmi_rail(Circuit *circuit, float x, float y);
@@ -5718,6 +5740,7 @@ static int place_template_body(Circuit *circuit, CircuitTemplateType type, float
         case CIRCUIT_BMI_CC_OUTPUT:      return place_bmi_cc_output(circuit, x, y);
         case CIRCUIT_BMI_OCP:            return place_bmi_ocp(circuit, x, y);
         case CIRCUIT_BMI_BMS:            return place_bmi_bms(circuit, x, y);
+        case CIRCUIT_XFMR_INRUSH:        return place_xfmr_inrush(circuit, x, y);
         case CIRCUIT_MCU_BLINK:          return place_mcu_blink(circuit, x, y);
         case CIRCUIT_BATT_PACKS:         return place_batt_packs(circuit, x, y);
         case CIRCUIT_BATT_CRATE:         return place_batt_crate(circuit, x, y);
@@ -5881,12 +5904,12 @@ static const TemplateNote template_notes[CIRCUIT_TYPE_COUNT] = {
         "half-cycle, so the load gets both through a single diode drop.",
         "Watch: the ripple runs at twice the line frequency."},
     [CIRCUIT_AC_DC_SUPPLY] = {
-        "AC to DC supply", "$V_\\text{dc} = V_\\text{peak}\\,\\frac{N_s}{N_p} - 2 \\times 0.7\\,\\text{V} = 15.6\\,\\text{V}$",
+        "AC to DC supply", "$V_\\text{dc} = V_\\text{peak}\\,\\frac{N_s}{N_p} - 2 \\times 0.7\\,\\text{V} = 15.6\\,\\text{V, unloaded}$",
         "The transformer lowers the voltage, the bridge turns both half-cycles the same way up, and the capacitor "
-        "fills the gaps between peaks. A regulator would normally follow.",
-        "Try: lower the load resistance. More current means more ripple."},
+        "fills the gaps between peaks. Under load, the resistance of the windings takes 2 V more.",
+        "Try: raise the load to 10k. The output climbs to 15.4 V."},
     [CIRCUIT_AC_DC_AMERICAN] = {
-        "120 V AC to 12 V DC supply", "$V_\\text{ripple} = \\frac{I}{2fC} = 0.6\\,\\text{V}$",
+        "120 V AC to 12 V DC supply", "$V_\\text{ripple} = \\frac{I}{2fC} = 0.5\\,\\text{V}$",
         "A transformer steps the wall voltage down, a bridge rectifies it, and a large capacitor carries the load "
         "between peaks. The larger the capacitor, the less the voltage sags.",
         "Try: use a smaller capacitor and watch the ripple grow."},
@@ -6738,6 +6761,12 @@ static const TemplateNote template_notes[CIRCUIT_TYPE_COUNT] = {
         "The controller reads the current and each cell in turn, drains the fuller cells until all match, and "
         "cuts off the charger or the load at a limit.",
         "Try: close the load's switch, or drag Tmp above 45 C to stop the charge."},
+    [CIRCUIT_XFMR_INRUSH] = {
+        "Transformer inrush", "$\\Phi(t) = \\int v\\,dt\\text{, up to twice its normal peak}$",
+        "Flux adds up from the moment of switching. From a zero of the mains, a whole half-cycle pushes it one way "
+        "and the core saturates: 250 A into a transformer that normally takes 0.5 A. From a crest it never gets there. "
+        "The probes read 1 V for 10 A.",
+        "Try: set the lower pulse source's Delay to 35 ms. Its current jumps to 200 A."},
     [CIRCUIT_BMI_CC_OUTPUT] = {
         "LM317 as a current source", "$I = \\frac{1.25\\,\\text{V}}{R} = 617\\,\\mu\\text{A}$",
         "The LM317 keeps 1.25 V between its OUT and ADJ pins. With only one resistor there, the current through "
@@ -7114,7 +7143,7 @@ static int place_mv_feeder(Circuit *circuit, float x, float y) {
 static int place_pole_xfmr(Circuit *circuit, float x, float y) {
     Component *v = ac_source(circuit, x, y, 10182.0); if (!v) return 0;
     Component *t = add_comp(circuit, COMP_TRANSFORMER, x + 150, y + 20, 0);      // P1(100,0) P2(100,40) S1(200,0) S2(200,40)
-    t->props.transformer.turns_ratio = 1.0 / 30.0;
+    turns_only(t, 1.0 / 30.0);
     Component *gp = add_comp(circuit, COMP_GROUND, x + 100, y + 80, 0);          // terminal (100,60)
     Component *house = add_comp(circuit, COMP_RESISTOR, x + 280, y + 60, 90);    // (280,20)-(280,100)
     house->props.resistor.resistance = 11.52;
@@ -7140,7 +7169,7 @@ static int place_gen_gsu(Circuit *circuit, float x, float y) {
     Component *xd = add_comp(circuit, COMP_INDUCTOR, x + 60, y + 20, 0);         // (20,20)-(100,20)
     xd->props.inductor.inductance = 0.184e-3;
     Component *t = add_comp(circuit, COMP_TRANSFORMER, x + 190, y + 20, 0);      // P1(140,0) P2(140,40) S1(240,0) S2(240,40)
-    t->props.transformer.turns_ratio = 19.17;
+    turns_only(t, 19.17);
     Component *gp = add_comp(circuit, COMP_GROUND, x + 140, y + 80, 0);
     Component *gs = add_comp(circuit, COMP_GROUND, x + 240, y + 80, 0);
     Component *ld = add_comp(circuit, COMP_RESISTOR, x + 320, y + 60, 90);       // (320,20)-(320,100)
@@ -7170,7 +7199,7 @@ static int place_grid_chain(Circuit *circuit, float x, float y) {
         int a_ = TN(cx + 40, y + 20); TW(bus, a_); t_->node_ids[0] = a_; \
         bus = TN(cx + 120, y + 20); t_->node_ids[1] = bus; cx += 120; count += 1; } while (0)
 #define XFMR(NN) do { \
-        Component *t_ = add_comp(circuit, COMP_TRANSFORMER, cx + 90, y + 20, 0); t_->props.transformer.turns_ratio = (NN); \
+        Component *t_ = add_comp(circuit, COMP_TRANSFORMER, cx + 90, y + 20, 0); turns_only(t_, (NN)); \
         int p1_ = TN(cx + 40, y), c1_ = TN(cx + 20, y + 20), c2_ = TN(cx + 20, y); TW(bus, c1_); TW(c1_, c2_); TW(c2_, p1_); \
         int p2_ = TN(cx + 40, y + 40), gp_ = TN(cx + 40, y + 60); TW(p2_, gp_); \
         Component *g1_ = add_comp(circuit, COMP_GROUND, cx + 40, y + 80, 0); g1_->node_ids[0] = gp_; \
@@ -7301,7 +7330,7 @@ static int place_tesla(Circuit *circuit, float x, float y, double c1, double tor
     Component *rn = add_comp(circuit, COMP_RESISTOR, x + 60, y + 20, 0);          // (20,20)-(100,20) NST current limit (10 ohm -> 56 k on the HV side)
     rn->props.resistor.resistance = 10.0;                                        // 56 kOhm referred: tau = 1.4 ms into 25 nF
     Component *nst = add_comp(circuit, COMP_TRANSFORMER, x + 150, y + 20, 0);     // P1(100,0) P2(100,40) S1(200,0) S2(200,40)
-    nst->props.transformer.turns_ratio = 75.0;
+    turns_only(nst, 75.0);
     Component *gp = add_comp(circuit, COMP_GROUND, x + 100, y + 80, 0);
     Component *gs = add_comp(circuit, COMP_GROUND, x + 200, y + 80, 0);
     Component *gap = add_comp(circuit, COMP_SPARK_GAP, x + 240, y + 40, 90);     // (240,0)-(240,80)
@@ -7317,7 +7346,7 @@ static int place_tesla(Circuit *circuit, float x, float y, double c1, double tor
     lk->props.inductor.inductance = L1 * k;
     Component *gk = add_comp(circuit, COMP_GROUND, x + 540, y + 100, 0);
     Component *t = add_comp(circuit, COMP_TRANSFORMER, x + 640, y + 20, 0);      // P1(590,0) P2(590,40) S1(690,0) S2(690,40)
-    t->props.transformer.turns_ratio = sqrt(L2 / L1);
+    turns_only(t, sqrt(L2 / L1));
     Component *gtp = add_comp(circuit, COMP_GROUND, x + 590, y + 80, 0);
     Component *gts = add_comp(circuit, COMP_GROUND, x + 690, y + 80, 0);
     /* The secondary on a row of its own, back towards the left: in one line the coil is too wide to be read */
@@ -7437,7 +7466,7 @@ static Component *comparator_with_ref(Circuit *circuit, float x, float y, double
 static int place_pc_overcurrent(Circuit *circuit, float x, float y) {
     Component *v = ac_source(circuit, x, y, 11270.0); if (!v) return 0;
     Component *ct = add_comp(circuit, COMP_TRANSFORMER, x + 150, y + 40, 0);     // P1(100,20) P2(100,60) S1(200,20) S2(200,60)
-    ct->props.transformer.turns_ratio = 120.0;
+    turns_only(ct, 120.0);
     Component *gs2 = add_comp(circuit, COMP_GROUND, x + 200, y + 80, 0);
     Component *rb = add_comp(circuit, COMP_RESISTOR, x + 260, y + 60, 90);       // burden (260,20)-(260,100)
     rb->props.resistor.resistance = 1.0;
@@ -7477,9 +7506,9 @@ static int place_pc_differential(Circuit *circuit, float x, float y) {
     Component *rs = add_comp(circuit, COMP_RESISTOR, x + 60, y + 20, 0);         // (20,20)-(100,20) source R
     rs->props.resistor.resistance = 1.0;
     Component *ct1 = add_comp(circuit, COMP_TRANSFORMER, x + 150, y + 40, 0);    // P1(100,20) P2(100,60) S1(200,20) S2(200,60)
-    ct1->props.transformer.turns_ratio = 120.0;
+    turns_only(ct1, 120.0);
     Component *ct2 = add_comp(circuit, COMP_TRANSFORMER, x + 470, y + 160, 0);   // P1(420,140) P2(420,180) S1(520,140) S2(520,180)
-    ct2->props.transformer.turns_ratio = 120.0;
+    turns_only(ct2, 120.0);
     Component *ld = add_comp(circuit, COMP_RESISTOR, x + 500, y + 280, 90);      // (500,240)-(500,320)
     ld->props.resistor.resistance = 20.0;
     Component *gl = add_comp(circuit, COMP_GROUND, x + 500, y + 340, 0);
@@ -7530,7 +7559,7 @@ static int place_pc_distance(Circuit *circuit, float x, float y) {
     Component *ls = add_comp(circuit, COMP_INDUCTOR, x + 60, y + 20, 0);         // (20,20)-(100,20) source X = 10 ohm
     ls->props.inductor.inductance = 26.5e-3;
     Component *ct = add_comp(circuit, COMP_TRANSFORMER, x + 150, y + 40, 0);     // P1(100,20) P2(100,60) S1(200,20) S2(200,60)
-    ct->props.transformer.turns_ratio = 400.0;
+    turns_only(ct, 400.0);
     Component *gs2 = add_comp(circuit, COMP_GROUND, x + 220, y + 60, 270);
     Component *rrep = add_comp(circuit, COMP_RESISTOR, x + 260, y + 60, 90);     // replica (260,20)-(260,100)
     rrep->props.resistor.resistance = 3.35;
@@ -7539,7 +7568,7 @@ static int place_pc_distance(Circuit *circuit, float x, float y) {
     // Leave clearance above the line for the peak detector grounds and line labels.
     const float line_y = y + 200;
     Component *vt = add_comp(circuit, COMP_TRANSFORMER, x + 150, line_y + 80, 180);
-    vt->props.transformer.turns_ratio = 1.0 / 2875.0;
+    turns_only(vt, 1.0 / 2875.0);
     Component *gvt = add_comp(circuit, COMP_GROUND, x + 220, line_y + 100, 270);
     Component *gvs = add_comp(circuit, COMP_GROUND, x + 80, line_y + 60, 90);
     Component *seg1 = add_tline(circuit, x + 340, line_y, 0, 20.0, 0.06, 0.60, 0.0, 1);
@@ -8446,7 +8475,7 @@ static Component *three_phase_fanout(Circuit *circuit, float x, float y, double 
 // transformer at (tx, ry+20): P1 (tx-50,ry) P2 (tx-50,ry+40)->gnd, S1 (tx+50,ry) S2 (tx+50,ry+40)->gnd; returns S1 node
 static int xfmr_row(Circuit *circuit, float tx, float ry, double n_ratio, int in_node) {
     Component *t = add_comp(circuit, COMP_TRANSFORMER, tx, ry + 20, 0);
-    t->props.transformer.turns_ratio = n_ratio;
+    turns_only(t, n_ratio);
     int p1 = TN(tx - 50, ry), p2 = TN(tx - 50, ry + 40), s1 = TN(tx + 50, ry), s2 = TN(tx + 50, ry + 40);
     if (in_node != p1) TW(in_node, p1);
     Component *g1 = add_comp(circuit, COMP_GROUND, tx - 50, ry + 80, 0), *g2 = add_comp(circuit, COMP_GROUND, tx + 50, ry + 80, 0);
@@ -8961,7 +8990,7 @@ static int place_res_service(Circuit *circuit, float x, float y) {
     int pri = TN(x, y + 20); v->node_ids[0] = pri;
     Component *ta = add_comp(circuit, COMP_TRANSFORMER, x + 200, y + 40, 0);   // P1(150,20) P2(150,60) S1(250,20) S2(250,60)
     Component *tb = add_comp(circuit, COMP_TRANSFORMER, x + 200, y + 200, 0);  // P1(150,180) P2(150,220) S1(250,180) S2(250,220)
-    ta->props.transformer.turns_ratio = 0.0166667; tb->props.transformer.turns_ratio = 0.0166667;
+    turns_only(ta, 0.0166667); turns_only(tb, 0.0166667);
     int p1a = TN(x + 150, y + 20), p2a = TN(x + 150, y + 60), p1b = TN(x + 150, y + 180), p2b = TN(x + 150, y + 220);
     // Branch upstream of both primary windings. Each P2 has its own
     // neutral symbol so the P1 feed never runs through a return pin.
@@ -14177,6 +14206,50 @@ static int place_tline_real(Circuit *circuit, float x, float y) {
     return 21;
 }
 
+/* The part as it is placed is a measured 1 kVA toroid, whose first peak was 254.5 A from a source of 0.1444 ohm. The switch
+   and the 0.1 ohm of wiring make up that much here. */
+static int place_xfmr_inrush(Circuit *circuit, float x, float y) {
+    static const double delay[2] = { 2 / 60., 2.25 / 60 };
+    static const char *tag[2] = { "on at a zero: 250 A", "on at a crest: 0.5 A" };
+    for (int k = 0; k < 2; k++) {
+        float py = y + k * 300;
+        Component *v = ac_source(circuit, x, py, 169.7056);                             // + (x, 20)
+        if (!v) return 0;
+        Component *sw = add_comp(circuit, COMP_ANALOG_SWITCH, x + 140, py + 20, 0);     // IN(100,20) OUT(180,20) CTL(140,40)
+        sw->props.analog_switch.r_on = .0444;
+        sw->props.analog_switch.r_off = 1e9;
+        sw->props.analog_switch.v_on = 2.5;
+        sw->props.analog_switch.ideal = false;
+        Component *step = add_comp(circuit, COMP_PULSE_SOURCE, x + 140, py + 140, 0);   // +(140,100) -(140,180)
+        step->props.pulse_source.v_low = 0;
+        step->props.pulse_source.v_high = 5;
+        step->props.pulse_source.delay = delay[k];
+        step->props.pulse_source.rise_time = step->props.pulse_source.fall_time = 1e-6;
+        step->props.pulse_source.pulse_width = 10;
+        step->props.pulse_source.period = 100;
+        Component *g = add_comp(circuit, COMP_GROUND, x + 140, py + 220, 0);
+        connect_terminals(circuit, step, 1, g, 0);
+        Component *t = add_comp(circuit, COMP_TRANSFORMER, x + 310, py + 40, 0);        // P1(260,20) P2(260,60) S1(360,20) S2(360,60)
+        Component *wire = vres(circuit, x + 240, py + 140, .1);                         // (240,100) (240,180)
+        wire->props.resistor.power_rating = 10e3;                                       // 6 kW for a few milliseconds is nothing to a cable
+        g = add_comp(circuit, COMP_GROUND, x + 240, py + 220, 0);
+        connect_terminals(circuit, wire, 1, g, 0);
+        g = add_comp(circuit, COMP_GROUND, x + 360, py + 100, 0);
+        connect_terminals(circuit, t, 3, g, 0);
+        Component *load = vres(circuit, x + 440, py + 80, 1000);                        // (440,40) (440,120)
+        load->props.resistor.power_rating = 50;
+        g = add_comp(circuit, COMP_GROUND, x + 440, py + 160, 0);
+        connect_terminals(circuit, load, 1, g, 0);
+        connect_terminals(circuit, v, 0, sw, 0);
+        connect_terminals(circuit, sw, 1, t, 0);
+        connect_terminals(circuit, step, 0, sw, 2);
+        RUN(x + 260, py + 60, x + 240, py + 60, x + 240, py + 100);
+        RUN(x + 360, py + 20, x + 440, py + 20, x + 440, py + 40);
+        add_label(circuit, x + 520, py + 60, tag[k]);
+    }
+    return 18;
+}
+
 static int place_iv_inrush(Circuit *circuit, float x, float y) {
     /* the same bulk capacitor hot-plugged onto the same supply, with and without a limiter */
     static const double rlim[2] = { 0.0, 4.7 };
@@ -14751,6 +14824,7 @@ static const TemplateProbeSpec template_output[CIRCUIT_TYPE_COUNT] = {
     [CIRCUIT_BMI_INSTRUMENT]   = { COMP_RESISTOR, 3, 0 },     /* across the load: on when the cell is in range */
     [CIRCUIT_BMI_CC_OUTPUT]    = { COMP_RESISTOR, 2, 0 },     /* the load the current source is driving */
     [CIRCUIT_BMI_BMS]          = { COMP_MCU, 0, 12, "A0" },   /* four readings in turn: the current and the taps */
+    [CIRCUIT_XFMR_INRUSH]      = { COMP_RESISTOR, 0, 0 },     /* the 0.1 ohm in the primary: 10 A for each volt */
     [CIRCUIT_BMI_OCP]          = { COMP_RESISTOR, 1, 0 },     /* the load: live until the trip takes it away */
     [CIRCUIT_BATT_PACKS]       = { COMP_RESISTOR, 0, 0 },    /* the 1S column: 3.7 V */
     [CIRCUIT_BATT_CRATE]       = { COMP_RESISTOR, 0, 0 },    /* the 25C pack under load: the one that sags */
@@ -14870,6 +14944,7 @@ static const TemplateProbeSpec template_extra_probes[CIRCUIT_TYPE_COUNT][3] = {
     [CIRCUIT_DIGITAL_CLOCK]    = { { COMP_CLOCK, 0, 0, "CLK" } },                                // SCLK at load
     [CIRCUIT_HEX_COUNTER]      = { { COMP_CLOCK, 0, 0, "CLK" } },
     [CIRCUIT_BMI_BMS]          = { { COMP_BATTERY, 2, 0, "PACK" } },
+    [CIRCUIT_XFMR_INRUSH]      = { { COMP_RESISTOR, 2, 0, "CREST" } },
     [CIRCUIT_TX_LADDER]        = { { COMP_RESISTOR, 1, 0, "138KV" }, { COMP_RESISTOR, 2, 0, "69KV" }, { COMP_RESISTOR, 3, 0, "12KV" } },   // 138 / 69 / 12.47 kV buses
     [CIRCUIT_TX_WIND]          = { { COMP_TLINE, 1, 0, "345KV" }, { COMP_TLINE, 1, 1, "POI" } },               // 345 kV sending end, POI
     [CIRCUIT_TX_PLANT]         = { { COMP_RESISTOR, 1, 0, "4160V" } },                                 // 4.16 kV motor bus
@@ -14979,7 +15054,7 @@ static const double template_time_div[CIRCUIT_TYPE_COUNT] = {
     [CIRCUIT_IV_TERMINATION] = 5e-9, [CIRCUIT_IV_PULLUP_SIZING] = 5e-6,
     [CIRCUIT_IV_GROUND_BOUNCE] = 5e-9, [CIRCUIT_IV_CROSSTALK] = 5e-9, [CIRCUIT_IV_ESD_CLAMP] = 1e-3,
     [CIRCUIT_IV_CAP_ENERGY] = 5e-3, [CIRCUIT_IV_MILLER] = 200e-9,
-    [CIRCUIT_IV_SWITCH_CHOICE] = 1e-3, [CIRCUIT_IV_INRUSH] = 5e-3, [CIRCUIT_TLINE_REAL] = 20e-9,
+    [CIRCUIT_IV_SWITCH_CHOICE] = 1e-3, [CIRCUIT_IV_INRUSH] = 5e-3, [CIRCUIT_TLINE_REAL] = 20e-9, [CIRCUIT_XFMR_INRUSH] = 10e-3,
     [CIRCUIT_SEVENSEG_TEST] = 1e-3, [CIRCUIT_WIRELESS_LINK] = 200e-6, [CIRCUIT_BCD_COUNTER] = 0.1, [CIRCUIT_DIGITAL_CLOCK] = 1.0, [CIRCUIT_HEX_COUNTER] = 0.2,
     [CIRCUIT_BMI_BMS] = 5e-3,       /* ten divisions are two and a half rounds of the four readings */
 };
@@ -15042,7 +15117,7 @@ static const double template_volt_div[CIRCUIT_TYPE_COUNT] = {
     [CIRCUIT_IV_GROUND_BOUNCE] = 0.5, [CIRCUIT_IV_CROSSTALK] = 0.5, [CIRCUIT_IV_ESD_CLAMP] = 1.0,
     [CIRCUIT_IV_CAP_ENERGY] = 2.0, [CIRCUIT_IV_MILLER] = 0.5,
     [CIRCUIT_IV_SWITCH_CHOICE] = 2.0, [CIRCUIT_IV_INRUSH] = 5, [CIRCUIT_TLINE_REAL] = 0.5,
-    [CIRCUIT_SEVENSEG_TEST] = 1.0, [CIRCUIT_WIRELESS_LINK] = 0.5, [CIRCUIT_BCD_COUNTER] = 2.0, [CIRCUIT_DIGITAL_CLOCK] = 2.0, [CIRCUIT_HEX_COUNTER] = 2.0, [CIRCUIT_BMI_BMS] = 2.0,
+    [CIRCUIT_SEVENSEG_TEST] = 1.0, [CIRCUIT_WIRELESS_LINK] = 0.5, [CIRCUIT_BCD_COUNTER] = 2.0, [CIRCUIT_DIGITAL_CLOCK] = 2.0, [CIRCUIT_HEX_COUNTER] = 2.0, [CIRCUIT_BMI_BMS] = 2.0, [CIRCUIT_XFMR_INRUSH] = 10.0,
 };
 
 // Demonstration contract per template (see DemoKind in circuits.h)
@@ -15261,6 +15336,7 @@ static const TemplateDemo template_demo[CIRCUIT_TYPE_COUNT] = {
     [CIRCUIT_DIGITAL_CLOCK]    = { DEMO_WAVEFORM, 1 },
     [CIRCUIT_HEX_COUNTER]      = { DEMO_WAVEFORM, 2 },
     [CIRCUIT_BMI_BMS]          = { DEMO_WAVEFORM, 50 },
+    [CIRCUIT_XFMR_INRUSH]      = { DEMO_DC, 0 },
 };
 
 const TemplateDemo *circuit_template_demo(CircuitTemplateType type) {
@@ -15356,6 +15432,7 @@ static const int template_scope_flags[CIRCUIT_TYPE_COUNT] = {
     [CIRCUIT_SEVENSEG_TEST] = SCOPE_FLAG_FIT, [CIRCUIT_WIRELESS_LINK] = SCOPE_FLAG_FIT,
     [CIRCUIT_BCD_COUNTER] = SCOPE_FLAG_FIT, [CIRCUIT_DIGITAL_CLOCK] = SCOPE_FLAG_FIT, [CIRCUIT_HEX_COUNTER] = SCOPE_FLAG_FIT,
     [CIRCUIT_BMI_BMS] = SCOPE_FLAG_STACK | SCOPE_FLAG_FIT,
+    [CIRCUIT_XFMR_INRUSH] = SCOPE_FLAG_STACK | SCOPE_FLAG_FIT | SCOPE_FLAG_SINGLE,
     /* LC oscillators swing about a 12 V rail: AC-couple them so the tank waveform is centred */
     [CIRCUIT_COLPITTS] = SCOPE_FLAG_AC, [CIRCUIT_HARTLEY] = SCOPE_FLAG_AC, [CIRCUIT_CLAPP] = SCOPE_FLAG_AC,
     /* The switching rail's whole subject is a 7 mV ripple sitting on 3.36 V. At any volts/div

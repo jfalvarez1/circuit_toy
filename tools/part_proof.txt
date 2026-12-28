@@ -67,8 +67,8 @@ COMP_RELAY              | --dvdt-test    | coil current to 63 % of V/R against t
 COMP_ANALOG_SWITCH      | --param-test   | analog switch r_on %-6g: open |V|
 COMP_DPDT_DRIVEN        | --dpdt-test    | the closed throw is at %.4g / %.4g V, not 10
 COMP_SPDT_DRIVEN        | --dpdt-test    | the selected contact is at %.4g V, not 10
-COMP_TRANSFORMER        | --param-test   | transformer N=%-8g: out amp %.4g V
-COMP_TRANSFORMER_CT     | --probe-test   | 6 pk - 0.7
+COMP_TRANSFORMER        | --transformer-test | %s switched on, steps of %.0f us: first peak
+COMP_TRANSFORMER_CT     | --transformer-test | tapped 120 VA, steps of
 COMP_LOGIC_INPUT        | --stock-test   | logic input: low
 COMP_LOGIC_OUTPUT       | --stock-test   | logic output: dark below 2.5 V
 COMP_NOT_GATE           | --check-cli    | gate delays a pulse whole

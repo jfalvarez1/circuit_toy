@@ -2707,6 +2707,65 @@ static int readout_sweep(const char *name, void (*write)(char *, size_t, double)
 
 static void write_part_value(char *s, size_t n, double v) { format_engineering(v, "V", s, n); }
 
+/* The scope writes its state, its scales and the names of its traces into one small picture. No two of them may meet,
+   whatever is switched on together. */
+static int scope_text_test(void) {
+    static UiTextRecord record;
+    int fails = 0, looks = 0;
+    SDL_Surface *surface = SDL_CreateRGBSurfaceWithFormat(0, 640, 480, 32, SDL_PIXELFORMAT_ARGB8888);
+    SDL_Renderer *ren = surface ? SDL_CreateSoftwareRenderer(surface) : NULL;
+    Simulation *sim = calloc(1, sizeof *sim);
+    UIState *ui = calloc(1, sizeof *ui);
+    if (!ren || !sim || !ui) { printf("[FAIL] scope texts: no renderer\n"); return 1; }
+    for (int width = 260; width <= 460; width += 200) for (int stacked = 0; stacked < 3; stacked++)
+        for (int mode = TRIG_AUTO; mode <= TRIG_SINGLE; mode++) for (int met = 0; met < 2; met++)
+            for (int ac = 0; ac < 2; ac++) for (int cursors = 0; cursors < 2; cursors++) {
+        ui_init(ui);
+        ui->window_width = 640; ui->window_height = 480;
+        ui->scope_rect = (Rect){150, 60, width, 220};
+        ui->scope_num_channels = 3;
+        ui->scope_time_div = 5e-4;                      /* the widest it is written */
+        ui->scope_volt_div = 0.5;
+        ui->scope_capture_count = sim->history_count = 5;
+        ui->scope_last_trigger_time = 1e-3;
+        for (int ch = 0; ch < 3; ch++) {
+            static const char *const name[] = { "PARALLEL", "LIMITED", "SERIES" };
+            ui->scope_channels[ch].enabled = true;
+            ui->scope_channels[ch].probe_idx = ch;
+            snprintf(ui->scope_channels[ch].name, sizeof ui->scope_channels[ch].name, "%s", name[ch]);
+            for (int i = 0; i < 5; i++) {
+                ui->scope_capture_times[i] = sim->history[i].time = 5e-4 * i;
+                ui->scope_capture_values[ch][i] = sim->history[i].values[ch] = i % 2 ? .3 : -.3;
+            }
+        }
+        ui->trigger_mode = (TriggerMode)mode;
+        ui->triggered = ui->scope_capture_valid = met;
+        ui->scope_stacked = stacked > 0;
+        ui->scope_stack_fit = stacked > 1;
+        ui->scope_ac_coupling = ac;
+        ui->scope_cursor_mode = cursors;
+        record.count = 0;
+        ui_record_texts(&record);
+        ui_render_oscilloscope(ui, ren, sim, NULL);
+        ui_record_texts(NULL);
+        looks++;
+        const Rect *r = &ui->scope_rect;
+        for (int i = 0; i < record.count; i++) for (int j = i + 1; j < record.count; j++) {
+            const Rect *a = &record.text[i].at, *b = &record.text[j].at;
+            if (a->y < r->y - 20 || a->y > r->y + r->h || b->y < r->y - 20 || b->y > r->y + r->h) continue;     /* the buttons below */
+            if (a->x >= b->x + b->w || b->x >= a->x + a->w || a->y >= b->y + b->h || b->y >= a->y + a->h) continue;
+            if (fails++ < 6) printf("[FAIL] scope texts: \"%s\" and \"%s\" are drawn over each other (%d wide, stacked %d, trigger mode %d)\n",
+                                    record.text[i].text, record.text[j].text, width, stacked, mode);
+        }
+    }
+    free(ui);
+    free(sim);
+    destroy_test_renderer(ren);
+    SDL_FreeSurface(surface);
+    printf("scope texts: %d views, %d times one text covers another\n", looks, fails);
+    return fails;
+}
+
 static int readout_test(void) {
     static const struct { double value; const char *volts, *time; } rows[] = {
         { 0, "0V", "0s" }, { -0.0, "0V", "0s" }, { -2.08e-17, "0V", "0s" }, { 3e-16, "0V", "0s" },
@@ -3281,7 +3340,7 @@ static int legible_test(const char *only) {
 }
 
 static int layout_test(void) {
-    int fails = scope_pointer_test() + density_test() + readout_test() + search_test() + chrome_test() +
+    int fails = scope_pointer_test() + scope_text_test() + density_test() + readout_test() + search_test() + chrome_test() +
                 paper_flow_test();
     UIState *ui = calloc(1, sizeof *ui);
     ui_init(ui);

@@ -93,6 +93,7 @@ The map needs Windows and a Visual Studio prompt, and takes about as long as the
 | `--restamp-test` | Reading a current does not change the circuit |
 | `--slope-test` | The slopes each part gives the solver are the slopes of its own currents, in every built-in circuit and at points around |
 | `--bms-test` | The battery management system: balancing, the charge shown, and each of its limits, at three step sizes |
+| `--transformer-test` | Transformers against three measured units and data sheets: open, shorted, switched on, saturated, tapped, at three step sizes |
 | `--swing-test` | Rings against their exact solutions at four step sizes, and circuits that do not swing left alone |
 | `--param-test` | Spark gap, line and transformer limits, and scope presets |
 | `--thermal-test`, `--battery-test` | Overload damage, battery packs and sag |
