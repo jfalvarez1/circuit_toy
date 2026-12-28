@@ -24,7 +24,7 @@ A circuit file written for LTspice, PSpice or ngspice opens the same way. Every 
 
 | Kind | What is read |
 |---|---|
-| Commands | `.param`, `.func`, `.subckt` with parameters and nesting, `.model` including `AKO`, `.include`, `.lib`, `.hdl`, `.global`, `.temp`, `.ic`, `.tran` with `uic`, and `temp`, `tnom` and `reltol` from `.options` |
+| Commands | `.param`, `.func`, `.subckt` with parameters and nesting, `.model` including `AKO`, `.include`, `.lib`, `.hdl`, `.global`, `.temp`, `.ic`, `.tran` with `uic`, and `temp`, `tnom`, `reltol` and `maxstep` from `.options` |
 | Parts | `R C L K V I E G F H B D Q M J S W T X`, and `U` for the digital parts described below |
 | Sources | `DC`, `AC`, `SIN`, `PULSE`, `PWL` with `REPEAT`, `EXP`, `SFFM`, formulas as `VALUE`, `TABLE`, `POLY` or `V=...` on a `B` line, and transfer functions as `LAPLACE` |
 | Models | `D`, `NPN`, `PNP`, `NJF`, `PJF`, `VDMOS`, `NMOS` and `PMOS` of level 1 and 3 (level 2 runs as level 1, noted in the message), BSIM3 (level 7, 49 or 53, and 8 up to version 3) and BSIM4 (level 14 or 54, and 8 from version 4 or with `TOXE`), `SW`, `CSW`, `VSWITCH`, `ISWITCH` |
@@ -70,6 +70,7 @@ Three things differ from a simulator with an unknown logic state. A flip-flop th
 | `.option adaptive` | Stops with an error if one sample needs more than 4096 internal steps. By default, the solver takes the rest of a sample in one step after 4000 and reports it |
 | `.option fixed_step` | Turns error control off and takes exactly one step per sample, even across an edge |
 | `.option reltol=1e-5` | Sets how much error a solver step may leave, as other SPICE programs write it. 0.001 is the usual setting and what a netlist without the line gets. A smaller number takes more steps and leaves less error. A value from 1e-7 to 0.01 is used as given, and one outside is held to the nearer end |
+| `.option maxstep=2u` | No solver step is longer than this. It is the **Max step** of **Properties**. The fourth number of `.tran` sets the same when it is shorter than the run, and the smaller of the two counts. The scope then takes a sample at least that often |
 | `.option trapezoidal` | Keeps capacitors and inductors on the trapezoidal rule through jumps too, so currents may ring after an edge |
 | `.option zero_inductors` | Starts an LC circuit from zero inductor current |
 | `.option electrical_only` | Turns off self-heating and hides the heat columns |
@@ -322,4 +323,4 @@ If a file uses something that is not supported, the message gives the line and t
 
 The parts, cards and formulas are the ones this program would run. Formulas use only functions that the other simulator has, and get a small `.func` where one is missing. Parameters become numbers and subcircuits inside subcircuits are written out in place, so the new file is longer and has fewer names than the old one.
 
-What the other simulator cannot do is listed as `Left out` on the screen and at the top of the new file, for example a parameter that its cards do not have, or a setting such as `.option zero_inductors` that only this program has. `.option reltol` is written, since all three have it. The exit code is 0 if everything was written, 3 if something was left out and 1 if nothing was written. Verilog-A models and parts that only this program has, such as `OPAMP`, are not converted.
+What the other simulator cannot do is listed as `Left out` on the screen and at the top of the new file, for example a parameter that its cards do not have, or a setting such as `.option zero_inductors` that only this program has. `.option reltol` is written, since all three have it, and the longest step becomes the fourth number of `.tran`. The exit code is 0 if everything was written, 3 if something was left out and 1 if nothing was written. Verilog-A models and parts that only this program has, such as `OPAMP`, are not converted.

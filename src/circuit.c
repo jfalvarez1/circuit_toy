@@ -70,12 +70,48 @@ static void undo_action_release(UndoAction *a) {
     if (a->type == UNDO_SNAPSHOT && a->snapshot[0]) { remove(a->snapshot); a->snapshot[0] = 0; }
 }
 
+double circuit_tolerance(const Circuit *circuit) {
+    return circuit->step_tolerance > 0 ? circuit->step_tolerance * TOLERANCE_USUAL : TOLERANCE_USUAL;
+}
+
+void circuit_set_tolerance(Circuit *circuit, double tolerance) {
+    tolerance = CLAMP(tolerance, TOLERANCE_LEAST, TOLERANCE_MOST);
+    circuit->step_tolerance = fabs(tolerance / TOLERANCE_USUAL - 1) < 1e-9 ? 0 : tolerance / TOLERANCE_USUAL;
+}
+
+static const struct { const char *name; double tolerance; } ACCURACY[] = {
+    { "Fast", TOLERANCE_FAST }, { "Normal", TOLERANCE_USUAL }, { "Precise", TOLERANCE_PRECISE },
+};
+
+static int accuracy_of(double tolerance) {
+    for (int i = 0; i < 3; i++)
+        if (fabs(tolerance - ACCURACY[i].tolerance) <= 1e-6 * ACCURACY[i].tolerance) return i;
+    return -1;
+}
+
+const char *circuit_accuracy_name(double tolerance) {
+    const int i = accuracy_of(tolerance);
+    return i < 0 ? "Own" : ACCURACY[i].name;
+}
+
+void circuit_next_accuracy(Circuit *circuit) {
+    const int i = accuracy_of(circuit_tolerance(circuit));
+    circuit_push_snapshot_undo(circuit);
+    circuit_set_tolerance(circuit, i < 0 ? TOLERANCE_USUAL : ACCURACY[(i + 1) % 3].tolerance);
+    circuit->modified = true;
+}
+
+void circuit_set_longest_step(Circuit *circuit, double seconds) {
+    circuit->longest_step = seconds > 0 && isfinite(seconds) ? MAX(seconds, STEP_LEAST) : 0;
+}
+
 void circuit_clear(Circuit *circuit) {
     if (!circuit) return;
     circuit->adaptive_capture = true;
     circuit->adaptive_asked = false;
     circuit->fixed_steps = false;
     circuit->step_tolerance = 0;
+    circuit->longest_step = 0;
     circuit->zero_junctions = false;
     circuit->resolve_startup = false;
 

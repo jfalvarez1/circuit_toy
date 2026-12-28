@@ -235,6 +235,7 @@ void ui_init(UIState *ui) {
     ui->btn_timestep_auto = (Button){{0, 10, 40, 24}, "Auto", "Auto time step", false, false, true, false};
     ui->btn_update = (Button){{0, 0, 0, 0}, "Update", "A newer release is available - click to download and install", false, false, true, false};
     ui->display_time_step = 1e-7;  // Default 100 nanoseconds (will be updated from simulation)
+    ui->tolerance = TOLERANCE_USUAL;
     /* Position the right-hand group now. ui_update_layout runs on resize, but nothing calls it at
        start-up, so without this the placeholders above would be what the first frame draws. */
     ui_layout_toolbar_right(ui);
@@ -687,6 +688,16 @@ void ui_update(UIState *ui, Circuit *circuit, Simulation *sim) {
         ui->btn_run.enabled = (sim->state != SIM_RUNNING);
         ui->btn_pause.enabled = (sim->state == SIM_RUNNING);
         ui->sim_time = sim->time;
+        /* Steps for each sample, counted over half a second of frames or so. A reset or another sample interval starts anew. */
+        const bool anew = sim->time_step != ui->display_time_step || sim->integration_steps < ui->steps_from || sim->time < ui->steps_from_time;
+        if (!anew && ++ui->steps_frames >= 30 && sim->time - ui->steps_from_time > 0.5 * sim->time_step)
+            ui->steps_per_sample = (double)(sim->integration_steps - ui->steps_from) * sim->time_step / (sim->time - ui->steps_from_time);
+        if (anew) ui->steps_per_sample = 0;
+        if (anew || ui->steps_frames >= 30) {
+            ui->steps_frames = 0;
+            ui->steps_from = sim->integration_steps;
+            ui->steps_from_time = sim->time;
+        }
         ui->display_time_step = sim->time_step;
         // Sync speed slider value to simulation speed
         sim->speed = (double)ui->speed_value;
@@ -699,6 +710,8 @@ void ui_update(UIState *ui, Circuit *circuit, Simulation *sim) {
     }
 
     if (circuit) {
+        ui->tolerance = circuit_tolerance(circuit);
+        ui->longest_step = circuit->longest_step;
         ui->node_count = circuit->num_nodes;
         ui->component_count = circuit->num_components;
     }
@@ -1700,6 +1713,45 @@ static int preview_properties(const UIState *ui, SDL_Renderer *r, int x, int y, 
     }
     SDL_SetRenderDrawColor(r, SYNTH_TEXT_DIM, 0xff);
     return preview_lines(r, "Select a part or probe to edit it.", x, y + 6, width);
+}
+
+/* What the solver is asked for in this circuit, shown while nothing is selected. Returns where it ends.
+   The factors are measured, on six circuits with exact solutions. */
+static int circuit_settings(UIState *ui, SDL_Renderer *r, int x, int y, const struct InputState *in) {
+    const int width = ui->properties_width - 20, lines = ui->properties_width - 30;
+    const char *name = circuit_accuracy_name(ui->tolerance);
+    char tolerance[32], step[32] = "Auto", every[32], text[96];
+    snprintf(tolerance, sizeof tolerance, "%.4g", ui->tolerance);
+    if (ui->longest_step > 0) format_engineering(ui->longest_step, "s", step, sizeof step);
+    const struct { const char *label, *value; PropertyType type; } rows[] = {
+        { "Accuracy:", name, PROP_CIRCUIT_ACCURACY },
+        { "Tolerance:", tolerance, PROP_CIRCUIT_TOLERANCE },
+        { "Max step:", step, PROP_CIRCUIT_MAX_STEP },
+    };
+
+    SDL_SetRenderDrawColor(r, SYNTH_CYAN, 0xff);
+    ui_draw_text(r, "This circuit", x, y);
+    y += 20;
+    for (int i = 0; i < 3; i++) {
+        const bool typing = in && in->editing_property && in->editing_prop_type == rows[i].type;
+        draw_property_field(r, x, y, width, rows[i].label, rows[i].value, typing, in ? in->input_buffer : "", in ? in->input_cursor : 0);
+        (*ui_prop_slot(ui)).bounds = (Rect){x + 90, y, width - 90, 14};
+        (*ui_prop_slot(ui)).prop_type = rows[i].type;
+        ui->num_properties++;
+        y += 18;
+    }
+    y += 6;
+    SDL_SetRenderDrawColor(r, SYNTH_TEXT_DIM, 0xff);
+    y = preview_lines(r, name[0] == 'F' ? "Fast: down to 1/3 the steps, up to 9x the error." :
+                         name[0] == 'P' ? "Precise: up to 3x the steps, 2-20x less error." :
+                         name[0] == 'N' ? "Normal: right for most circuits." : "Own: a lower tolerance takes more steps.", x, y, lines);
+    format_engineering(ui->display_time_step, "s", every, sizeof every);
+    if (ui->longest_step > 1.000001 * ui->display_time_step)
+        y = preview_lines(r, "Max step is longer than a sample: no effect.", x, y, lines);
+    if (ui->sim_steady) snprintf(text, sizeof text, "The wave repeats, so nothing is left to solve.");
+    else if (ui->steps_per_sample > 0) snprintf(text, sizeof text, "A sample every %s, %.*f steps each.", every, ui->steps_per_sample < 9.95, ui->steps_per_sample);
+    else snprintf(text, sizeof text, "A sample every %s.", every);
+    return preview_lines(r, text, x, y, lines);
 }
 
 void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *selected, struct InputState *input) {
@@ -4664,19 +4716,16 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
     } else if (ui->preview_summary.active) {
         ui->num_properties = 0;
         int end = preview_properties(ui, renderer, x + 10, content_y + 32, ui->properties_width - 30);
+        end = circuit_settings(ui, renderer, x + 10, end + 10, input);
         ui->properties_content_height = end - content_y + 8;
     } else {
         // Reset num_properties when nothing is selected to avoid stale bounds
         ui->num_properties = 0;
 
-        SDL_SetRenderDrawColor(renderer, SYNTH_TEXT_DARK, 0xff);
-        ui_draw_text(renderer, "No selection", x + 10, content_y + 35);
-        ui_draw_text(renderer, "Click component", x + 10, content_y + 55);
-        ui_draw_text(renderer, "or probe", x + 10, content_y + 70);
-        ui_draw_text(renderer, "to edit properties", x + 10, content_y + 85);
-
-        // Minimal content height when nothing selected
-        ui->properties_content_height = 100;
+        SDL_SetRenderDrawColor(renderer, SYNTH_TEXT_DIM, 0xff);
+        int end = preview_lines(renderer, "Select a part or probe to edit it.", x + 10, content_y + 32, ui->properties_width - 30);
+        end = circuit_settings(ui, renderer, x + 10, end + 10, input);
+        ui->properties_content_height = end - content_y + 8;
     }
 
     // Reset clipping before drawing scrollbar and border
@@ -8140,6 +8189,12 @@ static bool is_palette_item_in_collapsed_category(UIState *ui, int item_idx) {
     return palette_folded(ui, ui->categories[cat].collapsed);
 }
 
+/* Over "dt:" and its value in the toolbar */
+static bool on_step_readout(const UIState *ui, int x, int y) {
+    const Rect *next = &ui->btn_timestep_down.bounds;
+    return x >= ui->timestep_display_x && x < next->x - 2 && y >= next->y && y < next->y + next->h;
+}
+
 int ui_handle_click(UIState *ui, int x, int y, bool is_down) {
     if (!ui) return UI_ACTION_NONE;
 
@@ -8520,6 +8575,7 @@ int ui_handle_click(UIState *ui, int x, int y, bool is_down) {
         if (point_in_rect(x, y, &ui->btn_timestep_auto.bounds) && ui->btn_timestep_auto.enabled) {
             return UI_ACTION_TIMESTEP_AUTO;
         }
+        if (on_step_readout(ui, x, y)) return UI_ACTION_STEP_SETTINGS;
 
         // Check speed slider click
         int slider_x = ui->speed_slider.x + ui->speed_label_w;
@@ -9168,6 +9224,7 @@ int ui_handle_motion(UIState *ui, int x, int y, bool popup_mode) {
                          &ui->btn_export_svg, &ui->btn_screenshot, &ui->btn_flow, &ui->btn_style, &ui->btn_shot_region, &ui->btn_zoom_out, &ui->btn_zoom_in, &ui->btn_zoom_fit, &ui->btn_import_spice, &ui->btn_convert, &ui->btn_paste_netlist, &ui->btn_timestep_up, &ui->btn_timestep_down, &ui->btn_timestep_auto, &ui->btn_update };
         for (unsigned i = 0; i < sizeof tb / sizeof tb[0] && !tip; i++)
             if (!popup_mode && tb[i]->bounds.w > 0 && point_in_rect(x, y, &tb[i]->bounds)) tip = tb[i]->tooltip;
+        if (!tip && !popup_mode && on_step_readout(ui, x, y)) tip = "Time between samples. Click for accuracy and step settings";
         for (int i = 0; i < SCOPE_BTN_N && !tip; i++)
             if (sb[i]->hovered) tip = sb[i]->tooltip;
         if (!popup_mode && x >= 10 && x < 10 + status_columns(ui)*8 &&

@@ -271,6 +271,10 @@ typedef enum {
     PROP_SETTING_5,
     PROP_SETTING_6,
     PROP_SETTING_7,
+    /* Of the circuit and not of a part, shown while nothing is selected */
+    PROP_CIRCUIT_ACCURACY,
+    PROP_CIRCUIT_TOLERANCE,
+    PROP_CIRCUIT_MAX_STEP,
     PROP_TYPE_COUNT               /* so an audit can walk every property's action code */
 } PropertyType;
 
@@ -386,6 +390,8 @@ void input_duplicate(InputState *input, Circuit *circuit);
 void input_start_property_edit(InputState *input, PropertyType prop, const char *initial_value);
 void input_cancel_property_edit(InputState *input);
 bool input_apply_property_edit(InputState *input, Component *comp);
+/* The same for a setting of the circuit. It can be undone. */
+bool input_apply_circuit_setting(InputState *input, Circuit *circuit);
 /* True for the panel rows that are clicked rather than typed into (model toggles, the
    part picker, the sweep switches): those never reach the apply switch. */
 bool property_is_toggle(int prop_type);

@@ -1261,7 +1261,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
     bool trapezoidal = false;
     bool cold_start = false, neutral_plates = false, zero_junctions = false;
     int adaptive = -1;
-    double reltol = 0;
+    double reltol = 0, longest = 0;
     char first_bad[180] = "";           /* a part's name, and where there is one the reason */
     char first_approx[64] = "";
     char first_body[48] = "";           /* a MOSFET whose body has a net of its own, which its part has no pin for */
@@ -1342,6 +1342,13 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                         memcpy(number, ofrom + 7, size);
                         number[size] = 0;
                         if (nl_value(number, &v) && v > 0) reltol = v;
+                    } else if (olen > 8 && olen < 48 && !_strnicmp(ofrom, "maxstep=", 8)) {
+                        char number[40];
+                        size_t size = olen - 8;
+                        double v;
+                        memcpy(number, ofrom + 8, size);
+                        number[size] = 0;
+                        if (nl_value(number, &v) && v > 0) longest = longest > 0 ? fmin(longest, v) : v;
                     }
                 }
             }
@@ -2268,7 +2275,8 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
         circuit->adaptive_asked = adaptive > 0;
         circuit->fixed_steps = adaptive == 0;
         /* The other programs allow a step 0.001 by default, and our own scale answers to that. */
-        circuit->step_tolerance = reltol > 0 ? CLAMP(reltol, 1e-7, 1e-2) / 1e-3 : 0;
+        circuit_set_tolerance(circuit, reltol > 0 ? reltol : TOLERANCE_USUAL);
+        circuit_set_longest_step(circuit, longest);
     }
     if (cold_start || neutral_plates) {
         for (int i = circuit->num_components - placed; i < circuit->num_components; i++) {

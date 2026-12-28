@@ -1023,9 +1023,11 @@ void app_handle_events(App *app) {
                 break;
 
             case UI_ACTION_TIMESTEP_AUTO:
-                // Auto-adjust time step based on circuit's highest frequency
+                // Back to what the scope and the circuit ask for, the same as after a change of time/div
                 {
-                    double dt = simulation_auto_time_step(app->simulation);
+                    double dt = app->ui.scope_time_div > 0 ? simulation_scope_time_step(app->simulation, app->ui.scope_time_div)
+                                                           : simulation_auto_time_step(app->simulation);
+                    simulation_set_time_step(app->simulation, dt);
                     char msg[64];
                     if (dt >= 1e-3) {
                         snprintf(msg, sizeof(msg), "Auto time step: %.1f ms", dt * 1e3);
@@ -1036,6 +1038,14 @@ void app_handle_events(App *app) {
                     }
                     ui_set_status(&app->ui, msg);
                 }
+                break;
+
+            case UI_ACTION_STEP_SETTINGS:
+                circuit_deselect_all(app->circuit);
+                input_forget_circuit(&app->input);
+                app->ui.properties_collapsed = false;
+                app->ui.properties_scroll_offset = 0;
+                ui_set_status(&app->ui, "Accuracy and the longest step are in Properties");
                 break;
 
             case UI_ACTION_CREATE_SUBCIRCUIT:
@@ -1172,6 +1182,21 @@ void app_handle_events(App *app) {
                     input_cancel_property_edit(&app->input);
                     break;
                 }
+                if (app->input.editing_property && (app->input.editing_prop_type == PROP_CIRCUIT_TOLERANCE ||
+                                                    app->input.editing_prop_type == PROP_CIRCUIT_MAX_STEP)) {
+                    const bool step = app->input.editing_prop_type == PROP_CIRCUIT_MAX_STEP;
+                    char msg[160], now[32];
+                    if (!input_apply_circuit_setting(&app->input, app->circuit))
+                        snprintf(msg, sizeof msg, "Not changed: %s", app->input.refused);
+                    else if (!step)
+                        snprintf(msg, sizeof msg, "Tolerance is %.4g now (Ctrl+Z to undo)", circuit_tolerance(app->circuit));
+                    else if (app->circuit->longest_step > 0) {
+                        format_engineering(app->circuit->longest_step, "s", now, sizeof now);
+                        snprintf(msg, sizeof msg, "No step is longer than %s now (Ctrl+Z to undo)", now);
+                    } else snprintf(msg, sizeof msg, "The longest step is automatic now (Ctrl+Z to undo)");
+                    ui_set_status(&app->ui, msg);
+                    break;
+                }
                 // Apply text-edited property value
                 if (app->input.selected_component) {
                     /* what the part was, before the typing lands: a value edit is as much an
@@ -1253,7 +1278,7 @@ void app_handle_events(App *app) {
                 }
                 // Handle property edit start actions (UI_ACTION_PROP_EDIT + prop_type)
                 else if (app->input.pending_ui_action >= UI_ACTION_PROP_EDIT &&
-                    app->input.pending_ui_action < UI_ACTION_PROP_EDIT + 200) {
+                    app->input.pending_ui_action < UI_ACTION_PROP_EDIT + UI_ACTION_PROP_EDIT_MAX) {
                     int prop_type = app->input.pending_ui_action - UI_ACTION_PROP_EDIT;
                     /* A toggle changes the part the moment it is clicked - there is no Enter to
                        wait for - so the circuit is modified from here. Only one of the six toggle
@@ -1269,6 +1294,27 @@ void app_handle_events(App *app) {
                             input_start_property_edit(&app->input, PROP_PROBE_NAME, app->circuit->probes[pi].label);
                             ui_set_status(&app->ui, "Type a name for this probe, Enter to apply (blank restores CHn)");
                         }
+                        app->input.pending_ui_action = UI_ACTION_NONE;
+                        break;
+                    }
+                    if (prop_type == PROP_CIRCUIT_ACCURACY) {
+                        char msg[96];
+                        circuit_next_accuracy(app->circuit);
+                        input_cancel_property_edit(&app->input);
+                        snprintf(msg, sizeof msg, "Accuracy: %s, tolerance %.4g (Ctrl+Z to undo)",
+                                 circuit_accuracy_name(circuit_tolerance(app->circuit)), circuit_tolerance(app->circuit));
+                        ui_set_status(&app->ui, msg);
+                        app->input.pending_ui_action = UI_ACTION_NONE;
+                        break;
+                    }
+                    if (prop_type == PROP_CIRCUIT_TOLERANCE || prop_type == PROP_CIRCUIT_MAX_STEP) {
+                        const bool step = prop_type == PROP_CIRCUIT_MAX_STEP;
+                        const double value = step ? app->circuit->longest_step : circuit_tolerance(app->circuit);
+                        char text[32] = "";
+                        if (value > 0) snprintf(text, sizeof text, "%.6g", value);
+                        input_start_property_edit(&app->input, (PropertyType)prop_type, text);
+                        ui_set_status(&app->ui, step ? "Type the longest step, like 2u, or leave it blank for Auto. Enter to apply"
+                                                     : "Type a tolerance from 1e-7 to 0.01, Enter to apply");
                         app->input.pending_ui_action = UI_ACTION_NONE;
                         break;
                     }
@@ -1981,12 +2027,15 @@ void app_handle_events(App *app) {
 static void app_sync_time_step_to_scope(App *app) {
     if (!app || !app->simulation) return;
     double time_div = app->ui.scope_time_div;
-    if (time_div <= 0 || time_div == app->synced_time_div) return;
+    const double longest = app->circuit->longest_step;          /* typed, undone, or read with a file */
+    const bool by_scope = time_div != app->synced_time_div;
+    if (time_div <= 0 || (!by_scope && longest == app->synced_longest_step)) return;
     app->synced_time_div = time_div;
+    app->synced_longest_step = longest;
 
     double dt = simulation_scope_time_step(app->simulation, time_div);
     simulation_set_time_step(app->simulation, dt);
-    ui_set_status(&app->ui, "Time step matched to the scope");
+    if (by_scope) ui_set_status(&app->ui, "Time step matched to the scope");
 }
 
 static void update_scope_analysis(App *app) {
@@ -3277,11 +3326,20 @@ void app_write_state(App *app, const char *path) {
             { "reset", app->ui.btn_reset.bounds },
             { "clear", app->ui.btn_clear.bounds },
             { "flow",  app->ui.btn_flow.bounds },
+            { "dt",    { app->ui.timestep_display_x, app->ui.btn_timestep_down.bounds.y, 60, app->ui.btn_timestep_down.bounds.h } },
         };
         fprintf(f, ", \"buttons\": {");
         for (int i = 0; i < (int)(sizeof tb / sizeof tb[0]); i++)
             fprintf(f, "%s\"%s\": [%d, %d]", i ? ", " : "", tb[i].name,
                     tb[i].b.x + tb[i].b.w / 2, tb[i].b.y + tb[i].b.h / 2);
+        fprintf(f, "}, \"tolerance\": %.9g, \"longest_step\": %.9g, \"settings\": {", circuit_tolerance(c), c->longest_step);
+        for (int i = 0, n = 0; i < app->ui.num_properties && i < UI_MAX_PROPERTY_ROWS; i++) {
+            const int type = app->ui.properties[i].prop_type;
+            const Rect *b = &app->ui.properties[i].bounds;
+            const char *name = type == PROP_CIRCUIT_ACCURACY ? "accuracy" : type == PROP_CIRCUIT_TOLERANCE ? "tolerance" :
+                               type == PROP_CIRCUIT_MAX_STEP ? "max_step" : NULL;
+            if (name) fprintf(f, "%s\"%s\": [%d, %d]", n++ ? ", " : "", name, b->x + b->w / 2, b->y + b->h / 2);
+        }
         fprintf(f, "}");
     }
     {

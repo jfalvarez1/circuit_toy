@@ -24,6 +24,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 
 from spice_run import self_test as spice_classifier_test, cli_test as netlist_cli_test
 
@@ -836,6 +837,52 @@ def c_prop_gap():
     return None
 
 
+def c_settings():
+    """Accuracy and the longest step, set the way a user does: a click, typing, Ctrl+Z's record, and dt: in the toolbar.
+
+    What they do to the solver is for --accuracy-test. Here the rows have to be where the app says and reach the circuit."""
+    common = ["--template", "RC Low Pass", "--ui-scale", "1", "--no-update-check", "--exit", "--size", "1280x800"]
+
+    def run(name, *extra):
+        sj = os.path.join(TMP, name + ".json")
+        app(common + list(extra) + ["--frame", "70", "--state-out", sj])
+        return json.load(open(sj, encoding="utf-8"))
+
+    base = run("set_base")
+    rows = base["settings"]
+    if sorted(rows) != ["accuracy", "max_step", "tolerance"]:
+        return "with nothing selected the panel lists %s" % sorted(rows)
+    if (base["tolerance"], base["longest_step"]) != (0.001, 0):
+        return "a built-in circuit starts at tolerance %g and longest step %g" % (base["tolerance"], base["longest_step"])
+    at = {k: ["--click", "%d,%d,20" % tuple(v)] for k, v in rows.items()}
+    part = ["--click", "%d,%d,20" % (base["parts"][0]["x"], base["parts"][0]["y"])]
+    step = base["scope"]["time_step"] / 8
+    with ThreadPoolExecutor(4) as pool:
+        jobs = {
+            "click": pool.submit(run, "set_click", *at["accuracy"]),
+            "typed": pool.submit(run, "set_typed", *at["tolerance"], "--keys", "5|", "30", "3"),
+            "step": pool.submit(run, "set_step", *at["max_step"], "--keys", "%.0fn|" % (step * 1e9), "30", "2"),
+            "bad": pool.submit(run, "set_bad", *at["max_step"], "--keys", "x|", "30", "2"),
+            "part": pool.submit(run, "set_part", *part),
+            "dt": pool.submit(run, "set_dt", *part, "--click", "%d,%d,40" % tuple(base["buttons"]["dt"])),
+        }
+        got = {k: j.result() for k, j in jobs.items()}
+    if got["click"]["tolerance"] != 0.0001 or got["click"]["undo_depth"] != base["undo_depth"] + 1 or not got["click"]["modified"]:
+        return "a click on Accuracy: tolerance %g, undo %d" % (got["click"]["tolerance"], got["click"]["undo_depth"])
+    if got["typed"]["tolerance"] != 0.0015:
+        return "0.001 with a 5 typed behind it gives a tolerance of %g" % got["typed"]["tolerance"]
+    if abs(got["step"]["longest_step"] - step) > 1e-6 * step or got["step"]["scope"]["time_step"] > 1.000001 * step:
+        return "a longest step of %g typed: %g in the circuit, %g between samples" % (
+            step, got["step"]["longest_step"], got["step"]["scope"]["time_step"])
+    if got["bad"]["longest_step"] != 0 or got["bad"]["undo_depth"] != base["undo_depth"]:
+        return "'x' typed as the longest step was taken"
+    if got["part"]["selected_id"] < 0 or got["part"]["settings"]:
+        return "a selected part does not take the place of the settings"
+    if got["dt"]["selected_id"] >= 0 or sorted(got["dt"]["settings"]) != sorted(rows):
+        return "a click on dt: does not lead to the settings"
+    return None
+
+
 CASES = [
     ("--version", c_version), ("--help", c_help), ("--crashlog", c_crashlog),
     ("--size", c_size), ("--ui-scale", c_ui_scale), ("--ss", c_ss),
@@ -843,7 +890,7 @@ CASES = [
     ("--shot", c_frame_shot_exit), ("--frame", c_frame_shot_exit), ("--exit", c_frame_shot_exit),
     ("--state-out", c_state_out), ("--template", c_template), ("--tab", c_tab),
     ("--scroll", c_scroll), ("--record", c_record), ("--keys", c_keys),
-    ("--click", c_click_drag), ("--drag", c_click_drag), ("--hover", c_scope_hover), ("--netlist", c_netlist),
+    ("--click", c_click_drag), ("--click", c_settings), ("--drag", c_click_drag), ("--hover", c_scope_hover), ("--netlist", c_netlist),
     ("--scope", c_netlist), ("--ac-rser", c_netlist), ("--svg", c_svg),
     ("--external-mos-caps", c_netlist), ("--no-ac-preview", c_no_ac_preview),
     ("--xy", c_xy), ("--sketch", c_sketch), ("--import-spice", c_import_spice),

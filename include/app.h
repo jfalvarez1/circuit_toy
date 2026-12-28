@@ -75,6 +75,7 @@ typedef struct App {
     bool show_voltages;
     bool show_current;
     double synced_time_div;      // scope time/div the sim dt was last matched to (0 = never)
+    double synced_longest_step;  // and the circuit's longest step then
     double sim_step_carry;       // fractional steps carried between frames
     long flow_frame_steps;       // Previous completed burst, for the display sample budget
     unsigned int flow_phase;     // Display sampling state, independent of circuit sources

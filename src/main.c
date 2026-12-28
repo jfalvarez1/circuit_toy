@@ -1016,6 +1016,92 @@ static int effect_test(const char *only) {
     return dead || !types;
 }
 
+/* With nothing selected the panel shows what the solver is asked for. Every row has to be there, also beside a paused
+   capture, and what is typed into it has to land, or be refused with a reason. */
+static int circuit_settings_test(UIState *ui, SDL_Renderer *ren, InputState *in) {
+    int fails = 0;
+    static const PropertyType rows[] = { PROP_CIRCUIT_ACCURACY, PROP_CIRCUIT_TOLERANCE, PROP_CIRCUIT_MAX_STEP };
+    for (int paused = 0; paused < 2; paused++) {
+        memset(in, 0, sizeof *in);
+        ui->preview_summary.active = paused;
+        ui->properties_scroll_offset = 0;
+        ui->num_properties = 0;
+        const int cut = ui_labels_cut;
+        ui_render_properties(ui, ren, NULL, in);
+        for (int r = 0; r < 3; r++) {
+            int click = 0;
+            for (int i = 0; i < ui->num_properties; i++) {
+                const Rect *b = &ui->properties[i].bounds;
+                if (ui->properties[i].prop_type == (int)rows[r])
+                    click = ui_handle_click(ui, b->x + b->w / 2, b->y + b->h / 2, true);
+            }
+            if (click != UI_ACTION_PROP_EDIT + (int)rows[r]) {
+                printf("[FAIL] prop  nothing selected%s: setting %d of the circuit has no row to click\n",
+                       paused ? ", a paused capture" : "", r + 1);
+                fails++;
+            }
+        }
+        if (ui_labels_cut != cut) { printf("[FAIL] prop  a setting of the circuit has its label cut off\n"); fails++; }
+    }
+    ui->preview_summary.active = false;
+
+    static const struct { PropertyType row; const char *typed; double want; } cases[] = {   /* want < 0: refused */
+        { PROP_CIRCUIT_TOLERANCE, "1e-5", 1e-5 }, { PROP_CIRCUIT_TOLERANCE, "100u", 1e-4 }, { PROP_CIRCUIT_TOLERANCE, "0.01", 0.01 },
+        { PROP_CIRCUIT_TOLERANCE, "0.5", -1 }, { PROP_CIRCUIT_TOLERANCE, "1n", -1 }, { PROP_CIRCUIT_TOLERANCE, "", -1 },
+        { PROP_CIRCUIT_TOLERANCE, "low", -1 }, { PROP_CIRCUIT_TOLERANCE, "-0.001", -1 }, { PROP_CIRCUIT_TOLERANCE, "nan", -1 },
+        { PROP_CIRCUIT_MAX_STEP, "2u", 2e-6 }, { PROP_CIRCUIT_MAX_STEP, "5e-9", 5e-9 }, { PROP_CIRCUIT_MAX_STEP, "50 us", 5e-5 },
+        { PROP_CIRCUIT_MAX_STEP, "Auto", 0 }, { PROP_CIRCUIT_MAX_STEP, " auto ", 0 }, { PROP_CIRCUIT_MAX_STEP, "", 0 }, { PROP_CIRCUIT_MAX_STEP, "0", 0 },
+        { PROP_CIRCUIT_MAX_STEP, "1p", -1 }, { PROP_CIRCUIT_MAX_STEP, "-1u", -1 }, { PROP_CIRCUIT_MAX_STEP, "short", -1 }, { PROP_CIRCUIT_MAX_STEP, "inf", -1 },
+    };
+    for (unsigned k = 0; k < sizeof cases / sizeof cases[0]; k++) {
+        Circuit *c = circuit_create();
+        if (!c) return fails + 1;
+        const bool step = cases[k].row == PROP_CIRCUIT_MAX_STEP;
+        circuit_set_tolerance(c, 3e-4);
+        circuit_set_longest_step(c, 7e-6);
+        c->modified = false;
+        memset(in, 0, sizeof *in);
+        in->editing_property = true;
+        in->editing_prop_type = cases[k].row;
+        snprintf(in->input_buffer, sizeof in->input_buffer, "%s", cases[k].typed);
+        const bool taken = input_apply_circuit_setting(in, c);
+        const double before = step ? 7e-6 : 3e-4, want = cases[k].want < 0 ? before : cases[k].want;
+        const double got = step ? c->longest_step : circuit_tolerance(c), other = step ? circuit_tolerance(c) - 3e-4 : c->longest_step - 7e-6;
+        bool good = taken == (cases[k].want >= 0) && fabs(got - want) <= 1e-9 * want && fabs(other) < 1e-15 && c->modified == taken;
+        if (!taken) good = good && in->refused[0] && in->editing_property && !c->undo_count;
+        else {
+            good = good && !in->editing_property;
+            circuit_undo(c);
+            const double back = step ? c->longest_step : circuit_tolerance(c);
+            good = good && fabs(back - before) <= 1e-9 * before;
+        }
+        if (!good) {
+            printf("[FAIL] prop  '%s' typed as the %s: %s, now %g, undone or kept %g\n", cases[k].typed, step ? "longest step" : "tolerance",
+                   taken ? "taken" : in->refused[0] ? in->refused : "refused without a reason", got, step ? c->longest_step : circuit_tolerance(c));
+            fails++;
+        }
+        circuit_free(c);
+    }
+
+    /* The three by name, round and back, and from a tolerance that is none of them. */
+    static const char *const names[] = { "Normal", "Precise", "Fast", "Normal" };
+    Circuit *c = circuit_create();
+    if (!c) return fails + 1;
+    for (int k = 0; k < 4; k++) {
+        const char *now = circuit_accuracy_name(circuit_tolerance(c));
+        if (strcmp(now, names[k])) { printf("[FAIL] prop  click %d on Accuracy gives '%s' instead of %s\n", k, now, names[k]); fails++; }
+        circuit_next_accuracy(c);
+    }
+    circuit_set_tolerance(c, 3e-4);
+    if (strcmp(circuit_accuracy_name(circuit_tolerance(c)), "Own")) { printf("[FAIL] prop  a tolerance of 0.0003 has a name\n"); fails++; }
+    circuit_next_accuracy(c);
+    if (circuit_tolerance(c) != TOLERANCE_USUAL) { printf("[FAIL] prop  Accuracy does not lead back to Normal\n"); fails++; }
+    circuit_undo(c);
+    if (fabs(circuit_tolerance(c) - 3e-4) > 1e-12) { printf("[FAIL] prop  a click on Accuracy cannot be undone\n"); fails++; }
+    circuit_free(c);
+    return fails;
+}
+
 static int prop_test(void) {
     if (SDL_Init(SDL_INIT_VIDEO) != 0) {
         printf("prop-test: no video (%s) - skipped\n", SDL_GetError());
@@ -1037,7 +1123,7 @@ static int prop_test(void) {
     ui->window_width = 1600; ui->window_height = 1000;
     ui_update_layout(ui);
 
-    int fails = 0, rows_total = 0, parts_with_rows = 0, toggles = 0;
+    int fails = circuit_settings_test(ui, ren, in), rows_total = 0, parts_with_rows = 0, toggles = 0;
     for (int ct = COMP_NONE + 1; ct < COMP_TYPE_COUNT; ct++) {
         const ComponentTypeInfo *info = component_get_info((ComponentType)ct);
         if (!info || !info->name || !info->name[0]) continue;
@@ -1482,7 +1568,7 @@ static int place_test(void) {
         { UI_ACTION_UPDATE, "update" }, { UI_ACTION_SCOPE_POPUP, "scope popout" },
         { UI_ACTION_SCOPE_STACK, "scope stack" }, { UI_ACTION_SCOPE_AC, "scope AC" },
         { UI_ACTION_SCOPE_FIT, "scope fit" }, { UI_ACTION_IMPORT_SPICE, "import SPICE" },
-        { UI_ACTION_CONVERT, "convert" }, { UI_ACTION_FLOW_TOGGLE, "current flow" },
+        { UI_ACTION_CONVERT, "convert" }, { UI_ACTION_FLOW_TOGGLE, "current flow" }, { UI_ACTION_STEP_SETTINGS, "step settings" },
         { UI_ACTION_EXPORT_SVG, "export SVG" }, { UI_ACTION_SCREENSHOT, "screenshot" },
         { UI_ACTION_ZOOM_IN, "zoom in" }, { UI_ACTION_ZOOM_OUT, "zoom out" },
         { UI_ACTION_ZOOM_FIT, "zoom fit" }, { UI_ACTION_CREATE_SUBCIRCUIT, "create subcircuit" },

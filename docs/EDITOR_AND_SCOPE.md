@@ -81,8 +81,29 @@
 - **Measurements.** Peak-to-peak, RMS, average, frequency, period and duty cycle.
 - **Math channels.** Add, subtract, multiply, divide, derivative, integral, absolute value, invert, log and square root.
 - **Persistence** leaves a fading trail so variations stay visible.
-- **Time step.** Changing time/div also sets the simulation step, at about 50 samples per division and never coarser than the circuit needs. The **dt** buttons override it until you change time/div again. An oscillator with no source is measured as it runs and tightened to about 100 samples per cycle.
+- **Time between samples.** Changing time/div also sets **dt**, at 20 or more samples per division and never coarser than the circuit needs. The **-** and **+** buttons override it until you change time/div again, and **Auto** takes that back. An oscillator with no source is measured as it runs and tightened to about 100 samples per cycle. This is how often the scope gets a value. The solver takes its own steps in between, as described below.
 - **Steady.** Once every value of a circuit repeats from cycle to cycle, with nothing left to settle, the app stops solving it and shows the recorded cycle. The status bar then says **Steady**. Parts go on warming up. Changing a value, a switch, a wire or the light solves it again from that moment.
+
+## Accuracy and step size
+
+With nothing selected, **Properties** shows what the solver is asked for in this circuit. Clicking **dt** in the toolbar leads there too. The settings are saved with the circuit, and Ctrl+Z takes a change back.
+
+| Setting | What it does | When to change it |
+|---|---|---|
+| **Accuracy** | A click goes from Normal to Precise to Fast. It sets the tolerance to 0.001, 0.0001 or 0.01 | Precise for a high-Q filter or a small ripple on a large voltage. Fast for a first look at a slow circuit |
+| **Tolerance** | The error one step may leave, relative to the signal, from 1e-7 to 0.01. A smaller number takes more steps | To check a result: make it ten times smaller. If the curve stays where it is, the result does not depend on it |
+| **Max step** | No step is longer than this. **Auto** leaves it to the scope and the circuit | When something short is missed, such as a narrow pulse. For more accuracy, lower the tolerance instead |
+
+The solver makes each step as long as the tolerance allows. It takes many short steps at an edge and few where little happens. A circuit at rest gets one step per sample, or none at all once the status bar says **Steady**.
+
+What the settings cost, measured on six circuits with exact solutions:
+
+| Accuracy | Steps against Normal | Error against Normal |
+|---|---|---|
+| Fast | a third to the same | the same to 9 times more |
+| Precise | the same to 3 times more | 2 to 20 times less |
+
+A step shorter than needed only costs time. The line under the settings shows how many steps each sample takes now.
 
 ## Pop-out scope
 

@@ -254,6 +254,11 @@ typedef struct {
     int timestep_display_x;     // X position for time step display
     int speed_label_w;          // width reserved for the "Speed:" label, 0 when it is dropped
     double display_time_step;   // Current time step for display (updated from simulation)
+    double tolerance, longest_step;     // Of the circuit, for Properties
+    double steps_per_sample;    // What the solver took lately, 0 while unknown; and where that count began
+    double steps_from_time;
+    unsigned long steps_from;
+    int steps_frames;
 
     // Component palette
     PaletteItem palette_items[128];  // Increased for many new components
@@ -688,6 +693,7 @@ int ui_handle_motion(UIState *ui, int x, int y, bool popup_mode);
 #define UI_ACTION_SHOT_REGION   57   // Toolbar Shot: cycle canvas / canvas+scope / window
 #define UI_ACTION_CONVERT       58   // Toolbar Convert: write a SPICE file for another simulator
 #define UI_ACTION_FLOW_TOGGLE   59   // Toolbar Flow: show or hide current flow animation (I)
+#define UI_ACTION_STEP_SETTINGS 60   // Toolbar dt: show the accuracy and step settings in Properties
 #define UI_ACTION_IMPORT_SPICE  51   // Toolbar SPICE: pick a .cir / .lib and import its .SUBCKTs   // Toolbar Fit: frame everything that is placed
 #define UI_ACTION_SELECT_TOOL   100  // + tool index
 #define UI_ACTION_SELECT_COMP   200  // + component type (supports up to 300 component types)

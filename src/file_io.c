@@ -31,6 +31,7 @@ static void set_error(const char *msg) {
    as a new circuit has it:
        models N                                                  which models its values were chosen for, see below
        solver CAPTURE ASKED FIXED TOLERANCE JUNCTIONS STARTUP     what a netlist's .option lines asked for
+       longest SECONDS                                           the longest step the solver may take
        unrated N                                                 part N, counted from 0, has no heat limit
    Both formats carry the same text, at the end, where versions that know nothing of it do not look.
 
@@ -44,7 +45,7 @@ static void set_error(const char *msg) {
    an older file is made as long as air of 25 C needs to fire at the volts it did. */
 #define FILE_MODELS 3
 static char *settings_save(const Circuit *circuit) {
-    char *text = malloc(200 + 24 * (size_t)circuit->num_components);
+    char *text = malloc(250 + 24 * (size_t)circuit->num_components);
     size_t n = 0;
     if (!text) return NULL;
     n += (size_t)sprintf(text, "models %d\n", FILE_MODELS);
@@ -52,6 +53,7 @@ static char *settings_save(const Circuit *circuit) {
         circuit->zero_junctions || circuit->resolve_startup)
         n += (size_t)sprintf(text + n, "solver %d %d %d %.17g %d %d\n", circuit->adaptive_capture, circuit->adaptive_asked,
                              circuit->fixed_steps, circuit->step_tolerance, circuit->zero_junctions, circuit->resolve_startup);
+    if (circuit->longest_step > 0) n += (size_t)sprintf(text + n, "longest %.17g\n", circuit->longest_step);
     for (int i = 0; i < circuit->num_components; i++)
         if (!(circuit->components[i]->thermal.max_temperature > 0)) n += (size_t)sprintf(text + n, "unrated %d\n", i);
     return text;
@@ -61,7 +63,7 @@ static void settings_load(Circuit *circuit, const char *text) {
     int models = 0;
     while (text && *text) {
         int capture, asked, fixed, junctions, startup, part;
-        double tolerance;
+        double tolerance, longest;
         if (sscanf(text, "models %d", &models) == 1) {
             /* used below */
         } else if (sscanf(text, "solver %d %d %d %lf %d %d", &capture, &asked, &fixed, &tolerance, &junctions, &startup) == 6) {
@@ -72,6 +74,8 @@ static void settings_load(Circuit *circuit, const char *text) {
             circuit->step_tolerance = tolerance > .99e-4 && tolerance < 10.1 ? tolerance : 0;
             circuit->zero_junctions = junctions != 0;
             circuit->resolve_startup = startup != 0;
+        } else if (sscanf(text, "longest %lf", &longest) == 1) {
+            circuit_set_longest_step(circuit, longest);
         } else if (sscanf(text, "unrated %d", &part) == 1 && part >= 0 && part < circuit->num_components) {
             circuit->components[part]->thermal.max_temperature = 0;
         }

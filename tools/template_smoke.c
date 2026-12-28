@@ -902,15 +902,16 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
     BjtPowerWindow power = {0};
     NetlistBridges bridges;
     netlist_find_bridges(c, &bridges);
+    int most = simulation_interval_steps(sim, MAX_INTERVAL_STEPS);
     for (int s = 0; s < steps; s++) {
         bool emit = internal || (s % every == 0 && s < steps - every) || s + 1 == steps;
         double amps[TRACE_COLUMNS] = {0}, pin0[TRACE_COLUMNS] = {0}, pin1[TRACE_COLUMNS] = {0};
         double deadline = (s + 1) * dt;
         int substeps = 0;
         do {
-            if (++substeps > MAX_INTERVAL_STEPS || !simulation_step_toward(sim, deadline)) {
+            if (++substeps > most || !simulation_step_toward(sim, deadline)) {
                 printf("  STEP FAILED at t = %.6g s - %s\n", sim->time,
-                       substeps > MAX_INTERVAL_STEPS ? "adaptive budget exceeded" : simulation_get_error(sim));
+                       substeps > most ? "adaptive budget exceeded" : simulation_get_error(sim));
                 simulation_free(sim);
                 circuit_free(c);
                 return 1;
@@ -4098,6 +4099,7 @@ static int class_run_span(CircuitTemplateType t, double dt_scale, double horizon
             c->components[i]->props.ac_voltage.frequency_sweep.enabled = false;
     int ok = 1;
     if (!simulation_dc_analysis(sim)) ok = 0;
+    simulation_enable_adaptive(sim, false);         /* first: a step for this and one for error control are not the same */
     simulation_auto_time_step(sim);
     /* Take the horizon from the app dt BEFORE the override, or the finer run covers a quarter as
        much time and every slow circuit reads as a one-shot for want of a second cycle. */
@@ -4120,7 +4122,6 @@ static int class_run_span(CircuitTemplateType t, double dt_scale, double horizon
     }
     if (latest > 0 && horizon < latest * 2.0) horizon = latest * 2.0;
     double dt = dt_app * dt_scale;
-    simulation_enable_adaptive(sim, false);
     simulation_set_time_step(sim, dt);
     simulation_set_history_span(sim, horizon);
     simulation_start(sim);
@@ -4261,11 +4262,11 @@ static int restamp_run(CircuitTemplateType t, int with_display, double *out, int
     int ok = simulation_dc_analysis(sim);
     double td = circuit_template_scope_time_div(t);
     if (td <= 0) td = 1e-3;
+    /* fixed, so the two runs take the same steps at the same times whatever else differs */
+    simulation_enable_adaptive(sim, false);
     simulation_auto_time_step(sim);
     { double dtp = simulation_scope_time_step(sim, td);
       if (dtp > 0 && dtp < sim->time_step) simulation_set_time_step(sim, dtp); }
-    /* fixed, so the two runs take the same steps at the same times whatever else differs */
-    simulation_enable_adaptive(sim, false);
     simulation_start(sim);
 
     enum { STEPS = 400 };
@@ -11210,7 +11211,7 @@ static int netlist_test(void) {
         if (!ok) fails++;
         printf("%s netlist reltol, a deck without it: 30 swings of a lossless tank at 100 samples a swing end %.4g V "
                "from 1 - cos(w t), in %ld steps\n", ok ? " OK " : "FAIL", worst[PLAIN], steps[PLAIN]);
-        ok = tol[USUAL] == 1 && steps[USUAL] == steps[PLAIN] && worst[USUAL] == worst[PLAIN] &&
+        ok = tol[USUAL] == 0 && steps[USUAL] == steps[PLAIN] && worst[USUAL] == worst[PLAIN] &&
              !strstr(notes[USUAL], "solver options");
         total++;
         if (!ok) fails++;
@@ -19153,6 +19154,7 @@ static int steady_audit_all(void) {
 #include "va_test.h"
 #include "va_part_test.h"
 #include "stock_test.h"
+#include "accuracy_test.h"
 #include "sheet_test.h"
 #include "bsim4_test.h"
 
@@ -19230,6 +19232,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--switch-test")) return switch_test();
         else if (!strcmp(argv[i], "--part-test")) return part_test();
         else if (!strcmp(argv[i], "--stock-test")) return stock_test();
+        else if (!strcmp(argv[i], "--accuracy-test")) return accuracy_test();
         else if (!strcmp(argv[i], "--sheet-test")) return sheet_test();
         else if (!strcmp(argv[i], "--op-test")) return op_test();
         else if (!strcmp(argv[i], "--sub-test")) return sub_test();

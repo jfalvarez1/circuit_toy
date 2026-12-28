@@ -758,6 +758,7 @@ uint64_t steady_fingerprint(const Circuit *circuit, const Simulation *sim) {
     h = fnv_bool(h, circuit->topology_dirty);
     h = fnv_bool(h, circuit->fixed_steps);
     h = fnv_double(h, circuit->step_tolerance);
+    h = fnv_double(h, circuit->longest_step);
     h = fnv_bool(h, circuit->zero_junctions);
     h = fnv_bool(h, circuit->resolve_startup);
     h = fnv_double(h, g_environment.light_level);

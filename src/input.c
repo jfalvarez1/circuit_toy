@@ -1991,10 +1991,44 @@ bool property_is_toggle(int prop_type) {
         case PROP_SWEEP_AMP_ENABLE: case PROP_SWEEP_AMP_MODE: case PROP_SWEEP_AMP_REPEAT:
         case PROP_SWEEP_FREQ_ENABLE: case PROP_SWEEP_FREQ_MODE: case PROP_SWEEP_FREQ_REPEAT:
         case PROP_TEXT_BOLD: case PROP_TEXT_ITALIC: case PROP_TEXT_UNDERLINE: case PROP_TEXT_SIZE:
+        case PROP_CIRCUIT_ACCURACY:
             return true;
         default:
             return false;
     }
+}
+
+bool input_apply_circuit_setting(InputState *input, Circuit *circuit) {
+    if (!input || !circuit || !input->editing_property) return false;
+    char typed[sizeof input->input_buffer], *text = typed;
+    snprintf(typed, sizeof typed, "%s", input->input_buffer);
+    while (*text == ' ') text++;
+    for (size_t n = strlen(text); n && text[n - 1] == ' '; n--) text[n - 1] = 0;
+
+    char *end = text;
+    const bool number = isfinite(strtod(text, &end)) && end != text;
+    double value = number ? parse_engineering_value(text) : 0;
+    input->refused[0] = 0;
+    if (input->editing_prop_type == PROP_CIRCUIT_TOLERANCE) {
+        /* the ends themselves are in, however they are rounded on the way */
+        if (!number || value < TOLERANCE_LEAST * (1 - 1e-9) || value > TOLERANCE_MOST * (1 + 1e-9)) {
+            snprintf(input->refused, sizeof input->refused, "a tolerance is a number from %g to %g", TOLERANCE_LEAST, TOLERANCE_MOST);
+            return false;
+        }
+        circuit_push_snapshot_undo(circuit);
+        circuit_set_tolerance(circuit, value);
+    } else if (input->editing_prop_type == PROP_CIRCUIT_MAX_STEP) {
+        const bool automatic = !*text || !SDL_strcasecmp(text, "auto") || (number && value == 0);
+        if (!automatic && (!number || value < STEP_LEAST * (1 - 1e-9))) {
+            snprintf(input->refused, sizeof input->refused, "the longest step is Auto, or a time of 10 ps or more, like 2u");
+            return false;
+        }
+        circuit_push_snapshot_undo(circuit);
+        circuit_set_longest_step(circuit, automatic ? 0 : value);
+    } else return false;
+    circuit->modified = true;
+    input_cancel_property_edit(input);
+    return true;
 }
 
 bool input_apply_property_edit(InputState *input, Component *comp) {

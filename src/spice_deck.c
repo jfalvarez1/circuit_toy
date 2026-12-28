@@ -119,6 +119,7 @@ typedef struct {
     int looks;
     double celsius, nominal, span, step;
     double reltol;              /* what its .options hold a step to, 0 if they do not say */
+    double longest;             /* and the longest step they allow */
     int fixed;                  /* a value that has to be a number is being worked out */
     int warmed;                 /* how often such a value took the temperature, to tell which parameters lean on it */
     bool has_temp;              /* the file sets a temperature or holds something worked out at one */
@@ -999,6 +1000,13 @@ static void directive(Deck *d, const char *s, const char *folder, Def **at, int 
                     deck_put(d, ".option reltol=%s\n", digits(d, v));
                 } else leave(d, "solver options");
             }
+            else if (value && same(w[k], "maxstep")) {
+                double v;
+                if (formula_number(w[k + 2], &v, &end) && v > 0) {
+                    d->longest = v;             /* for another simulator it goes on the .tran line */
+                    deck_put(d, ".option maxstep=%s\n", digits(d, v));
+                } else leave(d, "solver options");
+            }
             else leave(d, "solver options");
             if (value) k += 2;
         }
@@ -1013,6 +1021,8 @@ static void directive(Deck *d, const char *s, const char *folder, Def **at, int 
         }
         if (numbers) d->span = number[numbers > 1];
         if (numbers > 1) d->step = number[0];
+        /* .tran STEP STOP START LONGEST. One as long as the run holds nothing. */
+        if (numbers > 3 && number[3] > 0 && number[3] < d->span) deck_put(d, ".option maxstep=%s\n", digits(d, number[3]));
         ask(d, s);
     } else if (same(what, ".scope")) deck_put(d, "%s\n", s);
     else {
@@ -4069,7 +4079,7 @@ static bool plain_option_line(const char *s, size_t n) {
         const char *from = p;
         while (p < end && !isspace((unsigned char)*p)) p++;
         size_t len = (size_t)(p - from);
-        bool ok = len > 7 && !_strnicmp(from, "reltol=", 7);
+        bool ok = (len > 7 && !_strnicmp(from, "reltol=", 7)) || (len > 8 && !_strnicmp(from, "maxstep=", 8));
         for (size_t j = 0; !ok && j < sizeof ours / sizeof *ours; j++)
             ok = len == strlen(ours[j]) && !_strnicmp(from, ours[j], len);
         if (!ok) return false;
@@ -4635,10 +4645,10 @@ static const char *sweep_line(Deck *d, const Env *e, const char **w, int n) {
 static void ask_line(Deck *d, const Env *e, const char *text) {
     const char *w[64];
     int n = words(d, text, w, 64), numbers = 0;
-    double v, first[2] = {0};
+    double v, first[4] = {0};
     bool tran = n > 0 && same(w[0], ".tran");
     if (n < 1) return;
-    for (int k = 1; tran && k < n; k++) if (numbers < 2 && worth(d, e, w[k], &v)) first[numbers++] = v;
+    for (int k = 1; tran && k < n; k++) if (numbers < 4 && worth(d, e, w[k], &v)) first[numbers++] = v;
     if (tran && !numbers) { leave(d, "%s, which names no time", text); return; }
     if (same(w[0], ".dc")) {
         const char *sweep = sweep_line(d, e, w, n);
@@ -4649,9 +4659,15 @@ static void ask_line(Deck *d, const Env *e, const char *text) {
     double span = first[numbers > 1];
     deck_put(d, "=.\t%s", w[0]);
     if (tran) deck_put(d, " %s %s", digits(d, numbers > 1 && first[0] > 0 ? first[0] : span / 1000), digits(d, span));
-    for (int k = 1, seen = 0; k < n; k++) {
+    if (tran && d->longest > 0) {
+        if (numbers < 4 || !(first[3] > 0) || first[3] > d->longest) first[3] = d->longest;
+        numbers = 4;
+        d->longest = 0;
+    }
+    for (int k = 2; tran && k < numbers; k++) deck_put(d, " %s", digits(d, first[k]));
+    for (int k = 1; k < n; k++) {
         bool number = worth(d, e, w[k], &v);
-        if (tran && number && seen++ < 2) continue;
+        if (tran && number) continue;
         if (tran && !number && !same(w[k], "uic")) { if (!same(w[k], "startup")) leave(d, "%s on its .tran line", w[k]); continue; }
         deck_put(d, " %s", number ? digits(d, v) : w[k]);
     }
@@ -4673,6 +4689,7 @@ char *spice_file_main(SpiceFile *f, SpiceDeck *deck, int *parts) {
     expand_whole(d, &top);
     *parts = d->parts;
     for (const Line *l = d->asks; l; l = l->next) ask_line(d, &top, l->text);
+    if (d->longest > 0) leave(d, "maxstep, which goes on a .tran line, and there is none");
     if (d->looks) deck_put(d, ".look");
     for (int k = 0; k < d->looks; k++) deck_put(d, " %s", net(d, &top, d->look[k]));
     if (d->looks) deck_put(d, "\n");

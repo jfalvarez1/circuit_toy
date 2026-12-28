@@ -4515,6 +4515,11 @@ static bool step_held(Simulation *sim, double deadline) {
     return ok;
 }
 
+int simulation_interval_steps(const Simulation *sim, int most) {
+    double longest = sim->circuit->longest_step;
+    return longest > 0 ? most + (int)smaller(1.5 * sim->time_step / longest, 1e9) : most;
+}
+
 static double sample_end(const Simulation *sim) {
     double end = sim->time + sim->time_step;
     return sim->mid_sample && sim->sample_end > sim->time && sim->sample_end < end ? sim->sample_end : end;
@@ -4530,16 +4535,16 @@ bool simulation_step_part(Simulation *sim) {
     if (!sim->mid_sample) sim->step_rejections = 0;
     sim->sample_end = sample_end(sim);
     if (!simulation_step_toward(sim, sim->sample_end)) return false;
-    if (!sim->mid_sample || sim->sample_steps < MAX_INTERVAL_STEPS) return true;
+    if (!sim->mid_sample || sim->sample_steps < simulation_interval_steps(sim, MAX_INTERVAL_STEPS)) return true;
     simulation_set_error(sim, "Adaptive step budget exceeded. Reduce the sampling interval.");
     return false;
 }
 
 bool simulation_advance_sample(Simulation *sim, double end, BjtPowerWindow *power) {
-    if (!sim || !(end > sim->time)) return false;
+    if (!sim || !sim->circuit || !(end > sim->time)) return false;
     sim->step_rejections = 0;
     sim->sample_end = end;
-    for (int i = 0; i < MAX_INTERVAL_STEPS; ++i) {
+    for (int i = 0, most = simulation_interval_steps(sim, MAX_INTERVAL_STEPS); i < most; ++i) {
         if (!(i ? step_held(sim, end) : simulation_step_toward(sim, end))) return false;
         if (power) simulation_record_bjt_power(sim, power);
         if (!sim->mid_sample) return true;
@@ -4687,15 +4692,17 @@ static bool step_on(Simulation *sim, double deadline) {
     /* Nor do shorter steps help a circuit that has no solution here, or parts that chase each other. */
     bool lost = sim->mid_sample && (sim->stuck || sim->events >= EVENTS_PER_SAMPLE);
     /* A sample that would be done within a quarter more gets those steps. */
-    int more = EASY_INTERVAL_STEPS + EASY_INTERVAL_STEPS / 4 - sim->sample_steps;
+    int easy = simulation_interval_steps(sim, EASY_INTERVAL_STEPS), more = easy + EASY_INTERVAL_STEPS / 4 - sim->sample_steps;
+    double offer = smaller(dt, sim->dt_actual);
+    if (circuit->longest_step > 0) offer = smaller(offer, circuit->longest_step);
     bool control = sim->adaptive_enabled && !lost &&
-                   (circuit->adaptive_asked || sim->sample_steps < EASY_INTERVAL_STEPS ||
+                   (circuit->adaptive_asked || sim->sample_steps < easy ||
                     (more > 0 && remaining <= more * sim->dt_actual));
     if (sim->adaptive_enabled && !control) {
         if (!sim->stuck) ++sim->accuracy_limited_steps;
         dt = remaining;
     } else if (sim->adaptive_enabled) {
-        double limit = adaptive_step_limit(sim, smaller(dt, sim->dt_actual));
+        double limit = adaptive_step_limit(sim, offer);
         /* A DC solution constrains the explicit capacitor terminals but
            cannot resolve the first redistribution of stored PN charge. */
         if (!sim->integration_steps && circuit->resolve_startup) {
@@ -4707,7 +4714,7 @@ static bool step_on(Simulation *sim, double deadline) {
         /* The last few steps of a sample in equal parts: as many as full ones and a sliver to the sample's end
            would be, and none of them short. A step much shorter than the one before throws the rates of all
            that stores. */
-        if (limit == smaller(dt, sim->dt_actual) && limit < remaining && remaining < 8 * limit)
+        if (limit == offer && limit < remaining && remaining < 8 * limit)
             limit = larger(MIN_INTERNAL_STEP, remaining / ceil(remaining / limit - 1e-9));
         dt = smaller(limit, remaining);
         /* Avoid leaving a sliver below the supported time resolution. */
@@ -5494,6 +5501,21 @@ static double circuit_fastest_time_constant(Circuit *c) {
     return best;
 }
 
+/* Whether something in the circuit changes at once, by itself or by hand. */
+static bool circuit_can_jump(const Circuit *c) {
+    for (int i = 0; i < c->num_components; i++) {
+        if (!c->components[i]) continue;
+        switch (c->components[i]->type) {
+            case COMP_PULSE_SOURCE: case COMP_PULSE_CURRENT: case COMP_PWL_SOURCE: case COMP_EXPR_SOURCE: case COMP_EXPR_CURRENT:
+            case COMP_SPST_SWITCH: case COMP_SPDT_SWITCH: case COMP_DPDT_SWITCH: case COMP_PUSH_BUTTON: case COMP_ANALOG_SWITCH:
+            case COMP_RELAY: case COMP_FUSE: case COMP_SPARK_GAP: case COMP_LOGIC_INPUT: case COMP_MCU: case COMP_SUBCIRCUIT:
+                return true;
+            default: break;
+        }
+    }
+    return false;
+}
+
 /* Set by --no-rc-step. Only so the before and after can be measured on one binary; the rule is
    on in every build that ships. */
 bool g_rc_step_disabled = false;
@@ -5608,8 +5630,13 @@ double simulation_accuracy_time_step(Simulation *sim) {
            and Pierce outright. The reason is the same approximation that makes it useful on a
            hot-plug - "shares a net with" is not "is in series with" - and on an oscillator with a
            1 M bias resistor touching the tank it collapses the step to the floor and the thing
-           never starts. Measured period first; this only where there is none. */
-        if (!g_rc_step_disabled && self_period <= 0) {
+           never starts. Measured period first; this only where there is none.
+
+           With error control a step is as long as its error allows, so nothing is lost between two
+           samples but the sight of it: the 200 A of a hot-plug come and go inside one. So the rule
+           stays wherever something can jump. In a circuit where nothing can, it had a regulator at
+           rest take two million steps a second for the sake of its 100 nF. */
+        if ((!sim->adaptive_enabled || circuit_can_jump(sim->circuit)) && !g_rc_step_disabled && self_period <= 0) {
             double tau = circuit_fastest_time_constant(sim->circuit);
             if (tau > 0) {
                 double dt_rc = tau / 10.0;
@@ -5658,7 +5685,8 @@ double simulation_accuracy_time_step(Simulation *sim) {
 
 double simulation_auto_time_step(Simulation *sim) {
     if (!sim || !sim->circuit) return DEFAULT_TIME_STEP;
-    double dt = simulation_accuracy_time_step(sim);
+    double dt = simulation_accuracy_time_step(sim), longest = sim->circuit->longest_step;
+    if (longest > 0) dt = smaller(dt, longest);
     simulation_set_time_step(sim, dt);
     return dt;
 }
@@ -5674,7 +5702,9 @@ double simulation_scope_time_step(Simulation *sim, double scope_time_div) {
     double decade = pow(10.0, floor(log10(dt)));
     double m = dt / decade;
     double snapped = (m >= 5.0) ? 5.0 : (m >= 2.0) ? 2.0 : 1.0;
-    return CLAMP(snapped * decade, MIN_TIME_STEP, MAX_TIME_STEP);
+    dt = snapped * decade;
+    if (sim->circuit && sim->circuit->longest_step > 0) dt = smaller(dt, sim->circuit->longest_step);
+    return CLAMP(dt, MIN_TIME_STEP, MAX_TIME_STEP);
 }
 
 double simulation_get_node_voltage(Simulation *sim, int node_id) {

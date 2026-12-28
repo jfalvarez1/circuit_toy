@@ -97,6 +97,14 @@ typedef struct {
    on the heap with the circuit, so this costs memory nothing else was using. */
 #define MAX_UNDO 4000
 
+/* The error a step may leave, as `reltol` of other SPICE programs: what is usual, the ends of what is taken, and the
+   two other settings that Properties offers by name. */
+#define TOLERANCE_USUAL   1e-3
+#define TOLERANCE_LEAST   1e-7
+#define TOLERANCE_MOST    1e-2
+#define TOLERANCE_FAST    1e-2
+#define TOLERANCE_PRECISE 1e-4
+
 // Circuit structure
 typedef struct Circuit {
     // Components
@@ -106,6 +114,7 @@ typedef struct Circuit {
     bool adaptive_asked;    // By the netlist, so running out of steps is an error and not a compromise
     bool fixed_steps;       // .option fixed_step: one step per sample, even across a jump
     double step_tolerance;  // .option reltol over 0.001: the share of the usual step error allowed. 0 is the usual
+    double longest_step;    // No step of the solver is longer, in seconds. 0 leaves it to the scope and the circuit
     bool zero_junctions;    // Start PN junctions without DC bias charge
     bool resolve_startup;   // Resolve redistribution from explicit initial conditions
     int next_component_id;
@@ -171,6 +180,16 @@ void circuit_clear_after_snapshot(Circuit *circuit);
 /* Record the whole circuit as it is now, so one Ctrl+Z brings all of it back. For the acts that
    replace everything: clearing the canvas, or picking a circuit from the palette. */
 bool circuit_push_snapshot_undo(Circuit *circuit);
+
+/* The error a step may leave. Setting one outside TOLERANCE_LEAST to TOLERANCE_MOST takes the nearer end. */
+double circuit_tolerance(const Circuit *circuit);
+void circuit_set_tolerance(Circuit *circuit, double tolerance);
+/* "Fast", "Normal", "Precise", or "Own" for any other tolerance; and the next of the three, which can be undone. */
+const char *circuit_accuracy_name(double tolerance);
+void circuit_next_accuracy(Circuit *circuit);
+/* The longest step in seconds. None for 0 or less, and not under STEP_LEAST. */
+#define STEP_LEAST 1e-11
+void circuit_set_longest_step(Circuit *circuit, double seconds);
 
 // Component operations
 int circuit_add_component(Circuit *circuit, Component *comp);

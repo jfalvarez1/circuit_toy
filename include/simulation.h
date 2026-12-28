@@ -329,6 +329,9 @@ void simulation_set_history_span(Simulation *sim, double span_seconds);
 // Auto-adjust time step based on circuit's highest frequency signal
 // Returns the new time step that ensures adequate sampling (at least 50 samples/cycle)
 double simulation_auto_time_step(Simulation *sim);
+
+/* The most steps one sample may take: `most`, and as many again as the circuit's own longest step asks for */
+int simulation_interval_steps(const Simulation *sim, int most);
 // Pure variants (no side effects):
 //  - accuracy step: what auto would pick from the fastest fixed-frequency source
 //  - scope step: dt that gives ~50 samples per scope division, never coarser than the
