@@ -903,6 +903,7 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
     NetlistBridges bridges;
     netlist_find_bridges(c, &bridges);
     int most = simulation_interval_steps(sim, MAX_INTERVAL_STEPS);
+    simulation_hold_parts(sim, true);       /* nobody edits the sheet in here */
     for (int s = 0; s < steps; s++) {
         bool emit = internal || (s % every == 0 && s < steps - every) || s + 1 == steps;
         double amps[TRACE_COLUMNS] = {0}, pin0[TRACE_COLUMNS] = {0}, pin1[TRACE_COLUMNS] = {0};
@@ -912,6 +913,7 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
             if (++substeps > most || !simulation_step_toward(sim, deadline)) {
                 printf("  STEP FAILED at t = %.6g s - %s\n", sim->time,
                        substeps > most ? "adaptive budget exceeded" : simulation_get_error(sim));
+                simulation_hold_parts(sim, false);
                 simulation_free(sim);
                 circuit_free(c);
                 return 1;
@@ -933,6 +935,7 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
                 double v = n ? n->voltage : 0.0;
                 if (!isfinite(v)) {
                     printf("  DIVERGED at t = %.6g s\n", sim->time);
+                    simulation_hold_parts(sim, false);
                     simulation_free(sim);
                     circuit_free(c);
                     return 1;
@@ -986,6 +989,7 @@ static int netlist_trace(const char *path, double t_stop, int npoints, bool dens
         netlist_sample_bridges(&bridges);
     }
 
+    simulation_hold_parts(sim, false);
     printf("\n  %-12s %10s %10s %10s %10s %12s\n",
            "net", "start", "final", "peak", "min", "overshoot");
     for (int k = 0; k < ncol; k++) {
@@ -19155,6 +19159,7 @@ static int steady_audit_all(void) {
 #include "va_part_test.h"
 #include "stock_test.h"
 #include "accuracy_test.h"
+#include "relax_test.h"
 #include "sheet_test.h"
 #include "bsim4_test.h"
 
@@ -19233,6 +19238,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--part-test")) return part_test();
         else if (!strcmp(argv[i], "--stock-test")) return stock_test();
         else if (!strcmp(argv[i], "--accuracy-test")) return accuracy_test();
+        else if (!strcmp(argv[i], "--relax-test")) return relax_test();
         else if (!strcmp(argv[i], "--sheet-test")) return sheet_test();
         else if (!strcmp(argv[i], "--op-test")) return op_test();
         else if (!strcmp(argv[i], "--sub-test")) return sub_test();

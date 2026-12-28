@@ -750,6 +750,130 @@ void simulation_sync_islands(Simulation *sim) {
     }
 }
 
+static inline int part_row(const Circuit *c, const Component *p, int t) {
+    int id = p->node_ids[t];
+    return id > 0 && id < MAX_NODES ? c->node_map[id] : 0;
+}
+
+/* Does the part fix the voltage between two of its pins, `*first` and the one after, whatever is drawn from it? A sine is
+   left out: it never stands still, and for what follows one the trapezoidal rule is the better. */
+static bool fixes_voltage(const Component *p, int *first) {
+    *first = 0;
+    switch (p->type) {
+        case COMP_DC_VOLTAGE: return p->props.dc_voltage.ideal || !(p->props.dc_voltage.r_series > 0);
+        case COMP_SQUARE_WAVE: case COMP_TRIANGLE_WAVE: case COMP_SAWTOOTH_WAVE: case COMP_CLOCK:
+        case COMP_PULSE_SOURCE: case COMP_PWL_SOURCE: return true;
+        case COMP_EXPR_SOURCE: return p->props.expr_source.ideal || !(p->props.expr_source.r_series > 0);
+        case COMP_VCVS: *first = 2; return p->props.controlled_source.ideal;
+        default: return false;
+    }
+}
+
+static bool only_stores(const Component *p) {
+    return p->type == COMP_CAPACITOR && p->props.capacitor.ideal && !p->props.capacitor.trapezoidal && p->props.capacitor.capacitance > 0;
+}
+
+/* Find the nets that relax: see component_storage_begin. */
+static bool find_relaxing(Simulation *sim) {
+    const Circuit *c = sim->circuit;
+    int nets = c->num_matrix_nodes, first;
+    bool any = false;
+    sim->num_relax = 0;
+    for (int si = 0; si < sim->num_storage && !any; si++) any = only_stores(sim->parts[sim->storage_idx[si]].part);
+    if (!any || sim->no_relaxing) return true;
+    if (nets >= sim->relax_size) {
+        struct RelaxNet *more = realloc(sim->relax, (size_t)(nets + 64) * sizeof *more);
+        if (!more) return false;
+        sim->relax = more;
+        sim->relax_size = nets + 64;
+    }
+    struct RelaxNet *net = sim->relax;
+    memset(net, 0, (size_t)(nets + 1) * sizeof *net);
+    net[0].held = true;
+    for (bool more = true; more; ) {        /* a source can stand on another */
+        more = false;
+        for (int si = 0; si < sim->num_stamp; si++) {
+            const Component *p = sim->parts[sim->stamp_idx[si]].part;
+            if (p->voltage_var_idx < 0 || !fixes_voltage(p, &first)) continue;
+            int a = part_row(c, p, first), b = part_row(c, p, first + 1);
+            if (net[a].held != net[b].held) net[a].held = net[b].held = more = true;
+        }
+    }
+    for (int si = 0; si < sim->num_stamp; si++) {
+        const Component *p = sim->parts[sim->stamp_idx[si]].part;
+        const bool resistor = p->type == COMP_RESISTOR, capacitor = only_stores(p), source = fixes_voltage(p, &first);
+        for (int t = 0; t < p->num_terminals; t++) {
+            /* The pins a source is told by draw nothing. */
+            if (source && t != first && t != first + 1) continue;
+            struct RelaxNet *n = &net[part_row(c, p, t)];
+            if (n->held || n->other) continue;
+            int from = resistor || capacitor ? part_row(c, p, 1 - t) : 0;
+            if (!(resistor || capacitor) || !net[from].held) {
+                n->other = true;
+                continue;
+            }
+            int k = 0;
+            while (k < n->feeds && n->from[k] != from) k++;
+            if (k == RELAX_FEEDS) {
+                n->other = true;
+                continue;
+            }
+            if (k == n->feeds) n->from[n->feeds++] = from;
+            double g = !resistor ? 0 : p->thermal.failed ? BURNED_SIEMENS : 1 / component_resistance(p), f = resistor ? 0 : p->props.capacitor.capacitance;
+            n->share[k] += g;
+            n->shift[k] += f;
+            n->siemens += g;
+            n->farads += f;
+        }
+    }
+    for (int i = 1; i <= nets; i++) {
+        struct RelaxNet *n = &net[i];
+        if (n->held || n->other || !(n->siemens > 0) || !(n->farads > 0)) continue;
+        for (int k = 0; k < n->feeds; k++) {
+            n->share[k] /= n->siemens;
+            n->shift[k] /= n->farads;
+        }
+        if (!push_index(&sim->relax_idx, &sim->num_relax, &sim->relax_idx_size, i)) return false;
+    }
+    return true;
+}
+
+/* What such a net is on its way to, or with `shift` what its capacitors stand on, in one solution */
+static double relax_sum(const struct RelaxNet *n, const double *weight, const Vector *x) {
+    double sum = 0;
+    for (int k = 0; k < n->feeds; k++) if (n->from[k]) sum += weight[k] * x->data[n->from[k] - 1];
+    return sum;
+}
+
+/* Which of them go by the exponential in the next step. For one that has caught up with a driver that bends all the time,
+   the drawn sine of a formula say, the trapezoidal rule leaves less. */
+static void choose_relaxing(Simulation *sim, bool restart) {
+    const bool known = !restart && sim->smooth_steps >= 2 && sim->older_solution && sim->last_step_dt > 0 && sim->before_last_dt > 0;
+    for (int r = 0; r < sim->num_relax; r++) {
+        struct RelaxNet *n = &sim->relax[sim->relax_idx[r]];
+        n->fitted = true;
+        if (!known) continue;
+        const Vector *x[] = {sim->solution, sim->prev_step_solution, sim->older_solution};
+        double to[3], at[3];
+        for (int j = 0; j < 3; j++) {
+            to[j] = relax_sum(n, n->share, x[j]) - relax_sum(n, n->shift, x[j]);
+            at[j] = x[j]->data[sim->relax_idx[r] - 1] - relax_sum(n, n->shift, x[j]);
+        }
+        double driver = (to[0] - to[1]) / sim->last_step_dt - (to[1] - to[2]) / sim->before_last_dt;
+        double net = (at[0] - at[1]) / sim->last_step_dt - (at[1] - at[2]) / sim->before_last_dt;
+        n->fitted = !(fabs(net - driver) < .5 * fabs(driver));
+    }
+}
+
+static double relaxing(const Simulation *sim, const Component *p) {
+    if (!sim->num_relax || !only_stores(p)) return 0;
+    for (int t = 0; t < 2; t++) {
+        const struct RelaxNet *n = &sim->relax[part_row(sim->circuit, p, t)];
+        if (n->fitted) return n->siemens / n->farads;
+    }
+    return 0;
+}
+
 /* Made afresh for every sample, because the sheet may have changed in between. `fresh`: nothing is laid out yet. */
 static bool list_parts(Simulation *sim, bool fresh) {
     sim->num_parts = 0;
@@ -764,7 +888,11 @@ static bool list_parts(Simulation *sim, bool fresh) {
     }
     if (!(sim->caps & CAP_ANTENNA_TX)) memset(&g_wireless, 0, sizeof g_wireless);
     if (sim->no_shortcuts) sim->caps |= ~CAP_BLOCKS;        /* that one is no shortcut: it says how currents are read */
-    if (!fresh && sim->solution_size > 0) build_islands(sim);
+    sim->num_relax = 0;
+    if (!fresh && sim->solution_size > 0) {
+        build_islands(sim);
+        if (!find_relaxing(sim)) return false;
+    }
     return true;
 }
 
@@ -1240,6 +1368,8 @@ void simulation_free(Simulation *sim) {
     free(sim->heat_idx);
     free(sim->switch_idx);
     free(sim->hidden_err_idx);
+    free(sim->relax);
+    free(sim->relax_idx);
     free(sim->row_island);
     free(sim->island_rows);
     free(sim->island_top);
@@ -3467,6 +3597,24 @@ static double allowed(const Simulation *sim, int k, double now) {
     return allowed_with(sim, k, now, SEEN_OF_ALL * island_top_of(sim, k));
 }
 
+/* The error on a net that relaxes, in the same units. The step is exact but for what its driver does beside the straight line. */
+static double relax_error(const StepHistory *h, const Simulation *sim, const Vector *trial, const struct RelaxNet *n, bool restart, double scale) {
+    if (!(scale > 0)) return 0;
+    const double z = n->siemens / n->farads * h->dt;
+    double moved = 0, then = 0;
+    for (int k = 0; k < n->feeds; k++) {
+        if (!n->from[k]) continue;
+        double weight = n->share[k] - n->shift[k], now = sim->solution->data[n->from[k] - 1];
+        moved += weight * (trial->data[n->from[k] - 1] - now);
+        then += weight * (now - sim->prev_step_solution->data[n->from[k] - 1]);
+    }
+    if (restart) return fabs(moved) * component_relax_miss(z, true) / (DAMPED_SHARE * scale);
+    double ratio = h->dt / h->last;
+    if (sim->smooth_steps < 1 || ratio > 1e3) return 0;     /* the drivers are looked at themselves */
+    double beside = larger(0, fabs(moved - ratio * then) - 2 * (1 + ratio) * h->solved_to) * h->dt / (h->dt + h->last);
+    return pow(8. / 3 * 2 * beside * component_relax_miss(z, false) / (.2 * scale), 2. / 3);
+}
+
 /* The error of what a part keeps behind its own resistance: the current of a winding, the voltage on a capacitor or
    on the one inside a crystal. Between nets that sources hold it shows nowhere else. It counts like the net that
    would be there if the resistance were drawn beside the part. */
@@ -3529,6 +3677,10 @@ static double simulation_estimate_error(const Simulation *sim, const Vector *tri
     for (int i = 0; i < sim->circuit->num_matrix_nodes; ++i) {
         double b = sim->solution->data[i], c = trial->data[i];
         StepHistory ri = island_rough(sim, &h, &rough, i);
+        if (sim->num_relax && sim->relax[i+1].fitted) {
+            worst = larger(worst, relax_error(&ri, sim, trial, &sim->relax[i+1], sim->relax_restart, tol * allowed(sim, i, c)));
+            continue;
+        }
         double err = step_error(sim, &ri, c, i, -1, tol * allowed(sim, i, c));
         if (err > 1 && (sim->caps & CAP_FORCED_COIL)) {
             const Component *coil = forced_winding(sim, i);
@@ -3886,8 +4038,10 @@ void simulation_replay_heat(Component *c, double watts, double dt) {
     if (c->thermal.mean_power > 0 && !c->thermal.failed && !component_mos_self_heating(c)) warm_up(c, watts, dt);
 }
 
-static void thermal_update_components(Circuit *circuit, double dt, double sim_time) {
-    if (!circuit) return;
+/* Returns whether a part has burned out in this step. */
+static bool thermal_update_components(Circuit *circuit, double dt, double sim_time) {
+    bool burned = false;
+    if (!circuit) return burned;
 
     for (int i = 0; i < circuit->num_components; i++) {
         Component *c = circuit->components[i];
@@ -4095,7 +4249,7 @@ static void thermal_update_components(Circuit *circuit, double dt, double sim_ti
             // Component fails when damage reaches 1.0
             if (c->thermal.damage >= 1.0) {
                 c->thermal.damage = 1.0;
-                c->thermal.failed = true;
+                c->thermal.failed = burned = true;
                 c->thermal.failure_time = sim_time;
                 c->thermal.smoke_active = true;
 
@@ -4114,6 +4268,7 @@ static void thermal_update_components(Circuit *circuit, double dt, double sim_ti
             }
         }
     }
+    return burned;
 }
 
 // Post-solve hard clamping for opamp outputs
@@ -4788,8 +4943,14 @@ static bool step_on(Simulation *sim, double deadline) {
     for (;;) {
         if (begun != dt) {
             bool rst = sim->restart_storage || settle || damped;
-            for (int si = 0; si < sim->num_storage; si++)
-                component_storage_begin(sim->parts[sim->storage_idx[si]].part, dt, last_dt, rst);
+            /* Before the first step of a run no rate is known, and a capacitor given a voltage does have one. */
+            sim->relax_restart = rst || !(last_dt > 0);
+            if (sim->num_relax) choose_relaxing(sim, sim->relax_restart);
+            for (int si = 0; si < sim->num_storage; si++) {
+                Component *part = sim->parts[sim->storage_idx[si]].part;
+                double relaxes = relaxing(sim, part);
+                component_storage_begin(part, dt, last_dt, relaxes > 0 ? sim->relax_restart : rst, relaxes);
+            }
             if (sim->swing.tuned > 0)
                 for (int si = 0; si < sim->num_storage; si++)
                     component_storage_tune(sim->parts[sim->storage_idx[si]].part, dt, sim->swing.tuned, swing_fade(&sim->swing));
@@ -5293,7 +5454,12 @@ static bool step_on(Simulation *sim, double deadline) {
     if (sim->caps & CAP_AMMETER) circuit_accumulate_meters(circuit, dt);
 
     // Update thermal state for all components (magic smoke simulation)
-    if (sim->caps & CAP_THERMAL) thermal_update_components(circuit, dt, sim->time);
+    /* A part that burns out jumps like one that switches. The list of parts may be held, and what it says of the nets that
+       relax is no longer so. */
+    if ((sim->caps & CAP_THERMAL) && thermal_update_components(circuit, dt, sim->time)) {
+        sim->restart_storage = true;
+        if (!find_relaxing(sim)) sim->num_relax = 0;
+    }
 
     if (inside || sim->freq_sweep_running) return true;  // History and FFTs stay on the requested sample clock.
 

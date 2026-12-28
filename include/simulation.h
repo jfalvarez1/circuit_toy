@@ -39,6 +39,7 @@ typedef struct {
 #define MAX_FREQ_POINTS 1000
 
 #define MAX_INTERVAL_STEPS 4096  // Bound the work for one requested sample
+#define RELAX_FEEDS 4            // Nets that may feed one that relaxes
 #define EASY_INTERVAL_STEPS 3200 // The same where nobody asked for adaptive steps. The rest goes in one step
 
 /* What the energy that goes to and fro in a circuit says about how fast it swings */
@@ -234,6 +235,19 @@ typedef struct Simulation {
     int *heat_idx, num_heat, heat_size;
     int *switch_idx, num_switch, switch_size;
     int *hidden_err_idx, num_hidden_err, hidden_err_size;
+    /* Nets with nothing but capacitors and resistors on them that all lead to nets sources hold: see find_relaxing.
+       One entry a matrix row, 0 for ground. */
+    struct RelaxNet {
+        int feeds, from[RELAX_FEEDS];       /* the nets at the other ends */
+        double share[RELAX_FEEDS];          /* how far each moves this one in the end: its part of the conductance ... */
+        double shift[RELAX_FEEDS];          /* ... and how far at once: its part of the capacitance */
+        double siemens, farads;
+        bool held, other, fitted;           /* by a source; something else is on it; the present step goes by it */
+    } *relax;
+    int relax_size;
+    int *relax_idx, num_relax, relax_idx_size;      /* which rows they are */
+    bool relax_restart;                     /* the present step starts afresh, after a jump */
+    bool no_relaxing;                       /* for tests: they are taken like any other */
     bool linear_step;                       /* every part's transient stamp is independent of Newton iterate */
     bool parts_held;                        /* inside a multi-step burst where the sheet cannot change */
     double peak_fade_dt, peak_fade_tau, peak_fade_val;  /* exact exp() cache for remember_peaks */

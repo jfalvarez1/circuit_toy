@@ -13,6 +13,7 @@
 
 // Maximum terminals per component
 #define MAX_TERMINALS 128
+#define BURNED_SIEMENS 1e-12     // A part that burned is open, but does not leave a singular matrix
 
 #define THERMAL_POLES 4
 typedef struct {
@@ -1125,6 +1126,8 @@ typedef struct {
     bool mean;             // The newest is the average over its step, not the value at its end
     bool broken;           // A rate jumped in the trial step, whether or not that needed damping
     double jump[STORAGE_RATES];        // How far each rate landed from where it was heading, 0 if close
+    double relaxes;        // One over the time constant it relaxes with, if this step goes by that, else 0
+    double alone;          // The weight of the end's rate where that is the only one to go by, else 0
     double most[STORAGE_RATES];     /* how large the rate has been lately */
     /* For the first rate of a capacitor or a winding, see component_storage_tune */
     double tune;           // How much further the rule goes in this step than the plain one, 0 if it is not tuned
@@ -1496,8 +1499,12 @@ bool bsim3_resize(Component *c, double w, double l);
 void component_opamp_accept(Component *comp, const Vector *solution, const int *map, int nn, double dt);
 void component_thyristor_reset(Component *comp);
 /* Choose the integration rule for a trial step of dt, given the accepted step before it. restart
-   means the circuit has just switched, so nothing carries over from the last rate. */
-void component_storage_begin(Component *comp, double dt, double last_dt, bool restart);
+   means the circuit has just switched, so nothing carries over from the last rate. `relaxes` is one over
+   the time constant of a capacitor that only resistors feed, 0 for any other part. */
+void component_storage_begin(Component *comp, double dt, double last_dt, bool restart, double relaxes);
+/* How far off such a capacitor's voltage is after a step of z time constants, as a share of twice what its driver
+   moved beside the straight line it came along. After a restart nobody knows that line: then a share of the move. */
+double component_relax_miss(double z, bool restart);
 /* 1/C or 1/L of a part whose rule can be tuned, 0 for any other */
 double component_storage_weight(const Component *comp);
 /* After component_storage_begin: tune the rule to a swing of w rad/s, `fade` as swing_fade has it. And after the step has been accepted, before

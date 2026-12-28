@@ -96,6 +96,7 @@ The map needs Windows and a Visual Studio prompt, and takes about as long as the
 | `--transformer-test` | Transformers against three measured units and data sheets: open, shorted, switched on, saturated, tapped, at three step sizes |
 | `--swing-test` | Rings against their exact solutions at four step sizes, and circuits that do not swing left alone |
 | `--accuracy-test` | The tolerance and the longest step: a ring gets closer to its exact solution as the tolerance shrinks, no step passes the longest one at any sample interval, netlists and files keep both, and built-in circuits of constant sources take few steps |
+| `--relax-test` | Delays of one resistor and one capacitor against their exact answers, looked at from every tenth of the time constant to every ten: behind pulses, slopes, formulas and sines, on a net that moves, in front of a gate, and after a resistor burns |
 | `--param-test` | Spark gap, line and transformer limits, and scope presets |
 | `--thermal-test`, `--battery-test` | Overload damage, battery packs and sag |
 | `--xtal-test`, `--ic-test`, `--line-test` | Crystal impedance, pre-charged capacitors and transmission line delay |

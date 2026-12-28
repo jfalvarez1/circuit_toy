@@ -73,7 +73,7 @@ static Component *va_called(const VaBench *b, const char *label) {
 static double va_apart(VaBench *b, const char *one, const char *two, double step, int samples, double *most) {
     double gap = 0;
     simulation_set_time_step(b->s, step);
-    b->s->adaptive_enabled = true;
+    b->s->adaptive_enabled = b->s->no_relaxing = true;
     *most = 0;
     for (int k = 0; k < samples; k++) {
         if (!simulation_step(b->s)) { snprintf(b->err, sizeof b->err, "%s", b->s->error_msg); return INFINITY; }
@@ -133,7 +133,8 @@ static void va_rest_test(void) {
 
 static void va_move_test(void) {
     /* The charges of a Verilog-A part follow the plain trapezoidal rule, as a transistor's do. A built-in tank does so,
-       too, in steps of less than 0.01 rad (SWING_LEAST), and the tanks are compared there. */
+       too, in steps of less than 0.01 rad (SWING_LEAST), and the tanks are compared there. A built-in capacitor that only a
+       resistor feeds does better (--relax-test), and here goes by the rule they share. */
     static const struct { const char *what, *net; double step, allowed; int samples; } M[] = {
         {"a capacitor", "V1 in 0 PULSE(0 5 1u 10n 10n 5u 10u)\nR1 in a 1k\nC1 a 0 1n\nR2 in b 1k\nN1 b 0 VA va_cap C 1n\n", 1e-7, 1e-6, 400},
         {"a coil", "V1 in 0 PULSE(0 5 1u 10n 10n 5u 10u)\nR1 in a 1k\nL1 a 0 1m\nR2 in b 1k\nN1 b 0 VA va_coil L 1m\n", 1e-7, 1e-6, 400},

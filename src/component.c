@@ -6138,6 +6138,7 @@ static double ceramic_delta_q(const Component *comp, double v, double prev) {
    the expression collapses to the plain companion. */
 static double storage_theta(const Component *comp) {
     const StorageRule *s = &comp->storage;
+    if (s->alone > 0) return s->alone;
     return s->theta < .5 ? 1 : s->tune > 1 ? s->theta * s->tune : s->theta;
 }
 
@@ -6145,6 +6146,7 @@ static double storage_theta(const Component *comp) {
    M (x1 - x0) = h (k (r0 + r1)/2 - (k - 1) still), so there it is r0 less 2 (k - 1)/k of what does not swing. */
 static double storage_carry(const Component *comp, double rate) {
     const StorageRule *s = &comp->storage;
+    if (s->alone > 0) return 0;
     if (s->tune > 1) return rate - 2 * (s->tune - 1) / s->tune * s->still;
     double theta = storage_theta(comp);
     return (1 - theta) / theta * rate;
@@ -6152,6 +6154,7 @@ static double storage_carry(const Component *comp, double rate) {
 
 /* The average of a rate over the step, as the rule takes it: what has moved in the step, divided by its length */
 static double storage_average(const StorageRule *s, int i, double rate) {
+    if (s->alone > 0) return s->alone * rate;
     if (s->tune > 1 && !i) return s->tune * (rate + s->rate[i][0]) / 2 - (s->tune - 1) * s->still;
     return s->theta * rate + (1 - s->theta) * s->rate[i][0];
 }
@@ -6456,10 +6459,36 @@ static bool storage_lossless(const Component *comp) {
            (comp->type == COMP_CAPACITOR && comp->props.capacitor.trapezoidal);
 }
 
-void component_storage_begin(Component *comp, double dt, double last_dt, bool restart) {
+/* A capacitor behind a resistor relaxes: a step of z time constants leaves exp(-z) of what was there. The rules above
+   only come near that, and following a delay to within the tolerance took them about twice the steps. But the weight
+
+       theta = 1/(1 - exp(-z)) - 1/z,     1/2 + z/12 for a small z,
+
+   makes the step exact, however long, for a driver that stands still or moves in a straight line. That is exponential
+   fitting (Liniger and Willoughby, SIAM J. Numer. Anal. 7, 1970). It rings no more than the exponential does. After a
+   jump only the rate at the end counts, and (exp(z) - 1)/z times that is what moved, for a driver that stands still. */
+#define RELAX_MOST 36       /* time constants, after which nothing is left that a double could hold */
+static double relax_theta(double z) {
+    return z < 1e-2 ? .5 + z / 12 - z * z * z / 720 : -1 / expm1(-z) - 1 / z;
+}
+
+double component_relax_miss(double z, bool restart) {
+    if (restart) return z < 1e-4 ? z / 2 : -expm1(-z) / z - exp(-z);
+    double theta = relax_theta(z);
+    return (theta - .5) / (1 + z * theta);
+}
+
+void component_storage_begin(Component *comp, double dt, double last_dt, bool restart, double relaxes) {
     StorageRule *s = &comp->storage;
     s->theta = restart ? 1 : s->mean && last_dt > 0 ? (last_dt + dt) / (last_dt + 2 * dt) : .5;
-    if (storage_lossless(comp)) s->theta = .5;
+    if (storage_lossless(comp)) s->theta = .5, relaxes = 0;
+    s->relaxes = relaxes;
+    s->alone = 0;
+    if (relaxes > 0) {
+        double z = smaller(relaxes * dt, RELAX_MOST);
+        s->theta = restart ? 1 : relax_theta(z);
+        if (restart) s->alone = z < 1e-9 ? 1 : expm1(z) / z;
+    }
     s->tune = 0;
     if (comp->type == COMP_VA && va_rates(comp) > STORAGE_RATES) s->theta = 1;     /* nobody watches them */
     s->broken = false;
@@ -6491,7 +6520,7 @@ double component_storage_weight(const Component *comp) {
 #define DRIFT_DAMPING .7
 void component_storage_tune(Component *comp, double dt, double w, double fade) {
     StorageRule *s = &comp->storage;
-    if (!(component_storage_weight(comp) > 0)) return;
+    if (!(component_storage_weight(comp) > 0) || s->relaxes > 0) return;
     double a = fade * DRIFT_DAMPING * w / DRIFT_BELOW, c = w * w / (DRIFT_BELOW * DRIFT_BELOW), half = smaller(.25, w * dt / 2);
     s->drift_d = 1 + a * dt / 2 + c * dt * dt / 4;
     s->still = (a + c * dt / 2) * s->drift[0] + c * s->drift[1];
@@ -6509,7 +6538,8 @@ void component_storage_drift(Component *comp, double dt, double slower) {
 int component_storage_jumped(Component *comp, const Vector *now, const Vector *prev, const int *map, int nn,
                               double dt, double last_dt, double before_dt) {
     StorageRule *s = &comp->storage;
-    if (s->theta == 1 || storage_lossless(comp)) return 0;
+    /* What relaxes jumps when its driver does, and that is a net of its own. */
+    if (s->theta == 1 || storage_lossless(comp) || s->relaxes > 0) return 0;
     s->broken = false;
     int result = 0;
     double rate[STORAGE_RATES] = {0}, noise[STORAGE_RATES] = {0};
@@ -6590,7 +6620,7 @@ void component_storage_accept(Component *comp, const Vector *now, const int *map
         s->rate[i][0] = rate[i];
         s->most[i] = larger(fabs(rate[i]), .98 * s->most[i]);     /* a swing that is left shows up later */
     }
-    s->mean = s->theta == 1;
+    s->mean = s->theta == 1 && !(s->alone > 0);
     s->known = s->mean || s->broken ? 1 : s->known < 3 ? s->known + 1 : 3;
     s->broken = false;
 }
@@ -8140,7 +8170,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
         switch (comp->type) {
             case COMP_RESISTOR: case COMP_LAMP: case COMP_FUSE:
             case COMP_LED: case COMP_DIODE: case COMP_ZENER: case COMP_SCHOTTKY: {
-                STAMP_CONDUCTANCE(n[0], n[1], 1e-12);   /* open, but not a singular matrix */
+                STAMP_CONDUCTANCE(n[0], n[1], BURNED_SIEMENS);
                 return;
             }
             default: break;
