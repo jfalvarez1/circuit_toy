@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -221 777 497" width="1554" height="994">
-<rect x="-647" y="-221" width="777" height="497" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -221 777 512" width="1554" height="1024">
+<rect x="-647" y="-221" width="777" height="512" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -60.000 L-500.000 -40.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -140.000 L-400.000 -140.000" stroke="#00d9ff" opacity="1"/>
@@ -99,7 +99,8 @@
 <text x="-623" y="193.23" fill="#d0d7e2" font-size="15.18" textLength="558.0" lengthAdjust="spacingAndGlyphs" font-weight="500">To test a charger you need a battery that fills in a second. A</text>
 <text x="-623" y="208.23" fill="#d0d7e2" font-size="15.18" textLength="540.0" lengthAdjust="spacingAndGlyphs" font-weight="500">large capacitor does that. The resistor across it stands for</text>
 <text x="-623" y="223.23" fill="#d0d7e2" font-size="15.18" textLength="567.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the battery's leakage, so it settles a little below the supply.</text>
-<text x="-623" y="246.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: it fills quickly and drains more slowly.</text>
+<text x="-623" y="246.23" fill="#d0d7e2" font-size="15.18" textLength="414.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: it fills in under a second, and empties</text>
+<text x="-623" y="261.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">just as fast when the source drops to 0 V.</text>
 <circle cx="-500.000" cy="-140.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -140.000 L-525.000 -175.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-175.000" r="4.000" stroke="#ffffff" opacity="1"/>

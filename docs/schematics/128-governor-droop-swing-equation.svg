@@ -256,8 +256,8 @@
 <text x="-610" y="183.23" fill="#d0d7e2" font-size="15.18" textLength="441.0" lengthAdjust="spacingAndGlyphs" font-weight="500">frequency falls. The governor sees that and opens</text>
 <text x="-610" y="198.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the steam valves. It stops the fall but leaves a</text>
 <text x="-610" y="213.23" fill="#d0d7e2" font-size="15.18" textLength="441.0" lengthAdjust="spacingAndGlyphs" font-weight="500">small error, the droop. Here 1 V stands for 1 Hz.</text>
-<text x="-610" y="236.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: double U3's input resistor. The droop</text>
-<text x="-610" y="251.23" fill="#d0d7e2" font-size="15.18" textLength="333.0" lengthAdjust="spacingAndGlyphs" font-weight="500">doubles, and so does the final error.</text>
+<text x="-610" y="236.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: double the 90k resistor. The droop</text>
+<text x="-610" y="251.23" fill="#d0d7e2" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">doubles, and the final error nearly does.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

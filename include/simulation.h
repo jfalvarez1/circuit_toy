@@ -41,6 +41,11 @@ typedef struct {
     double phase_deg;           // degrees
 } FreqResponsePoint;
 
+/* How a response over frequency is found: in phasors, with every part linear about the operating point, or by stepping the
+   circuit through time with its source as large as it is drawn. SWEEP_NOISE is no response: it is what the parts make by
+   themselves, and freq_db is then dB from 1 V per root hertz. */
+typedef enum { SWEEP_SMALL, SWEEP_STEPPED, SWEEP_NOISE, SWEEP_METHODS } SweepMethod;
+
 // Maximum points in frequency sweep
 #define MAX_FREQ_POINTS 1000
 
@@ -176,13 +181,14 @@ typedef struct Simulation {
     int open_circuit_comp_ids[8];   // Component IDs with open circuit
     int open_circuit_count;         // Number of open circuit components
 
-    // Frequency response data
-    FreqResponsePoint freq_response[MAX_FREQ_POINTS];
-    int freq_response_count;
-    double freq_start;              // Start frequency (Hz)
-    double freq_stop;               // Stop frequency (Hz)
-    int freq_source_node;           // Input voltage source node
-    int freq_probe_node;            // Output probe node
+    // Frequency response, see freq_sweep_begin
+    SweepMethod freq_method;                            // What was done, which may not be what was asked
+    char freq_input[MAX_LABEL_LEN];                     // The source it is measured from
+    char freq_note[200];                                // What there is to say about it, or why there is none
+    int freq_outputs, freq_output_node[MAX_PROBES];
+    int freq_about;                                     // The output a plot is about, see freq_sweep_probes
+    int freq_response_count;                            // Points so far. It grows while the sweep runs
+    double freq_hz[MAX_FREQ_POINTS], freq_db[MAX_PROBES][MAX_FREQ_POINTS], freq_deg[MAX_PROBES][MAX_FREQ_POINTS];
     bool freq_sweep_running;        // Currently running sweep
     bool freq_sweep_complete;       // Sweep complete
 
@@ -445,16 +451,36 @@ void simulation_replay_heat(Component *c, double watts, double dt);
 /* Rebuild per-island peak/solved_to state after restoring sim->most / sim->solved_to. */
 void simulation_sync_islands(Simulation *sim);
 
-// Frequency response / Bode plot
-// Run frequency sweep from start_freq to stop_freq (in Hz)
-// Uses source_node as input reference, probe_node as output
-bool simulation_freq_sweep(Simulation *sim, double start_freq, double stop_freq,
-                           int source_node, int probe_node, int num_points);
+/* The response over frequency from the first source of the circuit to each of some nets. */
+typedef struct {
+    double start, stop;             // Hz
+    int points;
+    int outputs, node[MAX_PROBES];  // None for every probe of the circuit
+    SweepMethod method;
+    int points_stepped;             // If it comes to stepping, which takes long. 0 for as many
+    bool only_small;                // Rather no answer than one by stepping
+} SweepAsk;
 
-// Cancel running frequency sweep
+/* Ask for every probe of a circuit. Returns the place of the one that a plot is about: the last that is not on the source
+   itself. The net list has to be built. */
+int freq_sweep_probes(const Circuit *c, SweepAsk *ask);
+/* The two decades on either side of the frequency that the source has */
+void freq_sweep_range(const Circuit *c, double *start, double *stop);
+
+/* begin copies the circuit, run may go on in another thread, and end cleans up. The freq_ fields of the simulation tell how
+   far it is and hold the answer. A part without a small-signal model turns SWEEP_SMALL into SWEEP_STEPPED. begin returns
+   NULL if there is nothing to do, with the reason in freq_note. No two may run at once, nor one beside a simulation: the
+   parts share a little memory while they are solved. */
+typedef struct FreqSweep FreqSweep;
+FreqSweep *freq_sweep_begin(Simulation *sim, const SweepAsk *ask);
+bool freq_sweep_run(FreqSweep *s);
+void freq_sweep_end(FreqSweep *s);
+
+// All three
+bool simulation_freq_sweep(Simulation *sim, const SweepAsk *ask);
 void simulation_cancel_freq_sweep(Simulation *sim);
-
-// Get frequency response data
-int simulation_get_freq_response(Simulation *sim, FreqResponsePoint *points, int max_points);
+/* All of the noise between the first and the last frequency of a SWEEP_NOISE at one output, in volts rms */
+double simulation_noise_total(const Simulation *sim, int output);
+int simulation_get_freq_response(Simulation *sim, int output, FreqResponsePoint *points, int max_points);
 
 #endif // SIMULATION_H

@@ -134,6 +134,13 @@ POPOUT_SHOTS = [
     ("scope_panel_xy", "Lissa", 220),
 ]
 
+# name, template, clicks - the canvas with the Bode window open
+BODE_SHOTS = [
+    ("bode_plot", "Notch", ["1158,717,20", "1050,743,30", "450,300,100"]),
+    ("bode_loop", "Loop", ["1158,717,20", "1050,743,30", "287,112,80", "706,250,100"]),
+]
+BODE_SIZE = ["--size", "1400x860", "--ui-scale", "1"]
+
 
 failed = []
 STYLE_OVERRIDE = None
@@ -188,6 +195,14 @@ def popout(spec):
         os.remove(bmp)          # the main window is not what this shot is about
 
 
+def bode(spec):
+    name, tpl, clicks = spec
+    bmp = os.path.join(SHOT_DIR, name + ".bmp")
+    run(["--template", tpl, "--frame", "160", "--shot", bmp, "--shot-region", "canvas"] + [a for c in clicks for a in ("--click", c)] + style_args(),
+        size=BODE_SIZE)
+    keep(bmp, os.path.join(SHOT_DIR, name + ".png"))
+
+
 def gif(spec):
     name, tpl, first, frames, every = spec[:5]
     keys = spec[5] if len(spec) > 5 else None
@@ -234,7 +249,7 @@ if __name__ == "__main__":
     os.makedirs(GIF_DIR, exist_ok=True)
     todo = []
     if what in ("all", "shots"):
-        todo += [("title", title, ())] + [(s[0], shot, (s,)) for s in SHOTS] + [(s[0], popout, (s,)) for s in POPOUT_SHOTS]
+        todo += [("title", title, ())] + [(s[0], shot, (s,)) for s in SHOTS] + [(s[0], popout, (s,)) for s in POPOUT_SHOTS] + [(s[0], bode, (s,)) for s in BODE_SHOTS]
     if what in ("all", "gifs"):
         todo += [(s[0], gif, (s,)) for s in GIFS]
     unknown = set(only) - {t[0] for t in todo}

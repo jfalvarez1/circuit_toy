@@ -109,30 +109,30 @@
 <text x="-804.70" y="62.93" font-size="11.90">o</text>
 <text x="-798.39" y="62.93" font-size="11.90">u</text>
 <text x="-791.85" y="62.93" font-size="11.90">t</text>
-<text x="-782.55" y="58.73" font-size="17.50">=</text>
-<text x="-764.88" y="58.73" font-size="17.50" font-style="italic">I</text>
-<text x="-759.28" y="62.93" font-size="11.90">r</text>
-<text x="-754.40" y="62.93" font-size="11.90">e</text>
-<text x="-748.57" y="62.93" font-size="11.90">f</text>
-<text x="-739.75" y="58.73" font-size="17.50">=</text>
-<text x="-718.40" y="47.08" font-size="14.00" font-style="italic">V</text>
-<text x="-711.26" y="50.44" font-size="9.52" font-style="italic">D</text>
-<text x="-705.07" y="50.44" font-size="9.52" font-style="italic">D</text>
-<text x="-695.52" y="47.08" font-size="14.00">&#x2212;</text>
-<text x="-682.22" y="47.08" font-size="14.00" font-style="italic">V</text>
-<text x="-675.08" y="50.44" font-size="9.52" font-style="italic">G</text>
-<text x="-669.56" y="50.44" font-size="9.52" font-style="italic">S</text>
-<text x="-701.39" y="66.15" font-size="14.00" font-style="italic">R</text>
-<text x="-693.13" y="69.51" font-size="9.52">r</text>
-<text x="-689.23" y="69.51" font-size="9.52">e</text>
-<text x="-684.56" y="69.51" font-size="9.52">f</text>
-<rect x="-720.67" y="53.16" width="58.80" height="0.98"/>
+<text x="-782.55" y="58.73" font-size="17.50">&#x2248;</text>
+<text x="-765.05" y="58.73" font-size="17.50" font-style="italic">I</text>
+<text x="-759.45" y="62.93" font-size="11.90">r</text>
+<text x="-754.57" y="62.93" font-size="11.90">e</text>
+<text x="-748.74" y="62.93" font-size="11.90">f</text>
+<text x="-739.92" y="58.73" font-size="17.50">=</text>
+<text x="-718.57" y="47.08" font-size="14.00" font-style="italic">V</text>
+<text x="-711.43" y="50.44" font-size="9.52" font-style="italic">D</text>
+<text x="-705.24" y="50.44" font-size="9.52" font-style="italic">D</text>
+<text x="-695.70" y="47.08" font-size="14.00">&#x2212;</text>
+<text x="-682.40" y="47.08" font-size="14.00" font-style="italic">V</text>
+<text x="-675.26" y="50.44" font-size="9.52" font-style="italic">G</text>
+<text x="-669.73" y="50.44" font-size="9.52" font-style="italic">S</text>
+<text x="-701.57" y="66.15" font-size="14.00" font-style="italic">R</text>
+<text x="-693.31" y="69.51" font-size="9.52">r</text>
+<text x="-689.40" y="69.51" font-size="9.52">e</text>
+<text x="-684.74" y="69.51" font-size="9.52">f</text>
+<rect x="-720.85" y="53.16" width="58.80" height="0.98"/>
 </g>
-<text x="-811" y="92.23" fill="#d0d7e2" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">M1 turns the reference current into a gate voltage.</text>
-<text x="-811" y="107.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">M2 gets the same gate voltage, so it carries the same</text>
-<text x="-811" y="122.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">current, as long as its drain voltage is high enough.</text>
-<text x="-811" y="145.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: change the load resistor. The current</text>
-<text x="-811" y="160.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">hardly moves until M2 runs out of voltage.</text>
+<text x="-811" y="92.23" fill="#d0d7e2" font-size="15.18" textLength="531.0" lengthAdjust="spacingAndGlyphs" font-weight="500">M1 turns the reference current into a gate voltage. M2 gets</text>
+<text x="-811" y="107.23" fill="#d0d7e2" font-size="15.18" textLength="549.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the same gate voltage, so it carries nearly the same current.</text>
+<text x="-811" y="122.23" fill="#d0d7e2" font-size="15.18" textLength="558.0" lengthAdjust="spacingAndGlyphs" font-weight="500">It is a little more here, because the drain of M2 sits higher.</text>
+<text x="-811" y="145.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: change the load resistor. The current moves</text>
+<text x="-811" y="160.23" fill="#d0d7e2" font-size="15.18" textLength="387.0" lengthAdjust="spacingAndGlyphs" font-weight="500">only a little until M2 runs out of voltage.</text>
 <circle cx="-760.000" cy="-320.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-760.000 -320.000 L-785.000 -355.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-785.000" cy="-355.000" r="4.000" stroke="#ffffff" opacity="1"/>

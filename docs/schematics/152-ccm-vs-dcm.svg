@@ -174,7 +174,7 @@
 <path d="M10.000 6.000 L30.000 6.000" stroke="#ffffff" opacity="1"/>
 <path d="M15.000 12.000 L25.000 12.000" stroke="#ffffff" opacity="1"/>
 <circle cx="20.000" cy="-20.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="40" y="-139.77" fill="#ffffff" font-size="15.18" textLength="153.0" lengthAdjust="spacingAndGlyphs" font-weight="500">6 ohm load: 5.4 V</text>
+<text x="40" y="-139.77" fill="#ffffff" font-size="15.18" textLength="153.0" lengthAdjust="spacingAndGlyphs" font-weight="500">6 ohm load: 5.5 V</text>
 <circle cx="-500.000" cy="160.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 142.000 L-500.000 120.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 178.000 L-500.000 200.000" stroke="#ffffff" opacity="1"/>
@@ -372,7 +372,7 @@
 <text x="-551" y="439.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">cycle ends. For the rest of it nothing pulls the</text>
 <text x="-551" y="454.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">output down, so it settles higher than D x Vin.</text>
 <text x="-551" y="477.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: lower the 30 ohm load. Below</text>
-<text x="-551" y="492.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">about 9 ohm both outputs agree.</text>
+<text x="-551" y="492.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">about 8 ohm both outputs agree.</text>
 <circle cx="20.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M20.000 -120.000 L-5.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-5.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

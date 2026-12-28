@@ -108,7 +108,7 @@
 <path d="M-290.000 126.000 L-270.000 126.000" stroke="#ffffff" opacity="1"/>
 <path d="M-285.000 132.000 L-275.000 132.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-280.000" cy="100.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-200" y="-9.77" fill="#ffffff" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">6 inch clip: rings at 119 MHz</text>
+<text x="-200" y="-9.77" fill="#ffffff" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">6 inch clip: rings near 119 MHz</text>
 <circle cx="-500.000" cy="260.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 242.000 L-500.000 220.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 278.000 L-500.000 300.000" stroke="#ffffff" opacity="1"/>
@@ -204,7 +204,7 @@
 <path d="M-290.000 466.000 L-270.000 466.000" stroke="#ffffff" opacity="1"/>
 <path d="M-285.000 472.000 L-275.000 472.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-280.000" cy="440.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-200" y="330.23" fill="#ffffff" font-size="15.18" textLength="198.0" lengthAdjust="spacingAndGlyphs" font-weight="500">half inch tip: 375 MHz</text>
+<text x="-200" y="330.23" fill="#ffffff" font-size="15.18" textLength="243.0" lengthAdjust="spacingAndGlyphs" font-weight="500">half inch tip: hardly rings</text>
 <text x="-180" y="36.23" fill="#ffffff" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Ringing from a long ground lead</text>
 <g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
 <text x="-177.02" y="67.41" font-size="17.50" font-style="italic">f</text>
@@ -236,9 +236,9 @@
 <text x="-180" y="166.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">probe's capacitance it rings</text>
 <text x="-180" y="181.23" fill="#d0d7e2" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">on every fast edge. The board</text>
 <text x="-180" y="196.23" fill="#d0d7e2" font-size="15.18" textLength="234.0" lengthAdjust="spacingAndGlyphs" font-weight="500">itself does nothing wrong.</text>
-<text x="-180" y="219.23" fill="#d0d7e2" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: a 6 inch clip rings at</text>
-<text x="-180" y="234.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">119 MHz. A half inch tip is too</text>
-<text x="-180" y="249.23" fill="#d0d7e2" font-size="15.18" textLength="243.0" lengthAdjust="spacingAndGlyphs" font-weight="500">fast for the probe to show.</text>
+<text x="-180" y="219.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: a 6 inch clip rings near</text>
+<text x="-180" y="234.23" fill="#d0d7e2" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">119 MHz. With a half inch tip</text>
+<text x="-180" y="249.23" fill="#d0d7e2" font-size="15.18" textLength="243.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the ringing is almost gone.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

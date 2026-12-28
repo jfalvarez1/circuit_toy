@@ -269,6 +269,7 @@ static uint64_t hash_component_config(uint64_t h, const Component *c) {
             h = fnv_double(h, c->props.diode.nbl);     h = fnv_double(h, c->props.diode.tbv1);
             h = fnv_double(h, c->props.diode.tbv2);    h = fnv_double(h, c->props.diode.t_abs);
             h = fnv_double(h, c->props.diode.light);   h = fnv_double(h, c->props.diode.watts);
+            h = fnv_double(h, c->props.diode.kf);      h = fnv_double(h, c->props.diode.af);
             for (int i = 0; i < 5; i++) h = fnv_double(h, c->props.diode.tunnel[i]);
             break;
         case COMP_ZENER:
@@ -316,6 +317,7 @@ static uint64_t hash_component_config(uint64_t h, const Component *c) {
             h = fnv_double(h, c->props.bjt.irb);   h = fnv_double(h, c->props.bjt.nk);
             h = fnv_double(h, c->props.bjt.bv_ebo);h = fnv_double(h, c->props.bjt.bv_cbo);
             h = fnv_double(h, c->props.bjt.ib_cbo);h = fnv_double(h, c->props.bjt.av_n);
+            h = fnv_double(h, c->props.bjt.kf);    h = fnv_double(h, c->props.bjt.af);
             break;
         case COMP_NMOS: case COMP_PMOS:
             h = fnv_double(h, c->props.mosfet.vth);   h = fnv_double(h, c->props.mosfet.kp);
@@ -348,6 +350,7 @@ static uint64_t hash_component_config(uint64_t h, const Component *c) {
             h = fnv_bool(h, c->props.mosfet.depletes);
             h = fnv_double(h, c->props.mosfet.body_is);
             h = fnv_double(h, c->props.mosfet.bv);    h = fnv_double(h, c->props.mosfet.bv_tc);
+            h = fnv_double(h, c->props.mosfet.kf);    h = fnv_double(h, c->props.mosfet.af);
             break;
         case COMP_MOS_BSIM3:
             h = fnv_double(h, c->props.bsim3.w);      h = fnv_double(h, c->props.bsim3.l);
@@ -363,6 +366,7 @@ static uint64_t hash_component_config(uint64_t h, const Component *c) {
             h = fnv_double(h, c->props.jfet.temp);    h = fnv_bool(h, c->props.jfet.ideal);
             h = fnv_double(h, c->props.jfet.gain);    h = fnv_double(h, c->props.jfet.turn_on);
             h = fnv_bool(h, c->props.jfet.bare);
+            h = fnv_double(h, c->props.jfet.kf);      h = fnv_double(h, c->props.jfet.af);
             break;
         case COMP_OPAMP: case COMP_OPAMP_FLIPPED: case COMP_OPAMP_REAL: case COMP_OTA:
             h = fnv_double(h, c->props.opamp.gain);      h = fnv_double(h, c->props.opamp.voffset);
@@ -748,6 +752,11 @@ static uint64_t hash_component_config(uint64_t h, const Component *c) {
 }
 
 uint64_t steady_fingerprint(const Circuit *circuit, const Simulation *sim) {
+    if (!circuit || !sim) return 0;
+    return fnv_bool(fnv_double(steady_circuit_fingerprint(circuit, sim), sim->time_step), sim->adaptive_enabled);
+}
+
+uint64_t steady_circuit_fingerprint(const Circuit *circuit, const Simulation *sim) {
     uint64_t h = 14695981039346656037ULL;
     if (!circuit || !sim) return 0;
     h = fnv_int(h, circuit->num_components);
@@ -763,8 +772,6 @@ uint64_t steady_fingerprint(const Circuit *circuit, const Simulation *sim) {
     h = fnv_bool(h, circuit->resolve_startup);
     h = fnv_double(h, g_environment.light_level);
     h = fnv_double(h, g_environment.temperature);
-    h = fnv_double(h, sim->time_step);
-    h = fnv_bool(h, sim->adaptive_enabled);
 
     for (int i = 0; i < circuit->num_nodes && i < MAX_NODES; i++) {
         h = fnv_int(h, circuit->nodes[i].id);

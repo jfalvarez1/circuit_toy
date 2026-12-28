@@ -203,6 +203,13 @@ static const Color PROBE_COLORS[MAX_PROBES] = {
     {0x80, 0xff, 0x80, 0xff},  // Light Green (CH8)
 };
 
+// Where things are in the window with the response over frequency. Drawing sets it, clicks go by it
+typedef struct {
+    Rect gain, phase;               // The plots, without their labels
+    Rect output[MAX_PROBES];        // A probe each
+    int outputs;
+} BodeLayout;
+
 // UI state
 typedef struct {
     // Current window dimensions (updated on resize)
@@ -222,6 +229,8 @@ typedef struct {
     /* the probe the properties panel is naming, refreshed from the input state each frame */
     bool update_countdown_active;    // an auto-update is counting down; Esc cancels it
     Probe *selected_probe;
+    const Node *selected_net;   // the node whose net name the panel shows, or NULL
+    int selected_net_places;    // how many nodes wear that name
     Button btn_zoom_out;             // canvas zoom, for pointers with no wheel
     Button btn_zoom_in;
     Button btn_zoom_fit;
@@ -479,29 +488,27 @@ typedef struct {
     // Modal dialogs
     bool show_shortcuts_dialog;
 
-    // Bode plot / frequency response
-    bool show_bode_plot;            // Show Bode plot panel
-    Button btn_bode;                // Button to run/toggle Bode plot
-    Button btn_bode_recalc;         // Button to recalculate Bode plot
+    // The window with the response over frequency, see bode_panel.c
+    bool show_bode_plot;
+    Button btn_bode;                // On the scope: opens and closes it
+    Button btn_bode_recalc, btn_bode_close, btn_bode_start, btn_bode_stop, btn_bode_points, btn_bode_signal;
     Button btn_mc;                  // Button to toggle Monte Carlo panel
-    Rect bode_rect;                 // Bode plot panel bounds
-    double bode_freq_start;         // Start frequency (Hz)
-    double bode_freq_stop;          // Stop frequency (Hz)
-    int bode_num_points;            // Number of frequency points
-    bool bode_resizing;             // Currently resizing Bode plot
-    int bode_resize_edge;           // Which edge is being dragged (0=top, 1=left, 2=bottom, 3=right)
-    bool bode_dragging;             // Dragging the Bode plot window
-    int bode_drag_start_x;          // Mouse X when drag started
-    int bode_drag_start_y;          // Mouse Y when drag started
-    int bode_rect_start_x;          // Rect X when drag started
-    int bode_rect_start_y;          // Rect Y when drag started
-
-    // Bode plot cursor
-    bool bode_cursor_active;        // Cursor mode active for Bode plot
-    double bode_cursor_freq;        // Cursor frequency (Hz)
-    bool bode_cursor_dragging;      // Currently dragging the cursor
-    double bode_cursor_magnitude;   // Magnitude at cursor position (dB)
-    double bode_cursor_phase;       // Phase at cursor position (degrees)
+    char bode_text[3][16];          // What the buttons say
+    Rect bode_rect;                 // All of the window
+    BodeLayout bode;
+    double bode_freq_start, bode_freq_stop;     // Hz
+    bool bode_own_range;            // The user chose them. Otherwise they go by the source
+    int bode_points[SWEEP_METHODS]; // By SweepMethod
+    SweepMethod bode_method;
+    int bode_output;                // The probe that was picked for the readings, -1 for the one that fits best
+    bool bode_stale;                // The circuit is not the one that was measured
+    int bode_grip;                  // What of the window is held, 0 for nothing
+    int bode_from_x, bode_from_y;
+    Rect bode_from;                 // The window as it was then
+    double bode_hover_freq;         // Under the pointer, 0 when it is elsewhere
+    double bode_cursor_freq;        // Where a click left the line, 0 for none
+    bool bode_cursor_dragging;
+    double bode_cursor_magnitude, bode_cursor_phase;    // Read there, dB and degrees
 
     // Parametric sweep panel
     bool show_sweep_panel;          // Show sweep panel
@@ -602,7 +609,17 @@ void ui_render_oscilloscope(UIState *ui, SDL_Renderer *renderer, Simulation *sim
 /* Every text that the panels draw, for as long as a record is set. NULL ends it. */
 typedef struct { int count; struct { Rect at; char text[40]; } text[256]; } UiTextRecord;
 void ui_record_texts(UiTextRecord *record);
+void ui_text(SDL_Renderer *r, const char *text, int x, int y);      /* in the colour that is set */
+void ui_button(SDL_Renderer *r, Button *button);
+#define UI_BODE_BUTTONS 6
+void ui_bode_init(UIState *ui);
+int ui_bode_buttons(UIState *ui, Button *out[UI_BODE_BUTTONS]);
 void ui_render_bode_plot(UIState *ui, SDL_Renderer *renderer, Simulation *sim);
+bool ui_bode_covers(const UIState *ui, int x, int y);
+int ui_bode_click(UIState *ui, int x, int y);       /* gives a UI_ACTION_ */
+bool ui_bode_motion(UIState *ui, int x, int y);     /* true while something of it is held */
+void ui_bode_release(UIState *ui);
+void ui_bode_forget(UIState *ui);                   /* another circuit */
 void ui_render_sweep_panel(UIState *ui, SDL_Renderer *renderer, void *analysis);
 void ui_render_monte_carlo_panel(UIState *ui, SDL_Renderer *renderer, void *analysis);
 void ui_render_statusbar(UIState *ui, SDL_Renderer *renderer);

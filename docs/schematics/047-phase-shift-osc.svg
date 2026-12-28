@@ -135,32 +135,43 @@
 <text x="-593" y="11.23" fill="#ffffff" font-size="15.18" textLength="225.0" lengthAdjust="spacingAndGlyphs" font-weight="500">RC phase-shift oscillator</text>
 <g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
 <text x="-590.03" y="42.41" font-size="17.50" font-style="italic">f</text>
-<text x="-580.40" y="42.41" font-size="17.50">=</text>
-<text x="-536.02" y="34.22" font-size="14.00">1</text>
-<text x="-559.05" y="52.99" font-size="14.00">2</text>
-<text x="-551.35" y="52.99" font-size="14.00" font-style="italic">&#x03C0;</text>
-<text x="-533.01" y="52.99" font-size="14.00">6</text>
-<path d="M-541.97 48.98 L-540.40 47.86" fill="none" stroke="#ffd166" stroke-width="0.74" stroke-linecap="round"/>
-<path d="M-540.40 47.86 L-538.36 53.83" fill="none" stroke="#ffd166" stroke-width="1.14" stroke-linecap="round"/>
-<path d="M-538.36 53.83 L-534.13 40.84" fill="none" stroke="#ffd166" stroke-width="0.78" stroke-linecap="round"/>
-<rect x="-534.33" y="40.45" width="10.28" height="0.78"/>
-<text x="-521.11" y="52.99" font-size="14.00" font-style="italic">R</text>
-<text x="-512.85" y="52.99" font-size="14.00" font-style="italic">C</text>
-<rect x="-561.33" y="36.85" width="58.31" height="0.98"/>
-<text x="-497.07" y="42.41" font-size="17.50">=</text>
-<text x="-479.39" y="42.41" font-size="17.50">6</text>
-<text x="-469.77" y="42.41" font-size="17.50">.</text>
-<text x="-466.09" y="42.41" font-size="17.50">5</text>
-<text x="-453.49" y="42.41" font-size="17.50">k</text>
-<text x="-444.39" y="42.41" font-size="17.50">H</text>
-<text x="-432.32" y="42.41" font-size="17.50">z</text>
+<text x="-584.95" y="47.66" font-size="11.90">0</text>
+<text x="-573.16" y="42.41" font-size="17.50">=</text>
+<text x="-528.78" y="34.22" font-size="14.00">1</text>
+<text x="-551.80" y="52.99" font-size="14.00">2</text>
+<text x="-544.10" y="52.99" font-size="14.00" font-style="italic">&#x03C0;</text>
+<text x="-525.77" y="52.99" font-size="14.00">3</text>
+<path d="M-534.72 48.98 L-533.16 47.86" fill="none" stroke="#ffd166" stroke-width="0.74" stroke-linecap="round"/>
+<path d="M-533.16 47.86 L-531.12 53.83" fill="none" stroke="#ffd166" stroke-width="1.14" stroke-linecap="round"/>
+<path d="M-531.12 53.83 L-526.89 40.84" fill="none" stroke="#ffd166" stroke-width="0.78" stroke-linecap="round"/>
+<rect x="-527.08" y="40.45" width="10.28" height="0.78"/>
+<text x="-513.86" y="52.99" font-size="14.00" font-style="italic">R</text>
+<text x="-505.61" y="52.99" font-size="14.00" font-style="italic">C</text>
+<rect x="-554.08" y="36.85" width="58.31" height="0.98"/>
+<text x="-489.82" y="42.41" font-size="17.50">=</text>
+<text x="-472.14" y="42.41" font-size="17.50">9</text>
+<text x="-462.52" y="42.41" font-size="17.50">.</text>
+<text x="-458.84" y="42.41" font-size="17.50">2</text>
+<text x="-446.24" y="42.41" font-size="17.50">k</text>
+<text x="-437.14" y="42.41" font-size="17.50">H</text>
+<text x="-425.07" y="42.41" font-size="17.50">z</text>
+<text x="-417.19" y="42.41" font-size="17.50">,</text>
+<text x="-409.32" y="42.41" font-size="17.50">f</text>
+<text x="-404.07" y="42.41" font-size="17.50">o</text>
+<text x="-394.79" y="42.41" font-size="17.50">r</text>
+<text x="-383.42" y="42.41" font-size="17.50" font-style="italic">R</text>
+<text x="-373.09" y="46.61" font-size="11.90" font-style="italic">f</text>
+<text x="-362.37" y="42.41" font-size="17.50">=</text>
+<text x="-344.70" y="42.41" font-size="17.50">1</text>
+<text x="-335.07" y="42.41" font-size="17.50">2</text>
+<text x="-325.45" y="42.41" font-size="17.50" font-style="italic">R</text>
 </g>
-<text x="-593" y="77.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">At f the three RC sections turn the signal</text>
-<text x="-593" y="92.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">by 180 degrees together, and the inverting</text>
-<text x="-593" y="107.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">amplifier adds the other 180. The signal</text>
-<text x="-593" y="122.23" fill="#d0d7e2" font-size="15.18" textLength="387.0" lengthAdjust="spacingAndGlyphs" font-weight="500">comes back in phase and keeps itself going.</text>
-<text x="-593" y="145.23" fill="#d0d7e2" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: lower Rf. Below a gain of</text>
-<text x="-593" y="160.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">29 the oscillation dies out.</text>
+<text x="-593" y="77.23" fill="#d0d7e2" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">At f0 the three capacitors turn the signal by</text>
+<text x="-593" y="92.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">180 degrees together, and the inverting</text>
+<text x="-593" y="107.23" fill="#d0d7e2" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">amplifier adds the other 180, so it keeps</text>
+<text x="-593" y="122.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">itself going. Here Rf is 33 times R. The output</text>
+<text x="-593" y="137.23" fill="#d0d7e2" font-size="15.18" textLength="414.0" lengthAdjust="spacingAndGlyphs" font-weight="500">hits its limits, and that slows it to 5.8 kHz.</text>
+<text x="-593" y="160.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: lower Rf. Below 12k the oscillation dies out.</text>
 <circle cx="-460.000" cy="-160.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-460.000 -160.000 L-435.000 -195.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-435.000" cy="-195.000" r="4.000" stroke="#ffffff" opacity="1"/>

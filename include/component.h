@@ -152,6 +152,7 @@ typedef union {
         double light;           // Photodiode: what full light drives out of its anode (A)
         double tunnel[5];       // Tunnel diode: TUNNEL_IP to TUNNEL_VF
         double watts;           // What it can turn into heat at 25 C (W), zero: half a watt, a small glass diode
+        double kf, af;          // KF, AF - flicker noise KF I^AF / f, zero for AF means 1
     } diode;
 
     // Zener Diode
@@ -257,6 +258,7 @@ typedef union {
         double bv_cbo;     // Collector-base reverse breakdown voltage (V, sheet minimum), zero disables
         double ib_cbo;     // Collector-base breakdown test current at bv_cbo (A), zero uses 10 uA
         double av_n;       // Collector-junction avalanche exponent n, fixed by (M - 1) * beta(1 mA) = 1 at V_(BR)CEO
+        double kf, af;     // KF, AF - flicker noise KF Ib^AF / f in the base, zero for AF means 1
     } bjt;
 
     // MOSFET transistor (NMOS/PMOS) - Level 1 SPICE model parameters
@@ -319,6 +321,7 @@ typedef union {
         bool depletes;          // GAMMA was given - below threshold the gate charges the depletion layer it stands for
         double body_is;         // Body diode saturation current at 25 C (A), zero keeps the 1e-13 A power-device default
         double bv, bv_tc;       // The body diode breaks down with this from drain to source at 25 C (V), and by this more for each K; zero: never
+        double kf, af;          // KF, AF - flicker noise KF gm^2 / (Cox W L f^AF), zero for AF means 1
     } mosfet;
 
     // MOSFET with a BSIM3 model card
@@ -559,6 +562,7 @@ typedef union {
         double gain;            // A/V² of a part that is off at rest, 0 for one given by idss and vp
         double turn_on;         // and the gate voltage it turns on at (V), 0 or more for both kinds
         bool bare;              // true when external SPICE .model gate diodes and tempco are stamped separately
+        double kf, af;          // KF, AF - flicker noise KF Id^AF / f, zero for AF means 1
     } jfet;
 
     // Controlled Sources (VCVS, VCCS, CCVS, CCCS)
@@ -1250,6 +1254,7 @@ typedef struct Component {
        name, and every copy of a block has the same parts inside. Worked out when the circuit is opened for
        solving. 0 for the first of a name on the sheet. A block has one too, which the parts inside it build on. */
     unsigned long long noise_place;
+    bool noise_quiet;               /* a Noise Source stands at its mean, for a sweep. A block passes it on */
 
     // Properties
     ComponentProps props;
@@ -1572,6 +1577,8 @@ double component_longest_step(Component *c, double now);
 /* A noise source's voltage at that time for an RMS of 1 V. It depends on the seed, the name, the place among
    parts of that name (noise_place), the bandwidth and the time, and on nothing else. */
 double component_noise(const Component *c, double time);
+/* The same source by frequency, at its own RMS, in V^2 per hertz */
+double component_noise_density(const Component *c, double hz);
 
 /* What a step has to ask a part besides its equations. A big model is mostly parts that do neither. */
 enum { PART_KEEPS = 1,      // Holds something from one step to the next: a charge, a position, a count
@@ -1620,6 +1627,13 @@ extern bool g_stamp_zero_junctions;
 /* True while a stamp is being taken apart for its currents rather than to advance time: a
    stateful device must not update its memory during one. */
 extern bool g_stamp_read_only;
+
+/* What the devices of a part add to the noise of a circuit: currents between two rows of the matrix, counted from 1 as
+   nodes are, with 0 for ground. component_stamp writes them down where g_stamp_noise is set. */
+#define PART_NOISES 16
+typedef struct { int from, to; double white, pink, fall; } NoiseCurrent;    /* A^2/Hz: white + pink / f^fall */
+typedef struct { int count; NoiseCurrent at[PART_NOISES]; } PartNoise;
+extern PartNoise *g_stamp_noise;
 extern bool g_junction_limited;  // Newton must continue until every junction reaches its bias
 
 /* Delay line: what a port launched at time t, and the per-step record of both ports. */

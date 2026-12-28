@@ -93,7 +93,7 @@
 <text x="-470.82" y="57.30" font-size="17.50">&#x2212;</text>
 <text x="-454.19" y="57.30" font-size="17.50">0</text>
 <text x="-444.57" y="57.30" font-size="17.50">.</text>
-<text x="-440.89" y="57.30" font-size="17.50">7</text>
+<text x="-440.89" y="57.30" font-size="17.50">4</text>
 <text x="-428.29" y="57.30" font-size="17.50">V</text>
 <text x="-417.79" y="57.30" font-size="17.50">)</text>
 </g>
@@ -102,7 +102,7 @@
 <text x="-605" y="116.23" fill="#d0d7e2" font-size="15.18" textLength="342.0" lengthAdjust="spacingAndGlyphs" font-weight="500">acts like a battery in series with the</text>
 <text x="-605" y="131.23" fill="#d0d7e2" font-size="15.18" textLength="243.0" lengthAdjust="spacingAndGlyphs" font-weight="500">signal and lifts all of it.</text>
 <text x="-605" y="154.23" fill="#d0d7e2" font-size="15.18" textLength="342.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the bottom of the sine stays at</text>
-<text x="-605" y="169.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">about -0.7 V while its size changes.</text>
+<text x="-605" y="169.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">about -0.4 V while its size changes.</text>
 <circle cx="-500.000" cy="-160.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -160.000 L-525.000 -195.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-195.000" r="4.000" stroke="#ffffff" opacity="1"/>

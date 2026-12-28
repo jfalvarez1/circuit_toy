@@ -123,6 +123,8 @@ void steady_reset(SteadyCache *sc);
 
 /* Compute the full configuration fingerprint (topology, all user-editable props, Lux/Tmp, dt). */
 uint64_t steady_fingerprint(const Circuit *circuit, const Simulation *sim);
+/* The same without the step size, which a circuit does not change by */
+uint64_t steady_circuit_fingerprint(const Circuit *circuit, const Simulation *sim);
 /* Whether a circuit with such a part is solved all the way, always */
 bool steady_always_solved(ComponentType type);
 

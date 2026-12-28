@@ -982,7 +982,7 @@
 <text x="-476" y="414.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">kV feeders. The loads also need reactive</text>
 <text x="-476" y="429.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">power, which pulls the far bus down.</text>
 <text x="-476" y="452.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: close the capacitor switches.</text>
-<text x="-476" y="467.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The far bus recovers by about 5%.</text>
+<text x="-476" y="467.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The far bus recovers by about 6%.</text>
 <circle cx="-400.000" cy="-100.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-400.000 -100.000 L-375.000 -65.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-375.000" cy="-65.000" r="4.000" stroke="#ffffff" opacity="1"/>

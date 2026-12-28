@@ -86,7 +86,7 @@ for n in unreachable:
 # solves a circuit, or at least in the code that draws one. Read through a macro counts (va_part.c reads
 # props.va as VA(part)). A setting only the drawing reads is a display setting, and is counted, not failed.
 MODEL = ["src/component.c", "src/simulation.c", "src/circuit.c", "src/logic.c", "src/blocks.c", "src/bsim3.c",
-         "src/analysis.c", "src/va_part.c", "src/veriloga.c", "src/transfer.c", "src/formula.c"]
+         "src/analysis.c", "src/small_signal.c", "src/va_part.c", "src/veriloga.c", "src/transfer.c", "src/formula.c"]
 DRAWN = ["src/render.c", "src/render_svg.c", "src/label.c"]
 # What is written and never read, and why that is right. Each needs its reason.
 KEPT = {

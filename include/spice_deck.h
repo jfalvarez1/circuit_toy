@@ -44,6 +44,7 @@ typedef struct SpiceFile SpiceFile;
 typedef struct {
     char name[64];
     bool used;                                              // Another one in the file is made of it
+    bool locked;                                            // Its inside is encrypted
     int pins;                                               // May be more than there is room for below
     char pin[MAX_SUBCIRCUIT_PINS][NET_NAME_MAX];            // What the file calls them
     char net[MAX_SUBCIRCUIT_PINS][NET_NAME_MAX];            // The net each is on in the plain form

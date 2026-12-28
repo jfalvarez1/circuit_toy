@@ -389,7 +389,7 @@
 <path d="M75.000 352.000 L85.000 352.000" stroke="#ffffff" opacity="1"/>
 <circle cx="80.000" cy="320.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-540" y="-189.77" fill="#ffffff" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">transmission line: R/X is 0.09</text>
-<text x="-440" y="-149.77" fill="#ffffff" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">distribution feeder: R/X is 1.5</text>
+<text x="-420" y="90.23" fill="#ffffff" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">distribution feeder: R/X is 1.5</text>
 <text x="-605" y="330.23" fill="#ffffff" font-size="15.18" textLength="162.0" lengthAdjust="spacingAndGlyphs" font-weight="500">R/X ratio of lines</text>
 <g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
 <text x="-604.30" y="364.07" font-size="17.50" font-style="italic">V</text>
@@ -410,16 +410,16 @@
 <text x="-605" y="409.23" fill="#d0d7e2" font-size="15.18" textLength="387.0" lengthAdjust="spacingAndGlyphs" font-weight="500">so reactive power sets the voltage and real</text>
 <text x="-605" y="424.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">power only the angle. On a distribution feeder R</text>
 <text x="-605" y="439.23" fill="#d0d7e2" font-size="15.18" textLength="414.0" lengthAdjust="spacingAndGlyphs" font-weight="500">and X are similar, so both affect the voltage.</text>
-<text x="-605" y="462.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: close each reactive load and</text>
-<text x="-605" y="477.23" fill="#d0d7e2" font-size="15.18" textLength="342.0" lengthAdjust="spacingAndGlyphs" font-weight="500">compare how far the two voltages move.</text>
+<text x="-605" y="462.23" fill="#d0d7e2" font-size="15.18" textLength="531.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: close each reactive load. Both voltages fall by almost</text>
+<text x="-605" y="477.23" fill="#d0d7e2" font-size="15.18" textLength="513.0" lengthAdjust="spacingAndGlyphs" font-weight="500">half. Before that, only the feeder had lost more than 1%.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
 <text x="-543" y="-163.77" fill="#ffff00" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">IN</text>
 <circle cx="-140.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
-<path d="M-140.000 -120.000 L-115.000 -155.000" stroke="#ffffff" opacity="1"/>
-<circle cx="-115.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-124" y="-163.77" fill="#00ffff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
+<path d="M-140.000 -120.000 L-165.000 -155.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-165.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
+<text x="-183" y="-163.77" fill="#00ffff" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OUT</text>
 <circle cx="-140.000" cy="160.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-140.000 160.000 L-165.000 125.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-165.000" cy="125.000" r="4.000" stroke="#ffffff" opacity="1"/>

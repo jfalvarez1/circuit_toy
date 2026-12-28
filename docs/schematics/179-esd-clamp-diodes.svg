@@ -184,22 +184,36 @@
 <text x="-160" y="140.23" fill="#ffffff" font-size="15.18" textLength="207.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Input protection diodes</text>
 <g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
 <text x="-159.30" y="176.77" font-size="17.50" font-style="italic">I</text>
-<text x="-149.15" y="176.77" font-size="17.50">=</text>
-<text x="-127.80" y="163.22" font-size="14.00">6</text>
-<text x="-117.72" y="163.22" font-size="14.00">V</text>
-<text x="-106.52" y="163.22" font-size="14.00">&#x2212;</text>
-<text x="-93.22" y="163.22" font-size="14.00" font-style="italic">V</text>
-<text x="-86.08" y="166.58" font-size="9.52">p</text>
-<text x="-80.75" y="166.58" font-size="9.52">i</text>
-<text x="-78.08" y="166.58" font-size="9.52">n</text>
-<text x="-116.45" y="184.19" font-size="14.00" font-style="italic">R</text>
-<text x="-108.19" y="187.55" font-size="9.52">s</text>
-<text x="-104.10" y="187.55" font-size="9.52">e</text>
-<text x="-99.43" y="187.55" font-size="9.52">r</text>
-<text x="-95.53" y="187.55" font-size="9.52">i</text>
-<text x="-92.86" y="187.55" font-size="9.52">e</text>
-<text x="-88.20" y="187.55" font-size="9.52">s</text>
-<rect x="-130.07" y="171.20" width="60.16" height="0.98"/>
+<text x="-153.70" y="180.97" font-size="11.90">d</text>
+<text x="-147.15" y="180.97" font-size="11.90">i</text>
+<text x="-143.82" y="180.97" font-size="11.90">o</text>
+<text x="-137.52" y="180.97" font-size="11.90">d</text>
+<text x="-130.97" y="180.97" font-size="11.90">e</text>
+<text x="-119.89" y="176.77" font-size="17.50">=</text>
+<text x="-98.54" y="163.22" font-size="14.00">6</text>
+<text x="-88.46" y="163.22" font-size="14.00">V</text>
+<text x="-77.26" y="163.22" font-size="14.00">&#x2212;</text>
+<text x="-63.96" y="163.22" font-size="14.00" font-style="italic">V</text>
+<text x="-56.82" y="166.58" font-size="9.52">p</text>
+<text x="-51.49" y="166.58" font-size="9.52">i</text>
+<text x="-48.82" y="166.58" font-size="9.52">n</text>
+<text x="-87.19" y="184.19" font-size="14.00" font-style="italic">R</text>
+<text x="-78.93" y="187.55" font-size="9.52">s</text>
+<text x="-74.84" y="187.55" font-size="9.52">e</text>
+<text x="-70.17" y="187.55" font-size="9.52">r</text>
+<text x="-66.27" y="187.55" font-size="9.52">i</text>
+<text x="-63.60" y="187.55" font-size="9.52">e</text>
+<text x="-58.94" y="187.55" font-size="9.52">s</text>
+<rect x="-100.82" y="171.20" width="60.16" height="0.98"/>
+<text x="-35.76" y="176.77" font-size="17.50">&#x2212;</text>
+<text x="-10.43" y="163.22" font-size="14.00" font-style="italic">V</text>
+<text x="-3.29" y="166.58" font-size="9.52">p</text>
+<text x="2.04" y="166.58" font-size="9.52">i</text>
+<text x="4.71" y="166.58" font-size="9.52">n</text>
+<text x="-15.46" y="184.33" font-size="14.00">1</text>
+<text x="-5.38" y="184.33" font-size="14.00">M</text>
+<text x="6.10" y="184.33" font-size="14.00">&#x03A9;</text>
+<rect x="-17.73" y="171.20" width="35.63" height="0.98"/>
 </g>
 <text x="-160" y="210.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Every chip input has diodes to both supplies. If</text>
 <text x="-160" y="225.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the input goes above the supply, the upper diode</text>

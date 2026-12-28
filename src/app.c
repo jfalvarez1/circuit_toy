@@ -59,27 +59,91 @@ static Component *app_find_mcu(App *app) {
 // Global wireless state for antenna TX/RX pairs
 WirelessState g_wireless = {0};
 
-// Thread data for frequency sweep
-typedef struct {
-    Simulation *sim;
-    double start_freq;
-    double stop_freq;
-    int source_node;
-    int probe_node;
-    int num_points;
-    bool success;
-} FreqSweepThreadData;
+/* The response over frequency is worked out in a thread, on copies of the circuit. One at a time, and the simulation rests
+   meanwhile: the parts share a little memory while they are solved. */
+static struct {
+    FreqSweep *job;
+    SweepMethod asked;
+    uint64_t key;       /* of what it was worked out for */
+    Uint32 at;          /* when */
+} g_bode;
 
-// Thread function for frequency sweep
-static int freq_sweep_thread_func(void *data) {
-    FreqSweepThreadData *td = (FreqSweepThreadData *)data;
-    td->success = simulation_freq_sweep(td->sim, td->start_freq, td->stop_freq,
-                                        td->source_node, td->probe_node, td->num_points);
+static int bode_thread(void *job) {
+    freq_sweep_run(job);
     return 0;
 }
 
-// Static thread data (one sweep at a time)
-static FreqSweepThreadData g_sweep_data;
+static void bode_finish(App *app) {
+    if (!app->freq_sweep_thread_running) return;
+    SDL_WaitThread(app->freq_sweep_thread, NULL);
+    app->freq_sweep_thread = NULL;
+    app->freq_sweep_thread_running = false;
+    freq_sweep_end(g_bode.job);
+    g_bode.job = NULL;
+}
+
+static void bode_stop(App *app) {
+    if (app->freq_sweep_thread_running) simulation_cancel_freq_sweep(app->simulation);
+    bode_finish(app);
+}
+
+/* What the answer hangs on: the circuit and what the window asks */
+static uint64_t bode_key(const App *app) {
+    const UIState *ui = &app->ui;
+    const double ask[] = {ui->bode_freq_start, ui->bode_freq_stop, ui->bode_points[ui->bode_method], ui->bode_method};
+    uint64_t h = steady_circuit_fingerprint(app->circuit, app->simulation);
+    for (size_t i = 0; i < sizeof ask; i++) h = (h ^ ((const unsigned char *)ask)[i]) * 1099511628211ULL;
+    return h;
+}
+
+static void bode_start(App *app, bool only_small) {
+    UIState *ui = &app->ui;
+    Simulation *sim = app->simulation;
+    if (!sim) return;
+    bode_stop(app);
+    if (!ui->bode_own_range) freq_sweep_range(app->circuit, &ui->bode_freq_start, &ui->bode_freq_stop);
+    const SweepAsk ask = {.start = ui->bode_freq_start, .stop = ui->bode_freq_stop, .points = ui->bode_points[ui->bode_method],
+                          .method = ui->bode_method, .points_stepped = ui->bode_points[SWEEP_STEPPED], .only_small = only_small};
+    ui->bode_stale = false;
+    g_bode.key = bode_key(app);
+    g_bode.asked = ask.method;
+    g_bode.at = SDL_GetTicks();
+    g_bode.job = freq_sweep_begin(sim, &ask);
+    if (!g_bode.job) return;            /* the window says why */
+    app->freq_sweep_thread = SDL_CreateThread(bode_thread, "FreqSweep", g_bode.job);
+    if (!app->freq_sweep_thread) {
+        freq_sweep_end(g_bode.job);
+        g_bode.job = NULL;
+        sim->freq_sweep_running = false;
+        ui_set_status(ui, "Failed to start frequency sweep thread");
+        return;
+    }
+    app->freq_sweep_thread_running = true;
+    /* Most are done within a frame, and the window does not blink if this waits for them. */
+    for (int i = 0; i < 12 && sim->freq_sweep_running; i++) SDL_Delay(1);
+    if (!sim->freq_sweep_running) bode_finish(app);
+}
+
+/* The curves follow the circuit as it is edited, as long as that is quick. Stepping through time waits for Update. */
+static void bode_follow(App *app) {
+    UIState *ui = &app->ui;
+    const Simulation *sim = app->simulation;
+    if (!sim) return;
+    if (app->freq_sweep_thread_running) {
+        if (!ui->show_bode_plot) bode_stop(app);
+        else if (!sim->freq_sweep_running) bode_finish(app);
+        return;
+    }
+    if (!ui->show_bode_plot || bode_key(app) == g_bode.key) return;
+    const bool had_to_step = g_bode.asked == SWEEP_SMALL && sim->freq_method == SWEEP_STEPPED;
+    if (ui->bode_method == SWEEP_STEPPED || had_to_step) ui->bode_stale = true;
+    else if (SDL_GetTicks() - g_bode.at >= 150) bode_start(app, true);
+}
+
+static void forget_circuit(App *app) {
+    input_forget_circuit(&app->input);
+    ui_bode_forget(&app->ui);
+}
 
 // Static Monte Carlo backup storage
 static MCBackup g_mc_backup;
@@ -215,12 +279,7 @@ void app_shutdown(App *app) {
         settings_save(app);
     updater_shutdown(&app->updater);
     // Cancel and wait for frequency sweep thread if running
-    if (app->freq_sweep_thread_running && app->simulation) {
-        simulation_cancel_freq_sweep(app->simulation);
-        SDL_WaitThread(app->freq_sweep_thread, NULL);
-        app->freq_sweep_thread = NULL;
-        app->freq_sweep_thread_running = false;
-    }
+    bode_stop(app);
 
     // Clean up popup oscilloscope window if open
     if (app->ui.scope_popup_renderer) {
@@ -444,7 +503,7 @@ void app_handle_events(App *app) {
                     break;
                 }
                 char msg[192] = "";
-                input_forget_circuit(&app->input);   /* the parse can only add, but be sure */
+                forget_circuit(app);   /* the parse can only add, but be sure */
                 int n = netlist_build(app->circuit, clip, msg, sizeof msg);
                 SDL_free(clip);
                 if (n > 0) {
@@ -724,101 +783,14 @@ void app_handle_events(App *app) {
                 break;
 
             case UI_ACTION_BODE_PLOT:
-                // Toggle Bode plot display and run frequency sweep
-                if (app->ui.show_bode_plot) {
-                    // If already showing, hide it and cancel any running sweep
-                    if (app->freq_sweep_thread_running && app->simulation) {
-                        simulation_cancel_freq_sweep(app->simulation);
-                        SDL_WaitThread(app->freq_sweep_thread, NULL);
-                        app->freq_sweep_thread = NULL;
-                        app->freq_sweep_thread_running = false;
-                    }
-                    app->ui.show_bode_plot = false;
-                } else {
-                    // Don't start a new sweep if one is already running
-                    if (app->freq_sweep_thread_running) {
-                        ui_set_status(&app->ui, "Frequency sweep already in progress...");
-                        break;
-                    }
-
-                    // Show and run frequency sweep in background thread
-                    app->ui.show_bode_plot = true;
-
-                    // Find a probe node to use as output
-                    int probe_node = 0;
-                    if (app->circuit && app->circuit->num_probes > 0) {
-                        probe_node = app->circuit->probes[0].node_id;
-                    }
-
-                    // Start frequency sweep in background thread
-                    if (steady_is_locked(&app->steady))
-                        steady_wake(&app->steady, app->circuit, app->simulation, false);
-                    else
-                        steady_reset(&app->steady);
-
-                    if (app->simulation) {
-                        g_sweep_data.sim = app->simulation;
-                        g_sweep_data.start_freq = app->ui.bode_freq_start;
-                        g_sweep_data.stop_freq = app->ui.bode_freq_stop;
-                        g_sweep_data.source_node = 0;
-                        g_sweep_data.probe_node = probe_node;
-                        g_sweep_data.num_points = app->ui.bode_num_points;
-                        g_sweep_data.success = false;
-
-                        app->freq_sweep_thread = SDL_CreateThread(
-                            freq_sweep_thread_func, "FreqSweep", &g_sweep_data);
-                        if (app->freq_sweep_thread) {
-                            app->freq_sweep_thread_running = true;
-                            ui_set_status(&app->ui, "Running frequency sweep...");
-                        } else {
-                            ui_set_status(&app->ui, "Failed to start frequency sweep thread");
-                        }
-                    }
-                }
+                app->ui.show_bode_plot = !app->ui.show_bode_plot;
+                if (app->ui.show_bode_plot) bode_start(app, false);
+                else bode_stop(app);
                 break;
 
             case UI_ACTION_BODE_RECALC:
-                // Recalculate Bode plot with current settings (don't toggle, just recalc)
-                if (app->ui.show_bode_plot) {
-                    // Cancel any running sweep first
-                    if (app->freq_sweep_thread_running && app->simulation) {
-                        simulation_cancel_freq_sweep(app->simulation);
-                        SDL_WaitThread(app->freq_sweep_thread, NULL);
-                        app->freq_sweep_thread = NULL;
-                        app->freq_sweep_thread_running = false;
-                    }
-
-                    // Find a probe node to use as output
-                    int probe_node = 0;
-                    if (app->circuit && app->circuit->num_probes > 0) {
-                        probe_node = app->circuit->probes[0].node_id;
-                    }
-
-                    // Start frequency sweep in background thread
-                    if (steady_is_locked(&app->steady))
-                        steady_wake(&app->steady, app->circuit, app->simulation, false);
-                    else
-                        steady_reset(&app->steady);
-
-                    if (app->simulation) {
-                        g_sweep_data.sim = app->simulation;
-                        g_sweep_data.start_freq = app->ui.bode_freq_start;
-                        g_sweep_data.stop_freq = app->ui.bode_freq_stop;
-                        g_sweep_data.source_node = 0;
-                        g_sweep_data.probe_node = probe_node;
-                        g_sweep_data.num_points = app->ui.bode_num_points;
-                        g_sweep_data.success = false;
-
-                        app->freq_sweep_thread = SDL_CreateThread(
-                            freq_sweep_thread_func, "FreqSweep", &g_sweep_data);
-                        if (app->freq_sweep_thread) {
-                            app->freq_sweep_thread_running = true;
-                            ui_set_status(&app->ui, "Recalculating frequency sweep...");
-                        } else {
-                            ui_set_status(&app->ui, "Failed to start frequency sweep thread");
-                        }
-                    }
-                }
+                if (app->freq_sweep_thread_running) bode_stop(app);
+                else bode_start(app, false);
                 break;
 
             case UI_ACTION_CURSOR_TOGGLE:
@@ -1042,7 +1014,7 @@ void app_handle_events(App *app) {
 
             case UI_ACTION_STEP_SETTINGS:
                 circuit_deselect_all(app->circuit);
-                input_forget_circuit(&app->input);
+                forget_circuit(app);
                 app->ui.properties_collapsed = false;
                 app->ui.properties_scroll_offset = 0;
                 ui_set_status(&app->ui, "Accuracy and the longest step are in Properties");
@@ -1182,6 +1154,20 @@ void app_handle_events(App *app) {
                     input_cancel_property_edit(&app->input);
                     break;
                 }
+                if (app->input.editing_property && app->input.editing_prop_type == PROP_NET_NAME) {
+                    char msg[160];
+                    if (!input_apply_net_name(&app->input, app->circuit))
+                        snprintf(msg, sizeof msg, "Not changed: %s", app->input.refused);
+                    else {
+                        const Node *net = circuit_get_node(app->circuit, app->input.selected_net_id);
+                        const int places = net ? circuit_net_places(app->circuit, net->name) : 0;
+                        if (!places) snprintf(msg, sizeof msg, "This net has no name now");
+                        else if (places == 1) snprintf(msg, sizeof msg, "Give another pin the name %s to join them", net->name);
+                        else snprintf(msg, sizeof msg, "%s joins %d places", net->name, places);
+                    }
+                    ui_set_status(&app->ui, msg);
+                    break;
+                }
                 if (app->input.editing_property && (app->input.editing_prop_type == PROP_CIRCUIT_TOLERANCE ||
                                                     app->input.editing_prop_type == PROP_CIRCUIT_MAX_STEP)) {
                     const bool step = app->input.editing_prop_type == PROP_CIRCUIT_MAX_STEP;
@@ -1257,7 +1243,7 @@ void app_handle_events(App *app) {
                        exactly, and a file already does that. */
                     circuit_push_snapshot_undo(app->circuit);
                     circuit_clear_after_snapshot(app->circuit);
-                    input_forget_circuit(&app->input);
+                    forget_circuit(app);
                     app->has_file = false;
                     app->current_file[0] = '\0';
 
@@ -1293,6 +1279,15 @@ void app_handle_events(App *app) {
                         if (pi >= 0 && pi < app->circuit->num_probes && !app->input.editing_property) {
                             input_start_property_edit(&app->input, PROP_PROBE_NAME, app->circuit->probes[pi].label);
                             ui_set_status(&app->ui, "Type a name for this probe, Enter to apply (blank restores CHn)");
+                        }
+                        app->input.pending_ui_action = UI_ACTION_NONE;
+                        break;
+                    }
+                    if (prop_type == PROP_NET_NAME) {
+                        const Node *net = circuit_get_node(app->circuit, app->input.selected_net_id);
+                        if (net && !app->input.editing_property) {
+                            input_start_property_edit(&app->input, PROP_NET_NAME, net->name);
+                            ui_set_status(&app->ui, "Type a name, then press Enter");
                         }
                         app->input.pending_ui_action = UI_ACTION_NONE;
                         break;
@@ -2110,33 +2105,7 @@ void app_update(App *app) {
         steady_wake(&app->steady, app->circuit, app->simulation, topo);
     }
 
-    // Check for frequency sweep thread completion
-    if (app->freq_sweep_thread_running && app->simulation) {
-        if (!app->simulation->freq_sweep_running) {
-            // Thread has finished - wait for it to clean up
-            SDL_WaitThread(app->freq_sweep_thread, NULL);
-            app->freq_sweep_thread = NULL;
-            app->freq_sweep_thread_running = false;
-
-            if (g_sweep_data.success) {
-                char msg[64];
-                snprintf(msg, sizeof(msg), "Frequency sweep complete: %d points",
-                    app->simulation->freq_response_count);
-                ui_set_status(&app->ui, msg);
-            } else if (!app->simulation->freq_sweep_cancel) {
-                ui_set_status(&app->ui, simulation_get_error(app->simulation));
-            } else {
-                ui_set_status(&app->ui, "Frequency sweep cancelled");
-            }
-        } else {
-            // Update progress in status bar
-            char msg[64];
-            snprintf(msg, sizeof(msg), "Frequency sweep: %d/%d points...",
-                app->simulation->freq_sweep_progress + 1,
-                app->simulation->freq_sweep_total);
-            ui_set_status(&app->ui, msg);
-        }
-    }
+    bode_follow(app);
 
     // Run Monte Carlo analysis if active
     if (app->analysis.monte_carlo.active && !app->analysis.monte_carlo.complete) {
@@ -2257,10 +2226,7 @@ void app_update(App *app) {
         simulation_set_history_span(app->simulation, want > raw ? want : raw);
     }
 
-    /* Not while the frequency sweep is running. That sweep steps the SAME Simulation from its own
-       thread - it sets time_step, zeroes the solution vectors and calls simulation_step in a loop -
-       and nothing stopped the main loop stepping it at the same time. Two threads in one solver,
-       one of them freeing and cloning the vectors the other is reading. */
+    /* Not while a frequency response is worked out: the parts share a little memory while they are solved. */
     // Run simulation if active
     if (app->simulation->state == SIM_RUNNING && !app->freq_sweep_thread_running) {
         // Calculate steps based on speed
@@ -3179,6 +3145,12 @@ void app_render(App *app) {
         }
     }
 
+    const Node *net = circuit_get_node(app->circuit, app->input.selected_net_id);
+    if (net) {
+        render_set_color(app->render, COLOR_ACCENT);
+        render_draw_circle(app->render, net->x, net->y, 8);
+    }
+
     // Render selection box if doing box select
     if (app->input.box_selecting) {
         render_selection_box(app->render,
@@ -3196,6 +3168,8 @@ void app_render(App *app) {
     {   /* the properties panel names probes as well as components */
         int pi = app->input.selected_probe_idx;
         app->ui.selected_probe = (pi >= 0 && pi < app->circuit->num_probes) ? &app->circuit->probes[pi] : NULL;
+        app->ui.selected_net = circuit_get_node(app->circuit, app->input.selected_net_id);
+        app->ui.selected_net_places = app->ui.selected_net ? circuit_net_places(app->circuit, app->ui.selected_net->name) : 0;
     }
     app->ui.preview_summary.active = app->simulation->preview != NULL;
     ui_render_properties(&app->ui, r, app->input.selected_component, &app->input);
@@ -3314,9 +3288,22 @@ void app_write_state(App *app, const char *path) {
         int sx = 0, sy = 0;
         render_world_to_screen(app->render, k->x, k->y, &sx, &sy);
         fprintf(f, "%s{\"type\": %d, \"x\": %d, \"y\": %d", i ? ", " : "", (int)k->type, sx, sy);
+        if (k->num_terminals) {
+            float px, py;
+            component_get_terminal_pos(k, 0, &px, &py);
+            render_world_to_screen(app->render, px, py, &sx, &sy);
+            fprintf(f, ", \"pin\": [%d, %d]", sx, sy);
+        }
         if (k->type == COMP_SPST_SWITCH)
             fprintf(f, ", \"closed\": %d", k->props.switch_spst.closed ? 1 : 0);
         fprintf(f, "}");
+    }
+    fprintf(f, "], \"net_names\": [");
+    for (int i = 0, n = 0; i < c->num_nodes; i++) {
+        if (!c->nodes[i].name[0]) continue;
+        fprintf(f, "%s\"", n++ ? ", " : "");
+        for (const char *s = c->nodes[i].name; *s; s++) if (*s != '"' && *s != '\\' && (unsigned char)*s >= ' ') fputc(*s, f);
+        fputc('"', f);
     }
     fprintf(f, "]");
 
@@ -3424,7 +3411,7 @@ void app_new_circuit(App *app) {
     circuit_clear_after_snapshot(app->circuit);
     app->has_file = false;
     app->current_file[0] = '\0';
-    input_forget_circuit(&app->input);
+    forget_circuit(app);
     ui_set_status(&app->ui, "New circuit created");
 }
 
@@ -3666,7 +3653,7 @@ bool app_open_file(App *app, const char *path) {
     if (kept) circuit_clear_after_snapshot(app->circuit);
     /* Before the load, not after: file_import_json clears the circuit and frees every part, and
        the selection points into it. */
-    input_forget_circuit(&app->input);
+    forget_circuit(app);
     app->circuit->undo_preserving = kept;
     bool ok = file_import_json(app->circuit, path);
     app->circuit->undo_preserving = false;

@@ -158,8 +158,8 @@
 <text x="-560" y="146.23" fill="#d0d7e2" font-size="15.18" textLength="468.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The PMOS connects the pin to the supply and the NMOS</text>
 <text x="-560" y="161.23" fill="#d0d7e2" font-size="15.18" textLength="504.0" lengthAdjust="spacingAndGlyphs" font-weight="500">connects it to ground. One of them is always on, so both</text>
 <text x="-560" y="176.23" fill="#d0d7e2" font-size="15.18" textLength="504.0" lengthAdjust="spacingAndGlyphs" font-weight="500">edges are fast. This is the inside of a normal GPIO pin.</text>
-<text x="-560" y="199.23" fill="#d0d7e2" font-size="15.18" textLength="324.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Never join two such outputs: if they</text>
-<text x="-560" y="214.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">disagree, they short the supply.</text>
+<text x="-560" y="199.23" fill="#d0d7e2" font-size="15.18" textLength="468.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the output reaches both rails. Never join two</text>
+<text x="-560" y="214.23" fill="#d0d7e2" font-size="15.18" textLength="486.0" lengthAdjust="spacingAndGlyphs" font-weight="500">such outputs: if they disagree, they short the supply.</text>
 <circle cx="-500.000" cy="-100.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -100.000 L-525.000 -135.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-135.000" r="4.000" stroke="#ffffff" opacity="1"/>

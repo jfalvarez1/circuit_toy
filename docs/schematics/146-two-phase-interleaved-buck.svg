@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-575 -287 686 661" width="1372" height="1322">
-<rect x="-575" y="-287" width="686" height="661" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-575 -287 686 676" width="1372" height="1352">
+<rect x="-575" y="-287" width="686" height="676" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -180.000 L-500.000 -160.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-380.000 -120.000 L-380.000 -80.000" stroke="#00d9ff" opacity="1"/>
@@ -288,13 +288,14 @@
 </g>
 <text x="-231" y="216.23" fill="#d0d7e2" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Two buck converters share one</text>
 <text x="-231" y="231.23" fill="#d0d7e2" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">output and switch half a cycle</text>
-<text x="-231" y="246.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">apart. One inductor current rises</text>
-<text x="-231" y="261.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">while the other falls, so their</text>
-<text x="-231" y="276.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">ripples partly cancel. Processor</text>
-<text x="-231" y="291.23" fill="#d0d7e2" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">supplies use many such phases.</text>
-<text x="-231" y="314.23" fill="#d0d7e2" font-size="15.18" textLength="216.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: set phase B's delay</text>
-<text x="-231" y="329.23" fill="#d0d7e2" font-size="15.18" textLength="234.0" lengthAdjust="spacingAndGlyphs" font-weight="500">to 0. Both switch together</text>
-<text x="-231" y="344.23" fill="#d0d7e2" font-size="15.18" textLength="207.0" lengthAdjust="spacingAndGlyphs" font-weight="500">and the ripple doubles.</text>
+<text x="-231" y="246.23" fill="#d0d7e2" font-size="15.18" textLength="243.0" lengthAdjust="spacingAndGlyphs" font-weight="500">apart. One inductor current</text>
+<text x="-231" y="261.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">rises while the other falls, so</text>
+<text x="-231" y="276.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">their ripples cancel, completely</text>
+<text x="-231" y="291.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">at 50% duty. Processor supplies</text>
+<text x="-231" y="306.23" fill="#d0d7e2" font-size="15.18" textLength="189.0" lengthAdjust="spacingAndGlyphs" font-weight="500">use many such phases.</text>
+<text x="-231" y="329.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: set the second pulse source's</text>
+<text x="-231" y="344.23" fill="#d0d7e2" font-size="15.18" textLength="288.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Delay to 0. Both switch together</text>
+<text x="-231" y="359.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">and 77 mV of ripple appears.</text>
 <circle cx="-380.000" cy="-80.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-380.000 -80.000 L-405.000 -115.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-405.000" cy="-115.000" r="4.000" stroke="#ffffff" opacity="1"/>

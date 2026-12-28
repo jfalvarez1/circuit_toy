@@ -651,11 +651,20 @@
 <text x="-380.10" y="240.38" font-size="17.50">s</text>
 <text x="-369.77" y="240.38" font-size="17.50" font-style="italic">&#x03C6;</text>
 <text x="-353.32" y="240.38" font-size="17.50">=</text>
-<text x="-335.65" y="240.38" font-size="17.50">6</text>
-<text x="-326.02" y="240.38" font-size="17.50">0</text>
-<text x="-316.40" y="240.38" font-size="17.50">0</text>
+<text x="-335.65" y="240.38" font-size="17.50">4</text>
+<text x="-326.02" y="240.38" font-size="17.50">8</text>
+<text x="-316.40" y="240.38" font-size="17.50">8</text>
 <text x="-303.80" y="240.38" font-size="17.50">M</text>
 <text x="-289.45" y="240.38" font-size="17.50">W</text>
+<text x="-269.15" y="240.38" font-size="17.50">a</text>
+<text x="-260.58" y="240.38" font-size="17.50">t</text>
+<text x="-250.42" y="240.38" font-size="17.50">t</text>
+<text x="-244.47" y="240.38" font-size="17.50">h</text>
+<text x="-234.85" y="240.38" font-size="17.50">e</text>
+<text x="-222.07" y="240.38" font-size="17.50">l</text>
+<text x="-217.35" y="240.38" font-size="17.50">o</text>
+<text x="-208.07" y="240.38" font-size="17.50">a</text>
+<text x="-199.50" y="240.38" font-size="17.50">d</text>
 </g>
 <text x="-476" y="266.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The generator makes 18 kV and the transformers raise it</text>
 <text x="-476" y="281.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">to 345 kV, so the same power leaves with a much smaller</text>

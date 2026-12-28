@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-594 -221 1071 848" width="2142" height="1696">
-<rect x="-594" y="-221" width="1071" height="848" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-594 -221 1071 863" width="2142" height="1726">
+<rect x="-594" y="-221" width="1071" height="863" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -60.000 L-500.000 -40.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -140.000 L-340.000 -140.000" stroke="#00d9ff" opacity="1"/>
@@ -274,7 +274,8 @@
 <text x="-570" y="544.23" fill="#d0d7e2" font-size="15.18" textLength="468.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Three resistors set the two limits, and a comparator</text>
 <text x="-570" y="559.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">checks each one. The MOSFET connects the load only</text>
 <text x="-570" y="574.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">if both agree and the controller has enabled it.</text>
-<text x="-570" y="597.23" fill="#d0d7e2" font-size="15.18" textLength="531.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: set the cell to 2.7 V or 3.3 V. The load switches off.</text>
+<text x="-570" y="597.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: set the cell's Voltage to 2.5</text>
+<text x="-570" y="612.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">V or 3.5 V. The load switches off.</text>
 <circle cx="-500.000" cy="-140.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -140.000 L-525.000 -175.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-175.000" r="4.000" stroke="#ffffff" opacity="1"/>

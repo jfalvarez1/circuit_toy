@@ -886,8 +886,10 @@ static float tag_cost(const NetTag *t, const Surroundings *s, const CanvasTextBo
     float cost = 0, x = t->node->x, y = t->node->y;
     float ex = t->side == 0 ? t->x1 : t->side == 1 ? t->x0 : x, ey = t->side == 2 ? t->y1 : t->side == 3 ? t->y0 : y;
     x += (ex - x) * .15f; y += (ey - y) * .15f;         /* it may touch what its pin is on */
-    for (int i = 0; i < texts; i++)
+    for (int i = 0; i < texts; i++) {
         if (text[i].x0 < t->x1 + 2 && t->x0 < text[i].x1 + 2 && text[i].y0 < t->y1 + 1 && t->y0 < text[i].y1 + 1) cost += 40;
+        if (segment_in_box(t->node->x, t->node->y, ex, ey, text[i].x0, text[i].y0, text[i].x1, text[i].y1)) cost += 20;
+    }
     for (int i = 0; i < others; i++) {
         const NetTag *o = &other[i];
         if (o->x0 < t->x1 + 2 && t->x0 < o->x1 + 2 && o->y0 < t->y1 + 2 && t->y0 < o->y1 + 2) cost += 40;

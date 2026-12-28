@@ -27,6 +27,8 @@ TEMPLATE = "RC Low Pass"
 PAUSE = None                 # filled in from --state-out before anything else runs
 W, H = 1200, 800
 COMP_RESISTOR = 2            # ComponentType ordinals, stable since the enum is append-only
+COMP_GROUND = 1
+TOOL_NET = 4                 # ToolType ordinal
 COMP_SPST_SWITCH = 59
 SWITCHED = "Power Factor Correction"     # a circuit with a switch in it
 # A_PART is not a constant any more. It was "the resistor is at 300,300", and that held only
@@ -95,6 +97,10 @@ with tempfile.TemporaryDirectory() as tmp:
          lambda s: s["selected_rotation"] in (-1, 0)),
         ("Ctrl+C then Ctrl+V adds a part", "~c~v", [PAUSE, A_PART],
          lambda s: s["components"] == base["components"] + 1),
+        ("Ctrl+X takes the selected part away", "~x", [PAUSE, A_PART],
+         lambda s: s["components"] == base["components"] - 1),
+        ("Ctrl+Z brings a cut part back", "~x~z", [PAUSE, A_PART],
+         lambda s: s["components"] == base["components"]),
         ("an edit leaves something to undo", "~d", [PAUSE, A_PART],
          lambda s: s["undo_depth"] > 0),
         ("Ctrl+A then Delete empties the canvas", "~a#", [PAUSE],
@@ -118,6 +124,25 @@ with tempfile.TemporaryDirectory() as tmp:
         ("Flow button second click toggles flow back on", None, [PAUSE, FLOW1, FLOW2],
          lambda s: s["show_current"] == 1 and s["flow_toggled"] == 1),
     ]
+    # The Net tool: its button, a pin, a name, Enter. "|" is Enter.
+    layout = subprocess.run([exe, "--size", "%dx%d" % (W, H), "--dump-layout", "--no-update-check"],
+                            capture_output=True, text=True).stdout
+    row = next((r.split() for r in layout.splitlines() if r.startswith("palette Net ")), None)
+    source = next((p for p in base["parts"] if p["type"] not in (COMP_RESISTOR, COMP_GROUND) and p.get("pin")), None)
+    if row is None or source is None:
+        print("[FAIL] keys-gui  no Net button or no pin to aim at")
+        sys.exit(1)
+    NET = "%d,%d,20" % (int(row[2]) + int(row[4]) // 2, int(row[3]) + int(row[5]) // 2)
+    PIN = "%d,%d,28" % tuple(source["pin"])
+    checks += [
+        ("N picks the Net tool", "n", [PAUSE], lambda s: s["tool"] == TOOL_NET),
+        ("a click on a pin, a name and Enter name its net", "VCC|", [PAUSE, NET, PIN],
+         lambda s: s["net_names"] == ["VCC"] and s["undo_depth"] == base["undo_depth"] + 1),
+        ("Ctrl+Z takes the name off", "VCC|~z", [PAUSE, NET, PIN], lambda s: s["net_names"] == []),
+        ("a name for the ground is refused", "GND|", [PAUSE, NET, PIN], lambda s: s["net_names"] == []),
+        ("N in a net's name is only a letter", "n1|", [PAUSE, NET, PIN], lambda s: s["net_names"] == ["n1"]),
+    ]
+
     # With a switch in hand Space is still the switch. The template is a different one, so its
     # switch is looked up the same way as the resistor above.
     parts = (state(tmp, "switched", clicks=[PAUSE], template=SWITCHED) or {}).get("parts") or []

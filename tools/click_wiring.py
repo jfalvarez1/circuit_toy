@@ -34,7 +34,7 @@ def declared_buttons(header):
 def main():
     header = open('include/ui.h', encoding='utf-8', errors='replace').read()
     sources = ''
-    for p in ('src/ui.c', 'src/app.c', 'src/input.c', 'src/main.c'):
+    for p in ('src/ui.c', 'src/bode_panel.c', 'src/app.c', 'src/input.c', 'src/main.c'):
         if os.path.exists(p):
             sources += open(p, encoding='utf-8', errors='replace').read()
 

@@ -3,7 +3,6 @@
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -20.000 L-500.000 0.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 180.000 L-500.000 200.000" stroke="#00d9ff" opacity="1"/>
-<path d="M-240.000 180.000 L-240.000 160.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -100.000 L-440.000 -100.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-360.000 -100.000 L-280.000 -100.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 100.000 L-360.000 100.000" stroke="#00d9ff" opacity="1"/>
@@ -96,11 +95,11 @@
 <circle cx="-240.000" cy="100.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-240.000" cy="180.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-226" y="145.23" fill="#a0b4c8" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">100k</text>
-<path d="M-240.000 160.000 L-240.000 180.000" stroke="#ffffff" opacity="1"/>
-<path d="M-255.000 180.000 L-225.000 180.000" stroke="#ffffff" opacity="1"/>
-<path d="M-250.000 186.000 L-230.000 186.000" stroke="#ffffff" opacity="1"/>
-<path d="M-245.000 192.000 L-235.000 192.000" stroke="#ffffff" opacity="1"/>
-<circle cx="-240.000" cy="160.000" r="3.000" fill="#00d9ff" opacity="1"/>
+<path d="M-240.000 180.000 L-240.000 200.000" stroke="#ffffff" opacity="1"/>
+<path d="M-255.000 200.000 L-225.000 200.000" stroke="#ffffff" opacity="1"/>
+<path d="M-250.000 206.000 L-230.000 206.000" stroke="#ffffff" opacity="1"/>
+<path d="M-245.000 212.000 L-235.000 212.000" stroke="#ffffff" opacity="1"/>
+<circle cx="-240.000" cy="180.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-540" y="-169.77" fill="#ffffff" font-size="15.18" textLength="189.0" lengthAdjust="spacingAndGlyphs" font-weight="500">5 V to 3.3 V: divider</text>
 <text x="-540" y="250.23" fill="#ffffff" font-size="15.18" textLength="180.0" lengthAdjust="spacingAndGlyphs" font-weight="500">3.3 V to 5 V: direct</text>
 <text x="-560" y="305.23" fill="#ffffff" font-size="15.18" textLength="234.0" lengthAdjust="spacingAndGlyphs" font-weight="500">UART between 5 V and 3.3 V</text>

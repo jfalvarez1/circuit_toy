@@ -186,7 +186,7 @@
 <rect x="-723.18" y="180.90" width="34.35" height="0.98"/>
 <text x="-682.88" y="186.47" font-size="17.50">=</text>
 <text x="-665.21" y="186.47" font-size="17.50">2</text>
-<text x="-655.58" y="186.47" font-size="17.50">5</text>
+<text x="-655.58" y="186.47" font-size="17.50">4</text>
 <text x="-641.76" y="186.47" font-size="17.50">o</text>
 <text x="-632.48" y="186.47" font-size="17.50">n</text>
 <text x="-618.48" y="186.47" font-size="17.50">e</text>
@@ -197,13 +197,21 @@
 <text x="-572.28" y="186.47" font-size="17.50">i</text>
 <text x="-567.38" y="186.47" font-size="17.50">d</text>
 <text x="-557.76" y="186.47" font-size="17.50">e</text>
+<text x="-549.18" y="186.47" font-size="17.50">,</text>
+<text x="-541.31" y="186.47" font-size="17.50">i</text>
+<text x="-536.41" y="186.47" font-size="17.50">d</text>
+<text x="-526.78" y="186.47" font-size="17.50">e</text>
+<text x="-518.21" y="186.47" font-size="17.50">a</text>
+<text x="-509.63" y="186.47" font-size="17.50">l</text>
+<text x="-504.91" y="186.47" font-size="17.50">l</text>
+<text x="-500.18" y="186.47" font-size="17.50">y</text>
 </g>
-<text x="-765" y="216.23" fill="#d0d7e2" font-size="15.18" textLength="477.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Both transistors share one tail current. A difference</text>
-<text x="-765" y="231.23" fill="#d0d7e2" font-size="15.18" textLength="441.0" lengthAdjust="spacingAndGlyphs" font-weight="500">between the inputs steers it from one side to the</text>
-<text x="-765" y="246.23" fill="#d0d7e2" font-size="15.18" textLength="468.0" lengthAdjust="spacingAndGlyphs" font-weight="500">other, so the outputs move in opposite directions. A</text>
-<text x="-765" y="261.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">change common to both inputs has little effect.</text>
-<text x="-765" y="284.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: raise the input to 50 mV. The tail current</text>
-<text x="-765" y="299.23" fill="#d0d7e2" font-size="15.18" textLength="441.0" lengthAdjust="spacingAndGlyphs" font-weight="500">switches over completely and the outputs flatten.</text>
+<text x="-765" y="216.23" fill="#d0d7e2" font-size="15.18" textLength="549.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Both transistors share one tail current. A difference between</text>
+<text x="-765" y="231.23" fill="#d0d7e2" font-size="15.18" textLength="567.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the inputs steers it from one side to the other, so the outputs</text>
+<text x="-765" y="246.23" fill="#d0d7e2" font-size="15.18" textLength="567.0" lengthAdjust="spacingAndGlyphs" font-weight="500">move in opposite directions. A change common to both inputs has</text>
+<text x="-765" y="261.23" fill="#d0d7e2" font-size="15.18" textLength="567.0" lengthAdjust="spacingAndGlyphs" font-weight="500">little effect. The resistors at the bases lower the gain to 21.</text>
+<text x="-765" y="284.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: raise both inputs to 50 mV. Nearly all the</text>
+<text x="-765" y="299.23" fill="#d0d7e2" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">tail current switches over and the outputs flatten.</text>
 <circle cx="-660.000" cy="-100.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-660.000 -100.000 L-685.000 -135.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-685.000" cy="-135.000" r="4.000" stroke="#ffffff" opacity="1"/>

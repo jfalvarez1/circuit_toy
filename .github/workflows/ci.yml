@@ -84,12 +84,13 @@ jobs:
           CIRCUIT_TOY_NO_UPDATE: '1'
         run: |
           set +e
-          rm -rf pkgtest start.bmp
+          rm -rf pkgtest pkgzip start.bmp
           if [ "${{ matrix.link }}" = "static" ]; then
             # exactly what the release zip carries, and nothing else. A release that needs a
             # file the zip does not ship fails here.
-            mkdir -p pkgtest
-            cp build/circuit-playground.exe README.md guide.html pkgtest/
+            python tools/package_release.py build/circuit-playground.exe --output pkgzip || exit 1
+            (cd pkgzip && 7z x circuit-playground-windows.zip >/dev/null) || exit 1
+            mv pkgzip/circuit-playground pkgtest
           else
             # the shared build keeps SDL2-8.dll beside it; start it where it lives
             mkdir -p pkgtest
@@ -138,9 +139,9 @@ jobs:
             README.md
             guide.html
 
-      # A tag should produce something a user can download. The static build needs no DLL, so
-      # the zip is the exe, the README and the guide, attached to the release the tag created -
-      # which is what "Latest Release" at the top of the README points at.
+      # A tag should produce something a user can download. The static build needs no DLL.
+      # tools/package_release.py says what goes in the zip, and the notes are the file
+      # docs/releases/<tag>.md, if there is one.
       - name: Attach the build to the release
         if: startsWith(github.ref, 'refs/tags/v') && matrix.link == 'static' && matrix.os == 'windows-latest'
         shell: bash
@@ -148,15 +149,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="${GITHUB_REF#refs/tags/}"
-          mkdir -p dist/circuit-playground
-          cp build/circuit-playground.exe README.md guide.html LICENSE dist/circuit-playground/
-          cp subprojects/SDL2-*/LICENSE.txt dist/circuit-playground/SDL2-LICENSE.txt
-          mkdir -p dist/circuit-playground/docs dist/circuit-playground/examples
-          cp docs/EE_LABS.md docs/EE_DIRECT.md docs/EE_EXAMPLES.md dist/circuit-playground/docs/
-          cp docs/EDITOR_AND_SCOPE.md docs/DEVICE_MODELS.md docs/NETLISTS.md dist/circuit-playground/docs/
-          cp -r examples/ee-review examples/hard-cases dist/circuit-playground/examples/
-          (cd dist && 7z a -tzip "circuit-playground-windows-$tag.zip" circuit-playground >/dev/null)
-          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --draft --title "$tag" --generate-notes
+          python tools/package_release.py build/circuit-playground.exe
+          notes="docs/releases/$tag.md"
+          if [ -f "$notes" ]; then said=(--notes-file "$notes"); else said=(--generate-notes); fi
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --draft --title "$tag - Circuit Playground" "${said[@]}"
           # A release cut by hand carries a binary somebody built, started and looked at. Do not
           # overwrite that with this one: same source, different machine, and nobody has run it.
           if gh release view "$tag" --json assets -q '.assets[].name' | grep -qx "circuit-playground-windows-$tag.zip"; then
@@ -170,7 +166,6 @@ jobs:
           # written. The versioned copy above stays exactly as it is: the updater asks for
           # 'circuit-playground-windows-' + tag + '.zip' by name (see updater.c) and must keep
           # finding it.
-          cp "dist/circuit-playground-windows-$tag.zip" dist/circuit-playground-windows.zip
           # Keep the stable download byte-identical to the checked versioned
           # ZIP when a maintainer has uploaded both assets before tag CI finishes.
           if ! gh release view "$tag" --json assets -q '.assets[].name' | grep -Fxq "circuit-playground-windows.zip"; then

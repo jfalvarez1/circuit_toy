@@ -309,9 +309,6 @@ static int xf_ideal(int *total) {
 /* Small signals, by phasors. With nothing on the secondary and no leakage the core is L beside RCORE. And whatever a
    network of resistances and stores of energy holds, its noise at a net is that of the resistance one sees there (Nyquist):
    a loss without its noise, or with too much of it, shows. */
-static Vector *ac_point(Simulation *sim, double hz, int noise_node);
-static double passive_noise(Simulation *sim, Vector *v, double hz);
-
 static int xf_net(const Xf *f, const char *net) {
     for (int i = 0; i < f->c->num_nodes; i++) if (!_stricmp(f->c->nodes[i].name, net)) return f->c->nodes[i].id;
     return 0;
@@ -324,7 +321,7 @@ static int xf_small(int *total) {
         const double w = 2 * M_PI * hz, L = 1e-3, rc = 2e3, ohms = 51;
         Xf f = xf_open(tap ? "V1 a 0 AC 1\nRs a p 50\nX1 p 0 s 0 z TRANSFORMER_CT 2 LP=1m RP=1 RS=4 RCORE=2k\nR1 s 0 1e9\nR2 z 0 1e9\n"
                            : "V1 a 0 AC 1\nRs a p 50\nX1 p 0 s 0 TRANSFORMER 2 LP=1m RP=1 RS=4 RCORE=2k\nR1 s 0 1e9\n", 1e-3);
-        Vector *v = f.ok ? ac_point(f.sim, hz, -1) : NULL;
+        Vector *v = f.ok ? small_signal_solve(f.sim, hz, NULL, say, sizeof say) : NULL;
         int at = f.ok ? f.c->node_map[xf_net(&f, "s")] - 1 : -1, n = f.ok ? f.sim->solution_size : 0;
         double g = 1 / rc, b = -1 / (w * L), m = g * g + b * b, re = g / m, im = -b / m;          /* the core, in ohms */
         double due = (tap ? 1 : 2) * hypot(re, im) / hypot(re + ohms, im);
@@ -337,12 +334,11 @@ static int xf_small(int *total) {
         f = xf_open(tap ? "V1 a 0 0\nRs a p 50\nX1 p 0 s 0 z TRANSFORMER_CT 2 LP=1m LLK=20u RP=30 RS=80 RCORE=2k\nR1 s 0 1k\nR2 z 0 300\n"
                         : "V1 a 0 0\nRs a p 50\nX1 p 0 s 0 TRANSFORMER 2 LP=1m LLK=20u RP=30 RS=80 RCORE=2k\nR1 s 0 1k\n", 1e-3);
         at = f.ok ? f.c->node_map[xf_net(&f, "s")] - 1 : -1;
-        v = at >= 0 ? ac_point(f.sim, hz, at) : NULL;
-        due = v ? sqrt(4 * 1.380649e-23 * (g_environment.temperature + 273.15) * vector_get(v, at)) : 1;
-        got = v ? passive_noise(f.sim, v, hz) : -1;
-        snprintf(say, sizeof say, "noise%s, %g Hz: %.4g V in 1 Hz, of its %.4g ohm %.4g V", tap ? ", tapped" : "", hz, got, v ? vector_get(v, at) : 0, due);
+        double seen = 0;
+        got = at >= 0 ? small_signal_noise(f.sim, hz, at, &seen, say, sizeof say) : -1;
+        due = sqrt(4 * 1.380649e-23 * (g_environment.temperature + 273.15) * seen);
+        snprintf(say, sizeof say, "noise%s, %g Hz: %.4g V in 1 Hz, of its %.4g ohm %.4g V", tap ? ", tapped" : "", hz, got, seen, due);
         fails += xf_say(total, xf_near(got, due, 1e-6), say);
-        if (v) vector_free(v);
         xf_close(&f);
     }
     return fails;

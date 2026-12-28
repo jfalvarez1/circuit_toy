@@ -316,7 +316,7 @@ with both an inherited branch shard and a release-tag context.
 
 ## Release process
 
-1. bump `include/version.h` (single source of truth; `tools/make_release.ps1` reads it)
+1. bump `include/version.h` (single source of truth; `tools/package_release.py` reads it)
 2. update `README.md` (the note on what the download lacks), `TEST_PLAN.md` (a new numbered section),
    `TEMPLATE_AUDIT.md` if templates or drawings changed
 3. `bash tools/run_audits.sh` -> 0 of 77. **Rebuild first** - `cli-smoke` compares the running

@@ -826,7 +826,7 @@
             <h3>Interface Areas</h3>
             <ul>
                 <li><strong>Toolbar</strong> - Simulation controls (Run, Pause, Step, Reset) and file operations (Save, Load, Clear)</li>
-                <li><strong>Left panel</strong> - two tabs: <em>Parts</em> (components in collapsible categories) and <em>Circuits</em> (188 example circuits grouped by topic). The box under the tabs filters either list as you type; Esc clears it.</li>
+                <li><strong>Left panel</strong> - two tabs: <em>Parts</em> (components in collapsible categories) and <em>Circuits</em> (214 example circuits grouped by topic). The box under the tabs filters either list as you type; Esc clears it.</li>
                 <li><strong>Canvas</strong> - Main working area where you build and visualize circuits</li>
                 <li><strong>Properties Panel</strong> - Shows details of the selected component and allows editing values</li>
                 <li><strong>Measurements Panel</strong> - Displays real-time voltage and current readings</li>
@@ -1056,13 +1056,13 @@
                 </div>
                 <div class="component-card">
                     <h4>Trans - Transformer</h4>
-                    <p>Transfers AC power between circuits through magnetic coupling. Two-winding transformer with adjustable turns ratio.</p>
-                    <div class="shortcut">Properties: Turns Ratio, Primary Inductance</div>
+                    <p>Transfers AC power between circuits through magnetic coupling. Two-winding transformer with adjustable turns ratio. <strong>Real</strong> adds a core that magnetizes, leaks and saturates. Open <strong>Transformer Inrush</strong> to see one switched on.</p>
+                    <div class="shortcut">Properties: Turns Ratio, Ideal/Real, L primary, Leakage, winding resistance, Core loss, Saturates</div>
                 </div>
                 <div class="component-card">
                     <h4>TranCT - Center-Tap Transformer</h4>
-                    <p>Transformer with center-tapped secondary winding. Used in full-wave rectifiers and split supply circuits.</p>
-                    <div class="shortcut">Properties: Turns Ratio, Primary Inductance</div>
+                    <p>Transformer with center-tapped secondary winding. Used in full-wave rectifiers and split supply circuits. <strong>Real</strong> adds a core that magnetizes, leaks and saturates. Open <strong>Transformer Inrush</strong> to see one switched on.</p>
+                    <div class="shortcut">Properties: Turns Ratio, Ideal/Real, L primary, Leakage, winding resistance, Core loss, Saturates</div>
                 </div>
             </div>
 
@@ -1521,16 +1521,16 @@ need an LTC?".</div>
 <tr><th>Template</th><th>What it shows</th><th>Try</th></tr>
 <tr><td><strong>240/120 V Service</strong></td><td>The pole transformer is two 7200:120 windings in series with the joint grounded, so L1 and L2 come out 180&deg; apart and 240 V apart. The neutral carries only the difference of the two legs (10 A - 5 A = 5 A).</td><td><strong>Raise the neutral conductor to 5 &Omega;</strong> (a corroded splice): L1 collapses and L2 rises past 126 V. That is the open-neutral failure that destroys appliances.</td></tr>
 <tr><td><strong>120 V Branch Circuits</strong></td><td>The same 12 A load 100 ft away on #14 (0.505 &Omega;) and on #10 (0.20 &Omega;): 114.2 V (4.8 %) versus 117.7 V (2.0 %). NEC 210.19(A) informs 3 %.</td><td>Shorten the #14 run to 50 ft, or halve the load, and it comes into compliance.</td></tr>
-<tr><td><strong>AC Compressor Start</strong></td><td>A 5-ton condenser pulling its locked-rotor current (104 A at 0.5 pf) on a long rural service drops the panel from 333 to 310 V<sub>pk</sub> - a 7 % dip, well past the ~3 % flicker guideline.</td><td>Service R 0.20 &rarr; 0.05 &Omega; (a bigger transformer and conductor), or raise the motor resistance to imitate a soft starter.</td></tr>
+<tr><td><strong>AC Compressor Start</strong></td><td>A 5-ton condenser pulling its locked-rotor current (104 A at 0.5 pf) on a long rural service drops the panel from 337 to 310 V<sub>pk</sub> - an 8 % dip, well past the ~3 % flicker guideline.</td><td>Service R 0.20 &rarr; 0.05 &Omega; (a bigger transformer and conductor), or raise the motor resistance to imitate a soft starter.</td></tr>
 <tr><td><strong>Rooftop Solar Backfeed</strong></td><td>Current flowing <em>out</em> of the house raises the point of common coupling instead of dropping it: +9.7 V<sub>pk</sub>, about 123.4 V per leg.</td><td>Double the inverter current and the PCC passes 126 V - where IEEE 1547 volt-var and volt-watt curtailment take over.</td></tr>
 </table>
 
 <h3>Commercial</h3>
 <table>
 <tr><th>Template</th><th>What it shows</th><th>Try</th></tr>
-<tr><td><strong>480Y/277 V Service</strong></td><td>277 V to neutral, 480 V phase to phase, a 30 hp motor across all three phases and 6 kW of 277 V lighting on phase A (NEC 210.6(C)). Phase A sits lowest because it carries both.</td><td>Delete the lighting and phase A comes back up to match B and C.</td></tr>
-<tr><td><strong>208Y/120 V Panel</strong></td><td>Branches loaded 20 / 12 / 6 A. The shared neutral carries the <em>vector</em> unbalance - 12.2 A, not the 38 A sum - which is why NEC 220.61 lets it be sized on the unbalance.</td><td>Neutral 0.05 &rarr; 1 &Omega; and the three 120 V branches spread apart badly.</td></tr>
-<tr><td><strong>Power Factor Correction</strong></td><td>A 33 kVA motor at 0.75 pf draws 123 A for only 25 kW. The shunt sits in the <em>supply return</em>, so a single-ended scope channel reads line current at 50 mV per amp.</td><td>Close the cap-bank switch: 478 &micro;F supplies 13.8 kvar locally and the same kW now needs 95 A. 956 &micro;F over-corrects and the current climbs again.</td></tr>
+<tr><td><strong>480Y/277 V Service</strong></td><td>277 V to neutral, 480 V phase to phase, a 50 hp motor across all three phases and 6 kW of 277 V lighting on phase A (NEC 210.6(C)). Phase A sits lowest because it carries both.</td><td>Delete the lighting and phase A comes back up to match B and C.</td></tr>
+<tr><td><strong>208Y/120 V Panel</strong></td><td>Branches loaded 20 / 12 / 6 A. The shared neutral carries the <em>vector</em> unbalance - 11.8 A, not the 38 A sum - which is why NEC 220.61 lets it be sized on the unbalance.</td><td>Neutral 0.05 &rarr; 1 &Omega; and the three 120 V branches spread apart badly.</td></tr>
+<tr><td><strong>Power Factor Correction</strong></td><td>A 33 kVA motor at 0.75 pf draws 118 A for only 25 kW. The shunt sits in the <em>supply return</em>, so a single-ended scope channel reads line current at 50 mV per amp.</td><td>Close the cap-bank switch: 478 &micro;F supplies 13.8 kvar locally and the same kW now needs 94 A. 956 &micro;F over-corrects and the current climbs again.</td></tr>
 <tr><td><strong>Standby Generator Transfer</strong></td><td>An open-transition transfer - the utility contactor opens at 50 ms, the generator closes at 70 ms, and the load is dead for 20 ms. The two sources are never closed together, which is what stops a generator being back-fed into the utility.</td><td>Overlap the contactors and watch the two sources fight - the closed-transition case that needs synchronising.</td></tr>
 </table>
 </section>
@@ -1544,15 +1544,15 @@ every citation and number is collected in <code>docs/RESEARCH_GRID_STANDARDS.md<
 templates where a regulatory limit, not a textbook equation, is the thing being demonstrated.</p>
 <table>
 <tr><th>Template</th><th>Standard</th><th>What it shows / try</th></tr>
-<tr><td><strong>N-1 Contingency</strong></td><td>NERC TPL-001-5.1, AEP FERC Form 715</td><td>Two 200 mi 345 kV circuits at 0.970 pu. <strong>Open the breaker</strong>: 0.925 pu - below the 0.95 pre-contingency floor but inside the 0.92-1.05 post-contingency envelope, and the 4.8 % deviation stays under the 8 % engineering-review threshold.</td></tr>
-<tr><td><strong>IBR Ride-Through</strong></td><td>NERC PRC-029-1, ERCOT NOGRR-245, IEEE 2800-2022</td><td>A 150 ms fault drags the POI to 0.29 pu. From October 2026 the question is no longer "were the relay settings right" but "did the plant stay on and keep injecting". Open the inverter breaker to see the legacy trip behaviour.</td></tr>
-<tr><td><strong>AEP BOLD</strong></td><td>NERC FAC-008-5, AEP BOLD</td><td>Compact triangular phasing raises C and lowers L, so Zc = &radic;(L/C) falls from 262 to 162 &Omega; and SIL = V&sup2;/Zc rises 62 %. Same corridor, same 600 MW: 0.921 pu conventional against 0.989 pu BOLD - and no series capacitors, so no sub-synchronous resonance.</td></tr>
+<tr><td><strong>N-1 Contingency</strong></td><td>NERC TPL-001-5.1, AEP FERC Form 715</td><td>Two 200 mi 345 kV circuits at 0.972 pu. <strong>Open the breaker</strong>: 0.925 pu - below the 0.95 pre-contingency floor but inside the 0.92-1.05 post-contingency envelope, and the 4.8 % deviation stays under the 8 % engineering-review threshold.</td></tr>
+<tr><td><strong>IBR Ride-Through</strong></td><td>NERC PRC-029-1, ERCOT NOGRR-245, IEEE 2800-2022</td><td>A 150 ms fault drags the POI to 0.30 pu. From October 2026 the question is no longer "were the relay settings right" but "did the plant stay on and keep injecting". Open the inverter breaker to see the legacy trip behaviour.</td></tr>
+<tr><td><strong>AEP BOLD</strong></td><td>NERC FAC-008-5, AEP BOLD</td><td>Compact triangular phasing raises C and lowers L, so Zc = &radic;(L/C) falls from 262 to 162 &Omega; and SIL = V&sup2;/Zc rises 62 %. Same corridor, same 600 MW: 0.925 pu conventional against 0.991 pu BOLD - and no series capacitors, so no sub-synchronous resonance.</td></tr>
 <tr><td><strong>Extreme Temperature Derating</strong></td><td>NERC TPL-008-1, PUCT 16 TAC 25.55</td><td>The only template driven by the environment: the conductor carries a real 4030 ppm/&deg;C aluminium coefficient. <strong>Drag the Tmp slider</strong> from 25 to 75 &deg;C (6.0 &rarr; 7.2 &Omega;), then close the summer air-conditioning block. Neither effect alone breaks Range A; together they do.</td></tr>
 <tr><td><strong>Facility Rating</strong></td><td>NERC FAC-008-5</td><td>Line conductor, breaker, CT and buswork in one path, each with its own rating. At 500 A only the CT crosses 100 % - the most limiting element sets the rating of the whole path.</td></tr>
 <tr><td><strong>Kron Reduction</strong></td><td>Schur complement / Y-&Delta;</td><td>Eliminating a zero-injection bus with Y<sub>red</sub> = Y<sub>aa</sub> &minus; Y<sub>ab</sub>Y<sub>bb</sub><sup>-1</sup>Y<sub>ba</sub> is exactly the Y-to-delta transform. The two halves are driven identically and their load voltages agree to the last digit.</td></tr>
 <tr><td><strong>R/X Ratio and Decoupling</strong></td><td>Fast decoupled power flow</td><td>A transmission branch at R/X = 0.09 beside a feeder at R/X = 1.5. Close each reactive block in turn: the assumption that P moves angle and Q moves magnitude holds on one and not the other, which is why FDPF diverges below 100 kV.</td></tr>
-<tr><td><strong>Governor Droop &amp; Swing Equation</strong></td><td>NERC BAL-001-TRE-2</td><td>An op-amp analog computer for ERCOT frequency response: 1 V = 1 Hz. A 0.05 pu load step gives a &minus;0.168 Hz nadir at 1.2 s and settles at &minus;0.143 Hz = &minus;0.05/(1/R + D). Double the droop resistor to double the deviation; halve the integrator capacitor (H 4 &rarr; 2 s) to deepen the nadir.</td></tr>
-<tr><td><strong>Supervised Alarm Loop</strong></td><td>NERC CIP-014-2 R5</td><td>A fence zone reported to the substation RTU on one supervised pair: normal 8.5 V, alarm 9.2 V, cable cut 12 V, short 0 V. Passive loops and fibre are used because wireless sensors false-alarm in substation EMI.</td></tr>
+<tr><td><strong>Governor Droop &amp; Swing Equation</strong></td><td>NERC BAL-001-TRE-2</td><td>An op-amp analog computer for ERCOT frequency response: 1 V = 1 Hz. A 0.05 pu load step gives a &minus;0.169 Hz nadir at 1.1 s and settles at &minus;0.143 Hz = &minus;0.05/(1/R + D). Double the droop resistor to double the deviation; halve the integrator capacitor (H 4 &rarr; 2 s) to deepen the nadir.</td></tr>
+<tr><td><strong>Supervised Alarm Loop</strong></td><td>NERC CIP-014-2 R5</td><td>A fence zone reported to the substation RTU on one supervised pair: normal 8.5 V, alarm 9.2 V, cable cut 11.7 V, short 0 V. Passive loops and fibre are used because wireless sensors false-alarm in substation EMI.</td></tr>
 </table>
 <div class="tip"><strong>Automated:</strong> <code>template_smoke --std-test</code> measures 23 steady-state
 buses against their bands and pins each measured value, so a template cannot drift off its documented
@@ -1933,17 +1933,28 @@ Probe readouts, the scope channel labels and the measurements switch to kV autom
             </table>
 
             <h3>How Simulation Works</h3>
-            <p>Circuit Playground uses <strong>Modified Nodal Analysis (MNA)</strong> combined with time-domain integration:</p>
+            <p>Every part gives an equation for its currents and voltages. The solver finds the voltages at which all of them hold at once, moves on by a short step in time, and does it again:</p>
             <ol>
-                <li><strong>Matrix Construction</strong> - Each component "stamps" its conductance and current contributions into a system matrix</li>
-                <li><strong>Linear Solving</strong> - Gaussian elimination solves for node voltages and branch currents</li>
-                <li><strong>Nonlinear Iteration</strong> - For diodes and transistors, Newton-Raphson iteration refines the solution</li>
-                <li><strong>Time Integration</strong> - Capacitors and inductors use backward Euler for transient analysis</li>
-                <li><strong>Convergence Check</strong> - The solution is verified for numerical stability</li>
+                <li><strong>One set of equations</strong> - The currents into each net add up to zero. This is <em>modified nodal analysis</em></li>
+                <li><strong>Curved parts</strong> - A diode or a transistor is replaced by its tangent, solved, and replaced again until nothing moves any more (Newton's method)</li>
+                <li><strong>Steps in time</strong> - Capacitors, inductors and the charge inside semiconductors use the trapezoidal rule, which adds no damping of its own</li>
+                <li><strong>Error control</strong> - Each step is checked. One that leaves too large an error is taken back and made shorter, so there are many steps at an edge and few where little happens</li>
+                <li><strong>Exact switching</strong> - Gates, driven switches and the 555 change over when their input crosses the level, and not at the next step</li>
             </ol>
+            <p>The status bar says <strong>Steady</strong> once nothing changes any more, or once a circuit repeats itself. It then takes no more steps until you change something.</p>
 
-            <h3>Simulation Speed</h3>
-            <p>The simulation runs at approximately 1000 steps per second of real time. For faster signals (high frequencies), you may want to use the oscilloscope's time base controls to see more detail.</p>
+            <h3>Accuracy and Step Size</h3>
+            <p>With nothing selected, <strong>Properties</strong> shows what the solver is asked for. Clicking <strong>dt</strong> in the toolbar leads there too. The settings are saved with the circuit.</p>
+            <table class="shortcut-table">
+                <thead>
+                    <tr><th>Setting</th><th>What it does</th><th>When to change it</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td><strong>Accuracy</strong></td><td>Normal, Precise or Fast: a tolerance of 0.001, 0.0001 or 0.01</td><td>Precise for a high-Q filter or a small ripple on a large voltage. Fast for a first look at a slow circuit</td></tr>
+                    <tr><td><strong>Tolerance</strong></td><td>The error one step may leave, relative to the signal, from 1e-7 to 0.01</td><td>To check a result: make it ten times smaller. If the curve stays where it is, the result does not depend on it</td></tr>
+                    <tr><td><strong>Max step</strong></td><td>No step is longer than this. <strong>Auto</strong> leaves it to the scope and the circuit</td><td>When something short is missed, such as a narrow pulse</td></tr>
+                </tbody>
+            </table>
 
             <div class="warning">
                 <div class="warning-title">Convergence Issues</div>
@@ -1965,7 +1976,7 @@ Probe readouts, the scope channel labels and the measurements switch to kV autom
             <h3>Using Templates</h3>
             <ol>
                 <li>Open the <strong>Circuits</strong> tab in the left palette</li>
-                <li>Click a group heading to expand it - groups start closed, because there are 188 templates in 19 of them</li>
+                <li>Click a group heading to expand it - the 214 circuits sit in 22 groups, which start closed</li>
                 <li>Click a template name, then click the canvas to place it</li>
                 <li>The circuit arrives complete: values, wiring, probes on its input and output, the scope preset to its own time base, and an on-canvas note with the theory and a PROBE: line</li>
             </ol>
@@ -2200,7 +2211,8 @@ Probe readouts, the scope channel labels and the measurements switch to kV autom
         <section id="text-circuits" class="section">
             <h2>12b. Text, Code and Blocks</h2>
             <p>A circuit does not have to be drawn. Copy a parts list to the clipboard and press <strong>Paste</strong> in the left panel, and the schematic is built from it - which is how a build table out of a book or a lab sheet becomes something you can run.</p>
-            <p>To open a SPICE file, press <strong>Load</strong> (Ctrl+O) and pick the <code>.cir</code>, or drop it on the window. It replaces the circuit on the sheet, and Ctrl+Z brings that one back.</p>
+            <p>To open a SPICE file, press <strong>Load</strong> (Ctrl+O) and pick the <code>.cir</code>, or drop it on the window. It replaces the circuit on the sheet, and Ctrl+Z brings that one back. A message names every line that was left out.</p>
+            <p>A maker's SPICE model comes in as a block, which you place like any other part and which is saved with the circuit. BSIM3 and BSIM4 transistor cards and Verilog-A sources work too, and <strong>Convert</strong> rewrites a file for another simulator. Encrypted models can't be read. <a href="https://github.com/jfalvarez1/circuit_toy/blob/main/docs/NETLISTS.md">The netlist page</a> lists all that is understood.</p>
             <p>The format is SPICE-like: one part per line, its name, the two nets it sits between, then its value.</p>
             <pre>V1 in 0 DC 5
 R1 in mid 4k7
@@ -2210,7 +2222,7 @@ C1 mid 0 100n</pre>
 
             <div class="note">
                 <div class="note-title">Named nets</div>
-                <p>Anything sharing a net name is one wire, wherever it sits on the sheet. The table above never says where <code>mid</code> is; both resistors name it and that is enough to join them. You can name a node on a drawn schematic the same way, and two nodes with the same name are connected with no wire between them - useful for a supply rail you would rather not drag across the page. Press <strong>F2</strong> to show net names on the canvas.</p>
+                <p>Anything sharing a net name is one wire, wherever it sits on the sheet. The table above never says where <code>mid</code> is; both resistors name it and that is enough to join them. You can do the same on a drawn schematic: press <kbd>N</kbd> or pick <strong>Net</strong> under Tools, click a pin or a wire, type a name and press Enter. Give a second pin that name and the two are connected with no wire between them, which is useful for a supply rail you would rather not drag across the page. Click the flag with the name to change it, and press <kbd>Delete</kbd> to take it off. <strong>Battery Management System (3 cells)</strong> is wired this way. <strong>F2</strong> hides the flags together with the values.</p>
             </div>
 
             <h3>Code as a part of the circuit</h3>
@@ -2260,6 +2272,9 @@ LiFePO4         3.65 V per cell
 Lead-acid       2.40 V per cell absorption, 2.25 V float
 NiMH / NiCd     1.45 V per cell</pre>
             <p>Charge a LiFePO4 to 4.2 V a cell and it is damaged; charge a Li-ion to 3.65 and it is never full. <strong>Charging by Chemistry</strong> shows three of them side by side, and <strong>Lead-Acid: Bulk, Absorption, Float</strong> shows what each of the three stages does — 2.69 A into a flat pack, 1.78 A tapering, 0.76 A holding.</p>
+
+            <h3>Looking after a pack</h3>
+            <p>Open <strong>Battery Management System (3 cells)</strong>. A programmable block measures three cells in series, balances them, and cuts off the charger or the load when a limit is passed.</p>
         </section>
 
         <!-- 12d. Schematic view and screenshots -->
@@ -2495,7 +2510,7 @@ NiMH / NiCd     1.45 V per cell</pre>
         <!-- 15. Advanced Analysis -->
         <section id="advanced" class="section">
             <h2>15. Advanced Analysis</h2>
-            <p>Circuit Playground includes advanced analysis tools found in professional simulators like SPICE, TINA-TI, and OrCAD.</p>
+            <p>These tools work on the circuit that is open.</p>
 
             <h3>Parametric Sweep</h3>
             <p>Vary a component parameter across a range to see how it affects circuit behavior:</p>
@@ -2542,22 +2557,19 @@ NiMH / NiCd     1.45 V per cell</pre>
                 Use parametric sweep combined with temperature variation to find robust operating points that work across all conditions.
             </div>
 
-            <h3>Bode Plot Analysis</h3>
-            <p>Analyze the frequency response of your circuit with Bode plots showing magnitude and phase:</p>
+            <h3>Bode Plots and Noise</h3>
             <ol>
-                <li>Add an AC voltage source as the circuit input</li>
-                <li>Place a probe at the output node</li>
-                <li>Click the <strong>Bode</strong> button to open the Bode plot panel</li>
-                <li>Set the frequency range (1Hz to 1GHz supported)</li>
-                <li>Click <strong>Recalc</strong> to run the frequency sweep</li>
+                <li>Put a sine source at the input and a probe at each point you want to see</li>
+                <li>Click <strong>Analysis</strong> on the scope, then <strong>Bode</strong></li>
             </ol>
-            <p>The Bode plot displays:</p>
+            <p>The window shows gain in dB and phase in degrees, one curve for each probe, with the highest gain and where it is 3 dB less. Click a plot to leave a line there and read its values. Click a frequency below the plot to make it ten times higher. The range goes from 0.1 Hz to 10 GHz.</p>
+            <p>The button that says <strong>Small signal</strong> picks what is worked out:</p>
             <ul>
-                <li><strong>Magnitude plot</strong> - Gain in decibels (dB) vs frequency</li>
-                <li><strong>Phase plot</strong> - Phase shift in degrees vs frequency</li>
-                <li><strong>Cursor</strong> - Click to read exact values at any frequency</li>
-                <li><strong>-3dB marker</strong> - Automatically identifies cutoff frequencies</li>
+                <li><strong>Small signal</strong> - The response to a signal too small to change how any part behaves. An edit to the circuit redraws it at once</li>
+                <li><strong>Full signal</strong> - The response to the source as large as it is drawn, with its clipping and slew limits. It runs the circuit at each frequency, so it takes longer</li>
+                <li><strong>Noise</strong> - The noise that the parts make by themselves, in volts per root hertz, and all of it in the range in volts rms. It needs no source</li>
             </ul>
+            <p>Parts that only switch, such as a 555 or a flip-flop, have no small-signal response. The window names the part and measures the full signal instead.</p>
 
             <h3>Current Flow Visualization</h3>
             <p>When simulation is running, animated cyan particles show current flow through the circuit:</p>
@@ -2690,6 +2702,7 @@ Time,CH1,CH2,CH3
                 <tbody>
                     <tr><td><kbd>W</kbd></td><td>Wire tool</td></tr>
                     <tr><td><kbd>P</kbd></td><td>Probe tool</td></tr>
+                    <tr><td><kbd>N</kbd></td><td>Net name tool</td></tr>
                 </tbody>
             </table>
         </section>

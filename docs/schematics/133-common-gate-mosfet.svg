@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-895 -348 593 664" width="1186" height="1328">
-<rect x="-895" y="-348" width="593" height="664" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-895 -348 593 649" width="1186" height="1298">
+<rect x="-895" y="-348" width="593" height="649" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-820.000 -240.000 L-820.000 -220.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-680.000 -320.000 L-680.000 -280.000" stroke="#00d9ff" opacity="1"/>
@@ -205,10 +205,9 @@
 <text x="-871" y="188.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">where Rd turns it into a larger</text>
 <text x="-871" y="203.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">voltage of the same polarity. The</text>
 <text x="-871" y="218.23" fill="#d0d7e2" font-size="15.18" textLength="216.0" lengthAdjust="spacingAndGlyphs" font-weight="500">input resistance is low.</text>
-<text x="-871" y="241.23" fill="#d0d7e2" font-size="15.18" textLength="234.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: raise the resistor in</text>
-<text x="-871" y="256.23" fill="#d0d7e2" font-size="15.18" textLength="207.0" lengthAdjust="spacingAndGlyphs" font-weight="500">series with the source.</text>
-<text x="-871" y="271.23" fill="#d0d7e2" font-size="15.18" textLength="234.0" lengthAdjust="spacingAndGlyphs" font-weight="500">More of the signal is lost</text>
-<text x="-871" y="286.23" fill="#d0d7e2" font-size="15.18" textLength="198.0" lengthAdjust="spacingAndGlyphs" font-weight="500">before the transistor.</text>
+<text x="-871" y="241.23" fill="#d0d7e2" font-size="15.18" textLength="234.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: add 100 ohm in series</text>
+<text x="-871" y="256.23" fill="#d0d7e2" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">with the signal source. About</text>
+<text x="-871" y="271.23" fill="#d0d7e2" font-size="15.18" textLength="243.0" lengthAdjust="spacingAndGlyphs" font-weight="500">half of the signal is lost.</text>
 <circle cx="-420.000" cy="40.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-420.000 40.000 L-445.000 5.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-445.000" cy="5.000" r="4.000" stroke="#ffffff" opacity="1"/>

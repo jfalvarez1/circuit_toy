@@ -76,7 +76,7 @@
 <path d="M-130.000 46.000 L-110.000 46.000" stroke="#ffffff" opacity="1"/>
 <path d="M-125.000 52.000 L-115.000 52.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-120.000" cy="20.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-40" y="-69.77" fill="#ffffff" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">no termination: overshoots to 4.4 V</text>
+<text x="-40" y="-69.77" fill="#ffffff" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">no termination: overshoots to 4.6 V</text>
 <circle cx="-500.000" cy="160.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 142.000 L-500.000 120.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 178.000 L-500.000 200.000" stroke="#ffffff" opacity="1"/>

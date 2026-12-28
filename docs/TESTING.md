@@ -75,7 +75,7 @@ The map needs Windows and a Visual Studio prompt, and takes about as long as the
 | `--std-test` | Bus voltages against ERCOT, NERC, ANSI C84.1 and NEC limits |
 | `--ee-test` | Values shared with the EE Review course |
 | `--tesla-test` | Spark-gap firing, ring frequency and tuning |
-| `--noise-test` | The noise source: RMS, Gaussian spread, bandwidth, seed, name and time step |
+| `--noise-test` | The noise source: RMS, Gaussian spread, bandwidth, seed, name and time step. The noise of every kind of part against its formula, and kT/C on a capacitor |
 | `--burn-test` | No template runs a resistor or LED over its rating |
 | `--gallery-test` | Circuits loaded one after another into the same canvas |
 
@@ -118,16 +118,19 @@ The map needs Windows and a Visual Studio prompt, and takes about as long as the
 | `template_smoke --meas-test`, `--fft-test` | Measurements and spectra against known signals |
 | `template_smoke --scope-test`, `--span-test`, `--view-test` | Time base, visible traces and clickable switches |
 | `template_smoke --text-test` | Every note and equation in the built-in circuits is well formed and can be drawn |
+| `template_smoke --equation-test` | Every number in the notes and labels of the built-in circuits, against the values of the parts and a run of the circuit |
 | `template_smoke --state-test` | Parts that hold a state, such as batteries, counters and capacitors, and regulators from a short circuit to almost no load |
 | `template_smoke --bode-test` | Frequency sweeps against the exact response, with nothing carried over from one frequency to the next |
-| `template_smoke --geom-test`, `--wire-test`, `--label-test` | Wiring, crossings, wires through a symbol, pins beside their wire, stray junction dots, probe names and text that touches. Also inside the built-in blocks, on pasted netlists, and with every part turned four ways. A block of 1,000 parts has to open and draw without a wait |
+| `template_smoke --geom-test`, `--wire-test`, `--label-test` | Wiring, crossings, wires through a symbol or a ground, pins beside their wire, stray junction dots, probe names and text that touches. Also inside the built-in blocks, on pasted netlists, and with every part turned four ways. A block of 1,000 parts has to open and draw without a wait |
 | `template_smoke --undo-test`, `--parts-file-test` | Undo on every template, and every part type through both file formats |
 | `circuit-playground --layout-test` | No overlapping controls, and the filter box finds what is typed |
 | `circuit-playground --legible-test` | Every circuit opens readable, stays whole in twelve window sizes once it has run, and nothing is drawn over a text. Leads reach their pins, also on a diagonal |
 | `circuit-playground --symbol-test` | Every part has a symbol with a lead at each pin, the outline of each gate closes, each display lights the right strokes, turned any way, and the name of a net stands in the middle of its tag |
 | `circuit-playground --flowdir-test` | Current arrows with slow reversals, fast AC, DC bias and ripple |
+| `circuit-playground --bode-view-test` | The curves, marks and readings in the Bode window against the exact response, at several window sizes, and what each click does |
 | `circuit-playground --autoset-test`, `--trig-test`, `--bounce-test` | Autoset, triggering and a steady trace |
 | `circuit-playground --spike-view-test` | A spike between two samples is drawn at its height, measured and triggered on: docked, popped out, paused, on a long recording and on a replayed cycle |
+| `circuit-playground --net-name-test` | The Net tool with real clicks and keys: joining by name, undo and redo, deletes taken back, names that are refused, files, and a circuit placed twice |
 | `circuit-playground --place-test`, `--prop-test`, `--value-sweep` | Placing circuits and editing every property |
 | `circuit-playground --effect-test` | Every property and model toggle changes the circuit, and the Tmp and Lux sliders reach the parts they should. A part's name after it tests that part alone |
 | `python tools/svg_audit.py` | SVG exports are valid. `--app EXE --output DIR` checks the desktop export |
@@ -180,6 +183,14 @@ build/circuit-playground.exe --help
 - `--shot` and `--record` advance by fixed steps instead of the clock, so the same command draws the same picture.
 - `tools/make_media.py` uses these options to produce the screenshots in this repository.
 
+## Make a release
+
+1. Set the version in `include/version.h` and write `docs/releases/vX.Y.Z.md`. Push, and wait for CI to pass.
+2. Push the tag `vX.Y.Z`. CI runs every suite on it, builds the ZIP with `tools/package_release.py`, and publishes it with those notes.
+3. Download the ZIP, extract it to an empty folder and start the app.
+
+To build the ZIP yourself, run `python tools/package_release.py <static build>/circuit-playground.exe`. It refuses a build that needs a DLL, a missing licence and a link that leads nowhere.
+
 ## Source layout
 
 | Path | Contents |
@@ -188,7 +199,8 @@ build/circuit-playground.exe --help
 | `src/component.c`, `src/logic.c` | Device models and logic parts |
 | `src/netlist.c`, `src/spice.c` | Netlist reader and `.SUBCKT` import |
 | `src/circuits.c` | Built-in circuits |
-| `src/analysis.c` | Bode plots and Monte Carlo |
+| `src/small_signal.c`, `src/freq_sweep.c`, `src/bode_panel.c` | Frequency response, noise and their window |
+| `src/analysis.c` | Monte Carlo |
 | `src/ui.c`, `src/input.c`, `src/render.c` | Interface, input and drawing |
 | `src/render_svg.c` | SVG export |
 | `src/file_io.c`, `src/settings.c` | Saved circuits and preferences |

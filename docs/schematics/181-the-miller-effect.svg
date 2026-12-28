@@ -304,7 +304,7 @@
 <text x="77.92" y="-33.70" font-size="17.50">)</text>
 <text x="89.82" y="-33.70" font-size="17.50">=</text>
 <text x="107.50" y="-33.70" font-size="17.50">1</text>
-<text x="117.12" y="-33.70" font-size="17.50">3</text>
+<text x="117.12" y="-33.70" font-size="17.50">2</text>
 <text x="126.75" y="-33.70" font-size="17.50">0</text>
 <text x="139.35" y="-33.70" font-size="17.50">p</text>
 <text x="149.15" y="-33.70" font-size="17.50">F</text>
@@ -322,11 +322,11 @@
 <text x="259.92" y="-33.70" font-size="17.50" font-style="italic">A</text>
 </g>
 <text x="-25" y="-5.77" fill="#d0d7e2" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The capacitor sits between the</text>
-<text x="-25" y="9.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">input and an output that moves 12</text>
+<text x="-25" y="9.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">input and an output that moves 11</text>
 <text x="-25" y="23.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">times as far the other way. The</text>
 <text x="-25" y="38.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">source has to supply charge for</text>
 <text x="-25" y="53.23" fill="#d0d7e2" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">both ends, so 10 pF feels like</text>
-<text x="-25" y="68.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">130 pF and the stage gets slow.</text>
+<text x="-25" y="68.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">120 pF and the stage gets slow.</text>
 <text x="-25" y="91.23" fill="#d0d7e2" font-size="15.18" textLength="225.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: at 1 MHz the stage</text>
 <text x="-25" y="106.23" fill="#d0d7e2" font-size="15.18" textLength="198.0" lengthAdjust="spacingAndGlyphs" font-weight="500">with the capacitor has</text>
 <text x="-25" y="121.23" fill="#d0d7e2" font-size="15.18" textLength="216.0" lengthAdjust="spacingAndGlyphs" font-weight="500">lost most of its signal.</text>

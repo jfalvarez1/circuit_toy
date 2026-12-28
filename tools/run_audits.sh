@@ -36,9 +36,9 @@ fi
 
 SMOKE_MODES="--probe-test --probe-audit --label-test --span-test --osc-test --swing-test --bms-test --transformer-test --dvdt-test --state-test --meas-test --fft-test --dcm-test --iv-test --conv-test --mc-test --bode-test --sign-test --load-test --scope-test --restamp-test --slope-test
 --flow-test --pair-test --shortcut-test --ic-test --sketch-test --mcu-test --direction-test --thermal-test --battery-test --gallery-test --switch-test --part-test --stock-test --sheet-test --op-test --sub-test --spice-test --va-test --va-part-test --bsim4-test --part-step-test --xtal-test --view-test
---conn-test --file-test --parts-file-test --undo-test --session-test --ee-test --dpdt-test --residual-test --pin-test --text-test --wire-test --bias-test --netlist-test --line-test --std-test --burn-test --geom-test --param-test --sweep-check
+--conn-test --file-test --parts-file-test --undo-test --session-test --ee-test --dpdt-test --residual-test --pin-test --text-test --equation-test --wire-test --bias-test --netlist-test --line-test --std-test --burn-test --geom-test --param-test --sweep-check
 --tesla-test --noise-test --steady-test --steady-audit --settled-test --accuracy-test --relax-test --spike-test"
-APP_MODES="--layout-test --legible-test --symbol-test --autoset-test --place-test --trig-test --spike-view-test --prop-test --value-sweep --style-test --shot-test --flowdir-test"
+APP_MODES="--layout-test --legible-test --symbol-test --autoset-test --place-test --net-name-test --trig-test --spike-view-test --bode-view-test --prop-test --value-sweep --style-test --shot-test --flowdir-test"
 # ...and one app suite is long enough to shard as well: --bounce-test renders sixty frames of
 # every template through the real scope.
 APP_SHARDED="bounce-test:4 effect-test:4"
@@ -89,6 +89,7 @@ for f in tools/*.py; do
         tools/spice_run.py|tools/ee_examples.py) continue ;;   # tools for an external course checkout
         tools/copy_file.py|tools/make_media.py) continue ;;   # a file copier and the media script
         tools/fit_thermal.py) continue ;;   # a fitter for measured records; its tests are a gate
+        tools/package_release.py) continue ;;   # packs the release and checks it; ci.yml runs it on every push
     esac
     grep -q "$f" "$0" || py_orphans="$py_orphans $f"
 done

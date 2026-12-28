@@ -85,6 +85,38 @@ static void undo_settle_scope(Circuit *circuit, UIState *ui) {
     ui->scope_auto_vdiv_pending = true;
 }
 
+/* The node a click on a net means: the flag with its name, a pin, or the end of a wire. 0 if there is none. */
+static int net_flag_at(const Circuit *circuit, const RenderContext *render, float wx, float wy) {
+    static NetTag tag[MAX_NODES];
+    const int tags = !render || render->show_values ? circuit_net_tags(circuit, tag, MAX_NODES) : 0;
+    for (int i = 0; i < tags; i++)
+        if (!tag[i].ground && wx >= tag[i].x0 && wx <= tag[i].x1 && wy >= tag[i].y0 && wy <= tag[i].y1) return tag[i].node->id;
+    return 0;
+}
+
+static int net_of_wire(Circuit *circuit, int wire, float wx, float wy) {
+    const Node *a = circuit_get_node(circuit, circuit->wires[wire].start_node_id);
+    const Node *b = circuit_get_node(circuit, circuit->wires[wire].end_node_id);
+    if (!a || !b) return a ? a->id : b ? b->id : 0;
+    if (!a->name[0] != !b->name[0]) return a->name[0] ? a->id : b->id;
+    return hypotf(a->x - wx, a->y - wy) <= hypotf(b->x - wx, b->y - wy) ? a->id : b->id;
+}
+
+static int net_at(Circuit *circuit, const RenderContext *render, float wx, float wy) {
+    int id = net_flag_at(circuit, render, wx, wy);
+    float near_by = 14;
+    for (int i = 0; i < circuit->num_components && !id; i++)
+        for (int t = 0; t < circuit->components[i]->num_terminals; t++) {
+            float x, y;
+            component_get_terminal_pos(circuit->components[i], t, &x, &y);
+            if (hypotf(x - wx, y - wy) >= near_by) continue;
+            near_by = hypotf(x - wx, y - wy);
+            id = circuit->components[i]->node_ids[t];
+        }
+    const int wire = id ? -1 : find_wire_at(circuit, wx, wy, 8.0f);
+    return id ? id : wire >= 0 ? net_of_wire(circuit, wire, wx, wy) : 0;
+}
+
 static bool point_in_scope_screen(UIState *ui, int x, int y) {
     if (!ui || ui->scope_popped_out) return false;
     return x >= ui->scope_rect.x && x < ui->scope_rect.x + ui->scope_rect.w &&
@@ -396,6 +428,15 @@ bool input_handle_event(InputState *input, SDL_Event *event,
                             break;  // Don't start wire drawing when clicking on probe
                         }
 
+                        // The flag of a net, before the pin it stands beside
+                        const int flag = net_flag_at(circuit, render, wx, wy);
+                        if (flag) {
+                            clear_selection(input, circuit);
+                            input->selected_net_id = flag;
+                            ui_set_status(ui, "Net selected - Delete takes its name off");
+                            break;
+                        }
+
                         // Check if click is near a node/terminal to start a wire
                         if (!input->sim_running) {
                             Node *node = circuit_find_node_at(circuit, wx, wy, 12);
@@ -531,6 +572,7 @@ bool input_handle_event(InputState *input, SDL_Event *event,
 
                                     input->selected_wire_idx = wire_idx;
                                     circuit->wires[wire_idx].selected = true;
+                                    input->selected_net_id = net_of_wire(circuit, wire_idx, wx, wy);
                                     ui_set_status(ui, "Wire selected - Delete to remove, double-click to split");
                                 } else {
                                     clear_selection(input, circuit);
@@ -646,6 +688,17 @@ bool input_handle_event(InputState *input, SDL_Event *event,
                             circuit_delete_wire(circuit, wire->id);
                             ui_set_status(ui, "Wire deleted (Ctrl+Z to undo)");
                         }
+                        break;
+                    }
+
+                    case TOOL_NET: {
+                        const int id = net_at(circuit, render, wx, wy);
+                        const Node *node = id ? circuit_get_node(circuit, id) : NULL;
+                        clear_selection(input, circuit);
+                        if (!node) { ui_set_status(ui, "Click a pin or a wire to name its net"); break; }
+                        input->selected_net_id = id;
+                        input_start_property_edit(input, PROP_NET_NAME, node->name);
+                        ui_set_status(ui, "Type a name, then press Enter");
                         break;
                     }
 
@@ -1498,6 +1551,7 @@ void input_handle_key(InputState *input, SDL_Keycode key,
 
         case SDLK_n:
             if (ctrl) input->pending_ui_action = UI_ACTION_CLEAR;     // Ctrl+N: new, i.e. clear
+            else input_set_tool(input, TOOL_NET);                      // N: Net name tool
             break;
 
         case SDLK_F12:
@@ -1805,6 +1859,7 @@ void input_forget_circuit(InputState *input) {
     memset(input->multi_selected, 0, sizeof input->multi_selected);
     input->multi_selected_count = 0;
     input->selected_probe_idx = -1;
+    input->selected_net_id = 0;
     input->editing_property = false;
     input->input_buffer[0] = '\0';
 }
@@ -1822,7 +1877,10 @@ void input_delete_selected(InputState *input, Circuit *circuit) {
         if (i == input->selected_probe_idx) circuit->probes[i].selected = true;
         if (circuit->probes[i].selected) probes++;
     }
-    if (!parts && !wires && !probes) return;
+    if (!parts && !wires && !probes) {
+        circuit_name_net(circuit, input->selected_net_id, "");
+        return;
+    }
 
     // Deleting an entire template should undo exactly like Clear, including
     // named nets and probe connections that cannot be inferred from geometry.
@@ -1996,6 +2054,28 @@ bool property_is_toggle(int prop_type) {
         default:
             return false;
     }
+}
+
+bool input_apply_net_name(InputState *input, Circuit *circuit) {
+    if (!input || !circuit || !input->editing_property) return false;
+    const Node *node = circuit_get_node(circuit, input->selected_net_id);
+    char typed[sizeof input->input_buffer], *text = typed;
+    snprintf(typed, sizeof typed, "%s", input->input_buffer);
+    while (*text == ' ') text++;
+    for (size_t n = strlen(text); n && text[n - 1] == ' '; n--) text[n - 1] = 0;
+    input->refused[0] = 0;
+    if (!node) snprintf(input->refused, sizeof input->refused, "that net is gone");
+    else if (strcmp(text, node->name)) {
+        if (strlen(text) >= NET_NAME_MAX) snprintf(input->refused, sizeof input->refused, "a name has at most %d characters", NET_NAME_MAX - 1);
+        else if (!strcmp(text, "0") || !SDL_strcasecmp(text, "GND")) snprintf(input->refused, sizeof input->refused, "the ground has its own symbol, GND");
+        for (const char *s = text; *s && !input->refused[0]; s++)
+            if (!SDL_isalnum((unsigned char)*s) && !strchr("_+-.#/$", *s))
+                snprintf(input->refused, sizeof input->refused, "a name is made of letters, digits and _ + - . # / $");
+    }
+    if (input->refused[0]) return false;
+    circuit_name_net(circuit, node->id, text);
+    input_cancel_property_edit(input);
+    return true;
 }
 
 bool input_apply_circuit_setting(InputState *input, Circuit *circuit) {

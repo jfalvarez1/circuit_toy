@@ -248,11 +248,11 @@
 <text x="-188.80" y="261.30" font-size="17.50">m</text>
 <text x="-174.28" y="261.30" font-size="17.50">s</text>
 </g>
-<text x="-543" y="287.23" fill="#d0d7e2" font-size="15.18" textLength="513.0" lengthAdjust="spacingAndGlyphs" font-weight="500">After a trip the current should stop within a few cycles.</text>
-<text x="-543" y="302.23" fill="#d0d7e2" font-size="15.18" textLength="513.0" lengthAdjust="spacingAndGlyphs" font-weight="500">If it does not, the breaker is stuck. The timer capacitor</text>
-<text x="-543" y="317.23" fill="#d0d7e2" font-size="15.18" textLength="468.0" lengthAdjust="spacingAndGlyphs" font-weight="500">runs out and the relay trips the breakers around it.</text>
-<text x="-543" y="340.23" fill="#d0d7e2" font-size="15.18" textLength="333.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: shorten the 50BF pulse to 83 ms,</text>
-<text x="-543" y="355.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">a healthy breaker. BFT stays low.</text>
+<text x="-543" y="287.23" fill="#d0d7e2" font-size="15.18" textLength="567.0" lengthAdjust="spacingAndGlyphs" font-weight="500">After a trip the current should stop within a few cycles. If it</text>
+<text x="-543" y="302.23" fill="#d0d7e2" font-size="15.18" textLength="576.0" lengthAdjust="spacingAndGlyphs" font-weight="500">does not, the breaker is stuck. The timer capacitor then charges</text>
+<text x="-543" y="317.23" fill="#d0d7e2" font-size="15.18" textLength="540.0" lengthAdjust="spacingAndGlyphs" font-weight="500">up to its limit, and the relay trips the breakers around it.</text>
+<text x="-543" y="340.23" fill="#d0d7e2" font-size="15.18" textLength="369.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: shorten the breaker current pulse to</text>
+<text x="-543" y="355.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">83 ms, a healthy breaker. BFT stays low.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

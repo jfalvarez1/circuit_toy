@@ -2155,6 +2155,15 @@ The rebuilt 3.33.0 executable passed all 77 local suites in 458 seconds.
 - Run the [template checks](TEMPLATE_AUDIT.md). Extract the portable ZIP to an empty directory and launch without SDL on the search path. Check the three Tesla coil presets and the Buck Converter.
 - Verify the main build and CodeQL before tagging. Verify that both release downloads have the same SHA-256 digest as the tested archive. Repeat the launch checks on the downloaded copy.
 
+## 14. v3.36.0 release checks
+
+- Open a circuit saved by v3.35.0 and compare its values in Properties.
+- Start v3.35.0 in a folder of its own and let it update itself. It has to come back as v3.36.0.
+- Extract the ZIP to an empty folder and start the app without SDL on the search path. Open **Transformer Inrush**, **Battery Management System (3 cells)** and **Hex and BCD Displays**.
+- Open **Bode** on **Notch Filter** and go through the three modes. Load `examples/hard-cases/lossless-tank.cir`.
+- Press **N**, click a pin, type a name and press Enter. Do the same with a second pin. Both show a flag and the same voltage. Delete one of the two parts and press Ctrl+Z: its name is back.
+- Both downloads have the same SHA-256 digest.
+
 ## Execution order (suggested)
 
 1. §0 pre-flight — especially decide on the debug prints (0.3), they affect everything.

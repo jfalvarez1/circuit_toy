@@ -70,7 +70,7 @@
 <text x="-514.43" y="57.30" font-size="17.50">&#x2212;</text>
 <text x="-497.81" y="57.30" font-size="17.50">0</text>
 <text x="-488.18" y="57.30" font-size="17.50">.</text>
-<text x="-484.51" y="57.30" font-size="17.50">7</text>
+<text x="-484.51" y="57.30" font-size="17.50">6</text>
 <text x="-471.91" y="57.30" font-size="17.50">V</text>
 <text x="-461.41" y="57.30" font-size="17.50">,</text>
 <text x="-453.53" y="57.30" font-size="17.50">p</text>
@@ -98,7 +98,7 @@
 <text x="-282.73" y="57.30" font-size="17.50">y</text>
 </g>
 <text x="-587" y="84.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The diode conducts only while its anode is</text>
-<text x="-587" y="99.23" fill="#d0d7e2" font-size="15.18" textLength="333.0" lengthAdjust="spacingAndGlyphs" font-weight="500">about 0.7 V above its cathode, so the</text>
+<text x="-587" y="99.23" fill="#d0d7e2" font-size="15.18" textLength="333.0" lengthAdjust="spacingAndGlyphs" font-weight="500">about 0.6 V above its cathode, so the</text>
 <text x="-587" y="114.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">negative half-cycles never reach the load.</text>
 <text x="-587" y="137.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: put a capacitor across the</text>
 <text x="-587" y="152.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">load to smooth the humps into DC.</text>

@@ -114,7 +114,7 @@
 <circle cx="-100.000" cy="80.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <text x="-81" y="45.23" fill="#a0b4c8" font-size="15.18" textLength="36.0" lengthAdjust="spacingAndGlyphs" font-weight="500">OPEN</text>
 <text x="-280" y="-111.77" fill="#ffffff" font-size="15.18" textLength="216.0" lengthAdjust="spacingAndGlyphs" font-weight="500">close: twice the current</text>
-<text x="-470" y="-111.77" fill="#ffffff" font-size="15.18" textLength="126.0" lengthAdjust="spacingAndGlyphs" font-weight="500">2N7000: 143 mV</text>
+<text x="-470" y="-111.77" fill="#ffffff" font-size="15.18" textLength="126.0" lengthAdjust="spacingAndGlyphs" font-weight="500">2N7000: 144 mV</text>
 <circle cx="60.000" cy="-100.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M60.000 -118.000 L60.000 -140.000" stroke="#ffffff" opacity="1"/>
 <path d="M60.000 -82.000 L60.000 -60.000" stroke="#ffffff" opacity="1"/>
@@ -177,7 +177,7 @@
 <path d="M190.000 166.000 L210.000 166.000" stroke="#ffffff" opacity="1"/>
 <path d="M195.000 172.000 L205.000 172.000" stroke="#ffffff" opacity="1"/>
 <circle cx="200.000" cy="140.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="90" y="-151.77" fill="#ffffff" font-size="15.18" textLength="126.0" lengthAdjust="spacingAndGlyphs" font-weight="500">2N7002: 233 mV</text>
+<text x="90" y="-151.77" fill="#ffffff" font-size="15.18" textLength="126.0" lengthAdjust="spacingAndGlyphs" font-weight="500">2N7002: 236 mV</text>
 <circle cx="-500.000" cy="320.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 302.000 L-500.000 280.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 338.000 L-500.000 360.000" stroke="#ffffff" opacity="1"/>

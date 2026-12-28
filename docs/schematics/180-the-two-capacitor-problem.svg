@@ -76,7 +76,7 @@
 <path d="M-210.000 66.000 L-190.000 66.000" stroke="#ffffff" opacity="1"/>
 <path d="M-205.000 72.000 L-195.000 72.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-200.000" cy="40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-120" y="-29.77" fill="#ffffff" font-size="15.18" textLength="189.0" lengthAdjust="spacingAndGlyphs" font-weight="500">1 ohm: done in 100 us</text>
+<text x="-120" y="-29.77" fill="#ffffff" font-size="15.18" textLength="198.0" lengthAdjust="spacingAndGlyphs" font-weight="500">0.1 ohm: done in 30 us</text>
 <path d="M-500.000 200.000 L-500.000 234.000" stroke="#ffffff" opacity="1"/>
 <path d="M-486.000 234.000 L-514.000 234.000" stroke="#ffffff" opacity="1"/>
 <path d="M-486.000 246.000 L-514.000 246.000" stroke="#ffffff" opacity="1"/>
@@ -136,7 +136,7 @@
 <path d="M-210.000 346.000 L-190.000 346.000" stroke="#ffffff" opacity="1"/>
 <path d="M-205.000 352.000 L-195.000 352.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-200.000" cy="320.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-120" y="250.23" fill="#ffffff" font-size="15.18" textLength="198.0" lengthAdjust="spacingAndGlyphs" font-weight="500">100 ohm: done in 10 ms</text>
+<text x="-120" y="250.23" fill="#ffffff" font-size="15.18" textLength="180.0" lengthAdjust="spacingAndGlyphs" font-weight="500">10 ohm: done in 3 ms</text>
 <text x="-543" y="451.23" fill="#ffffff" font-size="15.18" textLength="225.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The two-capacitor problem</text>
 <g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
 <text x="-542.30" y="485.52" font-size="17.50" font-style="italic">E</text>
@@ -171,7 +171,7 @@
 <text x="-543" y="515.23" fill="#d0d7e2" font-size="15.18" textLength="567.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The charge spreads over both capacitors, so the voltage halves.</text>
 <text x="-543" y="530.23" fill="#d0d7e2" font-size="15.18" textLength="567.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Half of the energy is gone, whatever the resistance is: a small</text>
 <text x="-543" y="545.23" fill="#d0d7e2" font-size="15.18" textLength="576.0" lengthAdjust="spacingAndGlyphs" font-weight="500">resistor only makes the current larger and the transfer shorter.</text>
-<text x="-543" y="568.23" fill="#d0d7e2" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: 1 ohm and 100 ohm end at the same 5 V.</text>
+<text x="-543" y="568.23" fill="#d0d7e2" font-size="15.18" textLength="414.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: 0.1 ohm and 10 ohm end at the same 5 V.</text>
 <circle cx="-340.000" cy="-40.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-340.000 -40.000 L-365.000 -75.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-365.000" cy="-75.000" r="4.000" stroke="#ffffff" opacity="1"/>
@@ -183,10 +183,10 @@
 <circle cx="-500.000" cy="200.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 200.000 L-525.000 165.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="165.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-543" y="156.23" fill="#ff00ff" font-size="15.18" textLength="54.0" lengthAdjust="spacingAndGlyphs" font-weight="500">100R A</text>
+<text x="-543" y="156.23" fill="#ff00ff" font-size="15.18" textLength="45.0" lengthAdjust="spacingAndGlyphs" font-weight="500">10R A</text>
 <circle cx="-200.000" cy="200.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-200.000 200.000 L-225.000 165.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-225.000" cy="165.000" r="4.000" stroke="#ffffff" opacity="1"/>
-<text x="-243" y="156.23" fill="#00ff00" font-size="15.18" textLength="54.0" lengthAdjust="spacingAndGlyphs" font-weight="500">100R B</text>
+<text x="-243" y="156.23" fill="#00ff00" font-size="15.18" textLength="45.0" lengthAdjust="spacingAndGlyphs" font-weight="500">10R B</text>
 </g>
 </svg>

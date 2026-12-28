@@ -219,7 +219,8 @@ static double darlington_ft(ComponentType type, double amps) {
             in->props.ac_current.phase = 0;
         }
         if (in && sheet_solve(&r)) {
-            Vector *v = ac_point(r.sim, 100e6, -1);
+            char why[160] = "";
+            Vector *v = small_signal_solve(r.sim, 100e6, NULL, why, sizeof why);
             int row = r.c->num_matrix_nodes + r.hold[DC]->voltage_var_idx;
             if (v) gain = hypot(vector_get(v, row), vector_get(v, r.sim->solution_size + row));
             vector_free(v);
@@ -347,7 +348,8 @@ static double amp_gain(ComponentType type, Loop loop, double amps, double farads
         in->props.ac_voltage.amplitude = 1;
         in->props.ac_voltage.offset = 0;
         if (sheet_solve(&r)) {
-            Vector *v = ac_point(r.sim, hz, -1);
+            char why[160] = "";
+            Vector *v = small_signal_solve(r.sim, hz, NULL, why, sizeof why);
             int row = r.c->node_map[r.node[OO]] - 1;
             if (v) gain = hypot(vector_get(v, row), vector_get(v, r.sim->solution_size + row));
             vector_free(v);
@@ -635,7 +637,8 @@ static void sheet_bsim3(void) {
             in->props.ac_voltage.amplitude = 1;
             in->props.ac_voltage.offset = charge[i].g;
             if (sheet_solve(&r)) {
-                Vector *v = ac_point(r.sim, 1e6, -1);
+                char why[160] = "";
+            Vector *v = small_signal_solve(r.sim, 1e6, NULL, why, sizeof why);
                 int row = r.c->num_matrix_nodes + in->voltage_var_idx;
                 if (v) farads = hypot(vector_get(v, row), vector_get(v, r.sim->solution_size + row)) / (2 * M_PI * 1e6);
                 vector_free(v);

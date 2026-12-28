@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-611 -201 681 517" width="1362" height="1034">
-<rect x="-611" y="-201" width="681" height="517" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-611 -201 663 517" width="1326" height="1034">
+<rect x="-611" y="-201" width="663" height="517" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 -20.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-360.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -109,15 +109,17 @@
 <text x="-233.31" y="-126.11" font-size="17.50">=</text>
 <text x="-215.63" y="-126.11" font-size="17.50">2</text>
 </g>
-<text x="-255" y="-90.77" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">One sine moves the spot sideways,</text>
-<text x="-255" y="-75.77" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the other moves it up and down.</text>
-<text x="-255" y="-60.77" fill="#d0d7e2" font-size="15.18" textLength="243.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The shape shows how the two</text>
-<text x="-255" y="-45.77" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">frequencies compare: a line,</text>
-<text x="-255" y="-30.77" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">ellipse or circle for equal ones,</text>
-<text x="-255" y="-15.77" fill="#d0d7e2" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">a figure of eight for double.</text>
-<text x="-255" y="7.23" fill="#d0d7e2" font-size="15.18" textLength="216.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: switch the scope to</text>
-<text x="-255" y="21.23" fill="#d0d7e2" font-size="15.18" textLength="243.0" lengthAdjust="spacingAndGlyphs" font-weight="500">X-Y, then change the second</text>
-<text x="-255" y="36.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">source's frequency or phase.</text>
+<text x="-255" y="-90.77" fill="#d0d7e2" font-size="15.18" textLength="207.0" lengthAdjust="spacingAndGlyphs" font-weight="500">One sine moves the spot</text>
+<text x="-255" y="-75.77" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">sideways, the other moves it up</text>
+<text x="-255" y="-60.77" fill="#d0d7e2" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">and down. The shape shows how</text>
+<text x="-255" y="-45.77" fill="#d0d7e2" font-size="15.18" textLength="270.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the two frequencies compare: a</text>
+<text x="-255" y="-30.77" fill="#d0d7e2" font-size="15.18" textLength="243.0" lengthAdjust="spacingAndGlyphs" font-weight="500">line, ellipse or circle for</text>
+<text x="-255" y="-15.77" fill="#d0d7e2" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">equal ones, a bow or a figure</text>
+<text x="-255" y="-0.77" fill="#d0d7e2" font-size="15.18" textLength="180.0" lengthAdjust="spacingAndGlyphs" font-weight="500">of eight for double.</text>
+<text x="-255" y="21.23" fill="#d0d7e2" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: switch the scope to X-Y,</text>
+<text x="-255" y="36.23" fill="#d0d7e2" font-size="15.18" textLength="252.0" lengthAdjust="spacingAndGlyphs" font-weight="500">then set the second source's</text>
+<text x="-255" y="51.23" fill="#d0d7e2" font-size="15.18" textLength="225.0" lengthAdjust="spacingAndGlyphs" font-weight="500">phase to 0. The bow opens</text>
+<text x="-255" y="66.23" fill="#d0d7e2" font-size="15.18" textLength="207.0" lengthAdjust="spacingAndGlyphs" font-weight="500">into a figure of eight.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

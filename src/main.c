@@ -575,7 +575,7 @@ static int value_sweep_test(void) {
         int nprops = 0;
         for (int r = 0; r < rows; r++) {
             int pr = ui->properties[r].prop_type;
-            if (pr == PROP_PROBE_NAME) continue;
+            if (pr == PROP_PROBE_NAME || pr == PROP_NET_NAME) continue;
             if (property_is_toggle(pr)) continue;       /* toggles are covered below */
             prop_types[nprops++] = pr;
         }
@@ -1017,6 +1017,24 @@ static int effect_test(const char *only) {
     return dead || !types;
 }
 
+/* Two texts of the panel on top of each other: the name of a probe was once drawn over the panel's own title. */
+static int panel_texts_test(UIState *ui, SDL_Renderer *ren, InputState *in, const Component *part, const char *what) {
+    static UiTextRecord said;
+    int hits = 0;
+    said.count = 0;
+    ui_record_texts(&said);
+    ui_render_properties(ui, ren, (Component *)part, in);
+    ui_record_texts(NULL);
+    for (int i = 0; i < said.count; i++)
+        for (int k = 0; k < i; k++) {
+            const Rect *a = &said.text[i].at, *b = &said.text[k].at;
+            if (a->x + a->w <= b->x + 1 || b->x + b->w <= a->x + 1 || a->y + a->h <= b->y + 1 || b->y + b->h <= a->y + 1) continue;
+            if (!hits++) printf("[FAIL] prop  the panel of %s draws '%s' over '%s'\n", what, said.text[i].text, said.text[k].text);
+        }
+    if (said.count < 2) { printf("[FAIL] prop  the panel of %s says nothing\n", what); hits++; }
+    return hits != 0;
+}
+
 /* With nothing selected the panel shows what the solver is asked for. Every row has to be there, also beside a paused
    capture, and what is typed into it has to land, or be refused with a reason. */
 static int circuit_settings_test(UIState *ui, SDL_Renderer *ren, InputState *in) {
@@ -1045,6 +1063,16 @@ static int circuit_settings_test(UIState *ui, SDL_Renderer *ren, InputState *in)
         if (ui_labels_cut != cut) { printf("[FAIL] prop  a setting of the circuit has its label cut off\n"); fails++; }
     }
     ui->preview_summary.active = false;
+    Probe probe = { .id = 1, .label = "Vout" };
+    const Node net = { .id = 1, .name = "VCC" };
+    fails += panel_texts_test(ui, ren, in, NULL, "nothing");
+    ui->selected_probe = &probe;
+    fails += panel_texts_test(ui, ren, in, NULL, "a probe");
+    ui->selected_probe = NULL;
+    ui->selected_net = &net;
+    ui->selected_net_places = 2;
+    fails += panel_texts_test(ui, ren, in, NULL, "a net");
+    ui->selected_net = NULL;
 
     static const struct { PropertyType row; const char *typed; double want; } cases[] = {   /* want < 0: refused */
         { PROP_CIRCUIT_TOLERANCE, "1e-5", 1e-5 }, { PROP_CIRCUIT_TOLERANCE, "100u", 1e-4 }, { PROP_CIRCUIT_TOLERANCE, "0.01", 0.01 },
@@ -1140,11 +1168,13 @@ static int prop_test(void) {
            what the array holds - see ui_prop_slot() */
         int rows = ui->num_properties < UI_MAX_PROPERTY_ROWS ? ui->num_properties : UI_MAX_PROPERTY_ROWS;
         if (rows > 0) parts_with_rows++;
+        ui->num_properties = 0;
+        fails += panel_texts_test(ui, ren, in, comp, info->name);
 
         for (int r = 0; r < rows; r++) {
             int pr = ui->properties[r].prop_type;
             /* the probe name is not a component property: the app applies it to the probe */
-            if (pr == PROP_PROBE_NAME) continue;
+            if (pr == PROP_PROBE_NAME || pr == PROP_NET_NAME) continue;
             /* and a toggle is clicked, not typed into */
             if (property_is_toggle(pr)) { toggles++; continue; }
             rows_total++;
@@ -3002,6 +3032,304 @@ static int scope_text_test(void) {
     return fails;
 }
 
+/* --bode-view-test: the window with the response over frequency. What it says is read from the picture, by the labels on
+ * its axes, and not from the numbers it was drawn from. No text may leave the window or cover another one, for any built-in
+ * circuit at three sizes.
+ */
+enum { BODE_W = 1200, BODE_H = 860 };
+typedef struct {
+    App *app;
+    SDL_Surface *surface;
+    SDL_Renderer *ren;
+    UiTextRecord said;
+    int checks, fails;
+} BodeView;
+
+static void bode_expect(BodeView *s, bool ok, const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    printf("[%s] bode view ", ok ? " OK " : "FAIL");
+    vprintf(format, args);
+    printf("\n");
+    va_end(args);
+    s->checks++;
+    s->fails += !ok;
+}
+
+static void bode_look(BodeView *s) {
+    SDL_SetRenderDrawColor(s->ren, 0, 0, 0, 255);
+    SDL_RenderClear(s->ren);
+    s->said.count = 0;
+    ui_record_texts(&s->said);
+    ui_render_bode_plot(&s->app->ui, s->ren, s->app->simulation);
+    ui_record_texts(NULL);
+    SDL_RenderPresent(s->ren);
+}
+
+/* Until the curves belong to the circuit as it is now */
+static void bode_wait(BodeView *s) {
+    SDL_Delay(160);
+    app_update(s->app);
+    for (int i = 0; i < 400 && s->app->freq_sweep_thread_running; i++) { SDL_Delay(5); app_update(s->app); }
+    bode_look(s);
+}
+
+static const Rect *bode_said(const BodeView *s, const char *text) {
+    for (int i = 0; i < s->said.count; i++) if (strstr(s->said.text[i].text, text)) return &s->said.text[i].at;
+    return NULL;
+}
+
+/* A text by all of its letters */
+static const Rect *bode_label(const BodeView *s, const char *text) {
+    for (int i = 0; i < s->said.count; i++) if (!strcmp(s->said.text[i].text, text)) return &s->said.text[i].at;
+    return NULL;
+}
+
+static bool bode_place(BodeView *s, const char *deck) {
+    App *app = s->app;
+    char err[200] = "";
+    steady_reset(&app->steady);
+    circuit_clear(app->circuit);
+    if (netlist_build(app->circuit, deck, err, sizeof err) <= 0) { printf("       %s\n", err); return false; }
+    while (app->circuit->num_probes) circuit_remove_probe(app->circuit, app->circuit->probes[0].id);
+    static const char *const names[] = { "in", "out" };
+    for (int k = 0; k < 2; k++) for (int i = 0; i < app->circuit->num_nodes; i++) {
+        const Node *n = &app->circuit->nodes[i];
+        if (strcmp(n->name, names[k])) continue;
+        circuit_add_probe(app->circuit, n->id, n->x, n->y);
+        Probe *p = &app->circuit->probes[app->circuit->num_probes - 1];
+        snprintf(p->label, sizeof p->label, "%s", k ? "OUT" : "IN");
+        break;
+    }
+    ui_bode_forget(&app->ui);
+    app->ui.show_bode_plot = true;
+    bode_wait(s);
+    return app->circuit->num_probes == 2;
+}
+
+/* The row in which the curve of the second probe crosses the column x, between two rows. -1 for none. */
+static double bode_row(const BodeView *s, int x, int top, int foot) {
+    const Color own = PROBE_COLORS[1];
+    double sum = 0;
+    int n = 0;
+    for (int y = top; y < foot; y++) {
+        const Uint32 p = ((const Uint32 *)((const Uint8 *)s->surface->pixels + y * s->surface->pitch))[x];
+        if (((p >> 16) & 255) == own.r && ((p >> 8) & 255) == own.g && (p & 255) == own.b) { sum += y; n++; }
+    }
+    return n ? sum / n : -1;
+}
+
+/* What the picture says at a frequency, by the labels a and b of an axis and the labels of 100 Hz and 10 kHz. `one` is the
+   height of a pixel. */
+static double bode_reading(const BodeView *s, double hz, const char *a, double at_a, const char *b, double at_b, double *one) {
+    const Rect *high = bode_label(s, a), *low = bode_label(s, b), *left = bode_label(s, "100 Hz"), *right = bode_label(s, "10 kHz");
+    if (!high || !low || !left || !right) return NAN;
+    const double x0 = left->x + left->w / 2., x1 = right->x + right->w / 2.;
+    const int x = (int)lround(x0 + log10(hz / 100) / 2 * (x1 - x0));
+    const double y0 = high->y + high->h / 2., y1 = low->y + low->h / 2., y = bode_row(s, x, (int)y0 - 8, (int)y1 + 6);
+    *one = fabs((at_b - at_a) / (y1 - y0));
+    return y < 0 ? NAN : at_a + (y - y0) / (y1 - y0) * (at_b - at_a);
+}
+
+static int bode_text_faults(const BodeView *s, char *why, size_t size) {
+    const Rect *w = &s->app->ui.bode_rect;
+    int faults = 0;
+    for (int i = 0; i < s->said.count; i++) {
+        const Rect *a = &s->said.text[i].at;
+        if (a->x < w->x + 2 || a->y < w->y + 2 || a->x + a->w > w->x + w->w - 2 || a->y + a->h > w->y + w->h - 2)
+            if (!faults++) snprintf(why, size, "\"%s\" leaves the window", s->said.text[i].text);
+        for (int j = i + 1; j < s->said.count; j++) {
+            const Rect *b = &s->said.text[j].at;
+            if (a->x >= b->x + b->w || b->x >= a->x + a->w || a->y >= b->y + b->h || b->y >= a->y + a->h) continue;
+            if (!faults++) snprintf(why, size, "\"%s\" covers \"%s\"", s->said.text[i].text, s->said.text[j].text);
+        }
+    }
+    return faults;
+}
+
+static bool bode_click_at(BodeView *s, const Rect *at) {
+    UIState *ui = &s->app->ui;
+    const int x = at->x + at->w / 2, y = at->y + at->h / 2;
+    ui_handle_click(ui, x, y, true);
+    ui_handle_click(ui, x, y, false);
+    bode_wait(s);
+    return true;
+}
+
+static int bode_view_test(void) {
+    BodeView *s = calloc(1, sizeof *s);
+    App *app = s ? s->app = calloc(1, sizeof *app) : NULL;
+    if (s) s->surface = SDL_CreateRGBSurfaceWithFormat(0, BODE_W, BODE_H, 32, SDL_PIXELFORMAT_ARGB8888);
+    if (s && s->surface) s->ren = SDL_CreateSoftwareRenderer(s->surface);
+    if (!app || !s->ren) { printf("[FAIL] bode view: no renderer\n"); return 1; }
+    app->render = render_create(s->ren);
+    app->circuit = circuit_create();
+    app->simulation = simulation_create(app->circuit);
+    UIState *ui = &app->ui;
+    Simulation *sim = app->simulation;
+    ui_init(ui);
+    ui->window_width = BODE_W;
+    ui->window_height = BODE_H;
+    snprintf(app->cli_shot_path, sizeof app->cli_shot_path, "none");
+    char why[120] = "";
+    double one = 0, got;
+
+    /* 1 kohm and 100 nF: a fifth of the power and 63 degrees behind at twice 1591.5 Hz, where no mark covers the curve */
+    static const char low_pass[] = "V1 in 0 SIN 0 1 1k\nR1 in out 1k\nC1 out 0 100n\n";
+    static const Rect sizes[] = {{204, 74, 560, 440}, {204, 74, 460, 340}, {204, 74, 960, 700}};
+    for (int k = 0; k < 6; k++) {
+        ui->bode_rect = sizes[k / 2];
+        g_draw_style = k % 2 ? STYLE_SCHEMATIC : STYLE_SYNTHWAVE;
+        const char *look = k % 2 ? "black on white" : "in colour";
+        g_draw_style = STYLE_SYNTHWAVE;         /* the colours of the curves are looked for */
+        if (!bode_place(s, low_pass)) { bode_expect(s, false, "RC circuit"); continue; }
+        if (k % 2 == 0) {
+            got = bode_reading(s, 3183.0989, "0 dB", 0, "-20 dB", -20, &one);
+            bode_expect(s, fabs(got + 6.9897) <= 1.5 * one, "%d x %d, %s: %.2f dB at twice the corner, by its axis, one pixel is %.2f dB", ui->bode_rect.w, ui->bode_rect.h, look, got, one);
+            got = bode_reading(s, 15915.494, "0 dB", 0, "-20 dB", -20, &one);
+            bode_expect(s, fabs(got + 20.0432) <= 1.5 * one + .1, "%d x %d: %.2f dB a decade above it", ui->bode_rect.w, ui->bode_rect.h, got);
+            got = bode_reading(s, 3183.0989, "0 deg", 0, "-90 deg", -90, &one);
+            bode_expect(s, fabs(got + 63.4349) <= 1.5 * one, "%d x %d: %.1f degrees at twice the corner, one pixel is %.1f degrees", ui->bode_rect.w, ui->bode_rect.h, got, one);
+        } else {
+            g_draw_style = STYLE_SCHEMATIC;
+            bode_look(s);
+        }
+        const int faults = bode_text_faults(s, why, sizeof why);
+        bode_expect(s, !faults, "%d x %d, %s: every text has its own place%s%s", ui->bode_rect.w, ui->bode_rect.h, look, faults ? ". " : "", faults ? why : "");
+    }
+    g_draw_style = STYLE_SYNTHWAVE;
+    ui->bode_rect = sizes[0];
+    bode_place(s, low_pass);
+    bode_expect(s, bode_said(s, "Up to 0.00 dB, 3 dB less at 1.59") != NULL, "the corner is given in words, at 1.59 kHz");
+
+    /* the pointer, a click that stays, and the other probe */
+    const Rect *hundred = bode_label(s, "100 Hz"), *ten = bode_label(s, "10 kHz");
+    if (hundred && ten) {
+        const double x0 = hundred->x + hundred->w / 2., x1 = ten->x + ten->w / 2.;
+        const Rect at = {(int)lround(x0 + log10(15.915494) / 2 * (x1 - x0)), ui->bode.gain.y + ui->bode.gain.h - 20, 1, 1};
+        ui_bode_motion(ui, at.x, at.y);
+        bode_look(s);
+        const bool points = bode_said(s, "-3.0") && bode_said(s, " deg") && !bode_said(s, "Point at a curve");
+        bode_click_at(s, &at);
+        ui_bode_motion(ui, 5, 5);
+        bode_look(s);
+        bode_expect(s, points && !bode_said(s, "Point at a curve"), "the pointer reads the curve, and a click keeps the line");
+        const int kept = ui->bode.gain.x;
+        bode_click_at(s, &at);
+        ui_bode_motion(ui, 5, 5);
+        bode_look(s);
+        bode_expect(s, kept && bode_said(s, "Point at a curve"), "a second click on the line takes it away");
+    } else bode_expect(s, false, "labels of the frequencies");
+    const Rect other = ui->bode.output[0];
+    bode_click_at(s, &other);
+    bode_expect(s, bode_said(s, "Flat at 0.00 dB") != NULL, "a click on IN reads that probe, which is flat");
+
+    /* the buttons, the place and the size */
+    const Rect first = ui->btn_bode_start.bounds;
+    bode_click_at(s, &first);
+    bode_expect(s, bode_label(s, "10 Hz") == NULL && sim->freq_response_count > 1 && fabs(sim->freq_hz[0] / ui->bode_freq_start - 1) < 1e-9 && ui->bode_freq_start != 10,
+                "the lowest frequency changes with a click, to %g Hz, and the curves follow", ui->bode_freq_start);
+    const Rect from = ui->bode_rect;
+    ui_handle_click(ui, from.x + 300, from.y + 12, true);
+    ui_bode_motion(ui, from.x + 360, from.y + 52);
+    ui_handle_click(ui, from.x + 360, from.y + 52, false);
+    const bool moved = ui->bode_rect.x == from.x + 60 && ui->bode_rect.y == from.y + 40 && ui->bode_rect.w == from.w;
+    const Rect to = ui->bode_rect;
+    ui_handle_click(ui, to.x + to.w - 2, to.y + to.h - 2, true);
+    ui_bode_motion(ui, to.x + to.w + 98, to.y + to.h + 48);
+    ui_handle_click(ui, to.x + to.w + 98, to.y + to.h + 48, false);
+    bode_expect(s, moved && ui->bode_rect.w == to.w + 100 && ui->bode_rect.h == to.h + 50, "it is moved by its title and sized by its corner");
+    ui->bode_rect = (Rect){5000, 5000, 3000, 3000};
+    bode_look(s);
+    bode_expect(s, ui->bode_rect.x >= 0 && ui->bode_rect.x + ui->bode_rect.w <= BODE_W && ui->bode_rect.y + ui->bode_rect.h <= BODE_H, "it stays on the screen");
+    ui->bode_rect = sizes[0];
+
+    /* it follows the circuit, and rests when nothing changes */
+    bode_place(s, low_pass);
+    for (int i = 0; i < app->circuit->num_components; i++)
+        if (app->circuit->components[i]->type == COMP_RESISTOR) app->circuit->components[i]->props.resistor.resistance = 2000;
+    bode_wait(s);
+    bode_expect(s, bode_said(s, "3 dB less at 795") != NULL, "twice the resistance: the corner moves to 795.8 Hz by itself");
+    for (int i = 0; i < app->circuit->num_components; i++) if (app->circuit->components[i]->type == COMP_AC_VOLTAGE)
+        app->circuit->components[i]->props.ac_voltage.frequency_sweep = (SweepConfig){true, SWEEP_LOG, 100, 1000, .01, 0, true, true};
+    app_run_simulation(app);
+    bode_wait(s);
+    snprintf(sim->freq_note, sizeof sim->freq_note, "not again");
+    for (int i = 0; i < 3; i++) { SDL_Delay(160); app_update(app); }
+    bode_expect(s, !strcmp(sim->freq_note, "not again") && sim->time > 0, "a running source that sweeps is not a change of the circuit");
+    app_reset_simulation(app);
+
+    /* what a burnt part does to it */
+    bode_place(s, low_pass);
+    for (int i = 0; i < app->circuit->num_components; i++)
+        if (app->circuit->components[i]->type == COMP_RESISTOR) app->circuit->components[i]->thermal.failed = true;
+    bode_wait(s);
+    bode_expect(s, bode_said(s, "burnt") != NULL, "a burnt part is named, because it shapes the curve");
+
+    /* the noise: 1 kohm makes 4.06 nV per root hertz at 25 C, and from 10 Hz to 100 kHz 201.4 nV of the 202.9 nV that 100 nF can have */
+    ui->bode_rect = sizes[0];
+    bode_place(s, low_pass);
+    for (int i = 0; i < 2; i++) {
+        const Rect signal = ui->btn_bode_signal.bounds;
+        bode_click_at(s, &signal);
+        bode_wait(s);
+    }
+    bode_expect(s, bode_said(s, "Noise in each hertz") && bode_said(s, "201 nV rms in all, from 10 Hz"), "the third click shows the noise, 201 nV rms in all");
+    const Rect *low_end = bode_label(s, "100 Hz");
+    if (low_end) ui_bode_motion(ui, low_end->x + low_end->w / 2, ui->bode.gain.y + 40);
+    bode_look(s);
+    bode_expect(s, bode_said(s, "Hz: 4.05 nV/rtHz") != NULL, "the pointer reads 4.05 nV per root hertz at 100 Hz");
+    ui_bode_motion(ui, 5, 5);
+    got = bode_reading(s, 1591.5494, "10 nV", -160, "1 nV", -180, &one);
+    bode_expect(s, fabs(got + 170.85) <= 1.5 * one, "at the corner the curve is at %.2f dB from 1 V by its axis, one pixel is %.2f dB", got, one);
+    const Rect source = ui->bode.output[0];
+    bode_click_at(s, &source);
+    bode_expect(s, bode_said(s, "No noise here") != NULL, "a probe on the source has none");
+    for (int k = 0; k < 6; k++) {
+        ui->bode_rect = sizes[k / 2];
+        ui->bode_output = k % 2 ? 1 : 0;
+        bode_look(s);
+        const int faults = bode_text_faults(s, why, sizeof why);
+        bode_expect(s, !faults, "%d x %d, noise: every text has its own place%s%s", ui->bode_rect.w, ui->bode_rect.h, faults ? ". " : "", faults ? why : "");
+    }
+    ui->bode_rect = sizes[0];
+    bode_place(s, "R1 in out 1k\nR2 out 0 1k\nR3 in 0 1k\n");
+    bode_expect(s, bode_said(s, "rms in all") != NULL && !sim->freq_note[0], "it takes no source");
+    const Rect back = ui->btn_bode_signal.bounds;
+    bode_click_at(s, &back);
+    bode_wait(s);
+    bode_expect(s, ui->bode_method == SWEEP_SMALL && strstr(sim->freq_note, "sine source"), "and the next click is the response again, which does");
+
+    /* the range is around the frequency of the source, whatever makes the wave */
+    bode_place(s, "V1 in 0 PULSE 0 1 0 1n 1n 39n 80n\nR1 in out 50\nC1 out 0 100p\n");
+    bode_expect(s, ui->bode_freq_start < 12.5e6 && ui->bode_freq_stop > 12.5e6, "a pulse of 12.5 MHz: from %g to %g Hz", ui->bode_freq_start, ui->bode_freq_stop);
+
+    /* every built-in circuit with a source and a probe */
+    int looks = 0, bad = 0;
+    for (int t = CIRCUIT_NONE + 1; t < CIRCUIT_TYPE_COUNT; t++) {
+        steady_reset(&app->steady);
+        circuit_clear(app->circuit);
+        if (circuit_place_template(app->circuit, (CircuitTemplateType)t, 0, 0) <= 0) continue;
+        const SweepAsk ask = {10, 1e5, 40, .method = SWEEP_SMALL, .only_small = true};
+        ui_bode_forget(ui);
+        simulation_freq_sweep(sim, &ask);
+        for (int k = 0; k < 3; k++) {
+            ui->bode_rect = sizes[k];
+            ui->bode_freq_start = 10;
+            ui->bode_freq_stop = 1e5;
+            bode_look(s);
+            looks++;
+            if (!bode_text_faults(s, why, sizeof why)) continue;
+            if (bad++ < 6) printf("       %s, %d wide: %s\n", circuit_template_get_info((CircuitTemplateType)t)->name, sizes[k].w, why);
+        }
+    }
+    bode_expect(s, looks > 500 && !bad, "%d views of the built-in circuits, %d with a text out of place", looks, bad);
+
+    const int fails = s->fails;
+    printf("\nbode-view-test: %d checks, %d failed\n", s->checks, fails);
+    return fails ? 1 : 0;
+}
+
 /* --spike-view-test: a spike that falls between two samples is on the screen, at its height and where it was.
  *
  * --spike-test holds the record against the solver. This one holds the picture against the pulse: 10 V for 10 ns, up
@@ -3402,6 +3730,173 @@ static Uint32 pixel_at(const SDL_Surface *s, int x, int y) {
     Uint32 p;
     memcpy(&p, (const Uint8 *)s->pixels + y * s->pitch + x * 4, 4);
     return p & 0xffffff;
+}
+
+/* The Net tool, driven as a hand drives it: a source and a divider with nothing between them but a name. */
+typedef struct { UIState *ui; InputState *in; RenderContext *view; Circuit *c; } NetBench;
+
+static void net_click(NetBench *b, float wx, float wy) {
+    int x, y;
+    render_world_to_screen(b->view, wx, wy, &x, &y);
+    SDL_Event ev = { .button = { .type = SDL_MOUSEBUTTONDOWN, .button = SDL_BUTTON_LEFT, .x = x, .y = y, .clicks = 1 } };
+    input_handle_event(b->in, &ev, b->c, b->view, b->ui);
+    ev.type = ev.button.type = SDL_MOUSEBUTTONUP;
+    input_handle_event(b->in, &ev, b->c, b->view, b->ui);
+}
+
+static void net_key(NetBench *b, SDL_Keycode key) {
+    SDL_Event ev = { .key = { .type = SDL_KEYDOWN, .keysym = { .sym = key } } };
+    input_handle_event(b->in, &ev, b->c, b->view, b->ui);
+}
+
+/* What was in the field goes, the text is typed and Enter pressed. The app applies it on that action. */
+static bool net_type(NetBench *b, const char *text) {
+    if (!b->in->editing_property || b->in->editing_prop_type != PROP_NET_NAME) return false;
+    while (b->in->input_len) net_key(b, SDLK_BACKSPACE);
+    for (const char *s = text; *s; s++) {
+        SDL_Event ev = { .text = { .type = SDL_TEXTINPUT, .text = { *s, 0 } } };
+        input_handle_event(b->in, &ev, b->c, b->view, b->ui);
+    }
+    net_key(b, SDLK_RETURN);
+    const bool asked = b->in->pending_ui_action == UI_ACTION_PROP_APPLY;
+    b->in->pending_ui_action = 0;
+    return asked && input_apply_net_name(b->in, b->c);
+}
+
+static double net_volts(Circuit *c, int node) {
+    Simulation *sim = simulation_create(c);
+    const bool ok = simulation_dc_analysis(sim);
+    const double v = circuit_get_node(c, node) ? circuit_get_node(c, node)->voltage : NAN;
+    simulation_free(sim);
+    return ok ? v : NAN;
+}
+
+static int net_name_test(void) {
+    int fails = 0, checks = 0;
+    NetBench b = { calloc(1, sizeof *b.ui), calloc(1, sizeof *b.in) };
+    SDL_Surface *surface = SDL_CreateRGBSurfaceWithFormat(0, 1280, 800, 32, SDL_PIXELFORMAT_ARGB8888);
+    SDL_Renderer *ren = surface ? SDL_CreateSoftwareRenderer(surface) : NULL;
+    b.view = ren ? render_create(ren) : NULL;
+    b.c = circuit_create();
+    if (!b.ui || !b.in || !b.view || !b.c) { printf("[FAIL] net  no renderer\n"); return 1; }
+    ui_init(b.ui);
+    input_init(b.in);
+    b.ui->window_width = 1280; b.ui->window_height = 800;
+    b.view->show_values = true;
+    ui_update_layout(b.ui);
+#define NET_CHECK(good, ...) do { checks++; if (!(good)) { printf("[FAIL] net  " __VA_ARGS__); printf("\n"); fails++; } } while (0)
+    float x, y;
+    render_screen_to_world(b.view, 420, 320, &x, &y);
+    x = snap_to_grid(x); y = snap_to_grid(y);
+    Component *v = component_create(COMP_DC_VOLTAGE, x, y), *g1 = component_create(COMP_GROUND, x, y + 60);
+    Component *top = component_create(COMP_RESISTOR, x + 200, y - 40), *low = component_create(COMP_RESISTOR, x + 240, y);
+    Component *g2 = component_create(COMP_GROUND, x + 240, y + 60);
+    low->rotation = 90;
+    v->props.dc_voltage.voltage = 5;
+    Component *all[] = { v, g1, top, low, g2 };
+    for (int i = 0; i < 5; i++) circuit_add_component(b.c, all[i]);
+    const int far_end = circuit_create_node(b.c, x + 100, y - 40);
+    circuit_add_wire(b.c, far_end, top->node_ids[0]);
+    const int out = low->node_ids[0], source = v->node_ids[0];
+    NET_CHECK(fabs(net_volts(b.c, out)) < 1e-6, "the divider has a voltage before anything joins it to the source");
+
+    net_key(&b, SDLK_n);
+    NET_CHECK(b.in->current_tool == TOOL_NET, "N does not pick the Net tool");
+    net_click(&b, x, y - 40);
+    NET_CHECK(b.in->selected_net_id == source && net_type(&b, "VCC"), "a click on the source's pin does not take a name");
+    net_click(&b, x + 104, y - 40);
+    NET_CHECK(b.in->selected_net_id == far_end && net_type(&b, " vcc "), "a click on the wire does not take a name");
+    NET_CHECK(circuit_net_places(b.c, "Vcc") == 2, "VCC is at %d places instead of 2", circuit_net_places(b.c, "Vcc"));
+    NET_CHECK(fabs(net_volts(b.c, out) - 2.5) < 1e-6, "the same name does not join: %g V", net_volts(b.c, out));
+
+    circuit_undo(b.c);
+    NET_CHECK(fabs(net_volts(b.c, out)) < 1e-6 && circuit_net_places(b.c, "VCC") == 1, "undo leaves the name on");
+    circuit_redo(b.c);
+    NET_CHECK(fabs(net_volts(b.c, out) - 2.5) < 1e-6, "redo does not join them again");
+
+    /* taking back a delete has to bring the name back, or the pin hangs on nothing */
+    for (int round = 0; round < 2; round++) {
+        circuit_delete_wire(b.c, b.c->wires[0].id);
+        NET_CHECK(fabs(net_volts(b.c, out)) < 1e-6, "the deleted wire still joins");
+        circuit_undo(b.c);
+        NET_CHECK(b.c->num_wires == 1 && fabs(net_volts(b.c, out) - 2.5) < 1e-6, "a wire brought back has lost its net: %g V", net_volts(b.c, out));
+        circuit_redo(b.c);
+        circuit_undo(b.c);
+        NET_CHECK(fabs(net_volts(b.c, out) - 2.5) < 1e-6, "deleted and brought back twice, the wire has lost its net");
+        circuit_delete_component(b.c, v->id);
+        NET_CHECK(circuit_net_places(b.c, "VCC") == 1, "the name of a deleted pin stays behind");
+        circuit_undo(b.c);
+        v = NULL;
+        for (int i = 0; i < b.c->num_components; i++) if (b.c->components[i]->type == COMP_DC_VOLTAGE) v = b.c->components[i];
+        NET_CHECK(v && fabs(net_volts(b.c, out) - 2.5) < 1e-6, "a part brought back has lost its net: %g V", net_volts(b.c, out));
+        if (!v) return 1;
+    }
+
+    static const char *const refused[] = { "0", "gnd", "GND", "a b", "V(1)", "a,b", "sixteen_letters_" };
+    for (int i = 0; i < 7; i++) {
+        const int undo = b.c->undo_count;
+        net_click(&b, x, y - 40);
+        NET_CHECK(!net_type(&b, refused[i]) && b.in->refused[0] && b.c->undo_count == undo && circuit_net_places(b.c, "VCC") == 2,
+                  "'%s' is taken as a name, or refused without a reason", refused[i]);
+        input_cancel_property_edit(b.in);
+    }
+    net_click(&b, x + 100, y + 40);
+    NET_CHECK(!b.in->selected_net_id && !b.in->editing_property, "a click beside everything names something");
+
+    /* its flag can be picked, and Delete takes the name off */
+    static NetTag tag[MAX_NODES];
+    const int tags = circuit_net_tags(b.c, tag, MAX_NODES);
+    NET_CHECK(tags == 2, "%d flags instead of 2", tags);
+    input_set_tool(b.in, TOOL_SELECT);
+    for (int i = 0; i < tags; i++) {
+        const int at = tag[i].node->id;
+        net_click(&b, (tag[i].x0 + tag[i].x1) / 2, (tag[i].y0 + tag[i].y1) / 2);
+        NET_CHECK(b.in->selected_net_id == at, "a click on the flag of node %d picks %d", at, b.in->selected_net_id);
+    }
+    b.view->show_values = false;
+    net_click(&b, tag[0].x0 + 1, tag[0].y0 + 1);
+    NET_CHECK(!b.in->selected_net_id, "a click picks a flag that is hidden");
+    b.view->show_values = true;
+    input_cancel_action(b.in);
+    net_click(&b, (tag[0].x0 + tag[0].x1) / 2, (tag[0].y0 + tag[0].y1) / 2);
+    net_key(&b, SDLK_DELETE);
+    NET_CHECK(circuit_net_places(b.c, "VCC") == 1 && b.c->num_components == 5 && fabs(net_volts(b.c, out)) < 1e-6, "Delete does not take the name off");
+    circuit_undo(b.c);
+
+    /* the panel offers the name of a picked wire, and the file keeps it */
+    net_click(&b, x + 130, y - 40);
+    NET_CHECK(b.in->selected_wire_idx == 0 && b.in->selected_net_id == circuit_get_node(b.c, b.c->wires[0].start_node_id)->id, "a picked wire does not offer its name");
+    const char *file = "net_name_test.cpg";
+    Circuit *again = circuit_create();
+    NET_CHECK(file_save_circuit(b.c, file) && file_load_circuit(again, file) && circuit_net_places(again, "VCC") == 2, "a file loses the names");
+    remove(file);
+    circuit_free(again);
+
+    /* a circuit placed twice keeps to itself */
+    for (int t = CIRCUIT_NONE + 1; t < CIRCUIT_TYPE_COUNT; t++) {
+        Circuit *c = circuit_create();
+        circuit_place_template(c, (CircuitTemplateType)t, 0, 0);
+        const int first = c->next_node_id;
+        bool named = false;
+        for (int i = 0; i < c->num_nodes; i++) named |= c->nodes[i].name[0] != 0;
+        if (named) {
+            circuit_place_template(c, (CircuitTemplateType)t, 0, 3000);
+            int shared = 0;
+            for (int i = 0; i < c->num_nodes; i++)
+                for (int j = i + 1; j < c->num_nodes; j++)
+                    shared += (c->nodes[i].id < first) != (c->nodes[j].id < first) && c->nodes[i].name[0] && !SDL_strcasecmp(c->nodes[i].name, c->nodes[j].name);
+            NET_CHECK(!shared, "%s placed twice shares %d names with its copy", circuit_template_get_info((CircuitTemplateType)t)->name, shared);
+        }
+        circuit_free(c);
+    }
+#undef NET_CHECK
+    printf("net-name: %d checks, %d failed\n", checks, fails);
+    circuit_free(b.c);
+    render_free(b.view);
+    destroy_test_renderer(ren);
+    SDL_FreeSurface(surface);
+    free(b.in); free(b.ui);
+    return fails != 0;
 }
 
 /* The search finds a part by the name it goes by, and what it finds is what gets placed.
@@ -4629,8 +5124,10 @@ int main(int argc, char *argv[]) {
         else if (!strcmp(argv[i], "--shot-test")) return shot_test();
         else if (!strcmp(argv[i], "--autoset-test")) return autoset_test();
         else if (!strcmp(argv[i], "--place-test")) return place_test();
+        else if (!strcmp(argv[i], "--net-name-test")) return net_name_test();
         else if (!strcmp(argv[i], "--trig-test")) return trig_test();
         else if (!strcmp(argv[i], "--spike-view-test")) return spike_view_test();
+        else if (!strcmp(argv[i], "--bode-view-test")) return bode_view_test();
         else if (!strcmp(argv[i], "--bounce-test"))
             return bounce_test((i + 1 < argc) ? atof(argv[i + 1]) : 0.0);
         else if (!strcmp(argv[i], "--prop-test")) return prop_test();

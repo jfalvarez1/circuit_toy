@@ -290,7 +290,7 @@ An imported level 3 card with a doping, a junction depth, a narrow channel or a 
 
 This part takes the values of a BSIM3 model card and has a fourth pin for the body. Place it from **Parts**, or [import a file](NETLISTS.md#spice-files) that contains a card. The panel edits width, length, the number in parallel and the channel type, and shows the operating point. Values the card leaves out take BSIM3's defaults. As placed its currents agree with a separate implementation of BSIM3v3.2 to 1 part in 100,000 at ten operating points, and its gate capacitance to 1 in 1,000 at three.
 
-Not modeled: noise, the delay of the channel itself (`NQSMOD`), and self-heating.
+Its channel and its leakage make [noise](#noise), but `KF`, `NOIA`, `NOIB` and `NOIC` add no flicker noise. Not modeled: the delay of the channel itself (`NQSMOD`), and self-heating.
 
 ### BSIM4 transistors
 
@@ -438,6 +438,23 @@ Not modeled:
 - A latching current higher than the holding current
 - The different gate sensitivity of a TRIAC in each quadrant
 - Heating
+
+### Noise
+
+The **Noise** button of a [Bode plot](EDITOR_AND_SCOPE.md#bode-plots) and `--netlist-noise` add up what every part makes by itself at its operating point:
+
+| Source | Density |
+|---|---|
+| Every resistance, also those inside capacitors, coils, transformers and transistors | $4kTR$ in V²/Hz ([Nyquist, 1928](https://doi.org/10.1103/PhysRev.32.110)), at each frequency with the resistance it has there ([Twiss, 1955](https://doi.org/10.1063/1.1722048)) |
+| A junction with current $I$ and voltage $V$ | $2qI \coth(V/2V_t)$ in A²/Hz. This is the shot noise $2qI$ of a junction that conducts, and at 0 V the heat noise of its resistance |
+| The channel of a MOSFET or JFET | $4kT \cdot \frac{2}{3} \beta \frac{a^2 + ab + b^2}{a + b}$ in A²/Hz, where $a$ and $b$ are how far the gate is above the threshold at the source and at the drain. In saturation this is the usual $\frac{8}{3} kT g_m$, and with no voltage across the channel it is the heat noise of its resistance |
+| Flicker noise of a diode, a base junction or a JFET, set with `KF` and `AF` | $K_F I^{A_F} / f$ in A²/Hz |
+| Flicker noise of a MOSFET, set with `KF` and `AF` | $K_F g_m^2 / (C_{ox} W L f^{A_F})$ in A²/Hz |
+| Noise Source | RMS/√Bandwidth in V/√Hz, up to close to its bandwidth |
+
+`KF` is 0 unless a model or a netlist sets it.
+
+Not modeled: the noise inside op-amps, transconductance amplifiers, current conveyors, regulators, BSIM4 and Verilog-A parts, and the flicker noise of a `VDMOS` card. The plot and the command name the parts they are without.
 
 ### Switching levels
 

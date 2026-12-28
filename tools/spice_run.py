@@ -2944,6 +2944,12 @@ R3 b 0 2k
     check("a source can", "\n.dc V2 0 5 0.1\n" in new and ".dc" not in said)
     code, new, said = convert(swept % ".dc TEMP -40 125 5")
     check("and the temperature", "\n.dc TEMP -40 125 5\n" in new and ".dc" not in said)
+    for line in (".ac dec 10 1 1000", ".op", ".dc V2 0 5 0.1", ".tran 1e-05 0.01"):
+        code, new, said = convert("* w\nV1 in 0 1 AC 1\nV2 b 0 2\nR1 in b 1k\n%s\n.end\n" % line)
+        check(f"{line.split()[0]} goes into the new file and is not called left out",
+              code == 0 and f"\n{line}\n" in new and "Left out" not in said + new)
+    code, new, said = convert("* w\nV1 in 0 1 AC 1\nR1 in 0 1k\n.four 1k V(in)\n.end\n")
+    check(".four does not, and is", code == 3 and ".four" in said)
     code, new, said = convert(swept % ".dc V1 0 5 0.1")
     check("a source that became a formula cannot", code == 3 and "\n.dc" not in new and ".dc V1" in said and "DC value of V1" in said)
     code, new, said = convert(swept % ".op", "--to", "ltspice")
@@ -3820,8 +3826,31 @@ R3 b 0 2k
           abs(sub_re - 0.5) < 1e-5 and abs(sub_im) < 1e-6 and abs(esr_re - 0.5) < 1e-5 and abs(esr_im) < 1e-6 and
           rc_uf != 0 and "underflow" in out_uf.lower())
     y_ns_ign = run("* nodeset\n.nodeset V(y)=2\nV1 in 0 10\nR1 in y 1k\nR2 y 0 1k\n.end\n", "solve")
-    check(".nodeset is silently ignored without skipping lines",
-          "Left out" not in y_ns_ign and "skipped" not in y_ns_ign and abs(volts(y_ns_ign, "y") - 5.0) < 1e-4)
+    check(".nodeset is named without skipping lines",
+          "Left out: .nodeset" in y_ns_ign and "skipped" not in y_ns_ign and abs(volts(y_ns_ign, "y") - 5.0) < 1e-4)
+    # A command that does nothing here is named, so that nobody waits for what it asks. Printouts say nothing.
+    plain = "* commands\nV1 in 0 10\nR1 in y 1k\nR2 y 0 1k\n%s\n.end\n"
+    for line in (".ac dec 10 1 1meg", ".noise V(y) V1 dec 10 1 1meg", ".dc V1 0 5 .1", ".tf V(y) V1", ".meas tran top max V(y)",
+                 ".measure tran top max V(y)", ".four 1k V(y)", ".sens V(y)", ".pz in 0 y 0 vol pz", ".step param r 1 2 1"):
+        word = line.split()[0]
+        said = run(plain % line, "solve")
+        check(f"{word} is named", f"Left out: {word}" in said and "skipped" not in said)
+    # Scrambled text can begin with the letter of a part. None of it may become one, and the block is refused by name.
+    scrambled = "\n".join(c + "8c5c7a2 bc4b01f0 45f30367 8664e791" for c in "edcfr0")
+    locked = ("* locked\nV1 in 0 10\nR1 in y 1k\nR2 y 0 1k\nX1 y 0 LOCKED\n.subckt LOCKED a b\n$CDNENCSTART%s\n" + scrambled +
+              "\n$CDNENCFINISH%s\n.ends LOCKED\n%s.end\n")
+    for mark in ("", "_ADV2"):
+        said = run(locked % (mark, mark, ""), "solve")
+        check(f"an encrypted block is refused by name{mark}",
+              "Left out: X1, because the inside of LOCKED is encrypted" in said and "c5c7a2" not in said and abs(volts(said, "y") - 5.0) < 1e-4)
+    said = run(locked % ("", "", ".subckt OPEN a b\nR1 a b 1k\n.ends\nX2 y 0 OPEN\n"), "solve")
+    check("an open block after it still counts", "Left out: X1," in said and "X2" not in said.split("Left out", 1)[1].split("\n")[0] and
+          abs(volts(said, "y") - 10 / 3) < 1e-4)
+    said = run("* cards\nV1 in 0 10\nR1 in y 1k\nR2 y 0 1k\n$CDNENCSTART\n" + scrambled + "\n$CDNENCFINISH\n.end\n", "solve")
+    check("encrypted text outside a block is named", "Left out: an encrypted part of the file" in said and "c5c7a2" not in said and
+          abs(volts(said, "y") - 5.0) < 1e-4)
+    said = run(plain % ".op\n.print tran V(y)\n.plot tran V(y)\n.probe\n.save V(y)\n.backanno\n.title x\n.width out=80", "solve")
+    check("a printout is not", "Left out" not in said and abs(volts(said, "y") - 5.0) < 1e-4)
     v_4148 = volts(run("I1 0 k DC 1m\nD1 0 k 1N4148\n", "solve"), "k")
     i_4148_50 = abs(amps(run("V1 k 0 DC 50\nD1 0 k 1N4148\n", "solve"), "V1"))
     check(f"1N4148 reverse breakdown at 100 V (I@50V={i_4148_50:.2e} A, V@1mA={v_4148:.2f} V)",

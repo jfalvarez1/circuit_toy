@@ -148,8 +148,8 @@
 <text x="-614" y="176.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Two equal lines share the load. The grid must stay</text>
 <text x="-614" y="191.23" fill="#d0d7e2" font-size="15.18" textLength="441.0" lengthAdjust="spacingAndGlyphs" font-weight="500">within limits even when any one of them fails, so</text>
 <text x="-614" y="206.23" fill="#d0d7e2" font-size="15.18" textLength="414.0" lengthAdjust="spacingAndGlyphs" font-weight="500">planners check every such case (NERC TPL-001).</text>
-<text x="-614" y="229.23" fill="#d0d7e2" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: open the breaker. The load voltage falls</text>
-<text x="-614" y="244.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">from 97% to 92.5%, still inside the limit.</text>
+<text x="-614" y="229.23" fill="#d0d7e2" font-size="15.18" textLength="513.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: open the breaker. The load voltage falls from 97% to</text>
+<text x="-614" y="244.23" fill="#d0d7e2" font-size="15.18" textLength="522.0" lengthAdjust="spacingAndGlyphs" font-weight="500">92.5%, too low for normal use but allowed after a failure.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

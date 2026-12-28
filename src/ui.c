@@ -281,6 +281,7 @@ void ui_init(UIState *ui) {
     ADD_TOOL(TOOL_PROBE, "Probe");
     ADD_TOOL(TOOL_PAN, "Pan");
     ADD_COMP(COMP_TEXT, "Text");
+    ADD_TOOL(TOOL_NET, "Net");
 
     // === SOURCES SECTION (index 5) ===
     NEW_SECTION(PCAT_SOURCES);
@@ -643,22 +644,7 @@ void ui_init(UIState *ui) {
     ui->xy_channel_x = 0;
     ui->xy_channel_y = 1;
 
-    // Initialize Bode plot settings
-    ui->show_bode_plot = false;
-    ui->bode_rect = (Rect){PALETTE_WIDTH + 50, TOOLBAR_HEIGHT + 50, 400, 300};
-    ui->bode_freq_start = 10.0;     // 10 Hz
-    ui->bode_freq_stop = 100000.0;  // 100 kHz
-    ui->bode_num_points = 50;
-    ui->bode_resizing = false;
-    ui->bode_resize_edge = -1;
-    ui->bode_dragging = false;
-    ui->bode_drag_start_x = 0;
-    ui->bode_drag_start_y = 0;
-    ui->bode_rect_start_x = 0;
-    ui->bode_rect_start_y = 0;
-
-    // Bode recalculate button (bounds updated in render function)
-    ui->btn_bode_recalc = (Button){{0, 0, 70, 20}, "Recalc", "Recalculate frequency sweep", false, false, true, false};
+    ui_bode_init(ui);
 
     // Initialize parametric sweep panel
     ui->show_sweep_panel = false;
@@ -757,6 +743,9 @@ static void draw_button(SDL_Renderer *r, Button *btn) {
         ui_draw_text(r, btn->label, text_x, text_y);
     }
 }
+
+void ui_text(SDL_Renderer *r, const char *text, int x, int y) { ui_draw_text(r, text, x, y); }
+void ui_button(SDL_Renderer *r, Button *button) { draw_button(r, button); }
 
 /* A slider with a handle, so that it reads as one at the bottom of its range too */
 static void draw_slider(SDL_Renderer *r, const Rect *s, double fraction, Uint8 red, Uint8 green, Uint8 blue) {
@@ -1230,8 +1219,8 @@ void ui_render_palette(UIState *ui, SDL_Renderer *renderer) {
             draw_y += 12;  // Section spacing
             content_height += 12;
         } else {
-            draw_y += 4;  // Small spacing when collapsed
-            content_height += 4;
+            draw_y += 1;  // the bar is 3 px lower than its row, so 4 px stay between two folded groups
+            content_height += 1;
         }
     }
 
@@ -4687,7 +4676,7 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
            labels the channel with, so "Vout" beats "CH2" on a schematic with eight of them. */
         ui->num_properties = 0;
         Probe *pr = ui->selected_probe;
-        int prop_y = content_y + 6;
+        int prop_y = content_y + 35;
         int prop_w = ui->properties_width - 20;
         SDL_SetRenderDrawColor(renderer, SYNTH_CYAN, 0xff);
         char hdr[64];
@@ -4710,6 +4699,33 @@ void ui_render_properties(UIState *ui, SDL_Renderer *renderer, Component *select
         SDL_SetRenderDrawColor(renderer, SYNTH_TEXT_DARK, 0xff);
         ui_draw_text(renderer, "Up to 7 characters.", x + 10, prop_y); prop_y += 14;
         ui_draw_text(renderer, "Blank restores CHn.", x + 10, prop_y); prop_y += 14;
+        ui->properties_content_height = prop_y + 10 - content_y;
+    } else if (ui->selected_net) {
+        ui->num_properties = 0;
+        const Node *net = ui->selected_net;
+        int prop_y = content_y + 35;
+        const int prop_w = ui->properties_width - 20;
+        SDL_SetRenderDrawColor(renderer, SYNTH_CYAN, 0xff);
+        ui_draw_text(renderer, "Net", x + 10, prop_y);
+        prop_y += 20;
+        const bool editing = input->editing_property && input->editing_prop_type == PROP_NET_NAME;
+        draw_property_field(renderer, x + 10, prop_y, prop_w, "Name:", net->name[0] ? net->name : "(none)",
+                            editing, input->input_buffer, input->input_cursor);
+        (*ui_prop_slot(ui)).bounds = (Rect){x + 100, prop_y, prop_w - 90, 14};
+        (*ui_prop_slot(ui)).prop_type = PROP_NET_NAME;
+        ui->num_properties++;
+        prop_y += 22;
+        char line[64];
+        SDL_SetRenderDrawColor(renderer, SYNTH_TEXT_DIM, 0xff);
+        snprintf(line, sizeof line, "Reading: %.4g V", net->voltage);
+        ui_draw_text(renderer, line, x + 10, prop_y); prop_y += 16;
+        if (ui->selected_net_places > 1) {
+            snprintf(line, sizeof line, "Joins %d places.", ui->selected_net_places);
+            ui_draw_text(renderer, line, x + 10, prop_y); prop_y += 16;
+        }
+        SDL_SetRenderDrawColor(renderer, SYNTH_TEXT_DARK, 0xff);
+        ui_draw_text(renderer, "The same name joins nets", x + 10, prop_y); prop_y += 14;
+        ui_draw_text(renderer, "without a wire between them.", x + 10, prop_y); prop_y += 14;
         ui->properties_content_height = prop_y + 10 - content_y;
     } else if (ui->preview_summary.active) {
         ui->num_properties = 0;
@@ -6372,451 +6388,6 @@ void ui_render_oscilloscope(UIState *ui, SDL_Renderer *renderer, Simulation *sim
     }
 }
 
-void ui_render_bode_plot(UIState *ui, SDL_Renderer *renderer, Simulation *sim) {
-    if (!ui || !renderer || !ui->show_bode_plot) return;
-
-    Rect *r = &ui->bode_rect;
-    char buf[64];
-
-    // Semi-transparent background
-    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-    SDL_SetRenderDrawColor(renderer, 0x16, 0x21, 0x3e, 0xe0);
-    SDL_Rect panel = {r->x - 10, r->y - 25, r->w + 20, r->h + 145};
-    SDL_RenderFillRect(renderer, &panel);
-
-    // Border
-    SDL_SetRenderDrawColor(renderer, 0x00, 0xd9, 0xff, 0xff);
-    SDL_RenderDrawRect(renderer, &panel);
-
-    // Title
-    ui_draw_text(renderer, "Bode Plot - Frequency Response", r->x, r->y - 20);
-
-    // Plot background (black)
-    SDL_SetRenderDrawColor(renderer, 0x00, 0x00, 0x00, 0xff);
-    SDL_Rect plot_area = {r->x, r->y, r->w, r->h};
-    SDL_RenderFillRect(renderer, &plot_area);
-
-    // Grid
-    SDL_SetRenderDrawColor(renderer, 0x20, 0x40, 0x20, 0xff);
-
-    /* The scale the trace is drawn on, declared here so the grid and the 0 dB line are drawn on
-       the SAME one. They were not: the trace maps -60 dB to +20 dB across the height, which puts
-       0 dB a quarter of the way down, while the reference line below was drawn at r->h / 2 and
-       labelled 0 dB. By the plot's own mapping that line is -20 dB. The grid said "-60 to 0 dB in
-       10dB steps" in a comment and drew six even intervals across 80 dB, which is 13.3 dB each. */
-    const double db_min = -60.0, db_max = 20.0;
-    const double db_range = db_max - db_min;
-    #define BODE_DB_Y(db) (r->y + (int)((1.0 - ((db) - db_min) / db_range) * r->h))
-
-    // Horizontal grid lines (magnitude), every 10 dB across the range actually plotted
-    for (double db = db_min; db <= db_max + 0.001; db += 10.0) {
-        int y_pos = BODE_DB_Y(db);
-        SDL_RenderDrawLine(renderer, r->x, y_pos, r->x + r->w, y_pos);
-    }
-
-    // Vertical grid lines (frequency decades)
-    double log_start = log10(ui->bode_freq_start);
-    double log_stop = log10(ui->bode_freq_stop);
-    int num_decades = (int)(log_stop - log_start);
-    for (int i = 0; i <= num_decades; i++) {
-        int x_pos = r->x + (i * r->w) / num_decades;
-        SDL_RenderDrawLine(renderer, x_pos, r->y, x_pos, r->y + r->h);
-    }
-
-    // 0 dB line (reference), from the same mapping the trace uses
-    SDL_SetRenderDrawColor(renderer, 0x60, 0x60, 0x60, 0xff);
-    int zero_db_y = BODE_DB_Y(0.0);
-    SDL_RenderDrawLine(renderer, r->x, zero_db_y, r->x + r->w, zero_db_y);
-    ui_draw_text(renderer, "0 dB", r->x + 3, zero_db_y - 10);
-
-    // Plot frequency response data
-    if (sim && sim->freq_response_count > 1) {
-        // Magnitude plot (yellow)
-        SDL_SetRenderDrawColor(renderer, 0xff, 0xff, 0x00, 0xff);
-
-        for (int i = 1; i < sim->freq_response_count; i++) {
-            FreqResponsePoint *p0 = &sim->freq_response[i - 1];
-            FreqResponsePoint *p1 = &sim->freq_response[i];
-
-            // Calculate x positions (log scale)
-            double x0_norm = (log10(p0->frequency) - log_start) / (log_stop - log_start);
-            double x1_norm = (log10(p1->frequency) - log_start) / (log_stop - log_start);
-            int x0 = r->x + (int)(x0_norm * r->w);
-            int x1 = r->x + (int)(x1_norm * r->w);
-
-            // Calculate y positions (linear dB scale, inverted)
-            double y0_norm = 1.0 - (p0->magnitude_db - db_min) / db_range;
-            double y1_norm = 1.0 - (p1->magnitude_db - db_min) / db_range;
-            y0_norm = fmax(0, fmin(1, y0_norm));
-            y1_norm = fmax(0, fmin(1, y1_norm));
-            int y0 = r->y + (int)(y0_norm * r->h);
-            int y1 = r->y + (int)(y1_norm * r->h);
-
-            SDL_RenderDrawLine(renderer, x0, y0, x1, y1);
-        }
-
-        // Find and draw -3dB point
-        // Find the MAXIMUM gain across all frequencies (works for both low-pass and high-pass)
-        double max_gain_db = sim->freq_response[0].magnitude_db;
-        int max_gain_idx = 0;
-        for (int i = 1; i < sim->freq_response_count; i++) {
-            if (sim->freq_response[i].magnitude_db > max_gain_db) {
-                max_gain_db = sim->freq_response[i].magnitude_db;
-                max_gain_idx = i;
-            }
-        }
-        double target_db = max_gain_db - 3.0;  // -3dB from maximum gain
-        double cutoff_freq = 0;
-        bool found_cutoff = false;
-
-        // Search for the -3dB crossover point
-        // For low-pass filters: max is at low freq, cutoff is where gain drops below target
-        // For high-pass filters: max is at high freq, cutoff is where gain rises above target
-        for (int i = 1; i < sim->freq_response_count; i++) {
-            FreqResponsePoint *p0 = &sim->freq_response[i - 1];
-            FreqResponsePoint *p1 = &sim->freq_response[i];
-
-            // Check if the -3dB level is crossed between these points
-            if ((p0->magnitude_db >= target_db && p1->magnitude_db < target_db) ||
-                (p0->magnitude_db <= target_db && p1->magnitude_db > target_db)) {
-                // Linear interpolation to find exact crossing frequency
-                double t = (target_db - p0->magnitude_db) / (p1->magnitude_db - p0->magnitude_db);
-                // Log interpolation for frequency
-                double log_f0 = log10(p0->frequency);
-                double log_f1 = log10(p1->frequency);
-                cutoff_freq = pow(10, log_f0 + t * (log_f1 - log_f0));
-                found_cutoff = true;
-                break;
-            }
-        }
-
-        // Draw -3dB indicator if found
-        if (found_cutoff && cutoff_freq > 0) {
-            // Calculate positions
-            double x_norm = (log10(cutoff_freq) - log_start) / (log_stop - log_start);
-            int cutoff_x = r->x + (int)(x_norm * r->w);
-
-            double y_norm = 1.0 - (target_db - db_min) / db_range;
-            y_norm = fmax(0, fmin(1, y_norm));
-            int cutoff_y = r->y + (int)(y_norm * r->h);
-
-            // Draw horizontal dashed line at -3dB level (orange)
-            SDL_SetRenderDrawColor(renderer, 0xff, 0x80, 0x00, 0xff);
-            for (int x = r->x; x < cutoff_x; x += 6) {
-                int x_end = x + 3;
-                if (x_end > cutoff_x) x_end = cutoff_x;
-                SDL_RenderDrawLine(renderer, x, cutoff_y, x_end, cutoff_y);
-            }
-
-            // Draw vertical dashed line at cutoff frequency
-            for (int y = cutoff_y; y < r->y + r->h; y += 6) {
-                int y_end = y + 3;
-                if (y_end > r->y + r->h) y_end = r->y + r->h;
-                SDL_RenderDrawLine(renderer, cutoff_x, y, cutoff_x, y_end);
-            }
-
-            // Draw a marker dot at the -3dB point
-            SDL_Rect marker = {cutoff_x - 3, cutoff_y - 3, 6, 6};
-            SDL_RenderFillRect(renderer, &marker);
-
-            // Label the cutoff frequency
-            char fc_buf[32];
-            if (cutoff_freq >= 1000000) {
-                snprintf(fc_buf, sizeof(fc_buf), "fc=%.2fMHz", cutoff_freq / 1000000);
-            } else if (cutoff_freq >= 1000) {
-                snprintf(fc_buf, sizeof(fc_buf), "fc=%.2fkHz", cutoff_freq / 1000);
-            } else {
-                snprintf(fc_buf, sizeof(fc_buf), "fc=%.1fHz", cutoff_freq);
-            }
-
-            // Position label near the marker
-            int label_x = cutoff_x + 5;
-            int label_y = cutoff_y - 10;
-            if (label_x + 80 > r->x + r->w) label_x = cutoff_x - 75;
-            if (label_y < r->y) label_y = cutoff_y + 5;
-
-            ui_draw_text(renderer, fc_buf, label_x, label_y);
-
-            // Also show -3dB label
-            ui_draw_text(renderer, "-3dB", r->x + 5, cutoff_y - 10);
-        }
-
-        // Phase plot (cyan)
-        SDL_SetRenderDrawColor(renderer, 0x00, 0xff, 0xff, 0xff);
-
-        for (int i = 1; i < sim->freq_response_count; i++) {
-            FreqResponsePoint *p0 = &sim->freq_response[i - 1];
-            FreqResponsePoint *p1 = &sim->freq_response[i];
-
-            // Calculate x positions (log scale)
-            double x0_norm = (log10(p0->frequency) - log_start) / (log_stop - log_start);
-            double x1_norm = (log10(p1->frequency) - log_start) / (log_stop - log_start);
-            int x0 = r->x + (int)(x0_norm * r->w);
-            int x1 = r->x + (int)(x1_norm * r->w);
-
-            // Calculate y positions (phase: -180 to +180 deg)
-            double y0_norm = 0.5 - p0->phase_deg / 360.0;
-            double y1_norm = 0.5 - p1->phase_deg / 360.0;
-            y0_norm = fmax(0, fmin(1, y0_norm));
-            y1_norm = fmax(0, fmin(1, y1_norm));
-            int y0 = r->y + (int)(y0_norm * r->h);
-            int y1 = r->y + (int)(y1_norm * r->h);
-
-            SDL_RenderDrawLine(renderer, x0, y0, x1, y1);
-        }
-    }
-
-    // Labels
-    SDL_SetRenderDrawColor(renderer, 0xff, 0xff, 0xff, 0xff);
-
-    // Y-axis labels (magnitude)
-    SDL_SetRenderDrawColor(renderer, 0xff, 0xff, 0x00, 0xff);
-    ui_draw_text(renderer, "20dB", r->x - 35, r->y - 3);
-    ui_draw_text(renderer, "0dB", r->x - 28, r->y + r->h/2 - 3);
-    ui_draw_text(renderer, "-60dB", r->x - 40, r->y + r->h - 3);
-
-    // Y-axis labels (phase)
-    SDL_SetRenderDrawColor(renderer, 0x00, 0xff, 0xff, 0xff);
-    ui_draw_text(renderer, "180", r->x + r->w + 5, r->y - 3);
-    ui_draw_text(renderer, "0", r->x + r->w + 5, r->y + r->h/2 - 3);
-    ui_draw_text(renderer, "-180", r->x + r->w + 5, r->y + r->h - 3);
-
-    // X-axis labels (frequency)
-    SDL_SetRenderDrawColor(renderer, 0xff, 0xff, 0xff, 0xff);
-    int label_y = r->y + r->h + 5;
-
-    snprintf(buf, sizeof(buf), "%.0fHz", ui->bode_freq_start);
-    ui_draw_text(renderer, buf, r->x - 10, label_y);
-
-    double mid_freq = sqrt(ui->bode_freq_start * ui->bode_freq_stop);
-    if (mid_freq >= 1000000000) {
-        snprintf(buf, sizeof(buf), "%.1fGHz", mid_freq / 1000000000);
-    } else if (mid_freq >= 1000000) {
-        snprintf(buf, sizeof(buf), "%.1fMHz", mid_freq / 1000000);
-    } else if (mid_freq >= 1000) {
-        snprintf(buf, sizeof(buf), "%.1fkHz", mid_freq / 1000);
-    } else {
-        snprintf(buf, sizeof(buf), "%.0fHz", mid_freq);
-    }
-    ui_draw_text(renderer, buf, r->x + r->w/2 - 20, label_y);
-
-    if (ui->bode_freq_stop >= 1000000000) {
-        snprintf(buf, sizeof(buf), "%.0fGHz", ui->bode_freq_stop / 1000000000);
-    } else if (ui->bode_freq_stop >= 1000000) {
-        snprintf(buf, sizeof(buf), "%.0fMHz", ui->bode_freq_stop / 1000000);
-    } else if (ui->bode_freq_stop >= 1000) {
-        snprintf(buf, sizeof(buf), "%.0fkHz", ui->bode_freq_stop / 1000);
-    } else {
-        snprintf(buf, sizeof(buf), "%.0fHz", ui->bode_freq_stop);
-    }
-    ui_draw_text(renderer, buf, r->x + r->w - 30, label_y);
-
-    // Legend
-    int legend_y = label_y + 15;
-    SDL_SetRenderDrawColor(renderer, 0xff, 0xff, 0x00, 0xff);
-    ui_draw_text(renderer, "Magnitude (dB)", r->x, legend_y);
-    SDL_SetRenderDrawColor(renderer, 0x00, 0xff, 0xff, 0xff);
-    ui_draw_text(renderer, "Phase (deg)", r->x + 120, legend_y);
-
-    // Status
-    SDL_SetRenderDrawColor(renderer, 0x80, 0x80, 0x80, 0xff);
-    if (sim && sim->freq_sweep_running) {
-        ui_draw_text(renderer, "Running frequency sweep...", r->x, legend_y + 15);
-    } else if (sim && sim->freq_sweep_complete) {
-        snprintf(buf, sizeof(buf), "%d points measured", sim->freq_response_count);
-        ui_draw_text(renderer, buf, r->x, legend_y + 15);
-    } else {
-        ui_draw_text(renderer, "Click Bode to run sweep", r->x, legend_y + 15);
-    }
-
-    // Settings controls
-    int settings_y = legend_y + 35;
-
-    // Start frequency
-    SDL_SetRenderDrawColor(renderer, 0xc0, 0xc0, 0xc0, 0xff);
-    ui_draw_text(renderer, "Start:", r->x, settings_y);
-    SDL_SetRenderDrawColor(renderer, 0x00, 0xd9, 0xff, 0xff);
-    if (ui->bode_freq_start >= 1000) {
-        snprintf(buf, sizeof(buf), "[%.1fkHz]", ui->bode_freq_start / 1000);
-    } else {
-        snprintf(buf, sizeof(buf), "[%.0fHz]", ui->bode_freq_start);
-    }
-    ui_draw_text(renderer, buf, r->x + 50, settings_y);
-
-    // Stop frequency
-    SDL_SetRenderDrawColor(renderer, 0xc0, 0xc0, 0xc0, 0xff);
-    ui_draw_text(renderer, "Stop:", r->x + 130, settings_y);
-    SDL_SetRenderDrawColor(renderer, 0x00, 0xd9, 0xff, 0xff);
-    if (ui->bode_freq_stop >= 1000000000) {
-        snprintf(buf, sizeof(buf), "[%.1fGHz]", ui->bode_freq_stop / 1000000000);
-    } else if (ui->bode_freq_stop >= 1000000) {
-        snprintf(buf, sizeof(buf), "[%.0fMHz]", ui->bode_freq_stop / 1000000);
-    } else if (ui->bode_freq_stop >= 1000) {
-        snprintf(buf, sizeof(buf), "[%.0fkHz]", ui->bode_freq_stop / 1000);
-    } else {
-        snprintf(buf, sizeof(buf), "[%.0fHz]", ui->bode_freq_stop);
-    }
-    ui_draw_text(renderer, buf, r->x + 175, settings_y);
-
-    // Number of points
-    SDL_SetRenderDrawColor(renderer, 0xc0, 0xc0, 0xc0, 0xff);
-    ui_draw_text(renderer, "Points:", r->x + 270, settings_y);
-    SDL_SetRenderDrawColor(renderer, 0x00, 0xd9, 0xff, 0xff);
-    snprintf(buf, sizeof(buf), "[%d]", ui->bode_num_points);
-    ui_draw_text(renderer, buf, r->x + 320, settings_y);
-
-    // Recalculate button (next row)
-    int recalc_y = settings_y + 18;
-    ui->btn_bode_recalc.bounds = (Rect){r->x, recalc_y, 70, 20};
-
-    // Draw recalculate button
-    SDL_Rect recalc_rect = {ui->btn_bode_recalc.bounds.x, ui->btn_bode_recalc.bounds.y,
-                            ui->btn_bode_recalc.bounds.w, ui->btn_bode_recalc.bounds.h};
-
-    // Button background (cyan when hovered, darker when pressed)
-    if (ui->btn_bode_recalc.pressed) {
-        SDL_SetRenderDrawColor(renderer, 0x00, 0x60, 0x80, 0xff);
-    } else if (ui->btn_bode_recalc.hovered) {
-        SDL_SetRenderDrawColor(renderer, 0x00, 0xa0, 0xd0, 0xff);
-    } else {
-        SDL_SetRenderDrawColor(renderer, 0x00, 0x80, 0xb0, 0xff);
-    }
-    SDL_RenderFillRect(renderer, &recalc_rect);
-
-    // Button border
-    SDL_SetRenderDrawColor(renderer, 0x00, 0xd9, 0xff, 0xff);
-    SDL_RenderDrawRect(renderer, &recalc_rect);
-
-    // Button text
-    SDL_SetRenderDrawColor(renderer, 0xff, 0xff, 0xff, 0xff);
-    ui_draw_text(renderer, "Recalc", r->x + 10, recalc_y + 4);
-
-    // Bode cursor toggle button
-    SDL_SetRenderDrawColor(renderer, ui->bode_cursor_active ? 0x00 : 0x80, ui->bode_cursor_active ? 0xff : 0x80, ui->bode_cursor_active ? 0x00 : 0x80, 0xff);
-    ui_draw_text(renderer, ui->bode_cursor_active ? "[Cursor ON]" : "[Cursor]", r->x + 80, recalc_y);
-
-    // Draw cursor if active and we have data
-    if (ui->bode_cursor_active && sim && sim->freq_response_count > 1) {
-        // Initialize cursor to center if not set
-        if (ui->bode_cursor_freq <= 0) {
-            ui->bode_cursor_freq = sqrt(ui->bode_freq_start * ui->bode_freq_stop);
-        }
-
-        // Clamp cursor to valid range
-        if (ui->bode_cursor_freq < ui->bode_freq_start) ui->bode_cursor_freq = ui->bode_freq_start;
-        if (ui->bode_cursor_freq > ui->bode_freq_stop) ui->bode_cursor_freq = ui->bode_freq_stop;
-
-        // Calculate cursor x position (log scale)
-        double log_cursor = log10(ui->bode_cursor_freq);
-        double log_start = log10(ui->bode_freq_start);
-        double log_stop = log10(ui->bode_freq_stop);
-        double x_norm = (log_cursor - log_start) / (log_stop - log_start);
-        int cursor_x = r->x + (int)(x_norm * r->w);
-
-        // Draw vertical cursor line (green, dashed)
-        SDL_SetRenderDrawColor(renderer, 0x00, 0xff, 0x00, 0xff);
-        for (int y = r->y; y < r->y + r->h; y += 4) {
-            int y_end = y + 2;
-            if (y_end > r->y + r->h) y_end = r->y + r->h;
-            SDL_RenderDrawLine(renderer, cursor_x, y, cursor_x, y_end);
-        }
-
-        // Interpolate magnitude and phase at cursor frequency
-        double cursor_magnitude = 0;
-        double cursor_phase = 0;
-
-        for (int i = 1; i < sim->freq_response_count; i++) {
-            FreqResponsePoint *p0 = &sim->freq_response[i - 1];
-            FreqResponsePoint *p1 = &sim->freq_response[i];
-
-            if (p0->frequency <= ui->bode_cursor_freq && p1->frequency >= ui->bode_cursor_freq) {
-                // Log interpolation for frequency
-                double log_f0 = log10(p0->frequency);
-                double log_f1 = log10(p1->frequency);
-                double t = (log_cursor - log_f0) / (log_f1 - log_f0);
-
-                // Linear interpolation for magnitude and phase
-                cursor_magnitude = p0->magnitude_db + t * (p1->magnitude_db - p0->magnitude_db);
-                cursor_phase = p0->phase_deg + t * (p1->phase_deg - p0->phase_deg);
-                break;
-            }
-        }
-
-        // Store values for display
-        ui->bode_cursor_magnitude = cursor_magnitude;
-        ui->bode_cursor_phase = cursor_phase;
-
-        // Draw magnitude marker (yellow dot)
-        double db_min = -60.0;
-        double db_max = 20.0;
-        double db_range = db_max - db_min;
-        double y_mag_norm = 1.0 - (cursor_magnitude - db_min) / db_range;
-        y_mag_norm = fmax(0, fmin(1, y_mag_norm));
-        int mag_y = r->y + (int)(y_mag_norm * r->h);
-
-        SDL_SetRenderDrawColor(renderer, 0xff, 0xff, 0x00, 0xff);
-        SDL_Rect mag_marker = {cursor_x - 4, mag_y - 4, 8, 8};
-        SDL_RenderFillRect(renderer, &mag_marker);
-
-        // Draw phase marker (cyan dot)
-        double y_phase_norm = 0.5 - cursor_phase / 360.0;
-        y_phase_norm = fmax(0, fmin(1, y_phase_norm));
-        int phase_y = r->y + (int)(y_phase_norm * r->h);
-
-        SDL_SetRenderDrawColor(renderer, 0x00, 0xff, 0xff, 0xff);
-        SDL_Rect phase_marker = {cursor_x - 4, phase_y - 4, 8, 8};
-        SDL_RenderFillRect(renderer, &phase_marker);
-
-        // Draw cursor info box
-        int info_x = cursor_x + 10;
-        int info_y = r->y + 10;
-        // Flip to left side if too close to right edge
-        if (info_x + 120 > r->x + r->w) {
-            info_x = cursor_x - 130;
-        }
-
-        // Info box background
-        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-        SDL_SetRenderDrawColor(renderer, 0x10, 0x10, 0x30, 0xe0);
-        SDL_Rect info_box = {info_x, info_y, 120, 55};
-        SDL_RenderFillRect(renderer, &info_box);
-        SDL_SetRenderDrawColor(renderer, 0x00, 0xff, 0x00, 0xff);
-        SDL_RenderDrawRect(renderer, &info_box);
-
-        // Cursor frequency
-        char cursor_buf[48];
-        if (ui->bode_cursor_freq >= 1000000000) {
-            snprintf(cursor_buf, sizeof(cursor_buf), "f: %.3f GHz", ui->bode_cursor_freq / 1000000000);
-        } else if (ui->bode_cursor_freq >= 1000000) {
-            snprintf(cursor_buf, sizeof(cursor_buf), "f: %.3f MHz", ui->bode_cursor_freq / 1000000);
-        } else if (ui->bode_cursor_freq >= 1000) {
-            snprintf(cursor_buf, sizeof(cursor_buf), "f: %.3f kHz", ui->bode_cursor_freq / 1000);
-        } else {
-            snprintf(cursor_buf, sizeof(cursor_buf), "f: %.1f Hz", ui->bode_cursor_freq);
-        }
-        SDL_SetRenderDrawColor(renderer, 0x00, 0xff, 0x00, 0xff);
-        ui_draw_text(renderer, cursor_buf, info_x + 5, info_y + 5);
-
-        // Magnitude
-        snprintf(cursor_buf, sizeof(cursor_buf), "Mag: %.2f dB", cursor_magnitude);
-        SDL_SetRenderDrawColor(renderer, 0xff, 0xff, 0x00, 0xff);
-        ui_draw_text(renderer, cursor_buf, info_x + 5, info_y + 20);
-
-        // Phase
-        snprintf(cursor_buf, sizeof(cursor_buf), "Phase: %.1f deg", cursor_phase);
-        SDL_SetRenderDrawColor(renderer, 0x00, 0xff, 0xff, 0xff);
-        ui_draw_text(renderer, cursor_buf, info_x + 5, info_y + 35);
-
-        // Draw drag hint
-        SDL_SetRenderDrawColor(renderer, 0x80, 0x80, 0x80, 0xff);
-        ui_draw_text(renderer, "(drag to move)", info_x + 5, info_y + 48);
-    }
-
-    // Close button hint
-    SDL_SetRenderDrawColor(renderer, 0x80, 0x80, 0x80, 0xff);
-    ui_draw_text(renderer, "[ESC to close]", r->x + r->w - 100, recalc_y);
-}
-
 void ui_render_sweep_panel(UIState *ui, SDL_Renderer *renderer, void *analysis_ptr) {
     if (!ui || !renderer || !ui->show_sweep_panel) return;
 
@@ -8230,6 +7801,8 @@ static bool on_step_readout(const UIState *ui, int x, int y) {
 int ui_handle_click(UIState *ui, int x, int y, bool is_down) {
     if (!ui) return UI_ACTION_NONE;
 
+    if (is_down && ui_bode_covers(ui, x, y)) return ui_bode_click(ui, x, y);
+
     // Handle scope resizing
     if (is_down) {
         // Check if clicking on top edge of scope (resize handle)
@@ -8257,123 +7830,6 @@ int ui_handle_click(UIState *ui, int x, int y, bool is_down) {
             y >= TOOLBAR_HEIGHT && y <= ui->window_height - STATUSBAR_HEIGHT) {
             ui->props_resizing = true;
             return UI_ACTION_NONE;
-        }
-
-        // Bode plot resizing and dragging
-        if (ui->show_bode_plot) {
-            Rect *br = &ui->bode_rect;
-            int panel_x = br->x - 10;
-            int panel_y = br->y - 25;
-            int panel_w = br->w + 20;
-            int panel_h = br->h + 145;
-
-            // Check if clicking on edges for resizing (5 pixel zones)
-            bool on_left = (x >= panel_x - 5 && x <= panel_x + 5 && y >= panel_y && y <= panel_y + panel_h);
-            bool on_right = (x >= panel_x + panel_w - 5 && x <= panel_x + panel_w + 5 && y >= panel_y && y <= panel_y + panel_h);
-            bool on_top = (y >= panel_y - 5 && y <= panel_y + 5 && x >= panel_x && x <= panel_x + panel_w);
-            bool on_bottom = (y >= panel_y + panel_h - 5 && y <= panel_y + panel_h + 5 && x >= panel_x && x <= panel_x + panel_w);
-
-            if (on_left) {
-                ui->bode_resizing = true;
-                ui->bode_resize_edge = 1;  // left
-                return UI_ACTION_NONE;
-            } else if (on_right) {
-                ui->bode_resizing = true;
-                ui->bode_resize_edge = 3;  // right
-                return UI_ACTION_NONE;
-            } else if (on_top) {
-                ui->bode_resizing = true;
-                ui->bode_resize_edge = 0;  // top
-                return UI_ACTION_NONE;
-            } else if (on_bottom) {
-                ui->bode_resizing = true;
-                ui->bode_resize_edge = 2;  // bottom
-                return UI_ACTION_NONE;
-            }
-
-            // Check if clicking on title bar for dragging (top 25 pixels of panel)
-            if (x >= panel_x && x <= panel_x + panel_w &&
-                y >= panel_y && y <= panel_y + 20) {
-                ui->bode_dragging = true;
-                ui->bode_drag_start_x = x;
-                ui->bode_drag_start_y = y;
-                ui->bode_rect_start_x = br->x;
-                ui->bode_rect_start_y = br->y;
-                return UI_ACTION_NONE;
-            }
-
-            // Check if clicking on Bode plot settings
-            int settings_y = br->y + br->h + 55;  // legend_y + 35
-
-            // Start frequency control (x: br->x + 50 to br->x + 120)
-            if (x >= br->x + 50 && x <= br->x + 120 &&
-                y >= settings_y && y <= settings_y + 14) {
-                // Cycle through start frequencies: 1, 10, 100, 1000 Hz
-                if (ui->bode_freq_start <= 1.0) ui->bode_freq_start = 10.0;
-                else if (ui->bode_freq_start <= 10.0) ui->bode_freq_start = 100.0;
-                else if (ui->bode_freq_start <= 100.0) ui->bode_freq_start = 1000.0;
-                else ui->bode_freq_start = 1.0;
-                return UI_ACTION_NONE;
-            }
-
-            // Stop frequency control (x: br->x + 175 to br->x + 260)
-            if (x >= br->x + 175 && x <= br->x + 260 &&
-                y >= settings_y && y <= settings_y + 14) {
-                // Cycle through stop frequencies: 10k, 100k, 1M, 10M, 100M, 1G Hz
-                if (ui->bode_freq_stop <= 10000.0) ui->bode_freq_stop = 100000.0;
-                else if (ui->bode_freq_stop <= 100000.0) ui->bode_freq_stop = 1000000.0;
-                else if (ui->bode_freq_stop <= 1000000.0) ui->bode_freq_stop = 10000000.0;
-                else if (ui->bode_freq_stop <= 10000000.0) ui->bode_freq_stop = 100000000.0;
-                else if (ui->bode_freq_stop <= 100000000.0) ui->bode_freq_stop = 1000000000.0;
-                else ui->bode_freq_stop = 10000.0;
-                return UI_ACTION_NONE;
-            }
-
-            // Points control (x: br->x + 320 to br->x + 370)
-            if (x >= br->x + 320 && x <= br->x + 370 &&
-                y >= settings_y && y <= settings_y + 14) {
-                // Cycle through number of points: 50, 100, 200, 500
-                if (ui->bode_num_points <= 50) ui->bode_num_points = 100;
-                else if (ui->bode_num_points <= 100) ui->bode_num_points = 200;
-                else if (ui->bode_num_points <= 200) ui->bode_num_points = 500;
-                else ui->bode_num_points = 50;
-                return UI_ACTION_NONE;
-            }
-
-            // Recalculate button
-            if (point_in_rect(x, y, &ui->btn_bode_recalc.bounds) && ui->btn_bode_recalc.enabled) {
-                ui->btn_bode_recalc.pressed = true;
-                return UI_ACTION_BODE_RECALC;
-            }
-
-            // Cursor toggle button (next to recalc)
-            int recalc_y_btn = settings_y + 18;  // Same as recalc button
-            if (x >= br->x + 80 && x <= br->x + 170 &&
-                y >= recalc_y_btn && y <= recalc_y_btn + 14) {
-                ui->bode_cursor_active = !ui->bode_cursor_active;
-                return UI_ACTION_NONE;
-            }
-
-            // Cursor dragging in plot area
-            if (ui->bode_cursor_active &&
-                x >= br->x && x <= br->x + br->w &&
-                y >= br->y && y <= br->y + br->h) {
-                // Calculate frequency from x position
-                double log_start = log10(ui->bode_freq_start);
-                double log_stop = log10(ui->bode_freq_stop);
-                double x_norm = (double)(x - br->x) / br->w;
-                x_norm = CLAMP(x_norm, 0.0, 1.0);
-                double log_freq = log_start + x_norm * (log_stop - log_start);
-                ui->bode_cursor_freq = pow(10, log_freq);
-                ui->bode_cursor_dragging = true;
-                return UI_ACTION_NONE;
-            }
-
-            // Consume all other clicks within the Bode panel to prevent component placement
-            if (x >= panel_x && x <= panel_x + panel_w &&
-                y >= panel_y && y <= panel_y + panel_h) {
-                return UI_ACTION_NONE;
-            }
         }
 
         // Monte Carlo panel button handling
@@ -8512,18 +7968,7 @@ int ui_handle_click(UIState *ui, int x, int y, bool is_down) {
             ui->props_resizing = false;
             ui_update_layout(ui);  // Update scope position within panel
         }
-        // Release Bode plot resize/drag
-        if (ui->bode_resizing) {
-            ui->bode_resizing = false;
-            ui->bode_resize_edge = -1;
-        }
-        if (ui->bode_dragging) {
-            ui->bode_dragging = false;
-        }
-        // Release Bode cursor drag
-        if (ui->bode_cursor_dragging) {
-            ui->bode_cursor_dragging = false;
-        }
+        ui_bode_release(ui);
         // Release cursor drag
         if (ui->scope_cursor_drag != 0) {
             ui->scope_cursor_drag = 0;
@@ -8918,7 +8363,6 @@ int ui_handle_click(UIState *ui, int x, int y, bool is_down) {
         }
     } else {
         ui->btn_run.pressed = false;
-        ui->btn_bode_recalc.pressed = false;
     }
 
     return UI_ACTION_NONE;
@@ -8957,6 +8401,7 @@ int ui_handle_motion(UIState *ui, int x, int y, bool popup_mode) {
     ui->scope_pointer_y = y;
     ui->scope_pointer_inside = popup_mode == ui->scope_popped_out &&
                                point_in_rect(x, y, &ui->scope_rect);
+    if (!popup_mode && ui_bode_motion(ui, x, y)) return UI_ACTION_NONE;
 
     // Handle scope resizing
     if (ui->scope_resizing) {
@@ -8989,89 +8434,6 @@ int ui_handle_motion(UIState *ui, int x, int y, bool popup_mode) {
                 ui->scope_user_sized = true;
             }
         }
-        return UI_ACTION_NONE;
-    }
-
-    // Handle Bode plot resizing
-    if (ui->bode_resizing) {
-        Rect *br = &ui->bode_rect;
-
-        if (ui->bode_resize_edge == 0) {
-            // Top edge - changes height and y position
-            int new_y = y + 25;  // Account for title bar
-            int bottom = br->y + br->h;
-            int new_height = bottom - new_y;
-
-            if (new_height >= 100 && new_height <= 400 && new_y >= TOOLBAR_HEIGHT + 50) {
-                br->y = new_y;
-                br->h = new_height;
-            }
-        } else if (ui->bode_resize_edge == 1) {
-            // Left edge - changes width and x position
-            int new_x = x + 10;  // Account for panel padding
-            int right = br->x + br->w;
-            int new_width = right - new_x;
-
-            if (new_width >= 200 && new_width <= 600 && new_x >= 200) {
-                br->x = new_x;
-                br->w = new_width;
-            }
-        } else if (ui->bode_resize_edge == 2) {
-            // Bottom edge - changes height only
-            int new_height = y - br->y - 95;  // Account for controls below plot
-
-            if (new_height >= 100 && new_height <= 400) {
-                br->h = new_height;
-            }
-        } else if (ui->bode_resize_edge == 3) {
-            // Right edge - changes width only
-            int new_width = x - br->x - 10;  // Account for panel padding
-
-            if (new_width >= 200 && new_width <= 600) {
-                br->w = new_width;
-            }
-        }
-        return UI_ACTION_NONE;
-    }
-
-    // Handle Bode plot dragging (move window)
-    if (ui->bode_dragging) {
-        int dx = x - ui->bode_drag_start_x;
-        int dy = y - ui->bode_drag_start_y;
-
-        // Calculate new position based on start position + delta
-        int new_x = ui->bode_rect_start_x + dx;
-        int new_y = ui->bode_rect_start_y + dy;
-
-        // Keep within window bounds
-        int panel_w = ui->bode_rect.w + 20;
-        int panel_h = ui->bode_rect.h + 145;
-        int panel_x = new_x - 10;
-        int panel_y = new_y - 25;
-
-        if (panel_x < 0) new_x = 10;
-        if (panel_y < TOOLBAR_HEIGHT) new_y = TOOLBAR_HEIGHT + 25;
-        if (panel_x + panel_w > ui->window_width)
-            new_x = ui->window_width - panel_w + 10;
-        if (panel_y + panel_h > ui->window_height)
-            new_y = ui->window_height - panel_h + 25;
-
-        ui->bode_rect.x = new_x;
-        ui->bode_rect.y = new_y;
-
-        return UI_ACTION_NONE;
-    }
-
-    // Handle Bode cursor dragging
-    if (ui->bode_cursor_dragging && ui->show_bode_plot) {
-        Rect *br = &ui->bode_rect;
-        // Calculate frequency from x position
-        double log_start = log10(ui->bode_freq_start);
-        double log_stop = log10(ui->bode_freq_stop);
-        double x_norm = (double)(x - br->x) / br->w;
-        x_norm = CLAMP(x_norm, 0.0, 1.0);
-        double log_freq = log_start + x_norm * (log_stop - log_start);
-        ui->bode_cursor_freq = pow(10, log_freq);
         return UI_ACTION_NONE;
     }
 
@@ -9246,7 +8608,10 @@ int ui_handle_motion(UIState *ui, int x, int y, bool popup_mode) {
     scope_button_list(ui, sb);
     for (int i = 0; i < SCOPE_BTN_N; ++i)
         sb[i]->hovered = in_controls && sb[i]->bounds.w > 0 && point_in_rect(x, y, &sb[i]->bounds);
-    ui->btn_bode_recalc.hovered = ui->show_bode_plot && point_in_rect(x, y, &ui->btn_bode_recalc.bounds);
+    Button *bb[UI_BODE_BUTTONS];
+    ui_bode_buttons(ui, bb);
+    for (int i = 0; i < UI_BODE_BUTTONS; ++i)
+        bb[i]->hovered = !popup_mode && ui->show_bode_plot && point_in_rect(x, y, &bb[i]->bounds);
 
     // Hover tooltip: whichever button or palette item is under the mouse
     {
@@ -9254,6 +8619,8 @@ int ui_handle_motion(UIState *ui, int x, int y, bool popup_mode) {
         char tipbuf[160];
         Button *tb[] = { &ui->btn_run, &ui->btn_pause, &ui->btn_step, &ui->btn_reset, &ui->btn_clear, &ui->btn_save, &ui->btn_load,
                          &ui->btn_export_svg, &ui->btn_screenshot, &ui->btn_flow, &ui->btn_style, &ui->btn_shot_region, &ui->btn_zoom_out, &ui->btn_zoom_in, &ui->btn_zoom_fit, &ui->btn_import_spice, &ui->btn_convert, &ui->btn_paste_netlist, &ui->btn_timestep_up, &ui->btn_timestep_down, &ui->btn_timestep_auto, &ui->btn_update };
+        for (int i = 0; i < UI_BODE_BUTTONS && !tip; i++)
+            if (bb[i]->hovered) tip = bb[i]->tooltip;
         for (unsigned i = 0; i < sizeof tb / sizeof tb[0] && !tip; i++)
             if (!popup_mode && tb[i]->bounds.w > 0 && point_in_rect(x, y, &tb[i]->bounds)) tip = tb[i]->tooltip;
         if (!tip && !popup_mode && on_step_readout(ui, x, y)) tip = "Time between samples. Click for accuracy and step settings";

@@ -9,7 +9,7 @@ A free circuit simulator for Windows. Draw a schematic, put probes on it and wat
      alongside the versioned one, so the link never needs editing and never goes stale. The
      versioned copy stays because the updater asks for it by name. -->
 
-[Browse the circuits](docs/SCHEMATICS.md) · [Documentation](#documentation) · [Release notes](https://github.com/jfalvarez1/circuit_toy/releases)
+[Browse the circuits](docs/SCHEMATICS.md) · [Documentation](#documentation) · [What's new in v3.36](docs/releases/v3.36.0.md)
 
 ![Circuit Playground running a Wien bridge oscillator with its clipped sine wave on the oscilloscope](screenshot.png)
 
@@ -18,9 +18,10 @@ A free circuit simulator for Windows. Draw a schematic, put probes on it and wat
 - **Start from a working circuit.** Pick one from the **Circuits** tab. It loads running, with probes in place and a note (most with a typeset equation) explaining how it works.
 - **Measure it.** The scope has 8 channels, triggering, cursors, FFT and an X-Y mode. It also pops out into its own window.
 - **Use real parts.** Choose a 2N3904, IRF540N, LM741 or TL072 and get its gain, limits and speed. Parts overheat and burn out when overloaded.
-- **Analyze it.** Run Bode plots and Monte Carlo tolerance checks, or change the temperature and light level.
+- **Analyze it.** Plot frequency response and noise, run Monte Carlo tolerance checks, or change the temperature and light level.
 - **Print or export.** Click **BW** (or run `--style schematic`) for black-on-white print view, and save BMP screenshots or SVG schematics.
 - **Bring in a netlist.** Load a SPICE `.cir` file, or import a vendor's model as a block you can place and save with the circuit. Compact models in Verilog-A work [from their source](docs/NETLISTS.md#verilog-a-models), and **Convert** [rewrites a file](docs/NETLISTS.md#convert-a-file) for ngspice, LTspice or PSpice.
+- **Name a net instead of drawing a wire.** Press **N**, click a pin and type a name. All pins with the same name are connected, as in the battery circuit below.
 - **Undo anything.** Ctrl+Z takes back any edit, including replacing the whole circuit.
 
 ## Beyond the basics
@@ -35,8 +36,9 @@ These circuits look simple and are hard to simulate. Press **Load** and pick one
 | [blocking-diodes.cir](examples/hard-cases/blocking-diodes.cir) | Two diodes that are both off | 80 fA of leakage sets the voltage: 9.998 V |
 | [filter-with-delay.cir](examples/hard-cases/filter-with-delay.cir) | A Laplace transfer function with a delay in it | 0 V for 5 µs, then a 53% overshoot |
 
-They need a build from `main`, which is newer than the v3.35.0 download. Some other things to try:
+Some other things to try:
 
+- **Accuracy you can set.** The solver checks the error of every step. Click **dt** to [ask for more, or for speed](docs/EDITOR_AND_SCOPE.md#accuracy-and-step-size).
 - **Exact switching.** Gates, the 555 and driven switches flip [when their input crosses the level](docs/NETLISTS.md#how-the-solver-steps), not at the next time step.
 - **Heat.** [Power MOSFETs](docs/DEVICE_MODELS.md#mosfet-self-heating) and the [LM741](docs/DEVICE_MODELS.md#lm741-variation-and-self-heating) warm up under load, and their curves shift with temperature.
 - **Transformers that saturate.** Switched on at a zero of the mains, one draws [250 A where it normally takes 0.5 A](docs/DEVICE_MODELS.md#transformers). Open **Transformer Inrush**.
@@ -72,6 +74,17 @@ The [editor and scope guide](docs/EDITOR_AND_SCOPE.md#keyboard-and-mouse) has th
 
 ## Gallery
 
+**Bode** on the scope panel plots the [frequency response](docs/EDITOR_AND_SCOPE.md#bode-plots) of any probe, or its noise:
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="screenshots/auto/bode_plot.png" alt="Gain and phase of a twin-T notch filter from 1 Hz to 10 kHz, with a deep dip at 60 Hz"><br>A notch filter takes out 60 Hz hum</td>
+<td width="50%" valign="top"><img src="screenshots/auto/bode_loop.png" alt="Gain and phase of an amplifier with 1 nF at its input, with a resonance peak just below 40 kHz"><br>The peak just below 40 kHz says that this amplifier rings</td>
+</tr>
+</table>
+
+Circuits with their waveforms on the scope:
+
 <table>
 <tr>
 <td width="50%" valign="top"><img src="screenshots/auto/power_plant.png" alt="Three-phase power plant stepping 18 kV up to 345 kV with its sine waves on the scope"><br>Three-phase power plant, 18 kV to 345 kV</td>
@@ -83,7 +96,7 @@ The [editor and scope guide](docs/EDITOR_AND_SCOPE.md#keyboard-and-mouse) has th
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="screenshots/auto/colpitts.png" alt="MOSFET Colpitts oscillator running at 712 kHz with AC-coupled scope"><br>Colpitts oscillator (MOSFET)</td>
-<td width="50%" valign="top"><img src="screenshots/auto/six_pulse_rectifier.png" alt="Six-pulse three-phase diode rectifier showing V+ and V- buses on the scope"><br>Six-pulse three-phase rectifier</td>
+<td width="50%" valign="top"><img src="screenshots/auto/bms.png" alt="Battery management system with three cells and a programmable block. Named nets such as TAP1 and BAL1 connect them without wires"><br>Battery management system. Net names such as <code>TAP1</code> replace the long wires</td>
 </tr>
 </table>
 
@@ -116,11 +129,11 @@ Windows x64 is the main platform and the one CI tests. Linux and macOS build fro
 | [EE Review circuits](docs/EE_DIRECT.md) | Running the [EE Review](https://github.com/jfalvarez1/EE_Review) course circuits |
 | [Building and testing](docs/TESTING.md) | Linux and macOS builds, the test suite, scripting the app |
 
-These pages describe the `main` branch. Some features, such as the white print view and the newest device models, are not in the v3.35.0 download yet. Build from source to use them.
+These pages describe the `main` branch, which can be ahead of the latest release.
 
 ## Known limits
 
-- Encrypted vendor models can't be read. The import message names every line it leaves out.
+- Encrypted vendor models can't be read, because only the simulator they were made for has the key. Ask the maker for an open version. The import message names whatever it leaves out.
 - Long power lines are modeled at 60 Hz, and signal cables are lossless. Neither shows dispersion.
 - Device models follow typical data sheet values. A real part can differ from them by a wide margin.
 

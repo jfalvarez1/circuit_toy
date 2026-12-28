@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-566 -201 646 554" width="1292" height="1108">
-<rect x="-566" y="-201" width="646" height="554" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-566 -201 646 569" width="1292" height="1138">
+<rect x="-566" y="-201" width="646" height="569" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -60.000 L-500.000 -40.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -140.000 L-440.000 -140.000" stroke="#00d9ff" opacity="1"/>
@@ -178,8 +178,9 @@
 <text x="-542" y="255.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">While the switch is closed, current builds up in</text>
 <text x="-542" y="270.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the inductor. When it opens, that current has to</text>
 <text x="-542" y="285.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">keep flowing, so the inductor's voltage adds to</text>
-<text x="-542" y="300.23" fill="#d0d7e2" font-size="15.18" textLength="414.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the input and pushes charge through the diode.</text>
-<text x="-542" y="323.23" fill="#d0d7e2" font-size="15.18" textLength="576.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: raise D from 0.5 to 0.75. The ideal output doubles to 20 V.</text>
+<text x="-542" y="300.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the input and pushes charge through the diode. The</text>
+<text x="-542" y="315.23" fill="#d0d7e2" font-size="15.18" textLength="450.0" lengthAdjust="spacingAndGlyphs" font-weight="500">real output is about 1 V lower than the ideal one.</text>
+<text x="-542" y="338.23" fill="#d0d7e2" font-size="15.18" textLength="576.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: raise D from 0.5 to 0.75. The ideal output doubles to 20 V.</text>
 <circle cx="-300.000" cy="0.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-300.000 0.000 L-325.000 -35.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-325.000" cy="-35.000" r="4.000" stroke="#ffffff" opacity="1"/>

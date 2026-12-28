@@ -123,8 +123,8 @@
 <text x="-560" y="197.23" fill="#d0d7e2" font-size="15.18" textLength="504.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The switch sits between the supply and the load. A 3.3 V</text>
 <text x="-560" y="212.23" fill="#d0d7e2" font-size="15.18" textLength="522.0" lengthAdjust="spacingAndGlyphs" font-weight="500">pin cannot reach the 12 V needed to turn a PMOS off, so an</text>
 <text x="-560" y="227.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">NPN pulls the gate low and a resistor pulls it back up.</text>
-<text x="-560" y="250.23" fill="#d0d7e2" font-size="15.18" textLength="261.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: a high input gives the</text>
-<text x="-560" y="265.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">load 12 V, a low one gives 0 V.</text>
+<text x="-560" y="250.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: a high input gives the load</text>
+<text x="-560" y="265.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">almost 12 V, a low one gives 0 V.</text>
 <circle cx="-500.000" cy="-40.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -40.000 L-525.000 -75.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-75.000" r="4.000" stroke="#ffffff" opacity="1"/>

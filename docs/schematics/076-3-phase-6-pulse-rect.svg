@@ -208,7 +208,7 @@
 </g>
 <text x="-585" y="257.23" fill="#d0d7e2" font-size="15.18" textLength="549.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The plus bus follows whichever phase is highest and the minus</text>
 <text x="-585" y="272.23" fill="#d0d7e2" font-size="15.18" textLength="558.0" lengthAdjust="spacingAndGlyphs" font-weight="500">bus whichever is lowest. The gaps between six pulses per cycle</text>
-<text x="-585" y="287.23" fill="#d0d7e2" font-size="15.18" textLength="504.0" lengthAdjust="spacingAndGlyphs" font-weight="500">are small, so the ripple is only 4% without a capacitor.</text>
+<text x="-585" y="287.23" fill="#d0d7e2" font-size="15.18" textLength="540.0" lengthAdjust="spacingAndGlyphs" font-weight="500">are small, so the ripple is only 4% RMS without a capacitor.</text>
 <text x="-585" y="310.23" fill="#d0d7e2" font-size="15.18" textLength="531.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the two buses. Motor drives start with this circuit.</text>
 <circle cx="-480.000" cy="0.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-480.000 0.000 L-505.000 -35.000" stroke="#ffffff" opacity="1"/>

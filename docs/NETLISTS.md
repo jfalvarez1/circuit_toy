@@ -31,14 +31,15 @@ A circuit file written for LTspice, PSpice or ngspice opens the same way. Every 
 
 The message after opening names whatever was left out. Not supported:
 
-- Encrypted models, and other MOSFET models such as level 6
+- Encrypted models. Only the program that a model was encrypted for has the key, so its maker has to supply an open version. The message names each one, and nothing inside it is read
+- MOSFET models other than those above, such as level 6
 - BSIM4 cards in bins (`nch.1`, `nch.2`, ...) chosen by the size of each transistor, and `TRNQSMOD=1`
 - Sources given by a table of their frequency response, `FREQ`
 - Capacitors and inductors given as a formula
 - Transmission lines whose shield is not grounded
 - Digital parts other than those under **Digital parts** below: tri-state parts, `LOGICEXP`, `PINDLY`, delay lines, converters and memories
 - A separate body connection on a MOSFET that has no model card. With a card, the body moves the threshold and has its own diodes
-- `.step`, and analyses other than `.tran`. `.meas`, `.ac`, `.dc` and `.nodeset` are ignored without a message, which for `.nodeset` can matter in multistable circuits
+- `.step`, `.dc`, `.tf`, `.meas`, `.four`, `.sens` and `.pz`. `.ac` and `.noise` are not run either, but a [Bode plot](EDITOR_AND_SCOPE.md#bode-plots) shows the same. `.nodeset` is ignored, which can matter in a circuit with more than one resting state. The message after opening the file names each one it had
 
 **Formulas.** `B1 out 0 V=V(a)*sin(6283*time)` sets a voltage and `B1 0 out I=1m*V(a,b)^2` a current. A formula can read `V(net)`, `V(a,b)`, `I(V1)`, `time` and `temp`, and use the usual functions along with `if`, `limit`, `min`, `max` and `table`. `if(x, y, z)` gives `z` where `x` is 0 and `y` everywhere else. `^` is a power and `log` is the natural logarithm. Where a file defines neither, `VT` is the thermal voltage kT/q and `GMIN` is 1 pS. In a formula `temp` and `VT` follow the circuit's temperature. In a value that has to be a number, such as a gain or a `.model` parameter, they are taken once at the nominal temperature, which is 27 °C unless `tnom` says otherwise. A `table` is read in the order of its points. A point whose `x` is no larger than an earlier one ends no segment and only sets where the next segment starts. Select the source and edit **Formula** in **Properties** to change it.
 
@@ -99,6 +100,7 @@ Three things differ from a simulator with an unknown logic state. A flip-flop th
 |---|---|---|
 | `VAF` | `Q1 c b e EM_2N3904 VAF=100` | Forward Early voltage in volts |
 | `IKF`, `IKR` | `Q1 c b e EM_NPN IKF=50m IKR=0.5m` | Forward and reverse [high-current gain roll-off](https://www.mathworks.com/help/simscape-electrical/ref/spicenpn.html). Leave either out to keep that direction unchanged |
+| `KF`, `AF` | `Q1 c b e GP_NPN KF=1f AF=1.2` | [Flicker noise](DEVICE_MODELS.md#noise). Diodes, JFETs and MOSFETs take them too |
 | `PMAX` | `Q1 c b e NPN PMAX=5` | Power rating at 25 °C in watts, derated linearly to zero at 150 °C |
 
 - `2N3904` and `2N3906` follow the typical data sheet curves. [Device models](DEVICE_MODELS.md#bipolar-transistors) lists their limits.
@@ -227,7 +229,7 @@ The importer also flags parallel voltage sources, open inductor ends, low-resist
 | `--netlist-trace-steps x.cir 2.2e-6 550` | Every accepted step, including the first one after zero |
 | `--netlist-ac x.cir 0.1 10 10000` | AC phasors at the listed frequencies |
 | `--netlist-bode x.cir 100 5e6 31 out 0.001` | Midband gain, both −3 dB corners and phase |
-| `--netlist-noise x.cir out 100 1000` | Resistor noise in V/√Hz at 100 Hz and 1 kHz |
+| `--netlist-noise x.cir out 100 1000` | [Noise](DEVICE_MODELS.md#noise) in V/√Hz at 100 Hz and 1 kHz, and which parts it is without |
 
 Add `--temp 50` to any trace to start at 50 °C, or `--no-ac-preview` after the sample count.
 

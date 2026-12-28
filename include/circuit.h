@@ -62,6 +62,7 @@ typedef enum {
        does constantly, and neither could be taken back. */
     UNDO_ADD_PROBE,
     UNDO_REMOVE_PROBE,
+    UNDO_NAME_NET,
     /* The whole canvas as it was. Clearing it, or picking a circuit from the palette - which
        clears the last one - changes everything at once, and putting that back piece by piece
        means reconstructing a netlist exactly: which node was which, which wire joined them.
@@ -87,6 +88,7 @@ typedef struct {
     /* A probe is small and owns nothing, so the record carries the whole of it - node, position,
        colour, channel and the name, which is the one thing a user typed. */
     Probe probe_backup;
+    char net_was[NET_NAME_MAX], net_is[NET_NAME_MAX];      /* UNDO_NAME_NET: the name at old_x, old_y before and after */
     char snapshot[264];           /* UNDO_SNAPSHOT: the circuit as it was, on disk */
 } UndoAction;
 
@@ -172,6 +174,8 @@ typedef struct Circuit {
 
 // Create/destroy circuit
 Circuit *circuit_create(void);
+/* The same parts on the same nets, for an analysis that leaves this one alone. It has nothing to undo. */
+Circuit *circuit_copy(const Circuit *from);
 void circuit_free(Circuit *circuit);
 void circuit_clear(Circuit *circuit);
 /* Clear the canvas without discarding the undo stack - for a clear that has just been recorded
@@ -221,6 +225,9 @@ void circuit_remove_wire(Circuit *circuit, int wire_id);
 void circuit_delete_component(Circuit *circuit, int comp_id);
 void circuit_delete_wire(Circuit *circuit, int wire_id);
 void circuit_delete_probe(Circuit *circuit, int probe_id);
+/* Give a net a name at one of its nodes, or take it away with "". Nodes with the same name are one net. */
+void circuit_name_net(Circuit *circuit, int node_id, const char *name);
+int circuit_net_places(const Circuit *circuit, const char *name);
 /* Record a probe that has just been added, so undo can take it off again. */
 void circuit_push_probe_undo(Circuit *circuit, int probe_id);
 Wire *circuit_find_wire_at(Circuit *circuit, float x, float y, float threshold);
@@ -277,7 +284,6 @@ Component *circuit_duplicate_component(Circuit *circuit, Component *comp);
 // Selection operations
 void circuit_select_all(Circuit *circuit);
 void circuit_deselect_all(Circuit *circuit);
-void circuit_delete_selected(Circuit *circuit);
 
 // Undo/Redo operations
 void circuit_push_undo(Circuit *circuit, UndoActionType type, int id, Component *backup, float old_x, float old_y);

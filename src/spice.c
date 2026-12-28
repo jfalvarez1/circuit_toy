@@ -154,6 +154,10 @@ static bool left_open(const char *params, const char *name, size_t n) {
    spice_block_params gives them. */
 static int import_one(SpiceFile *file, int k, const SpiceBlock *b, Message *why, Note *note, const char *settings,
                       const char *open) {
+    if (b->locked) {
+        say(why, "its inside is encrypted. Ask its maker for an open version");
+        return 0;
+    }
     if (b->pins > MAX_SUBCIRCUIT_PINS) {
         say(why, "it has %d pins and a block can have %d", b->pins, MAX_SUBCIRCUIT_PINS);
         return 0;
@@ -245,7 +249,8 @@ static int import_all(const char *text, const char *folder, const char *called_l
     }
     int beside = spice_file_beside(file);
     spice_file_close(file);
-    if (!count) say(&m, "there is no .subckt in it. Load opens a whole circuit");
+    if (!count && !strncmp(text + strspn(text, "\r\n"), "<Binary File>", 13)) say(&m, "the file is encrypted. Only the program it was encrypted for can read it");
+    else if (!count) say(&m, "there is no .subckt in it. Load opens a whole circuit");
     if (done) say(&m, "%d block%s in My Circuits: %s", done, done == 1 ? "" : "s", names);
     if (failed > 1) say(&m, "%s%d could not be made, the first %s", done ? ". " : "", failed, first);
     else if (failed) say(&m, "%s%s", done ? ". Not " : "", first);

@@ -21,6 +21,7 @@ bool g_stamp_zero_junctions = false;
    re-stamping every component once a frame, and that would overwrite the device's memory of the
    step that actually happened with values worked out from the linearisation. */
 bool g_stamp_read_only = false;
+PartNoise *g_stamp_noise = NULL;
 bool g_junction_limited = false;
 static bool g_junctions_free = false;   /* for one iteration no junction is held back */
 
@@ -5572,7 +5573,7 @@ static double noise_number(unsigned long long key, long long k) {
 
 double component_noise(const Component *c, double time) {
     double band = c->props.noise_source.bandwidth, seed = c->props.noise_source.seed;
-    if (!(band > 0) || !isfinite(band) || !isfinite(time)) return 0;
+    if (!(band > 0) || !isfinite(band) || !isfinite(time) || c->noise_quiet) return 0;
     double at = time * band / NOISE_SPACING, k = floor(at), u = at - k;
     if (!(fabs(k) < 4e18)) return 0;
     unsigned long long key;
@@ -5581,6 +5582,17 @@ double component_noise(const Component *c, double time) {
     for (const char *s = c->label; *s; s++) key = noise_mix(key ^ (unsigned long long)toupper((unsigned char)*s));
     if (c->noise_place) key = noise_mix(key ^ c->noise_place);
     return noise_number(key, (long long)k) * cos(.5 * M_PI * u) + noise_number(key, (long long)k + 1) * sin(.5 * M_PI * u);
+}
+
+/* Every number of the row turns one half wave of a cosine on and off, from T before its moment to T after it. The numbers have
+   nothing to do with each other, so the density is that of one such pulse: 1/B (cos(w T) / (1 - (2 w T / pi)^2))^2. */
+double component_noise_density(const Component *c, double hz) {
+    const double band = c->props.noise_source.bandwidth;
+    const double rms = sweep_get_value(&c->props.noise_source.amplitude_sweep, c->props.noise_source.amplitude, 0);
+    if (!(band > 0) || !isfinite(band)) return 0;
+    const double turns = 4 * hz * NOISE_SPACING / band, short_of = 1 - turns * turns;     /* w T in quarter turns */
+    const double shape = fabs(short_of) < 1e-7 ? M_PI / 4 : cos(.5 * M_PI * turns) / short_of;
+    return rms * rms / band * shape * shape;
 }
 
 double component_longest_step(Component *c, double now) {
@@ -5608,7 +5620,7 @@ double component_longest_step(Component *c, double now) {
             f = sweep_get_value(&c->props.sawtooth_wave.frequency_sweep, c->props.sawtooth_wave.frequency, now);
             break;
         case COMP_NOISE_SOURCE:         /* a step longer than its bandwidth allows would fold its noise down */
-            if (c->props.noise_source.amplitude != 0 || c->props.noise_source.amplitude_sweep.enabled)
+            if (!c->noise_quiet && (c->props.noise_source.amplitude != 0 || c->props.noise_source.amplitude_sweep.enabled))
                 f = c->props.noise_source.bandwidth;
             break;
         default: break;
@@ -6858,6 +6870,41 @@ bool component_mos_self_heating(const Component *c) {
         c->thermal.max_temperature > 0;
 }
 
+/* ---- noise ----
+   A resistance makes 4 k T / R of it (Nyquist). Charges that cross a barrier one by one make 2 q for each ampere (Schottky),
+   and at rest they still cross, as many each way. The two ways stand in the ratio exp(V / VT), so where i flows at v volts
+   both together make 2 q i coth(v / 2 VT), which towards 0 V is 4 k T times the slope there. */
+#define BOLTZMANN 1.380649e-23
+#define ELECTRON 1.602176634e-19
+
+static void noise_between(int from, int to, double white, double pink, double fall) {
+    PartNoise *out = g_stamp_noise;
+    if (!out || from == to || !(white > 0 || pink > 0)) return;
+    if (out->count < PART_NOISES) out->at[out->count] = (NoiseCurrent){from, to, white, pink, fall};
+    out->count++;                   /* past the end it is an error for whoever asked */
+}
+
+static void noise_conductance(int from, int to, double siemens, double kelvin) {
+    noise_between(from, to, 4 * BOLTZMANN * kelvin * siemens, 0, 1);
+}
+
+static double flicker(double kf, double af, double amps) {
+    return kf > 0 && amps != 0 ? kf * pow(fabs(amps), af > 0 ? af : 1) : 0;
+}
+
+static void noise_junction(int from, int to, double amps, double volts, double slope, double kelvin, double pink) {
+    if (!g_stamp_noise) return;
+    double x = volts / (2 * 8.617333262e-5 * kelvin);
+    noise_between(from, to, fabs(x) > 1e-6 ? fabs(2 * ELECTRON * amps / tanh(x)) : 4 * BOLTZMANN * kelvin * slope, pink, 1);
+}
+
+/* A channel of `gain` A/V^2 per volt that opens it, `first` volts of it open at the source and `last` at the drain, makes the
+   noise of its local conductance, averaged along it (Klaassen and Prins, 1967): all of it with no voltage across, two thirds
+   when it is pinched off. */
+static double channel_siemens(double gain, double first, double last) {
+    return first > 0 ? gain * 2 / 3 * (first * first + first * last + last * last) / (first + last) : 0;
+}
+
 static double mos_temperature(const Component *c) {
     if (c->props.mosfet.t_abs > 0) return c->props.mosfet.t_abs - 273.15;
     if (!g_stamp_prev_step || !component_mos_self_heating(c)) return g_environment.temperature;
@@ -6896,6 +6943,8 @@ static double mos_body_stamp(Component *c, Matrix *A, Vector *b, Vector *trial,
         g += back / vt;
     }
     double rhs = sign * (g*v - amps);
+    noise_junction(src, contact, amps, v, g, temp, 0);
+    noise_conductance(contact, drain, 1 / c->props.mosfet.body_rs, temp);
     STAMP_CONDUCTANCE(contact, drain, 1 / c->props.mosfet.body_rs);
     STAMP_CONDUCTANCE(src, contact, g);
     if (src > 0) vector_add(b, src-1, rhs);
@@ -7515,6 +7564,11 @@ static void stamp_bsim3(Component *comp, Matrix *A, Vector *b, const int *n, con
     if (high > 0) vector_add(b, high-1, -sign * ib);
     if (n[B] > 0) vector_add(b, n[B]-1, sign * ib);
 
+    double at_source = o.reversed ? o.id_by[1] : o.id_by[0] + o.id_by[1] + o.id_by[2];
+    double pinched = o.vdsat > 0 ? smaller(1, fabs(x[1]) / o.vdsat) : 1;
+    noise_conductance(n[D], n[S], many * larger(0, at_source) * (3 - pinched) / 3, kelvin);
+    noise_between(high, n[B], 2 * ELECTRON * many * fabs(o.ib), 0, 1);
+
     double on = o.reversed ? x[0] - x[1] : x[0];
     comp->props.bsim3.op_vgs = sign * x[0];
     comp->props.bsim3.op_vds = sign * vds;
@@ -7720,6 +7774,12 @@ static void stamp_bipolar(Component *comp, Matrix *A, Vector *b, int *n, Vector 
     double Ibe = t.forward / bf + leak_be, Ibc = t.reverse / br + leak_bc;
     double Gbe = (t.forward + Is) / (bf * vf) + (leak_be + ise) / ve + 1e-12;
     double Gbc = (t.reverse + Is) / (br * vr) + (leak_bc + isc) / vc + 1e-12;
+    if (comp->type == COMP_NPN_DARLINGTON || comp->type == COMP_PNP_DARLINGTON) {
+        /* The 1 pS under the slopes is a leak that flows, not only a slope. In a pair that is off, nothing else decides
+           where the node between the two is, and with the slope alone Newton creeps there by 3 % at a time. */
+        Ibe += 1e-12 * be;
+        Ibc += 1e-12 * bc;
+    }
     if (!ideal && half.base) {
         double rb = comp->props.bjt.rb, least = comp->props.bjt.rbm, by_be = 0, by_bc = 0;
         if (least < rb && (least > 0 || comp->props.bjt.irb > 0)) {
@@ -7776,6 +7836,14 @@ static void stamp_bipolar(Component *comp, Matrix *A, Vector *b, int *n, Vector 
         }
     }
     double Ieq_be = Ibe - Gbe * be, Ieq_bc = Ibc - Gbc * bc;
+    if (g_stamp_noise) {
+        const double kelvin = g_environment.temperature + 273.15;
+        noise_junction(n[0], n[2], Ibe, be, Gbe, kelvin, flicker(comp->props.bjt.kf, comp->props.bjt.af, Ibe + Ibc));
+        noise_junction(n[0], n[1], Ibc, bc, Gbc, kelvin, 0);
+        noise_between(n[1], n[2], 2 * ELECTRON * (t.forward + t.reverse + 2 * Is) * t.factor, 0, 1);      /* both ways */
+        if (half.base && !ideal) noise_conductance(pin_b, n[0], 1 / comp->props.bjt.op_rb, kelvin);
+        if (n[1] != pin_c) noise_conductance(pin_c, n[1], 1 / comp->props.bjt.rc, kelvin);
+    }
     double transport = t.forward - t.reverse;
     double op_ic = transport * t.factor, op_ib = Ibe + Ibc;
     double Gm = (t.forward + Is) / vf * t.factor + transport * t.dbe;
@@ -7802,6 +7870,7 @@ static void stamp_bipolar(Component *comp, Matrix *A, Vector *b, int *n, Vector 
                 Gav_bc = raw_bc;
             }
             Ieq_av = I_av - Gav_be * be - Gav_bc * bc;
+            noise_between(n[1], n[0], 2 * ELECTRON * I_av, 0, 1);
         }
     }
 
@@ -7949,6 +8018,7 @@ static void stamp_unijunction(Component *comp, Matrix *A, Vector *b, const int *
     const double cold = 1 / larger(.1, 1 + comp->props.ujt.tc * (celsius - 25));
     const double eta = comp->props.ujt.eta, rbb = comp->props.ujt.rbb;
     STAMP_CONDUCTANCE(n[0], e, conductance_of(comp->props.ujt.rs));
+    noise_conductance(n[0], e, conductance_of(comp->props.ujt.rs), kelvin);
 
     const int junction[] = {e, j}, store[] = {q, 0};
     double raw = trial ? volts_across(trial, junction) : 0, v = raw;
@@ -7960,6 +8030,7 @@ static void stamp_unijunction(Component *comp, Matrix *A, Vector *b, const int *
     }
     double g, amps = junction_current(is, nvt, v, &g), rest = amps - g * v;
     g += 1e-12;
+    noise_junction(e, j, amps, v, g, kelvin, 0);
     STAMP_CONDUCTANCE(e, j, g);
     vector_add(b, e-1, -rest);
     vector_add(b, j-1, rest);
@@ -7976,6 +8047,7 @@ static void stamp_unijunction(Component *comp, Matrix *A, Vector *b, const int *
     for (int k = 0; k < 2; k++) {
         const int ends[] = {part[k].from, part[k].to};
         double by = trial ? part[k].a * volts_across(trial, ends) : 0;      /* what a volt more of q lets through */
+        noise_conductance(ends[0], ends[1], part[k].g + part[k].a * held, kelvin);
         STAMP_CONDUCTANCE(ends[0], ends[1], part[k].g + part[k].a * held);
         for (int end = 0; end < 2; end++) {
             if (ends[end] <= 0) continue;
@@ -8434,6 +8506,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 double Gi, Ii;
                 if (Vd_i > Vf) { Gi = 1.0 / Ron; Ii = -Vf / Ron; }   /* i = (Vd - Vf)/Ron */
                 else           { Gi = 1.0 / Roff; Ii = 0; }          /* i = Vd / Roff */
+                noise_conductance(n[0], n[1], Gi, g_environment.temperature + 273.15);
                 STAMP_CONDUCTANCE(n[0], n[1], Gi);
                 if (n[0] > 0) vector_add(b, n[0]-1, -Ii);
                 if (n[1] > 0) vector_add(b, n[1]-1, Ii);
@@ -8457,11 +8530,13 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 }
                 DiodePoint at = diode_point_kept(comp, v, 0);
                 double rest = at.i - at.g * v;
+                noise_junction(n[0], n[1], at.i, v, at.g, diode_kelvin(comp), flicker(comp->props.diode.kf, comp->props.diode.af, at.i));
                 STAMP_CONDUCTANCE(n[0], n[1], at.g);
                 if (n[0] > 0) vector_add(b, n[0]-1, -rest);
                 if (n[1] > 0) vector_add(b, n[1]-1, rest);
                 if (transit) stamp_charge(comp, A, b, 0, n, dt, 1, v, tt * at.dstored, tt * at.stored, tt * stored_before);
                 const double light = component_light_current(comp);     /* from cathode to anode, through the part */
+                noise_between(n[0], n[1], 2 * ELECTRON * light, 0, 1);
                 if (light > 0 && n[0] > 0) vector_add(b, n[0]-1, light);
                 if (light > 0 && n[1] > 0) vector_add(b, n[1]-1, -light);
                 double cj = diode_bare(comp) ? 0 : comp->props.diode.cjo, vj = comp->props.diode.vj;
@@ -8507,6 +8582,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 Gd += back / nVt;
             }
             double Ieq = Id - Gd * Vd;
+            noise_junction(n[0], n[1], Id, Vd, Gd, g_environment.temperature + 273.15, flicker(comp->props.diode.kf, comp->props.diode.af, Id));
 
             STAMP_CONDUCTANCE(n[0], n[1], Gd);
             if (n[0] > 0) vector_add(b, n[0]-1, -Ieq);
@@ -8559,6 +8635,12 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 double fwd = Is > 0 ? Is * exp(vf / nVt) : 0.0;
                 double gd = fwd / nVt + rev / (nVt + rz * rev);
                 double ieq = fwd - Is - rev - gd * vf;
+                if (g_stamp_noise) {
+                    /* RZ and the slope of the breakdown share what each of them makes. */
+                    const double kelvin = g_environment.temperature + 273.15, slope = nVt / rev, both = slope + rz;
+                    noise_junction(n[0], n[1], fwd - Is, vf, fwd / nVt + 1e-9, kelvin, 0);
+                    if (rev > Is) noise_between(n[0], n[1], (2 * ELECTRON * rev * slope * slope + 4 * BOLTZMANN * kelvin * rz) / (both * both), 0, 1);
+                }
                 /* Approximate off-state leakage by 1 Gohm across each junction.
                    An anti-series pair now has a finite midpoint impedance even
                    at zero bias. A truly isolated pair still floats. */
@@ -8586,6 +8668,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             double Id = Is * (expF - 1.0) - Iz0 * (expB - exp(-Vz / Vs));    // none at 0 V
             double Gd = (Is / nVt) * expF + (Iz0 / Vs) * expB + 1e-12;
             double Ieq = Id - Gd * Vd;
+            noise_junction(n[0], n[1], Id, Vd, Gd, g_environment.temperature + 273.15, 0);
             STAMP_CONDUCTANCE(n[0], n[1], Gd);
             if (n[0] > 0) vector_add(b, n[0]-1, -Ieq);
             if (n[1] > 0) vector_add(b, n[1]-1, Ieq);
@@ -8635,9 +8718,11 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 if (Ibr > 0 || Gbr > 0) {
                     Gd += Gbr;
                     Ieq += -Ibr + Gbr * vrev;
+                    Id -= Ibr;
                 }
             }
 
+            noise_junction(n[0], n[1], Id, Vd_raw, Gd, g_environment.temperature + 273.15, 0);
             STAMP_CONDUCTANCE(n[0], n[1], Gd);
             if (n[0] > 0) vector_add(b, n[0]-1, -Ieq);
             if (n[1] > 0) vector_add(b, n[1]-1, Ieq);
@@ -8708,6 +8793,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                     rd = comp->props.mosfet.rd * exp(comp->props.mosfet.rd_tc *
                                                      (mos_temperature(comp) - 25));
                     n[1] = channel;
+                    noise_conductance(pin_d, channel, 1/rd, mos_temperature(comp) + 273.15);
                     STAMP_CONDUCTANCE(pin_d, channel, 1/rd);
                 }
                 if (ideal || comp->props.mosfet.body_rs <= 0)
@@ -8776,6 +8862,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             double vsat = ideal ? 0 : comp->props.mosfet.v_sat * slower;    /* VMAX L / mobility */
             double fall = ideal ? 1 : 1 + comp->props.mosfet.body_factor;
             bool level3 = vsat > 0 || fall > 1;
+            double noisy = 0;           // The channel as a conductance that makes thermal noise
 
             if (Vov <= 0) {
                 // Cutoff region
@@ -8797,6 +8884,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 double speed = vsat > 0 ? vc / (vc + x) : 1;
                 double dspeed_x = vsat > 0 ? -speed / (vc + x) : 0, dspeed_v = vsat > 0 ? dvc * x / ((vc + x) * (vc + x)) : 0;
                 double along = K * ((Vov - fall * x) * speed + charge * dspeed_x), more = 1 + lambda * Vds;
+                noisy = channel_siemens(K, Vov, larger(0, Vov - fall * x)) * more;
                 Id = K * charge * speed * more;
                 Gm = (K * (x * speed + charge * dspeed_v) + (triode ? 0 : along * dedge)) * more * open;
                 Gds = (triode ? along * more : 0) + K * charge * speed * lambda;
@@ -8806,6 +8894,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 double lambda_term = ideal ? 1.0 : (1.0 + lambda * Vds);
                 double across = wide * Vds;
                 Id = K * (Vov * across - 0.5 * across * across) * lambda_term;
+                noisy = channel_siemens(K, Vov, Vov - across) * lambda_term * (1 + (wide - 1) * (Vov - across) / Vov);
 
                 // Derivatives for Newton-Raphson linearization
                 Gm = K * across * lambda_term * open;  // dId/dVgs
@@ -8818,6 +8907,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 // Id = (K/2) * Vov² * (1 + lambda * Vds)
                 double lambda_term = ideal ? 1.0 : (1.0 + lambda * Vds);
                 Id = 0.5 * K * Vov * Vov * lambda_term;
+                noisy = channel_siemens(K, Vov, 0) * lambda_term;
 
                 // Derivatives
                 Gm = K * Vov * lambda_term * open;  // dId/dVgs
@@ -8829,6 +8919,13 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
 
             Gds = MAX(Gds, 0);
             Gm = MAX(Gm, 0);
+            if (g_stamp_noise) {
+                /* On the gate it is KF / (Cox W L f^AF), whatever the current. */
+                const double gate = 3.9 * 8.8541878128e-12 / comp->props.mosfet.tox * comp->props.mosfet.w * comp->props.mosfet.l;
+                noise_between(n[1], n[2], 4 * BOLTZMANN * (mos_temperature(comp) + 273.15) * noisy,
+                              comp->props.mosfet.kf > 0 && gate > 0 ? comp->props.mosfet.kf * Gm * Gm / gate : 0,
+                              comp->props.mosfet.af > 0 ? comp->props.mosfet.af : 1);
+            }
 
             // Cache the operating point for the properties panel (Vov <= 0 cutoff, Vds < Vov triode)
             double limit = vsat * (1 + comp->props.mosfet.theta * larger(0, Vov));
@@ -9844,6 +9941,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 g_junction_limited = true;
             }
             double rest = at.i - at.g * v;
+            noise_junction(n[0], n[1], at.i, v, at.g, g_environment.temperature + 273.15, 0);
             STAMP_CONDUCTANCE(n[0], n[1], at.g);
             if (n[0] > 0) vector_add(b, n[0]-1, -rest);
             if (n[1] > 0) vector_add(b, n[1]-1, rest);
@@ -9874,6 +9972,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             double Gd = (Is / nVt) * expTerm + 1e-12;
             double Ieq = Id - Gd * Vd;
 
+            noise_junction(n[0], n[1], Id, Vd, Gd, g_environment.temperature + 273.15, 0);
             STAMP_CONDUCTANCE(n[0], n[1], Gd);
             if (n[0] > 0) vector_add(b, n[0]-1, -Ieq);
             if (n[1] > 0) vector_add(b, n[1]-1, Ieq);
@@ -9949,6 +10048,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             double Gds = 1e-12;
             double Gm = 0;
             double Id = 0;
+            double noisy = 0;           // The channel as a conductance that makes thermal noise
 
             /* Drain and source are the same thing. With the voltage across the channel the other way
                round, the gate works against the end drawn as the drain. */
@@ -9964,6 +10064,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 // Triode/Linear region
                 double Vov = Vgs - turn_on;
                 double base = Idss * (2 * Vov * Vds / (Vp_abs * Vp_abs) - Vds * Vds / (Vp_abs * Vp_abs));
+                noisy = channel_siemens(2 * Idss / (Vp_abs * Vp_abs), Vov, Vov - Vds) * (1 + lambda * Vds);
                 Id = base * (1 + lambda * Vds);
                 Gm = 2 * Idss * Vds / (Vp_abs * Vp_abs) * (1 + lambda * Vds);
                 Gds = 2 * Idss * (Vov - Vds) / (Vp_abs * Vp_abs) * (1 + lambda * Vds) + lambda * base;
@@ -9971,11 +10072,13 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 // Saturation region
                 double Vov = Vgs - turn_on;
                 Id = Idss * (Vov * Vov) / (Vp_abs * Vp_abs) * (1 + lambda * Vds);
+                noisy = channel_siemens(2 * Idss / (Vp_abs * Vp_abs), Vov, 0) * (1 + lambda * Vds);
                 Gm = 2 * Idss * Vov / (Vp_abs * Vp_abs) * (1 + lambda * Vds);
                 Gds = lambda * Idss * (Vov * Vov) / (Vp_abs * Vp_abs);
             }
 
             Gds = MAX(Gds, 1e-12);
+            noise_between(n[1], n[2], 4 * BOLTZMANN * T * larger(noisy, 1e-12), flicker(comp->props.jfet.kf, comp->props.jfet.af, Id), 1);
             if (reverse) { Id = -Id; Gds += Gm; Gm = -Gm; Vgs = gate; Vds = drain; }
             /* The slopes are those of node voltages, the same for both kinds. Only the current turns round. */
             double Ieq = sign * (Id - Gm * Vgs - Gds * Vds);
@@ -10002,6 +10105,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                     double gj = 0;
                     double ij = junction_current(Is, Vt, vj_bias[k], &gj);
                     double jeq = sign * (ij - gj * vj_bias[k]);
+                    noise_junction(jpins[k][0], jpins[k][1], ij, vj_bias[k], gj + 1e-12, T, 0);
                     STAMP_CONDUCTANCE(jpins[k][0], jpins[k][1], gj + 1e-12);
                     if (jpins[k][0] > 0) vector_add(b, jpins[k][0]-1, -jeq);
                     if (jpins[k][1] > 0) vector_add(b, jpins[k][1]-1, jeq);
@@ -10435,6 +10539,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
                 vce = collector - emitter;
             }
             double grown = exp(vd / nvt), id = is * (grown - 1), gd = is / nvt * grown + 1e-12;
+            noise_junction(n[0], n[1], id, vd, gd, kelvin, 0);
             STAMP_CONDUCTANCE(n[0], n[1], gd);
             if (n[0] > 0) vector_add(b, n[0]-1, -(id - gd * vd));
             if (n[1] > 0) vector_add(b, n[1]-1, id - gd * vd);
@@ -10446,6 +10551,7 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             double ic, per_amp, per_volt;
             opto_collector(id, vce, vt, &ic, &per_amp, &per_volt);
             double gm = per_amp * gd, rest = ic - gm * vd - per_volt * vce;
+            noise_junction(n[2], n[3], ic + OPTO_DARK_SIEMENS * vce, vce, per_volt + OPTO_DARK_SIEMENS, kelvin, 0);
             stamp_slope(A, n[2], n[3], n[0], n[1], gm);
             STAMP_CONDUCTANCE(n[2], n[3], per_volt + OPTO_DARK_SIEMENS);
             if (n[2] > 0) vector_add(b, n[2]-1, -rest);
@@ -10484,8 +10590,8 @@ void component_stamp(Component *comp, Matrix *A, Vector *b,
             double offset;              /* V_out = v(track) + offset */
             if (v_out_desired < v_out_max) { track = n[2]; offset = v_ref; }
             else                           { track = n[0]; offset = -v_dropout; }
+            /* Below 0 V too: it knows only its own pins. It gives current and takes none, so with IN below OUT it is off. */
             double V_out = (v_out_desired < v_out_max) ? v_out_desired : v_out_max;
-            if (V_out < 0) { V_out = 0; track = -1; offset = 0.0; }  // Can't output negative
 
             // Input connection - small conductance for bias current
             if (n[0] > 0) matrix_add(A, n[0]-1, n[0]-1, G_in);

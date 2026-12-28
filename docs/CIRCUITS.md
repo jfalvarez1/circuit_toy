@@ -78,7 +78,7 @@ The name in code style is the short name on the button. It also works with `--te
 
 ### Basics
 
-- **Voltage Divider** (`Div`) - Resistive voltage divider (1:1)
+- **Voltage Divider** (`Div`) - Two equal resistors: half the input comes out
 - **LED + Resistor** (`LED`) - LED with current limiting resistor
 - **Series RLC** (`sRLC`) - Series RLC resonant circuit
 - **Parallel RLC** (`pRLC`) - Parallel RLC (tank) circuit
@@ -144,18 +144,18 @@ The name in code style is the short name on the button. It also works with `--te
 ### Oscillators
 
 - **Wien Oscillator** (`Wien`) - Wien bridge sine wave oscillator
-- **Phase Shift Osc** (`PhOsc`) - RC phase shift oscillator, 6.5 kHz
+- **Phase Shift Osc** (`PhOsc`) - RC phase shift oscillator, about 5.8 kHz
 - **Relaxation Osc** (`RelOsc`) - Op-amp Schmitt + RC relaxation oscillator
 - **Bistable (Schmitt)** (`Schmit`) - Inverting op-amp bistable: +/-7.5 V thresholds, hysteresis loop
 - **Triangle/Square Gen** (`TriSq`) - Bistable + integrator: 5 kHz triangle and square
-- **Function Generator** (`FuncGn`) - Triangle -> 3-breakpoint diode shaper -> sine; R sets f, thresholds set A
+- **Function Generator** (`FuncGn`) - Triangle -> 2-breakpoint diode shaper -> sine; R sets f, thresholds set A
 - **Colpitts (MOSFET)** (`Colpit`) - LC tank C1-C2 capacitive divider, 712 kHz
-- **Ring Oscillator** (`Ring`) - Five inverters with RC delay stages, ~145 kHz
+- **Ring Oscillator** (`Ring`) - Five inverters with RC delay stages, ~139 kHz
 - **Hartley (MOSFET)** (`Hartly`) - Tapped-inductor tank L1 + L2 with C: 503 kHz
-- **Clapp (MOSFET)** (`Clapp`) - Colpitts with a small series cap setting f: 1.744 MHz
+- **Clapp (MOSFET)** (`Clapp`) - Colpitts with a small series cap setting f: 1.74 MHz
 - **555 Astable** (`555`) - The 555 as a block, built from its own comparators and latch
 - **Pierce Crystal Oscillator** (`Pierce`) - A real quartz model: motional arm (Ls 100 mH, Cs 25.33 pF,
-  Rs 200, Q 314) in parallel with 33 pF of holder. It runs at 100.6 kHz, just above f_s, where the arm
+  Rs 200, Q 314) in parallel with 33 pF of holder. It runs at 100.7 kHz, just above f_s, where the arm
   looks inductive - the only band where the pi network gives the inverter its 180 degrees
 
 ### Power supplies
@@ -164,7 +164,7 @@ The name in code style is the short name on the button. It also works with `--te
 - **Bridge Rectifier** (`Brdg`) - Full-wave bridge rectifier with filter
 - **Center-Tap Rect** (`CTap`) - Center-tap transformer rectifier
 - **AC-DC Supply** (`ACDC`) - Complete AC to DC power supply
-- **US 120V-12V** (`US12`) - American 120V/60Hz to 12V DC
+- **US 120V-12V** (`US12`) - American 120 V/60 Hz to 14 V DC through a 12 V transformer
 - **Zener Reference** (`Zref`) - Zener diode voltage reference
 - **Precision Rect** (`PRec`) - Precision full-wave rectifier
 - **7805 Regulator** (`7805`) - 7805 fixed 5V regulator with filtering
@@ -190,7 +190,7 @@ The name in code style is the short name on the button. It also works with `--te
 
 ### Power systems (Texas / ERCOT numbers)
 
-- **345 kV Line** (`345kV`) - 100-mile 345 kV line, 600 MW load (per-phase)
+- **345 kV Line** (`345kV`) - 100-mile 345 kV line, one phase of a 600 MW load
 - **138 kV Line + VAR** (`138kV`) - 30-mile 138 kV line, lagging load, switchable cap bank
 - **12.47 kV Feeder** (`Feedr`) - 5-mile distribution feeder, 1 MW per phase
 - **Pole Xfmr 120/240** (`Pole`) - 7.2 kV to 240 V service transformer with a house load
@@ -221,7 +221,7 @@ The name in code style is the short name on the button. It also works with `--te
 
 - **Tesla Coil** (`Tesla`) - Spark-gap Tesla coil, 4x13 in toroid, streamer to a rod
 - **Tesla Coil (big top)** (`TeslaB`) - Retuned for an 8x24 in toroid: more energy, longer arc
-- **Tesla Coil (detuned)** (`TeslaX`) - Big toroid but the primary was not retuned: weak output
+- **Tesla Coil (detuned)** (`TeslaX`) - Big toroid and a primary out of tune: weak output
 
 ### Transients
 
@@ -250,9 +250,9 @@ The name in code style is the short name on the button. It also works with `--te
 
 - **240/120 V Service** (`Split`) - Centre-tapped pole transformer, unbalanced legs, neutral
 - **120 V Branch Circuits** (`Branch`) - #14 vs #10, 100 ft, 12 A: the NEC 3 % voltage drop
-- **AC Compressor Start** (`ACstart`) - LRA 104 A on a weak service: a 7 % flicker dip
-- **Rooftop Solar Backfeed** (`Solar`) - 7.6 kW export raises the PCC (IEEE 1547 / C84.1)
-- **480Y/277 V Service** (`480Y`) - 3-phase 30 hp motor plus 277 V lighting
+- **AC Compressor Start** (`ACstart`) - LRA 104 A on a weak service: an 8 % flicker dip
+- **Rooftop Solar Backfeed** (`Solar`) - A 7.6 kW inverter raises the PCC (IEEE 1547 / C84.1)
+- **480Y/277 V Service** (`480Y`) - 3-phase 50 hp motor plus 277 V lighting
 - **208Y/120 V Panel** (`208Y`) - Unbalanced 20/12/6 A and the shared neutral (NEC 220.61)
 - **Power Factor Correction** (`PFC`) - 0.75 -> 0.95 pf with a switched 478 uF bank
 - **Standby Generator Transfer** (`ATS`) - Utility drops, the generator picks the load up (NEC 700)
@@ -271,8 +271,8 @@ The name in code style is the short name on the button. It also works with `--te
 
 ### Hardware engineering
 
-- **Buck Converter** (`Buck`) - 12 V input at 100 kHz, 6 V ideal and about 5.44 V simulated
-- **Boost Converter** (`Boost`) - Vout = Vin/(1-D): 5 V to 10 V
+- **Buck Converter** (`Buck`) - 12 V input at 100 kHz, 6 V ideal and about 5.45 V simulated
+- **Boost Converter** (`Boost`) - 5 V input at 100 kHz, 10 V ideal and about 8.9 V simulated
 - **Buck-Boost Converter** (`BuckB`) - Inverted output, above or below the input
 - **Cuk Converter** (`Cuk`) - Capacitive transfer: both currents continuous
 - **Two-Phase Interleaved Buck** (`2Ph`) - 180 deg phases cancel ripple (the CLVR idea)
@@ -324,7 +324,7 @@ The three Tesla coils share a neon sign transformer, a spark gap, a tank capacit
 
 A timed switch applies the fault, so one scope screen shows the system before the fault, the fault and the relay's decision. The design numbers are in [RESEARCH_AEP_PC.md](RESEARCH_AEP_PC.md).
 
-- **CT + 50/51 Overcurrent**: a 600:5 CT into a 1 ohm burden, a diode peak hold and a comparator that picks up at 738 A.
+- **CT + 50/51 Overcurrent**: a 600:5 CT into a 1 ohm burden, a diode peak hold and a comparator that picks up at 725 A RMS.
 - **87 Line Differential**: two CTs in opposition. A fault between them trips. A fault beyond them does not.
 - **21 Distance Zone 1**: compares the current through a replica impedance with the line voltage. A fault at 40% of the line trips. One at 100% is left to zone 2.
 - **50BF Breaker Failure**: a trip signal with current still flowing starts a 150 ms timer.
@@ -337,12 +337,12 @@ A timed switch applies the fault, so one scope screen shows the system before th
 Nine circuits built from utility technical reports. The citations and numbers are in
 [RESEARCH_GRID_STANDARDS.md](RESEARCH_GRID_STANDARDS.md).
 
-- **N-1 Contingency** - NERC TPL-001-5.1: two 345 kV circuits at 0.970 pu; open one breaker and the
+- **N-1 Contingency** - NERC TPL-001-5.1: two 345 kV circuits at 0.972 pu; open one breaker and the
   bus goes to 0.925 pu, below the P0 floor but inside the 0.92-1.05 post-contingency envelope.
 - **IBR Ride-Through** - PRC-029-1 / ERCOT NOGRR-245 / IEEE 2800: a 150 ms fault holds the point of
-  interconnection near 0.29 pu while the inverter keeps injecting. Open its breaker for the legacy trip.
+  interconnection near 0.30 pu while the inverter keeps injecting. Open its breaker for the legacy trip.
 - **AEP BOLD vs Conventional** - the same 150 mi corridor at 600 MW built twice. Compact phasing takes
-  Zc from 262 to 162 ohm, SIL from 454 to 735 MW (+62 %), and the bus from 0.921 to 0.989 pu - and with
+  Zc from 262 to 162 ohm, SIL from 454 to 735 MW (+62 %), and the bus from 0.925 to 0.991 pu - and with
   no series capacitors there is no sub-synchronous resonance to worry about.
 - **Extreme Temperature Derating** - TPL-008-1 / PUCT 25.55: a real 4030 ppm/degC aluminium conductor
   driven by the status-bar **Tmp slider**, plus a switchable summer air-conditioning block.
@@ -353,7 +353,7 @@ Nine circuits built from utility technical reports. The citations and numbers ar
 - **R/X Ratio and Decoupling** - a transmission branch at R/X = 0.09 beside a feeder at R/X = 1.5:
   the cross-coupling that makes fast decoupled power flow diverge below 100 kV.
 - **Governor Droop & Swing Equation** - BAL-001-TRE-2 patched as an op-amp analog computer (1 V = 1 Hz).
-  A 0.05 pu load step gives a -0.168 Hz nadir and settles at -0.143 Hz, the analytic -0.05/(1/R + D).
+  A 0.05 pu load step gives a -0.169 Hz nadir and settles at -0.143 Hz, the analytic -0.05/(1/R + D).
 - **Supervised Alarm Loop** - CIP-014-2: one twisted pair into the substation RTU carrying four
   distinguishable states, so a cut or a short cannot look like "all clear".
 
@@ -391,11 +391,11 @@ and exceptions are in [RESEARCH_ERCOT_STANDARDS.md](RESEARCH_ERCOT_STANDARDS.md)
 <table>
 <tr>
 <td width="50%"><img src="../screenshots/auto/res_service.png" alt="240/120 V service"><br>The centre-tapped pole transformer: L1 and L2 180 degrees apart</td>
-<td width="50%"><img src="../screenshots/auto/ac_start.png" alt="AC compressor start"><br>Locked-rotor current sags the panel 7 % - motor-start flicker</td>
+<td width="50%"><img src="../screenshots/auto/ac_start.png" alt="AC compressor start"><br>Locked-rotor current sags the panel 8 % - motor-start flicker</td>
 </tr>
 <tr>
 <td width="50%"><img src="../screenshots/auto/wind_collector.png" alt="CREZ wind collector"><br>34.5 kV strings into a 345 kV POI, and the collector voltage rise</td>
-<td width="50%"><img src="../screenshots/auto/pfc.png" alt="Power factor correction"><br>A shunt in the supply return: 120 A falls to 95 A when the bank closes</td>
+<td width="50%"><img src="../screenshots/auto/pfc.png" alt="Power factor correction"><br>A shunt in the supply return: 118 A falls to 94 A when the bank closes</td>
 </tr>
 </table>
 
@@ -417,7 +417,7 @@ Thirteen circuits show what a GPIO pin is made of and how it connects to the out
 <td width="50%"><img src="../screenshots/auto/gpio_input.png" alt="GPIO input"><br>Pull-up input, button, RC debounce, inverter</td>
 </tr>
 <tr>
-<td width="50%"><img src="../screenshots/auto/two_stage_fit.png" alt="Two-stage amp"><br>Scope <b>Fit</b>: 10 mV input and 130 mV output on 6 V DC, each band on its own scale</td>
+<td width="50%"><img src="../screenshots/auto/two_stage_fit.png" alt="Two-stage amp"><br>Scope <b>Fit</b>: 10 mV input and 120 mV output on 6 V DC, each band on its own scale</td>
 <td width="50%"><img src="../screenshots/auto/spi.png" alt="SPI"><br>SPI at 10 MHz through 33 ohm into 200 pF of cable</td>
 </tr>
 <tr>
@@ -438,8 +438,8 @@ The circuit is fine, and the reading is wrong because of how it was taken.
   trimmer sets 9M x Cp = 1M x 15 pF; get it wrong and you see ringing that is not there
 - **Probe Loading (1x vs 10x)** (`PrbLd`) - a 1 MHz square out of 10 k: 3.3 Vpp bare, 0.77 Vpp
   once a 1x probe's 100 pF is on the node
-- **Ground Lead Ringing** (`GndLd`) - a 6 inch clip is 150 nH and rings at 119 MHz against the
-  probe tip; a half-inch spring tip is 15 nH and does not
+- **Ground Lead Ringing** (`GndLd`) - a 6 inch clip is 150 nH and rings near 119 MHz against the
+  probe tip; a half-inch spring tip is 15 nH and hardly does
 - **Scope Input: 1 M vs 50 ohm** (`InpZ`) - a generator marked 1 V is 1 V *into 50 ohms*. Leave
   the scope on 1 M and the cable end is open: you read 2 V and blame the generator
 - **AC Coupling: 200 mV on 12 V** (`ACcpl`) - the ripple you cannot see at 5 V/div, and the
@@ -463,26 +463,26 @@ The circuit is fine, and the reading is wrong because of how it was taken.
 ### I/O and signal integrity
 
 - **Termination: none / series / parallel** (`Term`) - one driver, one 50 ohm line, three
-  endings. Unterminated the far end doubles to 4.4 V; series 33 ohm gives a clean 3.3 V and
+  endings. Unterminated the far end overshoots to 4.6 V; series 33 ohm gives a clean 3.3 V and
   absorbs what comes back; parallel 50 ohm is cleanest and costs the receiver a third of its
   amplitude forever
 - **Pull-up Sizing** (`PullUp`) - 10k / 4.7k / 1k against 400 pF: 8.8 us at 330 uA, 4.1 us at
   700 uA, 880 ns at 3.3 mA. Both ends of the I2C specification, and why the bus is capped at
   400 pF
 - **Ground Bounce** (`Bounce`) - 330 mA in a nanosecond through 5 nH of shared return swings
-  the chip's ground 2.2 V pk-pk, and the pin that is holding LOW moves with it
-- **Crosstalk** (`Xtalk`) - the same 6.6 pC of coupled charge into a 10 k victim (0.94 V for
-  70 ns) and a 10 ohm one (76 mV, gone). Coupling is only a fault when the victim lets it be
+  the chip's ground 2.1 V pk-pk, and the pin that is holding LOW moves with it
+- **Crosstalk** (`Xtalk`) - the same 6.6 pC of coupled charge into a 10 k victim (0.93 V for
+  70 ns) and a 10 ohm one (66 mV, gone). Coupling is only a fault when the victim lets it be
 - **ESD Clamp Diodes** (`ESD`) - 6 V into a 3.3 V pin: through 1 k it sits at 3.85 V and pushes
   current into the rail, which is how a live signal back-powers a board that is switched off
 
 ### Fundamentals
 
 - **The Two-Capacitor Problem** (`CapE`) - 100 uF at 10 V switched onto an equal empty one.
-  Both end at 5 V and half the energy is gone, and it is the same half through 1 ohm as
-  through 100
+  Both end at 5 V and half the energy is gone, and it is the same half through 0.1 ohm as
+  through 10
 - **The Miller Effect** (`Miller`) - two identical common-source stages at 1 MHz; the one with
-  10 pF of C_gd sees 130 pF at its input and is down to a seventh of the other
+  10 pF of C_gd sees 120 pF at its input and is down to a seventh of the other
 - **BJT or MOSFET as a Switch** (`SwSel`) - V_CE(sat) against I x R_DS(on), and what each
   costs: continuous base current, or gate charge per edge. R_DS(on) is 3.4 ohm at V_GS = 5 V,
   not the data sheet's 1.2 at 10 V
@@ -493,7 +493,7 @@ The circuit is fine, and the reading is wrong because of how it was taken.
 
 <img src="../screenshots/auto/bms.png" alt="Battery management system" width="50%">
 
-The battery management system above runs on its own program: it measures, balances and protects three cells. The rest are the stages of a battery tester: the load that discharges a cell, the two stages that charge it, the sensor that stops the charge when it gets hot, and a stand-in for the cell.
+The battery management system above runs on its own program: it measures, balances and protects three cells. Its control lines and taps are joined by [net names](EDITOR_AND_SCOPE.md#build-a-circuit) such as `BAL1` and `TAP1`. The rest are the stages of a battery tester: the load that discharges a cell, the two stages that charge it, the sensor that stops the charge when it gets hot, and a stand-in for the cell.
 
 - **E-Load: Constant Current Sink** (`ELoad`) - the circuit an electronic load is built round.
   An op-amp holds the sense resistor at a reference, so the current is V_ref / R_sense and the
@@ -539,7 +539,7 @@ It latches. Compare it with **E-Load: Constant Current Sink**, which has the sam
 
 These come from the [EE_Review](https://github.com/jfalvarez1/EE_Review) course. `--ee-test` checks them against the course's published values.
 
-- **Strain Gauge Bridge** (`Strain`) - four 350 ohm arms across 5 V with R3 strained to 353.5,
+- **Strain Gauge Bridge** (`Strain`) - four 350 ohm arms across 5 V with one strained to 353.5,
   which is 5 milli-strain on a gauge factor of 2. The reference half sits at exactly 2.5 V and
   the strained half at 2.51244, so the output is 12.44 mV - a quarter of a percent of the
   excitation, which is why the x100 amplifier is not optional. Both halves drift together with

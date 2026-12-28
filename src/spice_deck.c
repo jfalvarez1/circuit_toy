@@ -84,6 +84,7 @@ typedef struct Def {
     Model *models;
     Line *first, *last;
     bool used;                          /* by another at the outermost level */
+    bool locked;                        /* its inside, or a part of it, is encrypted */
 } Def;
 
 typedef struct NetName { struct NetName *next; const char *name, *full; } NetName;
@@ -217,6 +218,10 @@ static void leave(Deck *d, const char *form, ...) {
 }
 
 static bool same(const char *a, const char *b) { return a && b && !_stricmp(a, b); }
+#define LOCKED_FILE "<Binary File>"         /* how a library begins that is encrypted as a whole */
+#define LOCK_BEGINS "$CDNENCSTART"          /* the marks around an encrypted part of a file */
+#define LOCK_ENDS   "$CDNENCFINISH"
+
 static bool starts(const char *text, const char *word) {
     size_t n = strlen(word);
     return !_strnicmp(text, word, n) && (!text[n] || isspace((unsigned char)text[n]));
@@ -1027,18 +1032,19 @@ static void directive(Deck *d, const char *s, const char *folder, Def **at, int 
     } else if (same(what, ".scope")) deck_put(d, "%s\n", s);
     else {
         if (same(what, ".print") || same(what, ".plot") || same(what, ".probe") || same(what, ".save")) look_at(d, s);
-        if (same(what, ".ac") || same(what, ".dc") || same(what, ".op")) ask(d, s);
-        else if (d->to && !same(what, ".print") && !same(what, ".plot") && !same(what, ".probe") && !same(what, ".save") &&
+        if (d->to && (same(what, ".ac") || same(what, ".dc") || same(what, ".op"))) {
+            ask(d, s);
+            return;
+        }
+        if (d->to && !same(what, ".print") && !same(what, ".plot") && !same(what, ".probe") && !same(what, ".save") &&
                  !same(what, ".backanno") && !same(what, ".title") && !same(what, ".width") && !same(what, ".end")) {
             leave(d, "%s", what);
             return;
         }
-        /* What only asks for an analysis or a printout changes nothing about the circuit. */
-        static const char *asks[] = {".op", ".ac", ".dc", ".tf", ".print", ".plot", ".probe", ".save", ".backanno",
-                                     ".title", ".width", ".nodeset", ".end", ".meas", ".measure", ".four", ".noise",
-                                     ".sens", ".endl", ".pz", ".disto"};
-        for (size_t k = 0; k < sizeof asks / sizeof *asks; k++) if (same(what, asks[k])) return;
-        leave(d, "%s", what);
+        /* What only asks for a printout is not missed. For the others somebody would wait. */
+        static const char *prints[] = {".op", ".print", ".plot", ".probe", ".save", ".backanno", ".title", ".width", ".end", ".endl"};
+        for (size_t k = 0; k < sizeof prints / sizeof *prints; k++) if (same(what, prints[k])) return;
+        leave(d, same(what, ".ac") || same(what, ".noise") ? "%s (Bode does that)" : "%s", what);
     }
 }
 
@@ -1076,14 +1082,29 @@ static void read_line(Deck *d, const char *s, const char *folder, Def **at, int 
 static bool read_text(Deck *d, const char *text, const char *folder, Def **at, int depth, const char *section) {
     char *held = NULL;                          /* waits for the next line, which may begin with + */
     Def *outer = *at;
-    bool commands = false, begun = false;
+    bool commands = false, begun = false, locked = false;
     bool in_section = section == NULL, found = section == NULL;
+    if (starts(text + strspn(text, "\r\n"), LOCKED_FILE)) {
+        leave(d, "an encrypted file. Only the program it was encrypted for can read it");
+        return true;
+    }
     while (*text && !d->failed) {
         const char *end = text + strcspn(text, "\n");
         char *line = deck_copy(d, text, (size_t)(end - text));
         text = *end ? end + 1 : end;
         while (isspace((unsigned char)*line)) line++;
         if ((unsigned char)line[0] == 0xEF && (unsigned char)line[1] == 0xBB && (unsigned char)line[2] == 0xBF) line += 3;    /* byte order mark */
+        /* Encrypted text can begin with the letter of a part, so none of it may be read as lines of a circuit */
+        if (!_strnicmp(line, LOCK_BEGINS, sizeof LOCK_BEGINS - 1)) {         /* also with _ADV2 and the like behind it */
+            if (held && in_section) read_line(d, held, folder, at, depth);
+            held = NULL;
+            locked = true;
+            if (!in_section) continue;
+            if (*at == &d->root) leave(d, "an encrypted part of the file");
+            else (*at)->locked = true;
+            continue;
+        }
+        if (locked) { locked = _strnicmp(line, LOCK_ENDS, sizeof LOCK_ENDS - 1) != 0; continue; }
         if (*line == '*' || *line == '#' || *line == ';' || !*line) { begun = begun || *line; continue; }
         clean(line);
         if (!*line) continue;
@@ -1210,10 +1231,11 @@ static double of(Deck *d, const Card *c, const char *name, double otherwise) {
     return otherwise;
 }
 
-/* Name the parameters nothing here has used. Those for noise and for the part's catalogue do not count. */
+/* Name the parameters nothing here has used. Those for the part's catalogue do not count, nor what only bends a noise that is
+   named already. */
 static void tell(Deck *d, const Card *c) {
     d->has_temp = true;
-    static const char *quiet[] = {"kf", "af", "fc", "mfg", "type", "vpk", "iave", "irms", "ipk", "vceo", "icrating", "vds",
+    static const char *quiet[] = {"af", "fc", "mfg", "type", "vpk", "iave", "irms", "ipk", "vceo", "icrating", "vds",
                                   "qg", "ron", "level", "gdsnoi", "nlev", "ffe", "pd", "vdsmax", "version"};
     const char *list = "";
     if (c->m->told) return;
@@ -2488,6 +2510,14 @@ static void switch_line(const Row *r) {
     if (strcmp(xname + 1, r->name) != 0) add_param(d, &d->xmap, NULL, xname, r->name);
 }
 
+/* Flicker noise: KF I^AF / f. M devices side by side share the current, and each makes its own. An AREA does not count. */
+static void flicker_words(const Row *r, const Card *c) {
+    double kf = of(r->d, c, "KF", 0), af = of(r->d, c, "AF", 1), many = 1;
+    pair(r, 4, "M", &many);
+    if (kf > 0 && isfinite(kf) && af >= 0 && many > 0)
+        deck_put(r->d, " KF %s AF %s", dig(r, kf * pow(many, 1 - af)), dig(r, fmax(1e-9, af)));
+}
+
 /* The junction diode of a model card, `size` times as big */
 /* What a value is multiplied by at the temperature of the file: 1 + t1 dT + t2 dT^2 */
 static double warm(Deck *d, const Card *c, const char *t1, const char *t2) {
@@ -2516,6 +2546,7 @@ static void diode(const Row *r, const char *name, const char *a, const char *k, 
     if (isfinite(ikf) && ikf > 0) deck_put(d, " IKF %s", dig(r, size * ikf));
     double isr = of(d, c, "ISR", 0);
     if (isr > 0) deck_put(d, " ISR %s NR %s", dig(r, size * isr), dig(r, of(d, c, "NR", 2)));
+    if (same(c->m->type, "D")) flicker_words(r, c);       /* on the card of a MOSFET it is the channel's */
     deck_put(d, "%s\n", held_at(r, c));
 }
 
@@ -2654,6 +2685,7 @@ static void bjt_line(const Row *r) {
     double irb = of(d, &c, "IRB", 0), nk = of(d, &c, "NK", 0);
     if (isfinite(irb) && irb > 0) deck_put(d, " IRB %s", dig(r, size * irb));
     if (nk > 0) deck_put(d, " NK %s", dig(r, nk));
+    flicker_words(r, &c);
     deck_put(d, "\n");
     double inst_t, inst_dt;
     if (pair(r, at + 1, "TEMP", &inst_t) && fabs(inst_t - d->celsius) > 1e-6) leave(d, "TEMP=%g of %s", inst_t, r->name);
@@ -3023,6 +3055,12 @@ static void mosfet_line(const Row *r) {
     else deck_put(d, " CGS %s CGD %s", dig(r, cgs * many), dig(r, cgd * many));
     if (!whole && gamma > 0 && !power && !(tox > 0) && !strcmp(b, low)) deck_put(d, " GAMMA %s PHI %s", dig(r, gamma), dig(r, wet));
     if (power && cgd0 > cgd) deck_put(d, " CGD0 %s ACGD %s", dig(r, cgd0 * many), dig(r, steep));
+    if (!whole && !power) {
+        /* It counts for each area of gate. Where TOX is not in the line, the part has an oxide of 10 nm of its own. */
+        double kf = of(d, &c, "KF", 0), af = of(d, &c, "AF", 1);
+        if (kf > 0 && isfinite(kf) && af >= 0)
+            deck_put(d, " KF %s AF %s", dig(r, !apart && tox > 0 ? kf : kf * (tox > 0 ? tox : 1e-7) / 1e-8), dig(r, fmax(1e-9, af)));
+    }
     if (!whole) deck_put(d, "%s\n", held_at(r, &c));
     if (apart)
         deck_put(d, "%s %s %s %s %s %s W %s L %s M %s TOX %s VTO %s GAMMA %s PHI %s CGSO %s CGDO %s CGBO %s\n",
@@ -3086,8 +3124,10 @@ static void jfet_line(const Row *r) {
     if (rd > 0) { const char *in = own_net(d, r->name, "d"); resistor(r, "d", dr, in, rd); dr = in; }
     if (rs > 0) { const char *in = own_net(d, r->name, "s"); resistor(r, "s", in, s, rs); s = in; }
     bool on = vto < 0;
-    deck_put(d, "%s %s %s %s %s %s %s %s %s LAMBDA %s BARE 1\n", r->name, dr, g, s, p ? "PJF" : "NJF", on ? "IDSS" : "BETA",
+    deck_put(d, "%s %s %s %s %s %s %s %s %s LAMBDA %s BARE 1", r->name, dr, g, s, p ? "PJF" : "NJF", on ? "IDSS" : "BETA",
              dig(r, on ? beta * vto * vto : beta), on ? "VP" : "VTO", dig(r, vto), dig(r, of(d, &c, "LAMBDA", 0)));
+    flicker_words(r, &c);
+    deck_put(d, "\n");
     for (int k = 0; k < 2; k++) {
         const char *other = k ? s : dr;
         deck_put(d, "%s %s %s DIODE IS %s N %s CJO %s VJ %s M %s TNOM %s", own_part(d, 'D', r->name, k ? "gs" : "gd"),
@@ -3358,6 +3398,10 @@ static void block_line(const Row *r) {
             while (at > 2 && num(r, at, &v) && !isalpha((unsigned char)r->w[at][0])) at--;
         }
         own_words(r, at - 1, at, at + 1 < r->n ? netlist_bare(r->w[at], r->w[at + 1]) : 0);
+        return;
+    }
+    if (def->locked) {
+        refuse(r, deck_text(d, "because the inside of %s is encrypted. Ask its maker for an open version", def->name));
         return;
     }
     if (end - 2 < def->needed || end - 2 > def->ports) {
@@ -4131,6 +4175,7 @@ static bool translate(const char *text) {
         while (n && isspace((unsigned char)s[n - 1])) n--;
         if (*s == '*' || *s == '#' || !n) continue;
         if (*s == '+' || memchr(s, '{', n)) return true;
+        if (!_strnicmp(s, LOCK_BEGINS, sizeof LOCK_BEGINS - 1) || starts(s, LOCKED_FILE)) return true;
         if (*s == '.') {
             if (starts(s, ".end")) has_end = true;
             bool ours = plain_option_line(s, n);
@@ -4490,6 +4535,7 @@ bool spice_file_block(SpiceFile *f, int k, SpiceBlock *b) {
     const Def *def = f->block[k];
     snprintf(b->name, sizeof b->name, "%s", def->name);
     b->used = def->used;
+    b->locked = def->locked;
     b->pins = def->ports;
     for (int i = 0; i < def->ports && i < MAX_SUBCIRCUIT_PINS; i++) {
         snprintf(b->pin[i], sizeof b->pin[i], "%s", def->port[i]);

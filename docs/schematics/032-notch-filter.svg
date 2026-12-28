@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -221 556 516" width="1112" height="1032">
-<rect x="-647" y="-221" width="556" height="516" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-647 -221 556 531" width="1112" height="1062">
+<rect x="-647" y="-221" width="556" height="531" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -140.000 L-440.000 -140.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-440.000 -140.000 L-440.000 -180.000" stroke="#00d9ff" opacity="1"/>
@@ -118,7 +118,7 @@
 <path d="M-160.000 28.000 L-160.000 40.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-160.000" cy="-40.000" r="3.000" fill="#00d9ff" opacity="1"/>
 <circle cx="-160.000" cy="40.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-146" y="5.23" fill="#a0b4c8" font-size="15.18" textLength="27.0" lengthAdjust="spacingAndGlyphs" font-weight="500">10k</text>
+<text x="-146" y="5.23" fill="#a0b4c8" font-size="15.18" textLength="18.0" lengthAdjust="spacingAndGlyphs" font-weight="500">1M</text>
 <path d="M-160.000 40.000 L-160.000 60.000" stroke="#ffffff" opacity="1"/>
 <path d="M-175.000 60.000 L-145.000 60.000" stroke="#ffffff" opacity="1"/>
 <path d="M-170.000 66.000 L-150.000 66.000" stroke="#ffffff" opacity="1"/>
@@ -144,7 +144,8 @@
 <text x="-623" y="212.23" fill="#d0d7e2" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The signal takes two paths. At f0 they arrive equal</text>
 <text x="-623" y="227.23" fill="#d0d7e2" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">and opposite, so they cancel. Everything else</text>
 <text x="-623" y="242.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">passes, which makes this the classic hum filter.</text>
-<text x="-623" y="265.23" fill="#d0d7e2" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: change one resistor. The notch fills in.</text>
+<text x="-623" y="265.23" fill="#d0d7e2" font-size="15.18" textLength="504.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: set the 1 Mohm load to 10k. The two 26.5k resistors</text>
+<text x="-623" y="280.23" fill="#d0d7e2" font-size="15.18" textLength="441.0" lengthAdjust="spacingAndGlyphs" font-weight="500">then let only 16% of the low frequencies through.</text>
 <circle cx="-500.000" cy="-140.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -140.000 L-525.000 -175.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-175.000" r="4.000" stroke="#ffffff" opacity="1"/>

@@ -120,12 +120,12 @@
 <text x="-417.14" y="222.11" font-size="10.36" font-style="italic">&#x03B2;</text>
 <rect x="-434.17" y="211.98" width="24.34" height="0.78"/>
 <rect x="-477.33" y="196.85" width="70.89" height="0.98"/>
-<text x="-400.49" y="202.41" font-size="17.50">=</text>
-<text x="-382.81" y="202.41" font-size="17.50">4</text>
-<text x="-373.19" y="202.41" font-size="17.50">5</text>
-<text x="-363.56" y="202.41" font-size="17.50">5</text>
-<text x="-350.96" y="202.41" font-size="17.50">H</text>
-<text x="-338.89" y="202.41" font-size="17.50">z</text>
+<text x="-400.49" y="202.41" font-size="17.50">&#x2248;</text>
+<text x="-382.99" y="202.41" font-size="17.50">4</text>
+<text x="-373.36" y="202.41" font-size="17.50">5</text>
+<text x="-363.74" y="202.41" font-size="17.50">0</text>
+<text x="-351.14" y="202.41" font-size="17.50">H</text>
+<text x="-339.06" y="202.41" font-size="17.50">z</text>
 </g>
 <text x="-509" y="246.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The capacitor charges toward the output voltage.</text>
 <text x="-509" y="261.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">When it crosses the threshold the output flips,</text>

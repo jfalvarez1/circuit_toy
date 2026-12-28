@@ -780,7 +780,7 @@
 <path d="M250.000 606.000 L270.000 606.000" stroke="#ffffff" opacity="1"/>
 <path d="M255.000 612.000 L265.000 612.000" stroke="#ffffff" opacity="1"/>
 <circle cx="260.000" cy="580.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="100" y="480.23" fill="#ffffff" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">240 V service (117.7 V per leg)</text>
+<text x="100" y="480.23" fill="#ffffff" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">240 V service (117.6 V per leg)</text>
 <text x="-614" y="671.23" fill="#ffffff" font-size="15.18" textLength="180.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Texas voltage ladder</text>
 <g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
 <text x="-613.30" y="702.27" font-size="17.50" font-style="italic">I</text>

@@ -39,6 +39,42 @@ Circuit *circuit_create(void) {
     return circuit;
 }
 
+Circuit *circuit_copy(const Circuit *from) {
+    Circuit *to = from ? circuit_create() : NULL;
+    if (!to) return NULL;
+    for (int i = 0; i < from->num_components; i++) {
+        Component *was = from->components[i], *p = was ? component_clone(was) : NULL;
+        if (was && !p) {
+            circuit_free(to);
+            return NULL;
+        }
+        if (p) {
+            p->id = was->id;
+            memcpy(p->node_ids, was->node_ids, sizeof p->node_ids);
+        }
+        to->components[to->num_components++] = p;
+    }
+    to->adaptive_capture = from->adaptive_capture;
+    to->adaptive_asked = from->adaptive_asked;
+    to->fixed_steps = from->fixed_steps;
+    to->step_tolerance = from->step_tolerance;
+    to->longest_step = from->longest_step;
+    to->zero_junctions = from->zero_junctions;
+    to->resolve_startup = from->resolve_startup;
+    to->next_component_id = from->next_component_id;
+    memcpy(to->nodes, from->nodes, sizeof to->nodes);
+    to->num_nodes = from->num_nodes;
+    to->next_node_id = from->next_node_id;
+    to->ground_node_id = from->ground_node_id;
+    memcpy(to->wires, from->wires, sizeof to->wires);
+    to->num_wires = from->num_wires;
+    to->next_wire_id = from->next_wire_id;
+    memcpy(to->probes, from->probes, sizeof to->probes);
+    to->num_probes = from->num_probes;
+    to->topology_dirty = true;
+    return to;
+}
+
 static void undo_action_release(UndoAction *a);   /* defined below; used by circuit_free */
 
 void circuit_free(Circuit *circuit) {
@@ -764,8 +800,8 @@ void circuit_update_voltages(Circuit *circuit, Vector *solution) {
             if (n1 && n2) {
                 double v_diff = n1->voltage - n2->voltage;
                 double R = component_resistance(comp);
-                // P = V^2 / R
-                comp->props.resistor.power_dissipated = (v_diff * v_diff) / R;
+                // P = V^2 / R, and nothing in one that has burnt open
+                comp->props.resistor.power_dissipated = comp->thermal.failed ? 0 : (v_diff * v_diff) / R;
             }
         }
         // Recalculate LED current from the final converged solution
@@ -1153,24 +1189,65 @@ void circuit_observe_flow(Circuit *circuit, double dt) {
     }
 }
 
+typedef struct { int a, b; double current; } FlowEdge;
+
+static int flow_root(int *up, int id) {
+    while (up[id] != id) id = up[id] = up[up[id]];
+    return id;
+}
+
+/* The wires, and after them one edge for every flag that joins two pieces of a net which no wire joins.
+   A second flag on the same piece adds none, because it would take a share of the current in the wire beside it. */
+static int flow_edges(const Circuit *circuit, FlowEdge *edge, int *up) {
+    int n = 0;
+    for (int i = 0; i < MAX_NODES; i++) up[i] = i;
+    for (int w = 0; w < circuit->num_wires; w++) {
+        const Wire *wire = &circuit->wires[w];
+        bool good = wire->start_node_id >= 0 && wire->start_node_id < MAX_NODES && wire->end_node_id >= 0 && wire->end_node_id < MAX_NODES &&
+                    wire->start_node_id != wire->end_node_id;
+        edge[n++] = good ? (FlowEdge){ wire->start_node_id, wire->end_node_id, 0 } : (FlowEdge){ -1, -1, 0 };
+        if (good) up[flow_root(up, wire->start_node_id)] = flow_root(up, wire->end_node_id);
+    }
+    for (int i = 0; i < circuit->num_nodes; i++) {
+        const Node *node = &circuit->nodes[i];
+        if (!node->name[0] || node->id < 0 || node->id >= MAX_NODES) continue;
+        for (int j = 0; j < i; j++) {
+            const Node *other = &circuit->nodes[j];
+            if (!other->name[0] || other->id < 0 || other->id >= MAX_NODES || circuit->node_map[other->id] != circuit->node_map[node->id] ||
+                _stricmp(other->name, node->name)) continue;
+            int a = flow_root(up, other->id), b = flow_root(up, node->id);
+            if (a != b) {
+                up[a] = b;
+                edge[n++] = (FlowEdge){ other->id, node->id, 0 };
+            }
+            break;      /* the first flag of the name is the one that all others are joined to */
+        }
+    }
+    return n;
+}
+
 void circuit_update_wire_currents(Circuit *circuit) {
     // Physical wire currents. Each electrical net (matrix node) is a small graph of circuit
     // nodes joined by zero-resistance wires. The component terminal currents (see
     // simulation_compute_terminal_currents) are the demands at the nodes; ground symbols
-    // absorb whatever the net does not return. Wire flows are the minimum-norm solution of
+    // absorb whatever the net does not return. Flags with the same name are joined like a wire
+    // would join them. Wire flows are the minimum-norm solution of
     // the conservation equations (a unit-conductance Laplacian solve), which is exact for
     // tree-shaped nets (the usual case) and splits evenly across parallel wires.
     if (!circuit) return;
     if (circuit->num_wires == 0) return;
-    /* Two adjacency entries per wire. Walk each island once instead of
+    for (int w = 0; w < circuit->num_wires; w++) circuit->wires[w].current = 0;
+    FlowEdge *edge = malloc((size_t)(circuit->num_wires + circuit->num_nodes) * sizeof *edge);
+    int *next = malloc((size_t)(2 * (circuit->num_wires + circuit->num_nodes) + MAX_NODES) * sizeof *next);
+    if (!edge || !next) { free(edge); free(next); return; }
+    int num_edges = flow_edges(circuit, edge, next + 2 * (circuit->num_wires + circuit->num_nodes));
+    /* Two adjacency entries per edge. Walk each island once instead of
        scanning the whole sheet for every node. */
-    int first[MAX_NODES], next[2*MAX_WIRES], parent_wire[MAX_NODES];
+    int first[MAX_NODES], parent_edge[MAX_NODES];
     for (int i = 0; i < MAX_NODES; i++) first[i] = -1;
-    for (int w = 0; w < circuit->num_wires; w++) {
-        Wire *wire = &circuit->wires[w];
-        wire->current = 0;
-        int a = wire->start_node_id, b = wire->end_node_id;
-        if (a < 0 || a >= MAX_NODES || b < 0 || b >= MAX_NODES || a == b) continue;
+    for (int w = 0; w < num_edges; w++) {
+        int a = edge[w].a, b = edge[w].b;
+        if (a < 0) continue;
         next[2*w] = first[a]; first[a] = 2*w;
         next[2*w+1] = first[b]; first[b] = 2*w+1;
     }
@@ -1214,11 +1291,10 @@ void circuit_update_wire_currents(Circuit *circuit) {
         while (head < k) {
             int id = ids[head++];
             for (int link = first[id]; link >= 0; link = next[link]) {
-                Wire *wire = &circuit->wires[link/2];
-                int other = (link & 1) ? wire->start_node_id : wire->end_node_id;
+                int other = (link & 1) ? edge[link/2].a : edge[link/2].b;
                 if (!(link & 1)) edges++;
                 if (island_of[other] >= 0) continue;
-                parent_wire[other] = link/2;
+                parent_edge[other] = link/2;
                 island_of[other] = start_i;
                 local[other] = k;
                 ids[k++] = other;
@@ -1241,10 +1317,10 @@ void circuit_update_wire_currents(Circuit *circuit) {
         if (edges == k-1) {
             for (int i = k-1; i > 0; i--) {
                 int id = ids[i];
-                Wire *wire = &circuit->wires[parent_wire[id]];
-                bool forward = wire->end_node_id == id;
-                int parent = forward ? wire->start_node_id : wire->end_node_id;
-                wire->current = forward ? demand[id] : -demand[id];
+                FlowEdge *up = &edge[parent_edge[id]];
+                bool forward = up->b == id;
+                int parent = forward ? up->a : up->b;
+                up->current = forward ? demand[id] : -demand[id];
                 demand[parent] += demand[id];
             }
             continue;
@@ -1254,11 +1330,9 @@ void circuit_update_wire_currents(Circuit *circuit) {
         Matrix *L = matrix_create(n, n);
         Vector *rhs = vector_create(n);
         if (!L || !rhs) { matrix_free(L); vector_free(rhs); continue; }
-        for (int w = 0; w < circuit->num_wires; w++) {
-            Wire *wire = &circuit->wires[w];
-            int a = wire->start_node_id, bn = wire->end_node_id;
-            if (a < 0 || a >= MAX_NODES || bn < 0 || bn >= MAX_NODES) continue;
-            if (island_of[a] != start_i || island_of[bn] != start_i) continue;
+        for (int w = 0; w < num_edges; w++) {
+            int a = edge[w].a, bn = edge[w].b;
+            if (a < 0 || island_of[a] != start_i || island_of[bn] != start_i) continue;
             int la = local[a], lb = local[bn];
             if (la > 0) matrix_add(L, la - 1, la - 1, 1.0);
             if (lb > 0) matrix_add(L, lb - 1, lb - 1, 1.0);
@@ -1268,20 +1342,21 @@ void circuit_update_wire_currents(Circuit *circuit) {
         for (int i = 1; i < k; i++) vector_set(rhs, i - 1, -demand[ids[i]]);
         Vector *phi = linear_solve(L, rhs);
         if (phi) {
-            for (int w = 0; w < circuit->num_wires; w++) {
-                Wire *wire = &circuit->wires[w];
-                int a = wire->start_node_id, bn = wire->end_node_id;
-                if (a < 0 || a >= MAX_NODES || bn < 0 || bn >= MAX_NODES) continue;
-                if (island_of[a] != start_i || island_of[bn] != start_i) continue;
+            for (int w = 0; w < num_edges; w++) {
+                int a = edge[w].a, bn = edge[w].b;
+                if (a < 0 || island_of[a] != start_i || island_of[bn] != start_i) continue;
                 double pa = (local[a] > 0) ? vector_get(phi, local[a] - 1) : 0.0;
                 double pb = (local[bn] > 0) ? vector_get(phi, local[bn] - 1) : 0.0;
-                wire->current = pa - pb;   // positive = start -> end
+                edge[w].current = pa - pb;   // positive = start -> end
             }
             vector_free(phi);
         }
         matrix_free(L);
         vector_free(rhs);
     }
+    for (int w = 0; w < circuit->num_wires; w++) circuit->wires[w].current = edge[w].current;
+    free(edge);
+    free(next);
 }
 
 /* Give a component's terminals nodes at the positions they are actually at, the way adding one
@@ -1326,7 +1401,7 @@ void circuit_cut_component(Circuit *circuit, Component *comp) {
     if (!circuit || !comp) return;
 
     circuit_copy_component(circuit, comp);
-    circuit_remove_component(circuit, comp->id);
+    circuit_delete_component(circuit, comp->id);        /* recorded: Ctrl+Z brings it back */
 }
 
 Component *circuit_paste_component(Circuit *circuit, float x, float y) {
@@ -1373,17 +1448,6 @@ void circuit_deselect_all(Circuit *circuit) {
     }
     for (int i = 0; i < circuit->num_wires; i++) circuit->wires[i].selected = false;
     for (int i = 0; i < circuit->num_probes; i++) circuit->probes[i].selected = false;
-}
-
-void circuit_delete_selected(Circuit *circuit) {
-    if (!circuit) return;
-
-    // Delete in reverse to avoid index issues
-    for (int i = circuit->num_components - 1; i >= 0; i--) {
-        if (circuit->components[i]->selected) {
-            circuit_remove_component(circuit, circuit->components[i]->id);
-        }
-    }
 }
 
 // Helper to push action to redo stack
@@ -1597,13 +1661,59 @@ void circuit_undo_batch_end(Circuit *circuit) {
    has to record what it destroyed first, and none of them did - so Ctrl+Z could bring back a
    part you moved or added, and nothing you deleted. These two do the recording and then the
    removing, and they are what the delete tool, the Delete key and the audit all call. */
+static void push_name_undo(Circuit *circuit, const Node *node, const char *is) {
+    circuit_push_undo(circuit, UNDO_NAME_NET, node->id, NULL, node->x, node->y);
+    UndoAction *a = &circuit->undo_stack[circuit->undo_count - 1];
+    snprintf(a->net_was, sizeof a->net_was, "%s", node->name);
+    snprintf(a->net_is, sizeof a->net_is, "%s", is);
+}
+
+/* A node that goes with the last thing on it takes the name of its net along, and that name may be all that joins the
+   pin to anything. Recorded before the delete, so that undo puts it on after the part or the wire is back.
+   Returns whether it began a batch. */
+static bool keep_net_name(Circuit *circuit, int node_id) {
+    const Node *node = circuit_get_node(circuit, node_id);
+    if (!node || !node->name[0]) return false;
+    const bool began = !circuit->undo_batch_current;
+    circuit_undo_batch_begin(circuit);
+    push_name_undo(circuit, node, node->name);
+    return began;
+}
+
+/* The node at a remembered place: the one that wears the name, or the nearest. */
+static Node *node_with_name(Circuit *circuit, float x, float y, const char *name) {
+    for (int i = 0; i < circuit->num_nodes; i++) {
+        Node *n = &circuit->nodes[i];
+        if (hypotf(n->x - x, n->y - y) < 0.5f && !strcmp(n->name, name)) return n;
+    }
+    return circuit_get_node(circuit, node_nearest(circuit, x, y, 10));
+}
+
+void circuit_name_net(Circuit *circuit, int node_id, const char *name) {
+    Node *node = circuit_get_node(circuit, node_id);
+    if (!node || !name || !strcmp(node->name, name)) return;
+    push_name_undo(circuit, node, name);
+    snprintf(node->name, sizeof node->name, "%s", name);
+    circuit->topology_dirty = circuit->modified = true;
+}
+
+int circuit_net_places(const Circuit *circuit, const char *name) {
+    int places = 0;
+    for (int i = 0; circuit && name && name[0] && i < circuit->num_nodes; i++)
+        places += !_stricmp(circuit->nodes[i].name, name);
+    return places;
+}
+
 void circuit_delete_component(Circuit *circuit, int comp_id) {
     if (!circuit) return;
     Component *victim = NULL;
     for (int i = 0; i < circuit->num_components; i++)
         if (circuit->components[i]->id == comp_id) { victim = circuit->components[i]; break; }
     if (!victim) return;
+    bool began = false;
+    for (int i = 0; i < victim->num_terminals; i++) began |= keep_net_name(circuit, victim->node_ids[i]);
     circuit_push_undo(circuit, UNDO_REMOVE_COMPONENT, comp_id, component_clone(victim), 0, 0);
+    if (began) circuit_undo_batch_end(circuit);
     /* Undo reattaches terminals by position. Any wire or probe still on a
        terminal keeps that node alive until it too is removed. */
     circuit_remove_component(circuit, comp_id);
@@ -1615,7 +1725,10 @@ void circuit_delete_wire(Circuit *circuit, int wire_id) {
         if (circuit->wires[i].id == wire_id) {
             int sn = circuit->wires[i].start_node_id, en = circuit->wires[i].end_node_id;
             Node *ns = circuit_get_node(circuit, sn), *ne = circuit_get_node(circuit, en);
+            bool began = keep_net_name(circuit, sn);
+            began |= keep_net_name(circuit, en);
             circuit_push_undo(circuit, UNDO_REMOVE_WIRE, wire_id, NULL, (float)sn, (float)en);
+            if (began) circuit_undo_batch_end(circuit);
             if (circuit->undo_count > 0) {
                 UndoAction *rec = &circuit->undo_stack[circuit->undo_count - 1];
                 rec->wire_x0 = ns ? ns->x : 0; rec->wire_y0 = ns ? ns->y : 0;
@@ -1704,6 +1817,17 @@ static bool circuit_undo_one(Circuit *circuit) {
             } else if (!loaded && have_now) {
                 remove(now);
             }
+            break;
+        }
+
+        case UNDO_NAME_NET: {
+            Node *node = node_with_name(circuit, action->old_x, action->old_y, action->net_is);
+            if (node) snprintf(node->name, sizeof node->name, "%s", action->net_was);
+            circuit_push_redo_internal(circuit, UNDO_NAME_NET, action->id, NULL, action->old_x, action->old_y, 0, 0);
+            UndoAction *redo = &circuit->redo_stack[circuit->redo_count - 1];
+            memcpy(redo->net_was, action->net_was, sizeof redo->net_was);
+            memcpy(redo->net_is, action->net_is, sizeof redo->net_is);
+            circuit->topology_dirty = circuit->modified = true;
             break;
         }
 
@@ -1925,6 +2049,19 @@ static bool circuit_redo_one(Circuit *circuit) {
             } else if (!loaded && have_now) {
                 remove(now);
             }
+            break;
+        }
+
+        case UNDO_NAME_NET: {
+            Node *node = node_with_name(circuit, action->old_x, action->old_y, action->net_was);
+            if (node) snprintf(node->name, sizeof node->name, "%s", action->net_is);
+            if (circuit->undo_count < MAX_UNDO) {
+                UndoAction *undo = &circuit->undo_stack[circuit->undo_count++];
+                *undo = (UndoAction){ .type = UNDO_NAME_NET, .id = action->id, .old_x = action->old_x, .old_y = action->old_y };
+                memcpy(undo->net_was, action->net_was, sizeof undo->net_was);
+                memcpy(undo->net_is, action->net_is, sizeof undo->net_is);
+            }
+            circuit->topology_dirty = circuit->modified = true;
             break;
         }
 

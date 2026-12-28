@@ -101,10 +101,10 @@
 <text x="-481.05" y="105.52" font-size="17.50">M</text>
 <text x="-466.70" y="105.52" font-size="17.50">W</text>
 </g>
-<text x="-614" y="139.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Power at the surge impedance load grows</text>
-<text x="-614" y="154.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">with the square of the voltage. One 765 kV</text>
-<text x="-614" y="169.23" fill="#d0d7e2" font-size="15.18" textLength="360.0" lengthAdjust="spacingAndGlyphs" font-weight="500">line carries as much as about six at 345</text>
-<text x="-614" y="184.23" fill="#d0d7e2" font-size="15.18" textLength="342.0" lengthAdjust="spacingAndGlyphs" font-weight="500">kV, with half the losses per megawatt.</text>
+<text x="-614" y="139.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Power at the surge impedance load grows with</text>
+<text x="-614" y="154.23" fill="#d0d7e2" font-size="15.18" textLength="378.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the square of the voltage. One 765 kV line</text>
+<text x="-614" y="169.23" fill="#d0d7e2" font-size="15.18" textLength="396.0" lengthAdjust="spacingAndGlyphs" font-weight="500">carries as much as about six at 345 kV, with</text>
+<text x="-614" y="184.23" fill="#d0d7e2" font-size="15.18" textLength="351.0" lengthAdjust="spacingAndGlyphs" font-weight="500">less than half the losses per megawatt.</text>
 <text x="-614" y="207.23" fill="#d0d7e2" font-size="15.18" textLength="315.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: set the load to 125 ohm, twice</text>
 <text x="-614" y="222.23" fill="#d0d7e2" font-size="15.18" textLength="297.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the SIL, and see the far end sag.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>

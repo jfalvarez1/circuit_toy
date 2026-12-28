@@ -13,6 +13,7 @@
 ![Typing a part name in search and placing it](../gifs/auto_spotlight_search.gif)
 
 - **Undo** covers every edit, including deleting a selection, changing a value, clearing the canvas and loading another circuit. One press takes back one action. A restored part reconnects to the nets it was on.
+- **Net names instead of wires.** Press **N**, click a pin or a wire, type a name and press Enter. All nets with the same name are connected, wherever they are on the sheet. A small flag shows the name. Click the flag to select the net: **Properties** shows its voltage and how many places it joins, and **Delete** takes the name off. A name has up to 15 letters, digits or `_ + - . # / $`, and capitals make no difference. Ground keeps its own symbol. A circuit from the **Circuits** tab that is placed twice gets its own names, such as `TAP1_2`.
 - **Names on probes.** Click a probe and type a name such as `Vout`. The scope uses it everywhere in place of CH2. Clear it to go back to the channel number.
 - **Switches** show their state on the drawing: `CLOSED` or `OPEN`, `POS n`, and `ON` or `OFF`. `MAN` means manual control.
 - **Equations.** Put LaTeX between dollar signs in a **Text** part, such as `$f = \frac{1}{2\pi\sqrt{LC}}$`, and it is drawn as an equation, in exported drawings too. Fractions, roots, powers, indices and Greek letters work.
@@ -26,7 +27,7 @@
 | Ctrl+K, Ctrl+Space | Find a part by type or part number and place it |
 | / | Jump to the filter box in the left panel |
 | Esc | Cancel, clear the selection and return to the select tool. Also cancels an update that is counting down |
-| W, P, S | Wire, probe and select tools |
+| W, P, N, S | Wire, probe, net name and select tools |
 | R, C, L, D | Place a resistor, capacitor, inductor or diode |
 | V, Shift+V | Place a DC or AC voltage source |
 | G, T | Place a ground or an SPST switch |
@@ -127,13 +128,26 @@ The **INPUTS** strip has one volts/div knob per channel. Turning one also select
 
 ## Bode plots
 
-![A Bode plot with magnitude and phase](../gifs/bode_plot.gif)
+![The response of a twin-T notch filter, with its dip at 60 Hz](../screenshots/auto/bode_plot.png)
 
-1. Add an AC source at the input and a probe at the output.
-2. Click **Bode**.
-3. Set the frequency range, from 1 Hz to 1 GHz, and click **Recalc**.
+1. Put a sine source at the input and a probe at each point you want to see.
+2. Click **Analysis** on the scope, then **Bode**.
 
-The plot shows magnitude in dB and phase in degrees, with a cursor for exact readings.
+The window shows gain in dB and phase in degrees, one curve for each probe. The text above the curves gives the highest gain, where it is 3 dB less, and the value under the pointer. It speaks of one probe, which you pick with the buttons above the curves.
+
+- **Click a plot** to leave a line there and read its values. Click the line to take it away.
+- **Click a frequency** below the plot to make it ten times higher. Past the end it starts over. The range goes from 0.1 Hz to 10 GHz.
+- **Drag** the title to move the window and an edge to size it.
+
+The button that says **Small signal** picks what is worked out. Each click moves on to the next kind:
+
+| Button | Shows |
+|---|---|
+| **Small signal** | The response to a signal too small to change how any part behaves. An edit to the circuit redraws it at once |
+| **Full signal** | The response to the source as large as it is drawn, measured by running the circuit at each frequency. This one shows clipping and slew limits. It takes longer, so click **Update** after an edit |
+| **Noise** | The [noise that the parts make by themselves](DEVICE_MODELS.md#noise), in volts per root hertz, and all of it in the range in volts rms. It needs no source |
+
+Some parts, such as a 555 or a flip-flop, only switch and have no small-signal response. The window says which one it is, and measures the full signal instead.
 
 ## Monte Carlo
 

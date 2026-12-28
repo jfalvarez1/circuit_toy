@@ -19,6 +19,7 @@
  *        template_smoke --probe-test     (probe each template's output node, compare with hand calculation)
  *        template_smoke --geom-test      (schematic audit: diagonals, crossings, wires through bodies)
  *        template_smoke --demo-test      (hard rule: every template declares and demonstrates its behaviour)
+ *        template_smoke --equation-test  (every number on a sheet against its parts and a run)
  * Exit code is the number of failing templates (0 = all good).
  */
 
@@ -41,6 +42,7 @@
 #include "netlist.h"
 #include "sketch.h"
 #include "simulation.h"
+#include "small_signal.h"
 #include "analysis.h"
 #include "file_io.h"
 #include "va_part.h"
@@ -471,6 +473,11 @@ static void circuit_compare_ex(Circuit *a, Circuit *b, bool strict, char *why, s
             for (int i = 0; i < a->num_components && !why[0]; i++) {
                 Component *ca = a->components[i], *cb = b->components[i];
                 for (int k = 0; k < ca->num_terminals; k++) {
+                    const Node *pa = circuit_get_node(a, ca->node_ids[k]), *pb = circuit_get_node(b, cb->node_ids[k]);
+                    if (pa && pb && strcmp(pa->name, pb->name)) {
+                        snprintf(why, whyn, "%s pin %d is on the net '%s', came back on '%s'", ca->label, k, pa->name, pb->name);
+                        break;
+                    }
                     int na = a->node_map[ca->node_ids[k]], nb = b->node_map[cb->node_ids[k]];
                     if (na < 0 || na > MAX_NODES || nb < 0 || nb > MAX_NODES) continue;
                     if (!lab_a[na]) lab_a[na] = next_a++;
@@ -546,6 +553,11 @@ static void roundtrip_leg(Circuit *a, const char *path,
  * fine as the sweep: with N points per decade the corner is located to about a point's width,
  * and the printed number says which two points it fell between rather than pretending to more.
  */
+static bool stepped_sweep(Simulation *sim, double f0, double f1, int node, int points) {
+    const SweepAsk ask = {f0, f1, points, 1, {node}, SWEEP_STEPPED};
+    return simulation_freq_sweep(sim, &ask);
+}
+
 static int netlist_bode(const char *path, double f0, double f1, int npoints,
                         const char *node_name, double amplitude) {
     if (!path || !path[0]) { printf("netlist-bode: no file given\n"); return 2; }
@@ -608,13 +620,13 @@ static int netlist_bode(const char *path, double f0, double f1, int npoints,
            "  large and this measures a clipped stage, correctly, and answers a different\n"
            "  question than the one a small-signal gain figure asks.\n");
 
-    if (!simulation_freq_sweep(sim, f0, f1, 0, probe, npoints)) {
-        printf("netlist-bode: the sweep did not run: %s\n", simulation_get_error(sim));
+    if (!stepped_sweep(sim, f0, f1, probe, npoints)) {
+        printf("netlist-bode: the sweep did not run: %s\n", sim->freq_note);
         simulation_free(sim); circuit_free(c);
         return 1;
     }
     FreqResponsePoint pts[MAX_FREQ_POINTS];
-    int n = simulation_get_freq_response(sim, pts, MAX_FREQ_POINTS);
+    int n = simulation_get_freq_response(sim, 0, pts, MAX_FREQ_POINTS);
     if (sim->freq_points_failed)
         printf("\n  %d of %d frequencies would not step and are NOT in the table below. The\n"
                "  transient did not converge there, so there is no measurement to report - the\n"
@@ -1271,7 +1283,7 @@ static int netlist_solve(const char *path) {
  * all, so there was nothing on the canvas to read as a connection.
  *
  * Blink's 13 spare inputs are verified separately in --conn-test and --mcu-test.
- * Every other terminal must visibly meet a wire or another terminal.
+ * Every other terminal must visibly meet a wire, another terminal or a flag with a name that is found elsewhere too.
  */
 enum { BLINK_D13_PIN = 11 };  /* GPIO terminals start at D2. */
 static int pin_test(void) {
@@ -1301,6 +1313,7 @@ static int pin_test(void) {
                     float dx = tx - c->nodes[q].x, dy = ty - c->nodes[q].y;
                     if (dx*dx + dy*dy > 25.0f) continue;        /* 5 px merge radius, squared */
                     int id = c->nodes[q].id;
+                    drawn = circuit_net_places(c, c->nodes[q].name) > 1;     /* its flag says where it goes on */
                     for (int w = 0; w < c->num_wires && !drawn; w++)
                         if (c->wires[w].start_node_id == id || c->wires[w].end_node_id == id) drawn = true;
                 }
@@ -1326,6 +1339,11 @@ static int pin_test(void) {
                 }
             }
         }
+        for (int q = 0; q < c->num_nodes; q++)
+            if (c->nodes[q].name[0] && circuit_net_places(c, c->nodes[q].name) < 2) {
+                printf("[FAIL] pin   %-34s the net name %s stands at one place only and joins nothing\n", ti ? ti->name : "?", c->nodes[q].name);
+                gaps++;
+            }
         circuit_free(c);
     }
     printf("pin-test: %d templates, %d missing drawn connections, %d spare inputs\n",
@@ -2531,7 +2549,8 @@ static int undo_test(void) {
                                      "add a wire", "delete a wire", "delete a selection",
                                      "rotate a part", "edit a value", "duplicate a part",
                                      "add a probe", "delete a probe",
-                                     "clear the canvas", "swap the circuit" };
+                                     "clear the canvas", "swap the circuit",
+                                     "name two nets", "delete a named part", "cut a part" };
     int fails = 0, checks = 0, templates = 0;
 
     for (int t = CIRCUIT_NONE + 1; t < CIRCUIT_TYPE_COUNT; t++) {
@@ -2540,7 +2559,7 @@ static int undo_test(void) {
         if (!ti) continue;
         templates++;
 
-        for (int op = 0; op < 13; op++) {
+        for (int op = 0; op < 16; op++) {
             Circuit *c = circuit_create();
             if (circuit_place_template(c, (CircuitTemplateType)t, 0, 0) <= 0) { circuit_free(c); break; }
             if (!file_save_circuit(c, "undo_before.cpg")) { circuit_free(c); break; }
@@ -2646,6 +2665,37 @@ static int undo_test(void) {
                             circuit_push_undo(c, UNDO_ADD_COMPONENT, d->id, NULL, 0, 0);
                             did = true;
                         }
+                    }
+                    break;
+                }
+                case 13: {  /* two nets given one name, which joins them */
+                    Component *last = c->num_components ? c->components[c->num_components - 1] : NULL;
+                    if (last && last->num_terminals && c->components[0]->num_terminals) {
+                        circuit_undo_batch_begin(c);
+                        circuit_name_net(c, c->components[0]->node_ids[0], "JOINED");
+                        circuit_name_net(c, last->node_ids[last->num_terminals - 1], "JOINED");
+                        circuit_undo_batch_end(c);
+                        did = c->undo_count > 0;
+                    }
+                    break;
+                }
+                case 15:    /* Ctrl+X */
+                    if (c->num_components > 0) {
+                        circuit_cut_component(c, c->components[c->num_components - 1]);
+                        did = true;
+                    }
+                    break;
+                case 14: {  /* a part whose pins have names: they have to come back with it */
+                    Component *last = c->num_components ? c->components[c->num_components - 1] : NULL;
+                    for (int k = 0; last && k < last->num_terminals; k++) {
+                        char name[NET_NAME_MAX];
+                        snprintf(name, sizeof name, "PIN%d", k);
+                        circuit_name_net(c, last->node_ids[k], name);
+                    }
+                    circuit_clear_undo(c);
+                    if (last && file_save_circuit(c, "undo_before.cpg")) {
+                        circuit_delete_component(c, last->id);
+                        did = true;
                     }
                     break;
                 }
@@ -5930,8 +5980,55 @@ static int gallery_test(void) {
     return fails ? 1 : 0;
 }
 
+static bool flow_same_node(const Circuit *c, int i, int id) {
+    if (c->nodes[i].id == id) return true;
+    if (!c->nodes[i].name[0]) return false;
+    const Node *n = circuit_get_node((Circuit *)c, id);
+    return n && !_stricmp(n->name, c->nodes[i].name);
+}
+
+static bool flow_first_of_name(const Circuit *c, int i) {
+    for (int j = 0; j < i; j++) if (flow_same_node(c, i, c->nodes[j].id)) return false;
+    return true;
+}
+
+/* 10 V into 1k. The wire from the source and the wire to the resistor meet by name only, and both have to show 10 mA.
+   A second flag of the name on the same wire must not take a share of it. */
+static int flow_by_name_test(void) {
+    int bad = 0;
+    for (int twice = 0; twice < 2; twice++) {
+        Circuit *c = circuit_create();
+        Component *v = component_create(COMP_DC_VOLTAGE, 0, 0), *r = component_create(COMP_RESISTOR, 400, 0);
+        Component *g1 = component_create(COMP_GROUND, 0, 200), *g2 = component_create(COMP_GROUND, 600, 200);
+        v->props.dc_voltage.voltage = 10;
+        v->props.dc_voltage.ideal = true;
+        r->props.resistor.resistance = 1000;
+        circuit_add_component(c, v); circuit_add_component(c, r); circuit_add_component(c, g1); circuit_add_component(c, g2);
+        int a = circuit_create_node(c, 100, -200), b = circuit_create_node(c, 250, -200);
+        circuit_add_wire(c, v->node_ids[0], a);
+        circuit_add_wire(c, b, r->node_ids[0]);
+        circuit_add_wire(c, v->node_ids[1], g1->node_ids[0]);
+        circuit_add_wire(c, r->node_ids[1], g2->node_ids[0]);
+        circuit_name_net(c, a, "BUS");
+        circuit_name_net(c, b, "bus");
+        if (twice) circuit_name_net(c, r->node_ids[0], "BUS");
+        Simulation *sim = simulation_create(c);
+        bool ran = simulation_dc_analysis(sim);
+        simulation_update_flow_display(sim);
+        double i = fabs(r->terminal_current[0]);
+        bool ok = ran && fabs(i - .01) < 1e-6 && fabs(c->wires[0].current - i) < 1e-9 && fabs(c->wires[3].current - i) < 1e-9 &&
+                  (twice || fabs(c->wires[1].current - i) < 1e-9);
+        if (!ok) printf("[FAIL] flow  a net joined by name%s: %.4g A in the part, wires show %.4g, %.4g, %.4g\n", twice ? ", three flags" : "",
+                        i, c->wires[0].current, c->wires[1].current, c->wires[3].current);
+        bad += !ok;
+        simulation_free(sim);
+        circuit_free(c);
+    }
+    return bad;
+}
+
 static int flow_test(void) {
-    int fails = 0, total = 0;
+    int fails = flow_by_name_test(), total = 0;
     /* Both ground wires stay at zero volts. They carry the same AC as
        the series elements. Split one return into two parallel paths
        to exercise both the tree and loop solutions. */
@@ -6029,9 +6126,11 @@ static int flow_test(void) {
         for (int i = 0; ok && !kcl_exempt && i < c->num_nodes; i++) {
             int id = c->nodes[i].id;
             int grounded = 0; double demand = 0, term_imax = 0;
+            /* What enters one flag leaves by another flag of the same name, so those nodes are summed as one */
+            if (!flow_first_of_name(c, i)) continue;
             for (int j = 0; j < c->num_components; j++) {
                 Component *comp = c->components[j];
-                for (int k = 0; k < comp->num_terminals; k++) if (comp->node_ids[k] == id) {
+                for (int k = 0; k < comp->num_terminals; k++) if (flow_same_node(c, i, comp->node_ids[k])) {
                     if (comp->type == COMP_GROUND) grounded = 1;
                     else {
                         demand += comp->terminal_current[k];
@@ -6088,9 +6187,10 @@ static int flow_test(void) {
                would settle it. */
             double inflow = 0, node_imax = 0;
             for (int w = 0; w < c->num_wires; w++) {
-                if (c->wires[w].end_node_id == id) inflow += c->wires[w].current;
-                if (c->wires[w].start_node_id == id) inflow -= c->wires[w].current;
-                if ((c->wires[w].end_node_id == id || c->wires[w].start_node_id == id) &&
+                bool in = flow_same_node(c, i, c->wires[w].end_node_id), out = flow_same_node(c, i, c->wires[w].start_node_id);
+                if (in) inflow += c->wires[w].current;
+                if (out) inflow -= c->wires[w].current;
+                if ((in || out) &&
                     fabs(c->wires[w].current) > node_imax)
                     node_imax = fabs(c->wires[w].current);
             }
@@ -6488,14 +6588,14 @@ static const ProbeCase probe_cases[] = {
     { CIRCUIT_HW_BUCK,          COMP_RESISTOR,  0, 0, "absmean", 5.5152, 0.04, 2e-3, "Vout = D Vin minus the switch and diode drops" },
     { CIRCUIT_HW_BOOST,         COMP_RESISTOR,  0, 0, "absmean", 9.0353, 0.04, 2e-3, "Vin/(1-D) minus the diode drop" },
     { CIRCUIT_HW_BUCKBOOST,     COMP_RESISTOR,  0, 0, "absmean", 12.3182, 0.05, 10e-3, "-D/(1-D) Vin = -12 V (magnitude)" },
-    { CIRCUIT_HW_CUK,           COMP_RESISTOR,  0, 0, "absmean", 12.69,  0.06, 20e-3, "|Vout| = D/(1-D) Vin = 12 V; the output filter needs ~15 ms to get there" },
+    { CIRCUIT_HW_CUK,           COMP_RESISTOR,  1, 0, "absmean", 12.0,   0.03, 20e-3, "|Vout| = D/(1-D) Vin = 12 V; the output filter needs ~15 ms to get there" },
     { CIRCUIT_HW_INTERLEAVED,   COMP_RESISTOR,  0, 0, "absmean", 5.5145, 0.04, 2e-3, "same 6 V rail, ripple shared between two phases" },
-    { CIRCUIT_HW_PDN,           COMP_RESISTOR,  3, 0, "absmean", 1.5921, 0.04, 200e-6, "1.8 V rail sagging under the load step (deeper since the DCR history fix)" },
+    { CIRCUIT_HW_PDN,           COMP_RESISTOR,  3, 0, "absmean", 1.777,  0.005, 200e-6, "1.8 V less the mean load current through the 20 mohm of the plane" },
     { CIRCUIT_HW_CAPS,          COMP_RESISTOR,  2, 0, "absmean", 5.0,    0.03, 500e-6, "the input-capacitor rail" },
     { CIRCUIT_HW_MATCH,         COMP_RESISTOR,  3, 0, "amp", 1.0,    0.03, 20e-6, "matched 50 ohm load takes half the source voltage" },
     { CIRCUIT_HW_REFLECT,       COMP_DELAY_LINE, 0, 1, "max", 5.0,    0.03, 8e-6, "open far end doubles the incident 2.5 V step" },
     { CIRCUIT_HW_REFLECT,       COMP_DELAY_LINE, 0, 0, "max", 5.0,    0.03, 8e-6, "driver end: 2.5 V launched, 5 V once the reflection is back" },
-    { CIRCUIT_HW_LOOP,          COMP_OPAMP,     0, 2, "amp", 4.9995, 0.04, 4e-3, "uncompensated stage: x10 on a 1 Vpp step" },
+    { CIRCUIT_HW_LOOP,          COMP_OPAMP,     0, 2, "amp", 0.992,  0.08, 4e-3, "without Cf: x10 on a 0.1 V step, and 49% too far each way (sampled every 5 us of a 25 us ring)" },
     /* Ideal vs real: both halves of every comparison, so a model change cannot quietly
        collapse the two rows onto each other. Hand calculations are in the template notes. */
     { CIRCUIT_ID_SOURCE,        COMP_RESISTOR,  0, 0, "dc",  5.0,    0.01, 5e-3, "ideal source: 5.000 V into 1k, no droop" },
@@ -6540,13 +6640,13 @@ static const ProbeCase probe_cases[] = {
     { CIRCUIT_IV_BUCK_NODES,    COMP_RESISTOR,  2, 0, "dc",  5.91,   0.05, 5e-3, "discrete buck: 50 % of 12 V, less the PMOS and Schottky drops. The gate drive ramps over the 1 us this template asks for, and the PMOS conducts through most of each ramp, so the effective on-time is a little over half" },
     { CIRCUIT_IV_LDO_VS_BUCK,   COMP_RESISTOR,  0, 0, "dc",  4.90,   0.04, 5e-3, "the 7805's 5 V, drawing the same 1 A it delivers" },
     { CIRCUIT_IV_LDO_VS_BUCK,   COMP_RESISTOR,  1, 0, "dc",  4.76,   0.06, 5e-3, "the switcher's 5 V, drawing about 440 mA to make it" },
-    { CIRCUIT_IV_BOOTSTRAP,     COMP_CAPACITOR, 0, 0, "max", 23.4,   0.15, 1e-4, "switching: BOOT rides to 23 V, 11.5 V above the switch node" },
+    { CIRCUIT_IV_BOOTSTRAP,     COMP_CAPACITOR, 0, 0, "max", 23.4,   0.15, 1e-4, "switching: BOOT rides to 23 V, 11.4 V above the switch node" },
     { CIRCUIT_IV_BOOTSTRAP,     COMP_CAPACITOR, 1, 0, "max", 12.0,   0.05, 4e-3, "stuck on: the cap has drained and BOOT has fallen back to the switch node" },
     /* Interview prep - I/O and signal integrity. */
     { CIRCUIT_IV_TERMINATION,   COMP_CAPACITOR, 0, 0, "max", 4.504,  0.05, 2e-7, "unterminated: the 2.2 V launched doubles at the open far end" },
     { CIRCUIT_IV_TERMINATION,   COMP_CAPACITOR, 1, 0, "max", 3.282, 0.05, 2e-7, "series terminated: the full 3.3 V, and nothing comes back twice" },
     { CIRCUIT_IV_TERMINATION,   COMP_CAPACITOR, 2, 0, "max", 2.355, 0.05, 2e-7, "parallel terminated: clean, but 3.3 x 50/75 is all the receiver ever gets" },
-    { CIRCUIT_IV_GROUND_BOUNCE, COMP_INDUCTOR,  0, 0, "amp", 1.049,  0.03, 4e-7, "the chip's own ground moves 2.2 Vpp against the board's" },
+    { CIRCUIT_IV_GROUND_BOUNCE, COMP_INDUCTOR,  0, 0, "amp", 1.049,  0.03, 4e-7, "the chip's own ground moves 2.1 Vpp against the board's" },
     { CIRCUIT_IV_GROUND_BOUNCE, COMP_RESISTOR,  1, 0, "amp", 0.78,   0.20, 4e-7, "and the pin that is holding LOW moves with it. L di/dt needs a dt: with the driver stepping instantly this was whatever the solver's step was, and doubled every time the step was halved" },
     { CIRCUIT_IV_CROSSTALK,     COMP_CAPACITOR, 2, 0, "amp", 0.542,  0.15, 4e-7, "weak victim: 2 pF against 5 pF divides the aggressor's edge. An instantaneous edge would put 6.6 pC into 7 pF and nearly a volt on the victim; over the 1 ns edge the template specifies, the aggressor's own 25 ohm and 5 pF soften it to about half that" },
     { CIRCUIT_IV_CROSSTALK,     COMP_CAPACITOR, 5, 0, "amp", 0.0764, 0.25, 4e-7, "strong victim: the same charge, swallowed" },
@@ -6556,7 +6656,7 @@ static const ProbeCase probe_cases[] = {
     { CIRCUIT_IV_CAP_ENERGY,    COMP_CAPACITOR, 1, 0, "dc",  5.0,    0.04, 60e-3, "1 ohm transfer: charge is conserved, so both caps end at half" },
     { CIRCUIT_IV_CAP_ENERGY,    COMP_CAPACITOR, 3, 0, "dc",  5.0,    0.04, 60e-3, "100 ohm: a hundred times slower, and exactly the same answer" },
     { CIRCUIT_IV_MILLER,        COMP_NMOS,      0, 1, "amp", 0.516,  0.10, 5e-6, "no C_gd: the stage's full gain at 1 MHz" },
-    { CIRCUIT_IV_MILLER,        COMP_NMOS,      1, 1, "amp", 0.0723, 0.15, 5e-6, "10 pF of C_gd: 130 pF at the input rolls it off to a seventh" },
+    { CIRCUIT_IV_MILLER,        COMP_NMOS,      1, 1, "amp", 0.0723, 0.15, 5e-6, "10 pF of C_gd: 120 pF at the input rolls it off to a seventh" },
     { CIRCUIT_IV_SWITCH_CHOICE, COMP_NPN_BJT,   0, 1, "dc",  0.160,  0.10, 1e-3, "2N3904 saturated: 50 mV of junctions and 118 mA through 0.92 ohm" },
     { CIRCUIT_IV_SWITCH_CHOICE, COMP_NMOS,      0, 1, "dc",  0.406,  0.15, 1e-3, "2N7000 at V_GS = 5 V: I x R_DS(on), and R_DS(on) is not the data sheet's 1.2 ohm here" },
     { CIRCUIT_IV_INRUSH,        COMP_CAPACITOR, 0, 0, "max", 11.99,  0.02, 5e-2,  "straight in: it charges to the rail and stops. It read 12.65 V - an RC cannot overshoot, and that was the step stepping over the transient" },
@@ -7090,6 +7190,9 @@ static int geom_tag_covers(Circuit *c, char *why, size_t whyn) {
         }
         for (int j = 0; j < texts && !over; j++)
             if (ax < tb[j].x1 && tb[j].x0 < bx && ay < tb[j].y1 && tb[j].y0 < by) over = tb[j].s;
+        const float ex = t->side == 0 ? t->x1 : t->side == 1 ? t->x0 : t->node->x, ey = t->side == 2 ? t->y1 : t->side == 3 ? t->y0 : t->node->y;
+        for (int j = 0; j < texts && !over; j++)
+            if (seg_hits_box(t->node->x, t->node->y, ex, ey, tb[j].x0 + 1, tb[j].y0 + 1, tb[j].x1 - 1, tb[j].y1 - 1)) over = tb[j].s;
         for (int j = 0; j < i && !over; j++)
             if (ax < tag[j].x1 && tag[j].x0 < bx && ay < tag[j].y1 && tag[j].y0 < by) over = tag[j].node->name;
         if (!over && t->ground && t->side == 2) {          /* a pin that leaves its part upwards has no other way */
@@ -7156,7 +7259,7 @@ static int geom_audit(Circuit *c, const char *title) {
             /* through a body: skip components that own one of the wire's endpoints */
             for (int i = 0; i < c->num_components; i++) {
                 Component *comp = c->components[i];
-                if (comp->type == COMP_TEXT || comp->type == COMP_GROUND) continue;
+                if (comp->type == COMP_TEXT) continue;
                 /* A component owns the wire if either end lands on one of its terminals -
                    by node id OR by position. Two node ids at the same coordinates are the same
                    point on the schematic (the builder merges them at solve time), and a wire
@@ -7177,6 +7280,14 @@ static int geom_audit(Circuit *c, const char *title) {
                     through++;
                     if (strlen(tdetail) < 280) snprintf(tdetail + strlen(tdetail), sizeof tdetail - strlen(tdetail),
                         " through its own %s@(%g,%g)<-wire(%g,%g)-(%g,%g)", comp->label, comp->x, comp->y, a->x, a->y, b->x, b->y);
+                    continue;
+                }
+                if (comp->type == COMP_GROUND) {    /* it hangs from its pin. A wire through its bars looks grounded and is not */
+                    float x0, y0, x1, y1;
+                    if (!component_drawn_box(comp, &x0, &y0, &x1, &y1) || !seg_hits_box(a->x, a->y, b->x, b->y, x0 + 2, y0 + 2, x1 - 2, y1 - 1)) continue;
+                    through++;
+                    if (strlen(tdetail) < 280) snprintf(tdetail + strlen(tdetail), sizeof tdetail - strlen(tdetail),
+                        " through a ground@(%g,%g)<-wire(%g,%g)-(%g,%g)", comp->x, comp->y, a->x, a->y, b->x, b->y);
                     continue;
                 }
                 const ComponentTypeInfo *info = component_symbol_info(comp);
@@ -8527,7 +8638,26 @@ static int load_burn_test(void) {
     return fails;
 }
 
-/* --burn-test: run every template for 10 scope divisions and report any resistor whose peak
+/* How long the slowest sweep of a source takes, there and back */
+static double sweep_lap(const Circuit *c) {
+    double lap = 0;
+    for (int i = 0; i < c->num_components; i++) {
+        const Component *p = c->components[i];
+        const SweepConfig *sweeps[2] = {0};
+        if (p->type == COMP_DC_VOLTAGE) sweeps[0] = &p->props.dc_voltage.voltage_sweep;
+        else if (p->type == COMP_DC_CURRENT) sweeps[0] = &p->props.dc_current.current_sweep;
+        else {
+            double still;
+            sweeps[0] = component_frequency_sweep(p, &still);
+            if (p->type == COMP_AC_VOLTAGE) sweeps[1] = &p->props.ac_voltage.amplitude_sweep;
+        }
+        for (int k = 0; k < 2; k++)
+            if (sweeps[k] && sweeps[k]->enabled) lap = fmax(lap, sweeps[k]->sweep_time * (sweeps[k]->bidirectional && sweeps[k]->repeat ? 2 : 1));
+    }
+    return lap;
+}
+
+/* --burn-test: run every template for 10 scope divisions, or for as long as its source sweeps, and report any resistor whose peak
    dissipation exceeds its rating (the canvas warning icon) or LED over its max current.
    Non-zero exit if a power-system / high-voltage / Tesla template would show a warning. */
 static int burn_test(void) {
@@ -8549,6 +8679,12 @@ static int burn_test(void) {
         double t_end = td > 0 ? 10 * td : 0.02;
         if (td > 0) { double dtp = simulation_scope_time_step(sim, td); if (dtp > 0) simulation_set_time_step(sim, dtp); }
         else simulation_set_time_step(sim, 1e-5);
+        /* A resonance that the sweep passes may be seconds away from the first screen. */
+        const double lap = sweep_lap(c);
+        if (lap > t_end) {
+            t_end = lap;
+            simulation_set_time_step(sim, fmax(sim->time_step, lap / 2e5));
+        }
         simulation_start(sim);
         long steps = 0;
         while (ok && sim->time < t_end && steps < 2000000) {
@@ -12455,6 +12591,8 @@ static int noise_pair(double rms, double band, const char *first, const char *se
     return noise_two(c, top[0], top[1], dt, samples, a, b);
 }
 
+#include "device_noise_test.h"
+
 static int noise_test(void) {
     static double t[NOISE_ROOM], a[NOISE_ROOM], o[NOISE_ROOM], t2[NOISE_ROOM], a2[NOISE_ROOM], o2[NOISE_ROOM];
     const double RMS = 2, B = 50e3, FC = 1e3, DT = 1 / (12 * B);
@@ -12570,6 +12708,10 @@ static int noise_test(void) {
                   twin, level, RMS, moved);
     }
 
+    printf("\n");
+    fails += noise_parts_at_rest(&checks) + noise_channels_at_rest(&checks) + noise_junctions(&checks) + noise_laws(&checks) +
+             noise_in_all(&checks) + noise_at_rest(&checks) + noise_is_named(&checks);
+
     printf("\nnoise-test: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
 }
@@ -12653,7 +12795,7 @@ static const IvCase iv_cases[] = {
  { CIRCUIT_IV_LDO_VS_BUCK,   IV_LEVEL, 280,   0,  0,0,   5.000, 0.03, 4e-4,  1e-7,
    "the linear regulator's 5 V rail" },
  { CIRCUIT_IV_BOOTSTRAP,     IV_MAXV,  140,   0,  0,0,  23.500, 0.05, 4e-4,  1e-7,
-   "C_boot rides the switch node: BOOT reaches 23.5 V, 11.5 V above a 12 V source" },
+   "C_boot rides the switch node: BOOT reaches 23.4 V, 11.4 V above a 12 V source" },
 
  /* ---- I/O, termination and signal integrity ------------------------------------------------ */
  { CIRCUIT_IV_TERMINATION,   IV_MAXV,  220,  20,  0,0,   4.400, 0.08, 5e-7,  2.5e-10,
@@ -13059,6 +13201,205 @@ static int mc_test(void) {
     return fails ? 1 : 0;
 }
 
+/* ---- the response in phasors ---- */
+
+/* Every part that small_signal_knows, alone on a bench: 1 mV into one pin through 1 kohm, 1 kohm from each other pin to a level
+   of its own. The phasor at each pin has to be the one that comes out of stepping the same bench through time. A part that is
+   listed there without a right model fails here, and so does one that is added later. */
+static bool has_own_signal(ComponentType t) {
+    switch (t) {
+        case COMP_AC_CURRENT: case COMP_CLOCK: case COMP_SQUARE_WAVE: case COMP_TRIANGLE_WAVE: case COMP_SAWTOOTH_WAVE:
+        case COMP_PULSE_SOURCE: case COMP_PULSE_CURRENT: case COMP_PWM_SOURCE: case COMP_AM_SOURCE: case COMP_FM_SOURCE:
+        case COMP_PWL_SOURCE: case COMP_EXPR_SOURCE: case COMP_EXPR_CURRENT: return true;      /* see bode_laws_test */
+        default: return t == COMP_VA;                                                           /* empty without its module */
+    }
+}
+
+static bool part_response(ComponentType type, int driven, bool mirror, double *worst, bool *skipped) {
+    Circuit *c = circuit_create();
+    Component *p = c ? component_create(type, 0, 0) : NULL;
+    if (!p) { circuit_free(c); return false; }
+    const int pins = p->num_terminals;
+    *skipped = !small_signal_knows(p) || has_own_signal(type) || driven >= pins || pins > MAX_PROBES;
+    if (*skipped) { component_free(p); circuit_free(c); return true; }
+    circuit_add_component(c, p);
+    Component *ground = component_create(COMP_GROUND, 0, 900);
+    circuit_add_component(c, ground);
+    const int zero = circuit_create_node(c, 0, 900);
+    ground->node_ids[0] = zero;
+    SweepAsk ask = {1000, 1000, 1, pins, {0}, SWEEP_SMALL};
+    for (int k = 0; k < pins; k++) {
+        const float x = 200.0f * (k + 1);
+        const int pin = circuit_create_node(c, x, 300), feed = circuit_create_node(c, x, 600);
+        ask.node[k] = p->node_ids[k] = pin;
+        Component *r = component_create(COMP_RESISTOR, x, 450), *v = component_create(k == driven ? COMP_AC_VOLTAGE : COMP_DC_VOLTAGE, x, 700);
+        circuit_add_component(c, r);
+        circuit_add_component(c, v);
+        r->props.resistor.resistance = 1000;
+        r->node_ids[0] = pin; r->node_ids[1] = feed;
+        v->node_ids[0] = feed; v->node_ids[1] = zero;
+        const double level = k == driven ? 1 : k % 2 ? 3 : 0;
+        if (k == driven) {
+            v->props.ac_voltage.amplitude = 1e-3;
+            v->props.ac_voltage.frequency = 1000;
+            v->props.ac_voltage.offset = mirror ? -level : level;
+        } else v->props.dc_voltage.voltage = mirror ? -level : level;
+    }
+    Simulation *sim = simulation_create(c);
+    FreqResponsePoint got[2][MAX_PROBES] = {0};
+    bool ok = sim != NULL;
+    for (int m = 0; ok && m < 2; m++) {
+        ask.method = m ? SWEEP_STEPPED : SWEEP_SMALL;
+        ok = simulation_freq_sweep(sim, &ask) && sim->freq_method == ask.method;
+        for (int k = 0; ok && k < pins; k++) ok = simulation_get_freq_response(sim, k, &got[m][k], 1) == 1;
+    }
+    *worst = 0;
+    for (int k = 0; ok && k < pins; k++) {
+        double part[2][2];
+        for (int m = 0; m < 2; m++) {
+            const double size = pow(10, got[m][k].magnitude_db / 20), angle = got[m][k].phase_deg * M_PI / 180;
+            part[m][0] = size * cos(angle);
+            part[m][1] = size * sin(angle);
+        }
+        const double size = hypot(part[1][0], part[1][1]);
+        *worst = fmax(*worst, hypot(part[0][0] - part[1][0], part[0][1] - part[1][1]) / fmax(size, .1));
+    }
+    if (!ok) printf("[FAIL] bode  %s: %s\n", component_get_info(type)->name, sim ? sim->freq_note : "no simulation");
+    if (sim) simulation_free(sim);
+    circuit_free(c);
+    return ok && *worst < .01;
+}
+
+static int bode_parts_test(int *checks) {
+    int fails = 0, known = 0;
+    double most = 0;
+    for (int t = COMP_NONE + 1; t < COMP_TYPE_COUNT; t++) {
+        bool any = false;
+        for (int bench = 0; bench < 6; bench++) {
+            double worst = 0;
+            bool skipped = false;
+            const bool ok = part_response((ComponentType)t, bench / 2, bench % 2, &worst, &skipped);
+            if (skipped) continue;
+            any = true;
+            most = fmax(most, worst);
+            if (ok) continue;
+            printf("[FAIL] bode  %s, pin %d driven, %s: the phasor is %.2f %% from what stepping gives\n",
+                   component_get_info((ComponentType)t)->name, bench / 2, bench % 2 ? "negative" : "positive", 100 * worst);
+            fails++;
+        }
+        known += any;
+    }
+    ++*checks;
+    if (known < 55) {
+        printf("[FAIL] bode  only %d kinds of part were compared\n", known);
+        fails++;
+    } else if (!fails)
+        printf("[ OK ] bode  %d kinds of part answer a small signal as they do when stepped, within %.2f %%\n", known, 100 * most);
+    return fails;
+}
+
+/* What can be written down: { netlist, net, frequency, dB, degrees } */
+static int bode_laws_test(int *checks) {
+    static const struct { const char *what, *deck, *net; double hz, db, deg; bool stepped; double ahead; } law[] = {
+        {"RC at its corner", "V1 in 0 SIN 0 1 1k\nR1 in out 1k\nC1 out 0 100n\n", "out", 1591.5494309189535, -3.0102999566398, -45, true},
+        /* The source's own phase is where the measurement starts, not part of the answer. */
+        {"RC from a source at 90 degrees", "V1 in 0 SIN 0 1 1k\nR1 in out 1k\nC1 out 0 100n\n", "out",
+         1591.5494309189535, -3.0102999566398, -45, true, 90},
+        /* (1 + j) / 2 */
+        {"two sources of one frequency", "V1 a 0 SIN 0 1 1k\nV2 b 0 SIN 0 1 1k\nR1 a out 1k\nR2 b out 1k\n", "out", 500, -3.0102999566398, 45, true, 90},
+        /* One of another frequency is not the signal. */
+        {"a source of another frequency", "V1 a 0 SIN 0 1 1k\nV2 b 0 SIN 0 1 1.7k\nR1 a out 1k\nR2 b out 1k\n", "out", 500, -6.0205999132796, 0, false},
+        {"a pulse beside it", "V1 a 0 SIN 0 1 1k\nV2 b 0 PULSE 0 5 0 1u 1u .2m .5m\nR1 a out 1k\nR2 b out 1k\n", "out", 500, -6.0205999132796, 0, false},
+        /* The slope of v^2 at 1.5 V is 3. */
+        {"a formula for a voltage", "V1 in 0 SIN 1.5 1m 1k\nR1 in 0 1k\nB1 out 0 V=V(in)^2\nR2 out 0 1k\n", "out", 500, 9.5424250943932, 0, true},
+        {"a formula for a current", "V1 in 0 SIN 1.5 1m 1k\nR1 in 0 1k\nB1 0 out I=V(in)^2/1k\nR2 out 0 1k\n", "out", 500, 9.5424250943932, 0, true},
+        /* Matched at the source, open at the far end: all of it arrives, 2 us later */
+        {"an open line of 2 us", "V1 in 0 SIN 0 1 1k\nR1 in a 50\nT1 a 0 out 0 Z0=50 TD=2u\n", "out", 25000, 0, -18, true},
+        /* 1 / (1 + (j omega)^2 L C) at a hundredth and at ten times resonance */
+        {"LC far above resonance", "V1 in 0 SIN 0 1 1k\nL1 in out 1m\nC1 out 0 1u\n", "out", 50329.212104487, -39.9127038909, 180, false},
+    };
+    int fails = 0;
+    for (int i = 0; i < (int)(sizeof law / sizeof *law); i++) for (int m = 0; m < 1 + law[i].stepped; m++) {
+        char err[160] = "";
+        Circuit *c = circuit_create();
+        const int placed = c ? netlist_build(c, law[i].deck, err, sizeof err) : 0;
+        Component *last = NULL;
+        for (int k = 0; placed > 0 && k < c->num_components; k++) if (c->components[k]->type == COMP_AC_VOLTAGE) last = c->components[k];
+        if (last) last->props.ac_voltage.phase = law[i].ahead;
+        Simulation *sim = placed > 0 ? simulation_create(c) : NULL;
+        int net = -1;
+        for (int k = 0; sim && k < c->num_nodes; k++) if (!strcmp(c->nodes[k].name, law[i].net)) net = c->nodes[k].id;
+        const SweepAsk ask = {law[i].hz, law[i].hz, 1, 1, {net}, m ? SWEEP_STEPPED : SWEEP_SMALL};
+        FreqResponsePoint got = {0};
+        const bool ran = net >= 0 && simulation_freq_sweep(sim, &ask) && sim->freq_method == ask.method &&
+                         simulation_get_freq_response(sim, 0, &got, 1) == 1;
+        double turn = fabs(got.phase_deg - law[i].deg);
+        if (turn > 180) turn = 360 - turn;
+        const bool ok = ran && fabs(got.magnitude_db - law[i].db) < (m ? .1 : 2e-4) && turn < (m ? .5 : 2e-3);
+        ++*checks;
+        fails += !ok;
+        printf("[%s] bode  %s, %s: %.4f dB and %.3f degrees, by the formula %.4f and %.3f%s%s\n", ok ? " OK " : "FAIL", law[i].what,
+               m ? "stepped" : "in phasors", got.magnitude_db, got.phase_deg, law[i].db, law[i].deg, ran ? "" : ". It did not run: ",
+               ran ? "" : sim ? sim->freq_note : err);
+        if (sim) simulation_free(sim);
+        circuit_free(c);
+    }
+    return fails;
+}
+
+/* The built-in circuits that have something to measure from and at. */
+static int bode_circuits_test(int *checks) {
+    int fails = 0, plots = 0, stepped = 0;
+    for (int t = CIRCUIT_NONE + 1; t < CIRCUIT_TYPE_COUNT; t++) {
+        const char *name = circuit_template_get_info((CircuitTemplateType)t)->name;
+        Circuit *c = circuit_create();
+        if (!c || circuit_place_template(c, (CircuitTemplateType)t, 0, 0) <= 0) { circuit_free(c); continue; }
+        Simulation *sim = simulation_create(c);
+        const Component *in = small_signal_input(c);
+        if (sim && in && c->num_probes && simulation_dc_analysis(sim)) {
+            for (int i = 0; i < 20; i++) simulation_step(sim);
+            SweepAsk ask = {0};
+            const int out = freq_sweep_probes(c, &ask), net = c->node_map[ask.node[out]], hot = c->node_map[in->node_ids[0]];
+            bool other = false;
+            for (int k = 0; k < c->num_probes; k++) {
+                const int at = c->node_map[c->probes[k].node_id];
+                other |= at != hot && at > 0;
+            }
+            freq_sweep_range(c, &ask.start, &ask.stop);
+            ask.points = 30;
+            const Component *gap = small_signal_gap(sim);
+            bool same = true, ran = true;
+            if (!gap) {
+                /* The circuit on the sheet is not to know of it. */
+                Component *was = malloc((size_t)c->num_components * sizeof *was);
+                Vector *x = vector_clone(sim->solution);
+                const double time = sim->time;
+                for (int i = 0; was && i < c->num_components; i++) memcpy(&was[i], c->components[i], sizeof *was);
+                ran = simulation_freq_sweep(sim, &ask) && sim->freq_method == SWEEP_SMALL && sim->freq_response_count == 30;
+                for (int i = 0; was && i < c->num_components; i++) same &= !memcmp(&was[i], c->components[i], sizeof *was);
+                for (int i = 0; i < sim->solution_size; i++) same &= vector_get(x, i) == vector_get(sim->solution, i);
+                same &= was && time == sim->time;
+                for (int i = 0; i < sim->freq_response_count; i++) ran &= isfinite(sim->freq_db[out][i]) && isfinite(sim->freq_deg[out][i]);
+                free(was);
+                vector_free(x);
+                plots++;
+            } else stepped++;
+            const bool ok = ran && same && (net != hot || !other) && ask.start < ask.stop && (!gap || in->type != COMP_AC_VOLTAGE || gap->type == COMP_NOT_GATE);
+            if (!ok) {
+                printf("[FAIL] bode  %s: %s\n", name, !ran ? sim->freq_note : !same ? "the sweep changed the circuit"
+                       : net == hot && other ? "the plot is of the input itself" : gap ? component_get_info(gap->type)->name : "the range");
+                fails++;
+            } else if (gap) printf("[ .. ] bode  %s has no small-signal model for %s\n", name, component_get_info(gap->type)->name);
+        }
+        if (sim) simulation_free(sim);
+        circuit_free(c);
+    }
+    ++*checks;
+    if (plots < 72) { printf("[FAIL] bode  only %d circuits were plotted\n", plots); fails++; }
+    else if (!fails) printf("[ OK ] bode  %d built-in circuits have a response at an output, and stay as they were. %d more only by stepping\n", plots, stepped);
+    return fails;
+}
+
 /* --bode-test: the frequency sweep against the transfer function of an RC low-pass.
  *
  * The Bode plot had no check of any kind. It is a whole analysis - sweep a source, measure
@@ -13093,14 +13434,14 @@ static int bode_test(void) {
     simulation_dc_analysis(sim);
 
     /* what the app does when the Bode button is pressed */
-    if (!simulation_freq_sweep(sim, 100.0, 20000.0, 0, probe_node, 40)) {
-        printf("[FAIL] bode  the sweep did not run: %s\n", simulation_get_error(sim));
+    if (!stepped_sweep(sim, 100.0, 20000.0, probe_node, 40)) {
+        printf("[FAIL] bode  the sweep did not run: %s\n", sim->freq_note);
         simulation_free(sim); circuit_free(c);
         return 1;
     }
 
     FreqResponsePoint pts[MAX_FREQ_POINTS];
-    int n = simulation_get_freq_response(sim, pts, MAX_FREQ_POINTS);
+    int n = simulation_get_freq_response(sim, 0, pts, MAX_FREQ_POINTS);
     if (n < 10) {
         printf("[FAIL] bode  %d points came back\n", n);
         simulation_free(sim); circuit_free(c);
@@ -13189,12 +13530,12 @@ static int bode_test(void) {
             double orig_offset = ac->props.ac_voltage.offset;
             ac->props.ac_voltage.offset = 5.0;
             simulation_dc_analysis(sim);
-            if (!simulation_freq_sweep(sim, 100.0, 20000.0, 0, probe_node, 40)) {
-                printf("[FAIL] bode  the offset sweep did not run: %s\n", simulation_get_error(sim));
+            if (!stepped_sweep(sim, 100.0, 20000.0, probe_node, 40)) {
+                printf("[FAIL] bode  the offset sweep did not run: %s\n", sim->freq_note);
                 fails++;
             } else {
                 FreqResponsePoint off_pts[MAX_FREQ_POINTS];
-                int no = simulation_get_freq_response(sim, off_pts, MAX_FREQ_POINTS);
+                int no = simulation_get_freq_response(sim, 0, off_pts, MAX_FREQ_POINTS);
                 for (int i = 0; i < no && i < nz; i++) {
                     if (fabs(off_pts[i].frequency - zero_pts[i].frequency) > 1e-6) continue;
                     double d = fabs(off_pts[i].magnitude_db - zero_pts[i].magnitude_db);
@@ -13248,12 +13589,12 @@ static int bode_test(void) {
             if (strcmp(sc->nodes[i].name, "mid") == 0) { pnode = sc->nodes[i].id; break; }
 
         if (!ss || pnode < 0 || !simulation_dc_analysis(ss) ||
-            !simulation_freq_sweep(ss, 200.0, 8000.0, 0, pnode, 16)) {
+            !stepped_sweep(ss, 200.0, 8000.0, pnode, 16)) {
             printf("[FAIL] bode  the biased RC would not sweep (%s)\n", err[0] ? err : "no reason");
             fails++;
         } else {
             FreqResponsePoint bp[MAX_FREQ_POINTS];
-            int bn = simulation_get_freq_response(ss, bp, MAX_FREQ_POINTS);
+            int bn = simulation_get_freq_response(ss, 0, bp, MAX_FREQ_POINTS);
             int dead = 0;
             double worst_bp = 0, worst_bp_at = 0;
             for (int i = 0; i < bn; i++) {
@@ -13318,12 +13659,12 @@ static int bode_test(void) {
             if (strcmp(ac2->nodes[i].name, "col") == 0) { cnode = ac2->nodes[i].id; break; }
 
         if (!as || cnode < 0 || !simulation_dc_analysis(as) ||
-            !simulation_freq_sweep(as, 100e3, 2e6, 0, cnode, 10)) {
+            !stepped_sweep(as, 100e3, 2e6, cnode, 10)) {
             printf("[FAIL] bode  the biased amplifier would not sweep (%s)\n", err2[0] ? err2 : "no reason");
             fails++;
         } else {
             FreqResponsePoint ap[MAX_FREQ_POINTS];
-            int an = simulation_get_freq_response(as, ap, MAX_FREQ_POINTS);
+            int an = simulation_get_freq_response(as, 0, ap, MAX_FREQ_POINTS);
             double worst_g = 0, worst_g_at = 0;
             for (int i = 0; i < an; i++) {
                 double d = fabs(ap[i].magnitude_db - 9.5);
@@ -13366,12 +13707,12 @@ static int bode_test(void) {
             if (strcmp(rc_q->nodes[i].name, "vc") == 0) { vnode = rc_q->nodes[i].id; break; }
         double f0 = 1.0 / (2.0 * M_PI * sqrt(1e-3 * 1e-9));
         if (!qs || vnode < 0 || !simulation_dc_analysis(qs) ||
-            !simulation_freq_sweep(qs, f0, 2.0 * f0, 0, vnode, 3)) {
+            !stepped_sweep(qs, f0, 2.0 * f0, vnode, 3)) {
             printf("[FAIL] bode  high-Q RLC would not sweep (%s)\n", errq[0] ? errq : "no reason");
             fails++;
         } else {
             FreqResponsePoint qp[MAX_FREQ_POINTS];
-            int qn = simulation_get_freq_response(qs, qp, MAX_FREQ_POINTS);
+            int qn = simulation_get_freq_response(qs, 0, qp, MAX_FREQ_POINTS);
             double worst_q = 0, worst_q_at = 0;
             for (int i = 0; i < qn; i++) {
                 double u = qp[i].frequency / f0;
@@ -13383,11 +13724,11 @@ static int bode_test(void) {
             /* Also confirm point-to-point order independence after sweeping through f0. */
             double f_mid = 200522.7;
             double order_diff = 999.0;
-            if (simulation_freq_sweep(qs, f0, f_mid, 0, vnode, 2)) {
+            if (stepped_sweep(qs, f0, f_mid, vnode, 2)) {
                 FreqResponsePoint p1[MAX_FREQ_POINTS], p2[MAX_FREQ_POINTS];
-                int n1 = simulation_get_freq_response(qs, p1, MAX_FREQ_POINTS);
-                if (n1 == 2 && simulation_freq_sweep(qs, f_mid, 205000.0, 0, vnode, 2)) {
-                    int n2 = simulation_get_freq_response(qs, p2, MAX_FREQ_POINTS);
+                int n1 = simulation_get_freq_response(qs, 0, p1, MAX_FREQ_POINTS);
+                if (n1 == 2 && stepped_sweep(qs, f_mid, 205000.0, vnode, 2)) {
+                    int n2 = simulation_get_freq_response(qs, 0, p2, MAX_FREQ_POINTS);
                     if (n2 == 2) order_diff = fabs(p1[1].magnitude_db - p2[0].magnitude_db);
                 }
             }
@@ -13407,8 +13748,10 @@ static int bode_test(void) {
         if (rc_q) circuit_free(rc_q);
     }
 
-    printf("\nbode-test: %d checks against the RC transfer function (fc = %.1f Hz), %d failed\n",
-           checks, fc, fails);
+    fails += bode_laws_test(&checks);
+    fails += bode_parts_test(&checks);
+    fails += bode_circuits_test(&checks);
+    printf("\nbode-test: %d checks, %d failed\n", checks, fails);
     simulation_free(sim);
     circuit_free(c);
     return fails ? 1 : 0;
@@ -17810,6 +18153,17 @@ static int spice_test(void) {
     free(said);
     g_subcircuit_library.count = 0; g_subcircuit_library.next_id = 0;
 
+    {
+        const char *locked[] = { ".subckt LOCKED a b\n$CDNENCSTART\ne8c5 c7a2 bc4b 01f0\nr045 f303 6786 64e7\n$CDNENCFINISH\n.ends\n",
+                                 "\r\n<Binary File>\r\n\r\n\x1a\x26\x7f\xb9" };
+        for (int k = 0; k < 2; k++) {
+            char why[256] = "";
+            int before = g_subcircuit_library.count, got = spice_import_text(locked[k], why, sizeof why);
+            bool pass = got <= 0 && g_subcircuit_library.count == before && strstr(why, "encrypted");
+            total++; if (!pass) fails++;
+            printf("%s spice an encrypted %s makes no block and says so: %s\n", pass ? " OK " : "FAIL", k ? "file" : "block", why);
+        }
+    }
     int n = spice_import_text(SPICE_NETLIST, msg, sizeof msg);
     total++;
     int pass = (n == 2);
@@ -19166,6 +19520,7 @@ static int steady_audit_all(void) {
 #include "spike_test.h"
 #include "sheet_test.h"
 #include "bsim4_test.h"
+#include "equation_test.h"
 
 static bool set_ambient_c(const char *value) {
     char *end;
@@ -19219,6 +19574,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--transformer-test")) return transformer_test();
         else if (!strcmp(argv[i], "--shortcut-test")) return shortcut_test(name_after(argc, argv, i));
         else if (!strcmp(argv[i], "--settled-test")) return settled_test(name_after(argc, argv, i));
+        else if (!strcmp(argv[i], "--equation-test")) return equation_test(name_after(argc, argv, i));
         else if (!strcmp(argv[i], "--class-test"))
             return class_test((i + 1 < argc && atof(argv[i + 1]) > 0) ? atof(argv[i + 1]) : 0.25);
         else if (!strcmp(argv[i], "--conn-test")) return conn_test();

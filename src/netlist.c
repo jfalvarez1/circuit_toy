@@ -844,6 +844,7 @@ static const struct { const char *name; size_t at; int kind; } NL_GUMMEL[] = {
     {"XTB", BJT(xtb)}, {"TNOM", BJT(tnom)}, {"NK", BJT(nk)},
     {"RB", BJT(rb), NL_SINGLE}, {"RBM", BJT(rbm), NL_SINGLE}, {"IRB", BJT(irb), NL_SINGLE}, {"RC", BJT(rc), NL_SINGLE},
     {"BVEBO", BJT(bv_ebo)}, {"BVCBO", BJT(bv_cbo)}, {"IBCBO", BJT(ib_cbo)}, {"AVN", BJT(av_n)},
+    {"KF", BJT(kf)}, {"AF", BJT(af)},
     {"PMAX", BJT(power_rating), NL_DOUBLE},
 };
 #undef BJT
@@ -890,7 +891,8 @@ static bool nl_jfet(Component *p, char **tok, int nt, char *why, size_t size) {
     double bare = 0;
     NlField field[] = {
         {"IDSS", &p->props.jfet.idss, NL_ABOVE}, {"VP", &p->props.jfet.vp, NL_SIGNED}, {"LAMBDA", &p->props.jfet.lambda, NL_ZERO},
-        {"BETA", &p->props.jfet.gain, NL_ZERO}, {"VTO", &p->props.jfet.turn_on, NL_SIGNED}, {"BARE", &bare, NL_ZERO}};
+        {"BETA", &p->props.jfet.gain, NL_ZERO}, {"VTO", &p->props.jfet.turn_on, NL_SIGNED}, {"BARE", &bare, NL_ZERO},
+        {"KF", &p->props.jfet.kf, NL_ZERO}, {"AF", &p->props.jfet.af, NL_ZERO}};
     if (!nl_fields(tok, nt, 5, field, sizeof field / sizeof *field, why, size)) return false;
     p->props.jfet.bare = bare > 0;
     if (p->type == COMP_PJFET) p->props.jfet.vp = fabs(p->props.jfet.vp);
@@ -912,7 +914,7 @@ static const struct { const char *name; size_t at; NlRule rule; } NL_DIODE[] = {
     {"TT", DIODE(tt), NL_ZERO}, {"BV", DIODE(vbr)}, {"IBV", DIODE(ibr)}, {"NBV", DIODE(nbr)}, {"IBVL", DIODE(ibl)},
     {"NBVL", DIODE(nbl)}, {"TBV1", DIODE(tbv1), NL_SIGNED}, {"TBV2", DIODE(tbv2), NL_SIGNED}, {"IKF", DIODE(ikf)},
     {"ISR", DIODE(isr)}, {"NR", DIODE(nr)}, {"EG", DIODE(eg), NL_ZERO}, {"XTI", DIODE(xti), NL_SIGNED},
-    {"TNOM", DIODE(tnom), NL_CELSIUS}, {"T_ABS", DIODE(t_abs), NL_CELSIUS},
+    {"TNOM", DIODE(tnom), NL_CELSIUS}, {"T_ABS", DIODE(t_abs), NL_CELSIUS}, {"KF", DIODE(kf), NL_ZERO}, {"AF", DIODE(af), NL_ZERO},
 };
 #undef DIODE
 enum { NL_DIODES = sizeof NL_DIODE / sizeof *NL_DIODE };
@@ -1995,7 +1997,7 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                         !_stricmp(a, "KSUBTHRES") || !_stricmp(a, "MTRIODE") || !_stricmp(a, "ACGD") ||
                         !_stricmp(a, "VTOTC") || !_stricmp(a, "THETA") || !_stricmp(a, "T_ABS") ||
                         !_stricmp(a, "VSATL") || !_stricmp(a, "FBODY") || !_stricmp(a, "SIGMA") ||
-                        !_stricmp(a, "GAMMA") || !_stricmp(a, "PHI")) {
+                        !_stricmp(a, "GAMMA") || !_stricmp(a, "PHI") || !_stricmp(a, "KF") || !_stricmp(a, "AF")) {
                         double value;
                         if (++t >= nt || !nl_value(tok[t], &value)) { bad_geom = true; break; }
                         if ((!_stricmp(a, "TNOM") || !_stricmp(a, "T_ABS")) && !nl_within(a, value, -100, 500, why, sizeof why)) {
@@ -2014,6 +2016,8 @@ static int nl_place(Circuit *circuit, const char *text, char *err, size_t err_si
                         else if (!_stricmp(a, "GAMMA")) p->props.mosfet.gamma = fmax(0, value), p->props.mosfet.depletes = true;
                         else if (!_stricmp(a, "PHI")) p->props.mosfet.phi = fmax(.01, value);
                         else if (!_stricmp(a, "SIGMA")) p->props.mosfet.feedback = fmax(0, value);
+                        else if (!_stricmp(a, "KF")) p->props.mosfet.kf = fmax(0, value);
+                        else if (!_stricmp(a, "AF")) p->props.mosfet.af = fmax(0, value);
                         else p->props.mosfet.tnom = value + 273.15;
                         p->props.mosfet.ideal = false;
                         continue;

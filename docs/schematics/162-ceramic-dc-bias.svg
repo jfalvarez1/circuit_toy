@@ -68,7 +68,7 @@
 <path d="M-270.000 126.000 L-250.000 126.000" stroke="#ffffff" opacity="1"/>
 <path d="M-265.000 132.000 L-255.000 132.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-260.000" cy="100.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-180" y="-109.77" fill="#ffffff" font-size="15.18" textLength="198.0" lengthAdjust="spacingAndGlyphs" font-weight="500">no DC: 62 mV of ripple</text>
+<text x="-180" y="-109.77" fill="#ffffff" font-size="15.18" textLength="198.0" lengthAdjust="spacingAndGlyphs" font-weight="500">no DC: 63 mV of ripple</text>
 <circle cx="-500.000" cy="220.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 202.000 L-500.000 180.000" stroke="#ffffff" opacity="1"/>
 <path d="M-500.000 238.000 L-500.000 260.000" stroke="#ffffff" opacity="1"/>
@@ -168,7 +168,7 @@
 <path d="M-270.000 726.000 L-250.000 726.000" stroke="#ffffff" opacity="1"/>
 <path d="M-265.000 732.000 L-255.000 732.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-260.000" cy="700.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-180" y="490.23" fill="#ffffff" font-size="15.18" textLength="126.0" lengthAdjust="spacingAndGlyphs" font-weight="500">5 V DC: 219 mV</text>
+<text x="-180" y="490.23" fill="#ffffff" font-size="15.18" textLength="126.0" lengthAdjust="spacingAndGlyphs" font-weight="500">5 V DC: 215 mV</text>
 <text x="-123" y="-63.77" fill="#ffffff" font-size="15.18" textLength="243.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Ceramic capacitors under DC</text>
 <g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
 <text x="-122.30" y="-32.59" font-size="17.50" font-style="italic">V</text>

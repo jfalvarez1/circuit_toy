@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-567 -201 722 707" width="1444" height="1414">
-<rect x="-567" y="-201" width="722" height="707" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-567 -201 722 722" width="1444" height="1444">
+<rect x="-567" y="-201" width="722" height="722" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-500.000 -40.000 L-500.000 0.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-500.000 -120.000 L-440.000 -120.000" stroke="#00d9ff" opacity="1"/>
@@ -152,7 +152,8 @@
 <text x="-543" y="423.23" fill="#d0d7e2" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">A generator set to 1 V is really a 2 V source</text>
 <text x="-543" y="438.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">behind 50 ohm. Into a 50 ohm input you read 1 V.</text>
 <text x="-543" y="453.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Into 1 Mohm nothing divides it, so you read 2 V.</text>
-<text x="-543" y="476.23" fill="#d0d7e2" font-size="15.18" textLength="585.0" lengthAdjust="spacingAndGlyphs" font-weight="500">If a generator seems to give twice its setting, check this first.</text>
+<text x="-543" y="476.23" fill="#d0d7e2" font-size="15.18" textLength="576.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the two inputs show the same pulse, one twice as high. If</text>
+<text x="-543" y="491.23" fill="#d0d7e2" font-size="15.18" textLength="558.0" lengthAdjust="spacingAndGlyphs" font-weight="500">a generator seems to give twice its setting, check this first.</text>
 <circle cx="-500.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -120.000 L-525.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>

@@ -156,8 +156,8 @@
 <rect x="-471.35" y="222.06" width="55.72" height="0.98"/>
 </g>
 <text x="-551" y="263.23" fill="#d0d7e2" font-size="15.18" textLength="522.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Resistors at the far end give every state its own voltage:</text>
-<text x="-551" y="278.23" fill="#d0d7e2" font-size="15.18" textLength="540.0" lengthAdjust="spacingAndGlyphs" font-weight="500">normal 8.5 V, alarm 9.2 V, cut cable 12 V, short 0 V. Nobody</text>
-<text x="-551" y="293.23" fill="#d0d7e2" font-size="15.18" textLength="486.0" lengthAdjust="spacingAndGlyphs" font-weight="500">can silence the alarm by cutting or shorting the wire.</text>
+<text x="-551" y="278.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">normal 8.5 V, alarm 9.2 V, cut cable 11.7 V, short 0 V.</text>
+<text x="-551" y="293.23" fill="#d0d7e2" font-size="15.18" textLength="549.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Nobody can silence the alarm by cutting or shorting the wire.</text>
 <text x="-551" y="316.23" fill="#d0d7e2" font-size="15.18" textLength="513.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: open the integrity switch, as if the cable were cut.</text>
 <circle cx="-80.000" cy="20.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-80.000 20.000 L-105.000 -15.000" stroke="#ffffff" opacity="1"/>

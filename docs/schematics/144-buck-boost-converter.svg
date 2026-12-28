@@ -180,8 +180,8 @@
 <text x="-551" y="187.23" fill="#d0d7e2" font-size="15.18" textLength="441.0" lengthAdjust="spacingAndGlyphs" font-weight="500">hands it to the output. It is connected the other</text>
 <text x="-551" y="202.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">way round for the second part, so the output is</text>
 <text x="-551" y="217.23" fill="#d0d7e2" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">negative. Its size can be above or below the input.</text>
-<text x="-551" y="240.23" fill="#d0d7e2" font-size="15.18" textLength="279.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: set D to 0.33 for half the</text>
-<text x="-551" y="255.23" fill="#d0d7e2" font-size="15.18" textLength="306.0" lengthAdjust="spacingAndGlyphs" font-weight="500">input voltage, or 0.67 for double.</text>
+<text x="-551" y="240.23" fill="#d0d7e2" font-size="15.18" textLength="522.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: set D to 0.67 for almost double. At 0.33 the inductor</text>
+<text x="-551" y="255.23" fill="#d0d7e2" font-size="15.18" textLength="504.0" lengthAdjust="spacingAndGlyphs" font-weight="500">runs empty in each cycle, and you get -8 V and not -6 V.</text>
 <circle cx="-360.000" cy="-80.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-360.000 -80.000 L-385.000 -115.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-385.000" cy="-115.000" r="4.000" stroke="#ffffff" opacity="1"/>

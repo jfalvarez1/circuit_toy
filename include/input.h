@@ -22,6 +22,7 @@ typedef struct {
 typedef enum {
     PROP_NONE = 0,
     PROP_PROBE_NAME,    // the probe's label, which is also its oscilloscope channel name
+    PROP_NET_NAME,      // the name a net wears at one pin or wire end
     PROP_LINE_Z0,       // delay line: characteristic impedance
     PROP_LINE_DELAY,    // delay line: one-way propagation delay
     PROP_VALUE,         // Main value (resistance, capacitance, voltage, etc.)
@@ -330,6 +331,7 @@ typedef struct InputState {
     // Probe selection and dragging
     int dragging_probe_idx;         // Index of probe being dragged (-1 = none)
     int selected_probe_idx;         // Index of selected probe (-1 = none)
+    int selected_net_id;            // Node whose net name the panel shows (0 = none)
 
     // Text input for property editing
     bool editing_property;
@@ -392,6 +394,8 @@ void input_cancel_property_edit(InputState *input);
 bool input_apply_property_edit(InputState *input, Component *comp);
 /* The same for a setting of the circuit. It can be undone. */
 bool input_apply_circuit_setting(InputState *input, Circuit *circuit);
+/* The same for the name of a net. A blank one takes the name away. */
+bool input_apply_net_name(InputState *input, Circuit *circuit);
 /* True for the panel rows that are clicked rather than typed into (model toggles, the
    part picker, the sweep switches): those never reach the apply switch. */
 bool property_is_toggle(int prop_type);

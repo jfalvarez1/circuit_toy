@@ -104,7 +104,7 @@
 <path d="M-250.000 26.000 L-230.000 26.000" stroke="#ffffff" opacity="1"/>
 <path d="M-245.000 32.000 L-235.000 32.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-240.000" cy="0.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-340" y="70.23" fill="#ffffff" font-size="15.18" textLength="81.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Vgs 2.5 V</text>
+<text x="-340" y="70.23" fill="#ffffff" font-size="15.18" textLength="117.0" lengthAdjust="spacingAndGlyphs" font-weight="500">gate at 2.5 V</text>
 <circle cx="-120.000" cy="-80.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M-120.000 -98.000 L-120.000 -120.000" stroke="#ffffff" opacity="1"/>
 <path d="M-120.000 -62.000 L-120.000 -40.000" stroke="#ffffff" opacity="1"/>
@@ -163,7 +163,7 @@
 <path d="M-30.000 26.000 L-10.000 26.000" stroke="#ffffff" opacity="1"/>
 <path d="M-25.000 32.000 L-15.000 32.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-20.000" cy="0.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="-120" y="70.23" fill="#ffffff" font-size="15.18" textLength="81.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Vgs 3.0 V</text>
+<text x="-120" y="70.23" fill="#ffffff" font-size="15.18" textLength="117.0" lengthAdjust="spacingAndGlyphs" font-weight="500">gate at 3.0 V</text>
 <circle cx="100.000" cy="-80.000" r="18.000" stroke="#ffffff" opacity="1"/>
 <path d="M100.000 -98.000 L100.000 -120.000" stroke="#ffffff" opacity="1"/>
 <path d="M100.000 -62.000 L100.000 -40.000" stroke="#ffffff" opacity="1"/>
@@ -222,7 +222,7 @@
 <path d="M190.000 26.000 L210.000 26.000" stroke="#ffffff" opacity="1"/>
 <path d="M195.000 32.000 L205.000 32.000" stroke="#ffffff" opacity="1"/>
 <circle cx="200.000" cy="0.000" r="3.000" fill="#00d9ff" opacity="1"/>
-<text x="100" y="70.23" fill="#ffffff" font-size="15.18" textLength="81.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Vgs 3.5 V</text>
+<text x="100" y="70.23" fill="#ffffff" font-size="15.18" textLength="117.0" lengthAdjust="spacingAndGlyphs" font-weight="500">gate at 3.5 V</text>
 <text x="-596" y="125.23" fill="#ffffff" font-size="15.18" textLength="180.0" lengthAdjust="spacingAndGlyphs" font-weight="500">MOSFET output curves</text>
 <g fill="#ffd166" stroke="none" opacity="1" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif">
 <text x="-595.30" y="160.05" font-size="17.50" font-style="italic">I</text>

@@ -274,21 +274,23 @@
 <text x="-374.17" y="125.73" font-size="17.50">.</text>
 <text x="-370.49" y="125.73" font-size="17.50">6</text>
 <text x="-357.89" y="125.73" font-size="17.50">V</text>
-<text x="-347.39" y="125.73" font-size="17.50">,</text>
-<text x="-339.52" y="125.73" font-size="17.50">u</text>
-<text x="-329.89" y="125.73" font-size="17.50">n</text>
-<text x="-320.09" y="125.73" font-size="17.50">l</text>
-<text x="-315.37" y="125.73" font-size="17.50">o</text>
-<text x="-306.09" y="125.73" font-size="17.50">a</text>
-<text x="-297.52" y="125.73" font-size="17.50">d</text>
-<text x="-287.89" y="125.73" font-size="17.50">e</text>
-<text x="-279.32" y="125.73" font-size="17.50">d</text>
+<text x="-343.19" y="125.73" font-size="17.50">a</text>
+<text x="-334.62" y="125.73" font-size="17.50">t</text>
+<text x="-324.47" y="125.73" font-size="17.50">l</text>
+<text x="-319.74" y="125.73" font-size="17.50">i</text>
+<text x="-314.84" y="125.73" font-size="17.50">g</text>
+<text x="-306.27" y="125.73" font-size="17.50">h</text>
+<text x="-296.64" y="125.73" font-size="17.50">t</text>
+<text x="-286.49" y="125.73" font-size="17.50">l</text>
+<text x="-281.77" y="125.73" font-size="17.50">o</text>
+<text x="-272.49" y="125.73" font-size="17.50">a</text>
+<text x="-263.92" y="125.73" font-size="17.50">d</text>
 </g>
-<text x="-605" y="161.23" fill="#d0d7e2" font-size="15.18" textLength="414.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The transformer lowers the voltage, the bridge</text>
-<text x="-605" y="176.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">turns both half-cycles the same way up, and the</text>
-<text x="-605" y="191.23" fill="#d0d7e2" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">capacitor fills the gaps between peaks. Under load,</text>
-<text x="-605" y="206.23" fill="#d0d7e2" font-size="15.18" textLength="414.0" lengthAdjust="spacingAndGlyphs" font-weight="500">the resistance of the windings takes 2 V more.</text>
-<text x="-605" y="229.23" fill="#d0d7e2" font-size="15.18" textLength="504.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: raise the load to 10k. The output climbs to 15.4 V.</text>
+<text x="-605" y="161.23" fill="#d0d7e2" font-size="15.18" textLength="468.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The transformer lowers the voltage, the bridge turns</text>
+<text x="-605" y="176.23" fill="#d0d7e2" font-size="15.18" textLength="459.0" lengthAdjust="spacingAndGlyphs" font-weight="500">both half-cycles the same way up, and the capacitor</text>
+<text x="-605" y="191.23" fill="#d0d7e2" font-size="15.18" textLength="405.0" lengthAdjust="spacingAndGlyphs" font-weight="500">fills the gaps between peaks. Under load, the</text>
+<text x="-605" y="206.23" fill="#d0d7e2" font-size="15.18" textLength="441.0" lengthAdjust="spacingAndGlyphs" font-weight="500">resistance of the windings takes almost 2 V more.</text>
+<text x="-605" y="229.23" fill="#d0d7e2" font-size="15.18" textLength="504.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: raise the load to 10k. The output climbs to 15.7 V.</text>
 <circle cx="-500.000" cy="-130.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-500.000 -130.000 L-525.000 -165.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-525.000" cy="-165.000" r="4.000" stroke="#ffffff" opacity="1"/>

@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-978 -488 796 716" width="1592" height="1432">
-<rect x="-978" y="-488" width="796" height="716" fill="#18182d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-978 -488 796 731" width="1592" height="1462">
+<rect x="-978" y="-488" width="796" height="731" fill="#18182d"/>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.40" font-family="Consolas, 'Liberation Mono', monospace" xml:space="preserve">
 <path d="M-820.000 -380.000 L-820.000 -360.000" stroke="#00d9ff" opacity="1"/>
 <path d="M-840.000 -40.000 L-840.000 -20.000" stroke="#00d9ff" opacity="1"/>
@@ -271,7 +271,8 @@
 <text x="-954" y="145.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">The upper transistor holds the lower one's drain almost</text>
 <text x="-954" y="160.23" fill="#d0d7e2" font-size="15.18" textLength="495.0" lengthAdjust="spacingAndGlyphs" font-weight="500">still. The lower one's gate-drain capacitance then sees</text>
 <text x="-954" y="175.23" fill="#d0d7e2" font-size="15.18" textLength="540.0" lengthAdjust="spacingAndGlyphs" font-weight="500">little voltage change, so it no longer slows the stage down.</text>
-<text x="-954" y="198.23" fill="#d0d7e2" font-size="15.18" textLength="576.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Try: compare its bandwidth with the plain Common Source circuit.</text>
+<text x="-954" y="198.23" fill="#d0d7e2" font-size="15.18" textLength="432.0" lengthAdjust="spacingAndGlyphs" font-weight="500">Watch: the lower drain moves only as much as the</text>
+<text x="-954" y="213.23" fill="#d0d7e2" font-size="15.18" textLength="423.0" lengthAdjust="spacingAndGlyphs" font-weight="500">input, while the output swings 35 times as far.</text>
 <circle cx="-840.000" cy="-120.000" r="2.500" fill="#ffffff" opacity="1"/>
 <path d="M-840.000 -120.000 L-865.000 -155.000" stroke="#ffffff" opacity="1"/>
 <circle cx="-865.000" cy="-155.000" r="4.000" stroke="#ffffff" opacity="1"/>
