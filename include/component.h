@@ -1599,6 +1599,8 @@ int component_margins(const Component *comp, const Vector *at, double time, doub
 bool component_formula_reads(const Component *comp, const char *net);
 
 double component_pwl_time(const Component *c, double time, double *cycle);    /* where in its points a PWL source is */
+bool component_formula_timed(const Component *c);       /* it reads the time */
+bool component_formula_paces(const Component *c);       /* it has corners or a frequency for a step to go by */
 double component_next_edge(Component *comp, double now, double dt, double tol);
 void component_lm741_set_nominal(Component *comp, double nominal_c);
 // v_prev and v_trial are the previous and trial terminal voltages, including series drops.

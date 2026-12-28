@@ -96,6 +96,7 @@ typedef struct Simulation {
     bool lean_currents;             // Nothing averages every current over the steps: read only the parts
                                     // that heat and the ones marked watch_current
     bool no_shortcuts;              // Every part is asked every time, and nothing is kept for later. For the test
+    bool keep_small;                // What parts add is kept however few they are. For the test
                                     // that the shortcuts change no answer (--shortcut-test)
     double error_estimate;          // Estimated local truncation error
     int step_rejections;            // Number of rejected steps (for UI)
@@ -251,6 +252,36 @@ typedef struct Simulation {
        so hot stepping loops skip empty component classes and passive markers. */
     unsigned caps;
     int *stamp_idx, num_stamp, stamp_size;
+    int *timed_idx, num_timed, timed_size;  /* sources that have corners or a frequency */
+    /* What each part in stamp_idx adds to the matrix: see "only what changed" in simulation.c. */
+    struct KeptStamp {
+        const Component *part;
+        int from, count;                    /* where in `notes` what it adds is */
+        int reads, num_reads;               /* where in read_row the matrix rows are that it goes by */
+        int keeps;
+        bool ask;                           /* whatever it goes by */
+    } *kept;                                /* and one more, for the leak to ground */
+    int num_kept, kept_size;
+    StampTape notes, tape_now;              /* of all of them, and of the one that is being stamped */
+    int *read_row, num_read_rows, read_rows_size;
+    int *leak_row, num_leak_rows, leak_rows_size;   /* two at a time: what junctions leak between, -1 for ground */
+    double *kept_x;                         /* the voltages of the last round, and after them a mark for each that moved */
+    int kept_rows;
+    unsigned kept_laid, kept_fill, kept_lists;      /* Matrix.laid and Matrix.filled as they were left, times listed */
+    bool kept_listed;                       /* all of this is of the parts as listed now */
+    struct {
+        bool ready;
+        int count, room;                    /* sums: first the rows of the right-hand side, then the entries of the matrix */
+        int *from;                          /* where in `share` the numbers of each begin, and where the last one ends */
+        double *share;                      /* the numbers of all notes, those of one sum side by side, in the order they are added in */
+        int *share_of;                      /* where in `share` each note is */
+        int notes_room;
+        int *touched, num_touched;          /* the sums a number has changed in */
+        unsigned char *is_touched;
+        double *right;                      /* the right-hand side, and after it what rounding dropped */
+        int right_room;
+    } sums;
+    unsigned long stamps_asked, stamps_again;
     int *storage_idx, num_storage, storage_size;
     int *snap_idx, num_snap, snap_size;
     int *heat_idx, num_heat, heat_size;
@@ -271,7 +302,7 @@ typedef struct Simulation {
     bool no_relaxing;                       /* for tests: they are taken like any other */
     bool linear_step;                       /* every part's transient stamp is independent of Newton iterate */
     bool parts_held;                        /* inside a multi-step burst where the sheet cannot change */
-    double peak_fade_dt, peak_fade_tau, peak_fade_val;  /* exact exp() cache for remember_peaks */
+    struct PeakFade { double dt, tau, part; } fade[64];     /* the last ones worked out, by time constant */
     /* Connected circuit islands (ground does not bridge islands) so two unrelated circuits on one
        canvas never couple through sim->top, solved_to, or Newton convergence scaling. */
     int num_islands;

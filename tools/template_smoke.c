@@ -10715,7 +10715,7 @@ static int netlist_test(void) {
             after = out ? fabs(out->voltage) : NAN;
         }
         /* Once in each of the 100 steps, with a few more for what is asked between them */
-        ok = ok && asked >= 300 && compared >= 100 && compared <= 120 && fabs(before - 2) < 1e-9 && fabs(after - 3) < 1e-9;
+        ok = ok && asked >= 200 && compared >= 100 && compared <= 120 && fabs(before - 2) < 1e-9 && fabs(after - 3) < 1e-9;
         printf("%s netlist formula source compares its text %lu times for %lu askings in 100 steps, and follows a text "
                "changed between two steps: %.9g V, then %.9g V\n", ok ? " OK " : "FAIL", compared, asked, before, after);
         if (sim) simulation_free(sim);

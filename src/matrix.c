@@ -37,8 +37,20 @@ int matrix_note(Matrix *m, int k) {
     return m->uses - 1;
 }
 
+void stamp_tape_grow(StampTape *t) {
+    int room = 2 * t->room + 256;
+    StampNote *more = realloc(t->note, (size_t)room * sizeof *more);
+    if (!more) return;
+    t->note = more;
+    t->room = room;
+}
+
+static unsigned g_laid;
+
 /* Empty a large matrix, and its entries give up their places */
 static void forget_places(Matrix *m) {
+    m->laid = ++g_laid;
+    m->filled = 0;
     for (int e = 0; e < m->uses; e++) m->slot[m->used[e]] = 0;
     m->uses = 0;
     m->extended = false;
@@ -60,6 +72,7 @@ static void forget_entries(Matrix *m) {
         }
     }
     memset(m->cell, 0, 2 * (size_t)m->uses * sizeof *m->cell);
+    m->filled = 0;
     m->extended = false;
     m->blocked = 0;
 }
@@ -68,6 +81,7 @@ static Matrix *matrix_new(int rows, int cols, bool sparse) {
     Matrix *m = calloc(1, sizeof(Matrix));
     if (!m) return NULL;
 
+    m->laid = ++g_laid;
     m->rows = rows;
     m->cols = cols;
     m->extended = false;
@@ -157,6 +171,7 @@ void matrix_zero(Matrix *m) {
         forget_places(m);
     } else if (m && m->cell) {
         memset(m->cell, 0, 2 * (size_t)(m->rows * m->cols) * sizeof(double));
+        m->filled = 0;
     }
 }
 
@@ -166,9 +181,21 @@ void matrix_reset(Matrix *m) {
         forget_entries(m);
     } else if (m->cell) {
         memset(m->cell, 0, 2 * (size_t)(m->rows * m->cols) * sizeof(double));
+        m->filled = 0;
         m->extended = false;
         m->blocked = 0;
     }
+    m->pivot = 1;
+}
+
+void matrix_refilled(Matrix *m, const int *changed, int num_changed) {
+    static unsigned number;
+    m->follows = changed ? m->filled : 0;
+    m->filled = ++number ? number : ++number;
+    m->changed = changed;
+    m->num_changed = num_changed;
+    m->extended = false;
+    m->blocked = 0;
     m->pivot = 1;
 }
 
@@ -208,6 +235,7 @@ Vector *vector_create(int size) {
     if (!v) return NULL;
 
     v->size = size;
+    v->tape = NULL;
     v->data = calloc(2 * (size_t)size, sizeof(double));
 
     if (!v->data) {
@@ -691,7 +719,17 @@ static struct {
     /* Where the entry at each position of the last matrix went: its key, and its slot or -1 for none. The next
        matrix is nearly always filled in the same order, and then needs no search. */
     int *seen_key, *seen_slot, seen, seen_room;
+    unsigned laid;                              /* the last matrix, if it had its entries where this one has: Matrix.laid */
+    int laid_uses;
+    unsigned filled;                            /* and Matrix.filled of it, if it has one */
+    /* A row comes out as it did last time if nothing in it has changed, and nothing in the rows taken away from it. */
+    int *row_of;                                /* the row each slot is in */
+    int *from, *to, steps;                      /* row `from` is taken away from row `to`, in this order */
+    unsigned char *moved;                       /* a row: it comes out another way than last time */
+    unsigned long long kept;                    /* rows that did not, over all solves */
 } g_plan;
+
+unsigned long long matrix_rows_kept(void) { return g_plan.kept; }
 
 static int by_key(const void *a, const void *b) {
     int x = ((const Place *)a)->key, y = ((const Place *)b)->key;
@@ -704,6 +742,11 @@ static void plan_drop(void) {
     free(g_plan.val);
     free(g_plan.now);
     free(g_plan.was);
+    free(g_plan.row_of);
+    free(g_plan.from);
+    free(g_plan.moved);
+    g_plan.row_of = g_plan.from = g_plan.to = NULL;
+    g_plan.moved = NULL;
     g_plan.key = NULL;
     g_plan.sorted = NULL;
     g_plan.val = g_plan.now = g_plan.was = NULL;
@@ -739,16 +782,65 @@ static void plan_keep(const Sparse *s, int *key, int keys) {
             tape_put(&g_plan.up, s->slot[i]);
         }
     }
+    /* Which row each slot is in, and which rows meet: counted first, then written down */
+    for (int pass = 0; pass < 2; pass++) {
+        if (pass) {
+            g_plan.row_of = malloc((size_t)s->slots * sizeof *g_plan.row_of);
+            g_plan.from = malloc(2 * (size_t)(g_plan.steps + 1) * sizeof *g_plan.from);
+            g_plan.moved = malloc((size_t)s->n);
+            if (!g_plan.row_of || !g_plan.from || !g_plan.moved) { plan_drop(); return; }
+            g_plan.to = g_plan.from + g_plan.steps + 1;
+            for (int i = 0; i < keys; i++) g_plan.row_of[i] = key[i] / s->n;
+        }
+        g_plan.steps = 0;
+        for (const int *t = g_plan.down.at, *end = t + g_plan.down.count; t < end; ) {
+            int p = t[1], rows = t[2];
+            for (t += 3; rows-- > 0; g_plan.steps++) {
+                int r = t[0], entry = t[1], count = t[2];
+                if (pass) g_plan.from[g_plan.steps] = p, g_plan.to[g_plan.steps] = r, g_plan.row_of[entry] = r;
+                for (t += 3; count > 0; count--, t += 2) if (pass) g_plan.row_of[t[0]] = r;
+            }
+        }
+    }
     g_plan.n = s->n;
 }
 
-/* False if there is no such order, or it no longer serves. A large circuit spends much of its time here. */
-ALWAYS_INLINE bool solve_in_order(const Matrix *A, const Vector *b, Pair *y, Pair *z, Vector *x, bool fused) {
-    int n = A->rows;
-    if (g_plan.n != n) return false;
-    Pair *val = g_plan.val, *now = g_plan.now;
-    size_t size = (size_t)g_plan.keys * sizeof *now;
-    memset(now, 0, size);
+/* Not the same number bit for bit, which 0 and -0 are not */
+static inline bool other_bits(Pair a, Pair b) {
+    unsigned long long x[2], y[2];
+    memcpy(x, &a, sizeof x);
+    memcpy(y, &b, sizeof y);
+    return ((x[0] ^ y[0]) | (x[1] ^ y[1])) != 0;
+}
+
+/* The entries of a matrix that has them where the last one had them: which rows did they change in? False if one the
+   order does not have is no longer zero. */
+static inline bool changes_in_place(const Matrix *A, bool *same) {
+    Pair *was = g_plan.was;
+    const bool known = g_plan.filled && (A->filled == g_plan.filled || A->follows == g_plan.filled);
+    const int count = !known ? A->uses : A->filled == g_plan.filled ? 0 : A->num_changed;
+    memset(g_plan.moved, 0, (size_t)A->rows);
+    for (int i = 0; i < count; i++) {
+        const int e = known ? A->changed[i] : i;
+        const Pair a = pair(A->cell[2 * e], A->cell[2 * e + 1]);
+        int at = g_plan.seen_slot[e];
+        if (at < 0) {
+            if (a.hi == 0 && a.lo == 0) continue;
+            return false;
+        }
+        if (other_bits(a, was[at])) {
+            was[at] = a;
+            g_plan.moved[g_plan.row_of[at]] = 1;
+            *same = false;
+        }
+    }
+    return true;
+}
+
+/* The entries of any other matrix of this order, and which rows they changed in. False as above, or without memory. */
+static bool changes_by_key(const Matrix *A, bool *same) {
+    Pair *now = g_plan.now;
+    memset(now, 0, (size_t)g_plan.keys * sizeof *now);
     if (A->uses > g_plan.seen_room) {
         int room = A->uses + A->uses / 2 + 16;
         int *keys = realloc(g_plan.seen_key, (size_t)room * sizeof *keys);
@@ -759,6 +851,7 @@ ALWAYS_INLINE bool solve_in_order(const Matrix *A, const Vector *b, Pair *y, Pai
         g_plan.seen_slot = slots;
         g_plan.seen_room = room;
     }
+    g_plan.laid_uses = -1;                                      /* until all of them are written down */
     for (int e = 0, next = 0; e < A->uses; e++) {
         int k = A->used[e], at;
         if (e < g_plan.seen && g_plan.seen_key[e] == k) at = g_plan.seen_slot[e];
@@ -780,14 +873,34 @@ ALWAYS_INLINE bool solve_in_order(const Matrix *A, const Vector *b, Pair *y, Pai
         next = at + 1;
     }
     if (A->uses > g_plan.seen) g_plan.seen = A->uses;
-    bool same = g_plan.worked && !memcmp(now, g_plan.was, size);
+    g_plan.laid = A->laid;
+    g_plan.laid_uses = A->uses;
+    const Pair *was = g_plan.was;
+    memset(g_plan.moved, !*same, (size_t)A->rows);
+    for (int i = 0; *same && i < g_plan.keys; i++) *same = !other_bits(now[i], was[i]);
+    if (!*same) for (int i = 0; i < g_plan.keys; i++) if (other_bits(now[i], was[i])) g_plan.moved[g_plan.row_of[i]] = 1;
+    g_plan.now = g_plan.was;
+    g_plan.was = now;
+    return true;
+}
+
+/* False if there is no such order, or it no longer serves. A large circuit spends much of its time here. */
+ALWAYS_INLINE bool solve_in_order(const Matrix *A, const Vector *b, Pair *y, Pair *z, Vector *x, bool fused) {
+    int n = A->rows;
+    if (g_plan.n != n) return false;
+    Pair *val = g_plan.val;
+    unsigned char *moved = g_plan.moved;
+    bool same = g_plan.worked && !A->whole;
+    bool in_place = same && g_plan.laid == A->laid && g_plan.laid_uses == A->uses;
+    g_plan.worked = false;                                      /* until this one has gone through */
+    if (!(in_place ? changes_in_place(A, &same) : changes_by_key(A, &same))) return false;
+    g_plan.filled = A->filled;
     if (!same) {
-        memcpy(val, now, size);
-        memset(val + g_plan.keys, 0, (size_t)(g_plan.slots - g_plan.keys) * sizeof *val);
-        g_plan.now = g_plan.was;
-        g_plan.was = now;
-        g_plan.worked = false;                                  /* until this one has gone through */
+        for (int i = 0; i < g_plan.steps; i++) moved[g_plan.to[i]] |= moved[g_plan.from[i]];
+        for (int i = 0; i < g_plan.keys; i++) if (moved[g_plan.row_of[i]]) val[i] = g_plan.was[i];
+        for (int i = g_plan.keys; i < g_plan.slots; i++) if (moved[g_plan.row_of[i]]) val[i] = pair(0, 0);
     }
+    for (int i = 0; i < n; i++) g_plan.kept += !moved[i];
     for (int i = 0; i < n; i++) y[i] = pair(b->data[i], b->low[i]);
     const int *t = g_plan.down.at, *end = t + g_plan.down.count;
     while (t < end) {
@@ -799,7 +912,7 @@ ALWAYS_INLINE bool solve_in_order(const Matrix *A, const Vector *b, Pair *y, Pai
             Pair *entry = &val[*t++], factor = *entry;
             int count = *t++;
             if (factor.hi == 0) { t += 2 * count; continue; }
-            if (same) t += 2 * count;
+            if (!moved[r]) t += 2 * count;
             else {
                 if (!(fabs(factor.hi) <= AGAIN_MOST * fabs(top.hi))) return false;
                 factor = *entry = divide(factor, top, fused);
@@ -1061,10 +1174,14 @@ bool linear_solve_cached(Matrix *A, Vector *b, Vector *x, DenseLU *lu) {
     if (lu->valid && lu->n == n) {
         bool same = true;
         const double *orig = lu->a_orig;
-        for (int k = 0; k < nn; k++) {
+        if (A->filled && lu->filled && (A->filled == lu->filled || A->follows == lu->filled)) {
+            for (int i = 0; same && A->filled != lu->filled && i < A->num_changed; i++)
+                same = ac[2 * A->changed[i]] == orig[A->changed[i]];
+        } else for (int k = 0; k < nn; k++) {
             if (ac[2 * k] != orig[k]) { same = false; break; }
         }
         if (same) {
+            lu->filled = A->filled;
             A->pivot = lu->pivot_ratio;
             if (A->col_pivot) memcpy(A->col_pivot, lu->col_pivot, (size_t)n * sizeof(double));
             A->extended = false;
@@ -1185,6 +1302,7 @@ bool linear_solve_cached(Matrix *A, Vector *b, Vector *x, DenseLU *lu) {
 
     lu->n = n;
     lu->pivot_ratio = A->pivot;
+    lu->filled = A->filled;
     lu->valid = true;
     return true;
 }

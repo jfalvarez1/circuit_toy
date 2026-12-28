@@ -5654,6 +5654,16 @@ double component_pwl_time(const Component *c, double time, double *cycle) {
     return time < from ? time : from + fmod(time - from, period);
 }
 
+bool component_formula_timed(const Component *c) {
+    const Formula *f = formula_of(c);
+    return !f || formula_reads_time(f);
+}
+
+bool component_formula_paces(const Component *c) {
+    const Formula *f = formula_of(c);
+    return f && (formula_frequency(f) > 0 || isfinite(formula_next_corner(f, -INFINITY, NULL)));
+}
+
 double component_next_edge(Component *c, double now, double dt, double tol) {
     double period = 0, shift = 0;
     Corner at[4] = {0};

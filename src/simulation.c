@@ -39,16 +39,19 @@ static void advance_fuse(Component *p, const Vector *now, int a, int b, double d
 #define SEEN_OF_NET 1e-9
 #define SEEN_OF_ALL 1e-9
 
+/* The same number always goes in the same drawer out of 64 */
+static inline int drawer_of(double value) {
+    unsigned long long bits;
+    memcpy(&bits, &value, sizeof bits);
+    return (int)((bits * 0x9E3779B97F4A7C15ull) >> 58);
+}
+
+/* All peaks take the same step, and many have the same time constant. */
 static inline double peak_fade_factor(Simulation *sim, double dt, double tau) {
     if (!(dt > 0 && tau > 0)) return 1.0;
-    if (sim && dt == sim->peak_fade_dt && tau == sim->peak_fade_tau) return sim->peak_fade_val;
-    double f = exp(-smaller(40.0, dt / (PEAK_STEPS * tau)));
-    if (sim) {
-        sim->peak_fade_dt = dt;
-        sim->peak_fade_tau = tau;
-        sim->peak_fade_val = f;
-    }
-    return f;
+    struct PeakFade *f = &sim->fade[drawer_of(tau)];
+    if (f->dt != dt || f->tau != tau) *f = (struct PeakFade){dt, tau, exp(-smaller(40.0, dt / (PEAK_STEPS * tau)))};
+    return f->part;
 }
 
 static void fade_peak(Simulation *sim, double *peak, double *tau, double now, double dt) {
@@ -289,6 +292,12 @@ static bool part_stamps(const Circuit *c, const Component *comp) {
     }
 }
 
+static Matrix *matrix_for(const Simulation *sim, int size) {
+    Matrix *A = matrix_create(size, size);
+    if (A) A->whole = sim->no_shortcuts;
+    return A;
+}
+
 static bool push_index(int **arr, int *count, int *cap, int idx) {
     if (*count == *cap) {
         int next = 2 * (*cap) + 32;
@@ -447,6 +456,10 @@ static bool list_part(Simulation *sim, Component *part, Component *block, Compon
 
     if (all || part_stamps(sim->circuit, part)) {
         if (!push_index(&sim->stamp_idx, &sim->num_stamp, &sim->stamp_size, idx)) return false;
+    }
+    const bool formula = part->type == COMP_EXPR_SOURCE || part->type == COMP_EXPR_CURRENT;
+    if ((role & PART_DRIVES) && (all || !formula || component_formula_paces(part))) {
+        if (!push_index(&sim->timed_idx, &sim->num_timed, &sim->timed_size, idx)) return false;
     }
     bool sw = all || part_switches(part);
     bool st = (role & PART_KEEPS) && (all || part_stores(part));
@@ -878,7 +891,8 @@ static double relaxing(const Simulation *sim, const Component *p) {
 static bool list_parts(Simulation *sim, bool fresh) {
     sim->num_parts = 0;
     sim->num_stamp = sim->num_storage = sim->num_snap = sim->num_heat = 0;
-    sim->num_switch = sim->num_hidden_err = 0;
+    sim->num_switch = sim->num_hidden_err = sim->num_timed = 0;
+    sim->kept_listed = false;
     sim->caps = 0;
     sim->linear_step = true;
     sim->cells.any = sim->cells.listed = sim->cells.on = false;
@@ -1137,8 +1151,6 @@ static void forget_peaks(Simulation *sim) {
     vector_free(sim->most);
     sim->peak = sim->peak_tau = sim->most = NULL;
     sim->top = 0;
-    sim->peak_fade_dt = sim->peak_fade_tau = 0;
-    sim->peak_fade_val = 1.0;
     memset(sim->solved_to, 0, sizeof sim->solved_to);
     if (sim->num_islands > 1 && sim->island_top && sim->island_solved_to) {
         memset(sim->island_top, 0, (size_t)sim->num_islands * sizeof(double));
@@ -1370,6 +1382,19 @@ void simulation_free(Simulation *sim) {
     free(sim->dense_lu);
     free(sim->parts);
     free(sim->stamp_idx);
+    free(sim->timed_idx);
+    free(sim->kept);
+    free(sim->notes.note);
+    free(sim->tape_now.note);
+    free(sim->sums.from);
+    free(sim->sums.share);
+    free(sim->sums.share_of);
+    free(sim->sums.touched);
+    free(sim->sums.is_touched);
+    free(sim->sums.right);
+    free(sim->read_row);
+    free(sim->leak_row);
+    free(sim->kept_x);
     free(sim->storage_idx);
     free(sim->snap_idx);
     free(sim->heat_idx);
@@ -1689,7 +1714,9 @@ static bool simulation_detect_open_current_source(Simulation *sim, Vector *solut
     bool tr_probed = false;
 
     // Check all nodes for excessive voltage
-    for (int i = 0; i < circuit->num_nodes; i++) {
+    bool above = false;
+    for (int i = 0; i < solution->size; i++) above |= fabs(solution->data[i]) > OPEN_VOLTAGE_THRESHOLD;
+    for (int i = 0; above && i < circuit->num_nodes; i++) {
         Node *node = &circuit->nodes[i];
         if (node->id <= 0 || node->id >= MAX_NODES) continue;
 
@@ -2115,25 +2142,30 @@ enum { SEAL_HELD = 1, SEAL_LEAKAGE = 2, SEAL_MOVED = 4, SEAL_PACED = 8 };
 /* Every node leaks to ground through GMIN, so that one nothing else reaches has an answer. At a sealed node the
    leak only steadies Newton and carries no current. Where only leakage holds the node that would take Newton a
    volt at a time, and as time runs the node is held to where the step began instead. */
+static void hold_sealed(const Simulation *sim, Vector *b, const Vector *x, const Vector *was, int node) {
+    if (sim->sealed[node]) vector_add(b, node, GMIN * vector_get(sim->sealed[node] & SEAL_LEAKAGE ? was : x, node));
+}
+
+static void leak_between(Matrix *A, int one, int two, double share) {
+    if (one >= 0) matrix_add(A, one, one, share);
+    if (two >= 0) matrix_add(A, two, two, share);
+    if (one >= 0 && two >= 0) {
+        matrix_add(A, one, two, -share);
+        matrix_add(A, two, one, -share);
+    }
+}
+
 static void stamp_leak(const Simulation *sim, Matrix *A, Vector *b, const Vector *x, const Vector *was, int nodes,
                        double leak) {
     for (int i = 0; i < nodes; i++) {
         matrix_add(A, i, i, leak);
-        if (sim->seals && x && sim->sealed[i])
-            vector_add(b, i, GMIN * vector_get((Vector *)(sim->sealed[i] & SEAL_LEAKAGE ? was : x), i));
+        if (sim->seals && x) hold_sealed(sim, b, x, was, i);
     }
     for (int k = 0; sim->seals && x && k < sim->num_parts; k++) {
         const Component *p = sim->parts[k].part;
         int pair[2][2];
-        for (int j = leaky_pins(p, pair) - 1; j >= 0; j--) {
-            int one = pin_row(sim->circuit, p, pair[j][0]), two = pin_row(sim->circuit, p, pair[j][1]);
-            if (one >= 0) matrix_add(A, one, one, sim->share);
-            if (two >= 0) matrix_add(A, two, two, sim->share);
-            if (one >= 0 && two >= 0) {
-                matrix_add(A, one, two, -sim->share);
-                matrix_add(A, two, one, -sim->share);
-            }
-        }
+        for (int j = leaky_pins(p, pair) - 1; j >= 0; j--)
+            leak_between(A, pin_row(sim->circuit, p, pair[j][0]), pin_row(sim->circuit, p, pair[j][1]), sim->share);
     }
 }
 
@@ -2194,7 +2226,7 @@ static int settle_newton(Settling *w, Vector **x, const Vector *was, double g, b
     int took = 0;
     for (int iter = 1; push && moved && iter <= limit && !took; iter++) {
         component_iteration_begin(step);
-        Matrix *A = matrix_create(w->size, w->size);
+        Matrix *A = matrix_for(w->sim, w->size);
         Vector *b = vector_create(w->size), *next = NULL;
         bool rounding = false;
         w->spent++;
@@ -2315,7 +2347,7 @@ static int hold_stores(const Settling *w, Matrix *A, double g) {
 /* The sign of the determinant when every unknown is held to where it is by g, or only what the circuit stores */
 typedef enum { HOLD_ALL, HOLD_STORES } Hold;
 static int sign_held(const Settling *w, Vector *x, double g, Hold what) {
-    Matrix *A = matrix_create(w->size, w->size);
+    Matrix *A = matrix_for(w->sim, w->size);
     Vector *b = vector_create(w->size);
     int sign = 0;
     if (stamp_operating_point(w, A, b, x) && (g <= 0 || what == HOLD_ALL || hold_stores(w, A, g))) {
@@ -2362,7 +2394,7 @@ static bool fall_off(Settling *way_here, Vector **solution, Vector *tip) {
     bool found = false;
     for (int i = 0; way && i < w->size; i++) vector_set(way, i, sin(i + 1.));   /* anything uneven */
     for (int k = 0; k < 3 && way; k++) {
-        Matrix *A = matrix_create(w->size, w->size);
+        Matrix *A = matrix_for(w->sim, w->size);
         Vector *b = vector_create(w->size), *pull = vector_create(w->size), *next = NULL;
         if (pull && stamp_operating_point(w, A, b, tip)) {
             hold_back(w, A, pull, way, fast);
@@ -2437,7 +2469,7 @@ static bool fall_off(Settling *way_here, Vector **solution, Vector *tip) {
    Picoamps would take hours or years to charge that, so it starts empty. */
 static void seal_nodes(Settling *w, Vector **solution) {
     Simulation *sim = w->sim;
-    Matrix *A = matrix_create(w->size, w->size);
+    Matrix *A = matrix_for(w->sim, w->size);
     Vector *b = vector_create(w->size), *leak = vector_create(w->size), *shift = NULL, *unit = NULL;
     if (leak && stamp_operating_point(w, A, b, *solution)) {
         for (int i = 0; i < w->nodes; i++) vector_set(leak, i, GMIN * vector_get(*solution, i));
@@ -2675,7 +2707,7 @@ bool simulation_dc_analysis(Simulation *sim) {
             turns = true;
             dc_limit += MAX_ITERATIONS;
         }
-        Matrix *A = matrix_create(matrix_size, matrix_size);
+        Matrix *A = matrix_for(sim, matrix_size);
         Vector *b = vector_create(matrix_size);
 
         if (!A || !b) {
@@ -2843,7 +2875,7 @@ bool simulation_dc_analysis(Simulation *sim) {
      * across every template, which is what --residual-test now reads. */
     sim->dc_residual = 0.0;
     if (solution && solution->size == matrix_size) {
-        Matrix *A = matrix_create(matrix_size, matrix_size);
+        Matrix *A = matrix_for(sim, matrix_size);
         Vector *b = vector_create(matrix_size);
         if (A && b) {
             wireless_collect(sim, solution);
@@ -3216,6 +3248,293 @@ static void cell_wake(Simulation *sim, int i) {
     if (sim->cells.on) sim->cells.mark[i] = (unsigned char)(sim->cells.mark[i] | CELL_WOKEN);
 }
 
+/* ---- only what changed ----
+   In every round of every step each part was asked what it adds to the matrix, and most gave the answer of the round
+   before: those that read nothing Newton moves, and those whose voltages have not moved by a single bit. So what a part
+   adds is written down, number by number, and it is only asked again when something it goes by has changed. The
+   matrix is not emptied either. Every entry is a sum of such numbers in the order of the parts, and the sums in which
+   none of them changed stay as they are. The others are added up again from the first number to the last, so that all are
+   the same to the last bit as if every part had been asked. --shortcut-test holds that against a run in which it is. */
+enum { KEEP_NOTHING, KEEP_ROUNDS, KEEP_STEPS };     /* for the rounds of one step, or for as long as the parts stay listed */
+enum { KEEP_FROM = 16 };        /* so many parts. Fewer are asked again in less time than their numbers are compared in. */
+
+static int keeps_stamp(const Component *p) {
+    switch (p->type) {
+        case COMP_RESISTOR: return KEEP_STEPS;
+        case COMP_DC_VOLTAGE: return p->props.dc_voltage.voltage_sweep.enabled ? KEEP_ROUNDS : KEEP_STEPS;
+        case COMP_EXPR_SOURCE: case COMP_EXPR_CURRENT: return component_formula_timed(p) ? KEEP_ROUNDS : KEEP_STEPS;
+        case COMP_DIODE: case COMP_ZENER: case COMP_SCHOTTKY: case COMP_LED: return KEEP_ROUNDS;
+        default: return part_is_linear(p) ? KEEP_ROUNDS : KEEP_NOTHING;
+    }
+}
+
+static bool goes_by(Simulation *sim, struct KeptStamp *k, int row) {
+    if (row < 0) return true;
+    k->num_reads++;
+    return push_index(&sim->read_row, &sim->num_read_rows, &sim->read_rows_size, row);
+}
+
+/* Write down what each part goes by, and between which rows junctions leak. False without the memory for it. */
+static bool list_kept(Simulation *sim) {
+    const int n = sim->num_stamp + 1;
+    /* The parts are listed anew for every sample. If they are the same ones their notes stay in their places, and each
+       is asked once whether it still adds the same. Now and then all begin afresh, so that old places are not kept. */
+    bool same = sim->num_kept == n && ++sim->kept_lists % 256;
+    sim->num_kept = 0;
+    if (sim->kept_size < n) {
+        void *more = realloc(sim->kept, (size_t)n * sizeof *sim->kept);
+        if (!more) return false;
+        sim->kept = more;
+        sim->kept_size = n;
+    }
+    if (sim->kept_rows < sim->solution_size) {
+        void *more = realloc(sim->kept_x, (size_t)sim->solution_size * (sizeof(double) + 1));
+        if (!more) return false;
+        sim->kept_x = more;
+        sim->kept_rows = sim->solution_size;
+        memset(sim->kept_x, 0, (size_t)sim->solution_size * sizeof(double));
+    }
+    sim->num_read_rows = sim->num_leak_rows = 0;
+    for (int si = 0; si < n; si++) {
+        const Component *p = si < n - 1 ? sim->parts[sim->stamp_idx[si]].part : NULL;
+        struct KeptStamp *k = &sim->kept[si];
+        same = same && k->part == p;
+        k->part = p;
+        k->reads = sim->num_read_rows;
+        k->num_reads = 0;
+        k->keeps = p ? keeps_stamp(p) : KEEP_STEPS;
+        k->ask = true;
+        if (!p || k->keeps == KEEP_NOTHING || part_is_linear(p)) continue;
+        if (p->type == COMP_EXPR_SOURCE || p->type == COMP_EXPR_CURRENT) {
+            for (int in = 0; in < FORMULA_INPUTS; in++)
+                for (int side = 0; side < 2; side++) if (!goes_by(sim, k, p->formula_row[in][side] - 1)) return false;
+        } else for (int pin = 0; pin < p->num_terminals; pin++) if (!goes_by(sim, k, pin_row(sim->circuit, p, pin))) return false;
+    }
+    for (int i = 0; sim->seals && i < sim->num_parts; i++) {
+        const Component *p = sim->parts[i].part;
+        int pair[2][2];
+        for (int j = leaky_pins(p, pair) - 1; j >= 0; j--)
+            for (int side = 0; side < 2; side++)
+                if (!push_index(&sim->leak_row, &sim->num_leak_rows, &sim->leak_rows_size, pin_row(sim->circuit, p, pair[j][side])))
+                    return false;
+    }
+    if (!same) sim->kept_laid = 0;
+    sim->num_kept = n;
+    return sim->kept_listed = true;
+}
+
+/* A round begins at x: mark what moved since the last one */
+static const unsigned char *see_moved(Simulation *sim, const Vector *x) {
+    unsigned char *moved = (unsigned char *)(sim->kept_x + x->size);
+    if (!sim->num_read_rows) return moved;
+    for (int i = 0; i < x->size; i++) {
+        unsigned long long now, then;
+        memcpy(&now, &x->data[i], sizeof now);
+        memcpy(&then, &sim->kept_x[i], sizeof then);
+        moved[i] = now != then;
+    }
+    memcpy(sim->kept_x, x->data, (size_t)x->size * sizeof(double));
+    return moved;
+}
+
+static inline int sum_of(const Simulation *sim, int place) { return place >= 0 ? sim->solution_size + place : ~place; }
+
+/* Note n is now this number */
+static inline void set_note(Simulation *sim, int n, double value) {
+    StampNote *had = &sim->notes.note[n];
+    unsigned long long now, then;
+    memcpy(&now, &value, sizeof now);
+    memcpy(&then, &had->value, sizeof then);
+    if (now == then) return;
+    had->value = value;
+    if (!sim->sums.ready) return;
+    int sum = sum_of(sim, had->place);
+    sim->sums.share[sim->sums.share_of[n]] = value;
+    if (sim->sums.is_touched[sum]) return;
+    sim->sums.is_touched[sum] = 1;
+    sim->sums.touched[sim->sums.num_touched++] = sum;
+}
+
+/* tape_now is what k adds, and in other places than before. Its notes get room for the old places as well as the new ones,
+   each in its order. A part that goes back and forth between the two then stays in its places. */
+static bool more_places(Simulation *sim, struct KeptStamp *k) {
+    const StampTape *now = &sim->tape_now;
+    StampTape *all = &sim->notes;
+    while (all->room < all->count + k->count + now->count) {
+        int was = all->room;
+        stamp_tape_grow(all);
+        if (all->room == was) return false;
+    }
+    const StampNote *old = all->note + k->from;
+    StampNote *out = all->note + all->count;
+    int n = 0, at = 0;
+    for (int i = 0; i < now->count; i++) {
+        int there = at;
+        while (there < k->count && old[there].place != now->note[i].place) there++;
+        if (there < k->count) {
+            while (at < there) out[n++] = (StampNote){old[at++].place, 0};
+            at++;
+        }
+        out[n++] = now->note[i];
+    }
+    while (at < k->count) out[n++] = (StampNote){old[at++].place, 0};
+    k->from = all->count;
+    k->count = n;
+    all->count += n;
+    sim->sums.ready = false;
+    return true;
+}
+
+/* tape_now is what k adds. Where it adds nothing this time a zero stands, which changes no sum. */
+static bool take_notes(Simulation *sim, struct KeptStamp *k) {
+    const StampTape *now = &sim->tape_now;
+    if (now->lost) return false;
+    int n = k->from;
+    const int end = n + k->count;
+    for (int i = 0; i < now->count; i++, n++) {
+        while (n < end && sim->notes.note[n].place != now->note[i].place) set_note(sim, n++, 0);
+        if (n == end) return more_places(sim, k);
+        set_note(sim, n, now->note[i].value);
+    }
+    while (n < end) set_note(sim, n++, 0);
+    return true;
+}
+
+static bool more_room(void *list, int count, size_t size) {
+    void **at = list, *more = realloc(*at, (size_t)count * size);
+    if (more) *at = more;
+    return more != NULL;
+}
+
+/* Put the numbers of each sum side by side, in the order of the parts */
+static bool lay_out_sums(Simulation *sim, const Matrix *A) {
+    const int count = A->rows + matrix_entries(A);
+    if (sim->sums.room < count) {
+        int room = count + count / 4;
+        sim->sums.room = 0;
+        if (!more_room(&sim->sums.from, room + 1, sizeof(int)) || !more_room(&sim->sums.touched, room, sizeof(int)) ||
+            !more_room(&sim->sums.is_touched, room, 1)) return false;
+        sim->sums.room = room;
+    }
+    if (sim->sums.notes_room < sim->notes.room) {
+        sim->sums.notes_room = 0;
+        if (!more_room(&sim->sums.share, sim->notes.room, sizeof(double)) || !more_room(&sim->sums.share_of, sim->notes.room, sizeof(int)))
+            return false;
+        sim->sums.notes_room = sim->notes.room;
+    }
+    if (sim->sums.right_room < A->rows) {
+        sim->sums.right_room = 0;
+        if (!more_room(&sim->sums.right, 2 * A->rows, sizeof(double))) return false;
+        sim->sums.right_room = A->rows;
+    }
+    int *from = sim->sums.from, *next = sim->sums.touched;
+    memset(from, 0, (size_t)(count + 1) * sizeof *from);
+    for (int si = 0; si < sim->num_kept; si++)
+        for (int n = sim->kept[si].from, end = n + sim->kept[si].count; n < end; n++) from[sum_of(sim, sim->notes.note[n].place) + 1]++;
+    for (int i = 0; i < count; i++) from[i + 1] += from[i];
+    memcpy(next, from, (size_t)count * sizeof *next);
+    for (int si = 0; si < sim->num_kept; si++)
+        for (int n = sim->kept[si].from, end = n + sim->kept[si].count; n < end; n++) {
+            int at = next[sum_of(sim, sim->notes.note[n].place)]++;
+            sim->sums.share_of[n] = at;
+            sim->sums.share[at] = sim->notes.note[n].value;
+        }
+    memset(sim->sums.is_touched, 0, (size_t)count);
+    sim->sums.num_touched = 0;
+    sim->sums.count = count;
+    return sim->sums.ready = true;
+}
+
+static inline void add_up(Simulation *sim, Matrix *A, int sum) {
+    double all = 0, low = 0;
+    const double *share = sim->sums.share;
+    for (int i = sim->sums.from[sum], end = sim->sums.from[sum + 1]; i < end; i++) add_exact(&all, &low, share[i]);
+    if (sum < A->rows) {
+        sim->sums.right[sum] = all;
+        sim->sums.right[A->rows + sum] = low;
+    } else {
+        A->cell[2 * (sum - A->rows)] = all;
+        A->cell[2 * (sum - A->rows) + 1] = low;
+    }
+}
+
+/* The matrix and its right-hand side at x. False without the memory for it, and then both have to be filled anew. */
+static bool fill_changed(Simulation *sim, Matrix *A, Vector *b, Vector *x, double dt, bool first) {
+    const Circuit *circuit = sim->circuit;
+    const int leak = sim->num_kept - 1;
+    const unsigned char *moved = see_moved(sim, x);
+    if (sim->kept_laid != A->laid) {                /* the places of the notes are those of another matrix */
+        sim->kept_laid = A->laid;
+        sim->notes.count = 0;
+        sim->sums.ready = false;
+        for (int si = 0; si <= leak; si++) sim->kept[si].count = sim->kept[si].from = 0, sim->kept[si].ask = true;
+    }
+    bool limited = false, noted = true;
+    A->tape = b->tape = &sim->tape_now;
+    for (int si = 0; si <= leak && noted; si++) {
+        struct KeptStamp *k = &sim->kept[si];
+        sim->stamps_asked++;
+        if (!k->ask && (k->keeps == KEEP_STEPS || (k->keeps == KEEP_ROUNDS && !first))) {
+            bool still = true;
+            for (const int *r = sim->read_row + k->reads, *end = r + k->num_reads; still && r < end; r++) still = !moved[*r];
+            if (still) {
+                sim->stamps_again++;
+                continue;
+            }
+        }
+        sim->tape_now.count = 0;
+        sim->tape_now.lost = false;
+        g_junction_limited = false;
+        if (si < leak)
+            component_stamp(sim->parts[sim->stamp_idx[si]].part, A, b, (int *)circuit->node_map, circuit->num_matrix_nodes, sim->time + dt, x, dt);
+        else {
+            for (int i = 0; i < circuit->num_matrix_nodes; i++) matrix_add(A, i, i, GMIN);
+            for (int j = 0; j < sim->num_leak_rows; j += 2) leak_between(A, sim->leak_row[j], sim->leak_row[j + 1], sim->share);
+        }
+        noted = take_notes(sim, k);
+        k->ask = g_junction_limited;                /* it was not taken at x, and Newton is not done with it */
+        limited |= g_junction_limited;
+    }
+    A->tape = b->tape = NULL;
+    g_junction_limited = limited;
+    const bool laid = sim->sums.ready && sim->sums.count == A->rows + matrix_entries(A);
+    if (!noted || (!laid && !lay_out_sums(sim, A))) {
+        sim->kept_listed = false;
+        sim->num_kept = 0;
+        return false;
+    }
+    if (laid && A->filled && A->filled == sim->kept_fill) {
+        int entries = 0;
+        for (int i = 0; i < sim->sums.num_touched; i++) {
+            int sum = sim->sums.touched[i];
+            add_up(sim, A, sum);
+            sim->sums.is_touched[sum] = 0;
+            if (sum >= A->rows) sim->sums.touched[entries++] = sum - A->rows;
+        }
+        matrix_refilled(A, sim->sums.touched, entries);
+    } else {
+        for (int sum = 0; sum < sim->sums.count; sum++) add_up(sim, A, sum);
+        memset(sim->sums.is_touched, 0, (size_t)sim->sums.count);
+        matrix_refilled(A, NULL, 0);
+    }
+    sim->sums.num_touched = 0;
+    sim->kept_fill = A->filled;
+    memcpy(b->data, sim->sums.right, 2 * (size_t)A->rows * sizeof(double));
+    for (int i = 0; sim->seals && i < circuit->num_matrix_nodes; i++) hold_sealed(sim, b, x, sim->solution, i);
+    return true;
+}
+
+/* What every part adds in one round, less the logic cells that sum_cells() has summed */
+static void stamp_parts(Simulation *sim, Matrix *A, Vector *b, Vector *x, double dt, bool summed) {
+    const Circuit *circuit = sim->circuit;
+    g_junction_limited = false;
+    for (int si = 0; si < sim->num_stamp; si++) {
+        int i = sim->stamp_idx[si];
+        if (summed && sim->cells.out[i] >= 0) continue;
+        component_stamp(sim->parts[i].part, A, b, (int *)circuit->node_map, circuit->num_matrix_nodes, sim->time + dt, x, dt);
+    }
+}
+
 static Vector *simulation_solve_step(Simulation *sim, double dt) {
     Circuit *circuit = sim->circuit;
     int num_nodes = circuit->num_matrix_nodes;
@@ -3268,11 +3587,9 @@ static Vector *simulation_solve_step(Simulation *sim, double dt) {
     for (int iter = 0; iter < limit; iter++) {
         component_iteration_begin(max_diff);
         Matrix *A = sim->last_matrix;
-        if (A && A->rows == matrix_size && A->cols == matrix_size) {
-            matrix_reset(A);
-        } else {
+        if (!A || A->rows != matrix_size || A->cols != matrix_size) {
             matrix_free(A);
-            A = matrix_create(matrix_size, matrix_size);
+            A = matrix_for(sim, matrix_size);
             sim->last_matrix = A;
         }
         if (!A) {
@@ -3281,19 +3598,16 @@ static Vector *simulation_solve_step(Simulation *sim, double dt) {
             vector_free(dither.from);
             return NULL;
         }
-        vector_zero(b);
 
         // Collect all TX antenna channels before stamping so RX is order-independent
         if (sim->caps & CAP_ANTENNA_TX) wireless_collect(sim, current_solution);
 
-        g_junction_limited = false;
-        // Stamp components (skip passive markers that add nothing to A or b)
-        for (int si = 0; si < sim->num_stamp; si++) {
-            int i = sim->stamp_idx[si];
-            if (summed && sim->cells.out[i] >= 0) continue;
-            component_stamp(sim->parts[i].part, A, b,
-                           circuit->node_map, num_nodes,
-                           sim->time + dt, current_solution, dt);
+        const bool changed = !sim->no_shortcuts && !summed && (sim->num_stamp >= KEEP_FROM || sim->keep_small) && (sim->kept_listed || list_kept(sim)) &&
+                             fill_changed(sim, A, b, current_solution, dt, iter == 0);
+        if (!changed) {
+            matrix_reset(A);
+            vector_zero(b);
+            stamp_parts(sim, A, b, current_solution, dt, summed > 0);
         }
         if (summed) {
             for (int row = 0; row < matrix_size; row++) {
@@ -3303,14 +3617,15 @@ static Vector *simulation_solve_step(Simulation *sim, double dt) {
             sim->cells_summed += (unsigned long)summed;
         }
 
-        if (!sim->seals && !A->used) {
+        if (changed) {
+            /* with the leak to ground */
+        } else if (!sim->seals && !A->used) {
             double *cell = A->cell;
             int stride = 2 * (matrix_size + 1);
             for (int i = 0; i < num_nodes; i++)
                 add_exact(&cell[i * stride], &cell[i * stride + 1], GMIN);
-        } else {
+        } else
             stamp_leak(sim, A, b, current_solution, sim->solution, num_nodes, GMIN);
-        }
 
         /* On stiff networks solving directly for x loses small current
            changes to cancellation. Once the operating point is close,
@@ -3818,9 +4133,9 @@ static double adaptive_step_limit(const Simulation *sim, double limit) {
     if (!(sim->caps & CAP_STEP_LIMIT)) return larger(MIN_INTERNAL_STEP, limit);
     double now = sim->time;
     double eps = larger(1e-6 * MIN_INTERNAL_STEP, 16 * DBL_EPSILON * fabs(now));
-    EACH_PART(sim, i, PART_DRIVES) {
-        const Component *p = sim->parts[i].part;
-        limit = smaller(limit, component_longest_step(sim->parts[i].part, now));
+    for (int ti = 0; ti < sim->num_timed; ti++) {
+        Component *p = sim->parts[sim->timed_idx[ti]].part;
+        limit = smaller(limit, component_longest_step(p, now));
         if (p->type == COMP_PULSE_SOURCE || p->type == COMP_PULSE_CURRENT) {
             double period = p->props.pulse_source.period;
             if (!(period > 0) || p->props.pulse_source.v_high == p->props.pulse_source.v_low) continue;
@@ -3995,6 +4310,18 @@ double simulation_heat_rating(const Component *c) {
     }
 }
 
+/* expm1(-dt / tau). Most parts warm up at the same pace, so the last ones worked out are kept. */
+static double settled_part(double dt, double tau) {
+    static struct { double dt, tau, part; } kept[64];
+    int k = drawer_of(tau);
+    if (kept[k].dt != dt || kept[k].tau != tau) {
+        kept[k].dt = dt;
+        kept[k].tau = tau;
+        kept[k].part = expm1(-dt / tau);
+    }
+    return kept[k].part;
+}
+
 // Update thermal state for all components - calculates temperature rise and damage
 /* `dt` seconds at a power that holds still. False for a part without a package to judge it by. */
 static bool warm_up(Component *c, double power, double dt) {
@@ -4004,7 +4331,7 @@ static bool warm_up(Component *c, double power, double dt) {
        a second. */
     const double evens_out = 0.1;
     if (c->thermal.mean_power != power)
-        c->thermal.mean_power += (c->thermal.mean_power - power) * expm1(-dt / evens_out);
+        c->thermal.mean_power += (c->thermal.mean_power - power) * settled_part(dt, evens_out);
 
     /* Keep measuring power for a generic netlist transistor. Without
        a package there is no basis for a temperature or failure time. */
@@ -4027,7 +4354,7 @@ static bool warm_up(Component *c, double power, double dt) {
         const double settles = larger(thermal_mass * thermal_resistance, evens_out);
         double diff_t = c->thermal.temperature - ambient - power * thermal_resistance;
         if (diff_t != 0.0)
-            c->thermal.temperature += diff_t * expm1(-dt / settles);
+            c->thermal.temperature += diff_t * settled_part(dt, settles);
 
         // Clamp to reasonable range
         if (c->thermal.temperature < ambient) {
@@ -4962,7 +5289,10 @@ bool simulation_step_toward(Simulation *sim, double deadline) {
     }
 
     if (sim->parts_held) return step_on(sim, deadline);
-    return list_parts(sim, false) && step_held(sim, deadline);
+    component_hold_formulas(true);              /* listing the parts asks for the formulas as well */
+    bool ok = list_parts(sim, false) && step_on(sim, deadline);
+    component_hold_formulas(false);
+    return ok;
 }
 
 /* The parts on the sheet are those of the last step. */
@@ -5036,8 +5366,8 @@ static bool step_on(Simulation *sim, double deadline) {
     bool cut = false, instant = false;
     double corner = INFINITY;
     if (place) {
-        if (sim->caps & CAP_NEXT_EDGE) EACH_PART(sim, i, PART_DRIVES)
-            corner = smaller(corner, component_next_edge(sim->parts[i].part, sim->time, sim->time_step, width));
+        if (sim->caps & CAP_NEXT_EDGE) for (int ti = 0; ti < sim->num_timed; ti++)
+            corner = smaller(corner, component_next_edge(sim->parts[sim->timed_idx[ti]].part, sim->time, sim->time_step, width));
         double stop = corner;
         if (locate) for (int si = 0; si < sim->num_switch; si++) stop = smaller(stop, component_switch_due(sim->parts[sim->switch_idx[si]].part));
         if (locate && sim->switch_by > sim->time + .1 * width) stop = smaller(stop, sim->switch_by);
@@ -5600,6 +5930,7 @@ static bool step_on(Simulation *sim, double deadline) {
     if ((sim->caps & CAP_THERMAL) && thermal_update_components(circuit, dt, sim->time)) {
         sim->restart_storage = true;
         if (!find_relaxing(sim)) sim->num_relax = 0;
+        sim->kept_listed = false;
     }
 
     if (inside || sim->freq_sweep_running) return true;  // History and FFTs stay on the requested sample clock.
