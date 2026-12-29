@@ -53,6 +53,7 @@ static Component *app_find_mcu(App *app) {
 #include "spice_out.h"
 #include "circuits.h"
 #include "analysis.h"
+#include "study.h"
 /* Last, because it redefines the two SDL colour calls everything draws through. */
 #include "style.h"
 
@@ -126,8 +127,9 @@ static void bode_start(App *app, bool only_small) {
         return;
     }
     app->freq_sweep_thread_running = true;
-    /* Most are done within a frame, and the window does not blink if this waits for them. */
-    for (int i = 0; i < 12 && sim->freq_sweep_running; i++) SDL_Delay(1);
+    /* Most are done within a frame, and the window does not blink if this waits for them. By the clock: on a busy computer
+       a delay of 1 ms takes many. */
+    while (sim->freq_sweep_running && SDL_GetTicks() - g_bode.at < 12) SDL_Delay(1);
     if (!sim->freq_sweep_running) bode_finish(app);
 }
 
@@ -149,9 +151,62 @@ static void bode_follow(App *app) {
     else if (SDL_GetTicks() - g_bode.at >= 150) bode_start(app, true);
 }
 
+/* The runs of a netlist's .step, a little of them in each frame. The parts share memory while they are solved, so this is
+   done between the steps of the simulation and not in a thread. */
+static struct {
+    StudyJob *job;
+    uint64_t sheet, blocks;     /* of what it works on */
+} g_study;
+
+static void study_drop(App *app) {
+    if (g_study.job) bode_make_way(app);        /* its thread and this one would share the memory of matrices */
+    study_end(g_study.job);
+    g_study.job = NULL;
+}
+
+void app_start_study(App *app) {
+    const StudyWish wish = {.curves = true};
+    const int before = g_study.job ? study_runs(g_study.job) : 0;
+    study_drop(app);
+    if (app->circuit->study) g_study.job = study_begin(app->circuit, &wish);
+    if (!g_study.job || study_runs(g_study.job) != before) app->ui.study_result = app->ui.study_pick = -1;     /* undo may bring back another study */
+    g_study.sheet = steady_sheet_fingerprint(app->circuit);
+    g_study.blocks = steady_blocks_fingerprint(app->simulation);
+    app->ui.study_stale = false;
+    app->ui.study_top = 0;
+}
+
+static void study_follow(App *app) {
+    if (!app->ui.show_study) return;
+    if (!app->circuit->study) { study_drop(app); return; }
+    if (!g_study.job) app_start_study(app);
+    const uint64_t blocks = steady_blocks_fingerprint(app->simulation);
+    if (!g_study.blocks) g_study.blocks = blocks;
+    app->ui.study_stale = steady_sheet_fingerprint(app->circuit) != g_study.sheet || (blocks && blocks != g_study.blocks);
+    if (!g_study.job || app->freq_sweep_thread_running) return;
+    /* A picture that a script takes has all of it. */
+    const bool scripted = app->cli_exit || app->cli_shot_path[0] || app->cli_record_dir[0];
+    while (study_work(g_study.job, app->simulation->state == SIM_RUNNING ? .006 : .012) && scripted) {}
+}
+
+bool app_write_results(App *app, const char *path) {
+    if (app->circuit->study && !g_study.job) app_start_study(app);
+    if (!g_study.job) return false;
+    bode_make_way(app);
+    while (study_work(g_study.job, 1)) {}
+    FILE *f = fopen(path, "w");
+    if (!f) return false;
+    const bool ok = study_write(g_study.job, f);
+    return fclose(f) == 0 && ok;
+}
+
+const StudyJob *app_study(void) { return g_study.job; }
+
 static void forget_circuit(App *app) {
     input_forget_circuit(&app->input);
     ui_bode_forget(&app->ui);
+    ui_study_forget(&app->ui);
+    study_drop(app);
 }
 
 // Static Monte Carlo backup storage
@@ -290,6 +345,7 @@ void app_shutdown(App *app) {
     updater_shutdown(&app->updater);
     // Cancel and wait for frequency sweep thread if running
     bode_stop(app);
+    study_drop(app);
 
     // Clean up popup oscilloscope window if open
     if (app->ui.scope_popup_renderer) {
@@ -519,6 +575,7 @@ void app_handle_events(App *app) {
                 if (n > 0) {
                     app_reset_simulation(app);
                     app_zoom_to_fit(app);
+                    app->ui.show_study = app->circuit->study != NULL;
                     ui_set_status(&app->ui, msg[0] ? msg : "Circuit built from the clipboard");
                 } else {
                     ui_set_status(&app->ui, "Nothing on the clipboard looked like a parts list");
@@ -867,15 +924,29 @@ void app_handle_events(App *app) {
                 app_scope_popout(app, !app->ui.scope_popped_out);
                 break;
 
-            case UI_ACTION_SWEEP_PANEL:
-                // Toggle parametric sweep panel
-                app->ui.show_sweep_panel = !app->ui.show_sweep_panel;
-                if (app->ui.show_sweep_panel) {
-                    ui_set_status(&app->ui, "Parametric Sweep: Select component to sweep");
-                } else {
-                    ui_set_status(&app->ui, "Sweep panel closed");
-                }
+            case UI_ACTION_STUDY:
+                app->ui.show_study = !app->ui.show_study;
                 break;
+
+            case UI_ACTION_STUDY_RUN: {
+                double part;
+                if (g_study.job && study_run_now(g_study.job, &part) < study_runs(g_study.job)) { bode_make_way(app); study_stop(g_study.job); }
+                else app_start_study(app);
+                break;
+            }
+
+            case UI_ACTION_STUDY_SAVE: {
+                char to[512] = "results.csv";
+                int kind = 1;
+                if (!pick_new_file(to, sizeof to, &kind, "Save the table of results", "Table with commas (*.csv)\0*.csv\0All files (*.*)\0*.*\0")) {
+                    ui_set_status(&app->ui, "Nothing saved");
+                    break;
+                }
+                char said[560];
+                snprintf(said, sizeof said, app_write_results(app, to) ? "Wrote %s" : "Could not write %s", to);
+                ui_set_status(&app->ui, said);
+                break;
+            }
 
             case UI_ACTION_MONTE_CARLO:
                 // Toggle Monte Carlo panel
@@ -2116,7 +2187,7 @@ void app_update(App *app) {
     }
 
     const bool monte_carlo = app->analysis.monte_carlo.active && !app->analysis.monte_carlo.complete;
-    if (!monte_carlo) bode_follow(app);
+    if (!monte_carlo) { bode_follow(app); study_follow(app); }
 
     // Run Monte Carlo analysis if active
     if (monte_carlo) {
@@ -3023,6 +3094,10 @@ static void app_cli_capture(App *app) {
     bool done = app->cli_frame >= app->cli_shot_frame;
     if (app->cli_frame == app->cli_shot_frame) {
         if (app->cli_state_path[0]) app_write_state(app, app->cli_state_path);
+        if (app->cli_meas_path[0] && !app_write_results(app, app->cli_meas_path)) {
+            fprintf(stderr, "No results written: the circuit has no .meas and no .step, or %s cannot be opened\n", app->cli_meas_path);
+            app->cli_failed = true;
+        }
         if (app->cli_shot_path[0]) {
             if (app_save_shot(app, app->cli_shot_path, app->cli_shot_region)) printf("Saved %s\n", app->cli_shot_path);
             else fprintf(stderr, "Screenshot failed: %s\n", SDL_GetError());
@@ -3215,7 +3290,7 @@ void app_render(App *app) {
 
     // Render overlay panels
     ui_render_bode_plot(&app->ui, r, app->simulation);
-    ui_render_sweep_panel(&app->ui, r, &app->analysis);
+    ui_render_study(&app->ui, r, app->circuit, g_study.job);
     ui_render_monte_carlo_panel(&app->ui, r, &app->analysis);
 
     // Render synthwave LED trim on top
@@ -3570,6 +3645,7 @@ static void show_capture(App *app, NetlistPreview preview, const char *import_wa
 
 void app_show_netlist(App *app, NetlistPreview preview, char *said, const char *drive) {
     app_zoom_to_fit(app);
+    app->ui.show_study = app->circuit->study != NULL;       /* what the file asks for */
     ui_set_status(&app->ui, drive[0] ? drive : said);
     if (!(preview.span > 0) || strstr(said, "skipped") || strstr(said, "flattened")) return;
     const char *warning = strstr(said, ", check ");

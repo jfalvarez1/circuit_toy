@@ -125,6 +125,7 @@ typedef struct {
     int warmed;                 /* how often such a value took the temperature, to tell which parameters lean on it */
     bool has_temp;              /* the file sets a temperature or holds something worked out at one */
     bool uic, failed, laplace;
+    bool stepped;               /* a .step went into the new file */
     bool has_zero;              /* a part of it is on net 0 or gnd, so a net called ground is another one */
     SpiceKind to;               /* for another simulator */
     Param *sets;                /* what the user wants parameters of the file to be */
@@ -132,7 +133,10 @@ typedef struct {
     const char *refused;        /* the first of them that cannot be as given, and why */
     const char *unread;         /* those for a name the file never defines that the block did not read either */
     const char *twice;          /* the first name among them that is set more than once */
-    Line *asks, *last_ask;      /* its .tran, .ac, .dc and .op lines */
+    Line *asks, *last_ask;      /* its .tran, .ac, .noise, .dc, .op, .meas and .step lines */
+    Param *results;             /* while a formula of a .meas is read, the names of the others */
+    const char *own;            /* and its own */
+    const char *tran;           /* its .tran line */
     Kept *kept;
     Param *stands;              /* parts whose current is that of another one, by name */
     Param *tight;               /* tightly coupled secondary windings folded into transformers */
@@ -412,6 +416,13 @@ static void write_word(Writer *w, const char *s) { write_text(w, s, strlen(s)); 
 
 /* Rewrites a formula so that it stands on its own: parameters become numbers, the file's own functions
    are written out, and nets and parts get the names they have in the drawing. */
+/* A name in a measurement that is the one of another measurement */
+static bool result_called(const Deck *d, const char *name) {
+    if (!d->results || same(name, d->own)) return false;
+    for (const Param *p = d->results; p; p = p->next) if (same(p->name, name)) return true;
+    return false;
+}
+
 static void rewrite(Deck *d, const Env *e, const char *s, Writer *w, const Func *of, char **arg, int depth) {
     if (depth > 20) { leave(d, "a function that calls itself"); d->failed = true; return; }
     while (*s) {
@@ -445,6 +456,7 @@ static void rewrite(Deck *d, const Env *e, const char *s, Writer *w, const Func 
             int k = 0;
             while (of && k < of->args && !same(of->arg[k], name)) k++;
             if (of && k < of->args) { write_text(w, "(", 1); write_word(w, arg[k]); write_text(w, ")", 1); }
+            else if (!of && result_called(d, name)) write_word(w, name);
             /* Where only a number will do, the temperature is the nominal one and not the one the file runs at:
                makers' files count on a gain, a resistance or a .model parameter being worked out once, before
                any temperature is set. */
@@ -461,9 +473,12 @@ static void rewrite(Deck *d, const Env *e, const char *s, Writer *w, const Func 
             else if ((p = param_in(d, e, name, &home)) != NULL) {
                 if (p->warm && !d->fixed) {     /* in a formula it follows the temperature, so its text goes in */
                     p->state = PARAM_BUSY;      /* in "a = a" the second one is the a of outside */
+                    Param *results = d->results;
+                    d->results = NULL;
                     write_text(w, "(", 1);
                     rewrite(d, home, p->text, w, NULL, NULL, depth + 1);
                     write_text(w, ")", 1);
+                    d->results = results;
                     p->state = PARAM_KNOWN;
                 } else {
                     if (p->value < 0) write_text(w, "(", 1);
@@ -895,7 +910,7 @@ static void verilog_file(Deck *d, const char *folder, const char *name) {
 }
 
 static void ask(Deck *d, const char *s) {
-    Line *l = d->to ? deck_new(d, sizeof *l) : NULL;
+    Line *l = deck_new(d, sizeof *l);
     if (!l) return;
     l->text = s;
     if (d->last_ask) d->last_ask->next = l;
@@ -986,7 +1001,8 @@ static void directive(Deck *d, const char *s, const char *folder, Def **at, int 
         const char *end;
         formula_number(w[1], &d->celsius, &end);
         d->has_temp = true;
-        if (n > 2) leave(d, "every .temp value but the first");
+        if (n > 2 && d->to) leave(d, "every .temp value but the first");
+        else if (n > 2) ask(d, deck_text(d, ".step temp list%s", rest));
     } else if (same(what, ".option") || same(what, ".options")) {
         static const char *ours[] = {"trapezoidal", "zero_inductors", "external_bjt_caps", "electrical_only", "adaptive",
                                      "fixed_step", "cold_start", "zero_junctions", "neutral_plates"};
@@ -1016,23 +1032,18 @@ static void directive(Deck *d, const char *s, const char *folder, Def **at, int 
             if (value) k += 2;
         }
     } else if (same(what, ".tran")) {
-        double number[4], v;
-        const char *end;
-        int numbers = 0;
         for (int k = 1; k < n; k++) {
             if (same(w[k], "uic")) d->uic = true;
             else if (same(w[k], "startup")) leave(d, "the slow start of the supplies");
-            else if (numbers < 4 && formula_number(w[k], &v, &end)) number[numbers++] = v;
         }
-        if (numbers) d->span = number[numbers > 1];
-        if (numbers > 1) d->step = number[0];
-        /* .tran STEP STOP START LONGEST. One as long as the run holds nothing. */
-        if (numbers > 3 && number[3] > 0 && number[3] < d->span) deck_put(d, ".option maxstep=%s\n", digits(d, number[3]));
-        ask(d, s);
+        d->tran = s;
+        if (d->to) ask(d, s);
     } else if (same(what, ".scope")) deck_put(d, "%s\n", s);
     else {
         if (same(what, ".print") || same(what, ".plot") || same(what, ".probe") || same(what, ".save")) look_at(d, s);
-        if (d->to && (same(what, ".ac") || same(what, ".dc") || same(what, ".op"))) {
+        const bool measure = same(what, ".meas") || same(what, ".measure");
+        if (measure && !d->to) look_at(d, s);
+        if (measure || same(what, ".step") || same(what, ".ac") || same(what, ".op") || (d->to ? same(what, ".dc") : same(what, ".noise"))) {
             ask(d, s);
             return;
         }
@@ -1042,9 +1053,9 @@ static void directive(Deck *d, const char *s, const char *folder, Def **at, int 
             return;
         }
         /* What only asks for a printout is not missed. For the others somebody would wait. */
-        static const char *prints[] = {".op", ".print", ".plot", ".probe", ".save", ".backanno", ".title", ".width", ".end", ".endl"};
+        static const char *prints[] = {".print", ".plot", ".probe", ".save", ".backanno", ".title", ".width", ".end", ".endl"};
         for (size_t k = 0; k < sizeof prints / sizeof *prints; k++) if (same(what, prints[k])) return;
-        leave(d, same(what, ".ac") || same(what, ".noise") ? "%s (Bode does that)" : "%s", what);
+        leave(d, "%s", what);
     }
 }
 
@@ -4258,6 +4269,256 @@ static bool translate(const char *text) {
     return (has_end && first_title_like) || shared_winding(text);
 }
 
+/* ---- .tran, .step and .meas ---------------------------------------------------------------- */
+
+/* .tran STEP STOP START LONGEST. Without `e` only what is written as a number counts. */
+static double read_tran(Deck *d, const Env *e) {
+    const char *w[32], *end;
+    int n = d->tran ? words(d, d->tran, w, 32) : 0, numbers = 0;
+    double number[4] = {0}, v;
+    for (int k = 1; k < n && numbers < 4; k++) {
+        if (same(w[k], "uic") || same(w[k], "startup")) continue;
+        if (e ? worth(d, e, w[k], &v) : formula_number(w[k], &v, &end)) number[numbers++] = v;
+    }
+    if (numbers) d->span = number[numbers > 1];
+    if (numbers > 1) d->step = number[0];
+    /* One as long as the run holds nothing. */
+    if (numbers > 3 && number[3] > 0 && number[3] < d->span) deck_put(d, ".option maxstep=%s\n", digits(d, number[3]));
+    return numbers > 2 ? number[2] : 0;
+}
+
+typedef struct {
+    enum { STEP_PARAM, STEP_TEMP, STEP_SOURCE, STEP_CARD } what;
+    const char *item, *param, *name;
+    double *value;
+    int count;
+} Axis;
+
+static int by_size(const void *a, const void *b) {
+    const double x = *(const double *)a, y = *(const double *)b;
+    return (x > y) - (x < y);
+}
+
+static Line *source_called(Deck *d, const char *name) {
+    const char *w[4];
+    for (Line *l = d->root.first; l; l = l->next)
+        if (strchr("VvIi", *l->text) && !_strnicmp(l->text, name, strlen(name)) && words(d, l->text, w, 4) != 0 && same(w[0], name)) return l;
+    return NULL;
+}
+
+/* The line of a source with another DC value, or NULL if it has a waveform or a formula */
+static const char *source_at(Deck *d, const char *text, const char *value) {
+    static const char *const waves[] = {"SIN", "SINE", "PULSE", "PWL", "EXP", "SFFM", "TRI"};
+    const char **w = deck_new(d, DECK_TOKENS * sizeof *w), *end;
+    const int n = w ? words(d, text, w, DECK_TOKENS) : 0;
+    double v;
+    if (n < 3) return NULL;
+    char *to = deck_text(d, "%s %s %s DC %s", w[0], w[1], w[2], value);
+    for (int k = 3; k < n; k++) {
+        for (size_t j = 0; j < sizeof waves / sizeof *waves; j++) if (same(w[k], waves[j])) return NULL;
+        if (k + 2 < n && !strcmp(w[k + 1], "=")) {
+            if (same(w[k], "value") || same(w[k], "table")) return NULL;
+            if (!same(w[k], "DC")) to = deck_text(d, "%s %s=%s", to, w[k], w[k + 2]);
+            k += 2;
+        } else if (same(w[k], "DC")) k++;
+        else if (same(w[k], "AC")) {
+            to = deck_text(d, "%s AC", to);
+            for (int j = 0; j < 2 && k + 1 < n && (*w[k + 1] == '{' || formula_number(w[k + 1], &v, &end)); j++) to = deck_text(d, "%s %s", to, w[++k]);
+        }
+    }
+    return to;
+}
+
+static Model *card_called(Deck *d, const char *name) {
+    for (Model *m = d->root.models; m; m = m->next) if (same(m->name, name)) return m;
+    return NULL;
+}
+
+/* .step [lin|dec|oct] WHAT FROM TO BY, or .step WHAT list A B C. WHAT is param NAME, temp, a source, or a kind of card with
+   its name and one of its parameters, D DM(IS). */
+static bool step_line(Deck *d, const Env *e, const char *text, Axis *a) {
+    const char **w = deck_new(d, DECK_TOKENS * sizeof *w);
+    const int n = w ? words(d, text, w, DECK_TOKENS) : 0;
+    char way = 'l';
+    double v;
+    int k = 1;
+    memset(a, 0, sizeof *a);
+#define WAY(s) (same(s, "lin") || same(s, "dec") || same(s, "oct"))
+    if (k < n && WAY(w[k])) way = (char)tolower((unsigned char)*w[k++]);
+    if (n - k < 2) return false;
+    if (same(w[k], "param")) { a->what = STEP_PARAM; a->name = a->item = w[k + 1]; k += 2; }
+    else if (same(w[k], "temp")) { a->what = STEP_TEMP; a->name = "temp"; k++; }
+    else if (strchr("VvIi", *w[k]) && (same(w[k + 1], "list") || WAY(w[k + 1]) || worth(d, e, w[k + 1], &v))) {
+        a->what = STEP_SOURCE;
+        a->name = a->item = w[k++];
+        const Line *l = source_called(d, a->item);
+        if (!l) { leave(d, "%s: the file has no source %s beside its subcircuits", text, a->item); return true; }
+        if (!source_at(d, l->text, "0")) { leave(d, "%s: only the steady value of a source can be stepped, and %s has a waveform", text, a->item); return true; }
+    } else {
+        if (n - k < 4) return false;
+        a->what = STEP_CARD;
+        a->item = w[k + 1];
+        a->param = w[k + 2];
+        a->name = deck_text(d, "%s(%s)", a->item, a->param);
+        if (!card_called(d, a->item)) { leave(d, "%s: the file has no model %s beside its subcircuits", text, a->item); return true; }
+        k += 3;
+    }
+    bool list = false;
+    if (k < n && WAY(w[k])) way = (char)tolower((unsigned char)*w[k++]);
+    else if (k < n && same(w[k], "list")) { list = true; k++; }
+#undef WAY
+    const int given_values = n - k;
+    if (given_values < 1 || (!list && given_values != 3)) return false;
+    double *value = deck_new(d, (size_t)given_values * sizeof *value);
+    if (!value) return false;
+    for (int j = 0; j < given_values; j++) if (!worth(d, e, w[k + j], &value[j])) return false;
+    int count = given_values;
+    if (!list) {
+        const double from = fmin(value[0], value[1]), to = fmax(value[0], value[1]), by = fabs(value[2]);
+        if (to > from && !(by > 0)) return false;
+        if (way != 'l' && !(from > 0)) return false;
+        const double many = to > from ? way == 'l' ? (to - from) / by : by * log(to / from) / log(way == 'o' ? 2 : 10) : 0;
+        if (!(many < STUDY_RUNS)) { leave(d, "%s: more than %d runs", text, STUDY_RUNS); return true; }
+        const int whole = (int)ceil(many - 1e-9);           /* the end is one of them, whether it fits or not */
+        count = whole + 1;
+        value = deck_new(d, (size_t)count * sizeof *value);
+        if (!value) return false;
+        for (int j = 0; j < count; j++) value[j] = j == whole ? to : way == 'l' ? from + j * by : from * pow(way == 'o' ? 2 : 10, j / by);
+    }
+    qsort(value, (size_t)count, sizeof *value, by_size);
+    for (int j = 0; j < count; j++) if (!a->count || value[j] != value[a->count - 1]) value[a->count++] = value[j];
+    a->value = value;
+    return true;
+}
+
+/* The file as it is in one run */
+static void step_to(Deck *d, const Axis *a, double v) {
+    const char *text = digits(d, v);
+    if (a->what == STEP_PARAM) add_param(d, &d->root.params, NULL, a->item, text);
+    else if (a->what == STEP_CARD) add_param(d, &card_called(d, a->item)->params, NULL, a->param, text);
+    else if (a->what == STEP_SOURCE) {
+        Line *l = source_called(d, a->item);
+        l->text = source_at(d, l->text, text);
+    } else { d->celsius = v; d->has_temp = true; }
+}
+
+typedef struct { Deck *d; const Env *e; Param *results; const char *own; } Resolve;
+
+/* The names of all measurements */
+static Param *results_of(Deck *d) {
+    Param *list = NULL;
+    Measure *m = deck_new(d, sizeof *m);
+    for (const Line *l = d->asks; l && m; l = l->next)
+        if (!_strnicmp(l->text, ".meas", 5) && measure_parse(l->text + strcspn(l->text, " \t"), m, NULL, 0)) add_param(d, &list, NULL, deck_text(d, "%s", m->name), "");
+    return list;
+}
+
+/* The formula of a measurement in the terms of the drawing. A part that is drawn under another name is read under that one. */
+static bool resolve(void *context, char *text, size_t room) {
+    const Resolve *r = context;
+    Deck *d = r->d;
+    Writer w = {deck_new(d, FORMULA_TEXT * 2), 0, FORMULA_TEXT * 2, d};
+    if (!w.text) return false;
+    d->quiet++;
+    d->results = r->results;
+    d->own = r->own;
+    rewrite(d, r->e, text, &w, NULL, NULL, 0);
+    d->results = NULL;
+    d->quiet--;
+    size_t n = 0;
+    for (const char *s = w.text; *s; ) {
+        const Param *x = NULL;
+        if (toupper((unsigned char)*s) == 'I' && s[1] == '(' && !(s > w.text && (isalnum((unsigned char)s[-1]) || s[-1] == '_'))) {
+            const size_t name = strcspn(s + 2, "#)");
+            for (x = d->xmap; x && !(strlen(x->text) == name && !_strnicmp(x->text, s + 2, name)); x = x->next) {}
+            if (x) {
+                n += (size_t)snprintf(text + n, n < room ? room - n : 0, "I(%s", x->name);
+                s += 2 + name;
+                continue;
+            }
+        }
+        if (n + 1 < room) text[n] = *s;
+        n++;
+        s++;
+    }
+    if (n >= room) return false;
+    text[n] = 0;
+    return true;
+}
+
+static bool sweep_words(Deck *d, const Env *e, const char *const *w, int n, Writer *to) {
+    double v[3];
+    if (n != 4 || !(same(w[0], "dec") || same(w[0], "oct") || same(w[0], "lin"))) return false;
+    for (int k = 0; k < 3; k++) if (!worth(d, e, w[k + 1], &v[k])) return false;
+    write_word(to, deck_text(d, "%s %d %s %s\n", w[0], (int)v[0], digits(d, v[1]), digits(d, v[2])));
+    return true;
+}
+
+/* What is to be measured, and what it takes to do so, as the lines of a Study. NULL if there is nothing. */
+static const char *asks_of(Deck *d, const Env *e, double start) {
+    Writer to = {deck_new(d, 4096), 0, 4096, d};
+    Resolve with = {d, e, results_of(d), ""};
+    bool steps = false, wanted[MEASURE_DC + 1] = {false}, other = false;
+    const char *ac = NULL, *noise = NULL, **w = deck_new(d, DECK_TOKENS * sizeof *w);
+    Measure *m = deck_new(d, sizeof *m);
+    char *line = deck_new(d, MEASURE_LINE);
+    if (!to.text || !w || !m || !line) return NULL;
+    int measures = 0;
+    for (const Line *l = d->asks; l; l = l->next) {
+        const size_t n = strcspn(l->text, " \t");
+        char why[120] = "";
+        steps = steps || starts(l->text, ".step");
+        if (starts(l->text, ".ac")) ac = l->text;
+        else if (starts(l->text, ".noise")) noise = l->text;
+        if (_strnicmp(l->text, ".meas", 5)) continue;
+        if (!measure_parse(l->text + n, m, why, sizeof why)) { leave(d, "%s: %s", l->text, why); continue; }
+        with.own = m->name;
+        if (!measure_each(m, resolve, &with)) { leave(d, "%s: a formula in it is too long", l->text); continue; }
+        measure_write(m, line, MEASURE_LINE);
+        write_word(&to, deck_text(d, "meas %s\n", line));
+        wanted[m->of] = true;
+        measures++;
+    }
+    const bool time = d->span > 0;
+    if (wanted[MEASURE_ANY] && !time) { wanted[MEASURE_AC] |= ac != NULL; wanted[MEASURE_NOISE] |= !ac && noise; }
+    if (measures || steps) {
+        if (time) write_word(&to, deck_text(d, "tran %s %s\n", digits(d, d->span), digits(d, start)));
+        if (ac && (wanted[MEASURE_AC] || (steps && !time))) {
+            const int n = words(d, ac, w, DECK_TOKENS);
+            write_word(&to, "ac ");
+            other = true;
+            if (!sweep_words(d, e, w + 1, n - 1, &to)) { leave(d, "%s, whose frequencies cannot be read", ac); write_word(&to, "\n"); }
+            ac = NULL;
+        }
+        if (noise && wanted[MEASURE_NOISE]) {
+            const int n = words(d, noise, w, DECK_TOKENS);
+            int k = 0;
+            while (k < n && !(same(w[k], "dec") || same(w[k], "oct") || same(w[k], "lin"))) k++;
+            d->quiet++;
+            write_word(&to, "noise ");
+            if ((k == 4 || k == 5) && same(w[1], "V")) write_word(&to, deck_text(d, "%s %s %s ", net(d, e, w[2]), k == 5 ? net(d, e, w[3]) : "0", part(d, e, w[k - 1])));
+            else k = n;
+            d->quiet--;
+            other = true;
+            if (!sweep_words(d, e, w + k, n - k, &to)) { leave(d, "%s, which cannot be read", noise); write_word(&to, "\n"); }
+            d->has_temp = true;                 /* it goes with the temperature, whatever else is in the file */
+            noise = NULL;
+        }
+        if (wanted[MEASURE_OP] || (!time && !other)) write_word(&to, "op\n");
+    }
+    if (ac) leave(d, "%s (Bode does that)", ".ac");
+    if (noise) leave(d, "%s (Bode does that)", ".noise");
+    return measures || steps ? to.text : NULL;
+}
+
+/* Of a file that is only looked into nothing is run, so these are named. */
+static void leave_asks(Deck *d) {
+    static const char *const what[] = {".ac", ".noise", ".meas", ".measure", ".step"};
+    for (const Line *l = d->asks; l && !d->to; l = l->next)
+        for (size_t k = 0; k < sizeof what / sizeof *what; k++)
+            if (starts(l->text, what[k]) && strcspn(l->text, " \t") == strlen(what[k])) leave(d, k < 2 ? "%s (Bode does that)" : "%s", what[k]);
+}
+
 static double g_run_at = -1000;         /* below absolute zero: the file's own */
 void spice_deck_run_at(double celsius) { g_run_at = celsius; }
 
@@ -4407,8 +4668,10 @@ static void deck_close(Deck *d) {
 
 void spice_deck_done(SpiceDeck *deck) {
     free(deck->left_out);
-    deck->left_out = NULL;
-    deck->lefts = 0;
+    free(deck->asks);
+    for (int k = 0; k < deck->steps; k++) free(deck->step[k].value);
+    deck->left_out = deck->asks = NULL;
+    deck->lefts = deck->steps = 0;
 }
 
 void spice_deck_left(const SpiceDeck *deck, char *out, size_t size) {
@@ -4427,7 +4690,9 @@ void spice_deck_left(const SpiceDeck *deck, char *out, size_t size) {
     }
 }
 
-char *spice_deck_read(const char *text, const char *folder, SpiceDeck *deck) {
+char *spice_deck_read(const char *text, const char *folder, SpiceDeck *deck) { return spice_deck_read_run(text, folder, NULL, deck); }
+
+char *spice_deck_read_run(const char *text, const char *folder, const double *pick, SpiceDeck *deck) {
     memset(deck, 0, sizeof *deck);
     if (text && (unsigned char)text[0] == 0xEF && (unsigned char)text[1] == 0xBB && (unsigned char)text[2] == 0xBF) text += 3;
     Deck *d = text && translate(text) ? deck_open(text, folder, SPICE_HERE) : NULL;
@@ -4435,8 +4700,33 @@ char *spice_deck_read(const char *text, const char *folder, SpiceDeck *deck) {
     Env top = {.def = &d->root, .params = d->root.params, .path = ""};
     if (d->maybe_title && !is_part(d, &top, d->maybe_title)) d->title = d->maybe_title;
     if (d->uic) deck_put(d, ".option cold_start\n.option zero_inductors\n");
+    Axis axis[STUDY_AXES];
+    int axes = 0, runs = 1;
+    for (const Line *l = d->asks; l; l = l->next) {
+        if (!starts(l->text, ".step")) continue;
+        if (axes == STUDY_AXES) leave(d, "%s: only %d of them go together", l->text, STUDY_AXES);
+        else if (!step_line(d, &top, l->text, &axis[axes])) leave(d, "%s, which cannot be read", l->text);
+        else if (axis[axes].count && runs * axis[axes].count > STUDY_RUNS) leave(d, "%s: more than %d runs", l->text, STUDY_RUNS);
+        else if (axis[axes].count) runs *= axis[axes++].count;
+    }
+    /* A parameter that was worked out for those lines may hang on one that is stepped. */
+    for (Param *p = d->root.params; p && axes; p = p->next) { p->state = PARAM_TEXT; p->warm = false; }
+    for (int k = 0; k < axes; k++) step_to(d, &axis[k], pick ? pick[k] : axis[k].value[0]);
+    top.params = d->root.params;
+    const double start = read_tran(d, &top);
     expand_whole(d, &top);
+    const char *asks = asks_of(d, &top, start);
     char *out = deck_take(d, deck);
+    if (out && asks && (deck->asks = malloc(strlen(asks) + 1)) != NULL) strcpy(deck->asks, asks);
+    for (int k = 0; k < axes && deck->asks; k++) {
+        SpiceStep *s = &deck->step[k];
+        snprintf(s->name, sizeof s->name, "%s", axis[k].name);
+        s->value = malloc((size_t)axis[k].count * sizeof *s->value);
+        if (!s->value) break;
+        memcpy(s->value, axis[k].value, (size_t)axis[k].count * sizeof *s->value);
+        s->count = axis[k].count;
+        deck->steps++;
+    }
     size_t used = 0;
     for (int k = 0; k < d->looks; k++) {
         const char *name = net(d, &top, d->look[k]);
@@ -4479,6 +4769,8 @@ static SpiceFile *file_open(const char *text, const char *folder, SpiceKind to) 
     SpiceFile *f = calloc(1, sizeof *f);
     if (!f || !(f->deck = deck_open(text, folder, to))) { free(f); return NULL; }
     Deck *d = f->deck;
+    read_tran(d, NULL);
+    leave_asks(d);
     for (const Def *s = d->root.subs; s; s = s->next) f->blocks++;
     f->block = calloc((size_t)f->blocks + 1, sizeof *f->block);
     if (!f->block) { spice_file_close(f); return NULL; }
@@ -4687,8 +4979,35 @@ static const char *sweep_line(Deck *d, const Env *e, const char **w, int n) {
     return out.size && (list || due == 0) ? out.text : NULL;
 }
 
+/* A measurement goes on in this program's words. spice_out.c knows the names and the words of the other one. */
+static void ask_measure(Deck *d, const Env *e, const char *text) {
+    Measure *m = deck_new(d, sizeof *m);
+    char *line = deck_new(d, MEASURE_LINE), why[120] = "";
+    if (!m || !line) return;
+    Resolve with = {d, e, results_of(d), m->name};
+    if (!measure_parse(text + strcspn(text, " \t"), m, why, sizeof why)) leave(d, "%s: %s", text, why);
+    else if (!measure_each(m, resolve, &with)) leave(d, "%s: a formula in it is too long", text);
+    else { measure_write(m, line, MEASURE_LINE); deck_put(d, "=.m\t%s\n", line); }
+}
+
+static void ask_step(Deck *d, const Env *e, const char *text) {
+    Axis a;
+    const int before = d->lefts;
+    if (!step_line(d, e, text, &a)) { leave(d, "%s, which cannot be read", text); return; }
+    if (d->lefts != before || !a.count) return;
+    if (d->to == SPICE_NGSPICE) { leave(d, "%s, which it does not know", text); return; }
+    if (a.what != STEP_TEMP && a.what != STEP_SOURCE) { leave(d, "%s, because every value is worked out in the new file", text); return; }
+    if (d->to == SPICE_PSPICE && d->stepped) { leave(d, "%s, because it takes only one .step", text); return; }
+    d->stepped = true;
+    deck_put(d, "=.\t.step %s list", a.what == STEP_TEMP ? "temp" : a.item);
+    for (int k = 0; k < a.count; k++) deck_put(d, " %s", digits(d, a.value[k]));
+    deck_put(d, "\n");
+}
+
 /* A line that asks for an analysis, with its numbers worked out */
 static void ask_line(Deck *d, const Env *e, const char *text) {
+    if (!_strnicmp(text, ".meas", 5)) { ask_measure(d, e, text); return; }
+    if (starts(text, ".step")) { ask_step(d, e, text); return; }
     const char *w[64];
     int n = words(d, text, w, 64), numbers = 0;
     double v, first[4] = {0};

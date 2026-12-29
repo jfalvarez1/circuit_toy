@@ -756,15 +756,13 @@ uint64_t steady_fingerprint(const Circuit *circuit, const Simulation *sim) {
     return fnv_bool(fnv_double(steady_circuit_fingerprint(circuit, sim), sim->time_step), sim->adaptive_enabled);
 }
 
-uint64_t steady_circuit_fingerprint(const Circuit *circuit, const Simulation *sim) {
+uint64_t steady_sheet_fingerprint(const Circuit *circuit) {
     uint64_t h = 14695981039346656037ULL;
-    if (!circuit || !sim) return 0;
+    if (!circuit) return 0;
     h = fnv_int(h, circuit->num_components);
     h = fnv_int(h, circuit->num_nodes);
     h = fnv_int(h, circuit->num_wires);
-    h = fnv_int(h, circuit->num_probes);
-    h = fnv_int(h, circuit->ground_node_id);
-    h = fnv_bool(h, circuit->topology_dirty);
+    h = fnv_int(h, circuit->num_probes);        /* its ground net is found when a run begins, from the parts below */
     h = fnv_bool(h, circuit->fixed_steps);
     h = fnv_double(h, circuit->step_tolerance);
     h = fnv_double(h, circuit->longest_step);
@@ -775,7 +773,6 @@ uint64_t steady_circuit_fingerprint(const Circuit *circuit, const Simulation *si
 
     for (int i = 0; i < circuit->num_nodes && i < MAX_NODES; i++) {
         h = fnv_int(h, circuit->nodes[i].id);
-        h = fnv_bool(h, circuit->nodes[i].is_ground);
         h = fnv_strn(h, circuit->nodes[i].name, sizeof circuit->nodes[i].name);
     }
     for (int i = 0; i < circuit->num_probes && i < MAX_PROBES; i++)
@@ -788,13 +785,25 @@ uint64_t steady_circuit_fingerprint(const Circuit *circuit, const Simulation *si
         if (circuit->components[i])
             h = hash_component_config(h, circuit->components[i]);
     }
-    /* Include internal subcircuit part configs too so in-place block edits invalidate. */
+    return h;
+}
+
+uint64_t steady_blocks_fingerprint(const Simulation *sim) {
+    uint64_t h = 14695981039346656037ULL;
+    if (!sim || !sim->num_parts) return 0;
     for (int i = 0; i < sim->num_parts; i++) {
         const Component *p = sim->parts[i].part;
         if (p && sim->parts[i].block != NULL)
             h = hash_component_config(h, p);
     }
     return h;
+}
+
+uint64_t steady_circuit_fingerprint(const Circuit *circuit, const Simulation *sim) {
+    if (!circuit || !sim) return 0;
+    /* The parts inside a block count too, so that an edit in there is seen. */
+    const uint64_t h = fnv_int(steady_sheet_fingerprint(circuit) ^ steady_blocks_fingerprint(sim), circuit->ground_node_id);
+    return fnv_bool(h, circuit->topology_dirty);
 }
 
 /* ---- Allocation & cleanup ---- */

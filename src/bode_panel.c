@@ -200,14 +200,47 @@ int ui_bode_buttons(UIState *ui, Button *out[UI_BODE_BUTTONS]) {
     return UI_BODE_BUTTONS;
 }
 
-/* The window stays on the screen, whatever its size was before the screen got smaller. */
-static void keep_in_view(UIState *ui) {
-    Rect *w = &ui->bode_rect;
+/* ---- windows ---- */
+
+/* It stays on the screen, whatever its size was before the screen got smaller. */
+void ui_panel_fit(const UIState *ui, Rect *w, int least_w, int least_h) {
     const int bottom = ui->window_height - STATUSBAR_HEIGHT;
-    w->w = CLAMP(w->w, LEAST_W, MAX(LEAST_W, ui->window_width));
-    w->h = CLAMP(w->h, LEAST_H, MAX(LEAST_H, bottom - TOOLBAR_HEIGHT));
+    w->w = CLAMP(w->w, least_w, MAX(least_w, ui->window_width));
+    w->h = CLAMP(w->h, least_h, MAX(least_h, bottom - TOOLBAR_HEIGHT));
     w->x = MAX(0, MIN(w->x, ui->window_width - w->w));
     w->y = MAX(TOOLBAR_HEIGHT, MIN(w->y, bottom - w->h));
+}
+
+bool ui_panel_covers(const Rect *w, int x, int y) {
+    const Rect wide = {w->x - GRIP, w->y - GRIP, w->w + 2 * GRIP, w->h + 2 * GRIP};
+    return inside(&wide, x, y);
+}
+
+void ui_panel_hold(PanelHold *hold, const Rect *w, int x, int y) {
+    hold->grip = (x < w->x + GRIP ? GRIP_LEFT : 0) | (x >= w->x + w->w - GRIP ? GRIP_RIGHT : 0) |
+                 (y < w->y + GRIP ? GRIP_TOP : 0) | (y >= w->y + w->h - GRIP ? GRIP_BOTTOM : 0);
+    if (!hold->grip && y < w->y + 24) hold->grip = GRIP_MOVE;
+    hold->from = *w;
+    hold->x = x;
+    hold->y = y;
+}
+
+bool ui_panel_drag(const PanelHold *hold, Rect *w, int x, int y, int least_w, int least_h) {
+    const Rect from = hold->from;
+    const int dx = x - hold->x, dy = y - hold->y;
+    if (!hold->grip) return false;
+    if (hold->grip == GRIP_MOVE) *w = (Rect){from.x + dx, from.y + dy, from.w, from.h};
+    if (hold->grip & GRIP_RIGHT) w->w = MAX(least_w, from.w + dx);
+    if (hold->grip & GRIP_BOTTOM) w->h = MAX(least_h, from.h + dy);
+    if (hold->grip & GRIP_LEFT) {
+        w->w = MAX(least_w, from.w - dx);
+        w->x = from.x + from.w - w->w;
+    }
+    if (hold->grip & GRIP_TOP) {
+        w->h = MAX(least_h, from.h - dy);
+        w->y = from.y + from.h - w->h;
+    }
+    return true;
 }
 
 void ui_render_bode_plot(UIState *ui, SDL_Renderer *r, Simulation *sim) {
@@ -215,7 +248,7 @@ void ui_render_bode_plot(UIState *ui, SDL_Renderer *r, Simulation *sim) {
     static const double db_steps[] = {1, 2, 5, 10, 20, 40, 80, 0}, deg_steps[] = {5, 15, 45, 90, 180, 360, 720, 1440, 0};
     static double turned[MAX_PROBES][MAX_FREQ_POINTS];
     char text[200], part[3][32];
-    keep_in_view(ui);
+    ui_panel_fit(ui, &ui->bode_rect, LEAST_W, LEAST_H);
     const Rect w = ui->bode_rect;
     BodeLayout *at = &ui->bode;
     const int n = sim->freq_response_count, columns = (w.w - 2 * PAD) / 8;
@@ -417,17 +450,13 @@ void ui_render_bode_plot(UIState *ui, SDL_Renderer *r, Simulation *sim) {
 
 /* ---- the mouse ---- */
 
-bool ui_bode_covers(const UIState *ui, int x, int y) {
-    const Rect *w = &ui->bode_rect, wide = {w->x - GRIP, w->y - GRIP, w->w + 2 * GRIP, w->h + 2 * GRIP};
-    return ui->show_bode_plot && inside(&wide, x, y);
-}
+bool ui_bode_covers(const UIState *ui, int x, int y) { return ui->show_bode_plot && !ui->in_popup && ui_panel_covers(&ui->bode_rect, x, y); }
 
 static const Rect *plot_at(const UIState *ui, int x, int y) {
     return inside(&ui->bode.gain, x, y) ? &ui->bode.gain : inside(&ui->bode.phase, x, y) ? &ui->bode.phase : NULL;
 }
 
 int ui_bode_click(UIState *ui, int x, int y) {
-    const Rect *w = &ui->bode_rect;
     if (inside(&ui->btn_bode_close.bounds, x, y)) return UI_ACTION_BODE_PLOT;
     if (inside(&ui->btn_bode_recalc.bounds, x, y)) return UI_ACTION_BODE_RECALC;
     if (inside(&ui->btn_bode_start.bounds, x, y)) {
@@ -465,39 +494,19 @@ int ui_bode_click(UIState *ui, int x, int y) {
         ui->bode_cursor_dragging = !on;
         return UI_ACTION_NONE;
     }
-    ui->bode_grip = (x < w->x + GRIP ? GRIP_LEFT : 0) | (x >= w->x + w->w - GRIP ? GRIP_RIGHT : 0) |
-                    (y < w->y + GRIP ? GRIP_TOP : 0) | (y >= w->y + w->h - GRIP ? GRIP_BOTTOM : 0);
-    if (!ui->bode_grip && y < w->y + 24) ui->bode_grip = GRIP_MOVE;
-    ui->bode_from = *w;
-    ui->bode_from_x = x;
-    ui->bode_from_y = y;
+    ui_panel_hold(&ui->bode_hold, &ui->bode_rect, x, y);
     return UI_ACTION_NONE;
 }
 
 bool ui_bode_motion(UIState *ui, int x, int y) {
     const Rect *plot = ui->show_bode_plot ? plot_at(ui, x, y) : NULL;
-    ui->bode_hover_freq = plot && !ui->bode_grip ? x_hertz(ui, plot, x) : 0;
-    if (!ui->show_bode_plot) ui->bode_grip = 0, ui->bode_cursor_dragging = false;
+    ui->bode_hover_freq = plot && !ui->bode_hold.grip ? x_hertz(ui, plot, x) : 0;
+    if (!ui->show_bode_plot) ui->bode_hold.grip = 0, ui->bode_cursor_dragging = false;
     if (ui->bode_cursor_dragging) {
         ui->bode_cursor_freq = x_hertz(ui, &ui->bode.gain, x);
         return true;
     }
-    if (!ui->bode_grip) return false;
-    const Rect from = ui->bode_from;
-    Rect *w = &ui->bode_rect;
-    const int dx = x - ui->bode_from_x, dy = y - ui->bode_from_y;
-    if (ui->bode_grip == GRIP_MOVE) *w = (Rect){from.x + dx, from.y + dy, from.w, from.h};
-    if (ui->bode_grip & GRIP_RIGHT) w->w = MAX(LEAST_W, from.w + dx);
-    if (ui->bode_grip & GRIP_BOTTOM) w->h = MAX(LEAST_H, from.h + dy);
-    if (ui->bode_grip & GRIP_LEFT) {
-        w->w = MAX(LEAST_W, from.w - dx);
-        w->x = from.x + from.w - w->w;
-    }
-    if (ui->bode_grip & GRIP_TOP) {
-        w->h = MAX(LEAST_H, from.h - dy);
-        w->y = from.y + from.h - w->h;
-    }
-    return true;
+    return ui_panel_drag(&ui->bode_hold, &ui->bode_rect, x, y, LEAST_W, LEAST_H);
 }
 
 void ui_bode_forget(UIState *ui) {
@@ -507,6 +516,6 @@ void ui_bode_forget(UIState *ui) {
 }
 
 void ui_bode_release(UIState *ui) {
-    ui->bode_grip = 0;
+    ui->bode_hold.grip = 0;
     ui->bode_cursor_dragging = false;
 }

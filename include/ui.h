@@ -210,6 +210,19 @@ typedef struct {
     int outputs;
 } BodeLayout;
 
+// The same for the window with the runs of a netlist
+#define STUDY_HEADS 32
+typedef struct {
+    Rect plot, table;
+    Rect output[MAX_PROBES], head[STUDY_HEADS];
+    int head_of[STUDY_HEADS];       // The result a head of a column stands for, -1 for none
+    int outputs, heads, rows, lines;
+    int most_top, most_left;        // How far the table can be scrolled
+} StudyLayout;
+
+// What of a window is held by the mouse, and where the window was then
+typedef struct { int grip, x, y; Rect from; } PanelHold;
+
 // UI state
 typedef struct {
     // Current window dimensions (updated on resize)
@@ -488,6 +501,8 @@ typedef struct {
     // Modal dialogs
     bool show_shortcuts_dialog;
 
+    bool in_popup;                  // The event that is handled comes from the scope's own window
+
     // The window with the response over frequency, see bode_panel.c
     bool show_bode_plot;
     Button btn_bode;                // On the scope: opens and closes it
@@ -502,22 +517,25 @@ typedef struct {
     SweepMethod bode_method;
     int bode_output;                // The probe that was picked for the readings, -1 for the one that fits best
     bool bode_stale;                // The circuit is not the one that was measured
-    int bode_grip;                  // What of the window is held, 0 for nothing
-    int bode_from_x, bode_from_y;
-    Rect bode_from;                 // The window as it was then
+    PanelHold bode_hold;
     double bode_hover_freq;         // Under the pointer, 0 when it is elsewhere
     double bode_cursor_freq;        // Where a click left the line, 0 for none
     bool bode_cursor_dragging;
     double bode_cursor_magnitude, bode_cursor_phase;    // Read there, dB and degrees
 
-    // Parametric sweep panel
-    bool show_sweep_panel;          // Show sweep panel
-    int sweep_component_idx;        // Selected component for sweep
-    int sweep_param_type;           // Parameter to sweep (0=value, 1=freq, etc.)
-    double sweep_start;             // Start value
-    double sweep_end;               // End value
-    int sweep_num_points;           // Number of sweep points
-    bool sweep_log_scale;           // Use logarithmic scale
+    // The window with the runs of a netlist's .step and .meas lines, see study_panel.c
+    bool show_study;
+    Button btn_study;               // On the scope: opens and closes it
+    Button btn_study_close, btn_study_run, btn_study_save;
+    Rect study_rect;
+    StudyLayout study;
+    PanelHold study_hold;
+    int study_probe;                // The one whose curves are drawn
+    int study_result;               // The result that is drawn over what is stepped, -1 for curves
+    int study_pick;                 // The line of the table that is picked, -1 for none
+    int study_top, study_left;      // The first line and the first result in view
+    int study_x, study_y;           // The pointer
+    bool study_stale;               // The circuit is not the one that was run
 
     // Monte Carlo panel
     bool show_monte_carlo_panel;    // Show Monte Carlo panel
@@ -620,7 +638,23 @@ int ui_bode_click(UIState *ui, int x, int y);       /* gives a UI_ACTION_ */
 bool ui_bode_motion(UIState *ui, int x, int y);     /* true while something of it is held */
 void ui_bode_release(UIState *ui);
 void ui_bode_forget(UIState *ui);                   /* another circuit */
-void ui_render_sweep_panel(UIState *ui, SDL_Renderer *renderer, void *analysis);
+#define UI_STUDY_BUTTONS 3
+struct StudyJob;
+void ui_study_init(UIState *ui);
+int ui_study_buttons(UIState *ui, Button *out[UI_STUDY_BUTTONS]);
+void ui_render_study(UIState *ui, SDL_Renderer *renderer, const Circuit *circuit, const struct StudyJob *job);     /* NULL for a circuit without one */
+bool ui_study_covers(const UIState *ui, int x, int y);
+int ui_study_click(UIState *ui, int x, int y);      /* gives a UI_ACTION_ */
+bool ui_study_motion(UIState *ui, int x, int y);    /* true while the window is held */
+void ui_study_release(UIState *ui);
+bool ui_study_scroll(UIState *ui, int x, int y, int by, bool sideways);     /* false if the pointer is elsewhere */
+void ui_study_forget(UIState *ui);                  /* another circuit */
+bool ui_window_covers(const UIState *ui, int x, int y);     /* any of the app's own windows over the sheet */
+/* A window that is moved by its title and sized by its edges */
+void ui_panel_fit(const UIState *ui, Rect *window, int least_w, int least_h);       /* keeps it on the screen */
+bool ui_panel_covers(const Rect *window, int x, int y);
+void ui_panel_hold(PanelHold *hold, const Rect *window, int x, int y);
+bool ui_panel_drag(const PanelHold *hold, Rect *window, int x, int y, int least_w, int least_h);    /* false if nothing is held */
 void ui_render_monte_carlo_panel(UIState *ui, SDL_Renderer *renderer, void *analysis);
 void ui_render_statusbar(UIState *ui, SDL_Renderer *renderer);
 void ui_render_shortcuts_dialog(UIState *ui, SDL_Renderer *renderer);
@@ -676,7 +710,9 @@ int ui_handle_motion(UIState *ui, int x, int y, bool popup_mode);
 #define UI_ACTION_BODE_RECALC   28   // Recalculate Bode plot with current settings
 #define UI_ACTION_CURSOR_TOGGLE 23   // Toggle cursor mode
 #define UI_ACTION_FFT_TOGGLE    24   // Toggle FFT view
-#define UI_ACTION_SWEEP_PANEL   25   // Toggle parametric sweep panel
+#define UI_ACTION_STUDY         25   // Toggle the window with the runs of a netlist
+#define UI_ACTION_STUDY_RUN     61   // Make them again, or stop
+#define UI_ACTION_STUDY_SAVE    62   // Their results as a table
 #define UI_ACTION_MONTE_CARLO   26   // Toggle Monte Carlo panel
 #define UI_ACTION_TIMESTEP_UP   29   // Increase time step
 #define UI_ACTION_TIMESTEP_DOWN 30   // Decrease time step
@@ -801,7 +837,7 @@ void ui_scope_controls_scroll(UIState *ui, int direction);
 
 // Popup scope coordinate handling for input events
 // Stores saved coordinates for scope rect and buttons
-#define SCOPE_BTN_N (25 + MAX_PROBES)
+#define SCOPE_BTN_N (26 + MAX_PROBES)
 typedef struct {
     Rect scope_rect;
     Rect b[SCOPE_BTN_N];

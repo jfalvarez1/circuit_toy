@@ -12,9 +12,17 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include "types.h"
+#include "study.h"
 
 /* The simulators a file can be written for, see spice_out.h */
 typedef enum { SPICE_HERE, SPICE_NGSPICE, SPICE_LTSPICE, SPICE_PSPICE } SpiceKind;
+
+/* One .step line, or a .temp with more than one value */
+typedef struct {
+    char name[STUDY_NAME];  // "r", "temp", "V1" or "DM(IS)"
+    int count;
+    double *value;          // From the least to the greatest
+} SpiceStep;
 
 typedef struct {
     double celsius;         // Temperature the file asks for, 27 if it does not say
@@ -26,11 +34,16 @@ typedef struct {
     char look_at[600];      // The nets its .print, .plot, .probe and .save lines name, with a blank before each
     char refused[200];      // Why a parameter given to spice_file_open_set cannot be as given, "" if all of them can
     char unread[400];       // Those of them that the file never defines and the block did not read, a blank before each
+    char *asks;             // What it measures and in which runs, the lines of a Study. NULL if it does neither
+    int steps;              // Its .step lines. The first goes round fastest
+    SpiceStep step[STUDY_AXES];
 } SpiceDeck;
 
 /* The plain form of `text`, to be freed, or NULL if the text needs no translation. Files it includes are
    looked for in `folder`, which may be NULL. */
 char *spice_deck_read(const char *text, const char *folder, SpiceDeck *deck);
+/* The same for another run of its .step lines: `pick` has a value for each of them. */
+char *spice_deck_read_run(const char *text, const char *folder, const double *pick, SpiceDeck *deck);
 /* Every file read from now on runs at this temperature, whatever it asks for itself. */
 void spice_deck_run_at(double celsius);
 /* Frees the list in it. */

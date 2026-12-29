@@ -584,7 +584,7 @@ void ui_init(UIState *ui) {
     ui->btn_scope_popup = (Button){{scope_btn_x, scope_btn_y, 50, scope_btn_h}, "PopOut", "Pop out oscilloscope to separate window", false, false, true, false};
     ui->btn_scope_tab[0] = (Button){{0, 0, 0, 0}, "Display", "Y-T/X-Y mode, capture", false, false, true, false};
     ui->btn_scope_tab[1] = (Button){{0, 0, 0, 0}, "Trigger", "Trigger mode, edge, source, level", false, false, true, false};
-    ui->btn_scope_tab[2] = (Button){{0, 0, 0, 0}, "Analysis", "FFT, Bode plot, Monte Carlo", false, false, true, false};
+    ui->btn_scope_tab[2] = (Button){{0, 0, 0, 0}, "Analysis", "FFT, Bode plot, Monte Carlo, measurements of a netlist", false, false, true, false};
     ui->scope_ctl_tab = 0;
 
     // Initialize cursor state
@@ -646,14 +646,7 @@ void ui_init(UIState *ui) {
 
     ui_bode_init(ui);
 
-    // Initialize parametric sweep panel
-    ui->show_sweep_panel = false;
-    ui->sweep_component_idx = -1;
-    ui->sweep_param_type = 0;       // Value (resistance, capacitance, etc.)
-    ui->sweep_start = 100.0;
-    ui->sweep_end = 10000.0;
-    ui->sweep_num_points = 20;
-    ui->sweep_log_scale = true;
+    ui_study_init(ui);
 
     // Initialize Monte Carlo panel
     ui->show_monte_carlo_panel = false;
@@ -6358,6 +6351,8 @@ void ui_render_oscilloscope(UIState *ui, SDL_Renderer *renderer, Simulation *sim
     draw_button(renderer, &ui->btn_scope_autoset);
 
     draw_button(renderer, &ui->btn_bode);
+    ui->btn_study.toggled = ui->show_study;
+    draw_button(renderer, &ui->btn_study);
 
     // Monte Carlo button with toggle state indicator
     ui->btn_mc.toggled = ui->show_monte_carlo_panel;
@@ -6386,106 +6381,6 @@ void ui_render_oscilloscope(UIState *ui, SDL_Renderer *renderer, Simulation *sim
             SDL_RenderFillRect(renderer, &track);
         }
     }
-}
-
-void ui_render_sweep_panel(UIState *ui, SDL_Renderer *renderer, void *analysis_ptr) {
-    if (!ui || !renderer || !ui->show_sweep_panel) return;
-
-    AnalysisState *analysis = (AnalysisState *)analysis_ptr;
-    char buf[64];
-
-    // Panel dimensions
-    int panel_w = 350;
-    int panel_h = 280;
-    int panel_x = (ui->window_width - panel_w) / 2;
-    int panel_y = (ui->window_height - panel_h) / 2;
-
-    // Semi-transparent background
-    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-    SDL_SetRenderDrawColor(renderer, 0x16, 0x21, 0x3e, 0xf0);
-    SDL_Rect panel = {panel_x, panel_y, panel_w, panel_h};
-    SDL_RenderFillRect(renderer, &panel);
-
-    // Border
-    SDL_SetRenderDrawColor(renderer, 0x00, 0xd9, 0xff, 0xff);
-    SDL_RenderDrawRect(renderer, &panel);
-
-    // Title
-    ui_draw_text(renderer, "PARAMETRIC SWEEP ANALYSIS", panel_x + 10, panel_y + 10);
-
-    int y = panel_y + 35;
-    int label_x = panel_x + 15;
-    int value_x = panel_x + 150;
-
-    SDL_SetRenderDrawColor(renderer, 0x90, 0x90, 0x90, 0xff);
-
-    // Component selection
-    ui_draw_text(renderer, "Component:", label_x, y);
-    if (ui->sweep_component_idx >= 0) {
-        snprintf(buf, sizeof(buf), "#%d", ui->sweep_component_idx);
-    } else {
-        snprintf(buf, sizeof(buf), "[Select]");
-    }
-    ui_draw_text(renderer, buf, value_x, y);
-    y += 20;
-
-    // Parameter type
-    ui_draw_text(renderer, "Parameter:", label_x, y);
-    static const char *param_names[] = {"Value", "Frequency", "Phase", "Offset", "Duty"};
-    if (ui->sweep_param_type < 5) {
-        ui_draw_text(renderer, param_names[ui->sweep_param_type], value_x, y);
-    }
-    y += 20;
-
-    // Start value
-    ui_draw_text(renderer, "Start:", label_x, y);
-    snprintf(buf, sizeof(buf), "%.3g", ui->sweep_start);
-    ui_draw_text(renderer, buf, value_x, y);
-    y += 20;
-
-    // End value
-    ui_draw_text(renderer, "End:", label_x, y);
-    snprintf(buf, sizeof(buf), "%.3g", ui->sweep_end);
-    ui_draw_text(renderer, buf, value_x, y);
-    y += 20;
-
-    // Number of points
-    ui_draw_text(renderer, "Points:", label_x, y);
-    snprintf(buf, sizeof(buf), "%d", ui->sweep_num_points);
-    ui_draw_text(renderer, buf, value_x, y);
-    y += 20;
-
-    // Scale type
-    ui_draw_text(renderer, "Scale:", label_x, y);
-    ui_draw_text(renderer, ui->sweep_log_scale ? "Logarithmic" : "Linear", value_x, y);
-    y += 25;
-
-    // Sweep progress
-    if (analysis && analysis->sweep.active) {
-        SDL_SetRenderDrawColor(renderer, 0x00, 0xff, 0x00, 0xff);
-        snprintf(buf, sizeof(buf), "Progress: %d/%d",
-                 analysis->sweep.current_point, analysis->sweep.num_points);
-        ui_draw_text(renderer, buf, label_x, y);
-        y += 15;
-
-        // Progress bar
-        int bar_w = panel_w - 40;
-        double progress = (double)analysis->sweep.current_point / analysis->sweep.num_points;
-        SDL_Rect bar_bg = {label_x, y, bar_w, 10};
-        SDL_SetRenderDrawColor(renderer, 0x30, 0x30, 0x30, 0xff);
-        SDL_RenderFillRect(renderer, &bar_bg);
-        SDL_Rect bar_fill = {label_x, y, (int)(bar_w * progress), 10};
-        SDL_SetRenderDrawColor(renderer, 0x00, 0xff, 0x00, 0xff);
-        SDL_RenderFillRect(renderer, &bar_fill);
-    } else {
-        SDL_SetRenderDrawColor(renderer, 0xff, 0xff, 0x00, 0xff);
-        ui_draw_text(renderer, "[Select component to sweep]", label_x, y);
-    }
-
-    // Instructions
-    y = panel_y + panel_h - 25;
-    SDL_SetRenderDrawColor(renderer, 0x60, 0x60, 0x60, 0xff);
-    ui_draw_text(renderer, "Click component, then ESC to close", label_x, y);
 }
 
 // Static button bounds for Monte Carlo panel (for click handling)
@@ -7801,6 +7696,7 @@ static bool on_step_readout(const UIState *ui, int x, int y) {
 int ui_handle_click(UIState *ui, int x, int y, bool is_down) {
     if (!ui) return UI_ACTION_NONE;
 
+    if (is_down && ui_study_covers(ui, x, y)) return ui_study_click(ui, x, y);
     if (is_down && ui_bode_covers(ui, x, y)) return ui_bode_click(ui, x, y);
 
     // Handle scope resizing
@@ -7969,6 +7865,7 @@ int ui_handle_click(UIState *ui, int x, int y, bool is_down) {
             ui_update_layout(ui);  // Update scope position within panel
         }
         ui_bode_release(ui);
+        ui_study_release(ui);
         // Release cursor drag
         if (ui->scope_cursor_drag != 0) {
             ui->scope_cursor_drag = 0;
@@ -8162,6 +8059,7 @@ int ui_handle_click(UIState *ui, int x, int y, bool is_down) {
             if (point_in_rect(x, y, &ui->btn_bode.bounds) && ui->btn_bode.enabled) {
                 return UI_ACTION_BODE_PLOT;
             }
+            if (point_in_rect(x, y, &ui->btn_study.bounds) && ui->btn_study.enabled) return UI_ACTION_STUDY;
             if (point_in_rect(x, y, &ui->btn_mc.bounds) && ui->btn_mc.enabled) {
                 return UI_ACTION_MONTE_CARLO;
             }
@@ -8401,6 +8299,7 @@ int ui_handle_motion(UIState *ui, int x, int y, bool popup_mode) {
     ui->scope_pointer_y = y;
     ui->scope_pointer_inside = popup_mode == ui->scope_popped_out &&
                                point_in_rect(x, y, &ui->scope_rect);
+    if (!popup_mode && ui_study_motion(ui, x, y)) return UI_ACTION_NONE;
     if (!popup_mode && ui_bode_motion(ui, x, y)) return UI_ACTION_NONE;
 
     // Handle scope resizing
@@ -8611,7 +8510,11 @@ int ui_handle_motion(UIState *ui, int x, int y, bool popup_mode) {
     Button *bb[UI_BODE_BUTTONS];
     ui_bode_buttons(ui, bb);
     for (int i = 0; i < UI_BODE_BUTTONS; ++i)
-        bb[i]->hovered = !popup_mode && ui->show_bode_plot && point_in_rect(x, y, &bb[i]->bounds);
+        bb[i]->hovered = !popup_mode && ui->show_bode_plot && !ui_study_covers(ui, x, y) && point_in_rect(x, y, &bb[i]->bounds);
+    Button *yb[UI_STUDY_BUTTONS];
+    ui_study_buttons(ui, yb);
+    for (int i = 0; i < UI_STUDY_BUTTONS; ++i)
+        yb[i]->hovered = !popup_mode && ui->show_study && point_in_rect(x, y, &yb[i]->bounds);
 
     // Hover tooltip: whichever button or palette item is under the mouse
     {
@@ -8619,6 +8522,8 @@ int ui_handle_motion(UIState *ui, int x, int y, bool popup_mode) {
         char tipbuf[160];
         Button *tb[] = { &ui->btn_run, &ui->btn_pause, &ui->btn_step, &ui->btn_reset, &ui->btn_clear, &ui->btn_save, &ui->btn_load,
                          &ui->btn_export_svg, &ui->btn_screenshot, &ui->btn_flow, &ui->btn_style, &ui->btn_shot_region, &ui->btn_zoom_out, &ui->btn_zoom_in, &ui->btn_zoom_fit, &ui->btn_import_spice, &ui->btn_convert, &ui->btn_paste_netlist, &ui->btn_timestep_up, &ui->btn_timestep_down, &ui->btn_timestep_auto, &ui->btn_update };
+        for (int i = 0; i < UI_STUDY_BUTTONS && !tip; i++)
+            if (yb[i]->hovered) tip = yb[i]->tooltip;
         for (int i = 0; i < UI_BODE_BUTTONS && !tip; i++)
             if (bb[i]->hovered) tip = bb[i]->tooltip;
         for (unsigned i = 0; i < sizeof tb / sizeof tb[0] && !tip; i++)
@@ -8772,10 +8677,10 @@ static void scope_button_list(UIState *ui, Button *out[SCOPE_BTN_N]) {
         &ui->btn_scope_tab[0], &ui->btn_scope_tab[1], &ui->btn_scope_tab[2],
         &ui->btn_scope_mode, &ui->btn_scope_screenshot,
         &ui->btn_scope_trig_mode, &ui->btn_scope_trig_edge, &ui->btn_scope_trig_ch, &ui->btn_scope_trig_up, &ui->btn_scope_trig_down,
-        &ui->btn_scope_fft, &ui->btn_bode, &ui->btn_mc, &ui->btn_scope_ac, &ui->btn_scope_fit,
+        &ui->btn_scope_fft, &ui->btn_bode, &ui->btn_mc, &ui->btn_scope_ac, &ui->btn_scope_fit, &ui->btn_study,
     };
-    l[24] = &ui->btn_scope_ch_all;
-    for (int i = 0; i < MAX_PROBES; i++) l[25+i] = &ui->btn_scope_ch[i];
+    l[25] = &ui->btn_scope_ch_all;
+    for (int i = 0; i < MAX_PROBES; i++) l[26+i] = &ui->btn_scope_ch[i];
     memcpy(out, l, sizeof l);
 }
 
@@ -8854,11 +8759,11 @@ void ui_layout_scope_buttons(UIState *ui, int x0, int y0, int max_x) {
     y += row; x = x0;
     HIDE(&ui->btn_scope_mode); HIDE(&ui->btn_scope_screenshot); HIDE(&ui->btn_scope_ac); HIDE(&ui->btn_scope_fit);
     HIDE(&ui->btn_scope_trig_mode); HIDE(&ui->btn_scope_trig_edge); HIDE(&ui->btn_scope_trig_ch); HIDE(&ui->btn_scope_trig_up); HIDE(&ui->btn_scope_trig_down);
-    HIDE(&ui->btn_scope_fft); HIDE(&ui->btn_bode); HIDE(&ui->btn_mc);
+    HIDE(&ui->btn_scope_fft); HIDE(&ui->btn_bode); HIDE(&ui->btn_mc); HIDE(&ui->btn_study);
     switch (ui->scope_ctl_tab) {
         case 0: PUT(&ui->btn_scope_mode, 40); PUT(&ui->btn_scope_ac, 30); PUT(&ui->btn_scope_fit, 34); PUT(&ui->btn_scope_screenshot, 40); break;
         case 1: PUT(&ui->btn_scope_trig_mode, 45); PUT(&ui->btn_scope_trig_edge, 40); PUT(&ui->btn_scope_trig_ch, 66); PUT(&ui->btn_scope_trig_up, 24); PUT(&ui->btn_scope_trig_down, 24); break;
-        default: PUT(&ui->btn_scope_fft, 35); PUT(&ui->btn_bode, 40); PUT(&ui->btn_mc, 25); break;
+        default: PUT(&ui->btn_scope_fft, 35); PUT(&ui->btn_bode, 40); PUT(&ui->btn_mc, 25); PUT(&ui->btn_study, 40); break;
     }
     #undef PUT
     #undef HIDE
@@ -10007,7 +9912,13 @@ void ui_layout_popup_scope(UIState *ui, int popup_w, int popup_h) {
     ui_layout_scope_buttons(ui, ui->scope_rect.x, ui->scope_rect.y + ui->scope_rect.h + SCOPE_BEZEL + 5, ui->scope_rect.x + ui->scope_rect.w);
 }
 
+/* A window of the app that lies over the sheet. What it does not use of a click is not for the sheet either. */
+bool ui_window_covers(const UIState *ui, int x, int y) {
+    return !ui->in_popup && (ui_study_covers(ui, x, y) || ui_bode_covers(ui, x, y) || (ui->show_monte_carlo_panel && point_in_rect(x, y, &mc_panel_rect)));
+}
+
 ScopeCoordsBackup ui_setup_popup_scope_coords(UIState *ui) {
+    ui->in_popup = true;
     ScopeCoordsBackup backup = {0};
     if (!ui || !ui->scope_popped_out || !ui->scope_popup_window) return backup;
     Button *list[SCOPE_BTN_N];
@@ -10023,6 +9934,7 @@ ScopeCoordsBackup ui_setup_popup_scope_coords(UIState *ui) {
 }
 
 void ui_restore_popup_scope_coords(UIState *ui, const ScopeCoordsBackup *backup) {
+    ui->in_popup = false;
     if (!ui || !backup) return;
     ui->scope_panel_active = false;
     Button *list[SCOPE_BTN_N];

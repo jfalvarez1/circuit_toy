@@ -18,7 +18,6 @@
 #include <stdbool.h>
 
 // Maximum sweep/Monte Carlo points
-#define MAX_SWEEP_POINTS 100
 #define MAX_MONTE_CARLO_RUNS 1000
 #define FFT_SIZE 1024
 #define MAX_PERSISTENCE_FRAMES 32
@@ -66,43 +65,6 @@ typedef enum {
     RESISTOR_THICK_FILM,
     RESISTOR_MATERIAL_COUNT
 } ResistorMaterial;
-
-// Sweep parameter type
-typedef enum {
-    SWEEP_RESISTANCE = 0,
-    SWEEP_CAPACITANCE,
-    SWEEP_INDUCTANCE,
-    SWEEP_VOLTAGE,
-    SWEEP_FREQUENCY,
-    SWEEP_TEMPERATURE,
-    SWEEP_PARAM_COUNT
-} SweepParamType;
-
-// Sweep result
-typedef struct {
-    double param_value;       // Parameter value at this point
-    double output_value;      // Measured output (voltage, current, etc.)
-    double output_min;        // Min during this sweep point
-    double output_max;        // Max during this sweep point
-    double output_rms;        // RMS value
-} SweepPoint;
-
-// Parametric sweep configuration
-typedef struct {
-    bool active;
-    int component_id;         // Component being swept
-    SweepParamType param_type;
-    double start_value;
-    double end_value;
-    int num_points;
-    bool log_scale;           // Use logarithmic spacing
-
-    // Results
-    SweepPoint results[MAX_SWEEP_POINTS];
-    int num_results;
-    int current_point;        // Current sweep point (for progress)
-    bool complete;
-} ParametricSweep;
 
 // Monte Carlo configuration
 typedef struct {
@@ -179,8 +141,6 @@ typedef struct {
     double ambient_temperature;   // °C (default 25°C)
     bool temperature_sim_enabled;
 
-    // Parametric sweep
-    ParametricSweep sweep;
 
     // Monte Carlo
     MonteCarloAnalysis monte_carlo;
@@ -222,14 +182,6 @@ double analysis_apply_temperature(double base_value, double tempco_ppm,
 
 // Get temperature coefficient for component type
 double analysis_get_tempco(ComponentType type, int material_type);
-
-// Parametric sweep
-void analysis_sweep_init(AnalysisState *state, int component_id,
-                         SweepParamType param, double start, double end,
-                         int num_points, bool log_scale);
-void analysis_sweep_step(AnalysisState *state, Circuit *circuit,
-                         Simulation *sim, int probe_idx);
-void analysis_sweep_reset(AnalysisState *state);
 
 // Monte Carlo analysis
 void analysis_monte_carlo_init(AnalysisState *state, int num_runs,

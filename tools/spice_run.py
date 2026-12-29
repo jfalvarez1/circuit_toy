@@ -3840,8 +3840,8 @@ R3 b 0 2k
           "Left out: .nodeset" in y_ns_ign and "skipped" not in y_ns_ign and abs(volts(y_ns_ign, "y") - 5.0) < 1e-4)
     # A command that does nothing here is named, so that nobody waits for what it asks. Printouts say nothing.
     plain = "* commands\nV1 in 0 10\nR1 in y 1k\nR2 y 0 1k\n%s\n.end\n"
-    for line in (".ac dec 10 1 1meg", ".noise V(y) V1 dec 10 1 1meg", ".dc V1 0 5 .1", ".tf V(y) V1", ".meas tran top max V(y)",
-                 ".measure tran top max V(y)", ".four 1k V(y)", ".sens V(y)", ".pz in 0 y 0 vol pz", ".step param r 1 2 1"):
+    for line in (".ac dec 10 1 1meg", ".noise V(y) V1 dec 10 1 1meg", ".dc V1 0 5 .1", ".tf V(y) V1", ".four 1k V(y)", ".sens V(y)",
+                 ".pz in 0 y 0 vol pz"):
         word = line.split()[0]
         said = run(plain % line, "solve")
         check(f"{word} is named", f"Left out: {word}" in said and "skipped" not in said)
@@ -3870,6 +3870,328 @@ R3 b 0 2k
     idt3_out = run("* idt3\nV1 in 0 1\nB1 out 0 V=idt(V(in), 0, 0)\nR1 out 0 1k\n.tran 1m\n.end\n", "solve")
     check("3-arg idt() error names 2-input limit accurately",
           "more than two" in idt3_out.lower())
+    return checks, failures
+
+
+def example_study_tests(exe, path):
+    """The example that the docs point to gives what is on paper."""
+    said = subprocess.run([str(Path(exe).resolve()), "--netlist-meas", str(Path(__file__).resolve().parents[1] / "examples/measurements/damping.cir")],
+                          capture_output=True, text=True, timeout=HANGS).stdout
+    got = [float(s) for s in re.findall(r"overshoot = (\S+)", said)]
+    damped = [r / 2 * math.sqrt(1e-6 / 1e-3) for r in (5, 10, 20, 40, 80)]
+    due = [100 * math.exp(-math.pi * z / math.sqrt(1 - z * z)) if z < 1 else 0 for z in damped]
+    ok = len(got) == 5 and all(abs(a - b) < .02 for a, b in zip(got[:4], due)) and got[4] < 0
+    print(f"[{' OK ' if ok else 'FAIL'}] example damping.cir: overshoot {got}, on paper {[round(x, 3) for x in due]}")
+    return 1, not ok
+
+
+def convert_study_tests(exe, path):
+    """Convert carries .meas and .step in the words of the other program, or says that it does not."""
+    checks = failures = 0
+
+    def check(name, ok):
+        nonlocal checks, failures
+        checks += 1
+        failures += not ok
+        print(f"[{' OK ' if ok else 'FAIL'}] convert measured {name}")
+
+    source = """* measured
+.param r=1k
+V1 in 0 PULSE(0 5 0 1u 1u 10m 20m) AC 1
+V2 up 0 3
+R1 in out {r}
+C1 out 0 1u
+X1 out up LD k=2
+.subckt LD a b PARAMS: k=1
+RL a m {k*10k}
+CL m b 1n
+.ends
+.tran 20m
+.ac dec 10 1 100k
+.meas tran half WHEN V(out)=2.5 RISE=1
+.meas tran top MAX V(X1.m)
+.meas tran apart MAX V(in,out)
+.meas tran fast TRIG V(out)=1 RISE=1 TARG V(out)=r/500 RISE=1
+.meas tran two PARAM 2*half
+.meas tran late WHEN V(out)=top/2
+.meas tran load INTEG I(R1)
+.meas tran drawn AVG I(V2) FROM=1m TO=9m
+.meas tran where MAX_AT V(out)
+.meas ac corner WHEN mag(V(out))=.5
+.step param r 1k 2k 1k
+.step V2 list 3 4
+.step temp 0 50 25
+.end
+"""
+    old, new = path.with_name("measured.cir"), path.with_name("measured_new.cir")
+    old.write_text(source, encoding="utf8")
+
+    def answers(deck):
+        said = subprocess.run([str(Path(exe).resolve()), "--netlist-meas", str(deck)], cwd=path.parent, capture_output=True, text=True, timeout=HANGS).stdout
+        return dict(re.findall(r"^    (\w+) = (\S+)", said.split("  run 2:")[0], re.M))
+
+    text = {}
+    for kind in ("ltspice", "ngspice", "pspice"):
+        new.unlink(missing_ok=True)
+        subprocess.run([str(Path(exe).resolve()), "--convert", str(old), "--to", kind, "-o", str(new), "--allow-loss"], cwd=path.parent, capture_output=True, timeout=HANGS)
+        text[kind] = new.read_text(encoding="utf8") if new.exists() else ""
+        lines = [s.lower() for s in text[kind].splitlines()]
+        kept = {s.split()[2] for s in lines if s.startswith(".meas ")}
+        left = " ".join(lines)
+        check(f"every line is carried or named for {kind}", all(n in kept or f"left out: .meas {'ac' if n == 'corner' else 'tran'} {n} " in left for n in
+              ("half", "top", "apart", "fast", "two", "late", "load", "drawn", "where", "corner")))
+        check(f"no word of ours is left standing for {kind}", not any(s.startswith((".meas", ".step")) and ("x1.m" in s or "{" in s) for s in lines))
+    old_say = answers(old)
+    check("the file itself is read", len(old_say) == 10)
+    for kind, some in (("ltspice", {"half", "top", "apart", "fast", "two", "late", "load", "drawn", "corner"}), ("ngspice", {"half", "top", "apart", "fast", "two", "drawn", "where"})):
+        new.write_text(text[kind], encoding="utf8")
+        got = answers(new)
+        check(f"the {kind} file measures {sorted(some - set(got)) or 'all it carries'}", set(got) == some and
+              all(abs(float(got[n]) - float(old_say[n])) <= 1e-6 * abs(float(old_say[n])) for n in some))
+    check("two events and a fixed level for ngspice", "trig V(out) val=1 rise=1 targ V(out) val=2 rise=1" in text["ngspice"] and
+          "max par('(V(in)-V(out))')" in text["ngspice"] and "par('2')" not in text["ngspice"] and "param='2*half'" in text["ngspice"])
+    check("a list of temperatures and volts", ".step temp list 0 25 50" in text["ltspice"] and ".step V2 list 3 4" in text["ltspice"])
+    check("one .step for pspice, which takes no more", text["pspice"].count("\n.step ") == 1 and "it takes only one .step" in text["pspice"])
+    check("a parameter that is stepped is named", all("Left out: .step param r" in " ".join(text[k].replace("\n*  ", "").split()) for k in text))
+    return checks, failures
+
+
+def study_tests(exe, path):
+    """The .meas and .step lines of a netlist, against answers that are known on paper."""
+    checks = failures = 0
+
+    def ask(source, *args):
+        """Every run as (name, {measurement: number, or the reason that there is none}), and all that was said."""
+        path.write_text(source, encoding="utf8")
+        p = subprocess.run([str(Path(exe).resolve()), "--netlist-meas", str(path), *args],
+                           cwd=path.parent, capture_output=True, text=True, errors="replace", timeout=HANGS)
+        runs = [("", {})]
+        for line in p.stdout.splitlines():
+            run = re.match(r"  run \d+: (.*)$", line)
+            if run:
+                runs = (runs if runs[0][0] else []) + [(run[1], {})]
+            m = re.match(r"    (\S+) = (\S+)(?: (\S+)j)?", line)
+            if m:
+                runs[-1][1][m[1].lower()] = complex(float(m[2]), float(m[3])) if m[3] else float(m[2])
+            m = re.match(r"    (\S+) FAILED: (.*)$", line)
+            if m:
+                runs[-1][1][m[1].lower()] = m[2]
+        return runs, p.stdout + p.stderr
+
+    def check(name, ok, said=""):
+        nonlocal failures, checks
+        checks += 1
+        if not ok:
+            failures += 1
+            print("FAIL study", name, said)
+
+    def near(got, want, share=1e-6):
+        return not isinstance(got, (str, type(None))) and abs(got - want) <= share * max(abs(want), 1e-15)
+
+    # Every kind of measurement on a wave of straight lines, 0 1 0 2 0 3 0 V at 0 to 6 ms.
+    wave = {
+        "WHEN V(a)=.5": .5e-3, "WHEN V(a)=.5 CROSS=2": 1.5e-3, "WHEN V(a)=.5 RISE=2": 2.25e-3, "WHEN V(a)=.5 FALL=1": 1.5e-3,
+        "WHEN V(a)=.5 RISE=LAST": 4e-3 + .5e-3 / 3, "WHEN V(a)=.5 CROSS=LAST": 5e-3 + 2.5e-3 / 3, "WHEN V(a)=.5 TD=2.1m": 2.25e-3,
+        "WHEN V(a)=.5 TD=2.1m RISE=2": 4e-3 + .5e-3 / 3, "WHEN 4*V(a)=V(b)+.5": .25e-3, "WHEN V(b)={half} RISE=1": .25e-3,
+        "FIND V(a) AT=2.5m": 1, "FIND V(a)*3 WHEN V(b)=.5": .75, "FIND V(a,b) AT=.25m": -.25, "FIND 'V(a)+1' AT={2.5m}": 2,
+        "DERIV V(a) AT=2.5m": 2000, "DERIV V(a) WHEN V(a)=.5 FALL=2": -2000,
+        "MAX V(a)": 3, "MAX V(a) FROM=0 TO=2m": 1, "MIN V(a) FROM=.25m TO=1.75m": .25, "PP V(a) FROM=2.5m TO=3.25m": 1,
+        "AVG V(a)": 1, "AVG V(a) FROM=0 TO=2m": .5, "RMS V(a) FROM=0 TO=2m": 1 / math.sqrt(3), "INTEG V(a) FROM=0 TO=2m": 1e-3,
+        "MAX_AT V(a) FROM=0 TO=4m": 3e-3, "MIN_AT V(a) FROM=.5m TO=1.4m": .5e-3,
+        "AVG V(a) TRIG V(a)=.5 RISE=1 TARG V(a)=.5 FALL=1": .75, "MAX V(a) FROM=5m TO=99": 3, "MAX V(a) FROM=2m TO=0": 1,
+        "TRIG V(a)=.5 RISE=1 TARG V(a)=.5 FALL=2": 3.25e-3, "TRIG V(a) VAL=.5 RISE=1 TARG V(a) VAL=1.5 RISE=1": 2.25e-3,
+        "TRIG AT=1m TARG V(a)=1.5 RISE=1": 1.75e-3, "TRIG V(a)=.5 FALL=2 TARG V(a)=.5 RISE=1": -3.25e-3,
+        "PARAM 'last*2+1'": 7, "PARAM {half}*4": 2, "WHEN V(a)=last/2 RISE=1": 2.75e-3,
+    }
+    source = ("* wave\n.param half=.5\nV1 a 0 PWL(0 0 1m 1 2m 0 3m 2 4m 0 5m 3 6m 0)\nV2 b 0 PWL(0 0 .5m 1)\nR1 a 0 1k\nR2 b 0 1k\n.tran 6m\n" +
+              "".join(f".meas {'TRAN ' if k % 2 else ''}m{k} {text}\n" for k, text in enumerate(wave)) + ".measure tran last max V(a)\n.end\n")
+    for points in ("2000", "7001"):
+        got, said = ask(source, "--points", points)
+        for k, (text, want) in enumerate(wave.items()):
+            check(f"{text} at {points} steps", near(got[0][1].get(f"m{k}"), want), f"{got[0][1].get(f'm{k}')} and not {want}")
+        check("nothing of it is left out", "Left out" not in said, said[:300])
+    # A result may be called like a value of the file, or like the temperature. Its own line still reads that one.
+    g = ask("* names\n.param x=3 at=2m\nV1 a 0 PWL(0 0 5m 5)\nR1 a 0 1k\n.tran 5m\n.meas tran x FIND V(a) AT=2m\n.meas tran y PARAM x*10\n"
+            ".meas tran w WHEN V(a)=x/2\n.meas tran temp FIND V(a) AT=2m\n.meas tran z PARAM temp*10\n.meas tran vt FIND V(a) AT=2m\n"
+            ".meas tran u WHEN V(a)=vt/2\n.meas tran at FIND V(a) AT={at}\n.end\n")[0][0][1]
+    check("results that are called like a value", near(g.get("y"), 20) and near(g.get("w"), 1e-3) and near(g.get("z"), 20) and near(g.get("u"), 1e-3) and
+          near(g.get("at"), 2), g)
+    # A chain of three RCs turns by 180 degrees at sqrt(6)/(2 pi R C), where the phase goes from -180 to 180 and is never 0.
+    g = ask("* three\nV1 in 0 AC 1\nR1 in a 1k\nC1 a 0 1u\nR2 a b 1k\nC2 b 0 1u\nR3 b out 1k\nC3 out 0 1u\n.ac dec 100 10 10k\n.meas ac none WHEN ph(V(out))=0\n"
+            ".meas ac quarter WHEN ph(V(out))=-90\n.meas ac after WHEN ph(V(out))=100\n.meas ac back FIND ph(V(out)) AT=after\n.end\n")[0][0][1]
+    check("a phase that starts again at 180 has not gone through 0", "does not happen" in str(g.get("none")) and near(g.get("quarter"), 1e3 / math.sqrt(5) / (2 * math.pi)) and
+          near(g.get("back"), 100), g)
+    # Over frequency the mean, the RMS and the area are those of the size, and a slope has a phase as well.
+    corner = 1 / (2 * math.pi * 1e-3)
+    ends = (10 / corner, 1010 / corner)
+    area = corner * (math.asinh(ends[1]) - math.asinh(ends[0]))
+    square = corner * (math.atan(ends[1]) - math.atan(ends[0]))
+    g, said = ask("* sizes\nV1 in 0 AC 1\nR1 in out 1k\nC1 out 0 1u\n.ac lin 4001 10 1010\n.meas ac mean AVG V(out)\n.meas ac rms RMS V(out)\n.meas ac area INTEG V(out)\n"
+                  ".meas ac slope DERIV V(out) AT=300\n.meas ac real AVG re(V(out))\n.meas ac im FIND im(V(out)) AT=300\n.meas ac low MIN re(-V(out))\n.end\n")
+    g = g[0][1]
+    x = 300 / corner
+    want = -1j / corner / (1 + 1j * x) ** 2
+    check("sizes over frequency", near(g.get("mean"), area / 1000, 1e-5) and near(g.get("rms"), math.sqrt(square / 1000), 1e-5) and near(g.get("area"), area, 1e-5) and
+          near(g.get("real"), square / 1000, 1e-5) and near(g.get("im"), -x / (1 + x * x)) and near(g.get("low"), -1 / (1 + ends[0] ** 2)), g)
+    check("a slope over frequency", isinstance(g.get("slope"), complex) and abs(g["slope"] - want) < 1e-5 * abs(want), f"{g.get('slope')} and not {want}")
+    # A start value for a net draws a label, and that is no other part in each run.
+    runs, said = ask("* start\n.param r=1k v=1\nR1 out 0 {r}\nC1 out 0 1u\n.ic V(out)={v}\n.tran 5m\n.step param r list 1k 2k\n.step param v list 1 4\n"
+                     ".meas tran half WHEN V(out)=.5\n.end\n")
+    got = [run[1].get("half") for run in runs]
+    want = [r * 1e-6 * math.log(v / .5) for v in (1, 4) for r in (1e3, 2e3)]
+    check("a start value and a step", len(got) == 4 and all(near(a, b, 1e-5) for a, b in zip(got, want)), f"{got} {said[:200]}")
+    # What a run did not get to has no result, whatever the last value was. Its reason is that of the run.
+    runs, said = ask("* long\n.param t=1\nV1 a 0 PWL(0 0 1 1)\nR1 a 0 1k\n.step param t list 1 1e10\n.tran {t}\n.meas tran top MAX V(a)\n.meas tran twice PARAM top*2\n.end\n")
+    check("a run that cannot be made", len(runs) == 2 and near(runs[0][1].get("twice"), 2) and "too long" in str(runs[1][1].get("top")) and
+          isinstance(runs[1][1].get("twice"), str), said[:400])
+    # Down to the shortest run, and none that is shorter.
+    for span, tau in (("20p", 5e-12), ("100p", 20e-12), ("1n", 200e-12)):
+        g = ask(f"* short\nV1 in 0 1\nR1 in out 1k\nC1 out 0 {tau / 1e3:g} IC=0\n.tran {span} UIC\n.meas tran half WHEN V(out)=.5\n.end\n")[0][0][1]
+        check(f"a run of {span}s", near(g.get("half"), tau * math.log(2), 2e-3), f"{g} and not {tau * math.log(2)}")
+    g = ask("* shorter\nV1 in 0 1\nR1 in out 1k\nC1 out 0 1f IC=0\n.tran 5p UIC\n.meas tran half WHEN V(out)=.5\n.end\n")[0][0][1]
+    check("a run of 5 ps", "too short" in str(g.get("half")), g)
+    # Noise is told as one at a source, so there has to be one, and something of it at the output.
+    noise = "* noise\nV1 in 0 1\nR1 in out 1k\nR2 out 0 1k\nV2 far 0 1\nR3 far 0 1k\n.noise V(out) {} dec 5 10 1k\n.meas noise far FIND V(inoise) AT=100\n.meas noise out FIND V(onoise) AT=100\n.end\n"
+    g = [ask(noise.format(of))[0][0][1] for of in ("V1", "V9", "V2")]
+    check("noise at the input", near(g[0].get("far"), 2 * g[0].get("out")) and "V9" in str(g[1].get("far")) and "V2" in str(g[2].get("far")), g)
+    # Results that need each other in a long row
+    deep = "(" * 90 + "{}" + ")" * 90
+    g = ask("* deep\nV1 a 0 1\nR1 a 0 1k\n.op\n" + "".join(f".meas op m{k} PARAM {deep.format(f'm{k + 1}')}\n" for k in range(300)) + ".meas op m300 FIND V(a)\n.end\n")[0][0][1]
+    check("300 results, each needing the next", near(g.get("m300"), 1) and near(g.get("m280"), 1) and any("in a row" in str(v) for v in g.values()), str(g)[:300])
+    # A name that nothing uses is most likely a slip.
+    said = ask("* slip\n.param r=1k\nV1 a 0 1\nR1 a b {r}\nR2 b 0 1k\n.step param rr list 1k 2k\n.step temp list 0 50\n.op\n.meas op v FIND V(b)\n.end\n")[1]
+    check("a stepped name that nothing uses is named", "nothing in the file uses rr" in said, said[:300])
+    said = ask("* fine\n.param r=1k\nV1 a 0 1\nR1 a b {r}\nR2 b 0 1k\n.step param r list 1k 2k\n.step temp list 0 50\n.op\n.meas op v FIND V(b)\n.end\n")[1]
+    check("and one that is used is not", "nothing in the file uses" not in said, said[:300])
+    # At a resonance the voltage is almost all imaginary, so the highest is found by size and not by the real part.
+    g = ask("* resonance\nV1 in 0 AC 1\nR1 in a 10\nL1 a out 1m\nC1 out 0 1u\n.ac dec 2000 1k 30k\n.meas ac peak MAX V(out)\n.meas ac low MIN V(out)\n"
+            ".meas ac place MAX_AT V(out)\n.meas ac swing PP V(out)\n.end\n")[0][0][1]
+    q = math.sqrt(1e-3 / 1e-6) / 10
+    top = q / math.sqrt(1 - 1 / (4 * q * q))
+    far = 2 * math.pi * 30e3
+    low = 1 / math.hypot(1 - far * far * 1e-9, far * 10e-6)
+    check("the highest of a resonance, by size", isinstance(g.get("peak"), complex) and near(abs(g["peak"]), top, 1e-5) and near(abs(g["low"]), low) and
+          near(g.get("place"), math.sqrt(1 - 1 / (2 * q * q)) / (2 * math.pi * math.sqrt(1e-9)), 1e-3) and near(g.get("swing"), top - low, 1e-5), g)
+    # A slope that changes all the time. On a parabola the straight line between the slopes of two steps is exact.
+    for points in ("400", "3200"):
+        g = ask("* parabola\nB1 a 0 V=1meg*time*time\nR1 a 0 1k\n.tran 5m\n.meas s DERIV V(a) AT=1.2345m\n.meas w DERIV V(a) WHEN V(a)=4\n.end\n", "--points", points)[0][0][1]
+        check(f"the slope of a parabola at {points} steps", near(g.get("s"), 2469) and near(g.get("w"), 4000, 1e-4), g)
+    # .tran may begin to save between two steps. What is measured begins right there, and times still count from the start of the run.
+    late = "* late\nV1 a 0 PWL(0 0 10m 10)\nR1 a 0 1k\n.tran 0 10m 3.3337m\n.meas low MIN V(a)\n.meas mean AVG V(a)\n.meas five WHEN V(a)=5\n.end\n"
+    for points in ("400", "3200", "9999"):
+        g = ask(late, "--points", points)[0][0][1]
+        check(f"a late start at {points} steps", near(g.get("low"), 3.3337) and near(g.get("mean"), 6.66685) and near(g.get("five"), 5e-3), g)
+    # A value that is reached and kept: it rises there where it arrives, and falls where it leaves. One that only touches does both.
+    got, said = ask("* flat\nV1 a 0 PWL(0 0 1m 1 2m 1 3m 0 4m 1 5m 0)\nR1 a 0 1k\n.tran 5m\n.meas up WHEN V(a)=1 RISE=1\n.meas down WHEN V(a)=1 FALL=1\n"
+                    ".meas second WHEN V(a)=1 CROSS=2\n.meas touch WHEN V(a)=1 RISE=2\n.meas off WHEN V(a)=1 FALL=2\n.meas more WHEN V(a)=1 RISE=3\n.end\n")
+    g = got[0][1]
+    check("a flat top", near(g.get("up"), 1e-3) and near(g.get("down"), 2e-3) and near(g.get("second"), 2e-3) and near(g.get("touch"), 4e-3) and
+          near(g.get("off"), 4e-3) and "does not happen" in str(g.get("more")), g)
+
+    # What cannot be measured says why, and takes what hangs on it along.
+    got, said = ask("* bad\nV1 a 0 SIN(0 1 1k)\nR1 a 0 1k\n.tran 2m\n.meas high WHEN V(a)=5\n.meas uses PARAM 2*high\n.meas net MAX V(nowhere)\n"
+                    ".meas part AVG I(R7)\n.meas late FIND V(a) AT=3m\n.meas round PARAM trip+1\n.meas trip PARAM round+1\n.meas ac wrong MAX V(a)\n"
+                    ".meas moment PARAM V(a)\n.meas good MAX V(a)\n.meas odd MOST V(a)\n.end\n")
+    g = got[0][1]
+    for name, why in (("high", "does not happen"), ("uses", "needs high"), ("net", "no net nowhere"), ("part", "I(R7)"), ("late", "outside the run"),
+                      ("round", "trip"), ("wrong", "needs an .ac"), ("moment", "use FIND")):
+        check(f"a failed measurement says why: {name}", why in str(g.get(name)), g.get(name))
+    check("and the others are there", near(g.get("good"), 1, 1e-4))
+    check("one that cannot be read is named", "Left out: .meas odd MOST V(a): there is no measurement MOST" in said, said[:400])
+
+    # .tran STEP STOP START: what is measured begins at START.
+    got, said = ask("* late\nV1 a 0 PWL(0 9 1m 0 2m 0 4m 2)\nR1 a 0 1k\n.tran 0 4m 2m\n.meas top MAX V(a)\n.meas mean AVG V(a)\n.end\n")
+    check("a run that counts from later on", near(got[0][1].get("top"), 2) and near(got[0][1].get("mean"), 1), got)
+
+    # A capacitor that charges: V = 1 - exp(-t / RC). Each run of .step against that, and against the file with the value put in.
+    rc = ("* rc\nV1 in 0 1\nR1 in out {r}\nC1 out 0 {c} IC=0\n.tran {10*r*c} uic\n%s.meas half WHEN V(out)=.5\n"
+          ".meas charge INTEG I(R1)\n.meas first FIND I(R1) AT=0\n.meas heat INTEG V(in,out)*I(R1)\n.meas took PARAM half/(r*c)\n.end\n")
+    whole = ask(rc % ".param c=1u\n.step param r list 3k 1k 2k\n")[0]
+    check("the runs go up", [name for name, _ in whole] == ["r = 1000", "r = 2000", "r = 3000"], [name for name, _ in whole])
+    for (name, got), r in zip(whole, (1e3, 2e3, 3e3)):
+        check(f"RC charging, {name}", near(got.get("half"), r * 1e-6 * math.log(2), 1e-5) and near(got.get("charge"), 1e-6 * (1 - math.exp(-10)), 1e-5) and
+              near(got.get("first"), 1 / r, 1e-5) and near(got.get("heat"), .5e-6, 1e-4) and near(got.get("took"), math.log(2), 1e-5), got)
+        alone = ask(rc % f".param r={r} c=1u\n")[0][0][1]
+        check(f"the same as a file of its own, {name}", alone == got and len(got) == 5, (alone, got))
+    # Two of them: the first line goes round fastest.
+    nest = ask(rc % ".step param r 1k 2k 1k\n.step dec param c 1u 10u 1\n")[0]
+    check("one .step inside the other", [name for name, _ in nest] == ["r = 1000, c = 1e-06", "r = 2000, c = 1e-06", "r = 1000, c = 1e-05",
+                                                                    "r = 2000, c = 1e-05"], [name for name, _ in nest])
+    check("and each has its own answer", len(nest) == 4 and all(near(got.get("half"), r * c * math.log(2), 1e-5)
+          for (_, got), (r, c) in zip(nest, ((1e3, 1e-6), (2e3, 1e-6), (1e3, 1e-5), (2e3, 1e-5)))), nest)
+
+    # Which values there are. The end is always one.
+    values = {".step param r 1k 2k 300": [1000, 1300, 1600, 1900, 2000], ".step param r 2k 1k -300": [1000, 1300, 1600, 1900, 2000],
+              ".step dec param r 1 150 3": [1, 10 ** (1 / 3), 10 ** (2 / 3), 10, 10 ** (4 / 3), 10 ** (5 / 3), 100, 150],
+              ".step oct param r 1 5 2": [1, 2 ** .5, 2, 2 ** 1.5, 4, 5], ".step param r list 5 1 5 3": [1, 3, 5], ".step param r .1 .5 .1": [.1, .2, .3, .4, .5],
+              ".step param r {two} {2*two} 1": [2, 3, 4], ".step lin param r 1 3 1": [1, 2, 3]}
+    for line, want in values.items():
+        got = [run.get("rr") for _, run in ask(f"* v\n.param two=2 r=7\nV1 a 0 1\nR1 a 0 {{r}}\n{line}\n.op\n.meas op rr PARAM r\n.end\n")[0]]
+        check(line, len(got) == len(want) and all(near(a, b, 1e-9) for a, b in zip(got, want)), got)
+
+    # The other things that can be stepped
+    got = ask("* temperature\nV1 a 0 1\nR1 a b 1k\nR2 b 0 1k TC=.01\n.step temp -25 75 50\n.op\n.meas op v FIND V(b)\n.meas op t PARAM temp\n.end\n")[0]
+    ratio = [1 + .01 * (t - 27) for t in (-25, 25, 75)]
+    check(".step temp", [r.get("t") for _, r in got] == [-25, 25, 75] and all(near(r.get("v"), k / (1 + k)) for (_, r), k in zip(got, ratio)), got)
+    listed = ask("* temperature\nV1 a 0 1\nR1 a b 1k\nR2 b 0 1k TC=.01\n.temp -25 25 75\n.op\n.meas op v FIND V(b)\n.meas op t PARAM temp\n.end\n")[0]
+    check(".temp with more than one value is the same", listed == got, listed)
+    got = ask("* source\nV1 a 0 DC 1 AC 2\nR1 a b 1k\nR2 b 0 1k\n.step V1 0 3 1\n.op\n.meas op v FIND V(b)\n.end\n")[0]
+    check(".step of a source", [round(r.get("v", 9), 6) for _, r in got] == [0, .5, 1, 1.5], got)
+    got = ask("* model\nI1 0 k 1m\nD1 k 0 DM\n.model DM D(IS=1n N=1)\n.step D DM(N) 1 2 .5\n.op\n.meas op v FIND V(k)\n.end\n")[0]
+    unit = 1.380649e-23 * 300.15 / 1.602176634e-19 * math.log(1e6 + 1)
+    check(".step of a model", len(got) == 3 and all(near(r.get("v"), n * unit, 1e-5) for (_, r), n in zip(got, (1, 1.5, 2))), got)
+    inside = ("* inside\n.subckt HALF in out PARAMS: r=1k\nR1 in out {r}\nR2 out 0 {r*k}\n.ends\nV1 a 0 1\nX1 a b HALF r=2k\n%s.op\n.meas op v FIND V(b)\n"
+              ".meas op i FIND I(X1:R2)\n.end\n")
+    got = ask(inside % ".step param k list 1 3\n")[0]
+    check("a parameter that a subcircuit reads", len(got) == 2 and near(got[0][1].get("v"), .5, 1e-5) and near(got[1][1].get("v"), .75, 1e-5) and
+          near(got[1][1].get("i"), .125e-3, 1e-5), got)
+
+    # Currents by their pin
+    got, said = ask("* pins\nV1 c 0 5\nI1 0 b 10u\nQ1 c b 0 QN\n.model QN NPN(IS=1e-15 BF=100)\n.op\n.meas op ic FIND Ic(Q1)\n.meas op ib FIND Ib(Q1)\n"
+                    ".meas op ie FIND Ie(Q1)\n.meas op sum FIND Ic(Q1)+Ib(Q1)+Ie(Q1)\n.meas op supply FIND I(V1)\n.end\n")
+    g = got[0][1]
+    check("the currents of a transistor by its pins", near(g.get("ic"), 1e-3, 1e-3) and near(g.get("ib"), 1e-5, 1e-3) and near(g.get("ie"), -1.01e-3, 1e-3) and
+          near(g.get("supply"), -1e-3, 1e-3) and abs(g.get("sum", 1)) < 1e-9, g)
+
+    # Over frequency: an RC, whose corner is 1 / (2 pi RC), read between the points of the sweep as exactly as on them.
+    got = ask("* ac\nV1 in 0 AC 1\nR1 in out {r}\nC1 out 0 1u\n.ac dec 7 1 100k\n.step param r list 1k 4k\n.meas ac corner WHEN mag(V(out))=1/sqrt(2)\n"
+              ".meas ac turn FIND ph(V(out)) AT=corner\n.meas ac at FIND V(out) AT=corner\n.meas ac amps FIND mag(I(R1)) AT=corner\n"
+              ".meas ac same FIND mag(I(C1)-I(R1)) AT=corner\n.meas ac from FIND I(V1) AT=corner\n.meas ac fall FIND db(V(out)) AT=10*corner\n"
+              ".meas ac half WHEN V(out)=.5\n.end\n")[0]
+    for (name, g), r in zip(got, (1e3, 4e3)):
+        corner = 1 / (2 * math.pi * r * 1e-6)
+        check(f"RC over frequency, {name}", near(g.get("corner"), corner, 1e-6) and near(g.get("turn"), -45, 1e-5) and near(g.get("at"), .5 - .5j, 1e-5) and
+              near(g.get("amps"), math.sqrt(.5) / r, 1e-5) and abs(g.get("same", 1)) < 1e-9 / r + 1e-12 and near(g.get("from"), -(.5 + .5j) / r, 1e-5) and
+              near(g.get("fall"), -10 * math.log10(101), 1e-5) and near(g.get("half"), corner, 1e-6), g)
+    check("both runs over frequency are there", len(got) == 2, got)
+    # The noise of a resistor on a capacitor adds up to kT / C, of which this band has a known part.
+    got = ask("* noise\nV1 in 0 AC 1\nR1 in out 1k\nC1 out 0 1n\n.noise V(out) V1 dec 40 1 1g\n.meas noise all INTEG V(onoise)\n"
+              ".meas noise low FIND V(onoise) AT=10\n.meas noise back FIND V(inoise) AT=10\n.end\n")[0][0][1]
+    corner = 1 / (2 * math.pi * 1e-6)
+    whole = math.sqrt(1.380649e-23 * 300.15 / 1e-9 * 2 / math.pi * (math.atan(1e9 / corner) - math.atan(1 / corner)))
+    low = math.sqrt(4 * 1.380649e-23 * 300.15 * 1e3)
+    check("noise added up over a band", near(got.get("all"), whole, 2e-3) and near(got.get("low"), low, 1e-3) and near(got.get("back"), low, 1e-3), (got, whole, low))
+
+    # The answer does not hang on the length of the steps: a rectifier that charges, and an oscillator that times itself.
+    for name, source, meas, share in (
+            ("a rectifier", "V1 a 0 SIN(0 10 1k)\nD1 a b DM\nC1 b 0 1u\nR1 b 0 {r}\n.model DM D(IS=1n N=1.5 RS=.1 CJO=20p TT=10n)\n.step param r list 1k 10k\n.tran 5m\n",
+             ".meas mean AVG V(b) FROM=2m TO=5m\n.meas ripple PP V(b) FROM=2m TO=5m\n.meas peak MAX I(D1)\n.meas on TRIG I(D1)=1m RISE=2 TARG I(D1)=1m FALL=2\n", 2e-3),
+            ("an oscillator", "V1 v 0 5\nR1 v c {r}\nC1 c 0 1n IC=0\nS1 c 0 c 0 SW\n.model SW SW(RON=10 ROFF=1G VT=2 VH=1)\n.step param r list 10k 20k\n.tran 200u uic\n",
+             ".meas period TRIG V(c)=2 RISE=3 TARG V(c)=2 RISE=4\n.meas top MAX V(c) FROM=50u TO=200u\n", 2e-3)):
+        sizes = [ask(f"* {name}\n{source}{meas}.end\n", "--points", points)[0] for points in ("2000", "8000", "32000")]
+        best = sizes[-1]
+        for k, coarse in enumerate(sizes[:-1]):
+            check(f"{name} at {('2000', '8000')[k]} steps as at 32000", len(coarse) == 2 and all(best[r][1] and all(near(coarse[r][1].get(m), v, share)
+                  for m, v in best[r][1].items()) for r in range(2)), (coarse, best))
+    # It charges from 1 V to 3 V of 5, which takes ln 2 of its RC, and is emptied through 10 ohms, which takes ln 3 of theirs.
+    check("and the oscillator is right", all(near(best[r][1].get("period"), rc * math.log(2) + 1e-8 * math.log(3), 1e-3)
+          for r, rc in ((0, 1e-5), (1, 2e-5))), best)
+
+    # What cannot be stepped is named, and the rest of the file still works.
+    for line, why in ((".step V1 0 3 1", "V1 has a waveform"), (".step V9 0 3 1", "no source V9"), (".step D NONE(IS) 1 2 1", "no model NONE"),
+                      (".step param r 1 5000 1", "more than 1000 runs"), (".step param r", "which cannot be read"), (".step dec param r 0 5 1", "which cannot be read")):
+        got, said = ask(f"* named\nV1 a 0 SIN(0 1 1k)\nR1 a 0 1k\n{line}\n.tran 1m\n.meas top MAX V(a)\n.end\n")
+        check(f"{line} is named", "Left out: " in said and why in said and len(got) == 1 and near(got[0][1].get("top"), 1, 1e-4), said[:400])
     return checks, failures
 
 
@@ -4056,6 +4378,10 @@ def cli_test(exe):
                 failures += 1
         extra, errors = analysis_tests(exe, path)
         failures += errors
+        for suite in (study_tests, convert_study_tests, example_study_tests):
+            more, errors = suite(exe, path)
+            extra += more
+            failures += errors
     print(f"netlist CLI: {len(cases)+extra} checks, {failures} failures")
     return failures
 

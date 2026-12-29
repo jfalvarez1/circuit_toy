@@ -234,7 +234,42 @@ static void winding_impedance(const Component *p, double current, double omega, 
 }
 
 /* With a tally the transposed system, driven where the noise is asked for: one solve gives the way there from every source. */
-static Vector *solve(Simulation *sim, double hz, const Component *input, NoiseTally *tally, char *why, size_t room) {
+typedef struct {
+    const Component *part;
+    int pin;
+    const Vector *v;            /* the answer that it is read from */
+    double re, im;
+    bool ok;
+} PinAsk;
+
+/* What the one part that was stamped takes out of the net of each of its pins, at the answer. Ground has no row: it gets
+   what is left over. */
+static void read_pin(const Circuit *c, PinAsk *ask, Matrix *g, Matrix *dynamic, Vector *drive, int n) {
+    const Component *p = ask->part;
+    const int wanted = row_of(c, p, ask->pin);
+    int sharing = 0;
+    ask->re = ask->im = 0;
+    for (int k = 0; k < p->num_terminals; k++) {
+        const int row = row_of(c, p, k);
+        bool again = false;
+        sharing += row == wanted;
+        for (int j = 0; j < k; j++) again |= row_of(c, p, j) == row;
+        if (row < 0 || again || (wanted >= 0 && row != wanted)) continue;
+        double re = -vector_get(drive, row), im = -vector_get(drive, n + row);
+        for (int j = 0; j < n; j++) {
+            const double a = matrix_get(g, row, j), b = matrix_get(dynamic, row, j) - a;
+            const double x = vector_get(ask->v, j), y = vector_get(ask->v, n + j);
+            re += a * x - b * y;
+            im += a * y + b * x;
+        }
+        ask->re += wanted < 0 ? -re : re;
+        ask->im += wanted < 0 ? -im : im;
+    }
+    ask->ok = sharing == 1;
+}
+
+/* With `ask` nothing is solved: one part is stamped, and the current into one of its pins read from an answer. */
+static Vector *solve(Simulation *sim, double hz, const Component *input, NoiseTally *tally, PinAsk *ask, char *why, size_t room) {
     Circuit *c = sim->circuit;
     int n = sim->solution_size, nn = c->num_matrix_nodes;
     Matrix *g = matrix_create(n, n), *dynamic = matrix_create(n, n);
@@ -245,6 +280,7 @@ static Vector *solve(Simulation *sim, double hz, const Component *input, NoiseTa
     bool driven = false;
     for (int i = 0; i < sim->num_parts; i++) {
         Component *p = sim->parts[i].part;
+        if (ask && p != ask->part) continue;
         if (!small_signal_knows(p)) {
             snprintf(why, room, "Unsupported AC model: %s", p->label);
             goto done;
@@ -404,6 +440,7 @@ static Vector *solve(Simulation *sim, double hz, const Component *input, NoiseTa
             driven = true;
         }
     }
+    if (ask) { read_pin(c, ask, g, dynamic, drive, n); goto done; }
     if (tally) {
         vector_add(drive, tally->row, 1);
         for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) {
@@ -516,7 +553,7 @@ static double noise_power(const Simulation *sim, const Vector *v, double hz, con
 }
 
 Vector *small_signal_solve(Simulation *sim, double hz, const Component *input, char *why, size_t room) {
-    return solve(sim, hz, input, NULL, why, room);
+    return solve(sim, hz, input, NULL, NULL, why, room);
 }
 
 int small_signal_silent(const Simulation *sim, char *names, size_t room) {
@@ -537,9 +574,18 @@ int small_signal_silent(const Simulation *sim, char *names, size_t room) {
     return count;
 }
 
+bool small_signal_current(Simulation *sim, const Vector *v, double hz, const Component *p, int pin, double *re, double *im) {
+    PinAsk ask = {.part = p, .pin = pin, .v = v};
+    char why[100];
+    solve(sim, hz, NULL, NULL, &ask, why, sizeof why);
+    *re = ask.re;
+    *im = ask.im;
+    return ask.ok;
+}
+
 double small_signal_noise(Simulation *sim, double hz, int row, double *ohms, char *why, size_t room) {
     NoiseTally t = {.row = row, .loss = matrix_create(sim->solution_size, sim->solution_size)};
-    Vector *v = t.loss ? solve(sim, hz, NULL, &t, why, room) : NULL;
+    Vector *v = t.loss ? solve(sim, hz, NULL, &t, NULL, why, room) : NULL;
     const double volts = v ? sqrt(noise_power(sim, v, hz, &t)) : NAN;
     if (v && ohms) *ohms = vector_get(v, row);
     if (v) vector_free(v);

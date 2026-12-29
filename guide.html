@@ -776,7 +776,7 @@
                 </div>
                 <div class="feature-item">
                     <h4>Advanced Analysis</h4>
-                    <p>Parametric sweep, Monte Carlo analysis, and waveform measurements for serious circuit design work.</p>
+                    <p>Runs with stepped values, measurements written in a netlist, Bode plots, noise and Monte Carlo.</p>
                 </div>
             </div>
         </section>
@@ -2512,16 +2512,19 @@ NiMH / NiCd     1.45 V per cell</pre>
             <h2>15. Advanced Analysis</h2>
             <p>These tools work on the circuit that is open.</p>
 
-            <h3>Parametric Sweep</h3>
-            <p>Vary a component parameter across a range to see how it affects circuit behavior:</p>
+            <h3>Measurements and Stepped Values</h3>
+            <p>A netlist can say what to measure and which value to step. This one tries five resistors:</p>
+            <pre>.param r=20
+.step param r list 5 10 20 40 80
+.meas tran peak MAX V(out)
+.meas tran half WHEN V(out)=peak/2 RISE=1</pre>
             <ol>
-                <li>Click the <strong>Sweep</strong> button in the analysis menu</li>
-                <li>Select the component to sweep</li>
-                <li>Set start value, end value, and number of steps</li>
-                <li>Choose linear or logarithmic sweep</li>
-                <li>Run the sweep to see family of curves</li>
+                <li>Open the file. The Measurements window opens with it and makes the runs. Later, click <strong>Analysis</strong> on the scope, then <strong>Meas</strong></li>
+                <li>Click a line of the table to pick the curve of that run</li>
+                <li>Click the name of a result to plot it over the stepped value</li>
+                <li>After a change on the sheet, click <strong>Update</strong></li>
             </ol>
-            <p><em>Use cases:</em> Finding optimal resistor values, tuning filter frequencies, characterizing transistor behavior.</p>
+            <p>All measurements and steps are listed in <a href="https://github.com/jfalvarez1/circuit_toy/blob/main/docs/NETLISTS.md#measurements-and-steps">docs/NETLISTS.md</a>.</p>
 
             <h3>Monte Carlo Analysis</h3>
             <p>Simulate manufacturing tolerances by running multiple simulations with randomized component values:</p>
@@ -2554,7 +2557,7 @@ NiMH / NiCd     1.45 V per cell</pre>
 
             <div class="note">
                 <div class="note-title">Pro Tip</div>
-                Use parametric sweep combined with temperature variation to find robust operating points that work across all conditions.
+                <code>.step temp -40 85 25</code> in a netlist runs the circuit at each of these temperatures, and <code>.meas</code> gives a number for each.
             </div>
 
             <h3>Bode Plots and Noise</h3>

@@ -59,6 +59,8 @@ typedef struct App {
     int  cli_mouse_n;
     int  cli_mod_until;          // frame at which a scripted Ctrl release takes effect
     char cli_state_path[260];    // --state-out FILE: what the app is, in numbers, at the shot
+    char cli_meas_path[260];     // --meas-out FILE: what the .meas lines of the netlist found
+    bool cli_failed;             // something that was asked for could not be done
 
     // Auto-update (GitHub releases)
     UpdaterState updater;
@@ -159,6 +161,9 @@ void app_show_netlist(App *app, NetlistPreview preview, char *said, const char *
 // Simulation control
 void app_run_simulation(App *app);
 void app_start_sweep(App *app);         /* what the Bode window asks for */
+void app_start_study(App *app);         /* the runs of its netlist, from the first */
+bool app_write_results(App *app, const char *path);     /* of the .meas lines, as a table. Finishes the runs first */
+const struct StudyJob *app_study(void);
 void app_pause_simulation(App *app);
 void app_step_simulation(App *app);
 void app_reset_simulation(App *app);

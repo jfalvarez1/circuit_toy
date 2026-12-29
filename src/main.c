@@ -30,6 +30,8 @@
 /* Last, because it redefines the two SDL colour calls everything draws through. Not inside the
    _WIN32 block: this file reads g_draw_style on every platform, and with the include there no
    other compiler could build it. */
+#include "study.h"
+#include "steady.h"
 #include "style.h"
 
 /* Every suite here that draws gives its renderer back through this. They queue their drawing
@@ -3068,6 +3070,22 @@ static void bode_look(BodeView *s) {
 }
 
 /* Until the curves belong to the circuit as it is now */
+/* A resonance at 5 kHz that takes thousands of cycles to settle. Every point of a sweep close around it takes long, so a test
+   that interrupts one does not depend on how busy the computer is. */
+#define RINGING "V1 in 0 SIN(0 1 1k)\nR1 in a 10m\nL1 a out 1m\nC1 out 0 1u\n"
+static bool bode_begun(BodeView *s) {
+    UIState *ui = &s->app->ui;
+    const Simulation *sim = s->app->simulation;
+    ui->bode_method = SWEEP_STEPPED;
+    ui->bode_points[SWEEP_STEPPED] = MAX_FREQ_POINTS;
+    ui->bode_own_range = true;
+    ui->bode_freq_start = 5e3;
+    ui->bode_freq_stop = 5.1e3;
+    app_start_sweep(s->app);
+    ui->bode_own_range = false;
+    return s->app->freq_sweep_thread_running && sim->freq_sweep_running && 10 * sim->freq_sweep_progress < sim->freq_sweep_total;
+}
+
 static void bode_wait(BodeView *s) {
     SDL_Delay(160);
     app_update(s->app);
@@ -3155,6 +3173,257 @@ static bool bode_click_at(BodeView *s, const Rect *at) {
     ui_handle_click(ui, x, y, false);
     bode_wait(s);
     return true;
+}
+
+/* --study-view-test: the window with the runs of a .step. Its texts are held against paper and against each other's places, and
+ * its mouse is moved through the app's own events. */
+static void study_look(BodeView *s) {
+    SDL_SetRenderDrawColor(s->ren, 0, 0, 0, 255);
+    SDL_RenderClear(s->ren);
+    s->said.count = 0;
+    ui_record_texts(&s->said);
+    ui_render_study(&s->app->ui, s->ren, s->app->circuit, app_study());
+    ui_record_texts(NULL);
+    SDL_RenderPresent(s->ren);
+}
+
+static bool study_place(BodeView *s, const char *deck) {
+    App *app = s->app;
+    char err[300] = "";
+    steady_reset(&app->steady);
+    ui_study_forget(&app->ui);
+    circuit_clear(app->circuit);
+    simulation_reset(app->simulation);
+    if (netlist_build(app->circuit, deck, err, sizeof err) <= 0) { printf("       %s\n", err); return false; }
+    while (app->circuit->num_probes) circuit_remove_probe(app->circuit, app->circuit->probes[0].id);
+    static const char *const names[] = {"out", "in"};
+    for (int k = 0; k < 2; k++) for (int i = 0; i < app->circuit->num_nodes; i++) {
+        const Node *n = &app->circuit->nodes[i];
+        if (strcmp(n->name, names[k])) continue;
+        circuit_add_probe(app->circuit, n->id, n->x, n->y);
+        snprintf(app->circuit->probes[app->circuit->num_probes - 1].label, sizeof app->circuit->probes[0].label, "%s", names[k]);
+        break;
+    }
+    app->ui.show_study = true;
+    app_start_study(app);
+    app_update(app);
+    study_look(s);
+    return true;
+}
+
+/* A press and a release, as they come from the mouse */
+static void study_mouse(BodeView *s, int x, int y, int to_x, int to_y) {
+    App *app = s->app;
+    SDL_Event e = {0};
+    e.type = SDL_MOUSEBUTTONDOWN;
+    e.button.button = SDL_BUTTON_LEFT;
+    e.button.clicks = 1;
+    e.button.x = x;
+    e.button.y = y;
+    app->input.pending_ui_action = UI_ACTION_NONE;
+    input_handle_event(&app->input, &e, app->circuit, app->render, &app->ui);
+    const int action = app->input.pending_ui_action;
+    if (to_x != x || to_y != y) {
+        SDL_Event m = {0};
+        m.type = SDL_MOUSEMOTION;
+        m.motion.x = to_x;
+        m.motion.y = to_y;
+        input_handle_event(&app->input, &m, app->circuit, app->render, &app->ui);
+    }
+    e.type = SDL_MOUSEBUTTONUP;
+    e.button.x = to_x;
+    e.button.y = to_y;
+    input_handle_event(&app->input, &e, app->circuit, app->render, &app->ui);
+    app->input.pending_ui_action = action;
+    app_handle_events(app);
+    app_update(app);
+    study_look(s);
+}
+static void study_press(BodeView *s, const Rect *at) { const int x = at->x + at->w / 2, y = at->y + at->h / 2; study_mouse(s, x, y, x, y); }
+
+static int study_text_faults(BodeView *s, char *why, size_t size) {
+    const Rect kept = s->app->ui.bode_rect;
+    s->app->ui.bode_rect = s->app->ui.study_rect;
+    const int faults = bode_text_faults(s, why, size);
+    s->app->ui.bode_rect = kept;
+    return faults;
+}
+
+static int study_view_test(void) {
+    static const char steps[] = "* rc\n.param r=1k\nV1 in 0 PULSE(0 5 0 1u 1u 10m 20m)\nR1 in out {r}\nC1 out 0 1u\n.step param r list 1k 2k 5k 8k\n.tran 20m\n"
+                                ".meas tran half when V(out)=2.5 rise=1\n.meas tran top max V(out)\n.meas tran ninety when V(out)=4.5 rise=1\n.end\n";
+    static const char once[] = "* once\nV1 in 0 SIN(0 5 1k)\nR1 in out 1k\nC1 out 0 1u\n.tran 5m\n.meas tran a_name_that_is_much_longer_than_its_column max V(out)\n"
+                               ".meas tran first when V(out)=.1 rise=1\n.meas tran never when V(out)=9\n.meas tran span trig V(out)=0 rise=2 targ V(out)=0 rise=3\n.end\n";
+    static const char tones[] = "* tones\nV1 in 0 AC 1\nR1 in out 1k\nC1 out 0 100n\n.step temp 0 100 25\n.step C1x list 1 2\n.ac dec 20 10 100k\n"
+                                ".meas ac corner when mag(V(out))=1/sqrt(2)\n.meas ac there find V(out) at=1k\n.end\n";
+    static const char many[] = "* many\n.param r=1k c=1u\nV1 in 0 PULSE(0 5 0 1u 1u 10m 20m)\nR1 in out {r}\nC1 out 0 {c}\n.step param r 1k 40k 1k\n.step param c list 1u 2u\n"
+                               ".tran 5m\n.meas tran one max V(out)\n.meas tran two avg V(out)\n.meas tran three rms V(out)\n.meas tran four pp V(out)\n"
+                               ".meas tran five integ V(out)\n.meas tran six param one*two\n.meas tran seven max I(R1)\n.end\n";
+    static const char bare[] = "* bare\n.param r=1k\nV1 in 0 PULSE(0 5 0 1u 1u 10m 20m)\nR1 in out {r}\nC1 out 0 1u\n.step param r list 1k 2k\n.tran 5m\n.end\n";
+    BodeView *s = calloc(1, sizeof *s);
+    App *app = s ? s->app = calloc(1, sizeof *app) : NULL;
+    if (s) s->surface = SDL_CreateRGBSurfaceWithFormat(0, BODE_W, BODE_H, 32, SDL_PIXELFORMAT_ARGB8888);
+    if (s && s->surface) s->ren = SDL_CreateSoftwareRenderer(s->surface);
+    if (!app || !s->ren) { printf("[FAIL] study view: no renderer\n"); return 1; }
+    app->render = render_create(s->ren);
+    app->circuit = circuit_create();
+    app->simulation = simulation_create(app->circuit);
+    UIState *ui = &app->ui;
+    ui_init(ui);
+    input_init(&app->input);
+    ui->window_width = BODE_W;
+    ui->window_height = BODE_H;
+    snprintf(app->cli_shot_path, sizeof app->cli_shot_path, "none");       /* the runs are done at once */
+    static const Rect sizes[] = {{204, 74, 560, 440}, {204, 74, 480, 330}, {204, 74, 960, 700}};
+    char why[120] = "";
+
+    static const struct { const char *name, *deck; } sheet[] = {{"stepped", steps}, {"measured once", once}, {"over frequency", tones}, {"80 runs", many}, {"no measurement", bare}, {"neither", "V1 in 0 1\nR1 in out 1k\nR2 out 0 1k\n"}};
+    for (int d = 0; d < 6; d++) {
+        int bad = 0, looks = 0;
+        for (int k = 0; k < 6; k++) {
+            ui->study_rect = sizes[k / 2];
+            g_draw_style = k % 2 ? STYLE_SCHEMATIC : STYLE_SYNTHWAVE;
+            if (!study_place(s, sheet[d].deck)) { bad++; break; }
+            /* as it opens, with a result plotted, with a run picked, scrolled to the end, and pointed at */
+            for (int way = 0; way < 6; way++) {
+                if (way == 1 && ui->study.heads > 2) ui->study_result = 1;
+                if (way == 2) { ui->study_result = -1; ui->study_pick = 1; }
+                if (way == 3) { ui->study_top = 1000; ui->study_left = 1000; }
+                if (way == 4) ui_study_motion(ui, ui->study.plot.x + ui->study.plot.w / 2, ui->study.plot.y + ui->study.plot.h / 2);
+                if (way == 5) ui_study_motion(ui, ui->study.table.x + ui->study.table.w / 2, ui->study.table.y + 40);
+                study_look(s);
+                looks++;
+                if (study_text_faults(s, why, sizeof why) && !bad++) printf("       %s, %d x %d, look %d: %s\n", sheet[d].name, sizes[k / 2].w, sizes[k / 2].h, way, why);
+            }
+            ui_study_motion(ui, 5, 5);
+        }
+        bode_expect(s, !bad && looks == 36, "study, %s: %d looks at three sizes, dark and white, every text has its own place", sheet[d].name, looks);
+    }
+    bode_expect(s, bode_said(s, "no .meas or .step") && bode_said(s, ".meas tran peak"), "study: a circuit without any says how to ask");
+    g_draw_style = STYLE_SYNTHWAVE;
+    ui->study_rect = sizes[0];
+
+    /* what it says */
+    study_place(s, steps);
+    bode_expect(s, bode_said(s, "4 runs of r") && bode_label(s, "693.65 us") && bode_label(s, "1.3868 ms") && bode_label(s, "5.5457 ms"), "study: r c ln 2 of three runs in the table");
+    bode_expect(s, bode_said(s, "2 results are missing") != NULL, "study: two runs never get to 90 %%, and it says so");
+    study_press(s, &ui->study.head[1]);
+    bode_expect(s, ui->study_result == 0 && bode_said(s, "half over r"), "study: a click on the head of a column plots it over r");
+    study_press(s, &ui->study.head[1]);
+    const Rect line = {ui->study.table.x + 20, ui->study.table.y + 3 * 15, 60, 15};
+    study_press(s, &line);
+    const int picked = ui->study_pick;
+    study_press(s, &line);
+    bode_expect(s, ui->study_result == -1 && picked == 2 && ui->study_pick == -1, "study: a second click undoes it, and a click on a line picks that run");
+    ui_study_motion(ui, ui->study.table.x + 230 + 108, ui->study.table.y + 3 * 15 + 7);
+    study_look(s);
+    bode_expect(s, bode_said(s, "does not happen") != NULL, "study: pointing at a dash says why it is one");
+    study_press(s, &ui->study.output[1]);
+    bode_expect(s, ui->study_probe == 1, "study: a click on a probe shows its curves");
+
+    /* what is clicked in it is not clicked on the sheet below */
+    const Rect from = ui->study_rect;
+    input_set_tool(&app->input, TOOL_WIRE);
+    study_mouse(s, from.x + from.w / 2, from.y + from.h - 40, from.x + from.w / 2, from.y + from.h - 40);
+    const bool drawn = app->input.drawing_wire;
+    input_set_tool(&app->input, TOOL_SELECT);
+    bode_expect(s, !drawn, "study: no wire begins under it");
+    study_mouse(s, from.x + 250, from.y + 12, from.x + 310, from.y + 52);
+    bode_expect(s, ui->study_rect.x == from.x + 60 && ui->study_rect.y == from.y + 40 && ui->study_rect.w == from.w, "study: it is moved by its title");
+    const Rect to = ui->study_rect;
+    study_mouse(s, to.x + to.w - 2, to.y + to.h - 2, to.x + to.w + 98, to.y + to.h + 48);
+    bode_expect(s, ui->study_rect.w == to.w + 100 && ui->study_rect.h == to.h + 50, "study: and sized by its corner");
+    ui->study_rect = (Rect){5000, 5000, 3000, 3000};
+    study_look(s);
+    bode_expect(s, ui->study_rect.x >= 0 && ui->study_rect.x + ui->study_rect.w <= BODE_W && ui->study_rect.y + ui->study_rect.h <= BODE_H, "study: it stays on the screen");
+    ui->study_rect = sizes[0];
+
+    /* a change on the sheet, and Update */
+    study_place(s, steps);
+    bode_expect(s, !bode_said(s, "This is from before"), "study: nothing changed yet");
+    for (int i = 0; i < app->circuit->num_components; i++)
+        if (app->circuit->components[i]->type == COMP_CAPACITOR) app->circuit->components[i]->props.capacitor.capacitance = 2e-6;
+    app_update(app);
+    study_look(s);
+    const bool told = bode_said(s, "This is from before") && bode_label(s, "693.65 us");
+    study_press(s, &ui->btn_study_run.bounds);
+    bode_expect(s, told && !bode_said(s, "This is from before") && !bode_label(s, "693.65 us") && bode_label(s, "2.7731 ms"), "study: twice the capacitor is noticed, and Update makes the runs again");
+    app_run_simulation(app);
+    for (int i = 0; i < 3; i++) app_update(app);
+    study_look(s);
+    bode_expect(s, app->simulation->time > 0 && !bode_said(s, "This is from before"), "study: a simulation that runs is not a change of the circuit");
+    app_reset_simulation(app);
+
+    /* many runs: the wheel, and Stop */
+    study_place(s, many);
+    const int most = ui->study.most_top, across = ui->study.most_left;
+    ui_study_scroll(ui, ui->study_rect.x + 90, ui->study_rect.y + 300, -1, false);
+    ui_study_scroll(ui, ui->study_rect.x + 90, ui->study_rect.y + 300, -1, true);
+    study_look(s);
+    bode_expect(s, most > 60 && across > 0 && ui->study_top == 3 && ui->study_left == 1 && bode_said(s, "80 runs of r and c"), "study: 80 runs scroll down by three, and sideways by one");
+    bode_expect(s, !ui_study_scroll(ui, 5, 5, -1, false), "study: the wheel elsewhere is not its own");
+    app->cli_shot_path[0] = 0;                                              /* a little in each frame from here on */
+    app_start_study(app);
+    app_update(app);
+    study_look(s);
+    const bool working = bode_said(s, "Run ") && bode_label(s, "Stop");
+    study_press(s, &ui->btn_study_run.bounds);
+    double part;
+    bode_expect(s, working && app_study() && study_run_now(app_study(), &part) == 80 && bode_label(s, "Update"), "study: Stop ends what is being done");
+    snprintf(app->cli_shot_path, sizeof app->cli_shot_path, "none");
+
+    /* A sweep of the Bode window solves on a thread of its own, and the two share the memory that matrices are given. */
+    study_place(s, "* ringing\n" RINGING ".tran 5m\n.meas tran top max V(out)\n.end\n");
+    const int method = ui->bode_method, points = ui->bode_points[SWEEP_STEPPED];
+    for (int way = 0; way < 3; way++) {
+        app_start_study(app);
+        const bool sweeping = bode_begun(s);
+        if (way == 0) app_start_study(app);
+        else if (way == 1) { app->input.pending_ui_action = UI_ACTION_STUDY_RUN; app_handle_events(app); }
+        else { char to[600]; snprintf(to, sizeof to, "%s\\ct_way.csv", getenv("TEMP") ? getenv("TEMP") : "."); app_write_results(app, to); remove(to); }
+        bode_expect(s, sweeping && !app->freq_sweep_thread_running, "study: %s waits for a sweep to end%s%s", way == 0 ? "Update" : way == 1 ? "Stop" : "Save",
+                    sweeping ? "" : ", but there was none, or it was nearly over. ", sweeping ? "" : app->simulation->freq_note);
+    }
+    ui->bode_method = method;
+    ui->bode_points[SWEEP_STEPPED] = points;
+
+    /* undo can bring back a circuit with fewer runs than the one that is picked */
+    study_place(s, steps);
+    const int undos = app->circuit->undo_count;
+    circuit_push_snapshot_undo(app->circuit);
+    circuit_clear_after_snapshot(app->circuit);
+    char err[300] = "";
+    const bool more = netlist_build(app->circuit, many, err, sizeof err) > 0;
+    app_start_study(app);
+    app_update(app);
+    ui->study_pick = 70;
+    study_look(s);
+    while (app->circuit->undo_count > undos) circuit_undo(app->circuit);
+    app_start_study(app);
+    app_update(app);
+    study_look(s);
+    bode_expect(s, more && app_study() && study_runs(app_study()) == 4 && ui->study_pick < 4, "study: a picked run that is gone is not picked any more");
+
+    /* the table as a file */
+    study_place(s, steps);
+    const char *tmp = getenv("TEMP");
+    char path[600], text[400] = "";
+    snprintf(path, sizeof path, "%s\\ct_results.csv", tmp ? tmp : ".");
+    const bool wrote = app_write_results(app, path);
+    FILE *f = fopen(path, "r");
+    const size_t n = f ? fread(text, 1, sizeof text - 1, f) : 0;
+    text[n] = 0;
+    if (f) fclose(f);
+    remove(path);
+    int rows = 0;
+    for (const char *p = text; *p; p++) rows += *p == '\n';
+    bode_expect(s, wrote && !strncmp(text, "r,half,top,ninety\n1000,0.00069364", 33) && rows == 5, "study: the table is saved with a line for each run");
+    study_press(s, &ui->btn_study_close.bounds);
+    bode_expect(s, !ui->show_study, "study: its X closes it");
+
+    const int fails = s->fails;
+    printf("\nstudy-view-test: %d checks, %d failed\n", s->checks, fails);
+    return fails ? 1 : 0;
 }
 
 static int bode_view_test(void) {
@@ -3307,18 +3576,16 @@ static int bode_view_test(void) {
 
     /* What solves shares memory with the sweep, which has a thread of its own. So the sweep stops for it. */
     for (int k = 0; k < 2; k++) {
-        bode_place(s, low_pass);
-        ui->bode_method = SWEEP_STEPPED;
-        ui->bode_points[SWEEP_STEPPED] = 400;
-        app_start_sweep(app);
-        const bool met = app->freq_sweep_thread_running && sim->freq_sweep_running;
+        ui->bode_method = SWEEP_SMALL;
+        bode_place(s, RINGING);
+        const bool met = bode_begun(s);
         const int before = crew_mistakes(NULL);
         if (k) {
             analysis_monte_carlo_init(&app->analysis, 5, true, 10);
             app_update(app);
         } else app_run_simulation(app);
         bode_expect(s, met && crew_mistakes(NULL) == before && !(app->freq_sweep_thread_running && sim->freq_sweep_running),
-                    "%s while a sweep is running%s: the sweep stops first", k ? "Monte Carlo" : "Run", met ? "" : ", which it was not");
+                    "%s while a sweep is running%s: the sweep stops first", k ? "Monte Carlo" : "Run", met ? "" : ", which it was not, or it was nearly over");
         app->analysis.monte_carlo.active = false;
         simulation_pause(sim);
         for (int i = 0; i < 2000 && app->freq_sweep_thread_running; i++) { SDL_Delay(5); app_update(app); }
@@ -4925,6 +5192,7 @@ static void usage(void) {
            "  --no-auto-update     check, but do not install by itself (also CIRCUIT_TOY_NO_AUTO_UPDATE=1)\n"
            "  --netlist FILE       build a circuit from a written-down one (one part per line)\n"
            "  --scope SPEC         override .scope for --netlist, e.g. \"5m steps=20000 in out\"\n"
+           "  --meas-out FILE      write what the .meas lines of --netlist found, a line for each run of its .step\n"
            "  --svg FILE           export a vector drawing of the current circuit and exit\n"
            "  --ac-rser OHMS       series resistance of imported sine and AC voltage sources\n"
            "  --no-ac-preview      keep AC-only drives at their DC bias in transient runs\n"
@@ -5020,7 +5288,7 @@ int main(int argc, char *argv[]) {
     const char *cli_scope = NULL, *cli_ac_rser = NULL, *cli_svg = NULL;
     bool cli_external_mos_caps = false, cli_ac_preview = true;
     const char *cli_template = NULL, *cli_shot = NULL, *cli_record = NULL, *cli_size = NULL;
-    const char *cli_state = NULL, *cli_open = NULL;
+    const char *cli_state = NULL, *cli_open = NULL, *cli_meas = NULL;
     int cli_frame = 90, cli_rec_n = 0, cli_rec_every = 1, cli_scroll = -1, cli_tab = -1; bool cli_exit = false, cli_allow_steady = false, no_update = false, no_auto_update = false;
     const char *cli_keys = NULL; int cli_keys_frame = 30, cli_keys_every = 6;
     struct { int x, y, x2, y2, frame; bool drag, hover; } cli_mouse[12]; int cli_mouse_n = 0;
@@ -5044,6 +5312,7 @@ int main(int argc, char *argv[]) {
         if (!strcmp(argv[i], "--template") && i + 1 < argc) cli_template = argv[++i];
         else if (!strcmp(argv[i], "--shot") && i + 1 < argc) cli_shot = argv[++i];
         else if (!strcmp(argv[i], "--state-out") && i + 1 < argc) cli_state = argv[++i];
+        else if (!strcmp(argv[i], "--meas-out") && i + 1 < argc) cli_meas = argv[++i];
         else if (!strcmp(argv[i], "--frame") && i + 1 < argc) cli_frame = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--size") && i + 1 < argc) cli_size = argv[++i];
         else if (!strcmp(argv[i], "--record") && i + 3 < argc) { cli_record = argv[++i]; cli_rec_n = atoi(argv[++i]); cli_rec_every = atoi(argv[++i]); }
@@ -5150,6 +5419,7 @@ int main(int argc, char *argv[]) {
         else if (!strcmp(argv[i], "--trig-test")) return trig_test();
         else if (!strcmp(argv[i], "--spike-view-test")) return spike_view_test();
         else if (!strcmp(argv[i], "--bode-view-test")) return bode_view_test();
+        else if (!strcmp(argv[i], "--study-view-test")) return study_view_test();
         else if (!strcmp(argv[i], "--bounce-test"))
             return bounce_test((i + 1 < argc) ? atof(argv[i + 1]) : 0.0);
         else if (!strcmp(argv[i], "--prop-test")) return prop_test();
@@ -5302,6 +5572,7 @@ int main(int argc, char *argv[]) {
 
     if (cli_shot) { strncpy(app.cli_shot_path, cli_shot, sizeof app.cli_shot_path - 1); }
     if (cli_state) { strncpy(app.cli_state_path, cli_state, sizeof app.cli_state_path - 1); }
+    if (cli_meas) snprintf(app.cli_meas_path, sizeof app.cli_meas_path, "%s", cli_meas);
     if (cli_record) { strncpy(app.cli_record_dir, cli_record, sizeof app.cli_record_dir - 1); app.cli_record_frames = cli_rec_n; app.cli_record_every = cli_rec_every; }
     app.cli_shot_frame = cli_frame;
     app.cli_shot_region = cli_shot_region;
@@ -5433,5 +5704,5 @@ int main(int argc, char *argv[]) {
     crashlog_ok();
 
     printf("Application closed\n");
-    return 0;
+    return app.cli_failed;
 }

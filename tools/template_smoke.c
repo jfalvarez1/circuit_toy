@@ -30,6 +30,7 @@
 #include <time.h>
 #include <ctype.h>
 #include <stdarg.h>
+#include <stddef.h>
 
 #include "types.h"
 #include "component.h"
@@ -43,6 +44,7 @@
 #include "sketch.h"
 #include "simulation.h"
 #include "small_signal.h"
+#include "study.h"
 #include "analysis.h"
 #include "file_io.h"
 #include "va_part.h"
@@ -718,6 +720,290 @@ static bool trace_saves(const char *net, int *names) {
         at += n + (at[n] == ',');
     }
     return in;
+}
+
+/* --study-test: what a netlist measures and steps belongs to its circuit. It is saved, copied and undone with it, follows what
+   is changed on the sheet, and leaves the simulation on the sheet alone. The answers themselves are held against paper in
+   spice_run.py. */
+typedef struct { int checks, fails; } StudyTest;
+
+static void study_expect(StudyTest *t, bool ok, const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    printf("[%s] study ", ok ? " OK " : "FAIL");
+    vprintf(format, args);
+    printf("\n");
+    va_end(args);
+    t->checks++;
+    t->fails += !ok;
+}
+
+/* Every answer with all of its digits */
+static void study_text(const Circuit *c, double slice, int points, char *out, size_t room) {
+    const StudyWish wish = {.points = points, .curves = true};
+    StudyJob *job = c->study ? study_begin(c, &wish) : NULL;
+    size_t n = 0;
+    *out = 0;
+    if (!job) { snprintf(out, room, "nothing"); return; }
+    while (study_work(job, slice)) {}
+    for (int r = 0; r < study_runs(job); r++) {
+        const StudyAnswer *a = study_answer(job, r);
+        if (!a->ok && n < room) n += (size_t)snprintf(out + n, room - n, "run %d: %s\n", r, a->why);
+        for (int k = 0; k < a->results && n < room; k++)
+            n += (size_t)snprintf(out + n, room - n, a->result[k].ok ? "%d %s %.17g %.17g\n" : "%d %s failed\n", r, a->result[k].name, a->result[k].value,
+                                  a->result[k].im);
+        double sum = 0;
+        for (int k = 0; a->ok && k < study_curves(job) * STUDY_COLUMNS; k++) if (isfinite(a->low[k])) sum += a->low[k] + a->high[k] * 3;
+        if (n < room) n += (size_t)snprintf(out + n, room - n, "%d curves %.17g\n", r, sum);
+    }
+    study_end(job);
+}
+
+static double study_value(const char *text, int run, const char *name) {
+    char head[80];
+    snprintf(head, sizeof head, "%d %s ", run, name);
+    for (const char *s = text; *s; s += strcspn(s, "\n"), s += *s == '\n') if (!strncmp(s, head, strlen(head))) return strtod(s + strlen(head), NULL);
+    return NAN;
+}
+
+static Circuit *study_deck(const char *deck) {
+    char err[400] = "";
+    Circuit *c = circuit_create();
+    if (netlist_build(c, deck, err, sizeof err) <= 0) { printf("       %s\n", err); circuit_free(c); return NULL; }
+    for (int i = 0; i < c->num_nodes; i++) if (!strcmp(c->nodes[i].name, "out")) { circuit_add_probe(c, c->nodes[i].id, c->nodes[i].x, c->nodes[i].y); break; }
+    return c;
+}
+
+static Component *study_part(Circuit *c, ComponentType type) {
+    for (int i = 0; i < c->num_components; i++) if (c->components[i]->type == type) return c->components[i];
+    return NULL;
+}
+
+static int study_test(void) {
+    enum { ROOM = 8000 };
+    static const char ramp[] = "* rc\n.param r=1k\nV1 in 0 PULSE(0 5 0 1u 1u 1 2)\nR1 in out {r}\nC1 out 0 1u\n.step param r list 1k 2k 4k\n.tran 20m\n"
+                               ".meas tran half when V(out)=2.5 rise=1\n.meas tran top max V(out)\n.end\n";
+    static const char all[] = "* every analysis\nV1 in 0 DC 3 AC 1 SIN(3 1 1k)\nR1 in out 1k\nC1 out 0 100n\n.step temp list 27 127\n.tran 2m\n.op\n"
+                              ".ac dec 20 10 100k\n.noise V(out) V1 dec 20 1m 1g\n.meas tran most max V(out)\n.meas op rest find V(out)\n"
+                              ".meas ac corner when mag(V(out))=1/sqrt(2)\n.meas noise hiss integ V(onoise)\n.end\n";
+    StudyTest t = {0};
+    char *a = malloc(ROOM), *b = malloc(ROOM), path[600];
+    const char *tmp = getenv("TEMP");
+    snprintf(path, sizeof path, "%s\\ct_study.json", tmp ? tmp : ".");
+    Circuit *c = study_deck(ramp), *d = study_deck(all);
+    if (!a || !b || !c || !d) { printf("[FAIL] study: no circuit\n"); return 1; }
+
+    study_text(c, 1, 0, a, ROOM);
+    double worst = 0;
+    for (int k = 0; k < 3; k++) worst = fmax(worst, fabs(study_value(a, k, "half") / (1e-3 * (1 << k) * log(2) + 5e-7) - 1));
+    study_expect(&t, worst < 1e-5, "half of the way after r c ln 2 in all three runs, %.1e off at most", worst);
+    /* A crossing is read from the straight line between two steps, so it is off by an eighth of the square of a step. */
+    bool close = true;
+    double off[3];
+    for (int j = 0; j < 3; j++) {
+        const int points = j == 0 ? 400 : j == 1 ? 3200 : 25600;
+        study_text(c, 1, points, b, ROOM);
+        off[j] = 0;
+        for (int k = 0; k < 3; k++) off[j] = fmax(off[j], fabs(study_value(b, k, "half") / (1e-3 * (1 << k) * log(2) + 5e-7) - 1));
+        close = close && off[j] < pow(20. / points, 2) / 4 + 5e-6;
+    }
+    study_expect(&t, close, "with 400, 3200 and 25600 steps %.1e, %.1e and %.1e off, which goes with the square of the step", off[0], off[1], off[2]);
+    study_text(c, 0, 0, b, ROOM);
+    study_expect(&t, !strcmp(a, b), "worked on in the smallest pieces, to the last digit");
+
+    study_text(d, 1, 0, a, ROOM);
+    const double gain = 1 / sqrt(1 + pow(2 * 3.14159265358979 * 1e3 * 1e-4, 2)), hiss = sqrt(1.380649e-23 * 300.15 / 1e-7);
+    study_expect(&t, fabs(study_value(a, 0, "rest") - 3) < 1e-6 && fabs(study_value(a, 0, "corner") / 1591.5494 - 1) < 1e-5 &&
+                 fabs(study_value(a, 0, "hiss") / hiss - 1) < 2e-3 && fabs(study_value(a, 0, "most") - 3 - gain) < .02,
+                 "four analyses in one file: at rest %.6g V, corner %.6g Hz, noise %.4g V, peak %.5g V", study_value(a, 0, "rest"), study_value(a, 0, "corner"),
+                 study_value(a, 0, "hiss"), study_value(a, 0, "most"));
+    const double hot = study_value(a, 1, "hiss") / study_value(a, 0, "hiss");
+    study_expect(&t, fabs(hot / sqrt(400.15 / 300.15) - 1) < 1e-3, "and %.4f times the noise at 127 C", hot);
+
+    /* what happens to its circuit happens to it */
+    Circuit *const both[] = {c, d};
+    for (int k = 0; k < 2; k++) {
+        const char *what = k ? "four analyses" : "a stepped value";
+        study_text(both[k], 1, 0, a, ROOM);
+        Circuit *twin = circuit_copy(both[k]);
+        study_text(twin, 1, 0, b, ROOM);
+        study_expect(&t, !strcmp(a, b), "%s: a copy says the same", what);
+        circuit_free(twin);
+        for (int j = 0; j < 2; j++) {
+            twin = circuit_create();
+            const bool there = j ? file_export_json(both[k], path) && file_import_json(twin, path) : file_save_circuit(both[k], path) && file_load_circuit(twin, path);
+            study_text(twin, 1, 0, b, ROOM);
+            study_expect(&t, there && !strcmp(a, b), "%s: saved as %s and opened, the same", what, j ? "text" : "bytes");
+            circuit_free(twin);
+        }
+        const Component *moved = both[k]->components[0];
+        circuit_push_undo(both[k], UNDO_MOVE_COMPONENT, moved->id, NULL, moved->x, moved->y);
+        both[k]->components[0]->x += 200;
+        circuit_update_component_nodes(both[k], both[k]->components[0]);
+        study_text(both[k], 1, 0, b, ROOM);
+        study_expect(&t, !strcmp(a, b), "%s: a part that is moved changes nothing", what);
+        circuit_undo(both[k]);
+        circuit_push_snapshot_undo(both[k]);
+        circuit_clear_after_snapshot(both[k]);
+        circuit_place_template(both[k], CIRCUIT_RC_LOWPASS, 0, 0);
+        const bool gone = both[k]->study == NULL;
+        circuit_undo(both[k]);
+        study_text(both[k], 1, 0, b, ROOM);
+        study_expect(&t, gone && !strcmp(a, b), "%s: another circuit has none of it, and undo brings it back", what);
+    }
+    remove(path);
+
+    /* what is changed on the sheet counts, unless it is what the file steps */
+    study_text(c, 1, 0, a, ROOM);
+    Component *const r = study_part(c, COMP_RESISTOR), *const cap = study_part(c, COMP_CAPACITOR);
+    const double was = r->props.resistor.resistance;
+    r->props.resistor.resistance = 123;
+    study_text(c, 1, 0, b, ROOM);
+    study_expect(&t, !strcmp(a, b), "a stepped value takes the values of the file, whatever the sheet says");
+    r->props.resistor.resistance = was;
+    cap->props.capacitor.capacitance *= 2;
+    study_text(c, 1, 0, b, ROOM);
+    worst = 0;
+    for (int k = 0; k < 3; k++) worst = fmax(worst, fabs((study_value(b, k, "half") - 5e-7) / (study_value(a, k, "half") - 5e-7) - 2));
+    study_expect(&t, worst < 1e-4, "twice the capacitor on the sheet: twice as long in every run, %.1e off at most", worst);
+    cap->props.capacitor.capacitance /= 2;
+
+    /* the simulation on the sheet gives the same whether runs are made between its steps or not */
+    double last[2] = {0};
+    const double ambient = g_environment.temperature;
+    int warmer = 0;
+    for (int k = 0; k < 2; k++) {
+        Simulation *sim = simulation_create(d);
+        simulation_dc_analysis(sim);
+        simulation_set_time_step(sim, 1e-6);
+        simulation_start(sim);
+        const StudyWish wish = {0};
+        StudyJob *job = k ? study_begin(d, &wish) : NULL;
+        for (int n = 0; n < 1500; n++) { simulation_step(sim); if (job) study_work(job, 0); warmer += g_environment.temperature != ambient; }
+        last[k] = node_v(d, d->probes[0].node_id);
+        study_end(job);
+        simulation_free(sim);
+    }
+    study_expect(&t, last[0] == last[1] && last[0] != 0, "the simulation on the sheet is the same to the last bit with runs made in between, %.12g V", last[0]);
+    study_expect(&t, !warmer, "and the temperature outside is never that of a run, %d times out of 3000 it was", warmer);
+
+    /* stopped, and a part that went away */
+    const StudyWish wish = {0};
+    StudyJob *job = study_begin(c, &wish);
+    study_work(job, 0);
+    study_stop(job);
+    double part;
+    int said = 0;
+    for (int k = 0; k < study_runs(job); k++) said += study_answer(job, k)->done && study_answer(job, k)->ok;
+    study_expect(&t, study_run_now(job, &part) == study_runs(job) && !study_work(job, 1) && said < 3, "a job that is stopped is over, with %d of its runs", said);
+    study_end(job);
+    job = study_begin(c, &wish);
+    study_end(job);
+    circuit_delete_component(c, r->id);
+    study_text(c, 1, 0, b, ROOM);
+    study_expect(&t, strstr(b, "no longer there") != NULL, "a stepped part that was deleted is named as the reason");
+    Circuit *gone = circuit_create();
+    const bool kept = file_export_json(c, path) && file_import_json(gone, path);
+    study_text(gone, 1, 0, b, ROOM);
+    study_expect(&t, kept && strstr(b, "no longer there") != NULL, "also after it was saved and opened");
+    circuit_free(gone);
+    remove(path);
+    circuit_undo(c);
+    study_text(c, 1, 0, b, ROOM);
+    study_expect(&t, !strcmp(a, b), "and undo brings its runs back");
+
+    /* The values of a card that parts share are kept once, under a number. A file needs those of every run. */
+    static const char card[] = "* card\nV1 d 0 3\nV2 g 0 2\nM1 d g 0 0 M W=10u L=1u\n.model M NMOS(LEVEL=3 VTO=0.5 KP=100u TOX=20n DELTA=1)\n"
+                               ".step NMOS M(VTO) list 0.5 0.7 0.9\n.op\n.meas op i find I(V1)\n.end\n";
+    Circuit *m = study_deck(card);
+    char *file = m ? blocks_save(m) : NULL;
+    int others = 0, there = 0;
+    for (int k = 0; m && m->study && k < m->study->runs; k++) for (int j = 0; j < m->study->run[k].words; j++) {
+        const StudyWord *w = &m->study->run[k].word[j];
+        const Component *p = circuit_get_component(m, w->part);
+        if (!p || p->type != COMP_VA || w->at != (int)(offsetof(ComponentProps, va.settings) / 8)) continue;
+        char *line = va_save(w->is);
+        others++;
+        there += line && file && strstr(file, line) != NULL;
+        free(line);
+    }
+    study_expect(&t, others == 2 && there == 2, "a file has the cards of all runs: %d of the %d other ones", there, others);
+    free(file);
+    circuit_free(m);
+
+    /* A file may hold anything. What a run changes are values: never where a part keeps its memory, nor what it is. */
+    static const char line[] = "* line\n.param r=50\nV1 in 0 PULSE(0 5 0 1n 1n 1 2)\nR1 in a {r}\nT1 a 0 out 0 Z0=50 TD=1u\nR2 out 0 50\n.step param r list 50 150\n"
+                               ".tran 10u\n.meas tran top max V(out)\n.end\n";
+    Circuit *l = study_deck(line);
+    Component *const delay = l ? study_part(l, COMP_DELAY_LINE) : NULL, *cell = l ? component_create(COMP_LOGIC_CELL, 900, 900) : NULL;
+    if (cell) circuit_add_component(l, cell);
+    study_text(l, 1, 0, a, ROOM);
+    const size_t odd[] = {offsetof(ComponentProps, delay_line.hist), offsetof(ComponentProps, delay_line.hist_t), offsetof(ComponentProps, delay_line.cap),
+                          offsetof(ComponentProps, logic_cell.kind), offsetof(ComponentProps, logic_cell.inputs)};
+    for (int k = 0; k < 5 && delay && cell; k++) {
+        const Component *into = k < 3 ? delay : cell;
+        int at = 0;
+        char word[120];
+        while (l->components[at] != into) at++;
+        snprintf(word, sizeof word, "study word %d %d %016llx %016llx", at, (int)(odd[k] / 8), 0ULL, 0x7fffffff7fffffffULL);
+        study_load(l, word);
+    }
+    bool taken = !l;
+    for (int k = 0; l && k < l->study->runs; k++) for (int j = 0; j < l->study->run[k].words; j++)
+        taken = taken || l->study->run[k].word[j].is == 0x7fffffff7fffffffULL;
+    study_text(l, 1, 0, b, ROOM);
+    study_expect(&t, delay && cell && !taken && fabs(study_value(a, 0, "top") - 2.5) < 1e-3 && fabs(study_value(a, 1, "top") - 1.25) < 1e-3 && !strcmp(a, b),
+                 "a file cannot give a run an address or another kind of part");
+    circuit_free(l);
+
+    circuit_free(c);
+    circuit_free(d);
+    free(a);
+    free(b);
+    printf("\nstudy-test: %d checks, %d failed\n", t.checks, t.fails);
+    return t.fails ? 1 : 0;
+}
+
+/* The .meas lines of a file, in each run of its .step lines */
+static int netlist_meas(const char *path, int argc, char **argv) {
+    static char err[8192];
+    StudyWish wish = {0};
+    for (int i = 0; i < argc; i++) {
+        if (!strcmp(argv[i], "--points") && i + 1 < argc) wish.points = atoi(argv[++i]);
+        else if (atof(argv[i]) > 0) wish.span = atof(argv[i]);
+        else { printf("netlist-meas: %s is no length of time\n", argv[i]); return 2; }
+    }
+    Circuit *c = circuit_create();
+    const int placed = c ? netlist_build_preview(c, path, err, sizeof err, NULL, true) : 0;
+    if (placed <= 0) { printf("netlist-meas: %s\n", err); circuit_free(c); return 1; }
+    printf("netlist-meas: %s: %s\n", path, err);
+    StudyJob *job = c->study ? study_begin(c, &wish) : NULL;
+    if (!job) {
+        printf("netlist-meas: %s\n", c->study ? "out of memory" : "the file has no .meas and no .step");
+        circuit_free(c);
+        return 1;
+    }
+    while (study_work(job, 1)) {}
+    int bad = 0;
+    for (int r = 0; r < study_runs(job); r++) {
+        const StudyAnswer *a = study_answer(job, r);
+        char name[300];
+        study_run_name(job, r, name, sizeof name);
+        if (*name) printf("  run %d: %s\n", r + 1, name);
+        if (!a->ok) { printf("  FAILED: %s\n", a->why); bad++; }
+        for (int k = 0; k < a->results; k++) {
+            const MeasureResult *m = &a->result[k];
+            if (!m->ok) { printf("    %s FAILED: %s\n", m->name, m->why); bad++; continue; }
+            printf("    %s = %.12g", m->name, m->value);
+            if (m->phasor) printf(" %+.12gj", m->im);
+            if (isfinite(m->from)) printf(" from %.12g to %.12g", m->from, m->to);
+            else if (isfinite(m->at)) printf(" at %.12g", m->at);
+            printf("\n");
+        }
+    }
+    study_end(job);
+    circuit_free(c);
+    return bad ? 3 : 0;
 }
 
 static int netlist_trace(const char *path, double t_stop, int npoints, bool dense, bool internal,
@@ -19653,6 +19939,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--stress-test")) return stress_test(name_after(argc, argv, i));
         else if (!strcmp(argv[i], "--mc-test")) return mc_test();
         else if (!strcmp(argv[i], "--bode-test")) return bode_test();
+        else if (!strcmp(argv[i], "--study-test")) return study_test();
         else if (!strcmp(argv[i], "--sign-test")) return sign_test();
         else if (!strcmp(argv[i], "--load-test")) return load_test();
         else if (!strcmp(argv[i], "--fft-test")) return fft_test();
@@ -19679,6 +19966,7 @@ int main(int argc, char **argv) {
             return netlist_ac(argv[i+1], argc-i-2, argv+i+2, NULL);
         else if (!strcmp(argv[i], "--netlist-noise") && i + 3 < argc)
             return netlist_ac(argv[i+1], argc-i-3, argv+i+3, argv[i+2]);
+        else if (!strcmp(argv[i], "--netlist-meas") && i + 1 < argc) return netlist_meas(argv[i + 1], argc - i - 2, argv + i + 2);
         else if (!strcmp(argv[i], "--netlist-temp") && i + 2 < argc) {
             if (!set_ambient_c(argv[i+2])) return 2;
             return netlist_solve(argv[i+1]);

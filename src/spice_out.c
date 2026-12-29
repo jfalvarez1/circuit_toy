@@ -16,6 +16,7 @@
 
 #include "spice_out.h"
 #include "formula.h"
+#include "measure.h"
 
 static const char *const PROGRAM[] = {"Circuit Playground", "ngspice", "LTspice", "PSpice"};
 
@@ -575,15 +576,131 @@ static void write_looks(Out *o, char *at) {
     }
 }
 
+/* ---- measurements -------------------------------------------------------------------------- */
+
+#define WORD "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"
+typedef struct { Out *o; bool one_alone; const char *lacks; } Retell;
+
+/* A formula with the names of the new file. They do not change its functions, which every program calls the same here. */
+static bool retell(void *context, char *text, size_t room) {
+    Retell *r = context;
+    Text to = {0};
+    for (const char *s = text; *s; ) {
+        const char kind = (char)toupper((unsigned char)*s);
+        const bool begins = s == text || !(isalnum((unsigned char)s[-1]) || s[-1] == '_');
+        const size_t n = begins && (kind == 'V' || kind == 'I') && s[1] == '(' ? strcspn(s + 2, ")") : 0;
+        char name[2][200] = {"", ""};
+        if (!n || s[2 + n] != ')' || n >= sizeof name[0]) {
+            const size_t word = begins && isalpha((unsigned char)*s) && !(s > text && s[-1] == '.') ? strspn(s, WORD) : 0;
+            if (word && s[word + strspn(s + word, " ")] != '(' && r->one_alone && _strnicmp(s, "time", word > 4 ? word : 4)) {
+                r->lacks = "one measurement can use another there only with PARAM";
+                break;
+            }
+            add_some(&to, s, word ? word : 1);
+            s += word ? word : 1;
+            continue;
+        }
+        const size_t first = strcspn(s + 2, kind == 'V' ? ",)" : "#)");
+        snprintf(name[0], sizeof name[0], "%.*s", (int)first, s + 2);
+        if (first < n) snprintf(name[1], sizeof name[1], "%.*s", (int)(n - first - 1), s + 3 + first);
+        s += 3 + n;
+        if (kind == 'V') {
+            const char *a = name_of(r->o->nets, name[0], 0), *b = name[1][0] ? name_of(r->o->nets, name[1], 0) : NULL;
+            const bool two = b && r->o->to == SPICE_NGSPICE;
+            add(&to, two ? "(V(" : "V(");
+            add(&to, a);
+            if (b) { add(&to, two ? ")-V(" : ","); add(&to, b); }
+            add(&to, two ? "))" : ")");
+            continue;
+        }
+        const Name *part = name_find(r->o->parts, name[0]);
+        if (!part) r->lacks = "the current of a part that the new file does not have";
+        else if (r->o->to == SPICE_NGSPICE && toupper((unsigned char)part->to[0]) != 'V') r->lacks = "the current of a part that is no voltage source";
+        else { add(&to, "I"); add(&to, name[1]); add(&to, "("); add(&to, part->to); add(&to, ")"); }
+        if (r->lacks) break;
+    }
+    if (to.failed) r->o->line.failed = true;
+    else if (!r->lacks && to.size < room) memcpy(text, to.text ? to.text : "", to.size + 1);
+    const bool fits = to.size < room;
+    free(to.text);
+    return fits && !r->lacks;
+}
+
+/* ngspice reads one voltage as it is, and more than that only inside par() */
+static void one_value(Text *t, const char *s) {
+    char *end;
+    double v;
+    (void)strtod(s, &end);
+    if (*end && formula_constant(s, NULL, NULL, &v, NULL, 0)) { add_number(t, v); return; }      /* an event there needs a number */
+    const size_t n = toupper((unsigned char)*s) == 'V' || toupper((unsigned char)*s) == 'I' ? strcspn(s, ")") : 0;
+    const bool alone = !*end || (n && s[1] == '(' && !s[n + (s[n] != 0)]);
+    add(t, alone ? "" : "par('");
+    add(t, s);
+    add(t, alone ? "" : "')");
+}
+
+static void one_mark(Text *t, const char *word, const MeasureMark *m, bool val) {
+    static const char *const way[] = {" cross=", " rise=", " fall="};
+    if (!m->set) return;
+    add(t, " ");
+    if (*m->at) { add(t, *word == 'w' ? "" : word); add(t, " at="); add(t, m->at); return; }
+    add(t, word);
+    add(t, " ");
+    one_value(t, m->left);
+    add(t, val ? " val=" : "=");
+    one_value(t, m->right);
+    if (*m->count || m->way != PASS_ANY) { add(t, way[m->way]); add(t, *m->count ? m->count : "1"); }
+    if (*m->after) { add(t, " td="); add(t, m->after); }
+}
+
+/* What keeps it from being said in ngspice, or NULL. Over frequency it takes the real part where this program takes the size. */
+static const char *not_there(const Out *o, const Measure *m) {
+    if (m->of != MEASURE_TRAN && !(m->of == MEASURE_ANY && o->runs & 1)) return "only what is measured over time means the same there";
+    if (m->kind == MEASURE_DERIV) return "it has no slope at a moment";
+    if (m->kind != MEASURE_SPAN && m->stop.set) return "it has no window between two events";
+    if (m->kind == MEASURE_SPAN && (strpbrk(m->start.right, "VvIi") || strpbrk(m->stop.right, "VvIi"))) return "an event there is a crossing of a fixed level";
+    return NULL;
+}
+
+static void write_measure(Out *o, const char *line) {
+    static const char *const word[] = {"find", "deriv", "when", "param", "avg", "rms", "integ", "max", "min", "pp", "max_at", "min_at", "trig"};
+    Text *t = &o->line;
+    Measure *m = malloc(sizeof *m);
+    char why[120] = "", said[MEASURE_LINE];
+    Retell r = {.o = o};
+    if (!m) { t->failed = true; return; }
+    if (!measure_parse(line, m, why, sizeof why)) { leave(o, ".meas %s: %s", line, why); goto done; }
+    const char *lacks = o->to == SPICE_PSPICE ? "measurements are not written for it" : NULL;
+    if (o->to == SPICE_LTSPICE && (m->kind == MEASURE_MAX_AT || m->kind == MEASURE_MIN_AT)) lacks = "it has no word for the place of a peak";
+    if (o->to == SPICE_NGSPICE) { lacks = not_there(o, m); r.one_alone = m->kind != MEASURE_PARAM; }
+    if (!lacks && !measure_each(m, retell, &r)) lacks = r.lacks ? r.lacks : "a formula in it is too long";
+    if (lacks) { leave(o, ".meas %s: %s", line, lacks); goto done; }
+    add(t, ".meas ");
+    if (o->to == SPICE_LTSPICE) { measure_write(m, said, sizeof said); add(t, said); }
+    else {
+        addf(t, "tran %s", m->name);
+        if (m->kind == MEASURE_PARAM) { add(t, " param='"); add(t, m->what); add(t, "'"); }
+        else if (m->kind != MEASURE_WHEN && m->kind != MEASURE_SPAN) { addf(t, " %s ", word[m->kind]); one_value(t, m->what); }
+        one_mark(t, m->kind == MEASURE_SPAN ? "trig" : "when", &m->start, m->kind == MEASURE_SPAN);
+        one_mark(t, "targ", &m->stop, true);
+        if (*m->from) { add(t, " from="); add(t, m->from); }
+        if (*m->to) { add(t, " to="); add(t, m->to); }
+    }
+    finish(o);
+done:
+    free(m);
+}
+
 static void write_other(Out *o, char *line) {
     Text *t = &o->line;
+    if (!strncmp(line, "=.m\t", 4)) { write_measure(o, line + 4); return; }
     if (!strncmp(line, ".look ", 6)) { write_looks(o, line + 6); return; }
     if (!strncmp(line, "=.\t.tran", 8)) o->runs |= 1;
     if (!strncmp(line, "=.\t.ac", 6)) o->runs |= 2;
     if (!strncmp(line, "=.\t.dc", 6)) o->runs |= 4;
     if (!strncmp(line, "=*\t", 3)) add_line(&o->body, line + 3, "* ");
     else if (!strncmp(line, "=.\t", 3)) {
-        if (strncmp(line + 3, ".dc ", 4)) add(t, line + 3);
+        if (strncmp(line + 3, ".dc ", 4) && strncmp(line + 3, ".step ", 6)) add(t, line + 3);
         else {                                  /* names the sources that it steps */
             char *at = line + 3;
             for (char *w; (w = cut_word(&at)); ) {

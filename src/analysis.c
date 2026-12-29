@@ -31,8 +31,6 @@ void analysis_init(AnalysisState *state) {
     state->ambient_temperature = 25.0;  // Room temperature
     state->temperature_sim_enabled = false;
 
-    state->sweep.active = false;
-    state->sweep.complete = false;
 
     state->monte_carlo.active = false;
     state->monte_carlo.complete = false;
@@ -91,86 +89,6 @@ double analysis_get_tempco(ComponentType type, int material_type) {
         default:
             return 0;  // No temperature coefficient
     }
-}
-
-// Parametric sweep functions
-void analysis_sweep_init(AnalysisState *state, int component_id,
-                         SweepParamType param, double start, double end,
-                         int num_points, bool log_scale) {
-    state->sweep.active = true;
-    state->sweep.component_id = component_id;
-    state->sweep.param_type = param;
-    state->sweep.start_value = start;
-    state->sweep.end_value = end;
-    state->sweep.num_points = (num_points > MAX_SWEEP_POINTS) ?
-                              MAX_SWEEP_POINTS : num_points;
-    state->sweep.log_scale = log_scale;
-    state->sweep.num_results = 0;
-    state->sweep.current_point = 0;
-    state->sweep.complete = false;
-}
-
-void analysis_sweep_step(AnalysisState *state, Circuit *circuit,
-                         Simulation *sim, int probe_idx) {
-    if (!state->sweep.active || state->sweep.complete) return;
-
-    ParametricSweep *sweep = &state->sweep;
-
-    // Calculate current parameter value
-    double param_val;
-    if (sweep->log_scale && sweep->start_value > 0 && sweep->end_value > 0) {
-        double log_start = log10(sweep->start_value);
-        double log_end = log10(sweep->end_value);
-        double log_val = log_start + (log_end - log_start) *
-                         sweep->current_point / (sweep->num_points - 1);
-        param_val = pow(10, log_val);
-    } else {
-        param_val = sweep->start_value +
-                    (sweep->end_value - sweep->start_value) *
-                    sweep->current_point / (sweep->num_points - 1);
-    }
-
-    // Store result (actual measurement would be done by caller)
-    sweep->results[sweep->current_point].param_value = param_val;
-
-    // Get measurement from simulation history
-    if (sim && probe_idx >= 0 && probe_idx < MAX_PROBES) {
-        double times[MAX_HISTORY], values[MAX_HISTORY];
-        ProbeRange ranges[100];
-        int count = simulation_get_history(sim, probe_idx, times, values, 100);
-        simulation_get_ranges(sim, probe_idx, ranges, 100);
-
-        if (count > 0) {
-            double min_v = values[0], max_v = values[0];
-            double sum = 0, sum_sq = 0;
-            for (int i = 0; i < count; i++) {
-                if (values[i] < min_v) min_v = values[i];
-                if (values[i] > max_v) max_v = values[i];
-                sum += values[i];
-                sum_sq += values[i] * values[i];
-            }
-            const ProbeRange all = probe_range_over(times, values, ranges, count);
-            sweep->results[sweep->current_point].output_min = all.low;
-            sweep->results[sweep->current_point].output_max = all.high;
-            sweep->results[sweep->current_point].output_value = (max_v + min_v) / 2;
-            sweep->results[sweep->current_point].output_rms =
-                sqrt(sum_sq / count);
-        }
-    }
-
-    sweep->num_results = sweep->current_point + 1;
-    sweep->current_point++;
-
-    if (sweep->current_point >= sweep->num_points) {
-        sweep->complete = true;
-    }
-}
-
-void analysis_sweep_reset(AnalysisState *state) {
-    state->sweep.active = false;
-    state->sweep.complete = false;
-    state->sweep.num_results = 0;
-    state->sweep.current_point = 0;
 }
 
 // Monte Carlo functions

@@ -1,6 +1,6 @@
 # Editor and scope
 
-[Build a circuit](#build-a-circuit) · [Keyboard and mouse](#keyboard-and-mouse) · [Oscilloscope](#oscilloscope) · [Pop-out scope](#pop-out-scope) · [Bode plots](#bode-plots) · [Monte Carlo](#monte-carlo) · [Current flow](#current-flow) · [Subcircuits](#subcircuits) · [Export a drawing](#export-a-drawing) · [Display settings](#display-settings) · [Files and updates](#files-and-updates)
+[Build a circuit](#build-a-circuit) · [Keyboard and mouse](#keyboard-and-mouse) · [Oscilloscope](#oscilloscope) · [Pop-out scope](#pop-out-scope) · [Bode plots](#bode-plots) · [Measurements](#measurements) · [Monte Carlo](#monte-carlo) · [Current flow](#current-flow) · [Subcircuits](#subcircuits) · [Export a drawing](#export-a-drawing) · [Display settings](#display-settings) · [Files and updates](#files-and-updates)
 
 ## Build a circuit
 
@@ -150,6 +150,20 @@ The button that says **Small signal** picks what is worked out. Each click moves
 | **Noise** | The [noise that the parts make by themselves](DEVICE_MODELS.md#noise), in volts per root hertz, and all of it in the range in volts rms. It needs no source |
 
 Some parts, such as a 555 or a flip-flop, only switch and have no small-signal response. The window says which one it is, and measures the full signal instead.
+
+## Measurements
+
+![The output of a filter with five resistors, and a table with the peak, overshoot and rise time of each](../screenshots/auto/measurements.png)
+
+A netlist can say what to measure and which value to step, with [`.meas` and `.step` lines](NETLISTS.md#measurements-and-steps). The window opens with such a file. Later, click **Analysis** on the scope, then **Meas**.
+
+- **Click a line** of the table to pick the curve of that run.
+- **Click the name of a result** to plot it over the value that was stepped. Click it again for the curves.
+- **Point at a dash** to see why there is no result.
+- **Update** makes the runs again after you changed the circuit.
+- **Save table** writes all results to a file with commas, a line for each run. `--meas-out FILE` does it from the command line.
+
+The runs are made on a copy of the circuit, a little in each frame. The simulation on the sheet stays as it is.
 
 ## Monte Carlo
 

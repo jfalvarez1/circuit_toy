@@ -125,6 +125,10 @@ void steady_reset(SteadyCache *sc);
 uint64_t steady_fingerprint(const Circuit *circuit, const Simulation *sim);
 /* The same without the step size, which a circuit does not change by */
 uint64_t steady_circuit_fingerprint(const Circuit *circuit, const Simulation *sim);
+/* The same of the circuit alone. It does not change when a run begins. */
+uint64_t steady_sheet_fingerprint(const Circuit *circuit);
+/* And of the parts inside its blocks, 0 before they are known */
+uint64_t steady_blocks_fingerprint(const Simulation *sim);
 /* Whether a circuit with such a part is solved all the way, always */
 bool steady_always_solved(ComponentType type);
 

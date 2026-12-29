@@ -19,6 +19,7 @@ A free circuit simulator for Windows. Draw a schematic, put probes on it and wat
 - **Measure it.** The scope has 8 channels, triggering, cursors, FFT and an X-Y mode. It also pops out into its own window.
 - **Use real parts.** Choose a 2N3904, IRF540N, LM741 or TL072 and get its gain, limits and speed. Parts overheat and burn out when overloaded.
 - **Analyze it.** Plot frequency response and noise, run Monte Carlo tolerance checks, or change the temperature and light level.
+- **Compare values.** `.step` and `.meas` lines in a netlist [run it with several values](docs/NETLISTS.md#measurements-and-steps) and put what you want to know in a table and a plot.
 - **Print or export.** Click **BW** (or run `--style schematic`) for black-on-white print view, and save BMP screenshots or SVG schematics.
 - **Bring in a netlist.** Load a SPICE `.cir` file, or import a vendor's model as a block you can place and save with the circuit. Compact models in Verilog-A work [from their source](docs/NETLISTS.md#verilog-a-models), and **Convert** [rewrites a file](docs/NETLISTS.md#convert-a-file) for ngspice, LTspice or PSpice.
 - **Name a net instead of drawing a wire.** Press **N**, click a pin and type a name. All pins with the same name are connected, as in the battery circuit below.
@@ -73,6 +74,10 @@ Some other things to try:
 The [editor and scope guide](docs/EDITOR_AND_SCOPE.md#keyboard-and-mouse) has the full list.
 
 ## Gallery
+
+A netlist can [try several values and measure each](docs/NETLISTS.md#measurements-and-steps). Here a filter gets five different resistors. With 20 Ω it overshoots by 35%, and with 80 Ω not at all. Open [damping.cir](examples/measurements/damping.cir) to try it:
+
+![The output of a filter with five resistors, and a table with the peak, overshoot, rise time and largest current of each](screenshots/auto/measurements.png)
 
 **Bode** on the scope panel plots the [frequency response](docs/EDITOR_AND_SCOPE.md#bode-plots) of any probe, or its noise:
 

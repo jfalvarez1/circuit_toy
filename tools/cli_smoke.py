@@ -683,6 +683,25 @@ def c_convert():
     return None
 
 
+def c_meas_out():
+    f = write("meas.cir", "* rc\n.param r=1k\nV1 in 0 PULSE(0 5 0 1u 1u 1 2)\nR1 in out {r}\nC1 out 0 1u\n.step param r list 1k 2k\n"
+                          ".tran 10m\n.meas tran half when V(out)=2.5 rise=1\n.end\n")
+    out = os.path.join(TMP, "meas.csv")
+    p = app(["--netlist", f, "--meas-out", out, "--size", "800x600", "--frame", "10", "--exit", "--no-update-check"])
+    if not p:
+        return "timed out"
+    lines = open(out, encoding="utf-8").read().split() if os.path.exists(out) else []
+    if p.returncode != 0 or lines[:1] != ["r,half"] or len(lines) != 3:
+        return "exit %d and %s" % (p.returncode, lines)
+    if any(abs(float(s.split(",")[1]) / (float(s.split(",")[0]) * 1e-6 * 0.693147 + 5e-7) - 1) > 1e-4 for s in lines[1:]):
+        return "not r c ln 2: %s" % lines
+    f = write("none.cir", "* none\nV1 in 0 1\nR1 in 0 1k\n.end\n")
+    p = app(["--netlist", f, "--meas-out", out + "x", "--size", "800x600", "--frame", "10", "--exit", "--no-update-check"])
+    if not p or p.returncode != 1 or "no .meas" not in (p.stderr or "") or os.path.exists(out + "x"):
+        return "nothing to measure, and it does not say so"
+    return None
+
+
 def c_inspect():
     p = app(["--inspect", "\x01nothing\x01", "--size", "800x600", "--frame", "5",
              "--exit", "--no-update-check"])
@@ -895,7 +914,7 @@ CASES = [
     ("--scope", c_netlist), ("--ac-rser", c_netlist), ("--svg", c_svg),
     ("--external-mos-caps", c_netlist), ("--no-ac-preview", c_no_ac_preview),
     ("--xy", c_xy), ("--sketch", c_sketch), ("--import-spice", c_import_spice),
-    ("--convert", c_convert),
+    ("--convert", c_convert), ("--meas-out", c_meas_out),
     ("--inspect", c_inspect), ("--popout", c_popout), ("--dump-layout", c_dump_layout),
     ("--shard", c_shard), ("--no-update-check", c_no_update_check),
     ("--no-auto-update", c_no_auto_update), ("--update-check", c_update_check),

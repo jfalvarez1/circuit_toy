@@ -19,6 +19,7 @@
 #include "logic.h"
 #include "formula.h"
 #include "spice_deck.h"
+#include "study.h"
 #include "blocks.h"
 #include "spice.h"
 
@@ -2343,11 +2344,75 @@ static int nl_plain(Circuit *circuit, const char *text, char *err, size_t err_si
 
 /* `folder` holds the files that the text includes. It is NULL for text from the clipboard, which may not
    reach for any. */
+/* A thing that is stepped and changes nothing most likely has a name that the file does not use. Returns its number, or -1. */
+static int nl_idle(const Study *s, const SpiceDeck *deck) {
+    for (int k = 0, stride = 1; k < deck->steps; stride *= deck->step[k++].count) {
+        bool idle = deck->step[k].count > 1;
+        for (int v = 1; idle && v < deck->step[k].count; v++) {
+            const StudyRun *r = &s->run[v * stride];
+            idle = !r->words && !r->asks && r->longest == s->run->longest && r->celsius == s->run->celsius;
+        }
+        if (idle) return k;
+    }
+    return -1;
+}
+
+/* What the netlist measures and steps goes with the circuit. The sheet shows the first run. Every other one is read and built as
+   well, to see which values of which parts differ in it. */
+static void nl_study(Circuit *circuit, const char *text, const char *folder, const SpiceDeck *deck, bool ac_preview, char *err, size_t err_size) {
+    Study *s = study_new(deck->asks);
+    char why[160] = "", said[200];
+    bool ok = s != NULL;
+    int runs = deck->steps ? 1 : 0;
+    for (int k = 0; k < deck->steps; k++) runs *= deck->step[k].count;
+    for (int k = 0; ok && k < deck->steps; k++) snprintf(s->axis[s->axes++], STUDY_NAME, "%s", deck->step[k].name);
+    const double outside = g_environment.temperature;
+    for (int r = 0; ok && r < runs; r++) {
+        StudyRun run = {0};
+        for (int k = 0, left = r; k < deck->steps; left /= deck->step[k++].count) {
+            run.value[k] = deck->step[k].value[left % deck->step[k].count];
+            if (!strcmp(deck->step[k].name, "temp")) { run.warm = true; run.celsius = run.value[k]; }
+        }
+        if (!r) {
+            run.longest = circuit->longest_step;
+            ok = study_add_run(s, circuit, circuit, &run, why, sizeof why);
+            continue;
+        }
+        SpiceDeck other;
+        char *plain = spice_deck_read_run(text, folder, run.value, &other);
+        Circuit *c = plain ? circuit_create() : NULL;
+        if (other.spice_temp && run.warm) g_environment.temperature = other.celsius;
+        ok = c && nl_plain(c, plain, said, sizeof said, ac_preview, true) > 0;
+        g_environment.temperature = outside;
+        if (!ok) snprintf(why, sizeof why, "it cannot be read with other values");
+        if (ok) {
+            run.longest = c->longest_step;
+            run.asks = other.asks && strcmp(other.asks, deck->asks) ? other.asks : NULL;
+            ok = study_add_run(s, circuit, c, &run, why, sizeof why);
+        }
+        circuit_free(c);
+        spice_deck_done(&other);
+        free(plain);
+    }
+    if (!ok) {
+        nl_remark(err, err_size, ". Not stepped: %s", *why ? why : "out of memory");
+        study_free(s);
+        s = study_new(deck->asks);
+    } else if (runs) {
+        snprintf(said, sizeof said, "%d run%s", runs, runs == 1 ? "" : "s");
+        nl_remark(err, err_size, ", %s", said);
+        const int idle = nl_idle(s, deck);
+        if (idle >= 0) nl_remark(err, err_size, ", but nothing in the file uses %s", deck->step[idle].name);
+    }
+    circuit->study = s;
+}
+
 static int nl_build(Circuit *circuit, const char *text, char *err, size_t err_size, bool ac_preview,
                     const char *folder, SpiceDeck *deck) {
     if (!circuit || !text) return -1;
     if ((unsigned char)text[0] == 0xEF && (unsigned char)text[1] == 0xBB && (unsigned char)text[2] == 0xBF) text += 3;
     char *plain = spice_deck_read(text, folder, deck);
+    const bool empty = circuit->num_components == 0;
     if (!plain && deck->failed) {
         if (err && err_size) {
             if (deck->lefts) {
@@ -2362,6 +2427,8 @@ static int nl_build(Circuit *circuit, const char *text, char *err, size_t err_si
         return -1;
     }
     int n = nl_plain(circuit, plain ? plain : text, err, err_size, ac_preview, true);
+    if (plain && n > 0 && deck->asks && empty) nl_study(circuit, text, folder, deck, ac_preview, err, err_size);
+    else if (plain && n > 0 && deck->asks) nl_remark(err, err_size, ". %s", "Its .meas and .step lines only work on a sheet of their own");
     if (plain && n > 0 && deck->spice_temp && fabs(g_environment.temperature - deck->celsius) > .05) {
         char warm[24];
         snprintf(warm, sizeof warm, "%.4g", deck->celsius);
@@ -2548,17 +2615,18 @@ int netlist_build_preview(Circuit *circuit, const char *path, char *err, size_t 
     int n = nl_build(circuit, buf, err, err_size, ac_preview, folder, &deck);
     if (preview && n > 0) {
         preview->span = nl_preview(circuit, buf, &preview->steps);
-        if (!(preview->span > 0) && deck.span > 0) {
-            /* A .tran and what the file prints say the same as a .scope line. */
+        if (!(preview->span > 0) && (deck.span > 0 || circuit->study)) {
+            /* A .tran and what the file prints say the same as a .scope line. What is only measured over frequency gets its
+               probes too, and has no time to show them over. */
             char scope[sizeof deck.look_at + 40], *name = strtok(deck.look_at, " ");
-            size_t used = (size_t)snprintf(scope, sizeof scope, ".scope %.17g", deck.span);
+            size_t used = (size_t)snprintf(scope, sizeof scope, ".scope %.17g", deck.span > 0 ? deck.span : 1);
             for (; name; name = strtok(NULL, " "))
                 for (int k = 0; k < circuit->num_nodes; k++) if (!_stricmp(circuit->nodes[k].name, name)) {
                     used += (size_t)snprintf(scope + used, sizeof scope - used, " %s", name);
                     break;
                 }
             preview->span = nl_preview(circuit, scope, &preview->steps);
-            if (!(preview->span > 0)) preview->span = deck.span;
+            if (!(preview->span > 0) || !(deck.span > 0)) preview->span = deck.span;
         }
     }
     free(buf);

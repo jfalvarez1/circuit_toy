@@ -119,6 +119,7 @@ typedef struct Circuit {
     double longest_step;    // No step of the solver is longer, in seconds. 0 leaves it to the scope and the circuit
     bool zero_junctions;    // Start PN junctions without DC bias charge
     bool resolve_startup;   // Resolve redistribution from explicit initial conditions
+    struct Study *study;    // What its netlist measures and steps, see study.h. NULL for nothing
     int next_component_id;
 
     // Nodes

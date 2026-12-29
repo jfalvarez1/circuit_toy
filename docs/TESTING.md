@@ -121,6 +121,7 @@ The map needs Windows and a Visual Studio prompt, and takes about as long as the
 | `template_smoke --equation-test` | Every number in the notes and labels of the built-in circuits, against the values of the parts and a run of the circuit |
 | `template_smoke --state-test` | Parts that hold a state, such as batteries, counters and capacitors, and regulators from a short circuit to almost no load |
 | `template_smoke --bode-test` | Frequency sweeps against the exact response, with nothing carried over from one frequency to the next |
+| `template_smoke --study-test` | The runs of `.step` and the results of `.meas`: saved, copied and undone with their circuit, at three step sizes, and without a trace in the simulation on the sheet |
 | `template_smoke --geom-test`, `--wire-test`, `--label-test` | Wiring, crossings, wires through a symbol or a ground, pins beside their wire, stray junction dots, probe names and text that touches. Also inside the built-in blocks, on pasted netlists, and with every part turned four ways. A block of 1,000 parts has to open and draw without a wait |
 | `template_smoke --undo-test`, `--parts-file-test` | Undo on every template, and every part type through both file formats |
 | `circuit-playground --layout-test` | No overlapping controls, and the filter box finds what is typed |
@@ -128,6 +129,7 @@ The map needs Windows and a Visual Studio prompt, and takes about as long as the
 | `circuit-playground --symbol-test` | Every part has a symbol with a lead at each pin, the outline of each gate closes, each display lights the right strokes, turned any way, and the name of a net stands in the middle of its tag |
 | `circuit-playground --flowdir-test` | Current arrows with slow reversals, fast AC, DC bias and ripple |
 | `circuit-playground --bode-view-test` | The curves, marks and readings in the Bode window against the exact response, at several window sizes, and what each click does |
+| `circuit-playground --study-view-test` | The Measurements window: its numbers, what each click does, that nothing below it is clicked, and that no text covers another |
 | `circuit-playground --autoset-test`, `--trig-test`, `--bounce-test` | Autoset, triggering and a steady trace |
 | `circuit-playground --spike-view-test` | A spike between two samples is drawn at its height, measured and triggered on: docked, popped out, paused, on a long recording and on a replayed cycle |
 | `circuit-playground --net-name-test` | The Net tool with real clicks and keys: joining by name, undo and redo, deletes taken back, names that are refused, files, and a circuit placed twice |

@@ -30,6 +30,9 @@ void small_signal_drop_starts(Circuit *c);
    cannot be worked out, with the reason in `why`. */
 Vector *small_signal_solve(Simulation *sim, double hz, const Component *input, char *why, size_t room);
 
+/* The current into one pin of a part in such an answer. False if it cannot be told from that of another of its pins. */
+bool small_signal_current(Simulation *sim, const Vector *v, double hz, const Component *p, int pin, double *re, double *im);
+
 /* Volts per root hertz at a row of the matrix, from the noise of the parts, and the resistance that one sees there if `ohms` is
    not NULL. NAN if it cannot be worked out. */
 double small_signal_noise(Simulation *sim, double hz, int row, double *ohms, char *why, size_t room);

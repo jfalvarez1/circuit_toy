@@ -7,6 +7,7 @@
 #include <string.h>
 #include <ctype.h>
 #include "file_io.h"
+#include "study.h"
 #include "blocks.h"
 
 static char error_message[256] = "";
@@ -45,9 +46,10 @@ static void set_error(const char *msg) {
    an older file is made as long as air of 25 C needs to fire at the volts it did. */
 #define FILE_MODELS 3
 static char *settings_save(const Circuit *circuit) {
-    char *text = malloc(250 + 24 * (size_t)circuit->num_components);
+    char *study = study_save(circuit);
+    char *text = malloc(250 + 24 * (size_t)circuit->num_components + (study ? strlen(study) : 0));
     size_t n = 0;
-    if (!text) return NULL;
+    if (!text) { free(study); return NULL; }
     n += (size_t)sprintf(text, "models %d\n", FILE_MODELS);
     if (!circuit->adaptive_capture || circuit->adaptive_asked || circuit->fixed_steps || circuit->step_tolerance != 0 ||
         circuit->zero_junctions || circuit->resolve_startup)
@@ -56,6 +58,8 @@ static char *settings_save(const Circuit *circuit) {
     if (circuit->longest_step > 0) n += (size_t)sprintf(text + n, "longest %.17g\n", circuit->longest_step);
     for (int i = 0; i < circuit->num_components; i++)
         if (!(circuit->components[i]->thermal.max_temperature > 0)) n += (size_t)sprintf(text + n, "unrated %d\n", i);
+    if (study) strcpy(text + n, study);
+    free(study);
     return text;
 }
 
@@ -78,7 +82,7 @@ static void settings_load(Circuit *circuit, const char *text) {
             circuit_set_longest_step(circuit, longest);
         } else if (sscanf(text, "unrated %d", &part) == 1 && part >= 0 && part < circuit->num_components) {
             circuit->components[part]->thermal.max_temperature = 0;
-        }
+        } else study_load(circuit, text);
         text = strchr(text, '\n');
         if (text) text++;
     }

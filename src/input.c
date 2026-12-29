@@ -228,6 +228,8 @@ bool input_handle_event(InputState *input, SDL_Event *event,
                 return true;
             }
 
+            if (ui && ui_window_covers(ui, x, y)) return true;
+
             // Restore popup coordinates if needed (even if no action was handled)
             if (is_popup_event) {
                 ui_restore_popup_scope_coords(ui, &backup);
@@ -1124,6 +1126,9 @@ bool input_handle_event(InputState *input, SDL_Event *event,
             int x = input->mouse_x;
             int y = input->mouse_y;
 
+            if (ui && ui_study_scroll(ui, x, y, event->wheel.y, (SDL_GetModState() & KMOD_SHIFT) != 0)) return true;
+            if (ui && ui_window_covers(ui, x, y)) return true;
+
             // Wheel over the scope screen: zoom time/div (Shift+wheel: V/div). Zooming in
             // manually releases sweep tracking so the user's choice sticks.
             if (ui && point_in_scope_screen(ui, x, y)) {
@@ -1385,12 +1390,12 @@ bool input_handle_event(InputState *input, SDL_Event *event,
                     input->pending_ui_action = UI_ACTION_DEFER_UPDATE;
                     return true;
                 }
-                if (ui->show_bode_plot) {
-                    ui->show_bode_plot = false;
+                if (ui->show_study) {
+                    ui->show_study = false;
                     return true;
                 }
-                if (ui->show_sweep_panel) {
-                    ui->show_sweep_panel = false;
+                if (ui->show_bode_plot) {
+                    ui->show_bode_plot = false;
                     return true;
                 }
                 if (ui->show_monte_carlo_panel) {

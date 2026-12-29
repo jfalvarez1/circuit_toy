@@ -1,0 +1,17 @@
+* How much resistance keeps a filter from ringing?
+* Above r = 2*sqrt(L/C), here 63 ohms, the output no longer overshoots.
+.param r=20
+V1 in 0 PULSE(0 5 0 1u 1u 1 2)
+R1 in a {r}
+L1 a out 1m
+C1 out 0 1u
+
+.step param r list 5 10 20 40 80
+.tran 1m
+.print tran V(out)
+
+.meas tran peak MAX V(out)
+.meas tran overshoot PARAM 100*(peak/5-1)
+.meas tran rise TRIG V(out)=0.5 RISE=1 TARG V(out)=4.5 RISE=1
+.meas tran surge MAX I(R1)
+.end

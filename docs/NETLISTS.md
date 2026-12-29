@@ -39,7 +39,7 @@ The message after opening names whatever was left out. Not supported:
 - Transmission lines whose shield is not grounded
 - Digital parts other than those under **Digital parts** below: tri-state parts, `LOGICEXP`, `PINDLY`, delay lines, converters and memories
 - A separate body connection on a MOSFET that has no model card. With a card, the body moves the threshold and has its own diodes
-- `.step`, `.dc`, `.tf`, `.meas`, `.four`, `.sens` and `.pz`. `.ac` and `.noise` are not run either, but a [Bode plot](EDITOR_AND_SCOPE.md#bode-plots) shows the same. `.nodeset` is ignored, which can matter in a circuit with more than one resting state. The message after opening the file names each one it had
+- `.dc`, `.tf`, `.four`, `.sens` and `.pz`. `.ac` and `.noise` are run only for a [measurement](#measurements-and-steps) or a `.step`. Without one, a [Bode plot](EDITOR_AND_SCOPE.md#bode-plots) shows the same. `.nodeset` is ignored, which can matter in a circuit with more than one resting state. The message after opening the file names each one it had
 
 **Formulas.** `B1 out 0 V=V(a)*sin(6283*time)` sets a voltage and `B1 0 out I=1m*V(a,b)^2` a current. A formula can read `V(net)`, `V(a,b)`, `I(V1)`, `time` and `temp`, and use the usual functions along with `if`, `limit`, `min`, `max` and `table`. `if(x, y, z)` gives `z` where `x` is 0 and `y` everywhere else. `^` is a power and `log` is the natural logarithm. Where a file defines neither, `VT` is the thermal voltage kT/q and `GMIN` is 1 pS. In a formula `temp` and `VT` follow the circuit's temperature. In a value that has to be a number, such as a gain or a `.model` parameter, they are taken once at the nominal temperature, which is 27 °C unless `tnom` says otherwise. A `table` is read in the order of its points. A point whose `x` is no larger than an earlier one ends no segment and only sets where the next segment starts. Select the source and edit **Formula** in **Properties** to change it.
 
@@ -84,6 +84,47 @@ Three things differ from a simulator with an unknown logic state. A flip-flop th
 **AC sources in a transient.** A source with only an AC magnitude plays a 60 Hz preview tone. With `--no-ac-preview`, a line such as `VIN in 0 DC 2 AC 1m` holds at 2 V and the 1 mV applies only to the AC sweep. `SIN` and `PULSE` waveforms play either way.
 
 **What could not be read.** A line that cannot be read is left out, and the message names the first one and why. A resistor or source whose value is no number is left out too: `R1 a b lots` does not become 1 kΩ. So is a part with a setting it does not have, one that is there twice, or a value it cannot take, such as `VOS=5` on an `LM741`. A transistor, MOSFET or diode whose model name is not known is placed as the generic part of its kind, and the message names it. A JFET with no model is left out.
+
+## Measurements and steps
+
+`.meas` works out a number when a run is over, and `.step` makes a run for each value of something. Open a file with either and the [Measurements window](EDITOR_AND_SCOPE.md#measurements) shows the results. [damping.cir](../examples/measurements/damping.cir) is a small example.
+
+```
+.param r=20
+.step param r list 5 10 20 40 80
+.meas tran peak MAX V(out)
+.meas tran overshoot PARAM 100*(peak/5-1)
+.meas tran rise TRIG V(out)=0.5 RISE=1 TARG V(out)=4.5 RISE=1
+```
+
+| Measurement | Result |
+|---|---|
+| `FIND x AT=1m`, `FIND x WHEN a=b` | The value of `x` at a time, or when `a` meets `b` |
+| `DERIV x AT=1m` | Its slope there |
+| `WHEN a=b` | The time at which they meet |
+| `MAX`, `MIN`, `PP`, `AVG`, `RMS`, `INTEG` | Over the whole run, between `FROM=` and `TO=`, or from `TRIG` to `TARG` |
+| `MAX_AT`, `MIN_AT` | Where the highest or the lowest value is |
+| `TRIG a=b TARG c=d` | The time from one event to the other |
+| `PARAM x` | A formula with the results of other measurements |
+
+- `RISE=2`, `FALL=2` or `CROSS=2` picks the second crossing, and `LAST` the last one. `TD=1m` ignores everything before 1 ms.
+- The word after `.meas` is the analysis: `tran`, `ac`, `noise` or `op`. Each needs its own line in the file, such as `.ac dec 50 10 1meg`.
+- Over frequency, a voltage has a size and a phase. `mag`, `db`, `ph`, `re` and `im` pick one of them. Without one, `MAX`, `MIN`, `PP`, `AVG`, `RMS` and `INTEG` work with the size, and `WHEN` with the real part.
+- Between two steps of the solver a value lies on a straight line. Over frequency the circuit is solved again at the exact place.
+- `AT`, `FROM` and `TO` count from the start of the run, also when `.tran` begins to save later. A run takes 20 ps to 10<sup>7</sup> s.
+- If a result has the name of a `.param`, the other measurements read the result.
+- A run that stops early has no results from the analysis that stopped.
+
+| Step | Runs |
+|---|---|
+| `.step param r list 1k 2k 5k` | These values of a `.param` |
+| `.step param r 1k 5k 1k` | From 1 kΩ to 5 kΩ, 1 kΩ apart |
+| `.step dec param r 1k 100k 5` | Five values for each factor of ten. `oct` counts factors of two |
+| `.step temp -40 85 25` | Temperatures in °C |
+| `.step V1 list 9 12 15` | The voltage of a steady source |
+| `.step NPN QX(BF) list 50 100 200` | A value on a `.model` card |
+
+With several `.step` lines every combination is run, up to 1000 in all, and the first line changes fastest. A stepped value has to leave the same parts in the circuit. A change on the sheet counts in every run, except in the values that are stepped.
 
 ## Part syntax
 
@@ -229,6 +270,7 @@ The importer also flags parallel voltage sources, open inductor ends, low-resist
 | `--netlist-trace-steps x.cir 2.2e-6 550` | Every accepted step, including the first one after zero |
 | `--netlist-ac x.cir 0.1 10 10000` | AC phasors at the listed frequencies |
 | `--netlist-bode x.cir 100 5e6 31 out 0.001` | Midband gain, both −3 dB corners and phase |
+| `--netlist-meas x.cir` | What each `.meas` line found, for every run of `.step` |
 | `--netlist-noise x.cir out 100 1000` | [Noise](DEVICE_MODELS.md#noise) in V/√Hz at 100 Hz and 1 kHz, and which parts it is without |
 
 Add `--temp 50` to any trace to start at 50 °C, or `--no-ac-preview` after the sample count. A trace runs on one processor core. `--cores 3` shares a large circuit between three, and `--cores 0` picks what is quicker. The numbers stay the same. `--save in,out` writes only those nets, which makes a long trace quicker.
@@ -329,5 +371,7 @@ If a file uses something that is not supported, the message gives the line and t
 | `--allow-loss` | Exit code 0 even if something was left out |
 
 The parts, cards and formulas are the ones this program would run. Formulas use only functions that the other simulator has, and get a small `.func` where one is missing. Parameters become numbers and subcircuits inside subcircuits are written out in place, so the new file is longer and has fewer names than the old one.
+
+`.meas` lines are written in the words of LTspice or ngspice, and `.step` for LTspice or PSpice as a list of temperatures or source values. A stepped `.param` cannot be carried, because its value is already worked out in every part.
 
 What the other simulator cannot do is listed as `Left out` on the screen and at the top of the new file, for example a parameter that its cards do not have, or a setting such as `.option zero_inductors` that only this program has. `.option reltol` is written, since all three have it, and the longest step becomes the fourth number of `.tran`. The exit code is 0 if everything was written, 3 if something was left out and 1 if nothing was written. Verilog-A models and parts that only this program has, such as `OPAMP`, are not converted.

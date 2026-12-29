@@ -17,6 +17,7 @@
 #include "circuits.h"
 #include "component.h"
 #include "label.h"
+#include "study.h"
 #include "types.h"
 #include "va_part.h"
 
@@ -682,6 +683,11 @@ char *blocks_save(const Circuit *c) {
         save_model(&t, &saved, p);
         if (p->type == COMP_SUBCIRCUIT) save_models(&t, &saved, p->props.subcircuit.def_id, done);
     }
+    Component *as = c->study ? malloc(sizeof *as) : NULL;       /* and what the runs of a .step give to it */
+    t.failed = t.failed || (c->study && !as);
+    for (int i = 0; as && i < c->num_components; i++) for (int r = 0; c->components[i]->type == COMP_VA && r < c->study->runs; r++)
+        if (study_part_in_run(c, r, c->components[i], as)) save_model(&t, &saved, as);
+    free(as);
     free(saved.id);
     memset(done, 0, sizeof done);
     for (int i = 0; i < c->num_components; i++)

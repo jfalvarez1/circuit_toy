@@ -12,6 +12,7 @@
 #include <unistd.h>        /* getpid, likewise */
 #endif
 #include "circuit.h"
+#include "study.h"
 #include "blocks.h"
 #include "matrix.h"
 #include "logic.h"
@@ -61,6 +62,7 @@ Circuit *circuit_copy(const Circuit *from) {
     to->longest_step = from->longest_step;
     to->zero_junctions = from->zero_junctions;
     to->resolve_startup = from->resolve_startup;
+    to->study = study_copy(from->study);
     to->next_component_id = from->next_component_id;
     memcpy(to->nodes, from->nodes, sizeof to->nodes);
     to->num_nodes = from->num_nodes;
@@ -95,6 +97,7 @@ void circuit_free(Circuit *circuit) {
         component_free(circuit->clipboard);
     }
 
+    study_free(circuit->study);
     free(circuit);
 }
 
@@ -150,6 +153,8 @@ void circuit_clear(Circuit *circuit) {
     circuit->longest_step = 0;
     circuit->zero_junctions = false;
     circuit->resolve_startup = false;
+    study_free(circuit->study);
+    circuit->study = NULL;
 
     // Free all components
     for (int i = 0; i < circuit->num_components; i++) {
